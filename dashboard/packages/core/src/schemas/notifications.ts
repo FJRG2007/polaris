@@ -532,6 +532,19 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         critical: true,
         defaults: { inapp: true, email: true }
     },
+    // Declared here and not by Places' manifest: an app's kind is never critical,
+    // and a smoke alarm at night must not wait for quiet hours to end.
+    {
+        id: "security.hazardAlarm",
+        group: "security",
+        label: "A safety sensor went off",
+        description:
+            "Smoke, carbon monoxide, gas or a water leak. Reaches you during quiet hours.",
+        level: "danger",
+        target: "/places/devices",
+        critical: true,
+        defaults: { inapp: true, email: true }
+    },
     {
         id: "org.member.deviceLost",
         group: "security",

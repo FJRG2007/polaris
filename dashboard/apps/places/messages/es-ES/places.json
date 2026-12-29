@@ -956,8 +956,8 @@
         },
         "mqtt-discovery": {
             "label": "Un bróker en tu propia red",
-            "summary": "Cada interruptor, enchufe y luz que se anuncie en tu bróker, lo fabrique quien lo fabrique: una conexión en lugar de una por marca.",
-            "note": "Zigbee2MQTT, Tasmota, ESPHome, Shelly y todo lo que se basa en ellos publican una descripción de cada dispositivo junto a su estado, y esto las lee. Aquí nada habla con Home Assistant ni lo necesita instalado; lo que se lee es la convención, y un bróker que la usa es solo un bróker con esos temas. Llega lo que se enciende o se apaga y lo que se cierra; los sensores, persianas y termostatos se anuncian igual y se quedan fuera hasta que Polaris pueda mostrarlos bien.",
+            "summary": "Cada interruptor, luz, cerradura y sensor que se anuncia en tu broker, de la marca que sea: una sola conexión en lugar de una por marca.",
+            "note": "Zigbee2MQTT, Tasmota, ESPHome, Shelly y todo lo escrito sobre ellos publican una descripción de cada dispositivo junto a su estado, y esto las lee. Nada habla con Home Assistant ni necesita tenerlo instalado. Se manejan interruptores, luces, cerraduras y sirenas; se leen sensores de temperatura, humedad, humo, gas, fugas, contacto y movimiento, y el humo, el gas y las fugas te avisan. Los botones y opciones aparecen en una fila de ajustes por dispositivo. Persianas y termostatos aún no se listan.",
             "steps": {
                 "s0": "Necesitas un bróker MQTT en la misma red, que ya tiene cualquier cosa que publique dispositivos así.",
                 "s1": "Activa el descubrimiento en lo que los publique. Viene activado por defecto en Zigbee2MQTT y Tasmota.",
@@ -1127,9 +1127,9 @@
             }
         },
         "matter": {
-            "label": "Luz, enchufe, interruptor o mando Matter",
-            "summary": "Luces, enchufes, interruptores y mandos compatibles con Matter, añadidos con el código o el QR de su app. Nada pasa por la nube.",
-            "note": "Polaris une el dispositivo como una app más, así que su app sigue funcionando. Luces y enchufes se encienden y apagan, regulan y cambian de color si el dispositivo puede. Las pulsaciones de un mando salen en su historial y pueden lanzar automatizaciones. Un dispositivo Thread necesita un router de borde Thread en tu red.",
+            "label": "Luz, enchufe, sensor o mando Matter",
+            "summary": "Luces, enchufes, interruptores, sensores y mandos compatibles con Matter, añadidos con el código o QR de su app. Nada pasa por la nube.",
+            "note": "Polaris se une al dispositivo o a su hub como una app más, así que su app sigue funcionando. Las luces y enchufes se encienden, apagan, regulan y cambian de color si pueden. Se leen sensores de temperatura, humedad, humo, fugas, contacto y ocupación, incluidos los que trae un hub como el de Aqara. Las pulsaciones de un mando quedan en su historial y pueden iniciar automatizaciones. Un dispositivo Thread necesita un router de borde Thread en tu red.",
             "steps": {
                 "s0": "En la app del dispositivo, elige compartirlo con otra app (Matter). Configura antes un dispositivo nuevo en la app de su fabricante, para que esté en tu red.",
                 "s1": "Copia el código de 11 dígitos, o el texto bajo el QR que empieza por MT:.",
@@ -1926,6 +1926,10 @@
             "resume": "Reanudado",
             "dump": "Arena vaciada",
             "reset-deodorizer": "Ambientador a cero",
+            "hazard-smoke": "Humo detectado",
+            "hazard-co": "Monóxido de carbono detectado",
+            "hazard-gas": "Gas detectado",
+            "hazard-leak": "Agua detectada",
             "bin-full": "Cubo lleno",
             "litter-low": "Queda poca arena",
             "fault": "Parado por un fallo",
@@ -1962,6 +1966,7 @@
             "low": "Baja",
             "connected": "Conectado",
             "disconnected": "Desconectado",
+            "carbonMonoxide": "Monóxido de carbono",
             "tampered": "Manipulado"
         },
         "climate": {
@@ -3724,6 +3729,24 @@
     "guest": {
         "until": "Funciona hasta el {when}.",
         "nearby": "Solo funciona a menos de {meters} m del lugar. El navegador te pedirá la ubicación al pulsar."
+    },
+    "hazardAlerts": {
+        "smoke": {
+            "title": "{name}: humo detectado",
+            "body": "Revisa la estancia ya y sacad a todos si hay fuego."
+        },
+        "co": {
+            "title": "{name}: monóxido de carbono detectado",
+            "body": "Salid ya al aire libre y llamad a emergencias."
+        },
+        "gas": {
+            "title": "{name}: gas detectado",
+            "body": "Ventila, no uses llamas ni interruptores y sal si huele."
+        },
+        "leak": {
+            "title": "{name}: agua detectada",
+            "body": "Busca la fuga y cierra la llave de paso si hace falta."
+        }
     },
     "litterAlerts": {
         "bin-full": {

@@ -193,7 +193,7 @@ export const CORE_MENTIONS: Readonly<Record<string, Readonly<Record<string, read
     "packages/core/src/provider-api-errors.ts": { "id:calendar": [2, CALENDAR_WORD] },
     "packages/core/src/resources.ts": { "perm:games.console": [1, PERMISSION], "perm:games.manage": [2, PERMISSION], "perm:games.moderate": [2, PERMISSION], "perm:games.read": [2, PERMISSION] },
     "packages/core/src/schemas/host.ts": { "id:home": [2, HOME] },
-    "packages/core/src/schemas/notifications.ts": { "route:/apps/servers/security": [4, NATIVE], "route:/places": [11, PLACES_CORE] },
+    "packages/core/src/schemas/notifications.ts": { "route:/apps/servers/security": [4, NATIVE], "route:/places": [12, PLACES_CORE] },
     "packages/core/src/schemas/overview.ts": { "id:calendar": [2, OVERVIEW] },
     "packages/core/src/schemas/quicklinks.ts": { "id:calendar": [1, CALENDAR_WORD] },
     "packages/core/src/schemas/tasks.ts": { "id:calendar": [1, CALENDAR_WORD] },

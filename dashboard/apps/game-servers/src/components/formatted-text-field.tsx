@@ -17,10 +17,14 @@ import { Code2, Plus } from "lucide-react";
 import { colorName, styleName, useGameText, useSchemaText } from "../screens/game-text";
 import {
     Button,
+    ColorPicker,
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuTrigger,
+    Popover,
+    PopoverContent,
+    PopoverTrigger,
     cn
 } from "@polaris/ui";
 import * as mc from "../lib/minecraft/motd";
@@ -131,6 +135,7 @@ export function FormattedTextField({
      * cannot, so this does what a color code does in the game: it holds until
      * something changes it.
      */
+    const [picked, setPicked] = useState<string | null>(null);
     const applyHex = useCallback(
         (hex: string) => {
             const field = area.current;
@@ -223,20 +228,34 @@ export function FormattedTextField({
                 {/* Anything the sixteen do not have. Modern servers draw it;
                     one old enough not to shows the nearest it knows, which is
                     the game's own behavior rather than something to guard. */}
-                <label
-                    className="relative size-6 cursor-pointer overflow-hidden rounded border border-border transition-transform hover:scale-110"
-                    title={t("textField.anyOtherColor")}
-                    style={{
-                        background: "conic-gradient(#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)"
+                <Popover
+                    onOpenChange={(open) => {
+                        // Applied once, on close: the picker moves through every
+                        // shade on the way, and each would be a code in the text.
+                        if (open || !picked) return;
+                        applyHex(picked);
+                        setPicked(null);
                     }}
                 >
-                    <input
-                        type="color"
-                        className="absolute inset-0 cursor-pointer opacity-0"
-                        aria-label={t("textField.anyOtherColor")}
-                        onChange={(event) => applyHex(event.target.value)}
-                    />
-                </label>
+                    <PopoverTrigger asChild>
+                        <button
+                            type="button"
+                            aria-label={t("textField.anyOtherColor")}
+                            title={t("textField.anyOtherColor")}
+                            className="size-6 rounded border border-border transition-transform hover:scale-110"
+                            style={{
+                                background: picked ?? "conic-gradient(#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)"
+                            }}
+                        />
+                    </PopoverTrigger>
+                    <PopoverContent align="start" className="w-[min(18rem,calc(100vw-1rem))]">
+                        <ColorPicker
+                            value={picked ?? "#5b8def"}
+                            onChange={setPicked}
+                            label={t("textField.anyOtherColor")}
+                        />
+                    </PopoverContent>
+                </Popover>
                 <span className="mx-1 h-5 w-px bg-border" />
                 {Object.keys(mc.MOTD_STYLES).map((code) => (
                     <Button

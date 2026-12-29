@@ -297,7 +297,7 @@ describe("the Matter connection", () => {
     const code = entry.fields.find((field) => field.key === "code")!;
 
     it("brings every kind a Matter device can be", () => {
-        expect(entry.kinds).toEqual(["light", "outlet", "switch", "remote"]);
+        expect(entry.kinds).toEqual(["light", "outlet", "switch", "remote", "sensor"]);
     });
 
     it("writes a pasted code in one form and refuses a wrong one", () => {

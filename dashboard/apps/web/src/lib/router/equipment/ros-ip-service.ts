@@ -50,7 +50,7 @@ async function open(routerId: string, transport?: Transport): Promise<RouterOs> 
 /** The Polaris filter's address, while it answers and blocks; null otherwise. */
 export type FilterProbe = () => Promise<string | null>;
 
-const answeringFilter: FilterProbe = async () => {
+export const answeringFilter: FilterProbe = async () => {
     const address = await getHostLanIp().catch(() => null);
     if (!address) return null;
     return answerBlocks(await probeDns(address, DNS_CHECK_NAME)) ? address : null;
@@ -373,11 +373,12 @@ export async function flushDnsCache(routerId: string, transport?: Transport): Pr
 }
 
 /** Sends the DNS of the chosen networks (all, when none is named) through the router, or stops. */
+/** Returns whether a network that was sent to the filter no longer is. */
 export async function setForceDns(
     input: unknown,
     transport?: Transport,
     filter: FilterProbe = answeringFilter
-): Promise<void> {
+): Promise<boolean> {
     const parsed = dns.forceSchema.parse(input);
     const router = await open(parsed.routerId, transport);
     if (parsed.target === "filter") return setForceFilter(router, parsed, filter);
@@ -391,6 +392,7 @@ export async function setForceDns(
     const { add, remove } = dns.planForce(nat, wanted);
     for (const id of remove) await router.remove("/ip/firewall/nat", id);
     for (const rule of add) await router.add("/ip/firewall/nat", rule);
+    return false;
 }
 
 async function chosenNetworks(
@@ -473,7 +475,7 @@ async function setForceFilter(
     router: RouterOs,
     input: dns.ForceInput,
     filter: FilterProbe
-): Promise<void> {
+): Promise<boolean> {
     let wanted: dns.FilterForce = { nat: [], filter: [], watch: [] };
     // The filter did not answer: what is written waits, off, for the watch.
     let waiting = false;
@@ -541,6 +543,9 @@ async function setForceFilter(
     }
     if (!input.enabled) await replaceWatch(router, watch);
     else await hand();
+    return lan.some(
+        (one) => before?.ids.has(one.id) && !chosen.some((kept) => kept.id === one.id)
+    );
 }
 
 /**

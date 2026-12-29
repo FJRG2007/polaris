@@ -260,6 +260,7 @@ export const BINARY_WORDS: Readonly<Record<string, { on: string; off: string }>>
     moisture: { on: "Wet", off: "Dry" },
     smoke: { on: "Smoke", off: "Clear" },
     gas: { on: "Gas", off: "Clear" },
+    carbon_monoxide: { on: "Carbon monoxide", off: "Clear" },
     problem: { on: "Problem", off: "Fine" },
     battery: { on: "Low", off: "Fine" },
     connectivity: { on: "Connected", off: "Disconnected" },
@@ -283,6 +284,7 @@ const READING_KEYS: Readonly<Record<string, PlacesKey>> = {
     Smoke: "devices.readings.smoke",
     Clear: "devices.readings.clear",
     Gas: "devices.readings.gas",
+    "Carbon monoxide": "devices.readings.carbonMonoxide",
     Problem: "devices.readings.problem",
     Fine: "devices.readings.fine",
     Low: "devices.readings.low",
@@ -290,6 +292,21 @@ const READING_KEYS: Readonly<Record<string, PlacesKey>> = {
     Disconnected: "devices.readings.disconnected",
     Tampered: "devices.readings.tampered"
 };
+
+/** The readings that mean somebody has to act now. */
+const HAZARDS = {
+    Smoke: "smoke",
+    "Carbon monoxide": "co",
+    Gas: "gas",
+    Wet: "leak"
+} as const;
+
+export type Hazard = (typeof HAZARDS)[keyof typeof HAZARDS];
+
+/** What a sensor's reading warns of, or null for one that warns of nothing. */
+export function hazardOf(value: string | null | undefined): Hazard | null {
+    return value && Object.hasOwn(HAZARDS, value) ? HAZARDS[value as keyof typeof HAZARDS] : null;
+}
 
 export type DeviceTone = "success" | "active" | "warning" | "danger" | "muted";
 

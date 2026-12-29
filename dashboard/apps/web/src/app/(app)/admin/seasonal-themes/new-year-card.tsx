@@ -20,6 +20,7 @@ import {
     CardHeader,
     CardTitle,
     cn,
+    ColorField,
     Input,
     Select,
     settingType
@@ -78,23 +79,13 @@ export function NewYearAdminCard({ initial }: { initial: core.NewYearDesign }) {
         return (
             <div className="flex min-w-0 flex-col gap-1">
                 <span className={settingType.hint}>{label}</span>
-                <div className="flex items-center gap-2">
-                    <input
-                        type="color"
-                        value={shown[field]}
-                        onChange={(event) => setDraft({ ...draft, [field]: event.target.value })}
-                        aria-label={label}
-                        className="h-9 w-10 shrink-0 cursor-pointer rounded-md border border-border bg-background p-1"
-                    />
-                    <Input
-                        value={draft[field]}
-                        onChange={(event) => setDraft({ ...draft, [field]: event.target.value })}
-                        aria-label={label}
-                        aria-invalid={issue ? true : undefined}
-                        maxLength={7}
-                        className="w-28 font-mono"
-                    />
-                </div>
+                <ColorField
+                    value={/^#[0-9a-f]{6}$/i.test(draft[field]) ? draft[field] : shown[field]}
+                    onChange={(hex) => setDraft({ ...draft, [field]: hex })}
+                    label={label}
+                    invalid={!!issue}
+                    className="w-40"
+                />
                 {issue ? <p className={settingType.error}>{issue}</p> : null}
             </div>
         );
@@ -217,6 +208,8 @@ export function NewYearAdminCard({ initial }: { initial: core.NewYearDesign }) {
                     }
                     design={shown}
                     compact={false}
+                    sound
+                    ringBells
                     onDismiss={stop}
                 />
             ) : null}

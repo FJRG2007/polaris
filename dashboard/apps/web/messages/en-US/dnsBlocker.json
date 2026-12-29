@@ -353,8 +353,12 @@
         "unsent": "Not using the filter yet: {names}"
     },
     "routerOnly": {
-        "body": "Every lookup comes from the router ({address}), so rules for devices and networks cannot apply.",
-        "waiting": "Lookups still come from the router ({address}). Devices change over as they reconnect.",
+        "moving": "Devices move over to the filter as they reconnect.",
+        "needsUpdate": "Devices cannot be sent to the filter: the router's system is too old. Update the router to RouterOS 7.16 or later.",
+        "unreachable": "Devices could not be sent to the filter: the router did not answer.",
+        "refused": "Devices could not be sent to the filter: the router refused the change.",
+        "stale": "Lookups still come only from the router ({address}), so rules for devices and networks cannot apply.",
+        "retry": "Try again",
         "fix": "Send devices to the filter"
     },
     "history": {
@@ -604,6 +608,11 @@
         "allowed": "Allowed",
         "allow": "Always allow {domain}",
         "recheck": "Check {domain} again"
+    },
+    "networkDns": {
+        "title": "Network DNS",
+        "intro": "Polaris sends the devices of a managed router to the filter on its own.",
+        "keep": "Leave each network's DNS as it is"
     },
     "encrypted": {
         "title": "Encrypted DNS for devices",

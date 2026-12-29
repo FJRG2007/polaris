@@ -1,5 +1,5 @@
 /**
- * Matter lights, plugs, switches and remotes, as devices.
+ * Matter lights, plugs, switches, remotes and sensors, as devices.
  *
  * One connection is one paired node. It is added with the code the device's own
  * app (or its box) shows, through the Matter bridge the cameras already use: the
@@ -131,7 +131,9 @@ export const matterDriver: DeviceDriver = {
             const kind = node.endpointKind(endpoint);
             return kind ? [{ endpoint, kind }] : [];
         });
-        const loads = endpoints.filter((entry) => entry.kind !== "remote");
+        const loads = endpoints.filter(
+            (entry) => entry.kind !== "remote" && entry.kind !== "sensor"
+        );
         const snapshots: DeviceSnapshot[] = loads.map(({ endpoint, kind }, index) => ({
             ...common,
             externalId: node.externalIdOf(nodeId, endpoint.id),
@@ -143,6 +145,34 @@ export const matterDriver: DeviceDriver = {
                     ? node.lightSettingsOf(read.attributes, endpoint.id)
                     : null
         }));
+
+        const sensors = endpoints.flatMap(({ endpoint, kind }) => {
+            const reading = kind === "sensor" ? node.sensorOf(read.attributes, endpoint) : null;
+            if (!reading) return [];
+            const own = node.bridgedOf(read.attributes, endpoint.id);
+            return [{ endpoint, reading, own, label: own.name ?? base }];
+        });
+        for (const { endpoint, reading, own, label } of sensors) {
+            // Several rows under one name are told apart by what each reads.
+            const shared =
+                loads.length > 0 || sensors.filter((other) => other.label === label).length > 1;
+            const battery = node.sensorBatteryOf(read.attributes, endpoint.id);
+            const online = read.available && own.reachable;
+            snapshots.push({
+                ...common,
+                externalId: node.externalIdOf(nodeId, endpoint.id),
+                kind: "sensor",
+                name: shared ? `${label} ${reading.what}` : label,
+                model: own.model ?? identity.model,
+                state: "unknown",
+                batteryPercent: battery.percent,
+                batteryCritical: battery.critical,
+                online,
+                value: reading.value,
+                unit: reading.unit,
+                ...(online && reading.value !== null ? {} : { unheard: true })
+            });
+        }
 
         if (endpoints.some((entry) => entry.kind === "remote")) {
             const buttons = node.buttonsOf(read.attributes);

@@ -67,6 +67,8 @@ export const DNS_CONFIG_ENV = "BLOCKY_CONFIG_BASE64";
 const CONFIG_KEY = "dns";
 /** The reputation pass's place in the query log. */
 const CURSOR_KEY = "dnsLogCursor";
+/** When each router's devices were last sent to the filter. */
+const SENDS_KEY = "dnsDeviceSends";
 
 /** Why something the operator asked for was not done, as a key the screen says
  *  in their language (`dnsBlocker` `errors.<code>`). */
@@ -233,6 +235,20 @@ export async function readLogCursor(): Promise<unknown> {
 export async function saveLogCursor(cursor: unknown): Promise<void> {
     const row = await requireApp();
     await patchInstallConfig(row.id, { [CURSOR_KEY]: cursor });
+}
+
+/** The send records as stored; null when the app is not installed. */
+export async function readStoredSends(): Promise<unknown> {
+    const row = await appRow();
+    return row ? (readInstallConfig(row.config)[SENDS_KEY] ?? {}) : null;
+}
+
+export async function updateStoredSends(change: (stored: unknown) => unknown): Promise<void> {
+    const row = await appRow();
+    if (!row) return;
+    await patchInstallConfig(row.id, (config) => ({
+        [SENDS_KEY]: change(config[SENDS_KEY] ?? {})
+    }));
 }
 
 /** The settings as stored, whole whatever was stored. */

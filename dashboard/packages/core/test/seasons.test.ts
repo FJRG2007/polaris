@@ -29,14 +29,17 @@ describe("seasonOn", () => {
         expect(seasonOn(on(2026, 11, 3))).toBeNull();
     });
 
-    it("runs winter from 15 November to 9 January, with New Year's Eve and Day apart", () => {
+    it("runs winter from 15 November to 9 January, with New Year from 29 December to 2 January", () => {
         expect(seasonOn(on(2026, 11, 14))).toBeNull();
         expect(seasonOn(on(2026, 11, 15))).toBe("winter");
         expect(seasonOn(on(2026, 12, 1))).toBe("winter");
         expect(seasonOn(on(2026, 12, 25))).toBe("winter");
+        expect(seasonOn(on(2026, 12, 28))).toBe("winter");
+        expect(seasonOn(on(2026, 12, 29))).toBe("newYear");
         expect(seasonOn(on(2026, 12, 31))).toBe("newYear");
         expect(seasonOn(on(2027, 1, 1))).toBe("newYear");
-        expect(seasonOn(on(2027, 1, 2))).toBe("winter");
+        expect(seasonOn(on(2027, 1, 2))).toBe("newYear");
+        expect(seasonOn(on(2027, 1, 3))).toBe("winter");
         expect(seasonOn(on(2027, 1, 9))).toBe("winter");
         expect(seasonOn(on(2027, 1, 10))).toBeNull();
     });
@@ -73,8 +76,8 @@ describe("seasonLastDay", () => {
     it("names the day the season in force ends on", () => {
         const last = seasonLastDay(on(2026, 10, 25));
         expect([last?.getMonth(), last?.getDate()]).toEqual([10, 2]);
-        // Winter pauses for New Year's Eve, so its first stretch ends the day before.
-        expect(seasonLastDay(on(2026, 12, 20))?.getDate()).toBe(30);
+        // Winter steps back for New Year, so its first stretch ends the day before.
+        expect(seasonLastDay(on(2026, 12, 20))?.getDate()).toBe(28);
         expect(seasonLastDay(on(2026, 6, 1))).toBeNull();
     });
 });
@@ -90,14 +93,14 @@ describe("the sound packs in force", () => {
         expect(packOn(on(2026, 6, 15))).toBeNull();
     });
 
-    it("ends winter's on 9 January, and New Year's on the 1st", () => {
+    it("ends winter's on 9 January, and New Year's on the 2nd", () => {
         const winter = packLastDay(on(2026, 12, 31), undefined, "winter");
         expect([winter?.getFullYear(), winter?.getMonth(), winter?.getDate()]).toEqual([
             2027, 0, 9
         ]);
         const newYear = packLastDay(on(2026, 12, 31));
         expect([newYear?.getFullYear(), newYear?.getMonth(), newYear?.getDate()]).toEqual([
-            2027, 0, 1
+            2027, 0, 2
         ]);
         expect(packLastDay(on(2026, 6, 15))).toBeNull();
     });
@@ -112,10 +115,13 @@ describe("the sound packs in force", () => {
 });
 
 describe("events that overlap", () => {
-    it("has New Year and winter both in force on 31 December and 1 January", () => {
+    it("has New Year and winter both in force from 29 December to 2 January", () => {
+        expect(seasonsOn(on(2026, 12, 28))).toEqual(["winter"]);
+        expect(seasonsOn(on(2026, 12, 29))).toEqual(["newYear", "winter"]);
         expect(seasonsOn(on(2026, 12, 31))).toEqual(["newYear", "winter"]);
         expect(seasonsOn(on(2027, 1, 1))).toEqual(["newYear", "winter"]);
-        expect(seasonsOn(on(2027, 1, 2))).toEqual(["winter"]);
+        expect(seasonsOn(on(2027, 1, 2))).toEqual(["newYear", "winter"]);
+        expect(seasonsOn(on(2027, 1, 3))).toEqual(["winter"]);
     });
 
     it("turns each pack off on its own", () => {

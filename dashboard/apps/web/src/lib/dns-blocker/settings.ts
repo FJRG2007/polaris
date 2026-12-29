@@ -678,7 +678,9 @@ export const dnsSettingsSchema = z.object({
     /** Answer encrypted DNS (DNS over TLS, port 853) for devices that ask for it,
      *  such as a TV set to Private DNS. Off until chosen, so an engine already
      *  running keeps the ports and configuration it has. */
-    encryptedDns: z.boolean().default(false)
+    encryptedDns: z.boolean().default(false),
+    /** Polaris never sends a network's devices to the filter on its own. */
+    keepNetworkDns: z.boolean().default(false)
 });
 
 export type DnsSettings = z.infer<typeof dnsSettingsSchema>;
@@ -738,7 +740,8 @@ export const DEFAULT_DNS_SETTINGS: DnsSettings = {
     namesFrom: "",
     engine: DEFAULT_DNS_ENGINE,
     reputation: DEFAULT_DNS_REPUTATION,
-    encryptedDns: false
+    encryptedDns: false,
+    keepNetworkDns: false
 };
 
 /** The categories that have a list on, in category order: the only ones the
@@ -860,6 +863,7 @@ export function readDnsSettings(raw: unknown): DnsSettings {
         namesFrom: field("namesFrom"),
         engine: field("engine"),
         reputation: field("reputation"),
-        encryptedDns: field("encryptedDns")
+        encryptedDns: field("encryptedDns"),
+        keepNetworkDns: field("keepNetworkDns")
     };
 }

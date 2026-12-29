@@ -464,6 +464,7 @@
     "dnsBlocker.pause": "Paused the DNS blocker",
     "dnsBlocker.refreshLists": "Refreshed the DNS blocker lists",
     "dnsBlocker.resume": "Resumed the DNS blocker",
+    "dnsBlocker.sendDevices": "Sent devices to the DNS blocker",
     "dnsBlocker.settings": "Changed the DNS blocker settings",
     "docker.connection.create": "Added a Docker connection",
     "docker.connection.delete": "Removed a Docker connection",

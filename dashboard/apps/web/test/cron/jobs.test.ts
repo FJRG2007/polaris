@@ -172,6 +172,7 @@ describe("the work Polaris runs on a schedule", () => {
             // Two passes would each redeploy the network filter's DNS server after a
             // daylight-saving change.
             "dns-blocker-clock",
+            "dns-blocker-devices",
             // Two passes would each read the same days of log from the DNS server.
             "dns-blocker-history",
             // Two passes would each spend the lookup budget on the same names.

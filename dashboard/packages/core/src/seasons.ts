@@ -78,7 +78,7 @@ export const DEFAULT_SEASON_CALENDAR: SeasonCalendar = {
         window: { from: { month: 10, day: 7 }, to: { month: 11, day: 2 } }
     },
     winter: { enabled: true, window: { from: { month: 11, day: 15 }, to: { month: 1, day: 9 } } },
-    newYear: { enabled: true, window: { from: { month: 12, day: 31 }, to: { month: 1, day: 1 } } },
+    newYear: { enabled: true, window: { from: { month: 12, day: 29 }, to: { month: 1, day: 2 } } },
     lunarNewYear: {
         enabled: true,
         window: { from: { month: 1, day: 1 }, to: { month: 1, day: 15 } }

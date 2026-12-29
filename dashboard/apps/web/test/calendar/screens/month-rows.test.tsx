@@ -185,6 +185,7 @@ function props(patch: Partial<GridViewProps>): GridViewProps {
         },
         onSelectRange: () => true,
         onItemClick: () => undefined,
+        onItemOpen: () => undefined,
         onItemFocus: () => undefined,
         onChange: () => undefined,
         onTaskDrop: () => undefined,
