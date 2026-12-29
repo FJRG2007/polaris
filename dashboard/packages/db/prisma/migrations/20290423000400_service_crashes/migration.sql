@@ -1,5 +1,5 @@
 -- Services and databases that keep going down: why, how many times, and what they printed.
-CREATE TABLE "ServiceCrash" (
+CREATE TABLE IF NOT EXISTS "ServiceCrash" (
     "id" UUID NOT NULL,
     "kind" TEXT NOT NULL,
     "serviceId" UUID NOT NULL,
@@ -18,6 +18,6 @@ CREATE TABLE "ServiceCrash" (
     CONSTRAINT "ServiceCrash_pkey" PRIMARY KEY ("id")
 );
 
-CREATE UNIQUE INDEX "ServiceCrash_openKey_key" ON "ServiceCrash"("openKey");
-CREATE INDEX "ServiceCrash_serviceId_openKey_idx" ON "ServiceCrash"("serviceId", "openKey");
-CREATE INDEX "ServiceCrash_endedAt_idx" ON "ServiceCrash"("endedAt");
+CREATE UNIQUE INDEX IF NOT EXISTS "ServiceCrash_openKey_key" ON "ServiceCrash"("openKey");
+CREATE INDEX IF NOT EXISTS "ServiceCrash_serviceId_openKey_idx" ON "ServiceCrash"("serviceId", "openKey");
+CREATE INDEX IF NOT EXISTS "ServiceCrash_endedAt_idx" ON "ServiceCrash"("endedAt");
