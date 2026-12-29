@@ -54,7 +54,7 @@ export type SettleOutcome = z.infer<typeof settleSchema>;
 export async function claimDeviceJobs(rawHolder: string): Promise<DeviceJob[]> {
     const holder = holderSchema.parse(rawHolder);
     const now = new Date();
-    const printers = await prisma.receiptPrinter.findMany({ where: { holder, transport: { not: "lan" } }, select: { id: true }, take: 50 });
+    const printers = await prisma.receiptPrinter.findMany({ where: { holder, transport: { not: "lan" } }, select: { id: true }, take: 500 });
     if (printers.length === 0) return [];
     const ids = printers.map((p) => p.id);
     await prisma.receiptPrinter.updateMany({

@@ -24,7 +24,12 @@
         "show": "Show results",
         "sheetHint": "Narrow the list of models.",
         "runsOn": "Runs on",
-        "size": "Size"
+        "size": "Size",
+        "capabilities": "Capabilities",
+        "provider": "Provider",
+        "free": "Free",
+        "more": "Show all",
+        "less": "Show less"
     },
     "kind": {
         "text": "Text",
@@ -365,5 +370,30 @@
             "too-big": "Too big for the picked place.",
             "no-provider": "No provider you can add serves it, and it does not run locally."
         }
+    },
+    "capability": {
+        "vision": "Vision",
+        "tools": "Tools",
+        "reasoning": "Reasoning",
+        "structured": "Structured output",
+        "longContext": "Long context",
+        "audio": "Audio input",
+        "files": "File input"
+    },
+    "catalog": {
+        "tabs": "Model type",
+        "all": "All",
+        "sort": "Sort: {by}",
+        "newest": "Newest",
+        "priceIn": "Input price",
+        "priceOut": "Output price",
+        "context": "Context length",
+        "name": "Name",
+        "layout": "Layout",
+        "cards": "Cards",
+        "table": "Table",
+        "deprecated": "Deprecated",
+        "providers": "Available on {count} providers",
+        "more": "Show more"
     }
 }
