@@ -3,6 +3,8 @@
 // maxY }) and the targets' hit spheres. World first, so nobody is shot through a wall; then the body part hit sets
 // the damage multiplier (the head is the weak point). Slab test after Kay & Kajiya 1986; ray-sphere in closed form.
 
+import { castVehicles } from '../vehicles/hull.js';
+
 const PART_MULTIPLIER = { head: 2.5, body: 1, legs: 0.7 };
 
 /** Distance along a unit ray to an axis-aligned box, or Infinity. */
@@ -60,8 +62,10 @@ function castWorld(origin, dir, maxDistance, colliders) {
  * Resolves one bullet. `targets`: [{ id, alive, parts: [{ part, x, y, z, radius }] }].
  * Returns { kind: 'target' | 'world' | 'none', distance, target?, part?, multiplier?, point }.
  */
-function resolveShot(origin, dir, maxDistance, colliders, targets) {
-  const world = castWorld(origin, dir, maxDistance, colliders);
+function resolveShot(origin, dir, maxDistance, colliders, targets, vehicles = []) {
+  const wall = castWorld(origin, dir, maxDistance, colliders);
+  const car = vehicles.length ? castVehicles(origin, dir, wall ? wall.distance : maxDistance, vehicles) : null;
+  const world = car ?? wall;
   let limit = world ? world.distance : maxDistance;
   let best = null;
   for (const target of targets) {
@@ -81,6 +85,7 @@ function resolveShot(origin, dir, maxDistance, colliders, targets) {
       multiplier: PART_MULTIPLIER[best.part] ?? 1, point: point(limit)
     };
   }
+  if (car) return { kind: 'world', ...car, point: point(car.distance) };
   if (world) return { kind: 'world', distance: world.distance, collider: world.collider, point: point(world.distance) };
   return { kind: 'none', distance: maxDistance, point: point(maxDistance) };
 }

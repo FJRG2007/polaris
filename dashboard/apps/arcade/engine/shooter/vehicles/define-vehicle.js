@@ -3,7 +3,7 @@
 // ahead]), and `createParked(controller)`, if given, builds a cheap stand-in for one left standing on the map.
 
 const KINDS = new Set(['car', 'bike', 'heli']);
-const DOORS = { car: [[1.45, 0], [-1.45, 0]], bike: [[0.75, 0], [-0.75, 0]], heli: [[1.7, 0.9], [-1.7, 0.9]] };
+const DOORS = { car: [[1.45, 0], [-1.45, 0]], bike: [[0.85, 0], [-0.85, 0]], heli: [[1.7, 0.9], [-1.7, 0.9]] };
 
 /**
  * @param {Record<string, { kind: 'car'|'bike'|'heli', seats: number, handling: object, spawnTags: string[],

@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { CHARACTERS } from '../combat/define-weapons.js';
 import { isTypingInField } from '../dom.js';
 import { PersonCrowd, PersonRig } from '../characters/pedestrians.js';
-import { CarBoarding } from '../characters/car-boarding.js';
+import { BikeBoarding, CarBoarding } from '../characters/car-boarding.js';
 import { FleeingDrivers } from '../characters/fleeing.js';
 import { VehicleFleet, doorPoint } from '../vehicles/fleet.js';
 import { HEADLIGHTS } from '../world/vehicle-lights.js';
@@ -112,6 +112,10 @@ function buildingContact(c, x, y, z, body, contact) {
   return true;
 }
 
+
+/** Which side of a body a point is on: 1 its +X, -1 the other. */
+const sideOf = (body, point) =>
+  (Math.cos(body.heading) * (point.x - body.position.x) - Math.sin(body.heading) * (point.z - body.position.z) < 0 ? -1 : 1);
 
 /**
  * The player's bodies: on foot and in the world's vehicles. The world (world/define-world.js) says where the ground is,
@@ -233,11 +237,11 @@ class PlayerController {
     return { ...doorPoint(body, doors[0]), door: null };
   }
 
-  /** The scene of getting into or out of `mode`'s body; bicycles have none. */
-  board(mode, entering) {
+  /** The scene of getting into or out of `mode`'s body; `side` is the one a bicycle is got on from (1: its +X). */
+  board(mode, entering, side = 1) {
     const ent = this.entities[mode];
     const { kind } = this.world.vehicles[mode];
-    if (kind === 'bike') return;
+    if (kind === 'bike' && !ent.bikeFrame) return;
     let scene = this._boardings.get(mode);
     if (!scene) {
       let anchor = ent.mesh;
@@ -246,10 +250,11 @@ class PlayerController {
         anchor.position.copy(HELI_SEAT);
         ent.mesh.add(anchor);
       }
-      this._boardings.set(mode, (scene = new CarBoarding(ent, { anchor, door: kind === 'car' })));
+      scene = kind === 'bike' ? new BikeBoarding(ent) : new CarBoarding(ent, { anchor, door: kind === 'car' });
+      this._boardings.set(mode, scene);
     }
     this.boarding = scene;
-    scene.start(entering);
+    scene.start(entering, side);
   }
 
   /** The driver of a car about to be taken gets out and runs. */
@@ -411,7 +416,7 @@ class PlayerController {
       active._posedX = NaN;
     }
     if (switching && from === 'person') {
-      if (board) this.board(mode, true);
+      if (board) this.board(mode, true, sideOf(active, previous.position));
     } else if (switching && mode === 'person') {
       this.stepOut(from, active, board);
     }
@@ -433,8 +438,10 @@ class PlayerController {
     person.heading = wrapAngle(vehicle.heading);
     person.vx = person.vz = person.speed = person.verticalVel = 0;
     person.rig.placed = false;
-    // The scene is posed for the driver's door only
-    if (board && place.door === this.world.vehicles[from].doors[0]) this.board(from, false);
+    if (!board || !place.door) return;
+    // A car's scene is posed for the driver's door only; a bicycle is got off on either side
+    const { kind, doors } = this.world.vehicles[from];
+    if (kind === 'bike' || place.door === doors[0]) this.board(from, false, Math.sign(place.door[0]) || 1);
   }
 
   /**
@@ -781,7 +788,8 @@ class PlayerController {
         p._charHidden = false;
         if (p.mesh) p.mesh.visible = true;
         const air = p.position.y - this.getGroundHeight(p.position.x, p.position.z, 'person');
-        const held = this.activeMode === 'person' ? this.weaponPose : null;
+        // Both hands are busy while getting on or off a vehicle
+        const held = this.activeMode === 'person' && !this.boarding?.active ? this.weaponPose : null;
         p.rig.aim = held?.aim ?? 0;
         p.rig.aimPitch = held?.pitch ?? 0;
         p.rig.longGun = Boolean(held?.long);
@@ -815,7 +823,8 @@ class PlayerController {
     if (b) {
       const dx = focus ? b.position.x - focus.x : 0;
       const dz = focus ? b.position.z - focus.z : 0;
-      if (this.activeMode === 'cyclist') {
+      // While it is being got on, the person is drawn by their own rig beside it
+      if (this.activeMode === 'cyclist' && !this.boarding?.active) {
         if (b.helmet) b.helmet.visible = true;
         const moved =
           this.activeMode === 'cyclist' ||

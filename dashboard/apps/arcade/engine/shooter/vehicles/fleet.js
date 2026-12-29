@@ -14,6 +14,9 @@ const JACK_SPEED = 3;
 /** Half width, half length and height of a standing body, for bumping into it. */
 const BODY = { car: [0.9, 2.2, 1.5], bike: [0.3, 0.95, 1.2], heli: [1.2, 3.2, 2.8] };
 
+/** A landed helicopter's cabin, as something a round strikes. */
+const HELI_HULL = Object.freeze({ halfWidth: 1.1, front: 2.4, rear: -2, floor: 0.5, belt: 2.3, roof: 0 });
+
 /** A door's place on the ground for a body at (x, z) facing `heading`. */
 function doorPoint(body, [dx, dz]) {
   const sin = Math.sin(body.heading), cos = Math.cos(body.heading);
@@ -209,6 +212,39 @@ class VehicleFleet {
     };
     for (const spot of this.visible) add(spot);
     for (const parked of this.parkedBodies()) add(parked);
+    return out;
+  }
+
+  /**
+   * What a round can strike around (x, z): the standing vehicles drawn, the player's own left empty and the traffic, as
+   * castVehicles takes them. A vehicle's `hull(look)` says its shape; a bicycle is too thin to stop anything.
+   */
+  targets(x, z, reach) {
+    const out = [];
+    const add = ({ mode, x: bx, y, z: bz, heading, look }) => {
+      const vehicle = this.controller.world.vehicles[mode];
+      if (!vehicle || vehicle.kind === 'bike' || Math.hypot(bx - x, bz - z) > reach) return;
+      const hull = vehicle.hull?.(look) ?? (vehicle.kind === 'heli' ? HELI_HULL : undefined);
+      out.push({ x: bx, y: y ?? this.controller.getGroundHeight(bx, bz), z: bz, heading, hull });
+    };
+    for (const spot of this.visible) add(spot);
+    for (const parked of this.parkedBodies()) add({ ...parked, look: parked.body.look });
+    for (const car of this.traffic?.around?.(x, z, reach) ?? []) add({ mode: 'car', y: 0, ...car });
+    return out;
+  }
+
+  /** The vehicles the player has left on the ground, for traffic to stop for: { x, z, heading, halfL, halfW }. */
+  roadblocks() {
+    const out = [];
+    const add = ({ mode, x, y, z, heading }) => {
+      const kind = this.controller.world.vehicles[mode]?.kind;
+      // A helicopter still in the air, or on a roof, is in nobody's way
+      if (!kind || kind === 'bike' || (y ?? 0) > 1.5) return;
+      const [halfW, halfL] = BODY[kind];
+      out.push({ x, z, heading, halfL, halfW });
+    };
+    for (const parked of this.parkedBodies()) add(parked);
+    for (const spot of this.dropped) add(spot);
     return out;
   }
 

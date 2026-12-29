@@ -3,7 +3,8 @@ import * as THREE from 'three/webgpu';
 import { streetZ } from './city-config.js';
 import { createCarPaintMaterial, createContactShadowMaterial } from './tsl-materials.js';
 import {
-  BODY_SPECS, buildCarGeometry, buildCarSidePatch, buildSteerableWheelGeo, carTipZ, createCarWheelMaterial, createLoftedCarMaterial
+  BODY_SPECS, CAR_PARTS, buildCarGeometry, buildCarSidePatch, buildSteerableWheelGeo, carBodyHalfWidthAt, carLayout, carTipZ,
+  createCarWheelMaterial, createLoftedCarMaterial
 } from './cars.js';
 import {
   buildHelicopterBodyGeometry, buildHelicopterMainRotorGeometry, buildHelicopterTailRotorGeometry, createLoftedHelicopterMaterial
@@ -206,6 +207,21 @@ function createCarEntity(controller) {
     bodyMesh: carBodyMesh,
     trim,
     look: TAXI_LOOK,
+    // The driver's door, cut along this body's own shut lines and drawn with its own paint
+    doorShape() {
+      const body = BODY_SPECS[entity.look.body];
+      return {
+        front: body.doors[0],
+        rear: body.doors[1],
+        sill: body.sill[1][1] + 0.06,
+        x: (z, y) => carBodyHalfWidthAt(body, z, y),
+        window: carLayout(body).cabin,
+        material: entity.bodyMesh.material,
+        partId: { body: CAR_PARTS.BODY, window: CAR_PARTS.WINDOW },
+        // The medallion's decal is the second of the pair: the driver's side
+        trim: entity.look.body === 'taxi' ? [trim[1]] : []
+      };
+    },
     setLook(look) {
       entity.carState = dressCar(entity, look, 'player').userData.carState;
       entity.look = look;
@@ -230,6 +246,30 @@ function carGeometry(body) {
     }));
   }
   return geometry;
+}
+
+const _carHulls = new Map();
+
+/** The solid shape a round meets on a body, from its own design tables. */
+function carHull(look) {
+  const body = look?.body ?? 'taxi';
+  let hull = _carHulls.get(body);
+  if (hull) return hull;
+  const spec = BODY_SPECS[body];
+  if (!spec) {
+    // The bus: a tall box with its windows along the upper half
+    hull = { halfWidth: 1.3, front: 6, rear: -6, floor: 0.4, belt: 1.4, roof: 3, rail: 1.22, cowl: 6, roofFront: 5.8, roofRear: -5.8, deck: -6 };
+  } else {
+    const { cabin } = carLayout(spec);
+    const { cowl, roofFront, roofRear, deck, rail, roofY } = spec.cabin;
+    hull = {
+      halfWidth: spec.halfWidth[2][1], front: spec.zFront, rear: spec.zRear, floor: spec.sill[1][1],
+      belt: cabin((roofFront + roofRear) / 2).beltY, roof: Math.max(...roofY.map((point) => point[1])),
+      rail: rail[0], cowl, roofFront, roofRear, deck
+    };
+  }
+  _carHulls.set(body, hull);
+  return hull;
 }
 
 /** Puts a look on a car built by createCarEntity or createParkedCar. */
@@ -396,7 +436,8 @@ function createCyclistEntity(controller) {
   // helmet rides on its head
   const riderCrowd = new PersonCrowd(1, { farDistance: Infinity, outline: true });
   riderCrowd.meshes.forEach((m) => controller.scene.add(m));
-  const riderRig = new PersonRig({ seed: 12.8, scale: 1.0, girth: 0.97, hair: 0.1 });
+  // The same person who walks: nothing about them changes when they get on
+  const riderRig = new PersonRig({ ...controller.character });
   const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.125, 14, 12), helmetMat);
   helmet.scale.set(0.95, 0.68, 1.28);
   controller.scene.add(helmet);
@@ -526,5 +567,6 @@ function createHelicopterEntity(controller) {
 
 export {
   SPAWN_Z, BICYCLE_HANDLING, CAR_HANDLING, TAXI_LOOK, createCarEntity, createCyclistEntity, createHelicopterEntity,
-  createParkedBike, createParkedCar
+  createParkedBike, createParkedCar,
+  carHull
 };

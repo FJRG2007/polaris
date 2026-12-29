@@ -276,6 +276,7 @@ async function initApp() {
         person.heading = controllerManager.entities.car.heading;
         controllerManager.fleet.setSpots(spots);
         controllerManager.fleet.traffic = trafficSystem.takeable;
+        trafficSystem.setRoadblocks(() => controllerManager.fleet.roadblocks());
     }
     // A mode switch lands a car or bicycle on the nearest clear lane, and nothing lands on traffic or street furniture
     controllerManager.setArrivalContext({

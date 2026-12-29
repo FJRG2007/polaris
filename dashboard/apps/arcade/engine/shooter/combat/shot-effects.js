@@ -27,11 +27,12 @@ const SURFACES = {
   metal: { spark: 0xfff2c0, share: 1.6, dust: null, hole: true, sound: 'ping' },
   wood: { spark: 0xb07840, share: 0.6, dust: 0x8a6a45, hole: true, sound: 'soft' },
   soil: { spark: 0x8a6a40, share: 0.4, dust: 0x7a6248, hole: true, sound: 'soft' },
+  glass: { spark: 0xd8f2ff, share: 1.4, dust: 0xcfe6ef, hole: true, sound: 'ping' },
   water: { spark: 0x9fd4ff, share: 1, dust: 0xd8ecff, hole: false, sound: 'splash' },
   body: { spark: 0xb01818, share: 0.7, dust: 0x6a1010, hole: false, sound: 'soft' }
 };
 const SURFACE_ALIASES = {
-  asphalt: 'concrete', road: 'concrete', brick: 'wall', glass: 'metal', grass: 'soil', dirt: 'soil', sand: 'soil',
+  asphalt: 'concrete', road: 'concrete', brick: 'wall', grass: 'soil', dirt: 'soil', sand: 'soil',
   earth: 'soil', snow: 'soil'
 };
 
