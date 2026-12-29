@@ -9,6 +9,8 @@
  */
 
 import { audit, type Actor } from "./audit";
+import { host } from "@polaris/app-host";
+import { catalogOwner } from "./catalog-owner";
 import { Prisma, prisma } from "@polaris/db";
 import { HospitalityRefusal } from "./outcome";
 import { publishHospitalityChange } from "./live";
@@ -81,7 +83,12 @@ async function changeVenue(venueId: string, actor: Actor, kind: string, data: Pr
     publishHospitalityChange({ venueId, actorId: actor.id, topic: "menu" });
 }
 
-export function saveCashDrawer(venueId: string, drawer: CashDrawer, actor: Actor): Promise<void> {
+export async function saveCashDrawer(venueId: string, drawer: CashDrawer, actor: Actor): Promise<void> {
+    // The drawer is pulsed through a printer: only one of the venue's own.
+    if (drawer.printerId) {
+        const printers = await host.receiptPrinters.listPrinters({ orgId: catalogOwner() });
+        if (!printers.some((p) => p.id === drawer.printerId)) throw new HospitalityRefusal("print.printerGone");
+    }
     const value = drawer as unknown as Prisma.InputJsonValue;
     return changeVenue(venueId, actor, "venue.drawer", { cashDrawer: value }, { drawer });
 }
