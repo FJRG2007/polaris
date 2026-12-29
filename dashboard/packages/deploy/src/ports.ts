@@ -192,6 +192,9 @@ export interface RuntimePorts {
      * is missing, or answers nothing, the service's own container name is used.
      */
     listContainers?(project: string): Promise<string[]>;
+    /** Whether a container is running, exists but is stopped, or is not there. A
+     *  server that does not answer throws, so it is never taken for "gone". */
+    containerState?(ref: string): Promise<"running" | "stopped" | "gone">;
     /**
      * Every container on the machine, running or stopped, whose compose project or
      * swarm stack is the shape of a service release (`release-containers.ts`) - read

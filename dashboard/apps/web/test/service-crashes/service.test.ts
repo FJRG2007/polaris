@@ -3,6 +3,7 @@
  * and how many times, and what is left alone.
  */
 
+import { replicaNames } from "@polaris/deploy";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type Row = Record<string, any>;
@@ -53,6 +54,7 @@ vi.mock("@/lib/deploy/runtime", () => ({
     getPorts: async () => {
         if (world.away) throw new Error("no route");
         return {
+            containerState: async (name: string) => (world.containers[name] ? "running" : "gone"),
             inspect: async (name: string) => world.containers[name] ?? null,
             logs: async (_name: string, onData: (chunk: string) => void) => onData(world.log),
             dispose: async () => undefined
@@ -60,7 +62,16 @@ vi.mock("@/lib/deploy/runtime", () => ({
     }
 }));
 vi.mock("@/lib/deploy/runtime-logs", () => ({
-    serviceContainers: async (_ports: unknown, app: Row) => [`c-${app.id}`]
+    // As the engine does: only what is up, or the service's own when nothing is.
+    serviceContainers: async (_ports: unknown, app: Row) => {
+        const up = Object.keys(world.containers).filter(
+            (name) => name.startsWith(`c-${app.id}`) && world.containers[name]!.State.Status === "running"
+        );
+        return up.length > 0 ? up : [`c-${app.id}`];
+    }
+}));
+vi.mock("@/lib/deploy/releases", () => ({
+    currentReleaseRef: async (app: Row) => ({ name: `c-${app.id}`, project: "p" })
 }));
 vi.mock("@/lib/storage-moves/hold", () => ({ storageHeld: (id: string) => id === "held" }));
 vi.mock("@/lib/apps/catalog", () => ({ isGameServerApp: (id: string) => id === "minecraft" }));
@@ -91,7 +102,8 @@ const app = (id: string, over: Row = {}) => ({
     id,
     slug: id,
     restartPolicy: "always",
-    target: { id: "server" },
+    replicas: 1,
+    target: { id: "server", runtime: "compose" },
     environment: project,
     ...over
 });
@@ -160,6 +172,30 @@ it("shows what it printed only to who reads its logs", async () => {
     expect(seen).toMatchObject({ state: "down", reason: "error", exitCode: 1 });
     expect(seen!.line).toContain("is refused");
     expect((await crashOf("database", "db", false))!.line).toBeNull();
+});
+
+it("sees the one copy that is down while the others are up", async () => {
+    world.apps = [app("web", { replicas: 2 })];
+    const second = replicaNames("c-web", 2)[1]!;
+    await minute("c-web", running(), 0);
+    await minute(second, { Status: "exited", ExitCode: 1 });
+    await minute(second, { Status: "exited", ExitCode: 1 });
+    expect(world.told[0]).toMatchObject({ event: "service.crashing", title: "shop / web stopped" });
+    // Still open a minute later, and over without a word once the copy is taken away.
+    await minute(second, { Status: "exited", ExitCode: 1 });
+    expect(world.crashes[0]!.openKey).toBe(`server:${second}`);
+    await minute(second, null);
+    expect(world.crashes[0]!.openKey).toBeNull();
+    expect(world.told).toHaveLength(2);
+});
+
+it("remembers a container its own compose file named", async () => {
+    world.apps = [app("web")];
+    await minute("c-web-worker", running(), 0);
+    world.containers["c-web"] = { RestartCount: 0, State: running() };
+    await minute("c-web-worker", { Status: "exited", ExitCode: 1 });
+    await minute("c-web-worker", { Status: "exited", ExitCode: 1 });
+    expect(world.crashes[0]).toMatchObject({ openKey: "server:c-web-worker", state: "down" });
 });
 
 it("ends quietly when somebody stops or replaces it", async () => {

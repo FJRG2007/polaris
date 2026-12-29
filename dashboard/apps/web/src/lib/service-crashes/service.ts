@@ -15,6 +15,8 @@ import { isGameServerApp } from "@/lib/apps/catalog";
 import * as activity from "@/lib/activity/activity";
 import * as follow from "@/lib/follow/follow";
 import { getPorts, type TargetRow } from "@/lib/deploy/runtime";
+import { copiesOf } from "@/lib/deploy/replicas";
+import { currentReleaseRef } from "@/lib/deploy/releases";
 import { serviceContainers } from "@/lib/deploy/runtime-logs";
 import { storageHeld } from "@/lib/storage-moves/hold";
 import { describeDeployable } from "@/lib/notifications/deploy-events";
@@ -45,7 +47,7 @@ interface Watched {
 
 /** What each container read last: the engine's count, and whether it was down. In this
  *  process: a restart of Polaris costs one reading, never a wrong one. */
-const readings = new Map<string, { count: number; down: boolean }>();
+const readings = new Map<string, { serviceId: string; count: number; down: boolean }>();
 
 /** Everything that is meant to be up right now and that nobody is working on. */
 async function watched(): Promise<Watched[]> {
@@ -62,6 +64,7 @@ async function watched(): Promise<Watched[]> {
                 slug: true,
                 currentDeploymentId: true,
                 restartPolicy: true,
+                replicas: true,
                 target: true,
                 environment: { select: { project: { select: { slug: true, ownerId: true } } } }
             }
@@ -104,7 +107,12 @@ async function watched(): Promise<Watched[]> {
                 ownerId: app.environment.project.ownerId,
                 target: app.target as TargetRow,
                 mayFinish: app.restartPolicy !== "always",
-                containers: (ports: RuntimePorts) => serviceContainers(ports, app)
+                // The engine lists only what is up, so the copies it should have are
+                // named as well: one of three that is down is the one to see.
+                containers: async (ports: RuntimePorts) => [
+                    ...(await serviceContainers(ports, app)),
+                    ...(copiesOf(app, (await currentReleaseRef(app)).name) ?? [])
+                ]
             })),
         ...databases
             .filter((db) => !busy.has(db.id))
@@ -143,8 +151,19 @@ export async function watchCrashes(now = new Date()): Promise<number> {
                         unread.add(service.id);
                         continue;
                     }
-                    for (const name of names) {
-                        const key = `${service.target.id}:${name}`;
+                    const prefix = `${service.target.id}:`;
+                    // And those it had a minute ago or that a spell is open for: a
+                    // compose file of the owner's own names its containers itself.
+                    const known = [
+                        ...[...readings].flatMap(([key, last]) =>
+                            last.serviceId === service.id ? [key] : []
+                        ),
+                        ...open.flatMap((row) => (row.serviceId === service.id ? [row.openKey!] : []))
+                    ].flatMap((key) => (key.startsWith(prefix) ? [key.slice(prefix.length)] : []));
+                    for (const name of new Set([...names, ...known])) {
+                        const key = `${prefix}${name}`;
+                        const there = await ports.containerState?.(name).catch(() => "unsaid");
+                        if (there === "gone") continue;
                         seen.add(key);
                         const row = open.find((one) => one.openKey === key) ?? null;
                         if (await look(ports, service, name, key, row, now)) crashed += 1;
@@ -190,6 +209,7 @@ async function look(
     if (state.status === "unknown") return false;
     const last = readings.get(key);
     readings.set(key, {
+        serviceId: service.id,
         count: state.restartCount,
         down: state.status === "exited" || state.status === "dead"
     });
