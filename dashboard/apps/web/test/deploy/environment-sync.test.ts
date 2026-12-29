@@ -68,6 +68,10 @@ function withRelations(app: Row) {
 
 const domainTouched = vi.fn();
 
+/** Whether a row's scope is the one asked for, or one of them. */
+const ofScope = (asked: unknown, scope: unknown) =>
+    typeof asked === "string" ? asked === scope : (asked as { in: unknown[] }).in.includes(scope);
+
 const prismaMock = {
     environment: {
         findFirst: vi.fn(async ({ where }: { where: Record<string, unknown> }) => {
@@ -115,11 +119,11 @@ const prismaMock = {
         deleteMany: vi.fn()
     },
     envVar: {
-        findMany: vi.fn(async ({ where }: { where: { OR: { scopeType: string; scopeId: unknown }[] } }) =>
+        findMany: vi.fn(async ({ where }: { where: { OR: { scopeType: unknown; scopeId: unknown }[] } }) =>
             db.envVars.filter((row) =>
                 where.OR.some(
                     (scope) =>
-                        scope.scopeType === row.scopeType &&
+                        ofScope(scope.scopeType, row.scopeType) &&
                         (typeof scope.scopeId === "string"
                             ? scope.scopeId === row.scopeId
                             : (scope.scopeId as { in: string[] }).in.includes(row.scopeId as string))
@@ -141,7 +145,7 @@ const prismaMock = {
         deleteMany: vi.fn(async ({ where }: { where: Row }) => {
             db.envVars = db.envVars.filter(
                 (row) =>
-                    !(row.scopeType === where.scopeType && row.scopeId === where.scopeId && (where.key === undefined || row.key === where.key))
+                    !(ofScope(where.scopeType, row.scopeType) && row.scopeId === where.scopeId && (where.key === undefined || row.key === where.key))
             );
         })
     },
@@ -156,9 +160,9 @@ vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_MASTER_KEY: "k".re
 vi.mock("@/lib/deploy/env-values", () => ({
     decryptedValue: (row: Row) => (row.value as string | null) ?? null,
     copyScopeValues: vi.fn(
-        async (from: { scopeId: string }, to: { scopeType: string; scopeId: string }, options: { secrets: boolean }) => {
+        async (from: { scopeType: string; scopeId: string }, to: { scopeType: string; scopeId: string }, options: { secrets: boolean }) => {
             const withheld: string[] = [];
-            for (const row of db.envVars.filter((one) => one.scopeId === from.scopeId)) {
+            for (const row of db.envVars.filter((one) => one.scopeType === from.scopeType && one.scopeId === from.scopeId)) {
                 if (row.isSecret && !options.secrets) {
                     withheld.push(row.key as string);
                     continue;
@@ -340,6 +344,53 @@ describe("applying a sync", () => {
         expect(createApplication).not.toHaveBeenCalled();
         expect(prismaMock.envVar.upsert).not.toHaveBeenCalled();
         expect(prismaMock.application.update).not.toHaveBeenCalled();
+    });
+});
+
+describe("a service's files", () => {
+    const file = { scopeType: "file", isSecret: true };
+    const inStaging = () =>
+        db.envVars.filter(
+            (row) => row.scopeType === "file" && row.scopeId === staged("api").id
+        );
+    const staged = (slug: string) =>
+        db.applications.find((app) => app.environmentId === staging.id && app.slug === slug)!;
+    const live = () =>
+        db.applications.find((app) => app.environmentId === production.id && app.slug === "api")!;
+
+    it("are synced beside its variables, by their path, never as a variable", async () => {
+        db.envVars.push(variable(live().id as string, "/etc/key.pem", "KEY", file));
+        const preview = await sync.previewSync(production.id, staging.id, OWNER, EVERYTHING);
+        expect(JSON.stringify(preview)).not.toContain('"KEY"');
+        const outcome = await sync.applySync({
+            sourceId: production.id,
+            targetId: staging.id,
+            ownerId: OWNER,
+            actorId: "user-1",
+            items: ["var:api:/etc/key.pem"],
+            reach: EVERYTHING
+        });
+        expect(outcome.failures).toEqual([]);
+        expect(inStaging()).toMatchObject([{ key: "/etc/key.pem", isSecret: true, value: "KEY" }]);
+    });
+
+    it("go with a copy of the environment, and are withheld from a preview when secret", async () => {
+        db.envVars.push(
+            variable(live().id as string, "/etc/app.yml", "a: 1", { scopeType: "file" }),
+            variable(live().id as string, "/etc/key.pem", "KEY", file)
+        );
+        const made = await cloneEnvironment(production.id, OWNER, {
+            name: "PR 7",
+            preview: { pullRequest: 7, repo: "acme/shop", sha: "abc" } as never
+        });
+        const copy = db.applications.find(
+            (app) => app.environmentId === made.id && app.slug === "api"
+        )!;
+        const files = db.envVars.filter(
+            (row) => row.scopeType === "file" && row.scopeId === copy.id
+        );
+        expect(files.map((row) => row.key)).toEqual(["/etc/app.yml"]);
+        expect(made.withheld).toContain("/etc/key.pem");
     });
 });
 

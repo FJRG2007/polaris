@@ -94,6 +94,10 @@ fn capabilities(config: &Config) -> serde_json::Value {
         // (`X-Polaris-Target`, `X-Polaris-Build-Args`). An older daemon ignores
         // both headers, so a dashboard refuses such a build there instead.
         "buildOptions": true,
+        // Writes a service's `files` on the host and mounts them read-only. An
+        // older daemon refuses a spec that carries any, so a dashboard says so
+        // before asking.
+        "serviceFiles": true,
         // Lets Polaris's own Matter bridge image, and nothing else, run on the
         // host's network (mDNS discovery needs it). A dashboard newer than this
         // daemon keeps the bridge on an isolated network until it updates.
@@ -482,6 +486,10 @@ fn deploy_up<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Response
             );
         }
     }
+    if let Err(e) = deploy::write_service_files(&state.config, &spec) {
+        eprintln!("writing the files of {} failed: {e}", spec.project);
+        return Response::text(502, "Bad Gateway", "could not write the service's files");
+    }
     let yaml = deploy::render_compose(&spec, &state.config);
     match deploy::compose_up(&state.config, &spec.project, &yaml) {
         Ok(reader) => stream_response(reader),
@@ -621,7 +629,10 @@ fn deploy_dirs_remove<R: Read>(state: &AppState, req: &Request, body: &mut R) ->
         }
     }
     match crate::deploy_dirs::remove(&state.config.deploy_root, &request.project) {
-        Ok(removed) => Response::json(200, "OK", &serde_json::json!({ "removed": removed })),
+        Ok(removed) => {
+            crate::service_files::forget(&state.config.mount_root, &request.project);
+            Response::json(200, "OK", &serde_json::json!({ "removed": removed }))
+        }
         Err(msg) => Response::text(502, "Bad Gateway", &msg),
     }
 }
@@ -649,6 +660,10 @@ fn deploy_stack_up<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Re
         networks::is_connector_project(&spec.project),
     ) {
         return Response::text(502, "Bad Gateway", &msg);
+    }
+    if let Err(e) = deploy::write_service_files(&state.config, &spec) {
+        eprintln!("writing the files of {} failed: {e}", spec.project);
+        return Response::text(502, "Bad Gateway", "could not write the service's files");
     }
     let yaml = deploy::render_compose(&spec, &state.config);
     match deploy::stack_up(&state.config, &spec.project, &yaml) {
@@ -2643,5 +2658,6 @@ mod tests {
         assert_eq!(caps["countedRestart"], true);
         assert_eq!(caps["gpuDevices"], true);
         assert_eq!(caps["buildOptions"], true);
+        assert_eq!(caps["serviceFiles"], true);
     }
 }

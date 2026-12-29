@@ -40,6 +40,9 @@ export interface HostdCapabilityReport {
     /** Whether the daemon passes a Dockerfile build its target stage and ARG
      *  values. Absent on a daemon that predates it, which ignores both. */
     readonly buildOptions?: boolean;
+    /** Whether the daemon writes a service's files and mounts them. Absent on a
+     *  daemon that predates it, which refuses a service that has any. */
+    readonly serviceFiles?: boolean;
     /** Whether the daemon lets Polaris's own Matter bridge image run on the
      *  host's network. Absent on a daemon that predates it, where the bridge
      *  stays on an isolated network. */
@@ -68,6 +71,7 @@ export interface Capabilities {
     readonly countedRestart: boolean;
     readonly gpuDevices: boolean;
     readonly buildOptions: boolean;
+    readonly serviceFiles: boolean;
     readonly hostNetwork: boolean;
     readonly kubernetes: boolean;
     readonly systemd: boolean;
@@ -88,6 +92,7 @@ export const LIMITED_CAPABILITIES: Capabilities = {
     countedRestart: false,
     gpuDevices: false,
     buildOptions: false,
+    serviceFiles: false,
     hostNetwork: false,
     kubernetes: false,
     systemd: false,
@@ -125,6 +130,7 @@ export function deriveCapabilities(
         countedRestart: reported.countedRestart ?? false,
         gpuDevices: reported.gpuDevices ?? false,
         buildOptions: reported.buildOptions ?? false,
+        serviceFiles: reported.serviceFiles ?? false,
         hostNetwork: reported.hostNetwork ?? false,
         kubernetes: reported.kubernetes,
         systemd: reported.systemd,

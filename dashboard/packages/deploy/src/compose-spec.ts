@@ -6,6 +6,7 @@
  * `DeploySpec` (serde, deny_unknown_fields) field-for-field.
  */
 
+import { composeFiles, serviceFilesDir, type ComposeSpecFile } from "./service-files.js";
 import { isIP } from "node:net";
 import { traefikLabels } from "./traefik.js";
 import type {
@@ -146,6 +147,9 @@ export interface ComposeSpecService {
      *  a process that is not root inside needs to open them. Only beside
      *  `devices`. */
     readonly groupAdd?: readonly number[];
+    /** Files written on the machine and mounted read-only (see
+     *  `service-files.ts`). */
+    readonly files?: readonly ComposeSpecFile[];
 }
 
 /** How many NVIDIA cards a container asks for. */
@@ -428,6 +432,7 @@ export function appComposeSpec(
                     target: volume.mountPath,
                     kind: volume.kind
                 })),
+                ...(plan.files && plan.files.length > 0 ? { files: composeFiles(plan.files) } : {}),
                 labels,
                 ...(plan.command && plan.command.length > 0 ? { command: [...plan.command] } : {}),
                 networks,
@@ -952,7 +957,8 @@ export function renderComposeYaml(
                 );
             }
         }
-        if (service.volumes.length > 0) {
+        const files = service.files ?? [];
+        if (service.volumes.length > 0 || files.length > 0) {
             lines.push("    volumes:");
             for (const volume of service.volumes) {
                 const source =
@@ -962,6 +968,10 @@ export function renderComposeYaml(
                           ? `${mountRoot}/${volume.source}`
                           : volume.source;
                 lines.push(`      - ${yamlQuote(`${source}:${volume.target}`)}`);
+            }
+            for (const file of files) {
+                const source = `${serviceFilesDir(mountRoot, spec.project)}/${file.id}`;
+                lines.push(`      - ${yamlQuote(`${source}:${file.path}:ro`)}`);
             }
         }
         if (Object.keys(service.labels).length > 0) {

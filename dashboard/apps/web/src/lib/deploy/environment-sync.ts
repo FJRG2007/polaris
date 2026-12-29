@@ -21,6 +21,7 @@ import { loadEnv } from "@polaris/config";
 import { slugify } from "@polaris/deploy";
 import * as quotas from "@/lib/orgs/quotas";
 import { decryptedValue } from "./env-values";
+import { FILE_SCOPE } from "./service-files";
 import { redactSource } from "./redact-source";
 import { encryptSecret } from "@polaris/storage";
 import * as quota from "@/lib/orgs/quota-service";
@@ -54,7 +55,7 @@ async function readEnvironment(environmentId: string, ownerId: string) {
             OR: [
                 { scopeType: "environment", scopeId: environment.id },
                 {
-                    scopeType: "application",
+                    scopeType: { in: ["application", FILE_SCOPE] },
                     scopeId: { in: environment.applications.map((one) => one.id) }
                 }
             ]
@@ -185,7 +186,9 @@ function snapshotOf(read: ReadEnvironment): core.SyncSnapshot {
             settings: settingsOf(application),
             variables: variablesOf(
                 variables.filter(
-                    (row) => row.scopeType === "application" && row.scopeId === application.id
+                    (row) =>
+                        (row.scopeType === "application" || row.scopeType === FILE_SCOPE) &&
+                        row.scopeId === application.id
                 )
             ),
             volumes: application.volumes.map((volume) => ({
@@ -248,7 +251,7 @@ export interface SyncOutcome {
 /** Write one variable from the source onto the target scope, ciphertext as it is. */
 async function copyVariable(
     row: StoredVariable,
-    to: { scopeType: "application" | "environment"; scopeId: string }
+    to: { scopeType: "application" | "environment" | "file"; scopeId: string }
 ): Promise<void> {
     let data: {
         isSecret: boolean;
@@ -384,7 +387,9 @@ async function discardHalfAdded(environmentId: string, slug: string, ownerId: st
             select: { id: true }
         });
         if (!half) return;
-        await prisma.envVar.deleteMany({ where: { scopeType: "application", scopeId: half.id } });
+        await prisma.envVar.deleteMany({
+            where: { scopeType: { in: ["application", FILE_SCOPE] }, scopeId: half.id }
+        });
         await prisma.wafRule.deleteMany({ where: { scopeType: "application", scopeId: half.id } });
         const { deleteApplication } = await import("@/lib/deploy-service");
         await deleteApplication(half.id, ownerId);
@@ -487,7 +492,14 @@ export async function applySync(input: {
                     const key = item.key ?? "";
                     const scope =
                         item.kind === "variable"
-                            ? { scopeType: "application" as const, from: from?.id, to: into?.id }
+                            ? {
+                                  // A path is a file's: no variable's name starts with one.
+                                  scopeType: key.startsWith("/")
+                                      ? ("file" as const)
+                                      : ("application" as const),
+                                  from: from?.id,
+                                  to: into?.id
+                              }
                             : {
                                   scopeType: "environment" as const,
                                   from: source.environment.id,

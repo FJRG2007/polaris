@@ -6847,7 +6847,8 @@ model DnsCutover {
 // Polymorphic (no FK) like PolicyAttachment; secrets use the envelope columns.
 model EnvVar {
     id             String   @id @default(uuid(7)) @db.Uuid
-    // application | environment | group (a VariableGroup)
+    // application | environment | group (a VariableGroup) | file (a file in a
+    // service's container: scopeId is the service, key the path, value the contents)
     scopeType      String
     scopeId        String   @db.Uuid
     key            String

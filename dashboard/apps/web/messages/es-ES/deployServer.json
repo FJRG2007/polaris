@@ -50,6 +50,15 @@
         "deleteFailed": "No se pudo eliminar el servicio",
         "duplicateFailed": "No se pudo duplicar el servicio"
     },
+    "files": {
+        "gone": "Ese archivo ya no existe",
+        "taken": "Ya hay un archivo en esa ruta",
+        "volume": "Ya hay un volumen montado en esa ruta",
+        "count": "Este servicio ya tiene el máximo de archivos",
+        "empty": "Añade antes el contenido del archivo",
+        "invalid": "Revisa la ruta y el contenido",
+        "failed": "No ha funcionado. Vuelve a intentarlo en un momento."
+    },
     "variables": {
         "gone": "Esa variable ya no existe",
         "revealFailed": "No se pudo mostrar la variable",
