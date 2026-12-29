@@ -25,7 +25,12 @@ const world = vi.hoisted(() => ({
     answers: true,
     working: 0,
     grace: undefined as number | undefined,
-    beside: [] as string[]
+    beside: [] as string[],
+    /** What the new server's own copy does: follows, or not; still close at the switch;
+     *  has everything once the old one stopped. */
+    follows: false,
+    close: true,
+    whole: true
 }));
 
 function matches(row: Row | null, where: Row): boolean {
@@ -131,7 +136,25 @@ vi.mock("@/lib/deploy/runtime", () => ({
         };
     }
 }));
+vi.mock("@/lib/server-moves/follow", async () => {
+    const { MoveFailed } = await import("@/lib/server-moves/service");
+    return {
+        follow: async () => {
+            if (world.follows) world.log.push("new follows old");
+            return world.follows;
+        },
+        isClose: async () => world.close,
+        startReader: async () => undefined,
+        stopBeingFollowed: async () => void world.log.push("nobody follows old"),
+        finishFollowing: async () => {
+            world.log.push(`last changes, ${world.up.has("db@old") ? "running" : "stopped"}`);
+            if (!world.whole)
+                throw new MoveFailed({ code: "copy", detail: "the last changes did not arrive" });
+        }
+    };
+});
 vi.mock("@/lib/database-service", () => ({
+    followerCommand: () => ["postgres"],
     deployDatabaseAndWait: async (_id: string, _owner: string, _user: string, options: Row) => {
         expect(options.moving).toBe(true);
         world.log.push(`deploy on ${world.db!.targetId}`);
@@ -220,6 +243,9 @@ beforeEach(() => {
         working: 0,
         grace: undefined,
         beside: [],
+        follows: false,
+        close: true,
+        whole: true,
         db: {
             id: DB,
             name: "orders",
@@ -252,6 +278,8 @@ describe("moving a running database", () => {
         await reaches("finished");
         expect(world.log).toEqual([
             "image on new",
+            // Following it was tried and could not be done here.
+            "nobody follows old",
             "copy, running",
             "callers wait at new",
             "CHECKPOINT",
@@ -363,6 +391,95 @@ describe("moving a running database", () => {
         await reaches("failed");
         expect(world.log).not.toContain("stop on old");
         expect(await problem()).toMatchObject({ code: "other-processor" });
+    });
+});
+
+describe("moving a PostgreSQL the new server follows", () => {
+    const copies = () => world.log.filter((line) => line.includes("copy"));
+
+    beforeEach(() => {
+        world.follows = true;
+    });
+
+    it("copies no files at the switch, only the last changes", async () => {
+        await start();
+        await reaches("finished");
+        expect(world.log).toEqual([
+            "image on new",
+            "new follows old",
+            "callers wait at new",
+            "CHECKPOINT",
+            "stop on old",
+            "last changes, stopped",
+            "it is the one on new",
+            "deploy on new",
+            "callers led to new",
+            "gone from old"
+        ]);
+        expect([...world.up]).toEqual(["db@new"]);
+    });
+
+    it("carries the files when the copy fell behind, before anything stops", async () => {
+        world.close = false;
+        await start();
+        await reaches("finished");
+        expect(world.log.indexOf("nobody follows old")).toBeLessThan(
+            world.log.indexOf("stop on old")
+        );
+        expect(copies()).toEqual(["copy, running", "last copy, stopped"]);
+        expect(world.log).not.toContain("last changes, stopped");
+        expect([...world.up]).toEqual(["db@new"]);
+    });
+
+    it("goes back to the old one when the last changes do not arrive", async () => {
+        world.whole = false;
+        await start();
+        await reaches("failed");
+        expect(world.log).not.toContain("deploy on new");
+        expect(world.log.at(-1)).toBe("nobody follows old");
+        expect([...world.up]).toEqual(["db@old"]);
+        expect(world.db!.targetId).toBe("old");
+        expect(await problem()).toMatchObject({ code: "copy" });
+    });
+
+    it("starts the old one again when Polaris went away between the two", async () => {
+        world.deploy = async () => {
+            throw new Error("not reached");
+        };
+        world.whole = false;
+        await start();
+        await reaches("failed");
+        // As it is left by a restart: stopped, not switched, and nobody working on it.
+        world.log = [];
+        world.up = new Set();
+        Object.assign(world.move!, {
+            state: "releasing",
+            openKey: DB,
+            finishedAt: null,
+            error: null,
+            stopped: JSON.stringify(["db"]),
+            stoppedAt: new Date()
+        });
+        await service.sweepServerMoves();
+        await reaches("failed");
+        expect(world.log).toContain("start on old");
+        expect(world.log).not.toContain("last changes, stopped");
+        expect([...world.up]).toEqual(["db@old"]);
+        expect(world.db!.targetId).toBe("old");
+    });
+
+    it("is not tried for another engine, nor for one that is stopped", async () => {
+        world.db!.engine = "mysql";
+        await start();
+        await reaches("finished");
+        expect(world.log).not.toContain("new follows old");
+        expect(copies()).toEqual(["copy, running", "last copy, stopped"]);
+
+        Object.assign(world, { move: null, log: [], up: new Set() });
+        Object.assign(world.db!, { engine: "postgres", targetId: "old" });
+        await start();
+        await reaches("finished");
+        expect(world.log).not.toContain("new follows old");
     });
 });
 
