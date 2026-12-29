@@ -183,7 +183,13 @@ export function ServerSection({ app, onChanged }: { app: ProjectApp; onChanged: 
                 return;
             }
             if (refused)
-                setError(t(`server.move.problem.${refused}`, { detail: "-", needed: "-", free: "-" }));
+                setError(
+                    t(`server.move.problem.${refused}`, {
+                        detail: result.detail ?? "-",
+                        needed: "-",
+                        free: "-"
+                    })
+                );
             else if (result.error) setError(result.error);
             else onChanged();
             refresh();

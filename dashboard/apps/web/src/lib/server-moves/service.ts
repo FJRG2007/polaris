@@ -17,6 +17,7 @@ import * as hooks from "./hooks";
 import { rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { prisma, type Prisma } from "@polaris/db";
+import { neighborsOf } from "./neighbors";
 import { holdsImage, stageImage } from "./image";
 import * as deployService from "@/lib/deploy-service";
 import { storageHeld } from "@/lib/storage-moves/hold";
@@ -71,7 +72,7 @@ export type StartResult =
     | { readonly id: string }
     /** Nothing was running, so there was nothing to carry over. */
     | { readonly done: true }
-    | { readonly refused: plan.MoveRefusal };
+    | { readonly refused: plan.MoveRefusal; readonly detail?: string };
 
 export async function targetFor(serverId: string, ownerId: string) {
     if (!serverId || serverId === "local") return getOrCreateLocalTarget(ownerId);
@@ -119,6 +120,8 @@ export async function startServerMove(input: {
     }
     if (app.target.runtime === "swarm" || to.runtime === "swarm") return { refused: "swarm" };
     if (app.sourceType === "compose") return { refused: "compose-file" };
+    const beside = await neighborsOf({ ...app, ownerId: input.ownerId });
+    if (beside.length > 0) return { refused: "neighbors", detail: beside.join(", ") };
     if (storageHeld(app.id)) return { refused: "busy" };
     const [storage, deploying] = await Promise.all([
         prisma.storageMove.count({

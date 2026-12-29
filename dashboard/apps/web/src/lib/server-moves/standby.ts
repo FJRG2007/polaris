@@ -14,6 +14,7 @@
  */
 
 import { copyImage } from "./image";
+import { neighborsOf } from "./neighbors";
 import { isIP } from "node:net";
 import * as plan from "./standby-plan";
 import { isPrivateIp } from "@polaris/core";
@@ -101,6 +102,8 @@ async function serving(app: { readonly currentDeploymentId: string | null }) {
 
 async function prepare(row: Row, image: string | null): Promise<void> {
     const app = row.application;
+    const beside = await neighborsOf({ ...app, ownerId: row.ownerId });
+    if (beside.length > 0) return save(row, { error: "neighbors", checkedAt: new Date() });
     const copied =
         image !== null &&
         (await copyImage(app.target as TargetRow, row.target as TargetRow, row.ownerId, image));
@@ -215,6 +218,8 @@ async function watchOne(
         else await keepReady(row, now);
         return;
     }
+    // Started alone it would answer without its database, and stay parted from it.
+    if (row.error === "neighbors") return;
     if (!row.missedSince) return save(row, { missedSince: new Date(now) });
     const failed =
         move?.lost && move.state === "failed" && move.createdAt > row.missedSince ? move : null;
@@ -349,6 +354,8 @@ export async function setStandby(input: {
         const refusal = plan.standbyRefusal({ ...app, standby: target });
         if (refusal) return refusal;
         if (app.standby?.targetId === target.id) return null;
+        const beside = await neighborsOf({ ...app, ownerId: input.ownerId });
+        if (beside.length > 0) return "neighbors";
         const fresh = {
             targetId: target.id,
             actorId: input.actorId,

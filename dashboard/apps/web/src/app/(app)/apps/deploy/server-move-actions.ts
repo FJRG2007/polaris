@@ -26,7 +26,7 @@ const moveSchema = z.object({
     serverId: z.union([z.literal("local"), z.string().uuid()])
 });
 
-export type MoveReply = { refused?: MoveRefusal; error?: string };
+export type MoveReply = { refused?: MoveRefusal; detail?: string; error?: string };
 
 async function access(applicationId: string) {
     const user = await requirePermission("deploy.manage");
@@ -66,7 +66,7 @@ export async function startServerMoveAction(
     try {
         const { userId, ownerId } = await access(parsed.data.applicationId);
         const result = await moves.startServerMove({ ...parsed.data, ownerId, actorId: userId });
-        if ("refused" in result) return { refused: result.refused };
+        if ("refused" in result) return { refused: result.refused, detail: result.detail };
         revalidatePath(DEPLOY_PATH);
         return {};
     } catch (caught) {

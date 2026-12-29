@@ -66,6 +66,8 @@ export type MoveRefusal =
     | "same-server"
     | "swarm"
     | "compose-file"
+    /** It talks to others by names only its server knows. */
+    | "neighbors"
     | "busy"
     | "deploying"
     | "old-server-away"

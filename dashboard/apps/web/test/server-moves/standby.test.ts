@@ -9,6 +9,8 @@ import { shouldTakeOver, standbyRefusal } from "@/lib/server-moves/standby-plan"
 type Row = Record<string, unknown>;
 
 const world = vi.hoisted(() => ({
+    /** What it talks to on its own server. */
+    beside: [] as string[],
     app: {} as Record<string, unknown>,
     row: {} as Record<string, unknown>,
     move: null as Record<string, unknown> | null,
@@ -61,6 +63,7 @@ vi.mock("@/lib/server-moves/names", () => ({
     planNames: async () => [{ hostname: "shop.test", how: "cloudflare", to: "x", ttl: 60 }],
     restoreLifetimes: async () => undefined
 }));
+vi.mock("@/lib/server-moves/neighbors", () => ({ neighborsOf: async () => world.beside }));
 vi.mock("@/lib/deploy-audit", () => ({ recordDeployAudit: async () => undefined }));
 vi.mock("@/lib/notifications/operators", () => ({
     notifyOperators: async ({ level }: { level: string }) => void world.told.push(level)
@@ -72,6 +75,7 @@ const MINUTE = 60_000;
 const T0 = Date.parse("2026-12-29T10:00:00Z");
 
 beforeEach(() => {
+    world.beside = [];
     world.app = {
         id: "app",
         name: "Shop",
@@ -219,6 +223,17 @@ describe("being ready", () => {
         world.row.missedSince = new Date(T0 - 5 * MINUTE);
         await sweepStandbys(T0);
         expect(world.row).toMatchObject({ error: "files", missedSince: null });
+        expect(world.started).toEqual([]);
+    });
+
+    it("does not start one apart from the database it talks to", async () => {
+        world.beside = ["Orders"];
+        world.row.checkedAt = null;
+        await sweepStandbys(T0);
+        await vi.waitFor(() => expect(world.row.error).toBe("neighbors"));
+        down();
+        await sweepStandbys(T0 + MINUTE);
+        await sweepStandbys(T0 + 5 * MINUTE);
         expect(world.started).toEqual([]);
     });
 

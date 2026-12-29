@@ -3906,7 +3906,7 @@ async function systemEnv(
     };
 }
 
-async function mergedEnv(
+export async function mergedEnv(
     environmentId: string,
     applicationId: string
 ): Promise<Record<string, string>> {

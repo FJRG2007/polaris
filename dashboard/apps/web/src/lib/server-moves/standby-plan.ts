@@ -7,6 +7,8 @@ export const STANDBY_PROBLEMS = [
     "polaris-server",
     "swarm",
     "compose-file",
+    /** It talks to others by names only its server knows. */
+    "neighbors",
     "same-server",
     /** The running release's image was not kept, so there is nothing to have ready. */
     "no-image",

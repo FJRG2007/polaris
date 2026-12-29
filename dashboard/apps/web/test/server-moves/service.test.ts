@@ -11,6 +11,8 @@ type Row = Record<string, unknown>;
 
 const APP = "0190a000-0000-7000-8000-000000000001";
 const world = vi.hoisted(() => ({
+    /** What it talks to on its own server. */
+    beside: [] as string[],
     app: {} as Record<string, unknown>,
     move: null as Record<string, unknown> | null,
     deployment: null as Record<string, unknown> | null,
@@ -185,6 +187,7 @@ vi.mock("@/lib/deploy-volume-service", () => ({
     volumeMountSource: () => ({ kind: "volume", source: "shop_data" })
 }));
 vi.mock("@/lib/apps/install-duplicate", () => ({ volumeAt: () => "shop_data" }));
+vi.mock("@/lib/server-moves/neighbors", () => ({ neighborsOf: async () => world.beside }));
 vi.mock("@/lib/deploy-audit", () => ({ recordDeployAudit: async () => undefined }));
 vi.mock("@/lib/deploy/file-access", () => ({ refreshFileAccess: async () => undefined }));
 vi.mock("@/lib/storage-moves/hold", () => ({ storageHeld: () => false }));
@@ -229,6 +232,7 @@ const reaches = (state: string) =>
     vi.waitFor(() => expect(world.move).toMatchObject({ state, leaseToken: null }), 8_000);
 
 beforeEach(() => {
+    world.beside = [];
     world.app = {
         id: APP,
         targetId: "old",
