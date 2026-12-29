@@ -1,4 +1,7 @@
 {
+    "account.ios-device.enroll": "Enrolled an iPhone to install the app",
+    "settings.ios-install.update": "Set the Apple account for iPhone installs",
+    "settings.ios-install.remove": "Removed the Apple account for iPhone installs",
     "*.ai-key.*": "Changed an AI provider key ({what})",
     "*.ai-key.added": "Added an AI provider key",
     "*.ai-key.audience": "Changed who can use an AI provider key",

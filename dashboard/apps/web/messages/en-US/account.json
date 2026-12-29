@@ -2136,6 +2136,35 @@
             "all": "See all {count} assistants"
         },
         "mobile": {
+            "paidProfileName": "Enroll this iPhone in Polaris",
+            "paidProfileDescription": "Sends this iPhone's identifier to your Polaris, so the app can be signed for it.",
+            "paidStepEnroll": "Enroll this iPhone",
+            "paidEnroll": "Download the enrollment profile",
+            "paidEnrollHint": "In Safari, tap Allow. Then open Settings, tap Profile Downloaded and Install.",
+            "paidDevices": "Your enrolled devices: {devices}",
+            "paidStepInstall": "Install Polaris",
+            "paidInstall": "Install the app",
+            "paidOpenOnPhone": "Do both steps in Safari on the iPhone, signed in to this Polaris at:",
+            "paidSlots": "Places Apple has used this year: {iphones} of {limit} iPhones, {ipads} of {limit} iPads.",
+            "paidUnreachable": "Could not ask where the install stands.",
+            "paidRetry": "Try again",
+            "paidState": {
+                "off": "Not switched on yet: an administrator has to add an Apple Developer account first.",
+                "insecure": "iOS only installs apps from an HTTPS address with a trusted certificate, and this Polaris has none here.",
+                "unpublished": "The iPhone app has not been published yet.",
+                "enroll": "Enroll your iPhone first.",
+                "processing": "Apple is still registering your device. On a new account this can take up to 72 hours; this page updates by itself.",
+                "preparing": "Signing the app for your device...",
+                "failed": "The app could not be prepared. An administrator can see why in Management > iPhone install."
+            },
+            "paidFix": {
+                "off": "Add the account",
+                "insecure": "Set up an address"
+            },
+            "paidReturn": {
+                "failed": "The iPhone could not be enrolled. Download the profile again.",
+                "full": "You already have as many devices enrolled as one person may."
+            },
             "title": "Polaris for phones",
             "description": "Chat, calls and everything else on your phone.",
             "elsewhere": "The Android app is listed with its files on the Downloads page of your Polaris.",
@@ -2148,7 +2177,7 @@
             "recommended": "Recommended",
             "sidestore": "Free Apple ID. Set up once from a computer, then renews on the phone over Wi-Fi with a pairing file and a loopback VPN app.",
             "altstore": "Free Apple ID. AltServer must run on a computer on the same network to renew every 7 days.",
-            "paid": "99 USD a year. One-year signature, push and VPN entitlements, no App Store review. The app has no VPN tunnel of its own yet.",
+            "paid": "Paid Apple account: your Polaris signs the app with its own Apple Developer account and installs it from Safari, with no computer. The signature lasts a year.",
             "freeTitle": "Limits with a free Apple ID",
             "freeExpiry": "Expires every 7 days unless renewed",
             "freeApps": "3 sideloaded apps, 10 app IDs every 7 days",

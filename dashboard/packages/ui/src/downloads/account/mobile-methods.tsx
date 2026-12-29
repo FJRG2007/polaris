@@ -41,13 +41,17 @@ function isApplePhone(agent: string, touchPoints: number): boolean {
 export function MobileMethods({
     repo,
     android,
-    ios
+    ios,
+    paid
 }: {
     repo: string;
     /** The Android files, which wait on GitHub and the stores on their own. */
     android: ReactNode;
     /** The iPhone release (`IosFilesOffer`), likewise. */
     ios: ReactNode;
+    /** Installing with the operator's own Apple account, which only a Polaris
+     *  can do; the public site has none and shows the IPA instead. */
+    paid?: ReactNode;
 }) {
     const t = useTranslations("account");
     const locale = useLocale();
@@ -57,6 +61,11 @@ export function MobileMethods({
 
     useEffect(() => {
         if (isApplePhone(navigator.userAgent, navigator.maxTouchPoints ?? 0)) setPhone("ios");
+        // Coming back from enrolling a phone, or following the link to it.
+        if (new URLSearchParams(window.location.search).has("ios")) {
+            setPhone("ios");
+            setIosWay("paid");
+        }
     }, []);
 
     const guide = (
@@ -142,7 +151,11 @@ export function MobileMethods({
                         ) : null}
                         <span className="min-w-0">{t(`downloads.mobile.${iosWay}`)}</span>
                     </p>
-                    <IosChoice.Provider value={iosWay}>{ios}</IosChoice.Provider>
+                    {iosWay === "paid" && paid ? (
+                        paid
+                    ) : (
+                        <IosChoice.Provider value={iosWay}>{ios}</IosChoice.Provider>
+                    )}
                     <div>
                         <StepsDialog
                             label={t("downloads.mobile.iosOpen")}

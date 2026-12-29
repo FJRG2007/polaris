@@ -30,6 +30,7 @@ export function DownloadsPage({
     terminalFiles,
     mobileFiles,
     iosFiles,
+    iosPaid,
     tv,
     signedFirefox,
     thisDevice
@@ -56,6 +57,8 @@ export function DownloadsPage({
     mobileFiles?: ReactNode;
     /** The iPhone release on the phones card (`IosFilesOffer`). */
     iosFiles: ReactNode;
+    /** Installing on an iPhone with this Polaris's own Apple account. */
+    iosPaid?: ReactNode;
     /**
      * The TV card, where this page can offer its install. Without one, the card
      * still says what Polaris TV is and what installing it takes.
@@ -153,6 +156,7 @@ export function DownloadsPage({
                             )
                         }
                         ios={iosFiles}
+                        paid={iosPaid}
                     />
                 </DownloadCard>
 
