@@ -27,6 +27,7 @@ describe("the threshold form", () => {
             "ok",
             "ok",
             "ok",
+            "ok",
             "ok"
         ]);
     });
@@ -38,7 +39,8 @@ describe("the threshold form", () => {
             subjectId: "required",
             comparator: "ok",
             value: "required",
-            streak: "ok"
+            streak: "ok",
+            repeatMinutes: "ok"
         });
     });
 

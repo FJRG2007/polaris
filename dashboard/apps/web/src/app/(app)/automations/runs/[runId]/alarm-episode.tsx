@@ -11,7 +11,7 @@ import { Badge } from "@polaris/ui";
 import { took } from "../runs-view";
 import { when } from "@/app/(app)/automations/shared";
 import type { EpisodeView } from "@/lib/automations/alarm-episodes";
-import { comparatorSymbol } from "@/lib/automations/threshold-form";
+import { comparatorSymbol, isUpDownSource } from "@/lib/automations/threshold-form";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { useSourceLabel } from "@/app/(app)/automations/[id]/threshold-fields";
 
@@ -39,7 +39,9 @@ export function AlarmEpisodeCard({ episode }: { episode: EpisodeView }) {
             <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                 <h2 className="min-w-0 truncate font-semibold">
                     {t("episode.title")}: {label(episode.source)}{" "}
-                    {comparatorSymbol(episode.comparator)} {number(episode.threshold)}
+                    {isUpDownSource(episode.source)
+                        ? null
+                        : `${comparatorSymbol(episode.comparator)} ${number(episode.threshold)}`}
                 </h2>
                 <Badge variant={ongoing ? "danger" : "success"}>
                     {t(ongoing ? "episode.ongoing" : "episode.resolved")}

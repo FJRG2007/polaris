@@ -63,7 +63,7 @@ vi.mock("@/lib/server-moves/names", () => ({
     planNames: async () => [{ hostname: "shop.test", how: "cloudflare", to: "x", ttl: 60 }],
     restoreLifetimes: async () => undefined
 }));
-vi.mock("@/lib/server-moves/neighbors", () => ({ neighborsOf: async () => world.beside }));
+vi.mock("@/lib/private-paths/find", () => ({ neighborsOf: async () => world.beside }));
 vi.mock("@/lib/deploy-audit", () => ({ recordDeployAudit: async () => undefined }));
 vi.mock("@/lib/notifications/operators", () => ({
     notifyOperators: async ({ level }: { level: string }) => void world.told.push(level)

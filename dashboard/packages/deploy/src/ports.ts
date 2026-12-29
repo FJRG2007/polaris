@@ -224,8 +224,15 @@ export interface RuntimePorts {
     /** Run a command inside a container to completion and report how it went.
      *  The counterpart to `exec` for work whose result decides what happens next -
      *  provisioning a database inside an engine that is already running has to
-     *  know whether the statement was accepted. */
-    runIn(container: string, argv: readonly string[]): Promise<ExecResult>;
+     *  know whether the statement was accepted.
+     *
+     *  A command that says nothing for half an hour is given up on, unless it is
+     *  `long`: copying a large database is silent for as long as it takes. */
+    runIn(
+        container: string,
+        argv: readonly string[],
+        options?: { readonly long?: boolean }
+    ): Promise<ExecResult>;
     /**
      * Stream a file out of a container, as bytes.
      *

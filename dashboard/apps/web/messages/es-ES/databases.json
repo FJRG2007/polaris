@@ -331,10 +331,8 @@
         "test": "Probar la conexión",
         "testNamed": "Probar {name}",
         "edit": "Editar",
-        "editNamed": "Editar {name}",
-        "removeNamed": "Quitar {name}",
         "save": "Guardarla como conexión",
-        "saveNamed": "Guardar {name} como conexión"
+        "actionsNamed": "Acciones de {name}"
     },
     "tabs": {
         "activity": "Actividad",
@@ -410,7 +408,13 @@
     "activity": {
         "title": "Actividad en el tiempo",
         "range": "Periodo",
-        "ranges": { "1h": "1 hora", "6h": "6 horas", "24h": "24 horas", "7d": "7 días", "30d": "30 días" },
+        "ranges": {
+            "1h": "1 hora",
+            "6h": "6 horas",
+            "24h": "24 horas",
+            "7d": "7 días",
+            "30d": "30 días"
+        },
         "refresh": "Actualizar",
         "collecting": "Recogiendo historial. Polaris toma una lectura por minuto, así que las gráficas se llenan poco a poco.",
         "tiles": {
@@ -483,7 +487,10 @@
                 "indexes": "Los índices ocupan más espacio que la propia tabla.",
                 "dead": "Una parte grande de las filas está muerta y espera un vacuum."
             },
-            "attention": { "watch": "Revisar", "high": "Pesada" }
+            "attention": {
+                "watch": "Revisar",
+                "high": "Pesada"
+            }
         },
         "indexes": {
             "title": "Índices",
@@ -491,7 +498,12 @@
             "summary": "{unused, plural, =0 {Todos los índices se han usado.} one {# índice nunca se ha usado y ocupa {size}.} other {# índices nunca se han usado y ocupan {size}.}}",
             "unusedOnly": "Nunca usados",
             "noneUnused": "Ningún índice está sin usar.",
-            "cols": { "index": "Índice", "table": "Tabla", "size": "Tamaño", "scans": "Lecturas" },
+            "cols": {
+                "index": "Índice",
+                "table": "Tabla",
+                "size": "Tamaño",
+                "scans": "Lecturas"
+            },
             "primary": "Clave primaria",
             "unique": "Único",
             "unused": "Nunca usado",
@@ -501,8 +513,17 @@
             "title": "Latencia por consulta",
             "note": "Las consultas en las que la base de datos pasa el tiempo, sin los valores.",
             "kind": "Tipo de consulta",
-            "kinds": { "all": "Todas", "read": "Lecturas", "write": "Escrituras", "other": "Otras" },
-            "sorts": { "total": "Tiempo total", "mean": "Tiempo medio", "calls": "Llamadas" },
+            "kinds": {
+                "all": "Todas",
+                "read": "Lecturas",
+                "write": "Escrituras",
+                "other": "Otras"
+            },
+            "sorts": {
+                "total": "Tiempo total",
+                "mean": "Tiempo medio",
+                "calls": "Llamadas"
+            },
             "empty": "Aún no se ha registrado nada de este tipo.",
             "enable": "Activar",
             "confirmTitle": "¿Reiniciar esta base de datos?",
@@ -521,7 +542,11 @@
                 "readOnly": "Esta conexión es de solo lectura, así que no se puede crear la extensión. Desactiva el solo lectura de la conexión para activarlo.",
                 "denied": "Se están registrando consultas, pero esta cuenta de la base de datos no puede leerlas. Necesita el rol pg_read_all_stats."
             },
-            "totals": { "read": "Latencia de lectura", "write": "Latencia de escritura", "calls": "{calls} llamadas" },
+            "totals": {
+                "read": "Latencia de lectura",
+                "write": "Latencia de escritura",
+                "calls": "{calls} llamadas"
+            },
             "cols": {
                 "statement": "Consulta",
                 "calls": "Llamadas",
@@ -652,5 +677,89 @@
         "description": "Cada fila se busca por su clave primaria. No se puede deshacer.",
         "confirm": "{count, plural, one {Borrar fila} other {Borrar # filas}}",
         "done": "{count, plural, one {# fila borrada.} other {# filas borradas.}}"
+    },
+    "backups": {
+        "open": "Copias de seguridad...",
+        "now": "Copiar ahora",
+        "title": "Copias de {name}",
+        "body": "Cada copia contiene la base de datos entera. Sigue funcionando mientras se hace.",
+        "when": "Cada cuánto",
+        "byHand": "Solo si lo pido",
+        "planHint": "El plan decide cada cuánto, dónde van las copias y cuántas se guardan.",
+        "noPlans": "Aún no hay planes. <a>Crea uno en Copias</a> para programarlas.",
+        "last": "Última copia:",
+        "none": "Aún no tiene copias.",
+        "copies": "Ver copias y restaurar",
+        "started": "Haciendo copia de {name}.",
+        "follow": "Ver progreso"
+    },
+    "transfer": {
+        "open": "Copiar datos a...",
+        "title": "Copiar los datos a otra base",
+        "body": "Se copia todo lo que hay en esta base. La original solo se lee y queda como está.",
+        "where": "Destino",
+        "new": "Una base nueva en Polaris",
+        "newHint": "Polaris la crea, la ejecuta y la cuida.",
+        "existing": "Una base de la lista",
+        "existingHint": "De Polaris o guardada aquí. Se reemplaza su contenido.",
+        "place": "Proyecto y entorno",
+        "pickPlace": "Elige dónde",
+        "searchPlace": "Buscar proyectos",
+        "noPlaces": "Crea antes un proyecto en Deploy.",
+        "name": "Nombre",
+        "into": "Copiar en",
+        "choose": "Elige una base",
+        "noTargets": "Ninguna otra base de aquí usa el mismo motor y admite cambios. Una conexión de solo lectura debe permitirlos antes.",
+        "replaces": "Reemplazar todo lo que hay en {name}. Antes se hace una copia para poder restaurarlo.",
+        "meanwhile": "Lo que se escriba en la original después de empezar no se incluye. Si no puede faltar nada, para antes las apps que escriben en ella.",
+        "start": "Empezar a copiar",
+        "incomplete": "Elige dónde van los datos.",
+        "list": "Datos copiándose",
+        "route": "{source} a {target}",
+        "dismiss": "Descartar",
+        "finished": "Se ha copiado todo.",
+        "before": "Ver lo que había antes",
+        "steps": {
+            "reading": "Leyendo los datos",
+            "creating": "Creando la base nueva",
+            "keeping": "Copiando lo que hay en el destino",
+            "loading": "Cargando los datos",
+            "done": "Hecho"
+        }
+    },
+    "copySaid": {
+        "connectionGone": "Esa conexión ya no está.",
+        "noDatabaseNamed": "{name} no indica qué base de datos copiar. Ponla en la conexión, en Bases de datos.",
+        "versionUnknown": "{name} no ha dicho qué versión es, así que no hay herramientas para copiarla.",
+        "notOpened": "No se pudo abrir {name}.",
+        "cannotReceive": "Este servidor aún no puede recibir archivos. Actualiza Polaris y prueba otra vez.",
+        "noContainers": "Este Polaris no puede ejecutar contenedores, y hacen falta para copiar una base de datos.",
+        "toolsNotStarted": "No se pudieron iniciar las herramientas de {engine} {version}. Revisa que este servidor tenga internet y espacio libre en disco.",
+        "tunnelNotHanded": "No se pudo pasar a la copia el túnel SSH a {name}. Actualiza Polaris y prueba otra vez.",
+        "tunnelNotOpened": "El túnel SSH a {name} no se abrió.",
+        "notWhole": "La copia no llegó entera. Prueba otra vez.",
+        "olderServer": "{name} usa la versión {target} y los datos vienen de la {source}. Actualízala antes. No se ha cambiado nada.",
+        "redisElsewhere": "Una copia de Redis solo se puede cargar en uno que ejecute Polaris. {name} está en otro sitio, así que no se ha cambiado nada.",
+        "readOnly": "{name} es de solo lectura. Permite antes los cambios en los ajustes de la conexión. No se ha cambiado nada.",
+        "otherEngineCopy": "Esa copia es de un motor distinto al de {name}. No se ha cambiado nada.",
+        "redisName": "Redis solo se puede copiar si la conexión comprueba quién firmó el certificado, no el nombre que lleva. Cámbialo en los ajustes de la conexión.",
+        "polarisItself": "La base de datos de Polaris no se puede mover desde aquí. Exporta todo Polaris desde Ajustes.",
+        "spread": "{name} está repartida en varios servidores, así que no se puede copiar como una sola base de datos.",
+        "nothingToCopy": "{name} no tiene nada de lo que hacer una copia.",
+        "intoItself": "Una base de datos no se puede copiar en sí misma.",
+        "otherEngine": "{target} usa un motor distinto al de {source}.",
+        "alreadyCopying": "Ya se están copiando datos en {name}. Espera a que termine.",
+        "wentWrong": "Algo falló al copiar. El origen no se ha cambiado.",
+        "restarted": "Polaris se reinició antes de terminar. El origen no se ha cambiado. Empieza otra vez.",
+        "notCopiedOut": "No se pudieron sacar los datos de {name}.",
+        "tooNew": "{name} usa la versión {version}, más nueva que las que ofrece Polaris. No se ha creado nada.",
+        "notCreated": "No se pudo crear la nueva base de datos.",
+        "notStarted": "{name} se creó pero no arrancó. Ábrela en Deploy para ver el motivo y después copia los datos en ella.",
+        "notKept": "No se pudo hacer copia de lo que tiene ahora {name}, así que no se ha sustituido nada.",
+        "dumpFailed": "Falló al sacar los datos: {said}",
+        "loadFailed": "Falló al cargar la copia: {said}",
+        "checkFailed": "Falló al comprobar que la copia está entera: {said}",
+        "wipeFailed": "Falló al quitar el contenido actual: {said}",
+        "planMissing": "Ese plan no existe"
     }
 }

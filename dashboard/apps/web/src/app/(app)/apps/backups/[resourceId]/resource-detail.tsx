@@ -228,7 +228,8 @@ export function ResourceDetailView({ resourceId }: { resourceId: string }) {
                                 {t("detail.restoreBody", { where: restoring.where })}{" "}
                                 {resource?.restoreNote
                                     ? resource.restoreNote
-                                    : resource?.kind === "managed-database"
+                                    : resource?.kind === "managed-database" ||
+                                        resource?.kind === "external-database"
                                       ? t("detail.restoreDatabase")
                                       : t("detail.restoreReplace")}
                             </DialogDescription>

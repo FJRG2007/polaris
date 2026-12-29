@@ -6,11 +6,26 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+const cast = vi.hoisted(() => ({
+    asked: vi.fn(async () => false),
+    props: null as null | {
+        endOnLeave?: boolean;
+        prepare?: () => Promise<unknown>;
+        onSession?: (session: unknown) => void;
+    }
+}));
 
 vi.mock("@polaris/app-host/client", () => ({
     hostUi: {
-        castPanel: { CastPanel: () => <p>tv list</p> },
+        castPanel: {
+            CastPanel: (props: NonNullable<typeof cast.props>) => {
+                cast.props = props;
+                return <p>tv list</p>;
+            }
+        },
+        confirmDialog: { useConfirm: () => [cast.asked, null] },
         arcadeRooms: { publicRoomCounts: async () => ({ ok: false }) }
     }
 }));
@@ -23,6 +38,7 @@ vi.mock("next/link", () => ({
 }));
 
 import { gameAddress } from "@/app/tv-show/tv-show-view";
+import { PlayOnTv } from "../../../arcade/src/screens/play-on-tv";
 import { GamesScreen } from "../../../arcade/src/screens/library";
 
 const devices = (list: { transport: string }[]) =>
@@ -58,6 +74,41 @@ describe("Play on a TV in the library", () => {
         devices([{ transport: "polaris" }]);
         render(<GamesScreen together={false} />);
         expect(await screen.findAllByText("tv.button")).toHaveLength(1);
+    });
+});
+
+describe("a party game sent to a TV", () => {
+    const opened = { code: "ABCD", token: "a".repeat(32), screen: "b".repeat(32) };
+
+    it("seats the opener and hands the TV a screen's place", async () => {
+        const fetched = vi.fn(async (..._: unknown[]) => Response.json(opened));
+        vi.stubGlobal("fetch", fetched);
+        render(<PlayOnTv gameId="four-in-a-row" party="four" />);
+        fireEvent.click(screen.getByText("tv.button"));
+        expect(cast.props?.endOnLeave).toBe(true);
+        let sent: unknown;
+        await act(async () => {
+            sent = await cast.props!.prepare!();
+        });
+        const [, init] = fetched.mock.calls.find(([url]) => url === "/api/arcade/party")! as [
+            string,
+            RequestInit
+        ];
+        expect(JSON.parse(String(init.body))).toMatchObject({ play: true });
+        expect(sent).toMatchObject({ match: { code: "ABCD", token: opened.screen } });
+    });
+
+    it("asks before closing takes a running game off the TV", async () => {
+        cast.asked.mockClear();
+        vi.stubGlobal("matchMedia", () => ({ matches: false }));
+        render(<PlayOnTv gameId="new-york" />);
+        fireEvent.click(screen.getByText("tv.button"));
+        act(() => cast.props!.onSession!({ state: { phase: "playing" } }));
+        await act(async () => {
+            fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+        });
+        expect(cast.asked).toHaveBeenCalled();
+        expect(screen.getByText("tv list")).toBeTruthy();
     });
 });
 
