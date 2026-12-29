@@ -18,6 +18,9 @@ const world = vi.hoisted(() => ({
     held: [] as string[],
     away: "" as string,
     startFails: false,
+    /** Servers that have the running release's image. */
+    holds: [] as string[],
+    ran: undefined as unknown,
     onDeploy: (async () => undefined) as () => Promise<void>
 }));
 
@@ -82,7 +85,9 @@ vi.mock("@polaris/db", () => {
         deployment: {
             count: async () => 0,
             findUnique: async ({ where }: { where: { id: string } }) =>
-                where.id === "dep-new" ? world.deployment : { imageKept: false },
+                where.id === "dep-new"
+                    ? world.deployment
+                    : { id: where.id, imageKept: world.holds.length > 0, imageTag: "polaris-release/shop:0123456789ab" },
             updateMany: async () => ({ count: 1 })
         },
         storageMove: { count: async () => 0 },
@@ -126,6 +131,7 @@ vi.mock("@/lib/deploy/runtime", () => ({
                 world.log.push(`${action} ${name} on ${target.id}`);
                 running.set(name, action === "start");
             },
+            hasImage: async () => world.holds.includes(target.id),
             composeUp: async () => undefined,
             composeDown: async () => undefined,
             dispose: async () => undefined
@@ -133,7 +139,8 @@ vi.mock("@/lib/deploy/runtime", () => ({
     }
 }));
 vi.mock("@/lib/deploy-service", () => ({
-    deployApplication: async () => {
+    deployApplication: async (...args: unknown[]) => {
+        world.ran = args[4];
         world.deployment = {
             trigger: "move",
             deployableId: APP,
@@ -237,6 +244,8 @@ beforeEach(() => {
     world.deployment = null;
     world.log = [];
     world.away = "";
+    world.holds = [];
+    world.ran = undefined;
     world.startFails = false;
     world.onDeploy = () => deployNew();
     running.clear();
@@ -372,4 +381,40 @@ it("takes the old copy down at once when asked to", async () => {
     await reaches("finished");
     expect(world.log.at(-1)).toBe("remove from old");
     expect(world.move).toMatchObject({ openKey: null });
+});
+
+describe("a service whose server went down", () => {
+    const takeOver = () =>
+        service.startOnStandby({
+            id: APP,
+            ownerId: "owner",
+            actorId: null,
+            currentDeploymentId: "dep-old",
+            from: { id: "old", label: "old" },
+            to: { id: "new", label: "new" }
+        });
+
+    it("starts on its backup from the image that is there, asking nothing of the old one", async () => {
+        world.app = { ...world.app, volumes: [] };
+        world.away = "old";
+        world.holds = ["new"];
+        world.onDeploy = () => deployNew();
+        expect(await takeOver()).toBe(true);
+        await vi.waitFor(() => expect(world.move?.state).toBe("settling"), { timeout: 10_000 });
+        // What is left there is taken down once somebody can reach it.
+        await service.finishServerMove(APP, "owner");
+        await vi.waitFor(() => expect(world.move?.state).toBe("finished"), { timeout: 4_000 });
+        expect(world.ran).toMatchObject({ kind: "move", imageTag: "polaris-release/shop:0123456789ab" });
+        expect(world.app.targetId).toBe("new");
+        // Only started there: nothing was stopped or copied on the way.
+        expect(world.log).toEqual(["start on new", "remove from old"]);
+    }, 15_000);
+
+    it("does not start twice", async () => {
+        world.app = { ...world.app, volumes: [] };
+        world.holds = ["new"];
+        world.onDeploy = async () => undefined;
+        expect(await takeOver()).toBe(true);
+        expect(await takeOver()).toBe(false);
+    });
 });

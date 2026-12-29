@@ -311,6 +311,8 @@ describe("the work Polaris runs on a schedule", () => {
             "runtime-logs",
             // Two passes would write the same file on a server at once.
             "server-reserve",
+            // Two passes would each count the same silence.
+            "server-standby",
             // Two passes would run the same fix on the same server at once.
             "server-templates",
             // Two passes would both see the same streak and both add a copy.

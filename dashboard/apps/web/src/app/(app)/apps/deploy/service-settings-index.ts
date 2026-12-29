@@ -218,6 +218,13 @@ export const SERVICE_SETTINGS_INDEX = {
             es: ["servidor", "maquina", "equipo", "region"]
         }
     },
+    standby: {
+        section: "scale",
+        keywords: {
+            en: ["backup server", "failover", "standby", "server down", "high availability"],
+            es: ["servidor de reserva", "respaldo", "servidor caido", "alta disponibilidad"]
+        }
+    },
     builder: {
         section: "build",
         keywords: {

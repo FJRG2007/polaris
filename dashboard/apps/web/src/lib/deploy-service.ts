@@ -4212,7 +4212,7 @@ export interface RollbackSource {
     readonly authorAvatarUrl: string | null;
     /** A rollback to an earlier release, or the live one again with changed
      *  variables or settings. Rollback when absent. */
-    readonly kind?: "rollback" | "variables" | "settings" | "scale";
+    readonly kind?: "rollback" | "variables" | "settings" | "scale" | "move";
 }
 
 /**

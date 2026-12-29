@@ -5789,6 +5789,7 @@ model DeployTarget {
     portShareOrigins PortShare[]       @relation("PortShareOrigin")
     deployments  Deployment[]
     volumes      Volume[]
+    standbys     ServerStandby[]
 
     securityScans      SecurityScan[]
     securityAlerts     SecurityAlert[]
@@ -6202,6 +6203,7 @@ model Application {
     target      DeployTarget @relation(fields: [targetId], references: [id], onDelete: Cascade)
     domains     Domain[]
     volumes     Volume[]
+    standby     ServerStandby?
     crons       ServiceCron[]
     runtimeLogs RuntimeLogLine[]
     inboundHooks       InboundWebhook[]
@@ -18351,6 +18353,8 @@ model ServerMove {
     toLabel          String
     // The release that was serving when it started, which the old server keeps.
     fromDeploymentId String?   @db.Uuid
+    // The old server stopped answering, so nothing is asked of it until it is back.
+    lost             Boolean   @default(false)
     // The release started on the new server.
     deploymentId     String?   @db.Uuid
     state            String    @default("queued")
@@ -18375,6 +18379,35 @@ model ServerMove {
 
     @@index([applicationId, createdAt])
     @@index([state, leaseUntil])
+}
+
+// The server a service starts on by itself when its own stops answering. Watched by
+// the server-standby job, which keeps the serving release's image there too.
+model ServerStandby {
+    id            String    @id @default(uuid(7)) @db.Uuid
+    applicationId String    @unique @db.Uuid
+    ownerId       String    @db.Uuid
+    actorId       String?   @db.Uuid
+    targetId      String    @db.Uuid
+    // The release image known to be on that server, and when that was last checked.
+    imageTag      String?
+    checkedAt     DateTime?
+    // Since when the service's own server has not answered.
+    missedSince   DateTime?
+    // JSON MovingName[]: its addresses, with the lifetime each record had before.
+    names         String?
+    // A StandbyProblem, or null.
+    error         String?
+    // When it last started here by itself, and the server it came from.
+    tookOverAt    DateTime?
+    tookOverFrom  String?
+    createdAt     DateTime  @default(now())
+    updatedAt     DateTime  @updatedAt
+
+    application Application  @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+    target      DeployTarget @relation(fields: [targetId], references: [id], onDelete: Cascade)
+
+    @@index([targetId])
 }
 
 // A service volume being moved from one storage location to another (this

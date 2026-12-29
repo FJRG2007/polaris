@@ -35,6 +35,7 @@ const FILES = [
     "release-steps-card.tsx",
     "overload-priority-card.tsx",
     "server-section.tsx",
+    "standby-card.tsx",
     "build-options-card.tsx",
     "registries/registry-pick-card.tsx"
 ];

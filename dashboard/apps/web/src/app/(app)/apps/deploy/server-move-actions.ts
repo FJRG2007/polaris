@@ -10,10 +10,12 @@ import { reply } from "./reply";
 import { revalidatePath } from "next/cache";
 import { requirePermission } from "@/lib/session";
 import * as moves from "@/lib/server-moves/service";
+import * as standbys from "@/lib/server-moves/standby";
 import { refuseWhileMoving } from "@/lib/server-moves/hooks";
 import * as deployService from "@/lib/deploy-service";
 import { recordDeployAudit } from "@/lib/deploy-audit";
 import type { MoveRefusal } from "@/lib/server-moves/plan";
+import type { StandbyProblem } from "@/lib/server-moves/standby-plan";
 import { requireApplicationAccess } from "@/lib/deploy-project-access";
 
 const DEPLOY_PATH = "/apps/deploy";
@@ -32,15 +34,23 @@ async function access(applicationId: string) {
     return { userId: user.id, ownerId };
 }
 
-/** What the service's server card shows: its latest move, or nothing. */
+/** What the service's server cards show: its latest move and its backup server. */
 export async function serverMoveAction(
     applicationId: string
-): Promise<{ move: moves.ServerMoveView | null; error?: string }> {
+): Promise<{
+    move: moves.ServerMoveView | null;
+    standby?: standbys.StandbyView | null;
+    error?: string;
+}> {
     const parsed = applicationSchema.safeParse(applicationId);
     if (!parsed.success) return { move: null, error: await reply("service.serverFailed") };
     try {
         const { ownerId } = await access(parsed.data);
-        return { move: await moves.serverMoveView(parsed.data, ownerId) };
+        const [move, standby] = await Promise.all([
+            moves.serverMoveView(parsed.data, ownerId),
+            standbys.standbyView(parsed.data, ownerId)
+        ]);
+        return { move, standby };
     } catch {
         return { move: null, error: await reply("service.serverFailed") };
     }
@@ -94,6 +104,29 @@ export async function startOnServerAction(
         return {
             error: caught instanceof Error ? caught.message : await reply("service.serverFailed")
         };
+    }
+}
+
+const standbySchema = z.object({
+    applicationId: z.string().uuid(),
+    serverId: z.union([z.literal("local"), z.string().uuid()]).nullable()
+});
+
+/** Choose the server that takes over when the service's own goes down, or none. */
+export async function setStandbyAction(
+    applicationId: string,
+    serverId: string | null
+): Promise<{ refused?: StandbyProblem; error?: string }> {
+    const parsed = standbySchema.safeParse({ applicationId, serverId });
+    if (!parsed.success) return { error: await reply("service.serverFailed") };
+    try {
+        const { userId, ownerId } = await access(parsed.data.applicationId);
+        const refused = await standbys.setStandby({ ...parsed.data, ownerId, actorId: userId });
+        if (refused === "missing") return { error: await reply("service.serverFailed") };
+        return refused ? { refused } : {};
+    } catch (caught) {
+        console.error("polaris: a backup server could not be set:", caught);
+        return { error: await reply("service.serverFailed") };
     }
 }
 

@@ -79,6 +79,7 @@ import { pruneDriveJobs, sweepDriveJobs } from "@/lib/drive-jobs";
 import { pruneMoveHistory, sweepLeftCopies, sweepStorageMoves } from "@/lib/storage-moves/service";
 import { sweepAppStorage } from "@/lib/storage-moves/app-storage";
 import { sweepServerMoves } from "@/lib/server-moves/service";
+import { sweepStandbys } from "@/lib/server-moves/standby";
 import { liftExpiredSuspensions } from "@/lib/user-admin-service";
 import { sweepBadgeUnlocks } from "@/lib/badges/badge-service";
 import { sweepSilentSessions, sweepStalledStarts } from "@/lib/agents/session-runtime";
@@ -525,6 +526,16 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         everyMs: MINUTE,
         leaseMs: null,
         run: sweepServerMoves
+    },
+    {
+        key: "server-standby",
+        // Whether the servers of the services with a backup server answer. Often: how
+        // long a service is down when its server dies starts with noticing.
+        everyMs: 15_000,
+        // Leased, so a silence is counted once. A pass only asks and starts: images
+        // are carried outside it.
+        leaseMs: 2 * MINUTE,
+        run: sweepStandbys
     },
     {
         key: "storage-move-leftovers",

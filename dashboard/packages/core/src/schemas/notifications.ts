@@ -783,6 +783,17 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: true }
     },
     {
+        id: "server.failover",
+        group: "deploy",
+        label: "A service moved to its standby server",
+        description:
+            "A server stopped answering, and Polaris started its services on their standby server.",
+        level: "warning",
+        target: "/apps/deploy",
+        // On: the service is up, but a server is down and somebody has to look at it.
+        defaults: { inapp: true, email: true }
+    },
+    {
         id: "backups.protected",
         group: "deploy",
         label: "Polaris set up its own backup",

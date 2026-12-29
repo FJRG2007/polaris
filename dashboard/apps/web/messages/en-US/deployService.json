@@ -964,6 +964,27 @@
         "other": "Set at creation",
         "otherShort": "Built the way it was set up when the service was created."
     },
+    "standby": {
+        "title": "Standby server",
+        "short": "Where the service starts by itself if its server goes down.",
+        "hint": "Polaris keeps the running version ready there. When the service's server has not answered for a minute, it starts on the standby and the addresses Polaris manages lead there. Databases on the server that went down do not come with it.",
+        "failed": "It could not be saved. Try again.",
+        "preparing": "Getting {server} ready",
+        "ready": "{server} is ready to take over.",
+        "down": "The service's server does not answer. It starts on {server} if that goes on.",
+        "byHand": "You would have to change these addresses yourself: {names}",
+        "tookOver": "It came from {from}, which stopped answering ({when}).",
+        "problem": {
+            "files": "This service keeps files on its server and would start without them, so it cannot have one yet.",
+            "polaris-server": "It runs on the same server as Polaris, so nothing would be left to start it elsewhere. Move it to another server first.",
+            "swarm": "Services on a server cluster already have other servers to run on.",
+            "compose-file": "A service with its own compose file cannot have one.",
+            "same-server": "Choose a server other than the one it runs on.",
+            "no-image": "The running version was not kept. Deploy it once to have it ready there.",
+            "standby-away": "The standby server does not answer. Check it under Servers.",
+            "not-started": "Its server went down and it did not start on the standby. Polaris keeps trying."
+        }
+    },
     "releaseSteps": {
         "title": "Around a deploy",
         "short": "What runs before the new version, and how the old one leaves.",

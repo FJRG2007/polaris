@@ -14,12 +14,10 @@ import * as plan from "./plan";
 import * as copy from "./copy";
 import * as names from "./names";
 import * as hooks from "./hooks";
-import { rm, stat } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { createWriteStream } from "node:fs";
-import { pipeline } from "node:stream/promises";
 import { prisma, type Prisma } from "@polaris/db";
-import { stagedPath } from "@/lib/deploy/staging";
+import { holdsImage, stageImage } from "./image";
 import * as deployService from "@/lib/deploy-service";
 import { storageHeld } from "@/lib/storage-moves/hold";
 import { recordDeployAudit } from "@/lib/deploy-audit";
@@ -75,7 +73,7 @@ export type StartResult =
     | { readonly done: true }
     | { readonly refused: plan.MoveRefusal };
 
-async function targetFor(serverId: string, ownerId: string) {
+export async function targetFor(serverId: string, ownerId: string) {
     if (!serverId || serverId === "local") return getOrCreateLocalTarget(ownerId);
     const host = await prisma.host.findFirst({
         where: { id: serverId, ownerId },
@@ -173,6 +171,52 @@ export async function startServerMove(input: {
     });
     kick(row.id);
     return { id: row.id };
+}
+
+/**
+ * Start a service on its backup server because its own stopped answering. The same
+ * move, with nothing asked of the old server: what that one still runs is taken down
+ * when it is back. Only for a service with no files on it (see `standby.ts`). False
+ * when the service is already on its way somewhere.
+ */
+export async function startOnStandby(app: {
+    readonly id: string;
+    readonly ownerId: string;
+    readonly actorId: string | null;
+    readonly currentDeploymentId: string;
+    readonly from: { readonly id: string; readonly label: string };
+    readonly to: { readonly id: string; readonly label: string };
+}): Promise<boolean> {
+    let row: { id: string };
+    try {
+        row = await prisma.serverMove.create({
+            data: {
+                applicationId: app.id,
+                openKey: app.id,
+                ownerId: app.ownerId,
+                actorId: app.actorId,
+                fromTargetId: app.from.id,
+                toTargetId: app.to.id,
+                fromLabel: app.from.label,
+                toLabel: app.to.label,
+                fromDeploymentId: app.currentDeploymentId,
+                running: true,
+                lost: true
+            },
+            select: { id: true }
+        });
+    } catch {
+        return false;
+    }
+    await recordDeployAudit({
+        actorId: null,
+        action: "deploy.app.move",
+        targetType: "application",
+        targetId: app.id,
+        metadata: { from: app.from.id, to: app.to.id, move: row.id, serverDown: true }
+    });
+    kick(row.id);
+    return true;
 }
 
 function kick(id: string): void {
@@ -544,32 +588,24 @@ async function copyStopped(row: hooks.MoveRow, app: MovingApp): Promise<void> {
 // Starting on the new server
 // ---------------------------------------------------------------------------
 
-/** The image the old server is running, staged here to be loaded on the new one:
- *  the same bytes, with nothing built and nothing pulled. Null when it kept none,
- *  and the release is then made the ordinary way. */
-async function carryImage(
-    row: hooks.MoveRow
-): Promise<{ image: string; archive: string; bytes: number } | null> {
+/** The release the old server is running, and its image when it kept one. */
+async function leaving(row: hooks.MoveRow) {
     const live = row.fromDeploymentId
         ? await prisma.deployment.findUnique({
               where: { id: row.fromDeploymentId },
-              select: { imageTag: true, imageKept: true }
+              select: {
+                  id: true,
+                  imageTag: true,
+                  imageKept: true,
+                  commitSha: true,
+                  commitMessage: true,
+                  authorName: true,
+                  authorAvatarUrl: true
+              }
           })
         : null;
-    if (!live?.imageKept || !live.imageTag || !isReleaseImage(live.imageTag)) return null;
-    const from = await getPorts((await targetRow(row.fromTargetId)) as TargetRow, row.ownerId);
-    const archive = await stagedPath(".tar.gz");
-    try {
-        if (!from.exportImage) return null;
-        if (from.hasImage && !(await from.hasImage(live.imageTag))) return null;
-        await pipeline(await from.exportImage(live.imageTag), createWriteStream(archive));
-        return { image: live.imageTag, archive, bytes: (await stat(archive)).size };
-    } catch (error) {
-        await rm(archive, { force: true }).catch(() => undefined);
-        throw error;
-    } finally {
-        await from.dispose().catch(() => undefined);
-    }
+    const kept = live?.imageKept && live.imageTag && isReleaseImage(live.imageTag);
+    return { live, image: kept ? live.imageTag : null };
 }
 
 async function releaseOnNew(held: Held, row: hooks.MoveRow, app: MovingApp): Promise<"next" | "wait"> {
@@ -594,13 +630,20 @@ async function releaseOnNew(held: Held, row: hooks.MoveRow, app: MovingApp): Pro
     }
     let deploymentId = row.deploymentId;
     if (!deploymentId) {
-        const live = row.fromDeploymentId
-            ? await prisma.deployment.findUnique({
-                  where: { id: row.fromDeploymentId },
-                  select: { commitSha: true, commitMessage: true, authorName: true }
-              })
-            : null;
-        const prebuilt = await carryImage(row);
+        const { live, image } = await leaving(row);
+        // A backup server has the image already. Otherwise it is carried there, and
+        // where it cannot be - it was not kept, or its server is gone - the release
+        // is made the ordinary way.
+        const [oldServer, newServer] = await Promise.all([
+            targetRow(row.fromTargetId),
+            targetRow(row.toTargetId)
+        ]);
+        const there =
+            image !== null && (await holdsImage(newServer as TargetRow, row.ownerId, image));
+        const prebuilt =
+            image && !there && !row.lost
+                ? await stageImage(oldServer as TargetRow, row.ownerId, image)
+                : null;
         await save(held, {});
         try {
             deploymentId = await deployService.deployApplication(
@@ -614,7 +657,18 @@ async function releaseOnNew(held: Held, row: hooks.MoveRow, app: MovingApp): Pro
                     ...(live?.commitMessage ? { commitMessage: live.commitMessage } : {}),
                     ...(live?.authorName ? { authorName: live.authorName } : {}),
                     ...(prebuilt ? { prebuilt } : {})
-                }
+                },
+                live && image && there
+                    ? {
+                          kind: "move",
+                          deploymentId: live.id,
+                          imageTag: image,
+                          commitSha: live.commitSha,
+                          commitMessage: live.commitMessage,
+                          authorName: live.authorName,
+                          authorAvatarUrl: live.authorAvatarUrl
+                      }
+                    : undefined
             );
         } catch (error) {
             if (prebuilt) await rm(prebuilt.archive, { force: true }).catch(() => undefined);

@@ -322,6 +322,7 @@
     "deploy.app.registry": "Changed an app's registry",
     "deploy.app.restart": "Restarted an app",
     "deploy.app.overloadPriority": "Changed whether an app may be restarted on overload",
+    "deploy.app.standby": "Changed an app's standby server",
     "deploy.app.releaseSteps": "Changed what an app runs around a deploy",
     "deploy.app.restartPolicy": "Changed an app's restart policy",
     "deploy.app.scaling": "Changed an app's scaling",
