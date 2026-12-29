@@ -16,7 +16,7 @@ export async function readDisplayAction(raw: unknown): Promise<Outcome<{ venueId
     const input = displayReadInput.safeParse(raw);
     if (!input.success) return invalid();
     return outcome("hospitality.orders.read", async (user) => {
-        const venue = await resolveVenue(user.device ? (user.venueId ?? null) : input.data.venueId);
+        const venue = await resolveVenue(user.device ? (user.venueId ?? null) : input.data.venueId, user);
         if (!venue) return { venueId: null, view: null };
         ownVenue(user, venue.id);
         return { venueId: venue.id, view: await display.readDisplay(venue.id, input.data.screen) };

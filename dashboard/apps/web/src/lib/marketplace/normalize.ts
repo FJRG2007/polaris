@@ -75,6 +75,11 @@ function tokens(value: unknown): number | null {
     return parsed !== null && parsed > 0 && parsed <= 2_147_483_647 ? Math.floor(parsed) : null;
 }
 
+/** The capabilities a source says a model has, as the stored tags the filters read. Pure. */
+function capabilityTags(said: Record<string, boolean | undefined>): string {
+    return wrapList(Object.keys(said).filter((tag) => said[tag]));
+}
+
 /** What the same model offered by several providers has in common: its id after the last "/", lower-cased. Pure. */
 export function modelKeyOf(modelId: string): string {
     return modelId.slice(modelId.lastIndexOf("/") + 1).toLowerCase();
@@ -105,6 +110,10 @@ const devModel = z.object({
     name: z.string().optional(),
     release_date: z.string().optional(),
     open_weights: z.boolean().optional(),
+    tool_call: z.boolean().optional().catch(undefined),
+    reasoning: z.boolean().optional().catch(undefined),
+    structured_output: z.boolean().optional().catch(undefined),
+    status: z.string().optional().catch(undefined),
     limit: z
         .object({
             context: z.number().optional(),
@@ -167,7 +176,12 @@ export function normalizeModelsDev(payload: unknown): MarketRow[] {
                 uncensored: looksUncensored(name, id),
                 paramsB: paramsOf(null, id),
                 license: "",
-                tags: "",
+                tags: capabilityTags({
+                    tools: model.data.tool_call,
+                    reasoning: model.data.reasoning,
+                    "structured-output": model.data.structured_output,
+                    deprecated: model.data.status === "deprecated"
+                }),
                 score: null,
                 scoreSource: "",
                 hosts: "",
@@ -192,6 +206,8 @@ const routerModel = z.object({
     context_length: z.number().nullish(),
     is_open_weight: z.boolean().nullish(),
     hugging_face_id: z.string().nullish(),
+    supported_parameters: z.array(z.string()).nullish().catch(null),
+    expiration_date: z.string().nullish().catch(null),
     architecture: z
         .object({
             input_modalities: z.array(z.string()).optional(),
@@ -221,6 +237,7 @@ export function normalizeOpenRouter(payload: unknown): MarketRow[] {
         const inputs = model.data.architecture?.input_modalities ?? ["text"];
         const outputs = model.data.architecture?.output_modalities ?? ["text"];
         const name = clean(model.data.name ?? model.data.id, 120);
+        const accepts = new Set(model.data.supported_parameters ?? []);
         rows.push({
             id: `openrouter:${model.data.id}`.slice(0, 300),
             source: "openrouter",
@@ -244,7 +261,13 @@ export function normalizeOpenRouter(payload: unknown): MarketRow[] {
             paramsB: paramsOf(null, model.data.id),
             weightsRepo: repoIdOf(model.data.hugging_face_id),
             license: "",
-            tags: "",
+            tags: capabilityTags({
+                tools: accepts.has("tools"),
+                reasoning: accepts.has("reasoning"),
+                "structured-output": accepts.has("structured_outputs"),
+                // OpenRouter dates a model it is about to stop serving.
+                deprecated: Boolean(model.data.expiration_date)
+            }),
             score: null,
             scoreSource: "",
             hosts: "",

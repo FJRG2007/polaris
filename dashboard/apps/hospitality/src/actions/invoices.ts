@@ -10,6 +10,8 @@
 
 import * as invoices from "../lib/invoices";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
+import { scoped } from "../lib/reach";
+import { openVenueShelf, venueShelfWhere } from "../lib/shelf";
 import { orderOnly } from "../model/till-schemas";
 import type { PrintOutcome } from "../lib/printing";
 import type { InvoiceView } from "../model/invoices";
@@ -45,7 +47,7 @@ export async function printInvoiceAction(raw: unknown): Promise<Outcome<{ printe
 export async function readInvoiceBookAction(raw: unknown): Promise<Outcome<{ book: invoices.InvoiceBook | null }>> {
     const input = invoiceBookInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.reports.read", async () => ({ book: await invoices.readInvoiceBook(input.data) }));
+    return outcome("hospitality.reports.read", scoped(input.data, async (user) => ({ book: await invoices.readInvoiceBook(input.data, new Date(), venueShelfWhere(await openVenueShelf(user))) })));
 }
 
 async function quietly(print: () => Promise<PrintOutcome>): Promise<PrintOutcome | null> {

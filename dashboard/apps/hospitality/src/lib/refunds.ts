@@ -13,6 +13,11 @@
  * Server-only.
  */
 
+import { releaseVoucher, holdVoucher } from "./gift-cards";
+import { hospitalityT } from "./i18n";
+import { discountOf, type Discount } from "../model/pricing";
+import { moveToReopened } from "./delivery";
+import { carryOver, subtotalOf } from "./carry-over";
 import { leaveTable } from "./rooms";
 import { openShift } from "./till";
 import { rectifyRefund } from "./invoices";
@@ -424,6 +429,53 @@ async function refundPaid(
     return { left: result.left, printed: await printRefundQuietly(input.id, actor) };
 }
 
+/** What was given back as money beyond what the items given back were charged at. */
+function creditOf(order: CheckRow): number {
+    const done = refundedLines(order.refunds);
+    const back = order.refunds.reduce((sum, r) => sum + r.amount, 0);
+    const lines = shares(order).reduce((sum, l) => sum + (done.has(l.id) ? l.share : 0), 0);
+    return Math.max(0, back - lines);
+}
+
+/** The check's discount for the lines that stay: an amount off loses the part that came off the others. */
+function discountKept(order: CheckRow, kept: ReadonlyArray<{ id: string }>): Discount | null {
+    // A points reward is restored instead: the new check may be rewarded again.
+    const discount = order.rewardKind === "points" ? null : readDiscount(order.discount);
+    if (!discount || discount.kind !== "amount" || kept.length === order.lines.length) return discount;
+    const all = linesOf(order);
+    const off = allocate(discountOf(subtotalOf(all), discount), all.map(lineTotal));
+    const stays = new Set(kept.map((l) => l.id));
+    const value = order.lines.reduce((sum, l, i) => sum + (stays.has(l.id) ? (off[i] ?? 0) : 0), 0);
+    return value > 0 ? { ...discount, value } : null;
+}
+
+/** The discount that takes `credit` off what the lines come to with `discount`. */
+function withCredit(
+    lines: ReadonlyArray<unknown>,
+    discount: Discount | null,
+    credit: number,
+    order: { taxIncluded: boolean; serviceBp: number },
+    reason: string
+): Discount | null {
+    if (credit <= 0) return discount;
+    // Lines as stored by this app's own writes; orderTotals reads the fields it needs.
+    const priced = lines as Parameters<typeof orderTotals>[0];
+    const totalWith = (value: number) =>
+        orderTotals(priced, { kind: "amount", value, reason }, order.taxIncluded, order.serviceBp).total;
+    const subtotal = subtotalOf(lines);
+    const before = discountOf(subtotal, discount);
+    const want = Math.max(0, totalWith(before) - credit);
+    // The smallest amount off that reaches it: the service charge and a tax on top follow the discount.
+    let low = before;
+    let high = subtotal;
+    while (low < high) {
+        const middle = Math.floor((low + high) / 2);
+        if (totalWith(middle) <= want) high = middle;
+        else low = middle + 1;
+    }
+    return { kind: "amount", value: low, reason: [discount?.reason, reason].filter(Boolean).join(", ") };
+}
+
 /**
  * Opens a paid check again: what is left of its money is given back (one
  * refund per method, kind "reopen") and its lines, less any already given
@@ -516,6 +568,7 @@ async function reopenPaid(
             // The customer's card: what it earned goes back and the reward it spent is restored,
             // so the reward's discount is not copied (the new check may be rewarded again).
             if (order.customerId) await undoOnReopen(tx, order, actor);
+            await releaseVoucher(tx, order, actor);
             const rewardLine = order.rewardKind === "stamps" ? order.rewardLineId : null;
             const done = refundedLines(order.refunds);
             // A set menu's dishes go back with it, and not without it (they cost nothing of their own).
@@ -527,10 +580,32 @@ async function reopenPaid(
                       select: { id: true }
                   })
                 : null;
+            const copies = lines.map((l) => (l.id === rewardLine ? { ...l, discount: null } : l));
+            // The same discount, less the part that came off items already given back,
+            // plus what was already given back as an amount: it is never charged again.
+            const credit = creditOf(order);
+            const reason = credit > 0 ? (await hospitalityT())("refund.credit") : "";
+            const discount = withCredit(copies, discountKept(order, lines), credit, order, reason);
             // The table has a check of its own already: the lines join it, so one table is one check.
             const target = open?.id ?? input.newOrderId;
             if (open) {
                 await touchOrder(tx, open.id, actor);
+                await carryOver(
+                    tx,
+                    {
+                        discount,
+                        subtotal: subtotalOf(copies),
+                        customerId: order.customerId,
+                        rewardKind: "",
+                        rewardUnits: 0,
+                        rewardLineId: null,
+                        voucherId: order.voucherId,
+                        promoCode: order.promoCode ?? "",
+                        promoIds: order.promoIds ?? [],
+                        note: order.note ?? ""
+                    },
+                    open.id
+                );
             } else {
                 await tx.hospitalityOrder.create({
                     data: {
@@ -543,11 +618,13 @@ async function reopenPaid(
                         waiterId: order.waiterId,
                         waiterName: order.waiterName,
                         staffId: order.staffId,
-                        discount:
-                            order.rewardKind === "points"
-                                ? Prisma.DbNull
-                                : ((order.discount as Prisma.InputJsonValue | null) ??
-                                  Prisma.DbNull),
+                        discount: discount ? ({ ...discount } as Prisma.InputJsonValue) : Prisma.DbNull,
+                        channel: order.channel ?? "",
+                        voucherId: order.voucherId,
+                        // The number it was called by, already collected: it is not called again.
+                        pickupNo: order.pickupNo,
+                        readyAt: order.readyAt,
+                        collectedAt: order.collectedAt,
                         customerId: order.customerId,
                         note: order.note,
                         noteTarget: order.noteTarget,
@@ -567,6 +644,7 @@ async function reopenPaid(
                         data: { dirtySince: null }
                     });
             }
+            if (order.voucherId) await holdVoucher(tx, order.voucherId, target);
             if (lines.length > 0) {
                 // New ids, the set menus' dishes still tied to their set menu under its new id.
                 const fresh = new Map(lines.map((l) => [l.id, randomUUID()]));
@@ -608,6 +686,7 @@ async function reopenPaid(
                         stockAt: l.stockAt
                     }))
                 });
+                if (!open && order.channel === "delivery") await moveToReopened(tx, order.id, target, fresh);
             }
             const payload = {
                 reason: input.reason,

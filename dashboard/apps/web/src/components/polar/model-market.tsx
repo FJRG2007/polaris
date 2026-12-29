@@ -23,11 +23,12 @@ import { ModelCard } from "@/components/polar/model-market-card";
 import { RowActionButtons, SpeedCell, useRowInstalls } from "@/components/polar/model-market-row";
 import { rowActions } from "@/lib/marketplace/row-action";
 import { LocalPicks } from "@/components/polar/model-market-picks";
+import { ModelCatalog, useCatalogView } from "@/components/model-catalog/model-catalog";
 import { ModelTable } from "@/components/polar/model-market-table";
 import { ModelDrawer } from "@/components/polar/model-market-drawer";
 import type { MarketSort } from "@/lib/marketplace/search";
 import { ScopePicker, type ScopeChoice } from "@/components/polar/model-market-scope";
-import { EMPTY_FILTERS, FilterBar, type Filters } from "@/components/polar/model-market-filters";
+import { EMPTY_FILTERS, type Filters } from "@/components/polar/model-market-filters";
 import { filtersFromAddress } from "@/lib/marketplace/address";
 import { HubResults } from "@/components/polar/model-market-hub";
 import { DownloadDialog } from "@/components/polar/model-market-download";
@@ -220,6 +221,7 @@ export function MarketSection({
     const [hfConnected, setHfConnected] = useState<boolean | null>(null);
     const [hfDialog, setHfDialog] = useState(false);
     const [sort, setSort] = useState<MarketSort | null>(null);
+    const [view, setView] = useCatalogView();
     // The list on screen came from the tab's copy and is being checked again.
     const [fromKept, setFromKept] = useState(false);
     const [opened, setOpened] = useState<MarketItem | null>(null);
@@ -273,6 +275,9 @@ export function MarketSection({
             size: filters.size.length > 0 ? filters.size : null,
             speed: filters.speed.length > 0 ? filters.speed : null,
             license: filters.license.length > 0 ? filters.license : null,
+            capability: filters.capability.length > 0 ? filters.capability : null,
+            maker: filters.maker.length > 0 ? filters.maker : null,
+            free: filters.free ? true : null,
             openWeights: filters.openWeights ? true : null,
             uncensored: filters.uncensored ? true : null,
             maxPriceIn: filters.maxPriceIn,
@@ -438,6 +443,76 @@ export function MarketSection({
     // The drawer follows the row it opened, so adding or removing shows at once.
     const openedModel = opened ? (items?.find((item) => item.id === opened.id) ?? opened) : null;
 
+    /** A model's actions, the same on a card and on a table row. */
+    const rowActionsOf = (model: MarketItem) => {
+        const repo = localRepoOf(model);
+        const facts = isLocal(model) ? local.factsFor(model) : undefined;
+        const target = facts?.target;
+        const started = installs.stateOf(repo);
+        const actions = rowActions({
+            localRepo: repo,
+            kind: model.kind,
+            canDownload,
+            installed: installed.has(repoKey(model)) || started?.phase === "done",
+            installing:
+                started &&
+                (started.phase === "starting" || started.phase === "running")
+                    ? { percent: started.percent }
+                    : null,
+            target:
+                target?.kind && target.id
+                    ? {
+                          kind: target.kind,
+                          id: target.id,
+                          reason: target.reason ?? null
+                      }
+                    : null,
+            pending: !facts || (!facts.facts && !facts.refusal),
+            fit: facts?.fit ?? null,
+            online: model.online
+        });
+        const openDialog = () =>
+            repo ? setDownloading({ repo, name: model.name }) : undefined;
+        return (
+            <>
+                <RowActionButtons
+                    model={model}
+                    actions={actions}
+                    busy={busy}
+                    onInstall={() => {
+                        if (repo && actions.local?.kind === "install")
+                            void installs.install(
+                                repo,
+                                actions.local.target,
+                                actions.local.quant
+                            );
+                    }}
+                    onOpenInstalled={() =>
+                        repo
+                            ? void installs.openInstalled(repo, openDialog)
+                            : undefined
+                    }
+                    onUse={(entryId) => void openInChat({ id: entryId })}
+                />
+                {model.use ? (
+                    <Button
+                        size="xs"
+                        variant="ghost"
+                        aria-pressed={model.added}
+                        disabled={busy}
+                        title={t(model.added ? "row.removeTitle" : "row.addTitle")}
+                        onClick={() => void toggle(model)}
+                    >
+                        {model.added ? t("card.remove") : t("card.add")}
+                    </Button>
+                ) : null}
+            </>
+        );
+    };
+
+    const speedOf = (model: MarketItem) =>
+        isLocal(model) ? <SpeedCell model={model} local={local.factsFor(model)} /> : null;
+
     const renderCard = (model: MarketItem) => (
         <ModelCard
             model={model}
@@ -547,110 +622,60 @@ export function MarketSection({
                 </p>
             ) : null}
 
-            <FilterBar filters={filters} facets={facets} onChange={patch} />
+            <ModelCatalog
+                filters={filters}
+                facets={facets}
+                onFilters={patch}
+                sort={sort}
+                onSort={setSort}
+                view={view}
+                onView={setView}
+                items={items}
+                hasMore={next !== null}
+                loadingMore={more}
+                dimmed={loading && !fromKept && items !== null}
+                onMore={() => void loadMore()}
+                onOpen={setOpened}
+                renderSpeed={speedOf}
+                renderActions={rowActionsOf}
+                empty={items !== null && items.length === 0 && !loading}
+                failed={items === null && error !== null}
+                notice={
+                    <>
+                    {error ? (
+                        <div className="flex flex-wrap items-center gap-2" role="alert">
+                            <p className={cn(settingType.hint, "min-w-0 text-danger")}>{error}</p>
+                            <Button size="xs" variant="secondary" onClick={() => void load()}>
+                                {t("retry")}
+                            </Button>
+                        </div>
+                    ) : null}
 
-            {error ? (
-                <div className="flex flex-wrap items-center gap-2" role="alert">
-                    <p className={cn(settingType.hint, "min-w-0 text-danger")}>{error}</p>
-                    <Button size="xs" variant="secondary" onClick={() => void load()}>
-                        {t("retry")}
-                    </Button>
-                </div>
-            ) : null}
-
-            {items && local.targets && items.some(isLocal) ? (
-                <FactsTargetPicker
-                    targets={local.targets}
-                    value={local.targetKey}
-                    onChange={local.pickTarget}
-                    placeName={local.placeName}
-                />
-            ) : null}
-
-            {items !== null && items.length === 0 && !loading ? (
-                <p className={settingType.hint}>{t("empty")}</p>
-            ) : items === null && error ? null : (
-                <ModelTable
-                    items={items}
-                    sort={sort}
-                    onSort={setSort}
-                    hasMore={next !== null}
-                    loading={more}
-                    dimmed={loading && !fromKept && items !== null}
-                    onMore={() => void loadMore()}
-                    onOpen={setOpened}
-                    renderSpeed={(model) =>
-                        isLocal(model) ? (
-                            <SpeedCell model={model} local={local.factsFor(model)} />
-                        ) : null
-                    }
-                    renderActions={(model) => {
-                        const repo = localRepoOf(model);
-                        const facts = isLocal(model) ? local.factsFor(model) : undefined;
-                        const target = facts?.target;
-                        const started = installs.stateOf(repo);
-                        const actions = rowActions({
-                            localRepo: repo,
-                            kind: model.kind,
-                            canDownload,
-                            installed: installed.has(repoKey(model)) || started?.phase === "done",
-                            installing:
-                                started &&
-                                (started.phase === "starting" || started.phase === "running")
-                                    ? { percent: started.percent }
-                                    : null,
-                            target:
-                                target?.kind && target.id
-                                    ? {
-                                          kind: target.kind,
-                                          id: target.id,
-                                          reason: target.reason ?? null
-                                      }
-                                    : null,
-                            pending: !facts || (!facts.facts && !facts.refusal),
-                            fit: facts?.fit ?? null,
-                            online: model.online
-                        });
-                        const openDialog = () =>
-                            repo ? setDownloading({ repo, name: model.name }) : undefined;
-                        return (
-                            <>
-                                <RowActionButtons
-                                    model={model}
-                                    actions={actions}
-                                    busy={busy}
-                                    onInstall={() => {
-                                        if (repo && actions.local?.kind === "install")
-                                            void installs.install(
-                                                repo,
-                                                actions.local.target,
-                                                actions.local.quant
-                                            );
-                                    }}
-                                    onOpenInstalled={() =>
-                                        repo
-                                            ? void installs.openInstalled(repo, openDialog)
-                                            : undefined
-                                    }
-                                    onUse={(entryId) => void openInChat({ id: entryId })}
-                                />
-                                {model.use ? (
-                                    <Button
-                                        size="xs"
-                                        variant="ghost"
-                                        aria-pressed={model.added}
-                                        disabled={busy}
-                                        title={t(model.added ? "row.removeTitle" : "row.addTitle")}
-                                        onClick={() => void toggle(model)}
-                                    >
-                                        {model.added ? t("card.remove") : t("card.add")}
-                                    </Button>
-                                ) : null}
-                            </>
-                        );
-                    }}
-                />
-            )}
+                    {items && local.targets && items.some(isLocal) ? (
+                        <FactsTargetPicker
+                            targets={local.targets}
+                            value={local.targetKey}
+                            onChange={local.pickTarget}
+                            placeName={local.placeName}
+                        />
+                    ) : null}
+                    </>
+                }
+                table={
+                    <ModelTable
+                        items={items}
+                        sort={sort}
+                        onSort={setSort}
+                        hasMore={next !== null}
+                        loading={more}
+                        dimmed={loading && !fromKept && items !== null}
+                        onMore={() => void loadMore()}
+                        onOpen={setOpened}
+                        renderSpeed={speedOf}
+                        renderActions={rowActionsOf}
+                    />
+                }
+            />
 
             {openedModel ? (
                 <ModelDrawer
