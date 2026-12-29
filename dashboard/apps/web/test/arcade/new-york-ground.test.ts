@@ -178,6 +178,28 @@ type Named = { short: string };
 type Avenue = Named & { x: number; isHighway?: boolean; segs?: { z0: number; z1: number }[] };
 type Street = Named & { z: number; runs?: number[][] };
 
+describe("New York walking surface", () => {
+    it("never holds a body in the air, in and around Central Park", async () => {
+        const { ground } = await buildCity();
+        const { drawnGroundAt } = await import("../../../arcade/game/new-york/engine/city-grid.js");
+        const { blockAt, CENTRAL_PARK_BOUNDS: park } =
+            await import("../../../arcade/game/new-york/engine/city-config.js");
+        let points = 0;
+        const floating: string[] = [];
+        for (let x = park.minX; x <= park.maxX; x += 9) {
+            for (let z = park.minZ; z <= park.maxZ; z += 9) {
+                // What controllers.js answers with
+                const h = drawnGroundAt(x, z) ?? (blockAt(x, z) ? 0.22 : 0);
+                points++;
+                if (h - ground(x, z, h + 0.1) > 0.25)
+                    floating.push(`(${x.toFixed(0)}, ${h.toFixed(2)}, ${z.toFixed(0)})`);
+            }
+        }
+        expect(points).toBeGreaterThan(1000);
+        expect(floating.slice(0, 12)).toEqual([]);
+    }, 600_000);
+});
+
 describe("New York street-name signs", () => {
     it("name the avenue and street of the corner they stand at, across the whole city", async () => {
         const { scene } = await buildCity();

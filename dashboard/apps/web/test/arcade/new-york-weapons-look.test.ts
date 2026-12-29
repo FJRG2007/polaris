@@ -166,3 +166,42 @@ describe("the shooter", () => {
         }
     });
 });
+
+describe("the crews", () => {
+    it("stand on the ground under them when they appear, as they walk, and where they fall", () => {
+        // A park lawn east of x = 0, the road west of it
+        const ground = (x: number) => (x > 0 ? 1.19 : 0);
+        const entity = { position: new THREE.Vector3(), heading: 0, speed: 0 };
+        const shooter = new Shooter({
+            scene: new THREE.Scene(),
+            cameraSystem: { camera: new THREE.PerspectiveCamera(), activePresetId: "chase" },
+            controllerManager: { activeMode: "car", getActiveEntity: () => entity, getGroundHeight: ground },
+            colliders: [],
+            canvas: document.createElement("canvas"),
+            damage: { value: 0 },
+            soundOn: () => false,
+            quality: "medium"
+        });
+        shooter.near = [];
+        for (let i = 0; i < 8; i++) shooter.spawnCrew({ x: 0, y: 0, z: 0 });
+        expect(shooter.crew.length).toBe(8);
+        const onGround = () => {
+            for (const m of shooter.crew) {
+                expect(m.y).toBe(ground(m.x));
+                expect(m.group.position.y).toBe(ground(m.x));
+            }
+        };
+        onGround();
+        // Everybody crosses the park's edge
+        for (const m of shooter.crew) m.x = -m.x;
+        shooter.poseCrew(0.05, entity.position);
+        onGround();
+        const [fallen] = shooter.crew;
+        fallen.alive = false;
+        shooter.takedown(fallen);
+        shooter.poseCrew(0.05, entity.position);
+        onGround();
+        expect(fallen.marker.visible).toBe(false);
+    });
+});
+
