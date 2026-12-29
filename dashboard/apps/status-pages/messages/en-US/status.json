@@ -104,22 +104,16 @@
         "resolved": "Resolved"
     },
     "component": {
-        "heading": "Services",
         "add": "Add service",
         "newTitle": "New service",
         "editTitle": "Edit service",
         "name": "Name",
         "namePlaceholder": "Website",
         "description": "Description",
-        "emptyTitle": "No services yet",
-        "emptyBody": "Add the services this page reports on, then give each one a check.",
         "edit": "Edit service",
         "delete": "Delete service"
     },
     "check": {
-        "add": "Add check",
-        "newTitle": "New check",
-        "editTitle": "Edit check",
         "kind": "Type",
         "kinds": {
             "http": "Website",

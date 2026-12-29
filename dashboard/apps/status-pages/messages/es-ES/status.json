@@ -104,22 +104,16 @@
         "resolved": "Resuelta"
     },
     "component": {
-        "heading": "Servicios",
         "add": "Nuevo servicio",
         "newTitle": "Nuevo servicio",
         "editTitle": "Editar servicio",
         "name": "Nombre",
         "namePlaceholder": "Web",
         "description": "Descripción",
-        "emptyTitle": "Sin servicios aún",
-        "emptyBody": "Añade los servicios que muestra esta página y dale a cada uno una prueba.",
         "edit": "Editar servicio",
         "delete": "Eliminar servicio"
     },
     "check": {
-        "add": "Nueva prueba",
-        "newTitle": "Nueva prueba",
-        "editTitle": "Editar prueba",
         "kind": "Tipo",
         "kinds": {
             "http": "Web",
