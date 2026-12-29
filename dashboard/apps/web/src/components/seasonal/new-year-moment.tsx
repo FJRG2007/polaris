@@ -18,7 +18,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { seenNewYearAction } from "@/app/(app)/account/preferences/seasonal-actions";
 
 /** How long the greeting stays before leaving by itself. */
-export const GREETING_MS = 20_000;
+export const GREETING_MS = 30_000;
 /** The longest it sleeps before looking at the clock again. */
 const SLEEP_MS = 30 * 60_000;
 const SEEN_KEY = "polaris.newYearSeen";
@@ -44,11 +44,16 @@ function occupied(): boolean {
 
 export function NewYearMomentLayer({
     design,
-    seenYear
+    seenYear,
+    mutedPacks,
+    calendar
 }: {
     design: core.NewYearDesign;
     /** The last year this account was greeted for, 0 for never. */
     seenYear: number;
+    /** The runs of sound packs this account turned off: New Year's is silent too. */
+    mutedPacks: readonly string[];
+    calendar: core.SeasonCalendar;
 }) {
     const inCall = !!useHeldCall()?.session;
     const [now, setNow] = useState<Date | null>(null);
@@ -124,6 +129,7 @@ export function NewYearMomentLayer({
             moment={moment}
             design={design}
             compact={full.current !== key}
+            sound={!mutedPacks.includes(core.packKey("newYear", now!, calendar))}
             onDismiss={dismiss}
         />
     );

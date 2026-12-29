@@ -579,7 +579,9 @@
         "countdown": "{year} is almost here",
         "greeting": "Happy New Year {year}!",
         "message": "Here is to a great {year}.",
-        "dismiss": "Close"
+        "dismiss": "Close",
+        "recap": "See your {year} in Polaris",
+        "tapHint": "Tap the sky for fireworks"
     },
     "seasonPreview": {
         "bar": "Previewing {season} - only you see this",

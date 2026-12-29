@@ -705,7 +705,7 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
                                                                                                             }
                                                                                                         </RouteSkeletonCapture>
                                                                                                         {seasonsOn && calendar.newYear.enabled && !user.viewingAs ? (
-                                                                                                            <NewYearMomentLayer design={newYear} seenYear={newYearSeen} />
+                                                                                                            <NewYearMomentLayer design={newYear} seenYear={newYearSeen} mutedPacks={seasonal.mutedPacks} calendar={calendar} />
                                                                                                         ) : null}
                                                                                                         <ViewAsSync viewKey={viewKeyOf(user)} />
                                                                                                         {user.viewingAs ? (
