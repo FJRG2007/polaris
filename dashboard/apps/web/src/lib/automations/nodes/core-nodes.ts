@@ -8,6 +8,7 @@
  */
 
 import * as core from "@polaris/core";
+import type { AutomationAlert } from "../notice";
 import { StepError, StepRefusal, type ServerNode } from "../types";
 import { TRIGGER_SAMPLES } from "./trigger-samples";
 
@@ -187,6 +188,32 @@ const waitNode: ServerNode<WaitConfig> = {
 
 type NotifyConfig = ReturnType<(typeof C)["core.notify"]["parse"]>;
 
+/** Where each severity sits on the alert events' 1-5 scale; only 5 gets through quiet hours. */
+const ALERT_PRIORITY: Record<core.AlertSeverity, core.AlertPriority> = {
+    info: 2,
+    warning: 4,
+    critical: 5
+};
+
+/**
+ * The open notice a threshold's alert holds. Null for a run nothing crossed a
+ * threshold to start (Run now, another trigger): that is one ordinary message.
+ */
+function alertContext(
+    alert: core.AlertNotice,
+    context: unknown,
+    automationId: string
+): AutomationAlert | null {
+    const trigger = (context as { trigger?: Record<string, unknown> } | null)?.trigger;
+    if (trigger?.kind !== "threshold" || typeof trigger.id !== "string") return null;
+    if (trigger.state !== "alarm" && trigger.state !== "ok") return null;
+    return {
+        condition: `automation:${automationId}:alert:${trigger.id}`,
+        recovered: trigger.state === "ok",
+        tellRecovery: alert.tellRecovery
+    };
+}
+
 const notifyNode: ServerNode<NotifyConfig> = {
     type: "core.notify",
     meta: core.CORE_NODE_META["core.notify"],
@@ -198,9 +225,13 @@ const notifyNode: ServerNode<NotifyConfig> = {
             .interpolate(config.body, context)
             .slice(0, core.AUTOMATION_LIMITS.textLength);
         io.recordInput({ title, body });
+        const alert = config.alert ? alertContext(config.alert, context, io.automationId) : null;
         const output = await deliverAutomationNotice({
             userId: io.actor.id,
-            event: "automations.message",
+            ...(alert ? { alert } : {}),
+            event: config.alert
+                ? core.alertEventId(ALERT_PRIORITY[config.alert.severity])
+                : "automations.message",
             title,
             body: body || null,
             href: `/automations/${io.automationId}`,

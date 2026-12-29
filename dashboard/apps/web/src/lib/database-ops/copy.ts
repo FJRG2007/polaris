@@ -26,6 +26,7 @@ import { addressOf, DataConnectionError } from "@/lib/data/connections";
 import { openTunnel, TunnelError, type DataTunnel } from "@/lib/data/tunnel";
 import type { DataAddress } from "@/lib/data/driver";
 import { containerNetworks, sharedNetwork } from "./relay";
+import { dumpSaved } from "./saved";
 import { restoreDumpInto } from "./restore";
 import { buildSelector } from "@/lib/backups/schemas";
 import { dumpInContainer, isDumpableEngine } from "@/lib/backups/sources/databases";
@@ -263,7 +264,7 @@ async function copyFromExternal(
             }
         })();
         try {
-            const result = await ports.runIn(into.container, command.argv);
+            const result = await ports.runIn(into.container, command.argv, { long: true });
             if (result.code !== 0) {
                 throw new DatabaseOperationError(
                     `${command.describe} failed: ${lastLine(result.output, [source.password]) || `exit status ${result.code}`}`
@@ -286,7 +287,11 @@ async function copyFromExternal(
 
 /** A saved connection, resolved to what the dump needs. */
 interface SavedSource {
+    readonly id: string;
+    readonly userId: string;
     readonly name: string;
+    /** Copied out to this machine first, rather than by the destination. */
+    readonly throughPolaris: boolean;
     readonly external: NonNullable<ReturnType<typeof parseExternalSource>>;
     /** The SSH tunnel it is reached through, with where it leads. */
     readonly tunnel: {
@@ -323,20 +328,18 @@ async function savedSource(
         throw new DatabaseOperationError(
             `${row.name} names no database to copy. Set one on the connection in Databases.`
         );
-    if (
-        address.tls.mode === "verify-ca" ||
-        address.tls.mode === "verify-full" ||
-        address.tls.clientCert
-    )
-        throw new DatabaseOperationError(
-            `${row.name} checks the database's certificate or signs in with one, which a copy cannot do yet, so nothing was sent to it.`
-        );
-    if (address.tunnel && into.target.kind !== "local")
-        throw new DatabaseOperationError(
-            `${row.name} is reached through SSH, which only a database on the machine Polaris runs on can be copied into. ${into.name} runs on another server.`
-        );
+    const { tls } = address;
     return {
+        id: connectionId,
+        userId: actorId,
         name: row.name,
+        // The destination's own container checks no certificate, and one on
+        // another server cannot be handed a tunnel that opens here.
+        throughPolaris:
+            tls.mode === "verify-ca" ||
+            tls.mode === "verify-full" ||
+            tls.clientCert !== null ||
+            (Boolean(address.tunnel) && into.target.kind !== "local"),
         external: {
             engine:
                 address.engine === "mysql" && into.engine === "mariadb"
@@ -369,6 +372,19 @@ async function copyFromSaved(
     const describe = saved.external.database
         ? `Copying ${saved.external.database} from ${saved.name}`
         : `Copying the dataset from ${saved.name}`;
+    if (saved.throughPolaris) {
+        const artifact = await dumpSaved(saved.userId, saved.id, operation);
+        try {
+            await restoreDumpInto(
+                into,
+                { local: artifact.path },
+                { operation, sourceDatabase: saved.external.database || undefined }
+            );
+        } finally {
+            await artifact.cleanup();
+        }
+        return;
+    }
     if (!saved.tunnel) {
         await copyFromExternal(saved.external, into, operation, describe);
         return;

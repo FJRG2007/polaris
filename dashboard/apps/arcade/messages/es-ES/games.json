@@ -113,7 +113,11 @@
         "noQuiz": "Aún no tienes quizzes.",
         "makeQuiz": "Crea un quiz",
         "pad": "Usar este móvil de mando",
-        "padScan": "Escanea con un móvil con sesión, o el código de la TV."
+        "padScan": "Escanea con un móvil con sesión, o el código de la TV.",
+        "playHere": "Jugar desde aquí",
+        "leaveTitle": "¿Quitar el juego de la TV?",
+        "leaveBody": "Al cerrar, la partida termina en la TV y para todos los que están en ella.",
+        "leave": "Terminar y cerrar"
     },
     "phonePad": "Mando con el móvil",
     "phonePadIntro": "Controla un juego abierto en otra pantalla",

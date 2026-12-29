@@ -108,6 +108,14 @@ describe("the tracker on the dashboard's own screens", () => {
         expect(String(element?.props["data-private-paths"]).split(",")).toEqual([...own.PRIVATE_PATHS]);
     });
 
+    it("names the signed-in account, so its visits are not anonymous", async () => {
+        const element = (await OwnTracker({ user: { id: "u-1", name: "Ada" } })) as {
+            props: Record<string, unknown>;
+        } | null;
+        expect(element?.props["data-user-id"]).toBe("u-1");
+        expect(element?.props["data-user-name"]).toBe("Ada");
+    });
+
     it("renders nothing while the project is switched off", async () => {
         await own.ownTrackerKey();
         store.row = { ...(store.row as Row), trackerEnabled: false };
@@ -117,7 +125,7 @@ describe("the tracker on the dashboard's own screens", () => {
 
     it("is in the signed-in layout, outside the first paint and not for an administrator viewing as someone", () => {
         const layout = readFileSync(join(process.cwd(), "src/app/(app)/layout.tsx"), "utf8");
-        expect(layout).toMatch(/<Suspense fallback=\{null\}>\s*<OwnTracker \/>\s*<\/Suspense>/);
+        expect(layout).toMatch(/<Suspense fallback=\{null\}>\s*<OwnTracker user=\{\{ id: user\.id, name: user\.name \}\} \/>\s*<\/Suspense>/);
         expect(layout).toMatch(/user\.viewingAs \? null : \(\s*<Suspense/);
     });
 });

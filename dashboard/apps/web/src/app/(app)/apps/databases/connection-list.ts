@@ -117,3 +117,27 @@ export function filterConnections(
             .some((value) => value.toLowerCase().includes(needle));
     });
 }
+
+/** Engines whose data loads into each other. */
+function family(engine: string): string {
+    return engine === "mariadb" ? "mysql" : engine;
+}
+
+/**
+ * The databases one's data can be copied into: the same kind of engine, not
+ * itself, and one that may be written to. A database Polaris runs is offered
+ * read-only for browsing, which says nothing about copying into it; a Redis
+ * somebody else runs cannot be loaded from outside.
+ */
+export function transferTargets(
+    source: DataConnectionView,
+    connections: readonly DataConnectionView[]
+): DataConnectionView[] {
+    return connections.filter((entry) => {
+        if (entry.id === source.id || entry.origin === "polaris") return false;
+        if (entry.managedDatabaseId && entry.managedDatabaseId === source.managedDatabaseId)
+            return false;
+        if (family(entry.engine) !== family(source.engine)) return false;
+        return entry.managedDatabaseId !== null || (!entry.readOnly && entry.engine !== "redis");
+    });
+}

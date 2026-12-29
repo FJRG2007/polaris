@@ -11,12 +11,14 @@ import type { BackupSource, ResourceKindWords } from "./types";
 import { isCoreResourceKind, RESOURCE_KINDS_INFO, type CoreResourceKind, type ResourceKind, type ResourceKindInfo } from "../kinds";
 import { mailServerSource } from "./mail-server";
 import { appBackupSource, appBackupSources } from "@/lib/app-extensions/registry";
+import { externalDatabaseSource } from "./external-database";
 import { deployVolumeSource, nasPathSource } from "./files";
 import { managedDatabaseSource, polarisDatabaseSource } from "./databases";
 
 const SOURCES: Readonly<Record<CoreResourceKind, BackupSource>> = {
     "polaris-database": polarisDatabaseSource,
     "managed-database": managedDatabaseSource,
+    "external-database": externalDatabaseSource,
     "deploy-volume": deployVolumeSource,
     "mail-server": mailServerSource,
     "nas-path": nasPathSource

@@ -113,7 +113,11 @@
         "noQuiz": "You have no quizzes yet.",
         "makeQuiz": "Make a quiz",
         "pad": "Use this phone as the controller",
-        "padScan": "Scan with a signed-in phone, or scan the code on the TV."
+        "padScan": "Scan with a signed-in phone, or scan the code on the TV.",
+        "playHere": "Play from this device",
+        "leaveTitle": "Take the game off the TV?",
+        "leaveBody": "Closing this ends the game on the TV and for everyone in it.",
+        "leave": "End and close"
     },
     "phonePad": "Phone controller",
     "phonePadIntro": "Control a game open on another screen",
