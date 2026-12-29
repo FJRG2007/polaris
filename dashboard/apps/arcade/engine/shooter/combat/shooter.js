@@ -433,7 +433,8 @@ class Shooter {
       const up = m.alive && m.state === 'engage' && m.sees ? 1 : 0;
       m.rig.aim += (up - m.rig.aim) * Math.min(1, dt * 7);
       m.rig.aimPitch = Math.atan2(player.y - m.y, Math.max(1, dist));
-      m.rig.longGun = this.weapons[m.weapon].model !== 'pistol';
+      m.rig.weapon = this.weapons[m.weapon].model;
+      m.rig.longGun = m.rig.weapon !== 'pistol';
       m.rig.update(dt, m.x, m.z, m.heading, crewGround, this, 0, true, down);
       if (m.alive) m.rig.hold(m.gun);
       // The same size on screen however near, shrinking away once it would only be in the way
@@ -723,11 +724,8 @@ class Shooter {
     // In the rig's right hand, which the body raises along the aim (posed this frame, controllers.js)
     const rig = this.controllerManager.entities?.person?.rig;
     this.playerGun.visible = onFoot && !first && !this.controllerManager.personHidden && this.deadUntil <= this.time;
-    if (rig) {
-      rig.hold(this.playerGun);
-      this.playerGun.position.y -= draw * 0.2 + reload * 0.1;
-      this.playerGun.rotation.x += reload * 0.7 - anim.kick * 0.18;
-    }
+    // Drawing, recoil and reloading are in the body's pose (weaponPose), so the hands go with the weapon
+    if (rig) rig.hold(this.playerGun);
 
     this.viewRoot.visible = first && this.deadUntil <= this.time;
     if (!this.viewRoot.visible) return;
@@ -800,7 +798,11 @@ class Shooter {
     this.controllerManager.weaponPose = {
       aim: this.anim.raise,
       pitch: this.cameraSystem.personLook?.pitch ?? 0,
-      long: this.weapons[this.current].model !== 'pistol'
+      long: this.weapons[this.current].model !== 'pistol',
+      model: this.weapons[this.current].model,
+      reload: isReloading(state, this.time) ? Math.min(1, Math.max(0, 1 - (state.reloadingUntil - this.time) / state.weapon.reload)) : -1,
+      kick: this.anim.kick,
+      draw: Math.max(0, 1 - (this.time - this.anim.switchAt) / SWITCH_SECONDS)
     };
     this.controllerManager.personDown = this.deadUntil ? Math.max(0, 3.5 - (this.deadUntil - this.time)) : -1;
 

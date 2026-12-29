@@ -8,7 +8,7 @@ here names a map or a theme; `build-games.mjs` stops the build if a file here im
 | --- | --- |
 | `player/` | movement, collision, vehicle physics (`PlayerController`) |
 | `camera/` | follow cameras with collision, pointer lock |
-| `characters/` | the rig, its animation and the crowd renderer |
+| `characters/` | the rig, its animation (gait, weapon holds, jump) and the crowd renderer |
 | `combat/` | weapon rules, weapon models, effects, crew AI, the shooter and its HUD |
 | `input/` | key bindings, gamepad, touch, phone pad, TV remote |
 | `audio/` | spatial audio; a game supplies the sound sources |
@@ -45,6 +45,13 @@ game.update(dt, elapsed);
 - **Audio**: `new WorldAudioSystem(simulation, { createSources })`, where `createSources` returns the map's
   `collect(listener, elapsed)`.
 - **Camera views**: an optional `{ presets, place(id, position, target, elapsed) }`.
+
+## Animation
+
+A rig poses itself from how it is moved; nothing is authored per game. To arm one, set `rig.weapon` (the model id),
+`rig.longGun`, `rig.aim`, `rig.aimPitch` and, while they apply, `rig.reload`, `rig.kick` and `rig.draw`, then
+`rig.hold(model)` after `rig.update`. The hands meet the model at its `grip`, `support` and `magazine` points; the holds
+and the jump poses are data in `characters/animation.js`.
 
 ## Extension points
 

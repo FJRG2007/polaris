@@ -143,9 +143,8 @@ export function createRemotePlayers(scene, groundAt) {
     const { x, y, z } = marker.root.position;
     marker.floor = groundAt?.(x, z) ?? y;
     const air = Math.max(0, y - marker.floor);
-    // Feet left in the air by a jump are put back down as it ends
-    if (marker.airborne && air <= 0.03) marker.rig.placed = false;
     marker.airborne = air > 0.03;
+    marker.rig.weapon = 'pistol';
     // Which weapon is not shared, so it is the one everybody starts with; whether it is raised is
     marker.rig.aim += ((marker.aiming ? 1 : 0) - marker.rig.aim) * Math.min(1, dt * 12);
     marker.rig.update(dt, x, z, marker.root.rotation.y, theirGround, marker, marker.airborne ? air : 0);
