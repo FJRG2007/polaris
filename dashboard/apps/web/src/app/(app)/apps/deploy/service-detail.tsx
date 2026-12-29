@@ -219,6 +219,7 @@ export function ServiceDetail({
     onClose: () => void;
 }) {
     const t = useTranslations("deployService");
+    const tConfig = useTranslations("deployConfig");
     const can = useProjectCan();
     const tabs = TABS.filter((name) => TAB_CAPABILITY[name].some(can));
     const linked = tabFromQuery(useSearchParams()?.get("tab"));
@@ -262,6 +263,11 @@ export function ServiceDetail({
                         {app.name}
                     </DialogTitle>
                     {app.deployStatus && <RunStatePill app={app} />}
+                    {app.maintenance && (
+                        <Badge variant="warning" className="shrink-0">
+                            {tConfig("maintenance.active")}
+                        </Badge>
+                    )}
                     {staged && (
                         <span className="min-w-0 max-w-full shrink-0 truncate rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary" title={t("panel.removalPending")}>
                             {t("panel.removalPending")}

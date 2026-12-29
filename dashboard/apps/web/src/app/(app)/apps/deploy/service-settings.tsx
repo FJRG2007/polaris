@@ -21,6 +21,7 @@ import { DomainCdnButton } from "./domain-cdn";
 import { DomainCutoverButton } from "./domain-cutover";
 import { DomainPrivateButton } from "./domain-private";
 import { EdgeSettings } from "./edge-settings";
+import { MaintenanceCards } from "./maintenance-cards";
 import { ServiceLoginCard } from "./service-login";
 import * as publicNet from "./public-networking";
 import { useProjectCan, useProjectIsOwner } from "./access-context";
@@ -829,6 +830,9 @@ export function SettingsTab({
 
             <SettingsSection {...head("networking")}>
                 {domains && <PublicNetworking app={app} onChanged={onChanged} />}
+                {domains && (
+                    <MaintenanceCards applicationId={app.id} canEdit onChanged={onChanged} />
+                )}
                 <PrivateNetworkPanel kind="application" id={app.id} embedded />
                 {configure && <ContainerPortCard app={app} onChanged={onChanged} />}
                 <DeployBehaviourCards

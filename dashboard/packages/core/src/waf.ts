@@ -9,6 +9,7 @@
  */
 
 import { expandWafPresets } from "./waf-presets.js";
+import { decodeMaintenance, encodeMaintenance, type GuardMaintenance } from "./maintenance.js";
 import { cleanFrameAncestors } from "./frame-protection.js";
 import {
     createHash,
@@ -81,6 +82,9 @@ export interface GuardRule {
      * case on essentially every route.
      */
     readonly challenge?: boolean;
+    /** The service is off the air on purpose: everybody but the addresses it names
+     *  gets its page. Absent on every other route. */
+    readonly maintenance?: GuardMaintenance;
     /**
      * Who may show the route's pages in a frame, besides the site itself. Absent means
      * the edge adds no framing protection at all (an operator switched it off);
@@ -147,7 +151,7 @@ export interface GuardRule {
  * denylist, `l` = require-login, `a` = where to sign in, `n` = the principal lists that
  * login admits, `y` = the principals it refuses, `b` = browser integrity, `s` = SQL
  * injection protection, `x` = XSS protection, `e` = email obfuscation, `c` = the
- * browser challenge, `f` = the origins allowed to frame the route, present only while
+ * browser challenge, `mt` = the maintenance page and who still gets through, `f` = the origins allowed to frame the route, present only while
  * framing protection is on, `fr` = the conditional framing rules, only beside `f` and
  * only when there are any, `k` = the login's public keys, `o` = the route is the dashboard, `p` = pack ids, `r` = custom
  * rules).
@@ -173,6 +177,7 @@ export function encodeGuardRule(rule: GuardRule): string {
             x: rule.xssProtection === true,
             e: rule.emailObfuscation === true,
             ...(rule.challenge === true ? { c: true } : {}),
+            ...(rule.maintenance ? { mt: encodeMaintenance(rule.maintenance) } : {}),
             ...(rule.frameAncestors !== undefined
                 ? { f: cleanFrameAncestors(rule.frameAncestors) }
                 : {}),
@@ -333,6 +338,7 @@ function decodeUncached(header: string): GuardRule {
                 x?: unknown;
                 e?: unknown;
                 c?: unknown;
+                mt?: unknown;
                 f?: unknown;
                 fr?: unknown;
                 k?: unknown;
@@ -364,6 +370,7 @@ function decodeUncached(header: string): GuardRule {
                 xssProtection: obj.x === true || legacy,
                 emailObfuscation: obj.e === true,
                 challenge: obj.c === true,
+                ...(obj.mt === undefined ? {} : { maintenance: decodeMaintenance(obj.mt) }),
                 // Re-validated like the rules: each origin is written into a response
                 // header, so one that does not normalize is dropped, never echoed.
                 frameAncestors: Array.isArray(obj.f) ? cleanFrameAncestors(obj.f) : undefined,

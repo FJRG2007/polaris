@@ -178,6 +178,8 @@ export interface ProjectSummary {
             runtimeVersion: string | null;
             /** Where a built site's files end up, when not the framework's default. */
             outputDirectory: string | null;
+            /** Taken off the air on purpose: its visitors get the maintenance page. */
+            maintenance?: boolean;
             /** How many copies of it run now. */
             replicas: number;
             /** The container port the app listens on (for the IP:port link and routes). */

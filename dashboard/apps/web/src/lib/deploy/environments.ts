@@ -36,6 +36,7 @@ import { parseGithubRepo } from "../repo-reference";
 import { githubTokenForOwner } from "../github-access";
 import { createNotification } from "../notification-service";
 import {
+    edgeConfigForCopy,
     isGitBranchName,
     isRedisClusterMasters,
     parseProjectFlags,
@@ -310,7 +311,7 @@ export async function copyApplicationInto(
             // without the original's rate limits, is not a copy.
             publishPort: application.publishPort,
             publishPortChosen: application.publishPortChosen,
-            edgeConfig: application.edgeConfig
+            edgeConfig: edgeConfigForCopy(application.edgeConfig)
         }
     });
     // And its firewall: every clone gets a public address, and a preview

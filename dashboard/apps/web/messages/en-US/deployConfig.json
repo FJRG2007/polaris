@@ -308,6 +308,36 @@
         "cancel": "Cancel",
         "close": "Close"
     },
+    "maintenance": {
+        "title": "Maintenance",
+        "short": "Visitors get a page that says it is coming back, even while the service is stopped.",
+        "active": "In maintenance",
+        "heading": "Heading",
+        "message": "Message",
+        "titlePlaceholder": "We will be right back",
+        "messagePlaceholder": "What is happening, in your words",
+        "until": "Ends by itself",
+        "untilHint": "Empty: until you switch it off.",
+        "endsAt": "Ends {at}.",
+        "allow": "Addresses that still get in",
+        "addMine": "Add mine",
+        "badAddress": "{address} is not an address or a range",
+        "tooMany": "Up to {max} addresses",
+        "past": "Choose a time that has not passed",
+        "noDomains": "Add a domain first: this is what its visitors see.",
+        "checking": "Checking what visitors see...",
+        "seen": "Checked: visitors see this page.",
+        "notSeen": "Saved, but the service is still answering its visitors. Update Polaris, and the server it runs on, and try again.",
+        "guardTooOld": "This server cannot show it yet. Update Polaris from Settings.",
+        "loadFailed": "Could not read the maintenance page",
+        "saveFailed": "Could not save it. Try again."
+    },
+    "downPage": {
+        "title": "When it is down",
+        "short": "What visitors read if the service stops answering.",
+        "titlePlaceholder": "This app is not running",
+        "messagePlaceholder": "Where to find you meanwhile"
+    },
     "groups": {
         "open": "Variable groups",
         "title": "Variable groups",

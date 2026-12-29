@@ -59,6 +59,12 @@
         "invalid": "Check the path and the contents",
         "failed": "That did not work. Try again in a moment."
     },
+    "maintenance": {
+        "readFailed": "Could not read the maintenance page",
+        "invalid": "Those settings are not valid",
+        "past": "Choose a time that has not passed",
+        "saveFailed": "Could not save the maintenance page"
+    },
     "variables": {
         "gone": "That variable no longer exists",
         "revealFailed": "Could not reveal the variable",

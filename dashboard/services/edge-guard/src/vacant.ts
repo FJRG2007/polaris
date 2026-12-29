@@ -22,7 +22,8 @@ import {
     vacantCode,
     vacantPage,
     vacantStateForPath,
-    vacantStatus
+    vacantStatus,
+    type ServicePage
 } from "@polaris/core";
 
 /** The request facts the page shows. */
@@ -33,6 +34,8 @@ export interface VacantContext {
     readonly accept?: string;
     /** The path the edge rewrote to, which carries which of the two states this is. */
     readonly path: string;
+    /** The owner's own words for a service that is down. */
+    readonly words?: ServicePage | null;
 }
 
 /** True when the client asked for a document rather than data. */
@@ -61,7 +64,7 @@ export function sendVacant(res: ServerResponse, ctx: VacantContext): void {
     });
     res.end(
         document
-            ? vacantPage({ reference, host: ctx.host, state })
+            ? vacantPage({ reference, host: ctx.host, state, words: ctx.words })
             : `${vacantCode(state)}\nReference ID: ${reference}\n`
     );
 }

@@ -37,6 +37,7 @@ import { sendBlocked } from "./block-page.js";
 import { sendSignInUnavailable } from "./signin-unavailable.js";
 import { connect as netConnect } from "node:net";
 import { sendChallenge } from "./challenge-page.js";
+import { sendMaintenance } from "./maintenance-page.js";
 import { request as httpsRequest } from "node:https";
 import { clientIp, evaluate, requestFacts, type GuardConfig } from "./authz.js";
 import { decodeGuardRule, verifyEdgeOrigin } from "@polaris/core/waf";
@@ -265,6 +266,16 @@ export function createProxyServer(config: () => GuardConfig): Server {
                 sendSignInUnavailable(res, {
                     host: header(req, "x-forwarded-host") ?? header(req, "host"),
                     accept: header(req, "accept")
+                });
+                return;
+            }
+            if ("maintenance" in decision) {
+                sendMaintenance(res, {
+                    maintenance: decision.maintenance,
+                    host: header(req, "x-forwarded-host") ?? header(req, "host"),
+                    accept: header(req, "accept"),
+                    acceptLanguage: header(req, "accept-language"),
+                    now: Math.floor(Date.now() / 1000)
                 });
                 return;
             }
