@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { composite, foreignPageCss, hexOf, overlayHeight, rgbaOf, symbolFor, titleBarColorsSchema } from "@/shared/title-bar";
+import { composite, foreignPageCss, hexOf, hexOfBgra, overlayHeight, rgbaOf, symbolFor, titleBarColorsSchema } from "@/shared/title-bar";
 
 describe("title bar colors", () => {
     it("reads an opaque computed color as hex", () => {
@@ -47,6 +47,19 @@ describe("title bar colors", () => {
         const header = rgbaOf("rgb(255, 255, 255)")!;
         expect(composite([backdrop, header])).toBe("#333333");
         expect(composite([header])).toBe("#ffffff");
+    });
+
+    it("reads a captured pixel, which Electron hands over as BGRA", () => {
+        // A navy theme's pixel: blue 0x3a, green 0x1d, red 0x14.
+        expect(hexOfBgra(Uint8Array.from([0x3a, 0x1d, 0x14, 0xff]))).toBe("#141d3a");
+        expect(hexOfBgra(new Uint8Array(0))).toBeNull();
+    });
+
+    it("takes where the color was read, and still takes a report without it", () => {
+        const colors = { background: "#101114", symbol: "#e6e7ea" };
+        expect(titleBarColorsSchema.safeParse({ ...colors, at: { x: 900, y: 8 } }).success).toBe(true);
+        expect(titleBarColorsSchema.safeParse(colors).success).toBe(true);
+        expect(titleBarColorsSchema.safeParse({ ...colors, at: { x: -1, y: 8 } }).success).toBe(false);
     });
 
     it("waits for something opaque before it says a color", () => {
