@@ -18,7 +18,7 @@ import { ChevronDown, ChevronRight, Eye, EyeOff, Link2 } from "lucide-react";
 import { CallStackDiff, DatabaseLens, FlowDiagram, Sequence, SoftwareMap } from "./diagrams";
 
 const CALLOUT = {
-    info: "border-info/50 bg-info/10",
+    info: "border-primary/50 bg-primary/10",
     warning: "border-warning/50 bg-warning/10",
     danger: "border-danger/50 bg-danger/10",
     success: "border-success/50 bg-success/10"

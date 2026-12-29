@@ -355,7 +355,7 @@ export function DatabaseLens({ block }: { block: BlockOf<"database_lens"> }) {
                                         mark={(path) => {
                                             const hit = touching.find((o) => o.field === path);
                                             if (!hit) return undefined;
-                                            return hit.kind === "write" ? "bg-warning/20" : "bg-info/20";
+                                            return hit.kind === "write" ? "bg-warning/20" : "bg-primary/20";
                                         }}
                                     />
                                 </div>
