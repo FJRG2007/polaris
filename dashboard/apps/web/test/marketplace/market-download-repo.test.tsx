@@ -100,7 +100,7 @@ describe("downloading a provider's open-weight row", () => {
 
         wrap(<MarketSection scopes="instance" />);
 
-        fireEvent.click(await screen.findByRole("row", { name: "Open Open 8B" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Open Open 8B" }));
         fireEvent.click(await screen.findByRole("button", { name: "Download" }));
 
         await waitFor(() =>
