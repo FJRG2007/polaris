@@ -18,6 +18,7 @@ import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { SettingsCard } from "./settings-kit";
+import { PATH_PORTS } from "@/lib/private-paths/ports";
 import {
     Badge,
     Button,
@@ -424,14 +425,20 @@ function PanelBody({
                         ))}
                     </ul>
                 )}
-                {unreachableByServer(view).map(([server, services]) => (
+                {unreachableByServer(view).map(([server, { services, closedOn }]) => (
                     <div key={server} className="flex flex-col gap-0.5">
                         <p className="flex items-center gap-1.5 text-xs font-medium text-warning-ink">
                             <CircleAlert className="size-3.5 shrink-0" />{" "}
                             {t("unreachable", { server })}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                            {t("unreachableHint", { services: services.join(", ") })}
+                            {closedOn
+                                ? t("unreachableClosed", {
+                                      services: services.join(", "),
+                                      server: closedOn,
+                                      ports: PATH_PORTS
+                                  })
+                                : t("unreachableHint", { services: services.join(", ") })}
                         </p>
                     </div>
                 ))}
@@ -462,10 +469,14 @@ function PanelBody({
 }
 
 /** The services that cannot call it, grouped by the server they are on. */
-function unreachableByServer(view: PrivateNetworkView): [string, string[]][] {
-    const groups = new Map<string, string[]>();
-    for (const peer of view.unreachable)
-        groups.set(peer.serverName, [...(groups.get(peer.serverName) ?? []), peer.name]);
+function unreachableByServer(
+    view: PrivateNetworkView
+): [string, { services: string[]; closedOn: string | null }][] {
+    const groups = new Map<string, { services: string[]; closedOn: string | null }>();
+    for (const { serverName, name, closedOn } of view.unreachable) {
+        const services = [...(groups.get(serverName)?.services ?? []), name];
+        groups.set(serverName, { services, closedOn });
+    }
     return [...groups];
 }
 
@@ -870,7 +881,7 @@ function CrossProjectLinks({
                                         code
                                     })}
                                 </span>
-                                {!link.sameServer && (
+                                {!link.reaches && (
                                     <span className="text-warning-ink">{t("linkOtherServer")}</span>
                                 )}
                             </div>

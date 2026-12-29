@@ -131,6 +131,7 @@ const actions = vi.hoisted(() => {
         "leftoverAutoRemoveAction",
         "sharedHostAction",
         "overloadAction",
+        "emptyingAction",
         "serverMoveAction",
         "agentHandoffChoicesAction",
         "getTaskDetailAction",
@@ -145,6 +146,7 @@ const actions = vi.hoisted(() => {
         "containerDriveLinkAction",
         "engineOptionsAction",
         "listManagedAction",
+        "listTransfersAction",
         "listTunnelServersAction",
         "getWafAddressActivityAction",
         "getWafRuleAction",
@@ -229,6 +231,9 @@ vi.mock("@/app/(app)/apps/servers/actions", () => ({
     serverFollowStateAction: actions.serverFollowStateAction,
     leftoverAutoRemoveAction: actions.leftoverAutoRemoveAction,
     sharedHostAction: actions.sharedHostAction
+}));
+vi.mock("@/app/(app)/apps/servers/emptying-actions", () => ({
+    emptyingAction: actions.emptyingAction
 }));
 vi.mock("@/app/(app)/apps/servers/overload-actions", () => ({
     overloadAction: actions.overloadAction
@@ -461,6 +466,9 @@ vi.mock("@/app/(app)/apps/databases/actions", () => ({
     listManagedAction: actions.listManagedAction,
     listTunnelServersAction: actions.listTunnelServersAction
 }));
+vi.mock("@/app/(app)/apps/databases/data-actions", () => ({
+    listTransfersAction: actions.listTransfersAction
+}));
 vi.mock("@/app/(app)/firewall/actions", () => ({
     getWafAddressActivityAction: actions.getWafAddressActivityAction,
     getWafRuleAction: actions.getWafRuleAction
@@ -643,6 +651,7 @@ const ROUTES: Record<string, () => Promise<{ GET?: Handler; POST?: Handler }>> =
     "/api/servers/leftover-auto-remove": () =>
         import("@/app/api/servers/leftover-auto-remove/route"),
     "/api/deploy/server-move": () => import("@/app/api/deploy/server-move/route"),
+    "/api/servers/emptying": () => import("@/app/api/servers/emptying/route"),
     "/api/servers/overload": () => import("@/app/api/servers/overload/route"),
     "/api/servers/shared-host": () => import("@/app/api/servers/shared-host/route"),
     "/api/tasks/agent-handoff": () => import("@/app/api/tasks/agent-handoff/route"),
@@ -658,6 +667,7 @@ const ROUTES: Record<string, () => Promise<{ GET?: Handler; POST?: Handler }>> =
     "/api/containers/drive-link": () => import("@/app/api/containers/drive-link/route"),
     "/api/databases/engines": () => import("@/app/api/databases/engines/route"),
     "/api/databases/managed": () => import("@/app/api/databases/managed/route"),
+    "/api/databases/transfers": () => import("@/app/api/databases/transfers/route"),
     "/api/databases/tunnel-servers": () => import("@/app/api/databases/tunnel-servers/route"),
     "/api/firewall/address-activity": () => import("@/app/api/firewall/address-activity/route"),
     "/api/firewall/rule": () => import("@/app/api/firewall/rule/route"),
@@ -2149,6 +2159,18 @@ const CASES: Case[] = [
         args: []
     },
     {
+        name: "how emptying a server is going",
+        path: "/api/servers/emptying",
+        ask: async () =>
+            (
+                await actual<typeof import("@/app/(app)/apps/servers/servers-polls")>(
+                    "@/app/(app)/apps/servers/servers-polls"
+                )
+            ).serverEmptying("server-1"),
+        action: "emptyingAction",
+        args: ["server-1"]
+    },
+    {
         name: "how a server's overload guard is doing",
         path: "/api/servers/overload",
         ask: async () =>
@@ -2305,6 +2327,18 @@ const CASES: Case[] = [
                 request: "request-1"
             }
         ]
+    },
+    {
+        name: "the moves of data between databases",
+        path: "/api/databases/transfers",
+        ask: async () =>
+            (
+                await actual<typeof import("@/app/(app)/apps/databases/databases-polls")>(
+                    "@/app/(app)/apps/databases/databases-polls"
+                )
+            ).transferList(),
+        action: "listTransfersAction",
+        args: []
     },
     {
         name: "the backup keys, without their recovery keys",

@@ -220,6 +220,7 @@ export * from "./frame-rules.js";
 export * from "./schemas/database.js";
 export * from "./schemas/data-engines.js";
 export * from "./schemas/database-statements.js";
+export * from "./schemas/database-external.js";
 export * from "./schemas/database-maintenance.js";
 export * from "./schemas/deploy-automations.js";
 export * from "./schemas/database-accounts.js";
