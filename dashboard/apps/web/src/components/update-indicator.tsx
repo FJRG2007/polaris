@@ -17,12 +17,13 @@ import type { UpdateStatus } from "@/lib/update-service";
 import * as shared from "@/lib/update-status-shared";
 
 /**
- * Re-poll every five minutes, the Updates screen's pace. The answer is the
- * server's cached check, so a poll is one small read. At six hours a tab left
+ * Re-poll every minute, the Updates screen's pace. The answer is the server's
+ * cached check, held against the published tag about once a minute, so a poll is
+ * one small read and a release shows within a couple of minutes. At six hours a tab left
  * open learned of an update hours after it was published, which read as Polaris
  * never saying a thing until somebody went and pressed Check.
  */
-const POLL_INTERVAL_MS = 5 * 60_000;
+const POLL_INTERVAL_MS = 60_000;
 
 /** What the badge shows for a status: an installable update, or nothing. */
 function badgeOf(status: UpdateStatus | null): { behindBy: number | null } | null {
