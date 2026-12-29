@@ -17,6 +17,7 @@ import { rm } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { createGzip } from "node:zlib";
 import { buildSelector } from "../schemas";
+import { copyBeforeRestore } from "./before-restore";
 import {
     snapshotChunks,
     type SnapshotClient,
@@ -366,19 +367,7 @@ export const managedDatabaseSource: BackupSource = {
                 "This backup is of a Redis cluster: it holds each master's snapshot separately, and cannot be loaded into a single instance. Nothing was changed."
             );
         }
-        const { runBackup } = await import("../service");
-        const safety = await runBackup(resource.id, {
-            trigger: "pre-restore",
-            actorUserId: actorId
-        });
-        if (safety.status === "failed") {
-            const why = safety.failures
-                .map((failure) => `${failure.destination}: ${failure.reason}`)
-                .join("; ");
-            throw new SourceUnavailableError(
-                `Nothing was restored: a copy of what is there now could not be taken first${why ? ` (${why})` : ""}.`
-            );
-        }
+        await copyBeforeRestore(resource.id, actorId);
 
         const dir = await stageDir();
         const staged = join(dir, "restore");
@@ -525,7 +514,8 @@ export async function dumpInContainer(request: DumpRequest): Promise<StagedArtif
                       ...Object.entries(environment).map(([key, value]) => `${key}=${value}`),
                       ...command
                   ]
-                : command
+                : command,
+            { long: true }
         );
         if (result.code !== 0) {
             throw new SourceUnavailableError(
@@ -617,7 +607,7 @@ export async function dumpRedisCluster(request: ClusterDumpRequest): Promise<Sta
                 "sh",
                 "-c",
                 `[ "$(redis-cli --no-auth-warning SAVE)" = "OK" ] && cp /data/dump.rdb ${inContainer}`
-            ]);
+            ], { long: true });
             written.push(node);
             if (result.code !== 0) {
                 throw new SourceUnavailableError(

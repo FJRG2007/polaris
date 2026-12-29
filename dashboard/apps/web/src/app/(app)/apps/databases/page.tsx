@@ -13,13 +13,14 @@
 
 import { PAGE_FILL, PageHeader, cn } from "@polaris/ui";
 import { DatabasesView } from "./databases-view";
-import { requirePermission } from "@/lib/session";
+import { requirePermission, sessionCan } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 
 export const dynamic = "force-dynamic";
 
 export default async function DatabasesPage() {
-    await requirePermission("deploy.read");
+    const user = await requirePermission("deploy.read");
+    const canMove = await sessionCan(user, "deploy.manage");
     const t = await getTranslations("databases");
 
     return (
@@ -33,7 +34,7 @@ export default async function DatabasesPage() {
                 title={t("page.title")}
                 description={t("page.description")}
             />
-            <DatabasesView />
+            <DatabasesView canBackUp={user.isAdmin} canMove={canMove} />
         </div>
     );
 }

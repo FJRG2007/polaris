@@ -18,6 +18,7 @@
 export const RESOURCE_KINDS = [
     "polaris-database",
     "managed-database",
+    "external-database",
     "deploy-volume",
     "mail-server",
     "nas-path"
@@ -73,6 +74,14 @@ export const RESOURCE_KINDS_INFO: Readonly<Record<CoreResourceKind, ResourceKind
         kind: "managed-database",
         label: "Database", // i18n-ignore said in the reader's words by lib/backups/words
         summary: "A database Polaris runs for one of your services.",
+        canRestore: true,
+        supportsSourceLocal: false,
+        discoverable: true
+    },
+    "external-database": {
+        kind: "external-database",
+        label: "External database", // i18n-ignore said in the reader's words by lib/backups/words
+        summary: "A database on another server, saved in Databases.",
         canRestore: true,
         supportsSourceLocal: false,
         discoverable: true

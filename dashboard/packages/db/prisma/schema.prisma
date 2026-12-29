@@ -312,6 +312,7 @@ model User {
     connections       StorageConnection[]
     dockerConnections DockerConnection[]
     dataConnections   DataConnection[]
+    databaseTransfers DatabaseTransfer[]
     hosts             Host[]
     hostTemplates     HostTemplate[]
     hostGroups        HostGroup[]
@@ -6589,6 +6590,36 @@ model DatabaseOperation {
     database ManagedDatabase @relation(fields: [databaseId], references: [id], onDelete: Cascade)
 
     @@index([databaseId, startedAt])
+}
+
+// Moving what one database holds into another, when at least one of them is not
+// run by Polaris (or the destination is made for it). The names are kept as they
+// read when it started, so the row still says what happened once either is gone.
+model DatabaseTransfer {
+    id         String    @id @default(uuid(7)) @db.Uuid
+    ownerId    String    @db.Uuid
+    source     String
+    target     String
+    // "managed:<id>" or "saved:<id>": one move into a database at a time. Empty
+    // until a destination made for the move exists.
+    targetKey  String    @default("")
+    engine     String
+    // running | succeeded | failed
+    status     String    @default("running")
+    // reading | creating | keeping | loading | done
+    step       String    @default("reading")
+    doneBytes  BigInt    @default(0)
+    totalBytes BigInt?
+    error      String?
+    // The protected resource holding what the destination had before.
+    backupId   String?   @db.Uuid
+    startedAt  DateTime  @default(now())
+    finishedAt DateTime?
+
+    owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+    @@index([ownerId, startedAt])
+    @@index([targetKey, status])
 }
 
 // A bucket in an object store Polaris runs (a ManagedDatabase whose engine is
