@@ -474,6 +474,7 @@ export interface EndToRead {
     readonly target: EndTarget;
     readonly helper: string;
     readonly peer: string;
+    readonly statusPort?: number;
 }
 
 /** Read each end over one connection per server, filling in the ends that answered. */
@@ -496,7 +497,7 @@ export async function readEnds(
             try {
                 for (const end of server.ends) {
                     try {
-                        const result = await ports.runIn(end.helper, wg.statusCommand());
+                        const result = await ports.runIn(end.helper, wg.statusCommand(end.statusPort));
                         if (result.code !== 0) continue;
                         const peer = wg
                             .parseDeviceState(result.output)

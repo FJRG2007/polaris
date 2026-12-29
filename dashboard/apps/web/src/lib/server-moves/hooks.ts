@@ -68,9 +68,30 @@ export async function filesMovedBeforeUp(
     ctx: RuntimeContext
 ): Promise<RuntimeContext> {
     const row = await moveBehind(deploymentId);
-    if (!row) return ctx;
+    if (!row) {
+        await reachesOthers(deploymentId, ctx);
+        return ctx;
+    }
     const { bringLastFilesFirst } = await import("./service");
     return bringLastFilesFirst(row, deployPlan, ctx);
+}
+
+/** What the service calls on other servers answers where it is about to start. A deploy
+ *  is never stopped for it. */
+async function reachesOthers(deploymentId: string, ctx: RuntimeContext): Promise<void> {
+    try {
+        const deployment = await prisma.deployment.findUnique({
+            where: { id: deploymentId },
+            select: { deployableId: true, deployableType: true, targetId: true }
+        });
+        if (deployment?.deployableType !== "application") return;
+        const { openBeforeStart } = await import("@/lib/private-paths/service");
+        await openBeforeStart(deployment.deployableId, deployment.targetId, (line) =>
+            ctx.log(Buffer.from(line))
+        );
+    } catch (error) {
+        console.error("polaris: the private paths of a deploy could not be looked at:", error);
+    }
 }
 
 /** The releases left on the old server, off the service's own record: the move is

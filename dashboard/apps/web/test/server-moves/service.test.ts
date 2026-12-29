@@ -13,6 +13,14 @@ const APP = "0190a000-0000-7000-8000-000000000001";
 const world = vi.hoisted(() => ({
     /** What it talks to on its own server. */
     beside: [] as string[],
+    /** The server a private path could not reach. */
+    noPath: "",
+    /** Where its callers were last sent. */
+    answered: "",
+    /** A server with one of its callers is away. */
+    callerAway: false,
+    /** Its addresses were led to the new server. */
+    led: false,
     app: {} as Record<string, unknown>,
     move: null as Record<string, unknown> | null,
     deployment: null as Record<string, unknown> | null,
@@ -171,7 +179,10 @@ vi.mock("@/lib/server-moves/copy", async (load) => ({
 vi.mock("@/lib/server-moves/names", () => ({
     planNames: async () => [],
     lowerWaitMs: () => 0,
-    moveNames: async () => ({ names: [], added: false }),
+    moveNames: async () => {
+        world.led = true;
+        return { names: [], added: false };
+    },
     restoreLifetimes: async () => undefined,
     dropReplaced: async () => undefined
 }));
@@ -187,7 +198,25 @@ vi.mock("@/lib/deploy-volume-service", () => ({
     volumeMountSource: () => ({ kind: "volume", source: "shop_data" })
 }));
 vi.mock("@/lib/apps/install-duplicate", () => ({ volumeAt: () => "shop_data" }));
-vi.mock("@/lib/server-moves/neighbors", () => ({ neighborsOf: async () => world.beside }));
+vi.mock("@/lib/private-paths/find", () => ({ neighborsOf: async () => world.beside }));
+vi.mock("@/lib/private-paths/service", () => {
+    class PathFailed extends Error {
+        public constructor(public readonly server: string) {
+            super(server);
+        }
+    }
+    return {
+        PathFailed,
+        openForMove: async () => {
+            if (world.noPath) throw new PathFailed(world.noPath);
+        },
+        openBeforeStart: async () => undefined,
+        answerAfterMove: async (_app: unknown, target: string) => {
+            if (world.callerAway) throw new PathFailed("caller-server");
+            world.answered = target;
+        }
+    };
+});
 vi.mock("@/lib/deploy-audit", () => ({ recordDeployAudit: async () => undefined }));
 vi.mock("@/lib/deploy/file-access", () => ({ refreshFileAccess: async () => undefined }));
 vi.mock("@/lib/storage-moves/hold", () => ({ storageHeld: () => false }));
@@ -233,6 +262,10 @@ const reaches = (state: string) =>
 
 beforeEach(() => {
     world.beside = [];
+    world.noPath = "";
+    world.callerAway = false;
+    world.led = false;
+    world.answered = "";
     world.app = {
         id: APP,
         targetId: "old",
@@ -281,6 +314,34 @@ describe("moving a running service", () => {
         expect(await hooks.leavingCopies()).toEqual([
             { applicationId: APP, targetId: "old", deploymentId: "dep-old" }
         ]);
+    });
+
+    it("sends its callers to the new copy before the old one goes", async () => {
+        await start();
+        await reaches("settling");
+        expect(world.answered).toBe("new");
+        expect(world.log).not.toContain("remove from old");
+    });
+
+    it("leads visitors to the new copy while a caller's server is away", async () => {
+        world.callerAway = true;
+        await start();
+        await reaches("settling");
+        await vi.waitFor(() => expect(world.led).toBe(true));
+        await service.finishServerMove(APP, "owner");
+        await vi.waitFor(() => expect(world.move?.leaseToken).toBeNull());
+        expect(world.log).not.toContain("remove from old");
+        expect(world.move).toMatchObject({ state: "settling" });
+    });
+
+    it("is not touched when what it uses cannot be reached from there", async () => {
+        world.noPath = "db-server";
+        await start();
+        await reaches("failed");
+        expect(world.log).toEqual(["remove from new"]);
+        expect(running.get("shop")).toBe(true);
+        const view = await service.serverMoveView(APP, "owner");
+        expect(view?.problem).toEqual({ code: "private-path", detail: "db-server" });
     });
 
     it("starts the old copy again when the new one does not come up", async () => {

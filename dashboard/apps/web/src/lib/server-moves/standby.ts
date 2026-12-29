@@ -14,7 +14,7 @@
  */
 
 import { copyImage } from "./image";
-import { neighborsOf } from "./neighbors";
+import { neighborsOf } from "@/lib/private-paths/find";
 import { isIP } from "node:net";
 import * as plan from "./standby-plan";
 import { isPrivateIp } from "@polaris/core";
@@ -102,7 +102,7 @@ async function serving(app: { readonly currentDeploymentId: string | null }) {
 
 async function prepare(row: Row, image: string | null): Promise<void> {
     const app = row.application;
-    const beside = await neighborsOf({ ...app, ownerId: row.ownerId });
+    const beside = await neighborsOf(app, "calls");
     if (beside.length > 0) return save(row, { error: "neighbors", checkedAt: new Date() });
     const copied =
         image !== null &&
@@ -354,7 +354,7 @@ export async function setStandby(input: {
         const refusal = plan.standbyRefusal({ ...app, standby: target });
         if (refusal) return refusal;
         if (app.standby?.targetId === target.id) return null;
-        const beside = await neighborsOf({ ...app, ownerId: input.ownerId });
+        const beside = await neighborsOf(app, "calls");
         if (beside.length > 0) return "neighbors";
         const fresh = {
             targetId: target.id,

@@ -17,8 +17,9 @@ import * as hooks from "./hooks";
 import { rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { prisma, type Prisma } from "@polaris/db";
-import { neighborsOf } from "./neighbors";
+import { neighborsOf } from "@/lib/private-paths/find";
 import { holdsImage, stageImage } from "./image";
+import * as paths from "@/lib/private-paths/service";
 import * as deployService from "@/lib/deploy-service";
 import { storageHeld } from "@/lib/storage-moves/hold";
 import { recordDeployAudit } from "@/lib/deploy-audit";
@@ -120,7 +121,7 @@ export async function startServerMove(input: {
     }
     if (app.target.runtime === "swarm" || to.runtime === "swarm") return { refused: "swarm" };
     if (app.sourceType === "compose") return { refused: "compose-file" };
-    const beside = await neighborsOf({ ...app, ownerId: input.ownerId });
+    const beside = await neighborsOf(app);
     if (beside.length > 0) return { refused: "neighbors", detail: beside.join(", ") };
     if (storageHeld(app.id)) return { refused: "busy" };
     const [storage, deploying] = await Promise.all([
@@ -366,6 +367,9 @@ async function step(
         return "next";
     }
     if (state === "queued") {
+        // First of all: a service that could not reach its database there never moves.
+        // One whose server is gone starts with what already answers.
+        if (!row.lost) await openPaths(row, app);
         const found = await names.planNames(await nameInput(row, app));
         await save(held, { state: "copying", names: JSON.stringify(found) });
         return "next";
@@ -384,6 +388,19 @@ async function step(
         return "next";
     }
     return settle(held, row, app);
+}
+
+async function openPaths(row: hooks.MoveRow, app: MovingApp): Promise<void> {
+    try {
+        await paths.openForMove(app, row.toTargetId);
+    } catch (error) {
+        if (!(error instanceof paths.PathFailed)) throw error;
+        console.warn(`polaris: server move ${row.id} has no private path:`, error);
+        throw new MoveFailed({
+            code: "private-path",
+            ...(error.server ? { detail: error.server } : {})
+        });
+    }
 }
 
 async function nameInput(row: hooks.MoveRow, app: MovingApp): Promise<names.MoveNamesInput> {
@@ -805,10 +822,20 @@ async function stopLeft(row: hooks.MoveRow): Promise<void> {
 async function settle(held: Held, row: hooks.MoveRow, app: MovingApp): Promise<"next" | "wait"> {
     const switchedAt = row.switchedAt ?? row.updatedAt;
     const input = await nameInput(row, app);
-    const moved = await names.moveNames(plan.readNames(row.names), input);
+    // Side by side, and neither held up by the other: visitors are sent to the new copy
+    // even while a server with somebody who calls it by name is away.
+    const [moved, answered] = await Promise.all([
+        names.moveNames(plan.readNames(row.names), input),
+        paths.answerAfterMove(app, row.toTargetId).then(
+            () => null,
+            (error: unknown) => ({ error })
+        )
+    ]);
     await save(held, { names: JSON.stringify(moved.names) });
     if (moved.added) await deployService.syncAppRoutes().catch(() => undefined);
     if (!row.finishedAt && !plan.canRetire(moved.names, switchedAt, new Date())) return "wait";
+    // Not before those who call it by name reach the new one.
+    if (answered) throw answered.error;
     await stopLeft(row);
     await names.dropReplaced(app.id, moved.names);
     await names.restoreLifetimes(moved.names, input.owner);

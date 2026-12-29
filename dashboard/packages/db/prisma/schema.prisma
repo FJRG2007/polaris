@@ -5790,6 +5790,8 @@ model DeployTarget {
     deployments  Deployment[]
     volumes      Volume[]
     standbys     ServerStandby[]
+    pathsFrom    PrivatePath[]     @relation("PrivatePathFrom")
+    pathsAt      PrivatePath[]     @relation("PrivatePathAt")
 
     securityScans      SecurityScan[]
     securityAlerts     SecurityAlert[]
@@ -18408,6 +18410,49 @@ model ServerStandby {
     target      DeployTarget @relation(fields: [targetId], references: [id], onDelete: Cascade)
 
     @@index([targetId])
+}
+
+// An encrypted connection that lets services on `atTarget` call a service that runs on
+// `fromTarget` by its private name: a stand-in there answers to the name and carries
+// each connection across. Made and removed by Polaris as services come to need it.
+model PrivatePath {
+    id             String    @id @default(uuid(7)) @db.Uuid
+    ownerId        String    @db.Uuid
+    // application | database
+    serviceKind    String
+    serviceId      String    @db.Uuid
+    fromTargetId   String    @db.Uuid
+    atTargetId     String    @db.Uuid
+    // The one of the two servers that is dialed, and the UDP port it listens on.
+    listenTargetId String    @db.Uuid
+    listenPort     Int
+    atPublicKey    String
+    // JSON {c,n,k}: each end's private key, encrypted with the master key.
+    atKeySealed    String
+    fromPublicKey  String
+    fromKeySealed  String
+    // JSON number[]: the TCP ports carried.
+    ports          String    @default("[]")
+    // Whether the stand-in answers to the service's names yet.
+    answering      Boolean   @default(false)
+    // What both ends were last started with, to know when they have to be again.
+    applied        String?
+    // starting | up | down
+    state          String    @default("starting")
+    error          String?
+    checkedAt      DateTime?
+    // Since when nothing needs it.
+    unusedSince    DateTime?
+    createdAt      DateTime  @default(now())
+    updatedAt      DateTime  @updatedAt
+
+    fromTarget DeployTarget @relation("PrivatePathFrom", fields: [fromTargetId], references: [id], onDelete: Cascade)
+    atTarget   DeployTarget @relation("PrivatePathAt", fields: [atTargetId], references: [id], onDelete: Cascade)
+
+    @@unique([serviceId, fromTargetId, atTargetId])
+    @@unique([listenTargetId, listenPort])
+    @@index([fromTargetId])
+    @@index([atTargetId])
 }
 
 // A service volume being moved from one storage location to another (this

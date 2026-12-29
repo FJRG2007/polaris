@@ -297,6 +297,8 @@ describe("the work Polaris runs on a schedule", () => {
             // Two passes would each repoint the same records to the new address
             // and each announce that it moved.
             "public-ip-follow",
+            // Two passes would start the same ends of a path twice.
+            "private-paths",
             // Two dashboards during an update would uninstall the same app twice.
             "retired-apps",
             // Two runners would announce the same drop twice.
