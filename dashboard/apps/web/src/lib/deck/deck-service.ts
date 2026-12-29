@@ -54,6 +54,9 @@ interface Resolved {
 
 /** The most choices one picker carries. */
 const CHOICE_LIMIT = 100;
+/** Polaris Desktop's pickers search only what they were sent, with no key to
+ *  ask `/api/deck/choices`, so a device's catalog carries more. */
+const DEVICE_CHOICE_LIMIT = 1000;
 
 /** Whether the key carries a scope - a finer one (`calendar.manage`) counts
  *  as carried when the key holds the permission it stands on, as it does for
@@ -193,7 +196,7 @@ async function viewOf(
             if (field.choices) {
                 const outcome = await callTool(caller, field.choices.tool, field.choices.input);
                 const listed = outcome.ok ? field.choices.pick(outcome.structured, caller.locale) : [];
-                choices = [...(choices ?? []), ...listed].slice(0, CHOICE_LIMIT);
+                choices = [...(choices ?? []), ...listed].slice(0, caller.via === "device" ? DEVICE_CHOICE_LIMIT : CHOICE_LIMIT);
             }
             return {
                 name: field.name,

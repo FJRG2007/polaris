@@ -80,3 +80,10 @@ test("a half degree is said beside the name, and a volume is a share of its rang
     assert.deepEqual(faceOf({ name: "AC", value: 22, min: 16, max: 30, step: 0.5, unit: "\u00b0", off: false }, 1), { label: "22.5\u00b0 AC", value: 23, degrees: true, off: false });
     assert.equal(faceOf({ name: "TV", value: 20, min: 0, max: 50, step: 1, unit: "", off: false }, 0).value, 40);
 });
+
+test("a temperature the figure cannot show is said beside the name", () => {
+    const freezer = { name: "Freezer", value: -18, min: -24, max: -16, step: 1, unit: "\u00b0", off: false };
+    assert.equal(faceOf(freezer, 0).label, "-18\u00b0 Freezer");
+    assert.equal(faceOf({ ...freezer, value: 180, min: 30, max: 250 }, 0).label, "180\u00b0 Freezer");
+    assert.equal(faceOf({ ...freezer, value: 21, min: 16, max: 30 }, 0).label, "Freezer");
+});

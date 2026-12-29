@@ -3,6 +3,10 @@
     "pictureSource": "https://www.hercules.com/en/product/stream-100",
     "releases": [
         {
+            "version": "0.1.52",
+            "notes": "A knob on a freezer or an oven shows its temperature beside the name when it is below zero or above 100."
+        },
+        {
             "version": "0.1.51",
             "notes": "Settings have shorter names, and the sample screen with made-up volumes is gone. Programs by category is folded until you open it."
         },

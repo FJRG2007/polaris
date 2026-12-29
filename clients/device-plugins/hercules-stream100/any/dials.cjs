@@ -48,8 +48,9 @@ function faceOf(state, pending) {
     const value = Math.round(clamp(state.value + pending * state.step, state.min, state.max) * 10) / 10;
     const degrees = state.unit === "°";
     const figure = degrees ? Math.round(value) : state.max > 0 ? Math.round((100 * value) / state.max) : 0;
-    // The figure has no decimal point: a half degree is said beside the name.
-    const label = degrees && !Number.isInteger(value) ? `${value}° ${state.name}` : state.name;
+    // The figure has no decimal point, sign or third digit: a temperature it
+    // cannot show (a half degree, a freezer's -18) is said beside the name.
+    const label = degrees && (!Number.isInteger(value) || value < 0 || value > 100) ? `${value}° ${state.name}` : state.name;
     return { label, value: clamp(figure, 0, 100), degrees, off: state.off === true };
 }
 
