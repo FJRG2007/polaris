@@ -26,6 +26,7 @@ import {
 } from "./actions";
 import type { MergeEntry } from "@/lib/analytics-visitor-merge";
 import { ClientMark } from "../client-mark";
+import { visitorName } from "./visitor-name";
 import {
     Button,
     Card,
@@ -91,7 +92,7 @@ export function VisitorProfileView({
 
     useEffect(() => load(), [load]);
 
-    const name = profile ? (profile.distinctId ?? profile.email ?? t("visitors.anonymous")) : "";
+    const name = profile ? (visitorName(profile) ?? t("visitors.anonymous")) : "";
 
     return (
         <div className="flex min-w-0 flex-col gap-4 p-4">

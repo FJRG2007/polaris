@@ -62,6 +62,11 @@
             "summary": "Una base de datos que Polaris ejecuta para uno de tus servicios.",
             "inSentence": "una base de datos"
         },
+        "externalDatabase": {
+            "label": "Base externa",
+            "summary": "Una base de datos de otro servidor, guardada en Bases de datos.",
+            "inSentence": "una base externa"
+        },
         "deployVolume": {
             "label": "Datos de servicio",
             "summary": "Un volumen en el que uno de tus servicios guarda sus datos.",

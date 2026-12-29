@@ -31,24 +31,60 @@ const STATE_STYLE: Record<TableState, { readonly table: string; readonly chair: 
     // paying (fuchsia). Chairs stay neutral - a seat taken is ink, not more
     // color - so the state is read from the table alone. The state is always
     // paired with its own icon too, so color is never the only cue.
-    free: { table: "fill-background stroke-foreground/40", chair: "fill-foreground/45 stroke-foreground/45", icon: Armchair },
-    dirty: { table: "fill-stone-200 stroke-stone-500 dark:fill-stone-500/30 dark:stroke-stone-400", chair: "fill-foreground/45 stroke-foreground/45", icon: SprayCan },
-    seated: { table: "fill-sky-100 stroke-sky-600 dark:fill-sky-500/25 dark:stroke-sky-400", chair: "fill-foreground/45 stroke-foreground/45", icon: Users },
-    pending: { table: "fill-amber-100 stroke-amber-500 dark:fill-amber-400/25 dark:stroke-amber-400", chair: "fill-foreground/45 stroke-foreground/45", icon: Hourglass },
-    kitchen: { table: "fill-blue-100 stroke-blue-600 dark:fill-blue-500/25 dark:stroke-blue-400", chair: "fill-foreground/45 stroke-foreground/45", icon: ChefHat },
-    served: { table: "fill-emerald-100 stroke-emerald-600 dark:fill-emerald-500/25 dark:stroke-emerald-400", chair: "fill-foreground/45 stroke-foreground/45", icon: UtensilsCrossed },
-    billed: { table: "fill-violet-100 stroke-violet-600 dark:fill-violet-500/30 dark:stroke-violet-400", chair: "fill-foreground/45 stroke-foreground/45", icon: Receipt },
-    paying: { table: "fill-fuchsia-100 stroke-fuchsia-600 dark:fill-fuchsia-500/30 dark:stroke-fuchsia-400", chair: "fill-foreground/45 stroke-foreground/45", icon: CreditCard }
+    free: { table: "fill-background stroke-foreground/40", chair: "fill-muted stroke-foreground/45", icon: Armchair },
+    dirty: { table: "fill-stone-200 stroke-stone-500 dark:fill-stone-500/30 dark:stroke-stone-400", chair: "fill-muted stroke-foreground/45", icon: SprayCan },
+    seated: { table: "fill-sky-100 stroke-sky-600 dark:fill-sky-500/25 dark:stroke-sky-400", chair: "fill-muted stroke-foreground/45", icon: Users },
+    pending: { table: "fill-amber-100 stroke-amber-500 dark:fill-amber-400/25 dark:stroke-amber-400", chair: "fill-muted stroke-foreground/45", icon: Hourglass },
+    kitchen: { table: "fill-blue-100 stroke-blue-600 dark:fill-blue-500/25 dark:stroke-blue-400", chair: "fill-muted stroke-foreground/45", icon: ChefHat },
+    served: { table: "fill-emerald-100 stroke-emerald-600 dark:fill-emerald-500/25 dark:stroke-emerald-400", chair: "fill-muted stroke-foreground/45", icon: UtensilsCrossed },
+    billed: { table: "fill-violet-100 stroke-violet-600 dark:fill-violet-500/30 dark:stroke-violet-400", chair: "fill-muted stroke-foreground/45", icon: Receipt },
+    paying: { table: "fill-fuchsia-100 stroke-fuchsia-600 dark:fill-fuchsia-500/30 dark:stroke-fuchsia-400", chair: "fill-muted stroke-foreground/45", icon: CreditCard }
 };
 
 type Box = Pick<TableView, "x" | "y" | "width" | "height" | "shape">;
 
 /** Shape outline of a table in grid units. */
-function TableShape({ table, className }: { table: Box; className: string }) {
+function TableShape({ table, className, inset = 0, strokeWidth = 0.1 }: { table: Box; className: string; inset?: number; strokeWidth?: number }) {
     if (table.shape === "round") {
-        return <ellipse data-shape="round" className={className} cx={table.x + table.width / 2} cy={table.y + table.height / 2} rx={table.width / 2} ry={table.height / 2} strokeWidth={0.1} />;
+        return <ellipse data-shape="round" className={className} cx={table.x + table.width / 2} cy={table.y + table.height / 2} rx={table.width / 2 - inset} ry={table.height / 2 - inset} strokeWidth={strokeWidth} />;
     }
-    return <rect data-shape="rect" className={className} x={table.x} y={table.y} width={table.width} height={table.height} rx={0.25} strokeWidth={0.1} />;
+    return <rect data-shape="rect" className={className} x={table.x + inset} y={table.y + inset} width={table.width - inset * 2} height={table.height - inset * 2} rx={Math.max(0.1, 0.32 - inset)} strokeWidth={strokeWidth} />;
+}
+
+/** A table as furniture: its shadow on the floor, the top in its state's color, a light rim. */
+function TableTop({ table, className }: { table: Box; className: string }) {
+    return (
+        <>
+            <TableShape table={{ ...table, x: table.x + 0.07, y: table.y + 0.12 }} className="pointer-events-none fill-black/15 stroke-none dark:fill-black/40" />
+            <TableShape table={table} className={className} strokeWidth={0.07} />
+            <TableShape table={table} inset={0.16} strokeWidth={0.05} className="pointer-events-none fill-none stroke-white/60 dark:stroke-white/15" />
+        </>
+    );
+}
+
+/**
+ * A chair seen from above, facing the table: a rounded seat with its backrest on
+ * the far side. Taken, it carries the guest (a head in the state's color).
+ */
+export function ChairMark({ chair, table, taken, className }: { chair: { cx: number; cy: number }; table: Box; taken: boolean; className?: string }) {
+    // Around a round table a chair faces its middle; along a straight side, square to that side.
+    const angle =
+        table.shape === "round"
+            ? (Math.atan2(table.y + table.height / 2 - chair.cy, table.x + table.width / 2 - chair.cx) * 180) / Math.PI
+            : chair.cy < table.y
+              ? 90
+              : chair.cy > table.y + table.height
+                ? -90
+                : chair.cx < table.x
+                  ? 0
+                  : 180;
+    return (
+        <g data-chair={taken ? "taken" : "free"} transform={`translate(${chair.cx} ${chair.cy}) rotate(${angle})`} className="pointer-events-none">
+            <rect x={-0.26} y={-0.25} width={0.48} height={0.5} rx={0.13} strokeWidth={0.05} className={cn("fill-background stroke-foreground/35", className)} />
+            <rect x={-0.36} y={-0.27} width={0.13} height={0.54} rx={0.065} strokeWidth={0.04} className="fill-foreground/35 stroke-foreground/45" />
+            {taken ? <circle cx={-0.02} cy={0} r={0.13} className="fill-foreground/60" /> : null}
+        </g>
+    );
 }
 
 const TableMark = memo(function TableMark(props: {
@@ -133,13 +169,13 @@ const TableMark = memo(function TableMark(props: {
         >
             <title>{label}</title>
             {chairs.map((c, i) => (
-                // Chairs with someone on them (covers) are filled, the rest outlined.
-                <circle key={i} cx={c.cx} cy={c.cy} r={0.28} strokeWidth={0.06} className={i < covers ? style.chair : "fill-background stroke-foreground/30"} />
+                // Chairs with someone on them (covers) carry a guest, the rest stand empty.
+                <ChairMark key={i} chair={c} table={table} taken={i < covers} className={i < covers ? style.chair : undefined} />
             ))}
             {props.selected ? (
                 <TableShape table={{ ...table, x: table.x - 0.18, y: table.y - 0.18, width: table.width + 0.36, height: table.height + 0.36 }} className="fill-none stroke-primary" />
             ) : null}
-            <TableShape table={table} className={style.table} />
+            <TableTop table={table} className={style.table} />
             {late ? (
                 table.shape === "round" ? (
                     <ellipse cx={table.x + table.width / 2} cy={table.y + table.height / 2} rx={table.width / 2 - 0.1} ry={table.height / 2 - 0.1} strokeWidth={0.08} className="pointer-events-none fill-none stroke-red-600 dark:stroke-red-400" />
@@ -669,7 +705,7 @@ export function FloorEditor(props: { room: RoomView; onSave: (name: string, tabl
                                 setPicked(x.key);
                             }}
                         >
-                            {chairsOf(x).map((c, i) => <circle key={i} cx={c.cx} cy={c.cy} r={0.28} strokeWidth={0.06} className="fill-muted stroke-border" />)}
+                            {chairsOf(x).map((c, i) => <ChairMark key={i} chair={c} table={x} taken={false} className="fill-muted stroke-border" />)}
                             <TableShape table={x} className={clashing.has(x.key) ? "fill-danger-soft stroke-danger-ink" : picked === x.key ? "fill-primary/15 stroke-primary" : "fill-background stroke-foreground/40"} />
                             <text x={x.x + x.width / 2} y={x.y + x.height / 2 + 0.2} textAnchor="middle" fontSize={0.6} className="pointer-events-none fill-foreground font-semibold">
                                 {clip(x.name, Math.max(3, Math.floor(x.width * 2.4)))}

@@ -298,13 +298,6 @@ export async function updateUpsPlace(id: string, placeId: string | null): Promis
 }
 
 /** Every place a UPS can be put in, by name. Empty when Places is not installed. */
-export async function placeChoices(): Promise<{ id: string; name: string }[]> {
-    return prisma.place.findMany({
-        select: { id: true, name: true },
-        orderBy: { name: "asc" },
-        take: 200
-    });
-}
 
 /** The UPSes that shut this machine (a metric subject) down, for its own screen. */
 export async function upsProtecting(

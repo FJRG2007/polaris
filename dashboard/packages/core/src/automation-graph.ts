@@ -784,6 +784,25 @@ export const DEFAULT_NOTICE_DELIVERY: NoticeDelivery = {
     messaging: null
 };
 
+/** How serious an alert is: how it is graded on the bell, and whether it gets
+ *  through quiet hours (only a critical one does). */
+export const ALERT_SEVERITIES = ["info", "warning", "critical"] as const;
+export type AlertSeverity = (typeof ALERT_SEVERITIES)[number];
+
+/** The reminder interval of an alert that stays unresolved, in minutes. */
+export const REPEAT_MINUTES = { min: 5, max: 7 * 24 * 60 } as const;
+
+/**
+ * Makes a "tell somebody" step an alert: graded by severity and, when a
+ * threshold started the run, held as one open notice that the recovery closes.
+ */
+export const alertNoticeSchema = z.object({
+    severity: z.enum(ALERT_SEVERITIES).default("warning"),
+    /** Also say when it is back; off, the open notice is closed quietly. */
+    tellRecovery: z.boolean().default(true)
+});
+export type AlertNotice = z.infer<typeof alertNoticeSchema>;
+
 /** How a threshold trigger compares a reading with its value. */
 export const THRESHOLD_COMPARATORS = ["gt", "gte", "lt", "lte"] as const;
 export type ThresholdComparator = (typeof THRESHOLD_COMPARATORS)[number];
@@ -803,7 +822,14 @@ export const thresholdConfigSchema = z.object({
     comparator: z.enum(THRESHOLD_COMPARATORS).default("gt"),
     value: z.number().finite(),
     streak: z.number().int().min(1).max(60).default(3),
-    recovery: z.boolean().default(false)
+    recovery: z.boolean().default(false),
+    /** While it stays past the value, start a run again this often. Left out: once. */
+    repeatMinutes: z
+        .number()
+        .int()
+        .min(REPEAT_MINUTES.min)
+        .max(REPEAT_MINUTES.max)
+        .optional()
 });
 export type ThresholdConfig = z.infer<typeof thresholdConfigSchema>;
 
@@ -928,7 +954,8 @@ export const CORE_NODE_CONFIGS = {
     "core.notify": z.object({
         title: text(200).min(1),
         body: text(AUTOMATION_LIMITS.textLength).default(""),
-        delivery: noticeDeliverySchema.optional()
+        delivery: noticeDeliverySchema.optional(),
+        alert: alertNoticeSchema.optional()
     }),
     "core.http": httpConfigSchema,
     "core.chat": chatPresetConfigSchema.extend({ preset: z.enum(CHAT_PRESETS) }),

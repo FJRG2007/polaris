@@ -38,6 +38,7 @@ const BASE: ServerMoveView = {
     copiedBytes: 1024 ** 3,
     totalBytes: 4 * 1024 ** 3,
     stopped: false,
+    holds: true,
     manual: [],
     replaced: [],
     problem: null,
@@ -48,6 +49,17 @@ const draw = () => render(<ServerSection app={APP} onChanged={() => undefined} /
 
 beforeEach(() => {
     move = null;
+});
+
+it("says whether visitors wait for the last files or find it down", () => {
+    move = { ...BASE, state: "releasing", stopped: true };
+    expect(draw().container.textContent).toContain("Visitors wait and none is turned away.");
+    cleanup();
+    move = { ...BASE, holds: false };
+    expect(draw().container.textContent).toContain("It will be down for a moment at the end");
+    cleanup();
+    move = BASE;
+    expect(draw().container.textContent).not.toContain("down for a moment");
 });
 afterEach(() => {
     cleanup();
@@ -65,7 +77,7 @@ describe("a move under way", () => {
     });
 
     it("says it when the service is stopped for the last files", () => {
-        move = { ...BASE, state: "releasing", stopped: true };
+        move = { ...BASE, state: "releasing", stopped: true, holds: false };
         expect(draw().container.textContent).toContain("Stopped on this server to copy the last");
     });
 

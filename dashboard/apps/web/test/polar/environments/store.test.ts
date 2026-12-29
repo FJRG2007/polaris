@@ -18,6 +18,7 @@ const SESSION = "00000000-0000-4000-8000-00000000aa03";
 type Row = Record<string, unknown> & { id: string };
 const db = {
     environments: [] as Row[],
+    memberOf: [] as string[],
     defaults: [] as { userId: string; environmentId: string }[],
     sessions: [] as Row[],
     connectors: [] as Row[],
@@ -95,6 +96,8 @@ vi.mock("@polaris/config", async (original) => ({
     loadEnv: () => ({ POLARIS_MASTER_KEY: MASTER })
 }));
 
+vi.mock("@/lib/workspace-host", () => ({ orgAccess: async () => ({ role: "member", permissions: [] }) }));
+
 vi.mock("@polaris/db", () => {
     class PrismaClientKnownRequestError extends Error {
         code: string;
@@ -133,6 +136,10 @@ vi.mock("@polaris/db", () => {
                     for (const session of db.sessions) if (session.environmentId === args.where.id) session.environmentId = null;
                 }
             },
+            organization: {
+                findMany: async () => db.memberOf.map((id) => ({ id }))
+            },
+            user: { findUnique: async () => ({ isAdmin: false }) },
             agentEnvironmentDefault: {
                 findUnique: async (args: { where: { userId: string } }) =>
                     db.defaults.find((entry) => entry.userId === args.where.userId) ?? null,
@@ -174,6 +181,7 @@ const valid = (over: Record<string, unknown> = {}) => ({
 
 beforeEach(() => {
     db.environments = [];
+    db.memberOf = [];
     db.defaults = [];
     db.repos = [];
     db.sessions = [];
@@ -248,6 +256,21 @@ describe("who may do what", () => {
         expect(await store.updateEnvironment(mine, theirs.id, valid())).toEqual({ problem: "notFound" });
         expect(await store.setDefaultEnvironment(mine, theirs.id)).toEqual({ problem: "notFound" });
         expect(own.scope).toBe("personal");
+    });
+
+    it("keeps another organization's out of a key's reach, and its role over changing its own", async () => {
+        const theirs = await created({ userId: OTHER, manageOrganization: true, orgId: "org-b" }, { scope: "organization", name: "Theirs" });
+        const key = { userId: ME, manageOrganization: true };
+        expect(await store.listEnvironments(key)).toEqual([]);
+        expect(await store.getEnvironment(key, theirs.id)).toBeNull();
+        expect(await store.updateEnvironment(key, theirs.id, valid({ name: "Mine" }))).toEqual({ problem: "notFound" });
+        expect(await store.deleteEnvironment(key, theirs.id)).toEqual({ problem: "notFound" });
+        expect(await store.environmentForStart(ME, { explicit: theirs.id, repository: null })).toEqual({ problem: "notFound" });
+
+        // A member whose role there does not manage agents reads it and no more.
+        db.memberOf = ["org-b"];
+        expect((await store.listEnvironments(key)).map((view) => [view.name, view.canEdit])).toEqual([["Theirs", false]]);
+        expect(await store.deleteEnvironment(key, theirs.id)).toEqual({ problem: "forbidden" });
     });
 
     it("names its owner in every query, and bounds every list", async () => {

@@ -186,6 +186,64 @@ async fn tcp_close_reaches_the_other_side_and_frees_the_connection() {
     .await;
 }
 
+/// Requests that arrive before their service has started are answered once it has, with
+/// what they sent meanwhile. After that a service that is down refuses at once again.
+#[tokio::test]
+async fn tcp_waits_for_a_target_that_is_still_starting() {
+    let address = {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        listener.local_addr().unwrap()
+    };
+    let o = Options {
+        wait: 30,
+        ..Options::default()
+    };
+    let (udp, _udp_task) = udp_echo().await;
+    let port = free_udp_port().await;
+    let relay = start_relay(port, address, &o).await;
+    let link = Link::new(SocketAddr::from(([127, 0, 0, 1], port)), 12).await;
+    let house = start_house(link.addr, udp, address, &o).await;
+    eventually(UP, || handshaken(&relay) && handshaken(&house)).await;
+
+    let web = relay.tcp_client_addrs[0];
+    let mut held = Vec::new();
+    for _ in 0..20 {
+        let mut stream = TcpStream::connect(web).await.unwrap();
+        stream.write_all(b"asked early").await.unwrap();
+        held.push(stream);
+    }
+    // Nobody is let down while the service is not there.
+    let mut byte = [0u8; 1];
+    let early = tokio::time::timeout(Duration::from_secs(2), held[0].read(&mut byte)).await;
+    assert!(early.is_err(), "a held connection ended early: {early:?}");
+
+    let listener = tokio::net::TcpListener::bind(address).await.unwrap();
+    let service = tokio::spawn(async move {
+        for _ in 0..20 {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut asked = [0u8; 11];
+            stream.read_exact(&mut asked).await.unwrap();
+            stream.write_all(&asked).await.unwrap();
+        }
+    });
+    for stream in &mut held {
+        let mut answer = [0u8; 11];
+        tokio::time::timeout(UP, stream.read_exact(&mut answer))
+            .await
+            .expect("a held request was never answered")
+            .unwrap();
+        assert_eq!(&answer, b"asked early");
+    }
+    service.await.unwrap();
+
+    let mut late = TcpStream::connect(web).await.unwrap();
+    let ended = tokio::time::timeout(Duration::from_secs(5), late.read(&mut byte)).await;
+    assert!(
+        matches!(ended, Ok(Ok(0) | Err(_))),
+        "a refusal was not passed on: {ended:?}"
+    );
+}
+
 /// A forward whose local service refuses resets the tunnel's connection, so the
 /// client sees it end rather than hang.
 #[tokio::test(flavor = "current_thread")]

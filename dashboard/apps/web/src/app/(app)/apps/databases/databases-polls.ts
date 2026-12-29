@@ -7,6 +7,7 @@
 
 import { readPoll } from "@/lib/poll-fetch";
 import type * as databasesActionsModule from "@/app/(app)/apps/databases/actions";
+import type * as dataActionsModule from "@/app/(app)/apps/databases/data-actions";
 
 type Answer<F extends (...args: never[]) => Promise<unknown>> = Awaited<ReturnType<F>>;
 
@@ -27,6 +28,13 @@ export const managedDatabases = (signal?: AbortSignal) =>
 export const tunnelServers = (signal?: AbortSignal) =>
     readPoll<Answer<typeof databasesActionsModule.listTunnelServersAction>>(
         "/api/databases/tunnel-servers",
+        {},
+        signal
+    );
+
+export const transferList = (signal?: AbortSignal) =>
+    readPoll<Answer<typeof dataActionsModule.listTransfersAction>>(
+        "/api/databases/transfers",
         {},
         signal
     );
