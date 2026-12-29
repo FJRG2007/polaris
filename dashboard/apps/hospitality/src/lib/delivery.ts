@@ -318,6 +318,16 @@ export async function kitchenMoves(
     return moved;
 }
 
+/** A reopened delivery: its address, driver and fee go with the check it is charged on again. */
+export async function moveToReopened(tx: Tx, from: string, to: string, lineIds: ReadonlyMap<string, string>): Promise<void> {
+    const delivery = await tx.hospitalityDelivery.findUnique({ where: { orderId: from }, select: { feeLineId: true } });
+    if (!delivery) return;
+    await tx.hospitalityDelivery.updateMany({
+        where: { orderId: from },
+        data: { orderId: to, feeLineId: delivery.feeLineId ? (lineIds.get(delivery.feeLineId) ?? null) : null }
+    });
+}
+
 /** A check voided: its delivery is canceled with it, in the void's transaction. */
 export async function cancelWithOrder(tx: Tx, orderId: string): Promise<void> {
     await tx.hospitalityDelivery.updateMany({

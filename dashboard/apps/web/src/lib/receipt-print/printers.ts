@@ -143,13 +143,18 @@ export function view(row: Row, now = Date.now()): PrinterView {
     };
 }
 
-export async function listPrinters(): Promise<PrinterView[]> {
-    const rows = await prisma.receiptPrinter.findMany({ select: VIEW, orderBy: { createdAt: "asc" }, take: 100 });
+/** Whose printers: an organization's, or null for the venues with none. Left out of a call, every printer. */
+export interface PrinterOwner {
+    readonly orgId: string | null;
+}
+
+export async function listPrinters(owner?: PrinterOwner): Promise<PrinterView[]> {
+    const rows = await prisma.receiptPrinter.findMany({ where: owner && { orgId: owner.orgId }, select: VIEW, orderBy: { createdAt: "asc" }, take: 100 });
     return rows.map((row) => view(row));
 }
 
 /** Adds a printer, or changes one when `id` names it. Throws a ZodError on a bad address, port or combination. */
-export async function savePrinter(raw: PrinterInput): Promise<PrinterView> {
+export async function savePrinter(raw: PrinterInput, owner?: PrinterOwner): Promise<PrinterView> {
     const input = printerInput.parse(raw);
     const lan = input.transport === "lan";
     const data = {
@@ -170,14 +175,14 @@ export async function savePrinter(raw: PrinterInput): Promise<PrinterView> {
         checkedAt: lan ? null : new Date()
     };
     const row = input.id
-        ? await prisma.receiptPrinter.update({ where: { id: input.id }, data, select: VIEW })
-        : await prisma.receiptPrinter.create({ data, select: VIEW });
+        ? await prisma.receiptPrinter.update({ where: { id: input.id, ...owner }, data, select: VIEW })
+        : await prisma.receiptPrinter.create({ data: { ...data, ...owner }, select: VIEW });
     return view(row);
 }
 
 /** Removes a printer and its queued jobs. Removing one already gone is not an error. */
-export async function removePrinter(id: string): Promise<void> {
-    await prisma.receiptPrinter.deleteMany({ where: { id } });
+export async function removePrinter(id: string, owner?: PrinterOwner): Promise<void> {
+    await prisma.receiptPrinter.deleteMany({ where: { id, ...owner } });
 }
 
 export type PrintTicketResult =

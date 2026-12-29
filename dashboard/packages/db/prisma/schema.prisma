@@ -22156,6 +22156,8 @@ model ChatHistoryKey {
 // says who served it after the account is gone. Untouched by uninstalling.
 model HospitalityCategory {
     id        String   @id @default(uuid(7)) @db.Uuid
+    // The organization whose catalog this row is in; null is the shelf of venues with none.
+    orgId String? @db.Uuid
     name      String
     // A color token ("amber", "sky"...) and an icon name for the order grid.
     color     String   @default("slate")
@@ -22179,12 +22181,16 @@ model HospitalityCategory {
     products HospitalityProduct[]
 
     @@index([position])
+
+    @@index([orgId])
 }
 
 // A shared option group set ("Burger extras", "Sauces"): products list it in
 // modifierSets instead of copying its groups, so one edit reaches all of them.
 model HospitalityModifierSet {
     id        String   @id @default(uuid(7)) @db.Uuid
+    // The organization whose catalog this row is in; null is the shelf of venues with none.
+    orgId String? @db.Uuid
     name      String
     // [{ id, name, min, max, options, repeat?, free?, when? }] (model/modifiers).
     groups    Json
@@ -22193,10 +22199,14 @@ model HospitalityModifierSet {
     updatedAt DateTime @updatedAt
 
     @@index([position])
+
+    @@index([orgId])
 }
 
 model HospitalityProduct {
     id          String   @id @default(uuid(7)) @db.Uuid
+    // The organization whose catalog this row is in; null is the shelf of venues with none.
+    orgId String? @db.Uuid
     // Set for a product only one area sells (its own menu); null is the shared catalog.
     areaId      String?  @db.Uuid
     categoryId  String   @db.Uuid
@@ -22248,6 +22258,8 @@ model HospitalityProduct {
 
     @@index([categoryId, position])
     @@index([sku])
+
+    @@index([orgId])
 }
 
 // A room or a terrace, and the tables placed on it.
@@ -23328,6 +23340,8 @@ model HospitalityDelivery {
 // updates and deletes); an undo is a row of its own pointing at what it reverts.
 model HospitalityCatalogChange {
     id        String   @id @default(uuid(7)) @db.Uuid
+    // The organization whose catalog this row is in; null is the shelf of venues with none.
+    orgId String? @db.Uuid
     // prices, prices.undo, import.
     kind      String
     actorId   String?  @db.Uuid
@@ -23339,6 +23353,8 @@ model HospitalityCatalogChange {
     at        DateTime @default(now())
 
     @@index([at])
+
+    @@index([orgId])
 }
 
 // What an import from another till (Maitre, Numier, a spreadsheet) made of each
@@ -23398,6 +23414,8 @@ model HospitalityImportRun {
 // base unit (unit, g or ml; model/stock-units), costs in cents, tax excluded.
 model HospitalityStockItem {
     id         String    @id @default(uuid(7)) @db.Uuid
+    // The organization whose catalog this row is in; null is the shelf of venues with none.
+    orgId String? @db.Uuid
     name       String
     // How it is counted and bought: unit, g, kg, ml or l.
     unit       String    @default("unit")
@@ -23419,6 +23437,8 @@ model HospitalityStockItem {
     @@index([sku])
     @@index([category])
     @@index([supplierId])
+
+    @@index([orgId])
 }
 
 // One item at one venue: what is there now and when to buy more.
@@ -23486,6 +23506,8 @@ model HospitalityStockHold {
 
 model HospitalitySupplier {
     id         String    @id @default(uuid(7)) @db.Uuid
+    // The organization whose catalog this row is in; null is the shelf of venues with none.
+    orgId String? @db.Uuid
     name       String
     taxId      String    @default("")
     contact    String    @default("")
@@ -23499,6 +23521,8 @@ model HospitalitySupplier {
     updatedAt  DateTime  @updatedAt
 
     @@index([name])
+
+    @@index([orgId])
 }
 
 // An order to a supplier: draft, sent, partial (some received), received, canceled.
@@ -23651,17 +23675,19 @@ model HospitalityLoyaltyEntry {
 
 // The column match last used for a spreadsheet with these headers, from this program.
 model HospitalityImportMapping {
-    // "<source>:<hash of the folded header row>".
+    // "<orgId, empty with none>|<source>:<hash of the folded header row>".
     key       String   @id
     columns   Json
     updatedAt DateTime @updatedAt
 }
 
 // A receipt or kitchen printer the dashboard prints to (lib/receipt-print).
-// Instance-wide, like the venue it serves. `address` is a literal LAN IPv4 for
-// transport "lan"; the sender refuses anything else.
+// `orgId` is the organization whose venues use it, null the shelf of the venues
+// with none. `address` is a literal LAN IPv4 for transport "lan"; the sender
+// refuses anything else.
 model ReceiptPrinter {
     id             String            @id @default(uuid(7)) @db.Uuid
+    orgId          String?           @db.Uuid
     name           String
     // "lan" (raw TCP, port 9100, sent by the server), or one a till device
     // sends itself: "usb", "serial", "bluetooth", "system" (the print dialog)
@@ -23693,6 +23719,7 @@ model ReceiptPrinter {
     jobs           ReceiptPrintJob[]
 
     @@index([holder])
+    @@index([orgId])
 }
 
 // One print job. `jobKey` is the caller's idempotency key: a second request
