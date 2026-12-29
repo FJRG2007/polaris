@@ -52,7 +52,9 @@ import type {
     PlayingNow,
     RelayedChannelMessage,
     RelayedChatMessage,
-    UpcomingEvent
+    UpcomingEvent,
+    AppNoticeRecordPage,
+    AppNoticeRecordQuery
 } from "./types";
 
 export type {
@@ -701,6 +703,16 @@ export async function appLanDevices(
         })
     );
     return found.flat();
+}
+
+/** One page of an installed app's records a notice may open; null when it offers none. */
+export async function appNoticeRecords(
+    app: string,
+    user: SessionUser,
+    ask: AppNoticeRecordQuery
+): Promise<AppNoticeRecordPage | null> {
+    const extension = (await installedWith("noticeRecords")).find((one) => one.id === app);
+    return extension ? extension.noticeRecords!(user, ask) : null;
 }
 
 /** The televisions this account has in the installed apps. */

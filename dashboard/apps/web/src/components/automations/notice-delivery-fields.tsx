@@ -23,6 +23,7 @@ import type {
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { type NoticeDestinationChoice } from "@/app/(app)/automations/actions";
 import * as polls from "../shared-polls";
+import { NoticeOpenFields } from "./notice-open-fields";
 
 interface Channels {
     readonly mail: boolean;
@@ -428,6 +429,11 @@ export function NoticeDeliveryFields({
                     </Row>
                 </>
             )}
+            <NoticeOpenFields
+                value={delivery.open}
+                disabled={disabled}
+                onChange={(open) => set({ open })}
+            />
             {error && <p className="text-xs text-danger-ink">{error}</p>}
             {none && <p className="text-xs text-danger-ink">{t("delivery.none")}</p>}
         </fieldset>

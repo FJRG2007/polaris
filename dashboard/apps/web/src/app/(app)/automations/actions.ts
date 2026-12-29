@@ -1403,3 +1403,37 @@ export async function packageActionsAction(
         return { error: (await failure(caught)).error };
     }
 }
+
+const noticeRecordsInput = z.object({
+    type: z.enum(core.NOTICE_RECORD_TYPES),
+    query: z.string().trim().max(120).default(""),
+    cursor: z.string().uuid().nullable().default(null),
+    ids: z.array(z.string().uuid()).max(30).optional()
+});
+
+/** One page of the Places records a notify step may open, as the asker reaches them. */
+export async function noticeRecordsAction(
+    input: unknown
+): Promise<{ items: { id: string; name: string; detail: string | null }[]; next: string | null } | { error: string }> {
+    try {
+        const who = await actor();
+        const ask = noticeRecordsInput.parse(input);
+        const { noticeRecords } = await import("@/lib/automations/notice-records");
+        const page = await noticeRecords(who.id, "home", ask);
+        if (!page) return { error: (await getTranslations("automations"))("delivery.open.noPlaces") };
+        return { items: page.items.map(({ id, name, detail }) => ({ id, name, detail })), next: page.next };
+    } catch (caught) {
+        return { error: (await failure(caught)).error };
+    }
+}
+
+/** Polaris's own screens this account can open, for "When tapped, open". */
+export async function noticePagesAction(): Promise<Result<{ pages: { href: string; app: string; label: string }[] }>> {
+    try {
+        const who = await actor();
+        const { noticePagesFor } = await import("@/lib/automations/notice-page-list");
+        return { ok: true, pages: await noticePagesFor(who) };
+    } catch (caught) {
+        return failure(caught);
+    }
+}

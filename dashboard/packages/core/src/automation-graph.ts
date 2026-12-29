@@ -728,6 +728,37 @@ export const repeatConfigSchema = z.discriminatedUnion("kind", [
 export type RepeatConfig = z.infer<typeof repeatConfigSchema>;
 
 /**
+ * A path inside this dashboard, with an optional plain query. No scheme, no
+ * `//host`, no backslash, no dot segments: a notice never opens a typed address.
+ */
+const internalPath = z
+    .string()
+    .max(200)
+    .regex(/^\/(?:[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*)?(?:\?[A-Za-z0-9_=&-]+)?$/, "destinationInvalid");
+
+/** The records an installed app can offer as a destination. */
+export const NOTICE_RECORD_TYPES = ["device", "camera", "panel"] as const;
+export type NoticeRecordType = (typeof NOTICE_RECORD_TYPES)[number];
+
+/**
+ * What tapping the notice opens: the automation (also what a step with none
+ * says), nothing, one of Polaris's own screens, or one record of an installed
+ * app, stored by id and turned into its address when the notice is sent.
+ */
+export const noticeOpenSchema = z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("automation") }),
+    z.object({ kind: z.literal("none") }),
+    z.object({ kind: z.literal("page"), href: internalPath }),
+    z.object({
+        kind: z.literal("record"),
+        app: z.string().regex(/^[a-z][a-z0-9-]{1,47}$/),
+        type: z.enum(NOTICE_RECORD_TYPES),
+        id: z.string().uuid()
+    })
+]);
+export type NoticeOpen = z.infer<typeof noticeOpenSchema>;
+
+/**
  * Where a "tell somebody" step delivers it: the bell, the account's own
  * notification destinations (a phone number, a Telegram or Slack hook), email,
  * and a chat channel through one of its webhooks - never as the person. Left
@@ -739,6 +770,8 @@ export type RepeatConfig = z.infer<typeof repeatConfigSchema>;
  */
 export const noticeDeliverySchema = z
     .object({
+        /** Left out, the automation. */
+        open: noticeOpenSchema.optional(),
         bell: z.boolean().default(true),
         email: z.boolean().default(false),
         /** Ids of the account's own notification destinations. */

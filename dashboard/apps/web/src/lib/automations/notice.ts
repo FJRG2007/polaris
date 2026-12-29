@@ -67,12 +67,14 @@ const loadDispatch = () => (dispatchModule ??= import("@/lib/notifications/dispa
 export async function deliverAutomationNotice(notice: AutomationNotice): Promise<NoticeResult> {
     const dispatch = await loadDispatch();
     const delivery = notice.delivery ?? core.DEFAULT_NOTICE_DELIVERY;
+    const { resolveNoticeHref } = await import("./notice-open");
+    const href = await resolveNoticeHref(delivery.open, notice.userId, notice.href);
     const input = {
         userId: notice.userId,
         event: notice.event,
         title: notice.title,
         body: notice.body,
-        href: notice.href,
+        href,
         metadata: notice.metadata,
         // The operator's own message, sent each time they set it to be: never
         // folded into an earlier one or held back as a burst.
