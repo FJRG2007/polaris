@@ -50,6 +50,16 @@
         "mancala": {
             "name": "Mancala",
             "summary": "Sow stones and fill your store."
+        },
+        "parchis": {
+            "name": "Parchis",
+            "summary": "Race your four pawns home and send rivals back.",
+            "aliases": "ludo, parcheesi, parchís, board race, dice, parqués"
+        },
+        "goose": {
+            "name": "Game of the Goose",
+            "summary": "From goose to goose, all the way to square 63.",
+            "aliases": "goose, oca, la oca, juego de la oca, dice race"
         }
     },
     "invite": "Invite to play",
@@ -275,7 +285,9 @@
             "reversi": "Place a disc so that it traps a line of the other color against yours; the trapped discs turn over. With no such move you are skipped. Most discs at the end wins.",
             "checkers": "Pieces move diagonally forward on dark squares. If you can jump, you must, and go on jumping while you can. A piece reaching the far side becomes a king and moves both ways. Whoever cannot move loses.",
             "dots": "Take turns drawing one line between two dots. Close the fourth side of a box to claim it and play again. Most boxes wins.",
-            "mancala": "Pick one of your pits and its stones are sown one by one around the board. End in your store to play again. End in your own empty pit to capture the stones across. Most stones in the store wins."
+            "mancala": "Pick one of your pits and its stones are sown one by one around the board. End in your store to play again. End in your own empty pit to capture the stones across. Most stones in the store wins.",
+            "parchis": "Throw a five to bring a pawn out. Landing on a rival sends it home and gives you 20 squares; reaching the goal gives 10. Gray squares are safe, two pawns of one color block the way, and a third six in a row sends your last pawn home.",
+            "goose": "The dice move your pawn. From a goose you jump to the next one and throw again. Bridges and dice carry you across, the inn, the well and the prison make you wait, the maze and death send you back. First to reach square 63 wins."
         },
         "noTouch": "Ships cannot touch, not even at the corners.",
         "shipName": "Ship of {length} cells",
@@ -323,6 +335,49 @@
             "sad": "Sad",
             "fire": "On fire",
             "heart": "Love it"
+        },
+        "race": {
+            "houseRules": "House rules",
+            "options": {
+                "players": "Players",
+                "dice": "Dice",
+                "leave": "Leave home with",
+                "captureBonus": "A capture counts 20",
+                "homeBonus": "Reaching the goal counts 10",
+                "barriers": "Two pawns block the way",
+                "threeSixes": "A third six is punished",
+                "death": "Death sends you to the start",
+                "bounce": "Bounce back past the end"
+            },
+            "values": {
+                "one": "One die",
+                "two": "Two dice",
+                "five": "A 5",
+                "fiveOrSix": "A 5 or a 6"
+            },
+            "roll": "Roll",
+            "die": "Die showing {value}",
+            "pickValue": "Which number to move",
+            "movePawn": "Move pawn {number} by {count}",
+            "choose": "Choose a pawn.",
+            "threw": "{name} rolled {dice}.",
+            "waiting": "{name} waits {count, plural, one {# turn} other {# turns}}.",
+            "standing": "{name}: {squares}",
+            "events": {
+                "penalty": "Third six: the last pawn goes home.",
+                "capture": "Captured!",
+                "home": "Reached the goal!",
+                "death": "Death: back to the start.",
+                "prison": "Prison: two turns lost.",
+                "well": "Down the well until someone passes.",
+                "maze": "Lost in the maze: back to 30.",
+                "inn": "At the inn: one turn lost.",
+                "goose": "Goose to goose, roll again!",
+                "bridge": "Bridge to bridge, roll again!",
+                "dice": "Dice to dice, roll again!",
+                "leave": "A pawn leaves home.",
+                "stuck": "No move possible."
+            }
         }
     },
     "controllers": {

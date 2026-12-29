@@ -50,6 +50,16 @@
         "mancala": {
             "name": "Mancala",
             "summary": "Siembra piedras y llena tu granero."
+        },
+        "parchis": {
+            "name": "Parchís",
+            "summary": "Lleva tus cuatro fichas a casa y come las rivales.",
+            "aliases": "ludo, parcheesi, parchis, parqués, dados, carrera"
+        },
+        "goose": {
+            "name": "La Oca",
+            "summary": "De oca a oca hasta llegar a la casilla 63.",
+            "aliases": "oca, goose, juego de la oca, game of the goose, dados"
         }
     },
     "invite": "Invitar a jugar",
@@ -275,7 +285,9 @@
             "reversi": "Coloca una ficha que encierre una línea del otro color contra las tuyas; las encerradas se voltean. Sin jugada posible, pasas. Gana quien tenga más fichas al final.",
             "checkers": "Las fichas avanzan en diagonal por las casillas oscuras. Si puedes saltar, debes hacerlo y seguir saltando. La ficha que llega al fondo es dama y mueve en ambos sentidos. Quien no puede mover pierde.",
             "dots": "Por turnos, traza una línea entre dos puntos. Cierra el cuarto lado de una caja para quedártela y jugar otra vez. Gana quien tenga más cajas.",
-            "mancala": "Elige uno de tus hoyos y sus piedras se siembran una a una alrededor. Si acabas en tu granero, repites. Si acabas en un hoyo tuyo vacío, capturas las de enfrente. Gana quien guarde más."
+            "mancala": "Elige uno de tus hoyos y sus piedras se siembran una a una alrededor. Si acabas en tu granero, repites. Si acabas en un hoyo tuyo vacío, capturas las de enfrente. Gana quien guarde más.",
+            "parchis": "Saca un cinco para salir. Al comer una ficha rival la mandas a casa y cuentas 20; al llegar a la meta cuentas 10. Las casillas grises son seguras, dos fichas del mismo color cierran el paso y el tercer seis seguido devuelve tu última ficha a casa.",
+            "goose": "Los dados mueven tu ficha. De oca a oca saltas y vuelves a tirar. Puentes y dados te llevan al otro, la posada, el pozo y la cárcel te hacen esperar, el laberinto y la muerte te devuelven atrás. Gana quien llegue antes a la casilla 63."
         },
         "noTouch": "Los barcos no pueden tocarse, ni en las esquinas.",
         "shipName": "Barco de {length} casillas",
@@ -323,6 +335,49 @@
             "sad": "Triste",
             "fire": "En racha",
             "heart": "Me encanta"
+        },
+        "race": {
+            "houseRules": "Reglas de casa",
+            "options": {
+                "players": "Jugadores",
+                "dice": "Dados",
+                "leave": "Salir de casa con",
+                "captureBonus": "Comer cuenta 20",
+                "homeBonus": "Llegar a la meta cuenta 10",
+                "barriers": "Dos fichas cierran el paso",
+                "threeSixes": "El tercer seis se castiga",
+                "death": "La muerte manda a la salida",
+                "bounce": "Rebotar si te pasas"
+            },
+            "values": {
+                "one": "Un dado",
+                "two": "Dos dados",
+                "five": "Un 5",
+                "fiveOrSix": "Un 5 o un 6"
+            },
+            "roll": "Tirar",
+            "die": "Dado con un {value}",
+            "pickValue": "Qué número mover",
+            "movePawn": "Mover la ficha {number}: {count}",
+            "choose": "Elige una ficha.",
+            "threw": "{name} sacó {dice}.",
+            "waiting": "{name} espera {count, plural, one {# turno} other {# turnos}}.",
+            "standing": "{name}: {squares}",
+            "events": {
+                "penalty": "Tercer seis: la última ficha a casa.",
+                "capture": "¡Comida!",
+                "home": "¡Ha llegado a la meta!",
+                "death": "La muerte: vuelta a la salida.",
+                "prison": "Cárcel: dos turnos sin tirar.",
+                "well": "En el pozo hasta que alguien pase.",
+                "maze": "Perdido en el laberinto: al 30.",
+                "inn": "En la posada: un turno sin tirar.",
+                "goose": "¡De oca a oca y tiro otra vez!",
+                "bridge": "¡De puente a puente y tiro otra vez!",
+                "dice": "¡De dado a dado y tiro otra vez!",
+                "leave": "Una ficha sale de casa.",
+                "stuck": "No hay jugada posible."
+            }
         }
     },
     "controllers": {

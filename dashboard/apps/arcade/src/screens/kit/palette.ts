@@ -57,7 +57,10 @@ export const SEAT_COLORS = {
     reversi: REVERSI_COLORS.seats,
     checkers: CHECKERS_COLORS.seats,
     dots: DOTS_COLORS.seats,
-    mancala: MANCALA_COLORS.seats
+    mancala: MANCALA_COLORS.seats,
+    // The race games color their seats from the pawns (`kit/race/pawn`)
+    parchis: ["#facc15", "#ef4444"],
+    goose: ["#facc15", "#3b82f6"]
 } as const;
 
 /** One color a ship of the fleet, in the order of `FLEET`. */
@@ -73,7 +76,9 @@ export const ACCENTS = {
     reversi: "#15803d",
     checkers: "#b91c1c",
     dots: "#0e7490",
-    mancala: "#c2410c"
+    mancala: "#c2410c",
+    parchis: "#a16207",
+    goose: "#166534"
 } as const;
 
 const AVATARS = [

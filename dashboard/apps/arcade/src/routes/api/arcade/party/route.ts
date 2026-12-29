@@ -4,6 +4,7 @@
 import { z } from "zod";
 import { host } from "@polaris/app-host";
 import * as http from "../../../../lib/party/http";
+import { isRaceKind, parseRaceRules } from "../../../../lib/party/race/rules";
 import { player } from "../../../../lib/party/player";
 import { ownedQuiz } from "../../../../lib/party/quiz-store";
 import { openMatch } from "../../../../lib/party/match-store";
@@ -18,7 +19,9 @@ const bodySchema = z
         quizId: z.string().uuid().optional(),
         /** The opener plays on this device too, rather than only showing the game. */
         play: z.boolean(),
-        guests: z.boolean()
+        guests: z.boolean(),
+        /** A race game's house rules, checked against its own below. */
+        rules: z.record(z.string(), z.unknown()).optional()
     })
     .strict();
 
@@ -27,6 +30,10 @@ export async function POST(request: Request): Promise<Response> {
     if (user instanceof Response) return user;
     const body = await http.readBody(request, bodySchema);
     if (!body) return http.refuse("invalid");
+    const rules = isRaceKind(body.kind)
+        ? parseRaceRules(body.kind, body.rules ?? {})
+        : undefined;
+    if (rules === null || (body.rules && !rules)) return http.refuse("invalid");
     const key = `arcade-party:open:${user.id}`;
     if (!(await host.rateLimitService.rateLimit(key, 20, 10 * 60_000)).ok)
         return http.refuse("limited");
@@ -41,7 +48,8 @@ export async function POST(request: Request): Promise<Response> {
         ownerId: user.id,
         quiz,
         guests: guestsAllowed(await readGuestPolicy(), body.guests),
-        playAs: body.play ? (name.success ? name.data : "1") : null
+        playAs: body.play ? (name.success ? name.data : "1") : null,
+        rules
     });
     return opened ? http.answer(opened) : http.refuse("full");
 }

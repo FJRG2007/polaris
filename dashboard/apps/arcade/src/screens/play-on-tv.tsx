@@ -17,6 +17,7 @@ import { call, type Failure } from "./party/api";
 import { hostUi } from "@polaris/app-host/client";
 import { RemoteMatch } from "./party/remote-match";
 import type { PartyKind } from "../lib/party/schema";
+import type { HouseRules } from "../lib/party/rules/options";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
     Button,
@@ -36,7 +37,9 @@ const storedSchema = z.object({
     screen: z.string(),
     play: z.boolean(),
     quizId: z.string(),
-    guests: z.boolean()
+    guests: z.boolean(),
+    /** The house rules it was opened with, as JSON. */
+    rules: z.string().optional()
 });
 type Stored = z.output<typeof storedSchema>;
 
@@ -74,10 +77,13 @@ export function useHasTv(): boolean {
 export function PlayOnTv({
     gameId,
     party,
+    rules,
     className
 }: {
     gameId: string;
     party?: PartyKind;
+    /** A race game's house rules, for the match the TV opens. */
+    rules?: HouseRules;
     className?: string;
 }) {
     const t = useArcadeT();
@@ -111,7 +117,13 @@ export function PlayOnTv({
                             <DialogTitle className="break-words">{name}</DialogTitle>
                             <DialogDescription>{t("tv.intro")}</DialogDescription>
                         </DialogHeader>
-                        <TvPanel gameId={gameId} party={party} name={name} onLive={setLive} />
+                        <TvPanel
+                            gameId={gameId}
+                            party={party}
+                            rules={rules}
+                            name={name}
+                            onLive={setLive}
+                        />
                     </DialogContent>
                 </Dialog>
             )}
@@ -125,11 +137,13 @@ type Session = { state: { phase: string } } | null;
 function TvPanel({
     gameId,
     party,
+    rules,
     name,
     onLive
 }: {
     gameId: string;
     party?: PartyKind;
+    rules?: HouseRules;
     name: string;
     onLive: (live: boolean) => void;
 }) {
@@ -175,7 +189,8 @@ function TvPanel({
         if (!party) return source;
         setError(null);
         const kept = readStored(gameId);
-        if (kept && kept.quizId === quizId && kept.guests === guests && kept.play === play) {
+        const chosen = JSON.stringify(rules ?? {});
+        if (kept && (kept.rules ?? "{}") === chosen && kept.quizId === quizId && kept.guests === guests && kept.play === play) {
             const held = await call(`party/${kept.code}?token=${kept.token}`);
             if (held.ok) return { ...source, match: { code: kept.code, token: kept.screen } };
         }
@@ -183,13 +198,14 @@ function TvPanel({
             kind: party,
             quizId: quizId || undefined,
             play,
-            guests
+            guests,
+            rules
         });
         if (!answer.ok) {
             setError(answer.error);
             return null;
         }
-        const opened = { ...answer.data, play, quizId, guests };
+        const opened = { ...answer.data, play, quizId, guests, rules: chosen };
         sessionStorage.setItem(storeKey(gameId), JSON.stringify(opened));
         setMatch(opened);
         return { ...source, match: { code: opened.code, token: opened.screen } };

@@ -74,7 +74,12 @@ describe("the unused-key scan", () => {
  * as a key: `mcp.tools.<tool>` is looked up by each tool's registered name
  * (`lib/mcp/abilities.ts`).
  */
-const READ_AS_DATA = ["mcp.tools."];
+// Aliases are read by the Games search, which lands with the library search
+const READ_AS_DATA = [
+    "mcp.tools.",
+    "games.games.parchis.aliases",
+    "games.games.goose.aliases"
+];
 
 describe("every catalog key is read", () => {
     const shared = [

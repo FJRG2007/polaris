@@ -3,9 +3,10 @@
 
 import { z } from "zod";
 import { BOARD_KINDS } from "./boards/types";
+import { RACE_KINDS } from "./race/types";
 import { FLEET, SEA_SIZE, WEAPONS } from "./rules/sea";
 
-export const PARTY_KINDS = ["quiz", "three", "four", "sea", ...BOARD_KINDS] as const;
+export const PARTY_KINDS = ["quiz", "three", "four", "sea", ...BOARD_KINDS, ...RACE_KINDS] as const;
 export type PartyKind = (typeof PARTY_KINDS)[number];
 
 export const MAX_QUESTIONS = 40;
@@ -114,6 +115,8 @@ export const actionSchema = z.discriminatedUnion("type", [
         })
         .strict(),
     z.object({ type: z.literal("rematch") }).strict(),
+    /** Throws the dice of a race game: the server decides what they show. */
+    z.object({ type: z.literal("roll") }).strict(),
     z.object({ type: z.literal("ready") }).strict(),
     z.object({ type: z.literal("leave") }).strict(),
     z.object({ type: z.literal("kick"), playerId: z.string().min(1).max(64) }).strict(),

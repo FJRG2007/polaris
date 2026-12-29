@@ -12,7 +12,9 @@ import * as ai from "../../lib/party/ai";
 import { MatchBoard } from "./match-view";
 import { useMatchSounds } from "../kit/match-sounds";
 import * as engine from "../../lib/party/engine";
-import { THINK_MS, computerAction } from "../../lib/party/computer";
+import { RACE_THINK_MS, THINK_MS, computerAction } from "../../lib/party/computer";
+import { isRaceKind } from "../../lib/party/race/rules";
+import type { HouseRules } from "../../lib/party/rules/options";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Action, PartyKind, Quiz } from "../../lib/party/schema";
 
@@ -27,14 +29,16 @@ export interface LocalOptions {
     readonly kind: PartyKind;
     readonly names: readonly string[];
     readonly quiz?: Quiz;
-    /** Set where the second seat is the computer's. */
+    /** A race game's house rules. */
+    readonly rules?: HouseRules;
+    /** Set where every seat but the first is the computer's. */
     readonly level?: ai.Level;
 }
 
-function begin({ kind, names, quiz, level }: LocalOptions): engine.Match {
-    let match = engine.createMatch(kind, { quiz, turns: kind === "quiz" });
+function begin({ kind, names, quiz, level, rules }: LocalOptions): engine.Match {
+    let match = engine.createMatch(kind, { quiz, turns: kind === "quiz", rules });
     for (const [index, name] of names.entries()) {
-        const computer = level !== undefined && index === 1;
+        const computer = level !== undefined && index > 0;
         match = engine.joinMatch(match, { id: String(index), name, computer }) ?? match;
     }
     if (kind !== "quiz") return match;
@@ -47,6 +51,7 @@ function begin({ kind, names, quiz, level }: LocalOptions): engine.Match {
 function seatDue(match: engine.Match, computer: boolean): number {
     if (computer) return 0;
     if (match.kind === "quiz") return match.answering;
+    if (match.race) return match.race.turn;
     if (match.phase === "placing") return match.fleets[0] ? 1 : 0;
     return match.turn;
 }
@@ -78,15 +83,14 @@ export function LocalMatch(options: LocalOptions) {
 
     useEffect(() => {
         if (options.level === undefined) return;
-        const action = computerAction(match, 1, options.level);
+        const seat = match.race?.turn ?? 1;
+        if (!match.players[seat]?.computer) return;
+        const action = computerAction(match, seat, options.level);
         if (!action) return;
         const timer = setTimeout(() => {
-            setMatch(
-                (current) =>
-                    engine.act(current, { host: false, playerId: "1" }, action, Date.now()) ??
-                    current
-            );
-        }, THINK_MS);
+            const actor = { host: false, playerId: String(seat) };
+            setMatch((current) => engine.act(current, actor, action, Date.now()) ?? current);
+        }, isRaceKind(match.kind) ? RACE_THINK_MS : THINK_MS);
         return () => clearTimeout(timer);
     }, [match, options.level]);
 

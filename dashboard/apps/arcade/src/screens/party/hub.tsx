@@ -17,6 +17,9 @@ import type { Level } from "../../lib/party/ai";
 import { useGameInput } from "./use-game-input";
 import { isBoardKind } from "../../lib/party/boards/rules";
 import { PARTY_GAMES } from "../../games/party/definitions";
+import { RaceSetup } from "../kit/race/race-setup";
+import { isRaceKind, raceDefaults, raceSeats } from "../../lib/party/race/rules";
+import type { HouseRules } from "../../lib/party/rules/options";
 import { hostUi } from "@polaris/app-host/client";
 import { PlayOnTv, useHasTv } from "../play-on-tv";
 import { useGuestPolicy } from "../use-guest-policy";
@@ -56,6 +59,9 @@ export function PartyHub({
     const [inside, setInside] = useState(false);
     const game = PARTY_GAMES.find((each) => each.party === kind)!.id;
     const hasTv = useHasTv();
+    const [house, setHouse] = useState<HouseRules | undefined>(() =>
+        isRaceKind(kind) ? raceDefaults(kind) : undefined
+    );
     // The menu has its own tune; a match brings its own with its stage
     useGameAudio(remote || local ? null : "lobby");
 
@@ -82,7 +88,8 @@ export function PartyHub({
             kind,
             quizId,
             play,
-            guests
+            guests,
+            rules: house
         });
         setBusy(false);
         if (!answer.ok) return setError(answer.error);
@@ -93,15 +100,27 @@ export function PartyHub({
 
     const startLocal = (mode: "local" | "computer", quiz?: Quiz, names?: string[]) => {
         const computer = mode === "computer";
+        const seats = house ? raceSeats(house) : 2;
+        const numbers = Array.from({ length: seats }, (_, index) => index + 1);
         setLocal({
             kind,
             quiz,
+            rules: house,
             level: computer ? level : undefined,
             names:
                 names ??
                 (computer
-                    ? [t("party.you"), t("party.computer")]
-                    : [1, 2].map((number) => t("party.playerNumber", { number })))
+                    ? [
+                          t("party.you"),
+                          ...numbers
+                              .slice(1)
+                              .map((each) =>
+                                  seats > 2
+                                      ? `${t("party.computer")} ${each - 1}`
+                                      : t("party.computer")
+                              )
+                      ]
+                    : numbers.map((number) => t("party.playerNumber", { number })))
         });
     };
 
@@ -178,7 +197,7 @@ export function PartyHub({
                             <PartyCover party={kind} />
                         </div>
                     )}
-                    {!inside && isBoardKind(kind) && (
+                    {!inside && (isBoardKind(kind) || isRaceKind(kind)) && (
                         <p className="mx-auto max-w-xl text-center text-sm text-muted-foreground">
                             {t(`party.rules.${kind}`)}
                         </p>
@@ -205,7 +224,15 @@ export function PartyHub({
                         <p className="text-sm text-muted-foreground">{t("party.togetherDenied")}</p>
                     )}
                     {together && hasTv && (
-                        <PlayOnTv gameId={game} party={kind} className="self-start" />
+                        <PlayOnTv
+                            gameId={game}
+                            party={kind}
+                            rules={house}
+                            className="self-start"
+                        />
+                    )}
+                    {isRaceKind(kind) && house && (
+                        <RaceSetup kind={kind} rules={house} onChange={setHouse} />
                     )}
                     {kind === "quiz" ? (
                         <QuizLibrary

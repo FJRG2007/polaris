@@ -10,7 +10,9 @@
 
 import * as engine from "./engine";
 import type { Level } from "./ai";
-import { THINK_MS, computerAction } from "./computer";
+import { RACE_THINK_MS, THINK_MS, computerAction } from "./computer";
+import { isRaceKind } from "./race/rules";
+import type { HouseRules } from "./rules/options";
 import { randomBytes, randomInt } from "node:crypto";
 import { CODE_ALPHABET, CODE_LENGTH } from "./schema";
 import type { Action, PartyKind, Quiz, Reaction } from "./schema";
@@ -95,6 +97,8 @@ const store = globalThis as unknown as Record<symbol, Map<string, Entry> | undef
 const matches: Map<string, Entry> = (store[KEY] ??= new Map());
 
 const token = () => randomBytes(16).toString("hex");
+/** Dice nobody can guess. */
+const fair = () => randomInt(0, 2 ** 32) / 2 ** 32;
 
 const isHost = (entry: Entry, held: string) =>
     held === entry.hostToken || held === entry.screenToken;
@@ -190,7 +194,7 @@ function think(entry: Entry) {
     const due = () => {
         for (const [playerId, level] of entry.computers) {
             const seat = entry.match.players.findIndex((each) => each.id === playerId);
-            if (seat !== 0 && seat !== 1) continue;
+            if (seat < 0) continue;
             const action = computerAction(entry.match, seat, level);
             if (action) return { playerId, action };
         }
@@ -206,10 +210,11 @@ function think(entry: Entry) {
             entry.match,
             { host: false, playerId: move.playerId },
             move.action,
-            Date.now()
+            Date.now(),
+            fair
         );
         if (next) update(entry, next);
-    }, THINK_MS);
+    }, isRaceKind(entry.match.kind) ? RACE_THINK_MS : THINK_MS);
     entry.thinking.unref?.();
 }
 
@@ -268,6 +273,8 @@ export function openMatch(options: {
     quiz: Quiz | null;
     guests: boolean;
     playAs: string | null;
+    /** A race game's, checked by whoever opens it; the standard ones if left out. */
+    rules?: HouseRules;
 }): { code: string; token: string; screen: string } | null {
     const owned = [...matches.values()].filter((each) => each.ownerId === options.ownerId);
     // The owner's oldest makes way: an abandoned tab leaves one behind
@@ -281,7 +288,10 @@ export function openMatch(options: {
         screenToken: token(),
         guests: options.guests,
         held,
-        match: engine.createMatch(options.kind, { quiz: options.quiz }),
+        match: engine.createMatch(options.kind, {
+            quiz: options.quiz,
+            rules: options.rules
+        }),
         players: new Map(),
         listeners: new Set(),
         recent: new Map(),
@@ -363,7 +373,7 @@ export function actInMatch(
     entry.recent.set(held, [...recent, now]);
     if (action.type === "computer") return seatComputer(entry, actor, action) ? "ok" : "refused";
     if (action.type === "chat" || action.type === "react") return talk(entry, actor, action, now);
-    const next = engine.act(entry.match, actor, action, now);
+    const next = engine.act(entry.match, actor, action, now, fair);
     if (!next) return "refused";
     update(entry, next);
     const freed =
@@ -426,7 +436,8 @@ function seatComputer(
     action: Extract<Action, { type: "computer" }>
 ): boolean {
     if (!actor.host || entry.match.kind === "quiz" || entry.match.phase !== "lobby") return false;
-    if (entry.computers.size > 0) return false;
+    // A race has room for several; the other games take one
+    if (entry.computers.size > 0 && !isRaceKind(entry.match.kind)) return false;
     const id = token();
     const next = engine.joinMatch(entry.match, { id, name: action.name, computer: true });
     if (!next) return false;
