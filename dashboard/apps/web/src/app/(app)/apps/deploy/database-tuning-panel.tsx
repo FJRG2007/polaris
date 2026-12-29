@@ -7,6 +7,7 @@
  */
 
 import { RefreshCw } from "lucide-react";
+import { QueryLimitField } from "./query-limit";
 import * as actions from "./database-actions";
 import { Badge, Button, Skeleton } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -170,6 +171,13 @@ export function TuningSection({
                             </Button>
                         </div>
                     ) : null}
+                    {view.queryLimit === null ? null : (
+                        <QueryLimitField
+                            databaseId={databaseId}
+                            seconds={view.queryLimit}
+                            manage={manage}
+                        />
+                    )}
                 </>
             ) : null}
         </section>

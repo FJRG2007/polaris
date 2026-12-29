@@ -204,3 +204,71 @@ export function applyTuningCommands(
         }
     ];
 }
+
+// ---------------------------------------------------------------------------
+// How long a query may run
+// ---------------------------------------------------------------------------
+
+/** The limits offered, in seconds. 0 is none. */
+export const QUERY_LIMITS = [0, 30, 60, 300, 900, 3600] as const;
+export type QueryLimit = (typeof QUERY_LIMITS)[number];
+
+export function isQueryLimit(value: number): value is QueryLimit {
+    return (QUERY_LIMITS as readonly number[]).includes(value);
+}
+
+/** Whether an engine holds every query to a limit that outlives a restart, without
+ *  cutting off its own backups: PostgreSQL's dumps and vacuums lift it for
+ *  themselves, MySQL's dumps do not. */
+export function limitsQueries(engine: AccountTarget["engine"]): boolean {
+    return engine === "postgres";
+}
+
+function limitCommand(target: AccountTarget, sql: string, describe: string): AccountCommand {
+    return {
+        argv: [
+            "env",
+            `PGPASSWORD=${target.adminPassword}`,
+            "psql",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "-tA",
+            "-U",
+            target.adminUser,
+            "-d",
+            "postgres",
+            "-c",
+            sql
+        ],
+        describe
+    };
+}
+
+export function readQueryLimitCommand(target: AccountTarget): AccountCommand {
+    return limitCommand(
+        target,
+        "SELECT setting FROM pg_settings WHERE name = 'statement_timeout'",
+        "Reading the query limit"
+    );
+}
+
+/** The limit in seconds, whatever it was set to, or null when it was not answered. */
+export function parseQueryLimit(output: string): number | null {
+    const ms = /^\d+$/.exec(output.trim());
+    return ms ? Math.ceil(Number(ms[0]) / 1000) : null;
+}
+
+/** Hold every query to `seconds`, from the next one on: read again by the running
+ *  server, so nothing restarts. */
+export function setQueryLimitCommands(target: AccountTarget, seconds: QueryLimit): AccountCommand[] {
+    if (!limitsQueries(target.engine)) throw new Error("This engine has no lasting query limit.");
+    if (!QUERY_LIMITS.includes(seconds)) throw new Error("That is not a query limit.");
+    return [
+        limitCommand(
+            target,
+            `ALTER SYSTEM SET statement_timeout = '${seconds}s'`,
+            "Setting the query limit"
+        ),
+        limitCommand(target, "SELECT pg_reload_conf()", "Applying the query limit")
+    ];
+}

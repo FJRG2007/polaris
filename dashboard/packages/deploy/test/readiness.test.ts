@@ -12,7 +12,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ComposeRuntime } from "../src/runtime/compose.js";
 import type { AppDeployPlan, RuntimeContext } from "../src/runtime/driver.js";
-import { readinessDeadlineMs, waitUntilServing } from "../src/runtime/readiness.js";
+import { readinessDeadlineMs, waitUntilAnswering, waitUntilServing } from "../src/runtime/readiness.js";
 import { forSwarm, renderComposeYaml, type ComposeSpec } from "../src/compose-spec.js";
 
 /** A context whose inspect answers each call with the next state in `states`. */
@@ -273,5 +273,57 @@ describe("a release of several copies beside the one it replaces", () => {
         const { ctx } = machine(["web-abc1234-r3"]);
         const result = await new ComposeRuntime().deployApplication(plan, ctx);
         expect(result).toEqual({ ok: false, error: expect.stringContaining("exit code 1") });
+    });
+});
+
+describe("waiting for a path to answer", () => {
+    const asked: string[][] = [];
+    const answering = (answers: { code: number; output: string }[]) => {
+        let call = 0;
+        asked.length = 0;
+        return {
+            ports: {
+                runIn: async (container: string, argv: string[]) => {
+                    asked.push([container, ...argv]);
+                    return answers[Math.min(call++, answers.length - 1)];
+                }
+            }
+        } as unknown as RuntimeContext;
+    };
+    const ask = { path: "/healthz", host: "shop.example.test" };
+    const refused = { code: 1, output: "wget: can't connect to remote host: Connection refused" };
+    const says = (status: string) => ({ code: 1, output: `  HTTP/1.1 ${status}\n` });
+
+    it("asks through the edge, as the service's own address, until it is ready", async () => {
+        const ctx = answering([refused, says("503 Service Unavailable"), says("200 OK")]);
+        expect(await waitUntilAnswering(ctx, "web", 3000, ask, fakeClock())).toEqual({ ok: true });
+        expect(asked).toHaveLength(3);
+        expect(asked[0]?.[0]).toBe("polaris-traefik");
+        expect(asked[0]).toContain("Host: shop.example.test");
+        expect(asked[0]?.at(-1)).toBe("http://web:3000/healthz");
+    });
+
+    it("takes a redirect as an answer", async () => {
+        const ctx = answering([says("302 Found")]);
+        expect(await waitUntilAnswering(ctx, "web", 80, ask, fakeClock())).toEqual({ ok: true });
+    });
+
+    it("gives up saying what it answered", async () => {
+        expect(await waitUntilAnswering(answering([says("500 Oops")]), "web", 80, ask, fakeClock())).toEqual({
+            ok: false,
+            reason: expect.stringContaining("answering 500 on /healthz")
+        });
+        expect(await waitUntilAnswering(answering([refused]), "web", 80, ask, fakeClock())).toEqual({
+            ok: false,
+            reason: expect.stringContaining("did not answer on /healthz")
+        });
+    });
+
+    it("does not hold a release up over an edge that cannot ask", async () => {
+        for (const output of ["wget: bad address 'web:80'", "Error: No such container: polaris-traefik"]) {
+            expect(
+                await waitUntilAnswering(answering([{ code: 1, output }]), "web", 80, ask, fakeClock())
+            ).toEqual({ ok: true, unchecked: true });
+        }
     });
 });

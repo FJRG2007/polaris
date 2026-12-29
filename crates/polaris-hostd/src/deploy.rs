@@ -699,6 +699,16 @@ fn gpu_reservation(gpus: GpuCount) -> String {
     )
 }
 
+/// How much of its output a container may keep on disk: 100 MB, the oldest going
+/// first. The dashboard renders the same lines (`LOGGING_LINES` in
+/// `packages/deploy/src/compose-spec.ts`).
+const LOGGING: &str = "    logging:
+      driver: \"json-file\"
+      options:
+        max-size: \"20m\"
+        max-file: \"5\"
+";
+
 /// Render a validated spec into a compose file. Every string is emitted as a
 /// double-quoted YAML scalar, so a value can never break out of its field. Only
 /// call after `validate_spec` has succeeded.
@@ -720,6 +730,7 @@ pub fn render_compose(spec: &DeploySpec, config: &Config) -> String {
         if let Some(restart) = &service.restart {
             out.push_str(&format!("    restart: {}\n", yaml_quote(restart)));
         }
+        out.push_str(LOGGING);
         if !service.env.is_empty() {
             out.push_str("    environment:\n");
             for (key, value) in &service.env {
@@ -1950,6 +1961,23 @@ mod tests {
             r#"{"project":"p","services":[{"name":"web","image":"nginx","pullPolicy":"whenever"}]}"#,
         );
         assert!(validate_spec(&bad, &config).is_err());
+    }
+
+    #[test]
+    fn a_container_keeps_a_bounded_log() {
+        // One service repeating an error otherwise fills the disk for all of them.
+        // The same lines the dashboard renders for a remote server.
+        let rendered = render_compose(
+            &spec(r#"{"project":"p","services":[{"name":"web","image":"nginx"}]}"#),
+            &test_config(),
+        );
+        assert!(rendered.contains(concat!(
+            "    logging:\n",
+            "      driver: \"json-file\"\n",
+            "      options:\n",
+            "        max-size: \"20m\"\n",
+            "        max-file: \"5\"\n"
+        )));
     }
 
     #[test]

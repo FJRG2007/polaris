@@ -13,13 +13,18 @@ const setOverloadAction = vi.fn(async (): Promise<{ error?: string }> => ({}));
 vi.mock("@/components/use-live-resource", () => ({
     useLiveRead: () => ({ data: { view }, error: null, replace })
 }));
-vi.mock("@/app/(app)/apps/servers/overload-actions", () => ({ setOverloadAction }));
+const setReserveAction = vi.fn(async (): Promise<{ error?: string }> => ({}));
+vi.mock("@/app/(app)/apps/servers/overload-actions", () => ({
+    setOverloadAction,
+    setReserveAction
+}));
 
 const { OverloadPanel } = await import("@/app/(app)/apps/servers/overload-panel");
 
 const RUNNING: OverloadView = {
     state: "running",
     choice: { enabled: true, restart: true },
+    reserve: { wanted: true, found: { state: "own", megabytes: 2048 } },
     holds: [{ service: "Shop", kind: "memory", since: 1 }],
     events: [
         {
@@ -64,8 +69,22 @@ it("puts a switch back when the save is refused", async () => {
 });
 
 it("cannot be switched where nothing runs it, and says what does", () => {
-    view = { state: "unavailable", choice: RUNNING.choice, holds: [], events: [] };
+    view = {
+        state: "unavailable",
+        choice: RUNNING.choice,
+        reserve: { wanted: true, found: null },
+        holds: [],
+        events: []
+    };
     const page = render(<OverloadPanel server="local" />, { wrapper: MessagesWrapper });
     expect(page.getByRole("switch")).toHaveProperty("disabled", true);
     expect(page.container.textContent).toContain("Update Polaris");
+});
+
+it("says how much memory is in reserve, and turns it off", async () => {
+    view = RUNNING;
+    const page = render(<OverloadPanel server="local" />, { wrapper: MessagesWrapper });
+    expect(page.container.textContent).toMatch(/2(\.0+)? Gi?B of disk stands in/);
+    fireEvent.click(page.getByRole("switch", { name: "Memory in reserve" }));
+    await waitFor(() => expect(setReserveAction).toHaveBeenCalledWith("local", false));
 });

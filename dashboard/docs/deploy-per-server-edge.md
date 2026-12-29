@@ -58,6 +58,25 @@ app's target server.
   how long Polaris has been off - handing it a wildcard instead would tie its renewal
   to a certificate only Polaris can renew.
 
+## Moving a service to another server
+
+A running service moves without going down (`lib/server-moves`). Its files are copied
+while it runs, as many times as it pays; the image it runs is carried over rather than
+built again; and the new copy starts on the new server. Only a service with files of
+its own is stopped, for what changed since the last copy and its own start.
+
+- The service belongs to the new server from the moment the new copy is promoted. Until
+  then any failure starts the old copy again, and its volumes are never written.
+- The old copy keeps answering on the old server's edge until DNS has led everybody to
+  the new one: the records Polaris writes are changed for the operator, the rest are
+  named on the screen and watched. A free address spells its server's IP, so the service
+  is given another and the old one answers for a day more.
+- The move is a row with a lease, picked up by the `server-moves` job, so an update of
+  Polaris in the middle costs only time. No other deploy of the service starts meanwhile.
+- Services on a swarm, with a compose file of their own, or on a server that no longer
+  answers cannot be moved this way. They can be started on the other server without
+  their files, which is asked first.
+
 ## While the control plane is down
 
 - **Signing in.** Polaris mints an edge login token with Ed25519 (`edge-signing-key.ts`

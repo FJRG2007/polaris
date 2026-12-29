@@ -55,3 +55,25 @@ describe("resource limits", () => {
         expect(expanded.services.map((service) => service.cpus)).toEqual([0.5, 0.5]);
     });
 });
+
+it("bounds what a container keeps of its own output, on every service", () => {
+    const yaml = renderComposeYaml(
+        {
+            project: "p",
+            services: ["web", "worker"].map((name) => ({
+                name,
+                image: "nginx",
+                env: {},
+                ports: [],
+                volumes: [],
+                labels: {},
+                networks: []
+            })),
+            volumes: [],
+            networks: []
+        },
+        "/v",
+        "/m"
+    );
+    expect(yaml.split('max-size: "20m"\n        max-file: "5"').length - 1).toBe(2);
+});

@@ -141,6 +141,7 @@
         "processesFailed": "No se leyeron las conexiones",
         "killFailed": "No se cerró la conexión",
         "tuningFailed": "No se aplicaron los ajustes",
+        "queryLimitEngine": "Este motor no puede guardar un límite de tiempo para las consultas.",
         "accountsEngine": "Los usuarios y las conexiones se gestionan en PostgreSQL, MySQL y MariaDB.",
         "accountsHosted": "Esta base de datos vive dentro de otra instancia. Gestiona sus usuarios desde esa instancia.",
         "accountsCluster": "Los usuarios y las conexiones se gestionan en una sola instancia, no en un clúster.",
