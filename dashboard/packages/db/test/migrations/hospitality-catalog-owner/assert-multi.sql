@@ -39,7 +39,7 @@ CREATE TEMP VIEW content AS
 INSERT INTO failure SELECT format('%s %s: its copies differ', kind, "name") FROM content GROUP BY kind, "name" HAVING count(DISTINCT doc) > 1;
 
 -- Every reference: who points (and the shelf it is on), and the row it names.
--- Paid checks and the stock ledger are history and are checked separately.
+-- Closed checks and the stock ledger included.
 CREATE TEMP TABLE ref (who TEXT, org UUID, kind TEXT, target UUID);
 CREATE TEMP VIEW venue AS SELECT "id", "orgId" FROM "HospitalityVenue";
 INSERT INTO ref SELECT 'product.categoryId ' || "name", "orgId", 'Category', "categoryId" FROM "HospitalityProduct";
@@ -68,7 +68,8 @@ INSERT INTO ref SELECT 'stockLevel', v."orgId", 'StockItem', x."itemId" FROM "Ho
 INSERT INTO ref SELECT 'purchaseOrder', v."orgId", 'Supplier', x."supplierId" FROM "HospitalityPurchaseOrder" x JOIN venue v ON v."id" = x."venueId";
 INSERT INTO ref SELECT 'purchaseLine', v."orgId", 'StockItem', l."itemId" FROM "HospitalityPurchaseLine" l JOIN "HospitalityPurchaseOrder" o ON o."id" = l."purchaseOrderId" JOIN venue v ON v."id" = o."venueId";
 INSERT INTO ref SELECT 'stockCountLine', v."orgId", 'StockItem', l."itemId" FROM "HospitalityStockCountLine" l JOIN "HospitalityStockCount" c ON c."id" = l."countId" JOIN venue v ON v."id" = c."venueId";
-INSERT INTO ref SELECT 'open order line', v."orgId", 'Product', l."productId" FROM "HospitalityOrderLine" l JOIN "HospitalityOrder" o ON o."id" = l."orderId" JOIN venue v ON v."id" = o."venueId" WHERE o."status" IN ('open', 'billed');
+INSERT INTO ref SELECT 'order line ' || o."status", v."orgId", 'Product', l."productId" FROM "HospitalityOrderLine" l JOIN "HospitalityOrder" o ON o."id" = l."orderId" JOIN venue v ON v."id" = o."venueId" WHERE l."productId" IS NOT NULL;
+INSERT INTO ref SELECT 'stockMovement', v."orgId", 'StockItem', x."itemId" FROM "HospitalityStockMovement" x JOIN venue v ON v."id" = x."venueId";
 -- The change log names the rows of its own shelf (a copy's source and target venues are not rows of it).
 INSERT INTO ref SELECT 'change ' || c."kind", c."orgId", o.kind, o."id" FROM "HospitalityCatalogChange" c JOIN owned o ON position(o."id"::text IN c."payload"::text) > 0;
 
@@ -92,14 +93,30 @@ INSERT INTO failure
     FROM "HospitalityProduct" p LEFT JOIN "HospitalityRecipe" r ON r."productId" = p."id"
     WHERE p."name" IN ('P_shared', 'P_a') GROUP BY p."id", p."name" HAVING count(r."id") <> CASE p."name" WHEN 'P_shared' THEN 2 ELSE 1 END;
 
--- History: paid checks and the stock ledger are exactly what they were.
+-- History: apart from the id of the row named, paid checks and the stock ledger are what they were.
 INSERT INTO failure
     SELECT 'history changed: ' || b.tbl || ' ' || (b.doc ->> 'id') FROM snap.row b
-    WHERE (b.tbl = 'HospitalityStockMovement' AND NOT EXISTS (SELECT 1 FROM "HospitalityStockMovement" m WHERE to_jsonb(m) = b.doc))
+    WHERE (b.tbl = 'HospitalityStockMovement' AND NOT EXISTS (SELECT 1 FROM "HospitalityStockMovement" m WHERE to_jsonb(m) - 'itemId' = b.doc - 'itemId'))
        OR (b.tbl = 'HospitalityOrder' AND NOT EXISTS (SELECT 1 FROM "HospitalityOrder" o WHERE to_jsonb(o) = b.doc))
        OR (b.tbl = 'HospitalityOrderLine'
             AND EXISTS (SELECT 1 FROM "HospitalityOrder" o WHERE o."id"::text = b.doc ->> 'orderId' AND o."status" = 'paid')
-            AND NOT EXISTS (SELECT 1 FROM "HospitalityOrderLine" l WHERE to_jsonb(l) = b.doc));
+            AND NOT EXISTS (SELECT 1 FROM "HospitalityOrderLine" l WHERE to_jsonb(l) - 'productId' = b.doc - 'productId'));
+-- A repointed movement names the copy of what it named, not some other row.
+INSERT INTO failure
+    SELECT 'history names another item: ' || (b.doc ->> 'id') FROM snap.row b
+    JOIN "HospitalityStockMovement" m ON b.tbl = 'HospitalityStockMovement' AND m."id"::text = b.doc ->> 'id'
+    JOIN "HospitalityStockItem" was ON was."id"::text = b.doc ->> 'itemId'
+    JOIN "HospitalityStockItem" moved ON moved."id" = m."itemId"
+    WHERE was."name" <> moved."name";
+DO $$
+BEGIN
+    BEGIN
+        UPDATE "HospitalityStockMovement" SET "kind" = "kind";
+        INSERT INTO failure VALUES ('the stock ledger is no longer append-only');
+    EXCEPTION WHEN check_violation OR raise_exception THEN
+        NULL;
+    END;
+END $$;
 
 -- The change log: every entry is on the expected shelf, and still append-only.
 INSERT INTO failure

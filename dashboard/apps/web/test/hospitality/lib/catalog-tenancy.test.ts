@@ -41,6 +41,7 @@ const catalog = await import("@polaris-app/hospitality/src/actions/catalog");
 const stock = await import("@polaris-app/hospitality/src/actions/stock");
 const { hospitalityMcpSearch } = await import("@polaris-app/hospitality/src/lib/mcp-search");
 const till = await import("@polaris-app/hospitality/src/actions/till");
+const { ledgerItems } = await import("@polaris-app/hospitality/src/lib/stock");
 const { carryCatalog } = await import("@polaris-app/hospitality/src/lib/catalog-carry");
 const { prisma, OWNED_MODELS } = await import("@polaris-app/hospitality/src/lib/catalog-owner");
 
@@ -152,6 +153,28 @@ describe("hospitality catalog tenancy", () => {
         await carryCatalog(prisma as never, venueB, "org-a", "org-b");
         await carryCatalog(prisma as never, venueB, "org-b", "org-a");
         expect(bravas()).toBe(count);
+    });
+
+    it("names a ledger's items from the venue's own catalog only", async () => {
+        const found = await ledgerItems(venueB, [itemA, itemB]);
+        expect(found.get(itemB)).toMatchObject({ name: "B flour", unit: "g" });
+        // History naming another organization's item keeps its unit and never its name.
+        expect(found.get(itemA)).toMatchObject({ name: "", unit: "g" });
+    });
+
+    it("repoints a moving venue's buffet and combo slots at its own copies", async () => {
+        const [buffetId, promoId] = [id(23), id(61)];
+        rows("venue").push({ id: id(4), orgId: "org-b" });
+        rows("product").push({ ...row("product", productB)!, id: buffetId, name: "B buffet", buffet: { productIds: [productB], categoryIds: [catB] } });
+        state.store.tables.promotion = [{ id: promoId, venueId: venueB, productIds: [], categoryIds: [], slots: [{ productIds: [productB], categoryIds: [catB] }] }];
+        await carryCatalog(prisma as never, venueB, "org-b", "org-a");
+
+        const copy = (table: string, name: string) => rows(table).find((r) => r.orgId === "org-a" && r.name === name)!;
+        const named = { productIds: [copy("product", "B dish").id], categoryIds: [copy("category", "B food").id] };
+        expect(copy("product", "B buffet").buffet).toEqual(named);
+        expect(row("promotion", promoId)?.slots).toEqual([named]);
+        // The venue staying behind keeps naming its own rows.
+        expect(row("product", buffetId)?.buffet).toEqual({ productIds: [productB], categoryIds: [catB] });
     });
 
     // A query on an owned table through the plain client would see every organization's rows.

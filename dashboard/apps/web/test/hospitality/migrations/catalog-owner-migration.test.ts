@@ -1,8 +1,8 @@
 /**
  * The catalog owner migration only adds: one nullable column and its index per
  * table, then a backfill in one block that a second run skips. It drops and
- * renames nothing, deletes nothing, and rewrites no paid check and no stock
- * movement. The schema declares what the SQL makes.
+ * renames nothing, deletes nothing, and changes in history (closed checks, the
+ * stock ledger) only the id of the row named. The schema declares what the SQL makes.
  *
  * No PostgreSQL here: the statements are read, not run.
  */
@@ -26,10 +26,10 @@ describe("hospitality catalog owner migration", () => {
         expect(model).toContain("@@index([orgId])");
     });
 
-    it("drops, renames and deletes nothing, and leaves the stock ledger as written", () => {
+    it("drops, renames and deletes nothing, and rewrites only the ids history names", () => {
         expect(body).not.toMatch(/DROP (TABLE|COLUMN|INDEX)|RENAME|DELETE FROM|TRUNCATE/);
-        expect(body).not.toMatch(/UPDATE "HospitalityStockMovement"/);
-        expect(body).toMatch(/UPDATE "HospitalityOrderLine"[\s\S]*?o\."status" IN \('open', 'billed'\)/);
+        expect(body.match(/UPDATE "HospitalityStockMovement" x SET "\w+" = [\w.]+/g)).toEqual(['UPDATE "HospitalityStockMovement" x SET "itemId" = k.new']);
+        expect(body.match(/UPDATE "HospitalityOrderLine" x SET "\w+" = [\w.]+/g)).toEqual(['UPDATE "HospitalityOrderLine" x SET "productId" = k.new']);
     });
 
     it("backfills in one block that a second run leaves alone", () => {
