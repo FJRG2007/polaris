@@ -8,14 +8,22 @@ import { z } from "zod";
 import * as service from "../lib/service";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
 import {
+    commandSchema,
     connectServerSchema,
     connectTokenSchema,
+    copySchema,
     createSchema,
+    idleSchema,
     instanceRef,
     isoImportSchema,
     licenseSchema,
+    operationsSchema,
+    pathSchema,
     powerSchema,
-    snapshotSchema
+    resizeSchema,
+    scheduleSchema,
+    snapshotSchema,
+    writeFileSchema
 } from "../model/catalog";
 
 const id = z.string().uuid();
@@ -71,6 +79,92 @@ export async function powerAction(input: unknown): Promise<Outcome<object>> {
         await service.power(parsed.data.connectionId, parsed.data.name, parsed.data.action, parsed.data.force);
         return {};
     });
+}
+
+export async function copyAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = copySchema.safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(async () => {
+        await service.copyInstance(parsed.data, parsed.data.to, parsed.data.snapshot);
+        return {};
+    });
+}
+
+export async function resizeAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = resizeSchema.safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(async () => {
+        await service.resizeInstance(parsed.data);
+        return {};
+    });
+}
+
+export async function idleAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = idleSchema.safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(async () => {
+        await service.setIdle(parsed.data, parsed.data.minutes);
+        return {};
+    });
+}
+
+export async function scheduleAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = scheduleSchema.safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(async () => {
+        await service.scheduleSnapshots(parsed.data);
+        return {};
+    });
+}
+
+export async function commandAction(input: unknown): Promise<Outcome<{ result: Awaited<ReturnType<typeof service.runCommand>> }>> {
+    const parsed = commandSchema.safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(async () => ({ result: await service.runCommand(parsed.data, parsed.data.command) }));
+}
+
+/** A directory's names, or a file's bytes in base64. */
+export async function readPathAction(input: unknown): Promise<Outcome<{ entries: string[] | null; content: string | null }>> {
+    const parsed = pathSchema.safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(async () => {
+        const found = await service.readPath(parsed.data, parsed.data.path);
+        return found.kind === "directory" ? { entries: [...found.entries], content: null } : { entries: null, content: Buffer.from(found.content).toString("base64") };
+    });
+}
+
+export async function writeFileAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = writeFileSchema.safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(async () => {
+        await service.writeFile(parsed.data, parsed.data.path, Buffer.from(parsed.data.content, "base64"));
+        return {};
+    });
+}
+
+export async function deleteFileAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = pathSchema.safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(async () => {
+        await service.deleteFile(parsed.data, parsed.data.path);
+        return {};
+    });
+}
+
+export async function stayAwakeAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = instanceRef.safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(async () => {
+        await service.stayAwake(parsed.data);
+        return {};
+    });
+}
+
+export async function operationsAction(input: unknown): Promise<Outcome<Awaited<ReturnType<typeof service.operations>>>> {
+    const parsed = operationsSchema.safeParse(input);
+    if (!parsed.success) return invalid();
+    const { before, ...filter } = parsed.data;
+    return outcome(() => service.operations({ ...filter, ...(before ? { before: { at: new Date(before.at), id: before.id } } : {}) }));
 }
 
 export async function deleteAction(input: unknown): Promise<Outcome<object>> {

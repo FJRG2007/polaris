@@ -15,7 +15,9 @@
         "empty": "No hypervisor connected",
         "emptyHint": "Install Incus on one of your servers, or connect one you already run.",
         "emptyAskAdmin": "An administrator has not connected a hypervisor yet.",
-        "forgetting": "Deleting..."
+        "forgetting": "Deleting...",
+        "all": "All hypervisors",
+        "show": "Show only {name}"
     },
     "machines": {
         "empty": "No machines yet",
@@ -29,7 +31,19 @@
         "vm": "Virtual machine",
         "container": "Container",
         "actions": "Actions for {name}",
-        "open": "Open"
+        "open": "Open",
+        "created": "Created",
+        "search": "Search machines",
+        "noMatch": "Nothing matches.",
+        "pauses": "Pauses",
+        "pausesSoon": "Pauses any moment",
+        "pausedIdle": "Paused, nobody was using it",
+        "states": {
+            "all": "Any state ({count})",
+            "running": "Running ({count})",
+            "paused": "Paused ({count})",
+            "stopped": "Stopped ({count})"
+        }
     },
     "power": {
         "start": "Start",
@@ -38,14 +52,19 @@
         "busy": {
             "start": "Starting",
             "stop": "Stopping",
-            "restart": "Restarting"
-        }
+            "restart": "Restarting",
+            "pause": "Pausing",
+            "resume": "Resuming"
+        },
+        "pause": "Pause",
+        "resume": "Resume"
     },
     "delete": {
         "open": "Delete",
         "title": "Delete {name}?",
         "description": "The machine, its disk and its snapshots are deleted. This cannot be undone.",
-        "confirm": "Delete"
+        "confirm": "Delete",
+        "runningDescription": "It is on. The machine, its disk and its snapshots are deleted now. This cannot be undone."
     },
     "status": {
         "running": "Running",
@@ -115,7 +134,12 @@
         "terminal": "Console",
         "license": "License",
         "consoleOwnerOnly": "The interactive console opens for the person who added this server to Polaris.",
-        "consoleNeedsServer": "The interactive console needs Incus on one of your Polaris servers."
+        "consoleNeedsServer": "The interactive console needs Incus on one of your Polaris servers.",
+        "command": "Commands",
+        "files": "Files",
+        "activity": "Activity",
+        "settings": "Settings",
+        "needsRunning": "Turn the machine on to work in it."
     },
     "usage": {
         "cpu": "CPU",
@@ -135,7 +159,8 @@
         "restoreDescription": "The machine goes back to this snapshot. Anything changed since is lost.",
         "deleteTitle": "Delete {name}?",
         "deleteDescription": "The snapshot is deleted. The machine is not changed.",
-        "empty": "No snapshots yet."
+        "empty": "No snapshots yet.",
+        "newMachine": "New machine"
     },
     "console": {
         "notRunning": "Start the machine to see its screen.",
@@ -167,7 +192,14 @@
         "imageUnavailable": "That system cannot be created here.",
         "consoleNeedsServer": "The interactive console needs Incus on one of your Polaris servers.",
         "consoleNotYours": "Only the person who added this server to Polaris can open its console.",
-        "badLink": "That link cannot be used."
+        "badLink": "That link cannot be used.",
+        "diskShrink": "A disk can only grow.",
+        "resizeRunning": "This machine cannot take that size while it is on. Stop it and try again.",
+        "paused": "This machine is paused. Resume it first.",
+        "notRunning": "This machine is off. Start it first.",
+        "noAgent": "This machine does not run commands from here yet. It may still be starting, or its system does not support it.",
+        "noFile": "That file or folder is not there.",
+        "fileRefused": "The machine did not allow it. The file may be too large, or the folder not empty."
     },
     "engine": {
         "unreachable": "The hypervisor did not answer.",
@@ -189,5 +221,103 @@
         "total": "Machines",
         "stopped": "Stopped",
         "unreachable": "Not answering"
+    },
+    "copy": {
+        "open": "Copy",
+        "title": "Copy {name}",
+        "fromNow": "A new machine with the same disk and settings. The original is not stopped.",
+        "fromSnapshot": "A new machine as it was in {snapshot}.",
+        "name": "New name",
+        "sameName": "Choose a name other than the original.",
+        "sameKeys": "The copy keeps the same accounts, passwords and keys inside.",
+        "submit": "Copy",
+        "working": "Copying"
+    },
+    "command": {
+        "label": "Command",
+        "run": "Run",
+        "working": "Running",
+        "hint": "Runs as the machine's administrator and is ended after a minute.",
+        "exit": "Exit {code}",
+        "tooLong": "Took too long",
+        "output": "Output",
+        "errors": "Errors",
+        "silent": "It printed nothing.",
+        "truncated": "Only the last part is shown."
+    },
+    "files": {
+        "path": "Folder",
+        "upload": "Upload",
+        "working": "Working",
+        "download": "Download",
+        "delete": "Delete",
+        "search": "Search this folder",
+        "empty": "This folder is empty.",
+        "emptyFile": "This file is empty.",
+        "noPreview": "This file cannot be shown here. Download it to open it.",
+        "tooLarge": "Files up to 15 MB can be uploaded here.",
+        "replace": "Replace",
+        "replaceTitle": "Replace {name}?",
+        "replaceDescription": "The file in the machine is lost.",
+        "deleteTitle": "Delete {name}?",
+        "deleteDescription": "It is deleted from the machine. This cannot be undone."
+    },
+    "settings": {
+        "size": "Size",
+        "sizeHint": "CPU and memory change while it runs when the machine allows it. A disk can only grow.",
+        "saved": "Saved",
+        "idle": "Pause when nobody uses it",
+        "idleHint": "After this long with almost no CPU or network use. It keeps its memory and uses no CPU until you resume it or work in it from here.",
+        "never": "Never",
+        "minutes": "{count} minutes",
+        "hours": "{count, plural, one {# hour} other {# hours}}",
+        "days": "{count, plural, one {# day} other {# days}}",
+        "schedule": "Automatic snapshots",
+        "scheduleHint": "Taken while the machine is on, and deleted once they are old enough.",
+        "keep": "How long to keep them",
+        "keepDays": "{count, plural, one {Keep # day} other {Keep # days}}",
+        "keepAlways": "Keep all",
+        "every": {
+            "never": "Never",
+            "hourly": "Every hour",
+            "daily": "Every day",
+            "weekly": "Every week",
+            "monthly": "Every month",
+            "other": "Set on the hypervisor"
+        }
+    },
+    "activity": {
+        "title": "Activity",
+        "description": "What was done to each machine and by whom, for ninety days.",
+        "empty": "Nothing has been done yet.",
+        "more": "Show more",
+        "byPolaris": "Polaris",
+        "byGone": "Deleted account",
+        "unused": "Nobody was using it",
+        "interrupted": "Polaris restarted before it ended.",
+        "failedOther": "It could not be done.",
+        "status": {
+            "running": "In progress",
+            "done": "Done",
+            "failed": "Failed"
+        },
+        "actions": {
+            "create": "Created",
+            "start": "Started",
+            "stop": "Stopped",
+            "restart": "Restarted",
+            "pause": "Paused",
+            "resume": "Resumed",
+            "copy": "Copied",
+            "resize": "Resized",
+            "delete": "Deleted",
+            "snapshot-create": "Snapshot taken",
+            "snapshot-restore": "Snapshot restored",
+            "snapshot-delete": "Snapshot deleted",
+            "schedule": "Schedule changed",
+            "command": "Command run",
+            "file-write": "File written",
+            "file-delete": "File deleted"
+        }
     }
 }

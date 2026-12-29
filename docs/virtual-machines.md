@@ -34,13 +34,34 @@ and an interactive serial console in Polaris's terminal (`incus console` run as
 root over the server's SSH session through a `host-command` ticket) for the
 account that enrolled that server.
 
+- **Pause and resume** (`freeze` / `unfreeze`): the machine keeps its memory and
+  gets no CPU. **Pause when nobody uses it** (`vm_idle`, `src/lib/idle.ts`,
+  `idle-pass.ts`): a job reads every machine with a wait once a minute and
+  pauses it after that long under 5% of one CPU and 8 KiB a minute of traffic.
+  A gap in the readings counts as use. Running a command, opening a file or the
+  console from Polaris brings it back; traffic from outside does not.
+- **Copy** a machine as it is, without stopping it (from a snapshot taken for
+  the copy and removed after it), or from any of its snapshots.
+- **Resize**: CPU and memory while it runs where the guest can take it; a disk
+  only grows.
+- **Automatic snapshots** are Incus's own (`snapshots.schedule`,
+  `snapshots.expiry`), so they are taken with Polaris off too.
+- **Commands and files** inside a machine need `virtual-machines.manage`: both
+  act as its administrator. A virtual machine needs the Incus agent for them,
+  which the Linux images carry.
+- **Activity** (`vm_operation`): what was done, to what, by whom and how it
+  ended, for ninety days. A command's text is never kept.
+
 Windows is never activated by Polaris. The person's own product key (sealed) or
 KMS host is kept beside the machine. macOS and the iOS Simulator are listed as
 needing an enrolled Mac.
 
 Through the manifest: permissions `virtual-machines.use` / `.manage`, the
-Servers rail section, an Overview card, four automation events
-(`instance-created`, `-started`, `-stopped`, `-deleted`) and two MCP tools.
+Servers rail section, an Overview card, six automation events
+(`instance-created`, `-started`, `-stopped`, `-paused`, `-resumed`, `-deleted`)
+and nine MCP tools: list, power, create, copy, delete, snapshot, run a command,
+read and write a file. Screens and tools go through the same operations
+(`src/lib/machines.ts`).
 
 ## Engines
 
@@ -52,5 +73,5 @@ its own client and credentials.
 
 No Incus ran on the development machine: the engine is tested against an
 HTTPS stand-in of the API (`apps/web/test/virtual-machines`), and the SSH
-install path, the console ticket in the sidecar and the ISO import have not run
+install path, copying, pausing, commands and files on a real machine, the console ticket in the sidecar and the ISO import have not run
 against a real server.

@@ -15,7 +15,9 @@
         "empty": "Ningún hipervisor conectado",
         "emptyHint": "Instala Incus en uno de tus servidores o conecta uno que ya tengas.",
         "emptyAskAdmin": "Un administrador aún no ha conectado ningún hipervisor.",
-        "forgetting": "Eliminando..."
+        "forgetting": "Eliminando...",
+        "all": "Todos",
+        "show": "Mostrar solo {name}"
     },
     "machines": {
         "empty": "Aún no hay máquinas",
@@ -29,7 +31,19 @@
         "vm": "Máquina virtual",
         "container": "Contenedor",
         "actions": "Acciones de {name}",
-        "open": "Abrir"
+        "open": "Abrir",
+        "created": "Creada",
+        "search": "Buscar máquinas",
+        "noMatch": "Nada coincide.",
+        "pauses": "Se pausa",
+        "pausesSoon": "A punto de pausarse",
+        "pausedIdle": "En pausa, nadie la usaba",
+        "states": {
+            "all": "Todas ({count})",
+            "running": "Encendidas ({count})",
+            "paused": "En pausa ({count})",
+            "stopped": "Apagadas ({count})"
+        }
     },
     "power": {
         "start": "Encender",
@@ -38,14 +52,19 @@
         "busy": {
             "start": "Encendiendo",
             "stop": "Apagando",
-            "restart": "Reiniciando"
-        }
+            "restart": "Reiniciando",
+            "pause": "Pausando",
+            "resume": "Reanudando"
+        },
+        "pause": "Pausar",
+        "resume": "Reanudar"
     },
     "delete": {
         "open": "Borrar",
         "title": "¿Borrar {name}?",
         "description": "Se borran la máquina, su disco y sus instantáneas. No se puede deshacer.",
-        "confirm": "Borrar"
+        "confirm": "Borrar",
+        "runningDescription": "Está en marcha. Se borran ahora la máquina, su disco y sus instantáneas. No se puede deshacer."
     },
     "status": {
         "running": "Encendida",
@@ -115,7 +134,12 @@
         "terminal": "Consola",
         "license": "Licencia",
         "consoleOwnerOnly": "La consola interactiva se abre para quien añadió este servidor a Polaris.",
-        "consoleNeedsServer": "La consola interactiva necesita Incus en uno de tus servidores de Polaris."
+        "consoleNeedsServer": "La consola interactiva necesita Incus en uno de tus servidores de Polaris.",
+        "command": "Comandos",
+        "files": "Archivos",
+        "activity": "Actividad",
+        "settings": "Ajustes",
+        "needsRunning": "Enciende la máquina para trabajar en ella."
     },
     "usage": {
         "cpu": "CPU",
@@ -135,7 +159,8 @@
         "restoreDescription": "La máquina vuelve a esta instantánea. Se pierde todo lo cambiado desde entonces.",
         "deleteTitle": "¿Borrar {name}?",
         "deleteDescription": "Se borra la instantánea. La máquina no cambia.",
-        "empty": "Aún no hay instantáneas."
+        "empty": "Aún no hay instantáneas.",
+        "newMachine": "Nueva máquina"
     },
     "console": {
         "notRunning": "Enciende la máquina para ver su pantalla.",
@@ -167,7 +192,14 @@
         "imageUnavailable": "Ese sistema no se puede crear aquí.",
         "consoleNeedsServer": "La consola interactiva necesita Incus en uno de tus servidores de Polaris.",
         "consoleNotYours": "Solo quien añadió este servidor a Polaris puede abrir su consola.",
-        "badLink": "Ese enlace no se puede usar."
+        "badLink": "Ese enlace no se puede usar.",
+        "diskShrink": "El disco solo se amplía.",
+        "resizeRunning": "Esta máquina no admite ese tamaño encendida. Apágala e inténtalo de nuevo.",
+        "paused": "Esta máquina está en pausa. Reanúdala antes.",
+        "notRunning": "Esta máquina está apagada. Enciéndela antes.",
+        "noAgent": "Esta máquina aún no ejecuta comandos desde aquí. Puede que siga arrancando o que su sistema no lo admita.",
+        "noFile": "Ese archivo o carpeta no está.",
+        "fileRefused": "La máquina no lo ha permitido. Puede que el archivo sea muy grande o la carpeta no esté vacía."
     },
     "engine": {
         "unreachable": "El hipervisor no ha respondido.",
@@ -189,5 +221,103 @@
         "total": "Máquinas",
         "stopped": "Apagadas",
         "unreachable": "No responde"
+    },
+    "copy": {
+        "open": "Copiar",
+        "title": "Copiar {name}",
+        "fromNow": "Una máquina nueva con el mismo disco y ajustes. La original no se apaga.",
+        "fromSnapshot": "Una máquina nueva como estaba en {snapshot}.",
+        "name": "Otro nombre",
+        "sameName": "Elige un nombre distinto del original.",
+        "sameKeys": "La copia conserva las mismas cuentas, contraseñas y claves dentro.",
+        "submit": "Copiar",
+        "working": "Copiando"
+    },
+    "command": {
+        "label": "Comando",
+        "run": "Lanzar",
+        "working": "Ejecutando",
+        "hint": "Se ejecuta como administrador de la máquina y se corta al minuto.",
+        "exit": "Código {code}",
+        "tooLong": "Tardó demasiado",
+        "output": "Salida",
+        "errors": "Errores",
+        "silent": "No ha mostrado nada.",
+        "truncated": "Solo se muestra la última parte."
+    },
+    "files": {
+        "path": "Carpeta",
+        "upload": "Subir",
+        "working": "Trabajando",
+        "download": "Descargar",
+        "delete": "Borrar",
+        "search": "Buscar en la carpeta",
+        "empty": "Esta carpeta está vacía.",
+        "emptyFile": "El archivo está vacío.",
+        "noPreview": "Este archivo no se puede mostrar aquí. Descárgalo para abrirlo.",
+        "tooLarge": "Aquí se suben archivos de hasta 15 MB.",
+        "replace": "Sustituir",
+        "replaceTitle": "¿Sustituir {name}?",
+        "replaceDescription": "Se pierde el archivo de la máquina.",
+        "deleteTitle": "¿Borrar {name}?",
+        "deleteDescription": "Se borra de la máquina. No se puede deshacer."
+    },
+    "settings": {
+        "size": "Tamaño",
+        "sizeHint": "La CPU y la memoria cambian en marcha si la máquina lo permite. Un disco solo puede crecer.",
+        "saved": "Guardado",
+        "idle": "Pausar si nadie la usa",
+        "idleHint": "Tras este tiempo casi sin uso de CPU ni red. Conserva su memoria y no usa CPU hasta que la reanudes o trabajes en ella desde aquí.",
+        "never": "Nunca",
+        "minutes": "{count} minutos",
+        "hours": "{count, plural, one {# hora} other {# horas}}",
+        "days": "{count, plural, one {# día} other {# días}}",
+        "schedule": "Instantáneas periódicas",
+        "scheduleHint": "Se hacen con la máquina encendida y se borran al cumplir su plazo.",
+        "keep": "Cuánto se guardan",
+        "keepDays": "{count, plural, one {Guardar # día} other {Guardar # días}}",
+        "keepAlways": "Sin límite",
+        "every": {
+            "never": "Nunca",
+            "hourly": "Cada hora",
+            "daily": "Cada día",
+            "weekly": "Cada semana",
+            "monthly": "Cada mes",
+            "other": "Puesto en el hipervisor"
+        }
+    },
+    "activity": {
+        "title": "Actividad",
+        "description": "Qué se hizo con cada máquina y quién, durante noventa días.",
+        "empty": "Aún no se ha hecho nada.",
+        "more": "Mostrar más",
+        "byPolaris": "Polaris",
+        "byGone": "Cuenta borrada",
+        "unused": "Nadie la usaba",
+        "interrupted": "Polaris se reinició antes de acabar.",
+        "failedOther": "No se pudo hacer.",
+        "status": {
+            "running": "En curso",
+            "done": "Hecho",
+            "failed": "Falló"
+        },
+        "actions": {
+            "create": "Creada",
+            "start": "Encendida",
+            "stop": "Apagada",
+            "restart": "Reiniciada",
+            "pause": "Pausada",
+            "resume": "Reanudada",
+            "copy": "Copiada",
+            "resize": "Tamaño",
+            "delete": "Borrada",
+            "snapshot-create": "Instantánea hecha",
+            "snapshot-restore": "Instantánea puesta",
+            "snapshot-delete": "Instantánea fuera",
+            "schedule": "Programa cambiado",
+            "command": "Comando",
+            "file-write": "Archivo escrito",
+            "file-delete": "Archivo borrado"
+        }
     }
 }

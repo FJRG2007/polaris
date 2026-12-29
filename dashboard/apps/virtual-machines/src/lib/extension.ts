@@ -2,8 +2,9 @@
  * Virtual machines as the dashboard sees it: its screens live at
  * `/apps/servers/virtual-machines` and its manifest files them into the Servers rail; it
  * answers the MCP tools its manifest declares, draws one Overview card, and
- * runs one job that closes ISO imports a restart cut short. Nothing runs until
- * a hypervisor is connected, and every part loads its code only when used.
+ * runs two jobs: one closes what a restart cut short, the other pauses the
+ * machines set to pause when nobody uses them. Nothing runs until a hypervisor
+ * is connected, and every part loads its code only when used.
  */
 
 import { own } from "./own-permission";
@@ -11,7 +12,8 @@ import type { AppHostTypes } from "@polaris/app-host";
 
 type AppExtension = AppHostTypes["AppExtension"];
 
-const HOUR = 60 * 60_000;
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
 
 export const virtualMachinesExtension: AppExtension = {
     id: "virtual-machines",
@@ -31,7 +33,16 @@ export const virtualMachinesExtension: AppExtension = {
             key: "virtual-machines-stale-imports",
             everyMs: HOUR,
             leaseMs: 10 * 60_000,
-            run: async () => (await import("./store")).failStaleImports()
+            run: async () => {
+                await (await import("./store")).failStaleImports();
+                await (await import("./life-store")).tidyOperations();
+            }
+        },
+        {
+            key: "virtual-machines-idle",
+            everyMs: MINUTE,
+            leaseMs: 5 * MINUTE,
+            run: async () => (await import("./idle-pass")).pauseUnused()
         }
     ]
 };

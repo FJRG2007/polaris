@@ -32,6 +32,8 @@ export interface IncusReply {
     readonly status: number;
     readonly body: Buffer;
     readonly contentType: string;
+    /** `X-Incus-type`: whether a path read in a machine is a file or a directory. */
+    readonly incusType: string;
 }
 
 /** The longest an answer may be: a screen PNG or a console log, never more. */
@@ -123,7 +125,8 @@ export async function incusRequest(
                 resolve({
                     status: response.statusCode ?? 0,
                     body: Buffer.concat(parts),
-                    contentType: String(response.headers["content-type"] ?? "")
+                    contentType: String(response.headers["content-type"] ?? ""),
+                    incusType: String(response.headers["x-incus-type"] ?? "")
                 });
             });
             response.once("error", (error) => {

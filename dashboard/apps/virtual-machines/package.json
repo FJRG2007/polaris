@@ -1,6 +1,6 @@
 {
     "name": "@polaris-app/virtual-machines",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "private": true,
     "type": "module",
     "description": "Virtual machines: create and run virtual machines and containers on Incus, from distribution images or your own installer ISO, with snapshots, a console and what each one uses. A section of Servers, installed from the store.",
@@ -30,8 +30,8 @@
                 "es-ES": "Ejecuta máquinas virtuales y contenedores en tus servidores."
             },
             "description": {
-                "en-US": "Create virtual machines and containers on Incus from the main Linux distributions, or Windows from your own installer ISO. Choose CPU, memory and disk, start, stop, restart and delete them, take snapshots and restore them, watch the screen and console, and see what each one uses. Polaris installs Incus on one of your servers with a button, or connects one you already run. Windows is never activated for you: keep your own product key or KMS host beside the machine.",
-                "es-ES": "Crea máquinas virtuales y contenedores en Incus a partir de las principales distribuciones Linux, o Windows desde tu propia ISO de instalación. Elige CPU, memoria y disco, enciéndelas, apágalas, reinícialas y bórralas, haz instantáneas y restáuralas, mira la pantalla y la consola, y consulta lo que usa cada una. Polaris instala Incus en uno de tus servidores con un botón, o conecta uno que ya tengas. Windows nunca se activa por ti: guarda tu propia clave de producto o servidor KMS junto a la máquina."
+                "en-US": "Create virtual machines and containers on Incus from the main Linux distributions, or Windows from your own installer ISO. Choose CPU, memory and disk and change them later, start, stop, pause and delete them, copy a machine while it runs, and have the ones nobody uses pause by themselves. Take snapshots by hand or on a schedule, go back to one or start a new machine from it. Run commands, open files, watch the screen and console, and see what each one uses and who did what. Polaris installs Incus on one of your servers with a button, or connects one you already run. Windows is never activated for you: keep your own product key or KMS host beside the machine.",
+                "es-ES": "Crea máquinas virtuales y contenedores en Incus a partir de las principales distribuciones Linux, o Windows desde tu propia ISO de instalación. Elige CPU, memoria y disco y cámbialos después, enciéndelas, apágalas, ponlas en pausa y bórralas, copia una máquina en marcha y haz que las que nadie usa se pausen solas. Haz instantáneas a mano o programadas, vuelve a una o crea una máquina nueva desde ella. Ejecuta comandos, abre archivos, mira la pantalla y la consola, y consulta lo que usa cada una y quién hizo qué. Polaris instala Incus en uno de tus servidores con un botón, o conecta uno que ya tengas. Windows nunca se activa por ti: guarda tu propia clave de producto o servidor KMS junto a la máquina."
             },
             "category": "Tools",
             "keywords": ["incus", "lxd", "kvm", "qemu", "vm", "windows", "snapshots"],
@@ -109,6 +109,18 @@
                     "permission": "virtual-machines.use",
                     "label": { "en-US": "Machine deleted", "es-ES": "Máquina borrada" },
                     "fields": { "connectionId": "id", "instance": "string", "kind": "string" }
+                },
+                {
+                    "name": "virtual-machines.instance-paused",
+                    "permission": "virtual-machines.use",
+                    "label": { "en-US": "Machine paused", "es-ES": "Máquina en pausa" },
+                    "fields": { "connectionId": "id", "instance": "string", "kind": "string" }
+                },
+                {
+                    "name": "virtual-machines.instance-resumed",
+                    "permission": "virtual-machines.use",
+                    "label": { "en-US": "Machine resumed", "es-ES": "Máquina reanudada" },
+                    "fields": { "connectionId": "id", "instance": "string", "kind": "string" }
                 }
             ],
             "mcpTools": [
@@ -142,10 +154,10 @@
                 },
                 {
                     "name": "virtual_machines_power",
-                    "title": { "en-US": "Start, stop or restart a machine", "es-ES": "Encender, apagar o reiniciar" },
+                    "title": { "en-US": "Start, stop or pause a machine", "es-ES": "Encender, apagar o pausar" },
                     "description": {
-                        "en-US": "Starts, stops or restarts one virtual machine or container by its hypervisor and name. A stop asks the machine to shut down cleanly.",
-                        "es-ES": "Enciende, apaga o reinicia una máquina virtual o contenedor por su hipervisor y nombre. Apagar pide a la máquina que se cierre de forma ordenada."
+                        "en-US": "Starts, stops, restarts, pauses or resumes one virtual machine or container by its hypervisor and name. A stop asks the machine to shut down cleanly; a pause keeps it in memory without using CPU.",
+                        "es-ES": "Enciende, apaga, reinicia, pausa o reanuda una máquina virtual o contenedor por su hipervisor y nombre. Apagar pide a la máquina que se cierre de forma ordenada; en pausa sigue en memoria sin usar CPU."
                     },
                     "permission": "virtual-machines.use",
                     "readOnly": false,
@@ -170,11 +182,283 @@
                             "options": [
                                 { "value": "start", "label": { "en-US": "Start", "es-ES": "Encender" } },
                                 { "value": "stop", "label": { "en-US": "Stop", "es-ES": "Apagar" } },
-                                { "value": "restart", "label": { "en-US": "Restart", "es-ES": "Reiniciar" } }
+                                { "value": "restart", "label": { "en-US": "Restart", "es-ES": "Reiniciar" } },
+                                { "value": "pause", "label": { "en-US": "Pause", "es-ES": "Pausar" } },
+                                { "value": "resume", "label": { "en-US": "Resume", "es-ES": "Reanudar" } }
                             ]
                         }
                     ],
                     "output": { "name": "string", "action": "string" }
+                },
+                {
+                    "name": "virtual_machines_create",
+                    "title": { "en-US": "Create a machine", "es-ES": "Crear una máquina" },
+                    "description": {
+                        "en-US": "Creates a virtual machine or container from a Linux image and starts it. Sizes left empty take what the image needs. Waits until it is ready.",
+                        "es-ES": "Crea una máquina virtual o un contenedor desde una imagen Linux y lo enciende. Los tamaños vacíos toman lo que pide la imagen. Espera a que esté lista."
+                    },
+                    "permission": "virtual-machines.manage",
+                    "readOnly": false,
+                    "destructive": false,
+                    "fields": [
+                        {
+                            "key": "connectionId",
+                            "kind": "id",
+                            "required": true,
+                            "label": { "en-US": "Hypervisor", "es-ES": "Hipervisor" }
+                        },
+                        {
+                            "key": "name",
+                            "kind": "string",
+                            "required": true,
+                            "label": { "en-US": "Name", "es-ES": "Nombre" },
+                            "hint": { "en-US": "Lowercase letters, digits and dashes.", "es-ES": "Minúsculas, cifras y guiones." }
+                        },
+                        {
+                            "key": "image",
+                            "kind": "string",
+                            "required": true,
+                            "label": { "en-US": "System", "es-ES": "Sistema" },
+                            "hint": { "en-US": "For example ubuntu-24.04, debian-13 or alpine-3.22.", "es-ES": "Por ejemplo ubuntu-24.04, debian-13 o alpine-3.22." }
+                        },
+                        {
+                            "key": "kind",
+                            "kind": "choice",
+                            "label": { "en-US": "Type", "es-ES": "Tipo" },
+                            "hint": { "en-US": "A container unless you say otherwise.", "es-ES": "Un contenedor si no dices otra cosa." },
+                            "options": [
+                                { "value": "container", "label": { "en-US": "Container", "es-ES": "Contenedor" } },
+                                { "value": "virtual-machine", "label": { "en-US": "Virtual machine", "es-ES": "Máquina virtual" } }
+                            ]
+                        },
+                        {
+                            "key": "cpus",
+                            "kind": "number",
+                            "label": { "en-US": "CPUs", "es-ES": "CPU" }
+                        },
+                        {
+                            "key": "memoryMiB",
+                            "kind": "number",
+                            "label": { "en-US": "Memory (MiB)", "es-ES": "Memoria (MiB)" }
+                        },
+                        {
+                            "key": "diskGiB",
+                            "kind": "number",
+                            "label": { "en-US": "Disk (GiB)", "es-ES": "Disco (GiB)" }
+                        },
+                        {
+                            "key": "idleMinutes",
+                            "kind": "number",
+                            "label": { "en-US": "Pause when unused", "es-ES": "Pausar sin uso" },
+                            "hint": { "en-US": "Minutes without use before it is paused.", "es-ES": "Minutos sin uso antes de pausarla." }
+                        }
+                    ],
+                    "output": { "name": "string" }
+                },
+                {
+                    "name": "virtual_machines_copy",
+                    "title": { "en-US": "Copy a machine", "es-ES": "Copiar una máquina" },
+                    "description": {
+                        "en-US": "Makes another machine with the same disk and settings, from one as it is now or from one of its snapshots, and starts it. The original keeps running.",
+                        "es-ES": "Crea otra máquina con el mismo disco y ajustes, desde cómo está ahora o desde una de sus instantáneas, y la enciende. La original sigue en marcha."
+                    },
+                    "permission": "virtual-machines.manage",
+                    "readOnly": false,
+                    "destructive": false,
+                    "fields": [
+                        {
+                            "key": "connectionId",
+                            "kind": "id",
+                            "required": true,
+                            "label": { "en-US": "Hypervisor", "es-ES": "Hipervisor" }
+                        },
+                        {
+                            "key": "name",
+                            "kind": "string",
+                            "required": true,
+                            "label": { "en-US": "Machine", "es-ES": "Máquina" }
+                        },
+                        {
+                            "key": "to",
+                            "kind": "string",
+                            "required": true,
+                            "label": { "en-US": "New name", "es-ES": "Nombre nuevo" }
+                        },
+                        {
+                            "key": "snapshot",
+                            "kind": "string",
+                            "label": { "en-US": "Snapshot", "es-ES": "Instantánea" },
+                            "hint": { "en-US": "Leave empty to copy it as it is now.", "es-ES": "Vacío para copiarla como está ahora." }
+                        }
+                    ],
+                    "output": { "name": "string" }
+                },
+                {
+                    "name": "virtual_machines_delete",
+                    "title": { "en-US": "Delete a machine", "es-ES": "Borrar una máquina" },
+                    "description": {
+                        "en-US": "Deletes a machine with its disk and its snapshots, even while it is on. This cannot be undone.",
+                        "es-ES": "Borra una máquina con su disco y sus instantáneas, aunque esté encendida. No se puede deshacer."
+                    },
+                    "permission": "virtual-machines.manage",
+                    "readOnly": false,
+                    "destructive": true,
+                    "fields": [
+                        {
+                            "key": "connectionId",
+                            "kind": "id",
+                            "required": true,
+                            "label": { "en-US": "Hypervisor", "es-ES": "Hipervisor" }
+                        },
+                        {
+                            "key": "name",
+                            "kind": "string",
+                            "required": true,
+                            "label": { "en-US": "Machine", "es-ES": "Máquina" }
+                        }
+                    ],
+                    "output": { "name": "string" }
+                },
+                {
+                    "name": "virtual_machines_snapshot",
+                    "title": { "en-US": "Take a snapshot", "es-ES": "Hacer una instantánea" },
+                    "description": {
+                        "en-US": "Keeps the machine's disk as it is now under a name, to go back to it or to copy it later.",
+                        "es-ES": "Guarda el disco de la máquina como está ahora con un nombre, para volver a él o copiarla después."
+                    },
+                    "permission": "virtual-machines.manage",
+                    "readOnly": false,
+                    "destructive": false,
+                    "fields": [
+                        {
+                            "key": "connectionId",
+                            "kind": "id",
+                            "required": true,
+                            "label": { "en-US": "Hypervisor", "es-ES": "Hipervisor" }
+                        },
+                        {
+                            "key": "name",
+                            "kind": "string",
+                            "required": true,
+                            "label": { "en-US": "Machine", "es-ES": "Máquina" }
+                        },
+                        {
+                            "key": "snapshot",
+                            "kind": "string",
+                            "required": true,
+                            "label": { "en-US": "Snapshot name", "es-ES": "Nombre" }
+                        }
+                    ],
+                    "output": { "name": "string", "snapshot": "string" }
+                },
+                {
+                    "name": "virtual_machines_run",
+                    "title": { "en-US": "Run a command in a machine", "es-ES": "Ejecutar un comando" },
+                    "description": {
+                        "en-US": "Runs one command line inside a machine as its administrator and answers with its exit code and output. A machine paused for lack of use is resumed first. A command that takes too long is ended with exit code 124.",
+                        "es-ES": "Ejecuta una línea de comando dentro de una máquina como administrador y responde con su código de salida y su salida. Si la máquina estaba en pausa por falta de uso, se reanuda. Un comando que tarda demasiado se corta con el código 124."
+                    },
+                    "permission": "virtual-machines.manage",
+                    "readOnly": false,
+                    "destructive": true,
+                    "fields": [
+                        {
+                            "key": "connectionId",
+                            "kind": "id",
+                            "required": true,
+                            "label": { "en-US": "Hypervisor", "es-ES": "Hipervisor" }
+                        },
+                        {
+                            "key": "name",
+                            "kind": "string",
+                            "required": true,
+                            "label": { "en-US": "Machine", "es-ES": "Máquina" }
+                        },
+                        {
+                            "key": "command",
+                            "kind": "text",
+                            "required": true,
+                            "label": { "en-US": "Command", "es-ES": "Comando" }
+                        },
+                        {
+                            "key": "seconds",
+                            "kind": "number",
+                            "label": { "en-US": "Time limit", "es-ES": "Tiempo límite" },
+                            "hint": { "en-US": "In seconds: 60 unless you say otherwise, 600 at most.", "es-ES": "En segundos: 60 si no dices otra cosa, 600 como máximo." }
+                        }
+                    ],
+                    "output": { "exitCode": "number", "stdout": "string", "stderr": "string", "truncated": "boolean" }
+                },
+                {
+                    "name": "virtual_machines_read_file",
+                    "title": { "en-US": "Read a file in a machine", "es-ES": "Leer un archivo" },
+                    "description": {
+                        "en-US": "Reads a text file inside a machine, or lists what a folder holds, one name a line.",
+                        "es-ES": "Lee un archivo de texto dentro de una máquina, o lista lo que hay en una carpeta, un nombre por línea."
+                    },
+                    "permission": "virtual-machines.manage",
+                    "readOnly": true,
+                    "fields": [
+                        {
+                            "key": "connectionId",
+                            "kind": "id",
+                            "required": true,
+                            "label": { "en-US": "Hypervisor", "es-ES": "Hipervisor" }
+                        },
+                        {
+                            "key": "name",
+                            "kind": "string",
+                            "required": true,
+                            "label": { "en-US": "Machine", "es-ES": "Máquina" }
+                        },
+                        {
+                            "key": "path",
+                            "kind": "string",
+                            "required": true,
+                            "label": { "en-US": "Path", "es-ES": "Ruta" },
+                            "hint": { "en-US": "Starting with /.", "es-ES": "Empieza por /." }
+                        }
+                    ],
+                    "output": { "kind": "string", "content": "string", "truncated": "boolean" }
+                },
+                {
+                    "name": "virtual_machines_write_file",
+                    "title": { "en-US": "Write a file in a machine", "es-ES": "Escribir un archivo" },
+                    "description": {
+                        "en-US": "Writes a text file inside a machine, replacing what it held. The folder has to exist.",
+                        "es-ES": "Escribe un archivo de texto dentro de una máquina y sustituye lo que tuviera. La carpeta tiene que existir."
+                    },
+                    "permission": "virtual-machines.manage",
+                    "readOnly": false,
+                    "destructive": true,
+                    "fields": [
+                        {
+                            "key": "connectionId",
+                            "kind": "id",
+                            "required": true,
+                            "label": { "en-US": "Hypervisor", "es-ES": "Hipervisor" }
+                        },
+                        {
+                            "key": "name",
+                            "kind": "string",
+                            "required": true,
+                            "label": { "en-US": "Machine", "es-ES": "Máquina" }
+                        },
+                        {
+                            "key": "path",
+                            "kind": "string",
+                            "required": true,
+                            "label": { "en-US": "Path", "es-ES": "Ruta" },
+                            "hint": { "en-US": "Starting with /.", "es-ES": "Empieza por /." }
+                        },
+                        {
+                            "key": "content",
+                            "kind": "text",
+                            "required": true,
+                            "label": { "en-US": "Content", "es-ES": "Contenido" }
+                        }
+                    ],
+                    "output": { "path": "string" }
                 }
             ],
             "automationSteps": [],

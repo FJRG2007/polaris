@@ -15,35 +15,24 @@
  * Server-only.
  */
 
-import { vmT } from "./i18n";
 import * as store from "./store";
+import * as life from "./life-store";
+import * as machines from "./machines";
 import { own } from "./own-permission";
 import { openSecret, sealSecret } from "./secrets";
 import { randomUUID } from "node:crypto";
 import { host } from "@polaris/app-host";
 import { IncusEngine } from "./engine/incus";
-import { connect as tcpConnect } from "node:net";
 import { createClientIdentity } from "./engine/x509";
 import type { AppHostTypes } from "@polaris/app-host";
-import { openTls, type Connect, type TransportIdentity } from "./engine/incus-transport";
-import { execCommand, forwardOut, openSshClient, quoteWord, type Client } from "@polaris/ssh";
+import { openTls, type TransportIdentity } from "./engine/incus-transport";
+import { openSsh, refuse, tcp, withEngine } from "./reach";
+import { execCommand, forwardOut, quoteWord, type Client } from "@polaris/ssh";
 import { installCommand, loopbackTarget } from "./install-plan";
-import { catalogEntry, decodeTrustToken, splitAddress, type CreateInput } from "../model/catalog";
-import { EngineError, type CreateInstance, type InstanceSummary, type InstanceUsage, type PowerAction } from "./engine/types";
+import { catalogEntry, decodeTrustToken, splitAddress, type CreateInput, type ResizeInput, type ScheduleInput } from "../model/catalog";
+import { EngineError, type InstanceSummary, type InstanceUsage, type PowerAction } from "./engine/types";
 
 type SessionUser = AppHostTypes["SessionUser"];
-
-/** A refusal whose message is already a sentence for the reader. */
-export class VmRefusal extends Error {
-    constructor(message: string) {
-        super(message);
-        this.name = "VmRefusal";
-    }
-}
-
-async function refuse(key: Parameters<Awaited<ReturnType<typeof vmT>>>[0]): Promise<never> {
-    throw new VmRefusal((await vmT())(key));
-}
 
 export const USE = own("virtual-machines.use");
 export const MANAGE = own("virtual-machines.manage");
@@ -58,66 +47,6 @@ export async function requireManage(): Promise<SessionUser> {
 
 export async function canManage(user: SessionUser): Promise<boolean> {
     return host.session.sessionCan(user, MANAGE);
-}
-
-// --- Reaching a hypervisor ----------------------------------------------------
-
-type SshConnection = Awaited<ReturnType<typeof host.hostService.getHostConnection>>;
-
-async function openSsh(connection: SshConnection): Promise<Client> {
-    return openSshClient({
-        host: connection.address,
-        port: connection.port,
-        username: connection.username,
-        auth: connection.auth,
-        pinnedHostKey: connection.hostKey
-    });
-}
-
-function tcp(address: string, port: number): Connect {
-    return () =>
-        new Promise((resolve, reject) => {
-            const socket = tcpConnect({ host: address, port });
-            socket.once("connect", () => resolve(socket));
-            socket.once("error", reject);
-        });
-}
-
-/** The way to a connection's API: its server's SSH session, opened on first use, or TCP. */
-async function routeFor(row: Pick<store.ConnectionRow, "address" | "port" | "host_id" | "host_owner_id">): Promise<{ connect: Connect; close: () => void }> {
-    if (!row.host_id || !row.host_owner_id) return { connect: tcp(row.address, row.port), close: () => {} };
-    const connection = await host.hostService.getHostConnection(row.host_id, row.host_owner_id).catch(() => null);
-    if (!connection) return refuse("errors.serverGone");
-    let client: Promise<Client> | null = null;
-    return {
-        connect: async () => forwardOut(await (client ??= openSsh(connection!)), row.address, row.port),
-        close: () => void client?.then((open) => open.end()).catch(() => {})
-    };
-}
-
-/** A connection's engine. No permission check: every caller has made its own. */
-export async function engineFor(row: store.ConnectionRow): Promise<IncusEngine> {
-    const keyPem = await openSecret(row.client_key_sealed);
-    if (!keyPem) return refuse("errors.keyLost");
-    const route = await routeFor(row);
-    return new IncusEngine({
-        connect: route.connect,
-        identity: { certificatePem: row.client_certificate, keyPem, serverFingerprint: row.server_fingerprint },
-        project: row.project,
-        pool: row.storage_pool,
-        onClose: route.close
-    });
-}
-
-async function withEngine<T>(connectionId: string, work: (engine: IncusEngine, row: store.ConnectionRow) => Promise<T>): Promise<T> {
-    const row = await store.findConnection(connectionId);
-    if (!row) return refuse("errors.connectionGone");
-    const engine = await engineFor(row);
-    try {
-        return await work(engine, row);
-    } finally {
-        engine.close();
-    }
 }
 
 // --- Connections --------------------------------------------------------------
@@ -302,57 +231,67 @@ export async function removeConnection(connectionId: string): Promise<void> {
 
 // --- Machines -----------------------------------------------------------------
 
-export async function listInstances(connectionId: string): Promise<InstanceSummary[]> {
-    await requireUse();
-    return withEngine(connectionId, (engine) => engine.listInstances());
+/** A machine as the list shows it: the engine's reading and what Polaris keeps beside it. */
+export interface MachineView extends InstanceSummary {
+    /** Pauses by itself after this many minutes unused; null for never. */
+    readonly idleMinutes: number | null;
+    /** When it will pause if nobody uses it until then. */
+    readonly pausesAt: string | null;
+    /** Paused because nobody used it, so working in it brings it back. */
+    readonly pausedIdle: boolean;
 }
 
-async function announce(connectionId: string, name: string, event: string, kind: string): Promise<void> {
-    await host.automations
-        .emitOwnAppEvent({
-            app: store.APP_ID,
-            name: `virtual-machines.${event}`,
-            payload: { connectionId, instance: name, kind },
-            key: `${connectionId}:${name}:${event}:${Date.now()}`,
-            permission: USE
-        })
-        .catch((caught: unknown) => console.error("polaris: a virtual-machines event was not sent:", caught instanceof Error ? caught.name : "error"));
+export async function listInstances(connectionId: string): Promise<MachineView[]> {
+    await requireUse();
+    const [instances, idle] = await Promise.all([withEngine(connectionId, (engine) => engine.listInstances()), life.listIdle(connectionId)]);
+    const policies = new Map(idle.map((row) => [row.instance, row]));
+    return instances.map((one) => {
+        const policy = policies.get(one.name);
+        return {
+            ...one,
+            idleMinutes: policy?.minutes ?? null,
+            pausesAt: policy && one.running ? new Date(policy.active_at.getTime() + policy.minutes * 60_000).toISOString() : null,
+            pausedIdle: Boolean(policy?.paused_at) && one.status === "Frozen"
+        };
+    });
 }
 
 export async function createInstance(input: CreateInput): Promise<void> {
     const user = await requireManage();
-    const entry = catalogEntry(input.image);
-    if (!entry || entry.unavailable) return refuse("errors.imageUnavailable");
-    const request: CreateInstance = {
-        name: input.name,
-        kind: entry.family === "windows" ? "virtual-machine" : input.kind,
-        source:
-            entry.family === "windows"
-                ? { kind: "iso", volume: input.isoVolume!, tpm: input.tpm }
-                : { kind: "image", alias: entry.alias! },
-        cpus: input.cpus,
-        memoryMiB: input.memoryMiB,
-        diskGiB: input.diskGiB,
-        start: input.start
-    };
-    await withEngine(input.connectionId, (engine) => engine.createInstance(request));
-    if (entry.family === "windows" && (input.productKey || input.kmsHost)) {
-        await saveLicenseFor(user, input.connectionId, input.name, input.productKey ?? null, input.kmsHost ?? null);
+    await machines.create(user.id, input);
+    if (catalogEntry(input.image)?.family === "windows" && (input.productKey || input.kmsHost)) {
+        await saveLicenseFor(input.connectionId, input.name, input.productKey ?? null, input.kmsHost ?? null);
     }
-    await announce(input.connectionId, input.name, "instance-created", request.kind);
+    if (input.idleMinutes) await life.saveIdle(input.connectionId, input.name, input.idleMinutes);
 }
 
 export async function power(connectionId: string, name: string, action: PowerAction, force: boolean): Promise<void> {
-    await requireUse();
-    await withEngine(connectionId, (engine) => engine.power(name, action, force));
-    if (action !== "restart") await announce(connectionId, name, action === "start" ? "instance-started" : "instance-stopped", "");
+    const user = await requireUse();
+    await machines.power(user.id, { connectionId, name }, action, force);
+}
+
+export async function copyInstance(target: machines.Target, to: string, snapshot: string | null): Promise<void> {
+    await machines.copy((await requireManage()).id, target, to, snapshot);
+}
+
+export async function resizeInstance(input: ResizeInput): Promise<void> {
+    await machines.resize((await requireManage()).id, input);
+}
+
+export async function scheduleSnapshots(input: ScheduleInput): Promise<void> {
+    await machines.schedule((await requireManage()).id, input);
+}
+
+/** Pause it by itself after this long unused, or never. */
+export async function setIdle(target: machines.Target, minutes: number | null): Promise<void> {
+    await requireManage();
+    if (!(await store.findConnection(target.connectionId))) return refuse("errors.connectionGone");
+    if (minutes === null) await life.forgetIdle(target.connectionId, target.name);
+    else await life.saveIdle(target.connectionId, target.name, minutes);
 }
 
 export async function deleteInstance(connectionId: string, name: string): Promise<void> {
-    await requireManage();
-    await withEngine(connectionId, (engine) => engine.deleteInstance(name));
-    await store.forgetLicense(connectionId, name);
-    await announce(connectionId, name, "instance-deleted", "");
+    await machines.remove((await requireManage()).id, { connectionId, name });
 }
 
 export async function usage(connectionId: string, name: string): Promise<InstanceUsage> {
@@ -366,14 +305,74 @@ export async function snapshots(connectionId: string, name: string) {
 }
 
 export async function snapshotAction(connectionId: string, name: string, snapshot: string, action: "create" | "restore" | "delete"): Promise<void> {
+    await machines.snapshot((await requireManage()).id, { connectionId, name }, snapshot, action);
+}
+
+// Whoever works inside a machine does it as its administrator: these need
+// `manage`, as creating one does, and never the permission that only runs them.
+
+export async function runCommand(target: machines.Target, command: string) {
+    return machines.run((await requireManage()).id, target, command, machines.COMMAND_SECONDS.default);
+}
+
+export async function readPath(target: machines.Target, path: string) {
     await requireManage();
-    await withEngine(connectionId, (engine) =>
-        action === "create"
-            ? engine.createSnapshot(name, snapshot)
-            : action === "restore"
-              ? engine.restoreSnapshot(name, snapshot)
-              : engine.deleteSnapshot(name, snapshot)
-    );
+    return machines.readPath(target, path);
+}
+
+export async function writeFile(target: machines.Target, path: string, content: Uint8Array): Promise<void> {
+    await machines.writeFile((await requireManage()).id, target, path, content);
+}
+
+export async function deleteFile(target: machines.Target, path: string): Promise<void> {
+    await machines.deleteFile((await requireManage()).id, target, path);
+}
+
+/** Its console is open: count it as in use, so it is not paused under somebody. */
+export async function stayAwake(target: machines.Target): Promise<void> {
+    await requireUse();
+    await life.touchIdle(target.connectionId, target.name);
+}
+
+export interface OperationView {
+    readonly id: string;
+    readonly connection: string;
+    readonly instance: string;
+    readonly action: string;
+    readonly subject: string | null;
+    /** Null when Polaris did it by itself, or the account is gone. */
+    readonly by: string | null;
+    readonly automatic: boolean;
+    readonly status: life.OperationStatus;
+    readonly failure: string | null;
+    readonly startedAt: string;
+    readonly finishedAt: string | null;
+}
+
+/** What was done to the machines and by whom, newest first, a page at a time. */
+export async function operations(filter: Parameters<typeof life.listOperations>[0]): Promise<{ operations: OperationView[]; more: boolean }> {
+    await requireUse();
+    const [found, connections] = await Promise.all([life.listOperations(filter), store.listConnections()]);
+    const page = found.slice(0, life.OPERATIONS_PAGE);
+    const ids = [...new Set(page.flatMap((row) => row.actor_id ?? []))];
+    const people = new Map((await host.calendarHost.peopleByIds(ids)).map((one) => [one.id, one.name]));
+    const names = new Map(connections.map((row) => [row.id, row.name]));
+    return {
+        more: found.length > page.length,
+        operations: page.map((row) => ({
+            id: row.id,
+            connection: names.get(row.connection_id) ?? "",
+            instance: row.instance,
+            action: row.action,
+            subject: row.subject,
+            by: row.actor_id ? (people.get(row.actor_id) ?? null) : null,
+            automatic: row.actor_id === null,
+            status: row.status,
+            failure: row.failure,
+            startedAt: row.started_at.toISOString(),
+            finishedAt: row.finished_at?.toISOString() ?? null
+        }))
+    };
 }
 
 export async function consoleLog(connectionId: string, name: string): Promise<string> {
@@ -399,6 +398,9 @@ export async function consoleTicket(connectionId: string, name: string): Promise
     const row = await store.findConnection(connectionId);
     if (!row) return refuse("errors.connectionGone");
     if (!row.host_id) return refuse("errors.consoleNeedsServer");
+    // Paused for being idle: opening its console is using it. Off or paused by
+    // somebody, the console still opens and shows it as it is.
+    await machines.wake({ connectionId, name }).catch(() => {});
     const ticket = await host.terminalService.mintHostCommandTicket(user.id, row.host_id, ["incus", "console", "--project", row.project, name]);
     if (!ticket) return refuse("errors.consoleNotYours");
     return ticket;
@@ -456,8 +458,7 @@ async function* capped(body: AsyncIterable<Uint8Array>, max: number): AsyncItera
 
 // --- Windows licenses ---------------------------------------------------------
 
-async function saveLicenseFor(user: SessionUser, connectionId: string, instance: string, productKey: string | null, kmsHost: string | null): Promise<void> {
-    void user;
+async function saveLicenseFor(connectionId: string, instance: string, productKey: string | null, kmsHost: string | null): Promise<void> {
     const sealed = productKey ? await sealSecret(productKey) : null;
     await store.saveLicense(connectionId, instance, sealed, kmsHost);
 }
@@ -471,7 +472,7 @@ export async function license(connectionId: string, instance: string): Promise<{
 }
 
 export async function saveLicense(connectionId: string, instance: string, productKey: string | null, kmsHost: string | null): Promise<void> {
-    const user = await requireManage();
+    await requireManage();
     if (!(await store.findConnection(connectionId))) return refuse("errors.connectionGone");
-    await saveLicenseFor(user, connectionId, instance, productKey, kmsHost);
+    await saveLicenseFor(connectionId, instance, productKey, kmsHost);
 }

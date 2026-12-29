@@ -11,15 +11,21 @@ import { useVmT } from "./i18n";
 import { Button, Input } from "@polaris/ui";
 import * as actions from "../actions/machines";
 import { hostUi } from "@polaris/app-host/client";
-import type { ConnectionView } from "../lib/service";
+import { CopyDialog } from "./copy-dialog";
+import { SettingsTab } from "./settings-tab";
+import { ActivityList } from "./activity-list";
+import { CommandTab, FilesTab } from "./work-tabs";
+import type { ConnectionView, MachineView } from "../lib/service";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { InstanceSummary, InstanceUsage, SnapshotSummary } from "../lib/engine/types";
+import type { InstanceUsage, SnapshotSummary } from "../lib/engine/types";
 import { objectName, kmsHost as kmsSchema, productKey as keySchema } from "../model/catalog";
 
-type Tab = "usage" | "snapshots" | "screen" | "log" | "terminal" | "license";
+type Tab = "usage" | "snapshots" | "command" | "files" | "screen" | "log" | "terminal" | "activity" | "settings" | "license";
 
 const SCREEN_MS = 2_000;
 const USAGE_MS = 5_000;
+/** How often an open console says somebody is there, well inside the shortest wait. */
+const AWAKE_MS = 60_000;
 
 function bytes(value: number | null): string {
     if (value === null) return "-";
@@ -33,11 +39,22 @@ function bytes(value: number | null): string {
     return `${size.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
 }
 
-export function MachinePanel({ connection, instance, manage, onChanged }: { connection: ConnectionView; instance: InstanceSummary; manage: boolean; onChanged: () => void }) {
+export function MachinePanel({ connection, instance, manage, onChanged }: { connection: ConnectionView; instance: MachineView; manage: boolean; onChanged: () => void }) {
     const t = useVmT();
     const ref = { connectionId: connection.id, name: instance.name };
     const vm = instance.kind === "virtual-machine";
-    const tabs: Tab[] = ["usage", "snapshots", ...(vm ? (["screen"] as const) : []), "log", ...(connection.console ? (["terminal"] as const) : []), ...(manage ? (["license"] as const) : [])];
+    // Paused for lack of use, working in it brings it back.
+    const reachable = instance.running || instance.pausedIdle;
+    const tabs: Tab[] = [
+        "usage",
+        "snapshots",
+        ...(manage ? (["command", "files"] as const) : []),
+        ...(vm ? (["screen"] as const) : []),
+        "log",
+        ...(connection.console ? (["terminal"] as const) : []),
+        "activity",
+        ...(manage ? (["settings", "license"] as const) : [])
+    ];
     const [tab, setTab] = useState<Tab>("usage");
     const [error, setError] = useState<string | null>(null);
 
@@ -45,7 +62,10 @@ export function MachinePanel({ connection, instance, manage, onChanged }: { conn
         <div className="flex min-w-0 flex-col gap-3">
             <div role="tablist" aria-label={instance.name} className="flex flex-wrap gap-1">
                 {tabs.map((one) => (
-                    <Button key={one} role="tab" aria-selected={tab === one} size="sm" variant={tab === one ? "secondary" : "ghost"} onClick={() => setTab(one)}>
+                    <Button key={one} role="tab" aria-selected={tab === one} size="sm" variant={tab === one ? "secondary" : "ghost"} onClick={() => {
+                            setError(null);
+                            setTab(one);
+                        }}>
                         {t(`panel.${one}`)}
                     </Button>
                 ))}
@@ -57,6 +77,11 @@ export function MachinePanel({ connection, instance, manage, onChanged }: { conn
             )}
             {tab === "usage" && <UsageTab target={ref} running={instance.running} onError={setError} />}
             {tab === "snapshots" && <SnapshotsTab target={ref} manage={manage} onError={setError} onChanged={onChanged} />}
+            {(tab === "command" || tab === "files") && !reachable && <p className="text-sm text-muted-foreground">{t("panel.needsRunning")}</p>}
+            {tab === "command" && reachable && <CommandTab target={ref} onError={setError} />}
+            {tab === "files" && reachable && <FilesTab target={ref} onError={setError} />}
+            {tab === "activity" && <ActivityList connectionId={connection.id} instance={instance.name} onError={setError} />}
+            {tab === "settings" && <SettingsTab target={ref} machine={instance} onError={setError} onChanged={onChanged} />}
             {tab === "screen" && <ScreenTab target={ref} running={instance.running} onError={setError} />}
             {tab === "log" && <LogTab target={ref} onError={setError} />}
             {tab === "terminal" && <TerminalTab target={ref} />}
@@ -119,6 +144,7 @@ function SnapshotsTab({ target, manage, onError, onChanged }: { target: Target; 
     const [list, setList] = useState<SnapshotSummary[] | null>(null);
     const [name, setName] = useState("");
     const [working, setWorking] = useState(false);
+    const [copying, setCopying] = useState<string | null>(null);
     const read = useCallback(async () => {
         const answer = await actions.detailAction(target);
         if (!answer.ok) return onError(answer.error);
@@ -162,13 +188,16 @@ function SnapshotsTab({ target, manage, onError, onChanged }: { target: Target; 
             ) : (
                 <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
                     {list.map((snapshot) => (
-                        <li key={snapshot.name} className="flex items-center gap-2 px-3 py-2 text-sm">
-                            <span className="min-w-0 flex-1 truncate" title={snapshot.name}>
+                        <li key={snapshot.name} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
+                            <span className="min-w-0 flex-1 basis-32 truncate" title={snapshot.name}>
                                 {snapshot.name}
                             </span>
-                            {snapshot.createdAt && <hostUi.relativeTime.RelativeTime value={snapshot.createdAt} />}
+                            {snapshot.createdAt && <hostUi.relativeTime.RelativeTime iso={snapshot.createdAt} />}
                             {manage && (
                                 <>
+                                    <Button size="sm" variant="outline" disabled={working} onClick={() => setCopying(snapshot.name)}>
+                                        {t("snapshots.newMachine")}
+                                    </Button>
                                     <Button size="sm" variant="outline" disabled={working} onClick={() => void act(snapshot.name, "restore")}>
                                         {t("snapshots.restore")}
                                     </Button>
@@ -180,6 +209,17 @@ function SnapshotsTab({ target, manage, onError, onChanged }: { target: Target; 
                         </li>
                     ))}
                 </ul>
+            )}
+            {copying !== null && (
+                <CopyDialog
+                    target={target}
+                    snapshot={copying}
+                    onClose={() => setCopying(null)}
+                    onCopied={() => {
+                        setCopying(null);
+                        onChanged();
+                    }}
+                />
             )}
             {confirmDialog}
         </div>
@@ -247,6 +287,11 @@ function TerminalTab({ target }: { target: Target }) {
     const t = useVmT();
     const [status, setStatus] = useState(t("console.connecting"));
     const { TerminalView } = hostUi.terminalView;
+    // Somebody reading a console moves neither CPU nor network: say they are here.
+    useEffect(() => {
+        const timer = window.setInterval(() => document.visibilityState === "visible" && void actions.stayAwakeAction(target), AWAKE_MS);
+        return () => window.clearInterval(timer);
+    }, [target.connectionId, target.name]); // eslint-disable-line react-hooks/exhaustive-deps
     const transport: Parameters<typeof TerminalView>[0]["transport"] = (sink) => {
         let disposed = false;
         let socket: WebSocket | undefined;

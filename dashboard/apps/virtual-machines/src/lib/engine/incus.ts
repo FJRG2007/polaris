@@ -16,11 +16,18 @@ import { z } from "zod";
 import { incusRequest, type Connect, type IncusReply, type TransportIdentity } from "./incus-transport";
 import {
     EngineError,
+    type CopyInstance,
     type CreateInstance,
+    type ExecInput,
+    type ExecResult,
     type InstanceSummary,
     type InstanceUsage,
     type IsoVolume,
+    type MachineFile,
     type PowerAction,
+    type Resize,
+    type SnapshotEvery,
+    type SnapshotSchedule,
     type SnapshotSummary,
     type VmEngine
 } from "./types";
@@ -41,7 +48,14 @@ const operationSchema = z.object({
     id: z.string().optional(),
     status: z.string().optional(),
     status_code: z.number(),
-    err: z.string().optional().default("")
+    err: z.string().optional().default(""),
+    metadata: z.unknown().optional()
+});
+
+/** What a finished command left behind: its exit code and where its output is. */
+const execSchema = z.object({
+    return: z.number(),
+    output: z.object({ "1": z.string(), "2": z.string() })
 });
 
 const instanceSchema = z.object({
@@ -51,6 +65,7 @@ const instanceSchema = z.object({
     description: z.string().catch(""),
     created_at: z.string().nullable().optional(),
     config: z.record(z.string(), z.unknown()).catch({}),
+    devices: z.record(z.string(), z.record(z.string(), z.unknown())).catch({}),
     snapshots: z.array(z.unknown()).nullable().optional()
 });
 
@@ -60,7 +75,13 @@ const stateSchema = z.object({
     disk: z.record(z.string(), z.object({ usage: z.number().optional(), total: z.number().optional() })).nullable().optional(),
     processes: z.number().nullable().optional(),
     network: z
-        .record(z.string(), z.object({ addresses: z.array(z.object({ address: z.string(), scope: z.string().optional() })).catch([]) }))
+        .record(
+            z.string(),
+            z.object({
+                addresses: z.array(z.object({ address: z.string(), scope: z.string().optional() })).catch([]),
+                counters: z.object({ bytes_received: z.number().catch(0), bytes_sent: z.number().catch(0) }).nullable().optional()
+            })
+        )
         .nullable()
         .optional()
 });
@@ -109,6 +130,20 @@ export function memoryMiB(value: unknown): number | null {
     return Math.round(Number(match[1]) * scale[match[2] ?? "B"]!);
 }
 
+const SCHEDULES: Readonly<Record<SnapshotEvery, string>> = { hourly: "@hourly", daily: "@daily", weekly: "@weekly", monthly: "@monthly" };
+
+/** `snapshots.schedule` and `snapshots.expiry` as the screens speak of them. */
+export function scheduleOf(config: Readonly<Record<string, unknown>>): SnapshotSchedule | null {
+    const text = typeof config["snapshots.schedule"] === "string" ? config["snapshots.schedule"].trim() : "";
+    if (!text || text === "@never") return null;
+    const known = (Object.keys(SCHEDULES) as SnapshotEvery[]).find((every) => SCHEDULES[every] === text);
+    const days = /^(\d+)d$/.exec(typeof config["snapshots.expiry"] === "string" ? config["snapshots.expiry"].trim() : "")?.[1];
+    return { every: known ?? (text === "@midnight" ? "daily" : "other"), keepDays: days ? Number(days) : null };
+}
+
+/** The most of a command's output that is kept, of each stream. */
+const MAX_OUTPUT = 256 * 1024;
+
 /** The body of `POST /1.0/instances` for what was asked. */
 export function instanceBody(input: CreateInstance, pool: string): Record<string, unknown> {
     const config: Record<string, string> = {
@@ -128,6 +163,12 @@ export function instanceBody(input: CreateInstance, pool: string): Record<string
         if (input.source.tpm) devices.vtpm = { type: "tpm" };
     }
     return { name: input.name, type: input.kind, source, config, devices, start: input.start };
+}
+
+/** A disk size as whole GiB, or null where the machine does not set one. */
+function gib(value: unknown): number | null {
+    const size = memoryMiB(value);
+    return size === null ? null : Math.round(size / 1024);
 }
 
 export interface IncusOptions {
@@ -222,7 +263,9 @@ export class IncusEngine implements VmEngine {
             memoryMiB: memoryMiB(row.config["limits.memory"]),
             image: typeof row.config["image.description"] === "string" ? (row.config["image.description"] as string) : null,
             createdAt: row.created_at ?? null,
-            snapshots: row.snapshots?.length ?? 0
+            snapshots: row.snapshots?.length ?? 0,
+            diskGiB: gib(row.devices.root?.size),
+            schedule: scheduleOf(row.config)
         }));
     }
 
@@ -231,7 +274,109 @@ export class IncusEngine implements VmEngine {
     }
 
     async power(name: string, action: PowerAction, force: boolean): Promise<void> {
-        await this.call("PUT", `/1.0/instances/${encodeURIComponent(name)}/state`, { action, timeout: 60, force });
+        const word = action === "pause" ? "freeze" : action === "resume" ? "unfreeze" : action;
+        await this.call("PUT", `${this.instance(name)}/state`, { action: word, timeout: 60, force });
+    }
+
+    private instance(name: string): string {
+        return `/1.0/instances/${encodeURIComponent(name)}`;
+    }
+
+    /**
+     * A copy has the same disk and settings; Incus gives it network addresses of
+     * its own. The settings that make the original take snapshots or start by
+     * itself are copied too, which is what a copy is expected to do.
+     */
+    async copyInstance(input: CopyInstance): Promise<void> {
+        await this.call("POST", "/1.0/instances", {
+            name: input.to,
+            source: { type: "copy", source: input.snapshot ? `${input.from}/${input.snapshot}` : input.from, instance_only: true },
+            start: input.start
+        });
+    }
+
+    /** CPU and memory change while it runs, where the machine can take it. */
+    async resize(name: string, size: Resize): Promise<void> {
+        const body: Record<string, unknown> = { config: { "limits.cpu": String(size.cpus), "limits.memory": `${size.memoryMiB}MiB` } };
+        if (size.diskGiB !== null) {
+            const read = instanceSchema.safeParse(await this.call("GET", this.instance(name)));
+            const root = read.success ? read.data.devices.root : undefined;
+            // A disk that comes from a profile is that profile's to size.
+            if (!root) throw new EngineError("refused", "root disk is not the instance's own");
+            body.devices = { root: { ...root, size: `${size.diskGiB}GiB` } };
+        }
+        await this.call("PATCH", this.instance(name), body);
+    }
+
+    async setSchedule(name: string, schedule: { every: SnapshotEvery; keepDays: number | null } | null): Promise<void> {
+        await this.call("PATCH", this.instance(name), {
+            config: {
+                "snapshots.schedule": schedule ? SCHEDULES[schedule.every] : "",
+                "snapshots.expiry": schedule?.keepDays ? `${schedule.keepDays}d` : "",
+            }
+        });
+    }
+
+    /** Run a program in the machine and read what it said once it ends. */
+    async exec(name: string, input: ExecInput): Promise<ExecResult> {
+        const done = operationSchema.safeParse(
+            await this.call("POST", `${this.instance(name)}/exec`, {
+                command: input.argv,
+                environment: input.environment ?? {},
+                "wait-for-websocket": false,
+                "record-output": true,
+                interactive: false,
+                ...(input.cwd ? { cwd: input.cwd } : {})
+            })
+        );
+        const result = execSchema.safeParse(done.success ? done.data.metadata : null);
+        if (!result.success) throw new EngineError("refused", "unreadable command result");
+        const [stdout, stderr] = [await this.takeOutput(name, result.data.output["1"]), await this.takeOutput(name, result.data.output["2"])];
+        return { exitCode: result.data.return, stdout: stdout.text, stderr: stderr.text, truncated: stdout.cut || stderr.cut };
+    }
+
+    /** One recorded stream, read and then removed: Incus keeps them until told. */
+    private async takeOutput(name: string, reported: string): Promise<{ text: string; cut: boolean }> {
+        const file = /\/logs\/exec-output\/([A-Za-z0-9_.-]{1,200})$/.exec(reported)?.[1];
+        if (!file) throw new EngineError("refused", "unreadable output path");
+        const path = `${this.instance(name)}/logs/exec-output/${file}`;
+        try {
+            const reply = await incusRequest(this.options.connect, this.options.identity, "GET", this.path(path));
+            if (reply.status >= 400) await this.settle(reply);
+            const cut = reply.body.length > MAX_OUTPUT;
+            return { text: reply.body.subarray(cut ? reply.body.length - MAX_OUTPUT : 0).toString("utf8"), cut };
+        } finally {
+            await this.call("DELETE", path).catch(() => {});
+        }
+    }
+
+    async readPath(name: string, path: string, hops = 0): Promise<MachineFile> {
+        const reply = await incusRequest(this.options.connect, this.options.identity, "GET", this.path(`${this.instance(name)}/files`, { path }));
+        if (reply.status >= 400) await this.settle(reply);
+        // A link answers with the absolute path it leads to: what is there is what was asked for.
+        if (reply.incusType === "symlink") {
+            if (hops >= 8) throw new EngineError("refused", "too many links");
+            return this.readPath(name, reply.body.toString("utf8"), hops + 1);
+        }
+        if (reply.incusType !== "directory") return { kind: "file", content: new Uint8Array(reply.body) };
+        const entries = z.array(z.string()).safeParse(await this.settle(reply));
+        if (!entries.success) throw new EngineError("refused", "unreadable directory");
+        return { kind: "directory", entries: entries.data };
+    }
+
+    async writeFile(name: string, path: string, content: Uint8Array): Promise<void> {
+        const reply = await incusRequest(this.options.connect, this.options.identity, "POST", this.path(`${this.instance(name)}/files`, { path }), {
+            stream: (async function* () {
+                if (content.length) yield content;
+            })(),
+            size: content.length,
+            headers: { "x-incus-type": "file", "x-incus-write": "overwrite" }
+        });
+        await this.settle(reply);
+    }
+
+    async deleteFile(name: string, path: string): Promise<void> {
+        await this.call("DELETE", `${this.instance(name)}/files`, undefined, { path });
     }
 
     async deleteInstance(name: string): Promise<void> {
@@ -253,6 +398,11 @@ export class IncusEngine implements VmEngine {
             diskBytes: root?.usage ?? null,
             diskTotalBytes: root?.total || null,
             processes: state.data.processes ?? null,
+            networkBytes: state.data.network
+                ? Object.entries(state.data.network)
+                      .filter(([device]) => device !== "lo")
+                      .reduce((sum, [, one]) => sum + (one.counters?.bytes_received ?? 0) + (one.counters?.bytes_sent ?? 0), 0)
+                : null,
             addresses: addresses.slice(0, 16)
         };
     }
@@ -265,8 +415,12 @@ export class IncusEngine implements VmEngine {
         return rows.data.map((row) => ({ name: row.name, createdAt: row.created_at ?? null, stateful: row.stateful }));
     }
 
-    async createSnapshot(name: string, snapshot: string): Promise<void> {
-        await this.call("POST", `/1.0/instances/${encodeURIComponent(name)}/snapshots`, { name: snapshot, stateful: false });
+    async createSnapshot(name: string, snapshot: string, expiresAt?: Date): Promise<void> {
+        await this.call("POST", `${this.instance(name)}/snapshots`, {
+            name: snapshot,
+            stateful: false,
+            ...(expiresAt ? { expires_at: expiresAt.toISOString() } : {})
+        });
     }
 
     async restoreSnapshot(name: string, snapshot: string): Promise<void> {

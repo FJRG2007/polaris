@@ -81,6 +81,11 @@ export const kmsHost = z
     .max(253)
     .regex(/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/);
 
+/** How long a machine may go unused before it is paused, in minutes. */
+export const idleMinutes = z.number().int().min(5).max(30 * 24 * 60);
+/** The waits the screens offer. */
+export const IDLE_CHOICES = [15, 30, 60, 120, 240, 480, 1440] as const;
+
 export const createSchema = z
     .object({
         connectionId: z.string().uuid(),
@@ -94,7 +99,8 @@ export const createSchema = z
         tpm: z.boolean().default(true),
         start: z.boolean().default(true),
         productKey: productKey.optional(),
-        kmsHost: kmsHost.optional()
+        kmsHost: kmsHost.optional(),
+        idleMinutes: idleMinutes.optional()
     })
     .superRefine((input, ctx) => {
         const entry = catalogEntry(input.image);
@@ -152,11 +158,63 @@ export const connectServerSchema = z.object({
 export const powerSchema = z.object({
     connectionId: z.string().uuid(),
     name: instanceName,
-    action: z.enum(["start", "stop", "restart"]),
+    action: z.enum(["start", "stop", "restart", "pause", "resume"]),
     force: z.boolean().default(false)
 });
 
 export const instanceRef = z.object({ connectionId: z.string().uuid(), name: instanceName });
+
+export const copySchema = instanceRef
+    .extend({ to: instanceName, snapshot: objectName.nullable().default(null) })
+    .refine((input) => input.to !== input.name, { path: ["to"], message: "same" });
+
+export const resizeSchema = instanceRef.extend({
+    cpus: z.number().int().min(LIMITS.cpus.min).max(LIMITS.cpus.max),
+    memoryMiB: z.number().int().min(LIMITS.memoryMiB.min).max(LIMITS.memoryMiB.max),
+    diskGiB: z.number().int().min(LIMITS.diskGiB.min).max(LIMITS.diskGiB.max)
+});
+
+export type ResizeInput = z.infer<typeof resizeSchema>;
+
+export const idleSchema = instanceRef.extend({ minutes: idleMinutes.nullable() });
+
+export const SCHEDULE_CHOICES = ["never", "hourly", "daily", "weekly", "monthly"] as const;
+
+export const scheduleSchema = instanceRef.extend({
+    every: z.enum(SCHEDULE_CHOICES),
+    /** How long each snapshot is kept; null keeps them until somebody deletes them. */
+    keepDays: z.number().int().min(1).max(3650).nullable()
+});
+
+export type ScheduleInput = z.infer<typeof scheduleSchema>;
+
+export const commandSchema = instanceRef.extend({ command: z.string().trim().min(1).max(8000) });
+
+/** A path inside a machine: absolute, with no step back and nothing unprintable. */
+export const machinePath = z
+    .string()
+    .max(1024)
+    .regex(/^\/[^\u0000-\u001f\u007f]*$/)
+    .refine((path) => !path.split("/").some((part) => part === ".." || part === "."));
+
+export const pathSchema = instanceRef.extend({ path: machinePath });
+
+/** The largest file sent into a machine from the screen. */
+export const MAX_UPLOAD = 15 * 1024 * 1024;
+
+export const writeFileSchema = pathSchema.extend({
+    /** The file's bytes, in base64. */
+    content: z
+        .string()
+        .max(Math.ceil(MAX_UPLOAD / 3) * 4 + 4)
+        .regex(/^[A-Za-z0-9+/]*={0,2}$/)
+});
+
+export const operationsSchema = z.object({
+    connectionId: z.string().uuid().optional(),
+    instance: instanceName.optional(),
+    before: z.object({ at: z.string().datetime(), id: z.string().uuid() }).optional()
+});
 
 export const snapshotSchema = instanceRef.extend({ snapshot: objectName });
 

@@ -26,7 +26,15 @@ export interface StandIn {
     readonly trusted: Set<string>;
     token: string;
     failNextOperation: boolean;
+    /** The request whose work fails, as `POST /1.0/instances`. */
+    failOperationOf: string | null;
     instances: Record<string, unknown>[];
+    /** What the machines hold: a path to its text, its names, or where it links to. */
+    files: Record<string, string | string[] | { link: string }>;
+    /** What the next command answers. */
+    command: { code: number; stdout: string; stderr: string };
+    /** Each machine's CPU and network counters, over the defaults. */
+    counters: Record<string, { cpu: number; bytes: number }>;
     close(): Promise<void>;
 }
 
@@ -40,8 +48,15 @@ export async function startIncusStandIn(): Promise<StandIn> {
         trusted: new Set(),
         token: "",
         failNextOperation: false,
-        instances: []
+        failOperationOf: null,
+        instances: [],
+        files: {},
+        command: { code: 0, stdout: "", stderr: "" },
+        counters: {}
     };
+    const results = new Map<string, unknown>();
+    const outputs = new Map<string, string>();
+    const named = (name: string) => state.instances.find((one) => one.name === name);
     let operations = 0;
     const server: Server = createServer({ key: identity.keyPem, cert: identity.certificatePem, requestCert: true, rejectUnauthorized: false }, (req, res) => {
         const chunks: Buffer[] = [];
@@ -59,9 +74,10 @@ export async function startIncusStandIn(): Promise<StandIn> {
             };
             const sync = (metadata: unknown = {}) => send(200, { type: "sync", status: "Success", status_code: 200, metadata });
             const error = (code: number, message: string) => send(code, { type: "error", error_code: code, error: message });
-            const async = () => {
+            const async = (result?: unknown) => {
                 operations += 1;
-                const id = `0000000${operations}-aaaa-bbbb-cccc-dddddddddddd`;
+                const id = `${String(operations).padStart(8, "0")}-aaaa-bbbb-cccc-dddddddddddd`;
+                results.set(id, state.failOperationOf === `${req.method} ${url.pathname}` ? "failed" : result);
                 send(202, { type: "async", status_code: 100, operation: `/1.0/operations/${id}`, metadata: { id } });
             };
             const key = `${req.method} ${url.pathname}`;
@@ -74,11 +90,67 @@ export async function startIncusStandIn(): Promise<StandIn> {
             }
             if (!trusted) return error(403, "not authorized");
             if (url.pathname.startsWith("/1.0/operations/") && url.pathname.endsWith("/wait")) {
-                const failed = state.failNextOperation;
+                const failed = state.failNextOperation || results.get(url.pathname.split("/")[3]!) === "failed";
                 state.failNextOperation = false;
-                return sync(failed ? { status: "Failure", status_code: 400, err: "boom" } : { status: "Success", status_code: 200, err: "" });
+                return sync(failed ? { status: "Failure", status_code: 400, err: "boom" } : { status: "Success", status_code: 200, err: "", metadata: results.get(url.pathname.split("/")[3]!) });
             }
             if (key === "GET /1.0/instances") return sync(state.instances);
+            // Machines a test put in `instances` behave: they stop, pause, are copied and changed.
+            const [, , , machineName = "", part = ""] = url.pathname.split("/");
+            const machine = url.pathname.startsWith("/1.0/instances/") ? named(machineName) : undefined;
+            if (key === "POST /1.0/instances") {
+                const asked = JSON.parse(body.toString()) as { name: string; source: { type: string; source?: string } };
+                const from = asked.source.type === "copy" ? named(asked.source.source!.split("/")[0]!) : undefined;
+                if (from) state.instances.push({ ...from, name: asked.name, status: "Running" });
+            } else if (machine && !part && req.method === "GET") return sync(machine);
+            else if (machine && !part && req.method === "PATCH") {
+                const asked = JSON.parse(body.toString()) as { config?: object; devices?: object };
+                machine.config = { ...(machine.config as object), ...asked.config };
+                machine.devices = { ...(machine.devices as object), ...asked.devices };
+                return async();
+            } else if (machine && !part && req.method === "DELETE") {
+                if (machine.status !== "Stopped") return error(400, "Instance is running");
+                state.instances = state.instances.filter((one) => one !== machine);
+                return async();
+            } else if (machine && part === "state" && req.method === "PUT") {
+                const { action } = JSON.parse(body.toString()) as { action: string };
+                if (action === "stop" && machine.status === "Frozen") return error(400, "Instance is frozen");
+                machine.status = { stop: "Stopped", freeze: "Frozen" }[action] ?? "Running";
+                return async();
+            } else if (machine && part === "state" && req.method === "GET") {
+                const counters = state.counters[machineName] ?? { cpu: 0, bytes: 0 };
+                return sync({ cpu: { usage: counters.cpu * 1e9 }, network: { eth0: { addresses: [], counters: { bytes_received: counters.bytes, bytes_sent: 0 } } } });
+            } else if (machine && part === "snapshots" && (req.method === "POST" || req.method === "DELETE")) return async();
+            if (part === "exec" && req.method === "POST") {
+                const base = `/1.0/instances/${machineName}/logs/exec-output`;
+                outputs.set(`${base}/exec_1.stdout`, state.command.stdout);
+                outputs.set(`${base}/exec_1.stderr`, state.command.stderr);
+                return async({ return: state.command.code, output: { "1": `${base}/exec_1.stdout`, "2": `${base}/exec_1.stderr` } });
+            }
+            if (outputs.has(url.pathname)) {
+                if (req.method === "DELETE") return outputs.delete(url.pathname) && sync();
+                res.writeHead(200, { "content-type": "application/octet-stream" });
+                return res.end(outputs.get(url.pathname));
+            }
+            if (part === "files") {
+                const path = url.searchParams.get("path") ?? "";
+                const held = state.files[path];
+                if (req.method === "POST") {
+                    state.files[path] = body.toString();
+                    return sync();
+                }
+                if (held === undefined) return error(404, "file not found");
+                if (req.method === "DELETE") {
+                    delete state.files[path];
+                    return sync();
+                }
+                if (Array.isArray(held)) {
+                    res.setHeader("X-Incus-type", "directory");
+                    return sync(held);
+                }
+                res.writeHead(200, { "content-type": "application/octet-stream", "X-Incus-type": typeof held === "string" ? "file" : "symlink" });
+                return res.end(typeof held === "string" ? held : held.link);
+            }
             if (key === "GET /1.0/storage-pools") return sync(["/1.0/storage-pools/fast", "/1.0/storage-pools/default"]);
             if (key === "GET /1.0/storage-pools/default/volumes/custom")
                 return sync([
@@ -94,7 +166,7 @@ export async function startIncusStandIn(): Promise<StandIn> {
                     processes: 12,
                     network: {
                         lo: { addresses: [{ address: "127.0.0.1", scope: "local" }] },
-                        eth0: { addresses: [{ address: "10.0.0.5", scope: "global" }, { address: "fe80::1", scope: "link" }] }
+                        eth0: { counters: { bytes_received: 700, bytes_sent: 300 }, addresses: [{ address: "10.0.0.5", scope: "global" }, { address: "fe80::1", scope: "link" }] }
                     }
                 });
             if (key === "GET /1.0/instances/web-1/snapshots") return sync([{ name: "snap0", created_at: "2026-12-01T00:00:00Z", stateful: false }]);

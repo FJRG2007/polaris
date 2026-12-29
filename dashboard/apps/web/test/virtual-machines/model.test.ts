@@ -122,5 +122,8 @@ describe("its data migration", () => {
         const sql = readFileSync(join(__dirname, "../../../virtual-machines/migrations/0001_virtual_machines.sql"), "utf8");
         expect(migrationRefusal("virtual-machines", sql)).toBeNull();
         expect(splitStatements(sql)).toHaveLength(5);
+        const life = readFileSync(join(__dirname, "../../../virtual-machines/migrations/0002_machine_life.sql"), "utf8");
+        expect(migrationRefusal("virtual-machines", life)).toBeNull();
+        expect(splitStatements(life)).toHaveLength(5);
     });
 });

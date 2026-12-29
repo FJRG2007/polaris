@@ -3,28 +3,53 @@
  * The host has already checked the caller holds the tool's permission and the
  * input matches the declared fields (there is no browser session here, so the
  * service's session checks do not apply); this file validates the words again
- * and reaches the engine the way the screens do.
+ * and does it the way the screens do, history included.
  *
  * Server-only.
  */
 
+import type { z } from "zod";
 import { vmT } from "./i18n";
 import * as store from "./store";
+import * as life from "./life-store";
+import * as machines from "./machines";
+import { engineFor, VmRefusal } from "./reach";
 import { EngineError } from "./engine/types";
-import { instanceName } from "../model/catalog";
 import type { AppHostTypes } from "@polaris/app-host";
+import { catalogEntry, commandSchema, copySchema, createSchema, instanceRef, pathSchema, powerSchema, snapshotSchema, writeFileSchema } from "../model/catalog";
 
 type AppMcpToolHandler = AppHostTypes["AppMcpToolHandler"];
 
 const MAX_ITEMS = 200;
+/** The most of a text file, or of what a command said, one answer carries. */
+const MAX_TEXT = 64 * 1024;
 
 /** The connection's engine, or null when it is gone or cannot be opened. */
-async function engineOf(connectionId: string) {
-    const row = await store.findConnection(connectionId);
-    if (!row) return null;
-    const { engineFor } = await import("./service");
+async function engineOf(row: store.ConnectionRow) {
     return engineFor(row).catch(() => null);
 }
+
+/** Check the words, do it, and answer a refusal as the sentence the screens show. */
+function tool<S extends z.ZodTypeAny>(
+    schema: S,
+    read: (input: Readonly<Record<string, unknown>>) => unknown,
+    work: (input: z.output<S>, userId: string) => Promise<Record<string, unknown>>
+): AppMcpToolHandler {
+    return async (input, context) => {
+        const t = await vmT();
+        const parsed = schema.safeParse(read(input));
+        if (!parsed.success) return { refused: t("errors.checkInput") };
+        try {
+            return { output: await work(parsed.data, context.userId) };
+        } catch (caught) {
+            if (caught instanceof VmRefusal) return { refused: caught.message };
+            if (caught instanceof EngineError) return { refused: t(`engine.${caught.code}`) };
+            throw caught;
+        }
+    };
+}
+
+const same = (input: Readonly<Record<string, unknown>>) => input;
 
 const list: AppMcpToolHandler = async (input) => {
     const t = await vmT();
@@ -32,7 +57,7 @@ const list: AppMcpToolHandler = async (input) => {
     const rows = (await store.listConnections()).filter((row) => !wanted || row.id === wanted);
     const items: Record<string, unknown>[] = [];
     for (const row of rows) {
-        const engine = await engineOf(row.id);
+        const engine = await engineOf(row);
         if (!engine) continue;
         try {
             for (const instance of await engine.listInstances()) {
@@ -49,25 +74,83 @@ const list: AppMcpToolHandler = async (input) => {
     return { output: { count: items.length, items } };
 };
 
-const power: AppMcpToolHandler = async (input) => {
-    const t = await vmT();
-    const name = instanceName.safeParse(input.name);
-    const action = input.action === "start" || input.action === "stop" || input.action === "restart" ? input.action : null;
-    if (typeof input.connectionId !== "string" || !name.success || !action) return { refused: t("errors.checkInput") };
-    const engine = await engineOf(input.connectionId);
-    if (!engine) return { refused: t("errors.connectionGone") };
-    try {
-        await engine.power(name.data, action, false);
-        return { output: { name: name.data, action } };
-    } catch (caught) {
-        if (caught instanceof EngineError) return { refused: t(`engine.${caught.code}`) };
-        throw caught;
-    } finally {
-        engine.close();
+const power = tool(powerSchema, ({ connectionId, name, action }) => ({ connectionId, name, action }), async (input, userId) => {
+    await machines.power(userId, input, input.action, false);
+    return { name: input.name, action: input.action };
+});
+
+/** A field left empty takes the image's own size. */
+const create = tool(
+    createSchema,
+    (input) => {
+        const entry = typeof input.image === "string" ? catalogEntry(input.image) : undefined;
+        return {
+            connectionId: input.connectionId,
+            name: input.name,
+            image: input.image,
+            kind: input.kind ?? "container",
+            cpus: input.cpus ?? entry?.cpus,
+            memoryMiB: input.memoryMiB ?? entry?.memoryMiB,
+            diskGiB: input.diskGiB ?? entry?.diskGiB,
+            ...(input.idleMinutes ? { idleMinutes: input.idleMinutes } : {})
+        };
+    },
+    async (input, userId) => {
+        await machines.create(userId, input);
+        if (input.idleMinutes) await life.saveIdle(input.connectionId, input.name, input.idleMinutes);
+        return { name: input.name };
     }
+);
+
+const copy = tool(copySchema, ({ connectionId, name, to, snapshot }) => ({ connectionId, name, to, snapshot: snapshot || null }), async (input, userId) => {
+    await machines.copy(userId, input, input.to, input.snapshot);
+    return { name: input.to };
+});
+
+const remove = tool(instanceRef, same, async (input, userId) => {
+    await machines.remove(userId, input);
+    return { name: input.name };
+});
+
+const snapshot = tool(snapshotSchema, same, async (input, userId) => {
+    await machines.snapshot(userId, input, input.snapshot, "create");
+    return { name: input.name, snapshot: input.snapshot };
+});
+
+const run: AppMcpToolHandler = async (input, context) => {
+    const asked = input.seconds === undefined || input.seconds === null ? machines.COMMAND_SECONDS.default : Number(input.seconds);
+    const seconds = Math.min(machines.COMMAND_SECONDS.max, Math.max(1, Math.round(asked) || machines.COMMAND_SECONDS.default));
+    return tool(commandSchema, same, async (parsed, userId) => {
+        const result = await machines.run(userId, parsed, parsed.command, seconds);
+        const [stdout, stderr] = [result.stdout.slice(-MAX_TEXT), result.stderr.slice(-MAX_TEXT)];
+        return { exitCode: result.exitCode, stdout, stderr, truncated: result.truncated || stdout.length < result.stdout.length || stderr.length < result.stderr.length };
+    })(input, context);
 };
+
+const readFile = tool(pathSchema, same, async (input) => {
+    const found = await machines.readPath(input, input.path);
+    if (found.kind === "directory") return { kind: "directory", content: found.entries.slice(0, 2000).join("\n"), truncated: found.entries.length > 2000 };
+    const text = Buffer.from(found.content).toString("utf8");
+    return { kind: "file", content: text.slice(0, MAX_TEXT), truncated: text.length > MAX_TEXT };
+});
+
+const writeFile = tool(
+    writeFileSchema,
+    ({ connectionId, name, path, content }) => ({ connectionId, name, path, content: Buffer.from(typeof content === "string" ? content : "", "utf8").toString("base64") }),
+    async (input, userId) => {
+        await machines.writeFile(userId, input, input.path, Buffer.from(input.content, "base64"));
+        return { path: input.path };
+    }
+);
 
 export const vmMcpTools: Readonly<Record<string, AppMcpToolHandler>> = {
     virtual_machines_list: list,
-    virtual_machines_power: power
+    virtual_machines_power: power,
+    virtual_machines_create: create,
+    virtual_machines_copy: copy,
+    virtual_machines_delete: remove,
+    virtual_machines_snapshot: snapshot,
+    virtual_machines_run: run,
+    virtual_machines_read_file: readFile,
+    virtual_machines_write_file: writeFile
 };
