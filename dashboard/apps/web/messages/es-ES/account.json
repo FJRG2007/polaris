@@ -2765,6 +2765,7 @@
             "offline": "Sin conexión",
             "offlineHint": "Abre Polaris Terminal en ese equipo con esta cuenta. Se vuelve a conectar solo.",
             "neverConnectedHint": "Sesión iniciada, aún sin conectar. Abre Polaris Terminal en ese equipo; se conecta solo. Si sigue así, elige allí Update Polaris Terminal.",
+            "manualUpdateHint": "Esta versión de Polaris Terminal no conecta ni se actualiza sola. Descarga abajo la última e instálala en ese equipo; entonces se conecta.",
             "outdatedHint": "Esta versión de Polaris Terminal no puede conectarse. Ábrelo en ese equipo, elige Update Polaris Terminal cuando aparezca y acepta si el equipo pide permiso. Se conecta al actualizarse.",
             "startAtLoginHint": "Para acceder a él cuando ese equipo se reinicie, activa Start Polaris Terminal at login en sus Settings > Features.",
             "download": "Descargar la última versión",
