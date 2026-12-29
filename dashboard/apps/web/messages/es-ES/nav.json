@@ -579,7 +579,9 @@
         "countdown": "{year} está al caer",
         "greeting": "¡Feliz Año Nuevo {year}!",
         "message": "Por un gran {year}.",
-        "dismiss": "Cerrar"
+        "dismiss": "Cerrar",
+        "recap": "Ver tu {year} en Polaris",
+        "tapHint": "Toca el cielo y lanza fuegos"
     },
     "seasonPreview": {
         "bar": "Vista previa de {season}: solo la ves tú",

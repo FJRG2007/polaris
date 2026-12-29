@@ -133,6 +133,7 @@ export {
     PopoverTrigger
 } from "./components/popover";
 export { ColorPicker, SUGGESTED_COLORS } from "./components/color-picker";
+export { ColorField } from "./components/color-field";
 export {
     ToastProvider,
     useToast,
