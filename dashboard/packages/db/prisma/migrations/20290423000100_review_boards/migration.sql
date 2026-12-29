@@ -84,7 +84,7 @@ ALTER TABLE "ReviewBoardPreference" ADD CONSTRAINT "ReviewBoardPreference_userId
 -- A board deleted by cascade (its owner gone) leaves no grant behind.
 DELETE FROM "AccessGrant" g
  WHERE g."subjectType" = 'polar.board'
-   AND NOT EXISTS (SELECT 1 FROM "ReviewBoard" b WHERE b."id"::text = g."subjectId");
+   AND NOT EXISTS (SELECT 1 FROM "ReviewBoard" b WHERE b."id"::text = g."subjectId"::text);
 DELETE FROM "GrantUse" g
  WHERE g."subjectType" = 'polar.board'
-   AND NOT EXISTS (SELECT 1 FROM "ReviewBoard" b WHERE b."id"::text = g."subjectId");
+   AND NOT EXISTS (SELECT 1 FROM "ReviewBoard" b WHERE b."id"::text = g."subjectId"::text);
