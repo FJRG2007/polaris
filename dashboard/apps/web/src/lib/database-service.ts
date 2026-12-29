@@ -264,6 +264,11 @@ export function postgresServerCommand(row: {
         : command;
 }
 
+/** What a PostgreSQL that is only following is started with: the same libraries, and no
+ *  archive of its own until it is the database. */
+export const followerCommand = (row: { readonly statStatements: boolean }): string[] =>
+    postgresServerCommand({ pitr: false, statStatements: row.statStatements }) ?? ["postgres"];
+
 /** The spec for a stored engine, or a clear refusal for one this build lacks. */
 function engineSpec(engine: string): EngineSpec {
     const spec = ENGINES[engine as ManagedEngine];

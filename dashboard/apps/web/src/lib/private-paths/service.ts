@@ -530,6 +530,29 @@ export async function openFront(input: {
         });
 }
 
+/** A way from one server to a service on another, for Polaris's own use: what to dial
+ *  there, and the network it is dialed on. */
+export async function openWay(input: {
+    readonly service: PathWanted["service"];
+    readonly ownerId: string;
+    readonly fromTargetId: string;
+    readonly atTargetId: string;
+    readonly port: number;
+}): Promise<{ host: string; network: string }> {
+    const { port, ...want } = input;
+    await ensurePath({ ...want, ports: [port], answering: false });
+    const [row, service] = await Promise.all([
+        rowFor({ ...want, ports: [port], answering: false }),
+        pathService(input.service.kind, input.service.id)
+    ]);
+    if (!service) throw new PathFailed("", "The service is gone");
+    const end = row.listenTargetId === row.atTargetId ? "public" : "nat";
+    return {
+        host: wg.endNames(row.id, end).helper,
+        network: baseNetwork(service, row.atTarget)
+    };
+}
+
 const fronts = (serviceId: string, toTargetId: string) =>
     prisma.privatePath.findMany({
         where: { serviceId, fromTargetId: toTargetId, fronting: true },

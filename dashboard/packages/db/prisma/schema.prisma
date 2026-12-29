@@ -18364,6 +18364,8 @@ model ServerMove {
     state            String    @default("queued")
     // Whether the service was meant to be running.
     running          Boolean   @default(true)
+    // A database whose changes reach the new server as they are written.
+    follows          Boolean   @default(false)
     // JSON { volumeId: seconds }: from when each volume's changes are still to send.
     copied           String    @default("{}")
     totalBytes       BigInt?

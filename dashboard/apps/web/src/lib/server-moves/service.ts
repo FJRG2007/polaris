@@ -46,7 +46,7 @@ const TAKE_OVER_POLLS = 40;
 /** How long a server may take to answer before the move is refused. */
 const REACH_MS = 20_000;
 
-class LeaseLost extends Error {}
+export class LeaseLost extends Error {}
 
 export class MoveFailed extends Error {
     public constructor(public readonly problem: plan.MoveProblem) {
@@ -768,17 +768,23 @@ export async function stopThere(
         data: { stopped: JSON.stringify(stopped), stoppedAt: new Date() }
     });
     hooks.holdMoving(row.id, row.applicationId);
-    for (const name of stopped) {
-        await from.container(name, "stop", graceSeconds).catch(() => undefined);
-        // A stop that takes long outlives the request that asked for it.
-        const deadline = Date.now() + (graceSeconds ?? 0) * 1000;
-        for (;;) {
-            const { status } = parseContainerState(await from.inspect(name).catch(() => null));
-            if (status !== "running" && status !== "restarting") break;
-            if (Date.now() >= deadline)
-                throw new MoveFailed({ code: "still-running", detail: name });
-            await sleep(1_000);
-        }
+    for (const name of stopped) await stopAndSee(from, name, graceSeconds);
+}
+
+/** Stop a container and see that it did. */
+export async function stopAndSee(
+    ports: RuntimePorts,
+    name: string,
+    graceSeconds?: number
+): Promise<void> {
+    await ports.container(name, "stop", graceSeconds).catch(() => undefined);
+    // A stop that takes long outlives the request that asked for it.
+    const deadline = Date.now() + (graceSeconds ?? 0) * 1000;
+    for (;;) {
+        const { status } = parseContainerState(await ports.inspect(name).catch(() => null));
+        if (status !== "running" && status !== "restarting") return;
+        if (Date.now() >= deadline) throw new MoveFailed({ code: "still-running", detail: name });
+        await sleep(1_000);
     }
 }
 

@@ -15,6 +15,7 @@
 
 import * as plan from "./plan";
 import * as hooks from "./hooks";
+import * as live from "./follow";
 import * as moves from "./service";
 import { prisma } from "@polaris/db";
 import { parseContainerState, shortHash } from "@polaris/deploy";
@@ -22,7 +23,7 @@ import * as paths from "@/lib/private-paths/service";
 import { recordDeployAudit } from "@/lib/deploy-audit";
 import { neighborsOf } from "@/lib/private-paths/find";
 import { volumeAt } from "@/lib/apps/install-duplicate";
-import { deployDatabaseAndWait } from "@/lib/database-service";
+import { deployDatabaseAndWait, followerCommand } from "@/lib/database-service";
 import { getPorts, type TargetRow } from "@/lib/deploy/runtime";
 import { databaseDataPath, resolveTopology } from "@polaris/core";
 import { instanceContext, waitReady, withPorts } from "@/lib/database-ops/ops";
@@ -182,11 +183,21 @@ export async function stepDatabase(
         await moves.openPaths(row, db);
         const front = await holdsConnections(row, db);
         await fetchImage(row, db);
-        await moves.save(held, { state: "copying", front: front ? "ready" : null });
+        await moves.save(held, {
+            state: "copying",
+            front: front ? "ready" : null,
+            // Tried first wherever it exists: the wait at the end is then the same for
+            // any size.
+            follows: row.running && db.engine === "postgres"
+        });
         return "next";
     }
     if (state === "copying") {
-        await moves.copyRunning(held, row, (from) => cargoOf(db, from));
+        if (row.follows && !(await live.follow(held, row, await followingOf(row, db)))) {
+            await carryFilesInstead(held, row, db);
+            return "next";
+        }
+        if (!row.follows) await moves.copyRunning(held, row, (from) => cargoOf(db, from));
         await moves.save(held, { state: "releasing" });
         return "next";
     }
@@ -233,6 +244,41 @@ async function fetchImage(row: hooks.MoveRow, db: MovingDatabase): Promise<void>
     }
 }
 
+/** The volume its deploy on the new server mounts, under the same project. */
+const volumeThere = (db: MovingDatabase) =>
+    db.volumeName || `${db.engine}-data-${shortHash(db.id, 8)}`;
+
+async function followingOf(row: hooks.MoveRow, db: MovingDatabase): Promise<live.Following> {
+    return {
+        databaseId: db.id,
+        image: db.image,
+        project: projectOf(db.id),
+        volume: volumeThere(db),
+        mountPath: databaseDataPath(db.engine, db.version),
+        command: followerCommand(db),
+        context: await instanceContext(db.id, row.ownerId)
+    };
+}
+
+/** The original goes on as it was, and its files are carried from the start. */
+async function carryFilesInstead(
+    held: moves.Held,
+    row: hooks.MoveRow,
+    db: MovingDatabase
+): Promise<void> {
+    // Whatever was following writes to the volume the files are about to fill.
+    await takeDown(row, row.toTargetId);
+    const following = await followingOf(row, db);
+    await withPorts(following.context, (from) => live.stopBeingFollowed(following, from));
+    await moves.save(held, {
+        state: "copying",
+        follows: false,
+        copied: "{}",
+        copiedBytes: null,
+        totalBytes: null
+    });
+}
+
 /** Its data, by the names each server has for it. */
 async function cargoOf(
     db: MovingDatabase,
@@ -249,11 +295,7 @@ async function cargoOf(
             {
                 id: db.id,
                 from: { kind: "volume", source },
-                // The name its deploy there mounts, under the same project.
-                to: {
-                    kind: "volume",
-                    source: db.volumeName || `${db.engine}-data-${shortHash(db.id, 8)}`
-                }
+                to: { kind: "volume", source: volumeThere(db) }
             }
         ]
     };
@@ -268,8 +310,25 @@ async function change(
     db: MovingDatabase
 ): Promise<"next" | "wait"> {
     if (db.targetId !== row.toTargetId) {
+        const following = row.follows ? await followingOf(row, db) : null;
+        // Polaris went away in the seconds between stopping one and opening the other.
+        // The old one is whole and starts in a moment; how far the new one got is not
+        // worth finding out while nobody is answering.
+        if (following && row.stoppedAt) throw new moves.MoveFailed({ code: "unexpected" });
+        if (following && !(await live.isClose(row, following))) {
+            await carryFilesInstead(held, row, db);
+            return "next";
+        }
         if (row.running) await sendAhead(row);
         await moves.withBoth(row, async (from, to) => {
+            if (following) {
+                const { volumes } = await cargoOf(db, from);
+                await live.startReader(row, following, from, volumes[0]!.from);
+                await settleDisk(row, db);
+                await moves.stopThere(row, from, [db.containerName], STOP_GRACE_SECONDS);
+                await live.finishFollowing(row, following, from, to, STOP_GRACE_SECONDS);
+                return;
+            }
             if (row.running) {
                 await settleDisk(row, db);
                 await moves.stopThere(row, from, [db.containerName], STOP_GRACE_SECONDS);
@@ -395,6 +454,13 @@ async function goBack(row: hooks.MoveRow, db: MovingDatabase): Promise<boolean> 
             .catch((error: unknown) =>
                 console.warn("polaris: the way a move held connections was left there:", error)
             );
+    }
+    if (row.follows) {
+        const following = await followingOf(row, { ...db, targetId: row.fromTargetId });
+        await withPorts(following.context, async (from) => {
+            await waitReady(from, following.context).catch(() => undefined);
+            await live.stopBeingFollowed(following, from);
+        });
     }
     if (row.stopped)
         await prisma.managedDatabase.update({
