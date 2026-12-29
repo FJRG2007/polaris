@@ -783,5 +783,11 @@
             "minutes": "{value, plural, one {# minuto} other {# minutos}}",
             "hours": "{value, plural, one {# hora} other {# horas}}"
         }
+    },
+    "filterBypass": {
+        "downTitle": "Filtro de red omitido",
+        "downBody": "{router} resuelve nombres sin el filtro porque este no responde. Los dispositivos siguen conectados, sin filtrar.",
+        "backTitle": "El filtro de red ha vuelto",
+        "backBody": "{router} vuelve a enviar los dispositivos al filtro."
     }
 }

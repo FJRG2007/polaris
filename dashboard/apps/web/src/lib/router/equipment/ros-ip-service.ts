@@ -18,6 +18,7 @@ import { X509Certificate } from "node:crypto";
 import { storedPlan } from "./network-service";
 import { readClients } from "./clients/service";
 import { findRouter, listEquipment, routerOf } from "./service";
+import { DNS_UPSTREAM_PRESETS } from "@/lib/dns-blocker/settings";
 import type { FilterNetwork, FilterReach } from "@/lib/dns-blocker/not-reached";
 import { RouterOsError, type RouterOs, type RosRecord } from "./routeros";
 
@@ -415,6 +416,16 @@ async function answerDevices(router: RouterOs): Promise<void> {
         await router.command("/ip/dns/set", { "allow-remote-requests": "yes" });
 }
 
+/** A router whose only upstream is the filter could not answer while it is down,
+ *  so a public resolver is added behind it. */
+async function keepUpstream(router: RouterOs, filter: string): Promise<void> {
+    const { servers, dynamicServers } = dns.readDnsSettings(await router.one("/ip/dns"));
+    if (dynamicServers.length > 0 || servers.length !== 1 || servers[0] !== filter) return;
+    await router.command("/ip/dns/set", {
+        servers: `${filter},${DNS_UPSTREAM_PRESETS[0]!.bootstrap[0]}`
+    });
+}
+
 async function watchesFilter(router: RouterOs): Promise<boolean> {
     const { version = "" } = await router.one("/system/resource");
     return dns.filterWatchSupported(version);
@@ -430,7 +441,7 @@ async function writeFilterRules(
     if (plan.add.length === 0 && plan.remove.length === 0) return;
     for (const id of plan.remove) await router.remove(menu, id);
     const anchor = records.find(
-        (one) => one.dynamic !== "true" && !(one.comment ?? "").startsWith(dns.FILTER_PREFIX)
+        (one) => one.dynamic !== "true" && !dns.isFilterOwned(one)
     )?.[".id"];
     for (const rule of plan.add)
         await router.add(menu, anchor ? { ...rule, "place-before": anchor } : rule);
@@ -498,6 +509,7 @@ async function setForceFilter(
         chosen = networks;
         handOut = address;
         await answerDevices(router);
+        await keepUpstream(router, address);
     }
     const [nat, rules, watches] = await Promise.all([
         router.list("/ip/firewall/nat"),
@@ -546,6 +558,47 @@ async function setForceFilter(
     return lan.some(
         (one) => before?.ids.has(one.id) && !chosen.some((kept) => kept.id === one.id)
     );
+}
+
+/** What one router's watch on the filter says, and whether it sends DNS there at
+ *  all. Read only. */
+export async function readFilterState(
+    routerId: string,
+    transport?: Transport
+): Promise<{ forced: boolean; watch: ReturnType<typeof dns.readFilterWatch> }> {
+    const router = await open(routerId, transport);
+    const [nat, watches, clock] = await Promise.all([
+        router.list("/ip/firewall/nat", NAT_FIELDS, { chain: "dstnat" }),
+        router.list("/tool/netwatch"),
+        router.one("/system/clock")
+    ]);
+    return {
+        forced: dns.filteredNetworks(nat).ids.length > 0,
+        watch: dns.readFilterWatch(watches, clock)
+    };
+}
+
+/**
+ * Brings rules an earlier Polaris wrote up to what it writes now, for the same
+ * networks. Writes nothing on a router already current.
+ */
+export async function refreshFilterRules(
+    routerId: string,
+    transport?: Transport,
+    filter: FilterProbe = answeringFilter
+): Promise<boolean> {
+    const router = await open(routerId, transport);
+    if (!dns.watchOutdated(await router.list("/tool/netwatch"))) return false;
+    const [nat, lan] = await Promise.all([
+        router.list("/ip/firewall/nat"),
+        lanOf(router, routerId)
+    ]);
+    const sent = new Set(dns.filteredNetworks(nat).ids);
+    const networkIds = lan.filter((one) => sent.has(one.id)).map((one) => one.id);
+    if (networkIds.length === 0) return false;
+    const input = { routerId, target: "filter" as const, enabled: true, networkIds };
+    await setForceFilter(router, input, filter);
+    return true;
 }
 
 /**

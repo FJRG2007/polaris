@@ -626,5 +626,9 @@
         "notAnswering": "Guardado, pero nada responde aún en el puerto 853 para {hostname}. Pulsa Aplicar ya en Estado y vuelve a mirar en un minuto.",
         "nameTaken": "{hostname} ya es de una app o de este panel, así que el filtro no puede usarlo para DNS cifrado.",
         "portTaken": "Otra cosa en esta máquina ya responde en el puerto 853, así que el filtro no puede servir DNS cifrado ahí."
+    },
+    "bypass": {
+        "down": "{router}: omite el filtro desde {since} porque no responde. Los dispositivos siguen conectados, sin filtrar.",
+        "filtering": "{router}: los dispositivos se envían al filtro. Si deja de responder, el router toma el relevo."
     }
 }

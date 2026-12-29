@@ -9,6 +9,7 @@
  */
 
 import { forgetSends, readSends, sendDevicesToFilter } from "@/lib/dns-blocker/auto-send";
+import { readBypassState, watchFilterBypass } from "@/lib/dns-blocker/bypass";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { findApp } from "@/lib/apps/catalog";
@@ -145,6 +146,10 @@ export async function turnOffDnsBlockerAction(): Promise<Result> {
     const user = await requireAdmin();
     try {
         await blocker.turnOff();
+        // Devices stop being handed a server that is gone; the job retries.
+        void watchFilterBypass().catch((error: unknown) =>
+            console.error("polaris: the routers' filter rules could not be removed:", error)
+        );
         await recordAudit({
             actorId: user.id,
             action: "dnsBlocker.off",
@@ -191,6 +196,19 @@ export async function dnsNetworksAction(): Promise<Result<{ networks: FilterNetw
     await requireAdmin();
     try {
         return { networks: await readFilterNetworks() };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+/** Where the routers that send devices to the filter stand: filtering, or going
+ *  round it since a time because it is down. */
+export async function dnsBypassAction(): Promise<
+    Result<{ routers: { id: string; name: string; since: string | null }[] }>
+> {
+    await requireAdmin();
+    try {
+        return { routers: await readBypassState() };
     } catch (error) {
         return failed(error);
     }

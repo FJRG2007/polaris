@@ -1197,6 +1197,16 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: false }
     },
     {
+        id: "network.filterBypassed",
+        group: "network",
+        label: "The network filter is bypassed",
+        description:
+            "A router stopped sending devices to the network filter because it does not answer, or started again.",
+        level: "warning",
+        target: "/router/filter",
+        defaults: { inapp: true, email: false }
+    },
+    {
         id: "network.routerUnreachable",
         group: "network",
         label: "A router stops answering",

@@ -783,5 +783,11 @@
             "minutes": "{value, plural, one {# minute} other {# minutes}}",
             "hours": "{value, plural, one {# hour} other {# hours}}"
         }
+    },
+    "filterBypass": {
+        "downTitle": "Network filter bypassed",
+        "downBody": "{router} is resolving names without the filter because it does not answer. Devices stay online, unfiltered.",
+        "backTitle": "Network filter is back",
+        "backBody": "{router} is sending devices to the filter again."
     }
 }
