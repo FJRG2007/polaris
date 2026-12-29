@@ -306,7 +306,7 @@
         },
         "tuning": {
             "queryLimit": {
-                "title": "Consulta más larga",
+                "title": "Tope de consulta",
                 "hint": "Una consulta que tarda más se para, y así un error no agota el servidor. Se aplica al momento, sin reiniciar. No afecta a las copias de seguridad.",
                 "failed": "No se pudo cambiar el límite.",
                 "none": "Sin límite",

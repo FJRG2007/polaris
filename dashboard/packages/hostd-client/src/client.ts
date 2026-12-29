@@ -292,7 +292,9 @@ export class HostdClient {
             | "ssh-status"
             | "ssh-apply"
             | "ssh-confirm"
-            | "ssh-off",
+            | "ssh-off"
+            | "reserve-on"
+            | "reserve-off",
         target: { package?: string; version?: string; apply?: string; ports?: string[] } = {}
     ): Promise<{ exitCode: number; output: string } | "busy" | "timeout" | null> {
         const response = await this.call(
@@ -306,7 +308,8 @@ export class HostdClient {
             (action.startsWith("reboot-") ||
                 action.startsWith("package") ||
                 action.startsWith("firewall-") ||
-                action.startsWith("ssh-"))
+                action.startsWith("ssh-") ||
+                action.startsWith("reserve-"))
         )
             return null;
         if (response.status === 409) return "busy";

@@ -144,3 +144,42 @@ export function unreadEvents(
             (from === null ? now / 1000 - event.at < FIRST_LOOK_SECONDS : event.seq > from)
     );
 }
+
+// ---------------------------------------------------------------------------
+// Memory in reserve
+// ---------------------------------------------------------------------------
+
+/** What a machine has: Polaris's own file, swap of its own, or why neither. */
+export const RESERVE_STATES = ["own", "other", "no-room", "unsupported", "in-use", "off"] as const;
+
+export interface Reserve {
+    readonly state: (typeof RESERVE_STATES)[number];
+    readonly megabytes: number;
+}
+
+export interface ReserveRecord {
+    /** On unless somebody turned it off. */
+    readonly wanted: boolean;
+    readonly found: Reserve | null;
+    readonly triedAt: number;
+    /** The build that last settled it, or null while there is something to do. */
+    readonly build: string | null;
+}
+
+export function parseReserve(output: string): Reserve | null {
+    const said = /^POLARIS_RESERVE=([a-z-]+) (\d+)$/m.exec(output);
+    const state = RESERVE_STATES.find((one) => one === said?.[1]);
+    return state ? { state, megabytes: Number(said?.[2]) } : null;
+}
+
+const RESERVE_RETRY_MS = 6 * 60 * 60_000;
+const RESERVE_AGAIN_MS = 7 * 24 * 60 * 60_000;
+
+/** Whether a machine should be looked at: after an update, once a week for one that
+ *  has made room since, and every few hours while it does not answer. */
+export function reserveDue(kept: ReserveRecord, build: string | null, now: number): boolean {
+    const since = now - kept.triedAt;
+    if (kept.triedAt === 0) return true;
+    if (kept.build === null) return since >= RESERVE_RETRY_MS;
+    return kept.build !== build || since >= RESERVE_AGAIN_MS;
+}

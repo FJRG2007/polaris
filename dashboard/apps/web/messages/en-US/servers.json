@@ -458,6 +458,16 @@
         "saveFailed": "Could not save this setting"
     },
     "overload": {
+        "reserve": {
+            "title": "Memory in reserve",
+            "hint": "Disk space used as memory when it runs short, so a burst slows the server down instead of stopping it.",
+            "own": "{size} of disk stands in when memory runs short.",
+            "other": "The server has its own: {size}.",
+            "no-room": "Not enough free disk to keep any. Polaris tries again every week.",
+            "unsupported": "This server's disk cannot hold it.",
+            "in-use": "In use right now, so it stays until memory frees up.",
+            "off": "Off."
+        },
         "title": "Overload protection",
         "hint": "A service that leaks memory or takes every core is held back before it brings the server down.",
         "unavailable": "Update Polaris to protect this server from overload.",

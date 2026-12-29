@@ -14,7 +14,12 @@ import { useDisplayFormat } from "@/components/display-format";
 import type { GuardChoice } from "@/lib/overload-guard/report";
 import { useLiveRead } from "@/components/use-live-resource";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { setOverloadAction, type OverloadEvent, type OverloadView } from "./overload-actions";
+import {
+    setOverloadAction,
+    setReserveAction,
+    type OverloadEvent,
+    type OverloadView
+} from "./overload-actions";
 
 const POLL_MS = 30_000;
 
@@ -77,6 +82,19 @@ export function OverloadPanel({ server }: { server: string }) {
         }
     }
 
+    async function keepReserve(wanted: boolean) {
+        if (!view) return;
+        setError("");
+        replace({ view: { ...view, reserve: { wanted, found: null } } });
+        const result = await setReserveAction(server, wanted).catch(() => ({
+            error: t("overload.saveFailed")
+        }));
+        if (result.error) {
+            replace({ view });
+            setError(result.error);
+        }
+    }
+
     const failed = error || data?.error || (loadError && !view ? t("overload.loadFailed") : "");
     const usable = view !== null && view.state !== "unavailable";
 
@@ -125,6 +143,26 @@ export function OverloadPanel({ server }: { server: string }) {
                         checked={choice.restart}
                         onChange={(restart) => void choose({ ...choice, restart })}
                         aria-label={t("overload.restart")}
+                    />
+                </div>
+            ) : null}
+
+            {usable && view ? (
+                <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 flex-col gap-1">
+                        <span className="text-sm">{t("overload.reserve.title")}</span>
+                        <span className="text-xs text-muted-foreground">
+                            {view.reserve.found
+                                ? t(`overload.reserve.${view.reserve.found.state}`, {
+                                      size: formatBytes(view.reserve.found.megabytes * 1024 ** 2)
+                                  })
+                                : t("overload.reserve.hint")}
+                        </span>
+                    </div>
+                    <Switch
+                        checked={view.reserve.wanted}
+                        onChange={(wanted) => void keepReserve(wanted)}
+                        aria-label={t("overload.reserve.title")}
                     />
                 </div>
             ) : null}

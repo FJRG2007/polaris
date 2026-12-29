@@ -110,6 +110,7 @@ import { sweepReleaseImages } from "@/lib/deploy/release-retention";
 import { watchDisks } from "@/lib/deploy/disk-watch";
 import { watchDiskHealth } from "@/lib/disk-health/service";
 import { watchOverload } from "@/lib/overload-guard/service";
+import { sweepReserves } from "@/lib/overload-guard/reserve";
 import { ensureOwnProtection } from "@/lib/backups/own-protection";
 import { runCutoverPass } from "@/lib/deploy/dns-cutover-service";
 import { reapplyAfterClockChange, refreshServiceCategories } from "@/lib/dns-blocker/service";
@@ -1105,6 +1106,15 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // the same container on a server. Long, for a first image on a slow line.
         leaseMs: 15 * MINUTE,
         run: watchOverload
+    },
+    {
+        key: "server-reserve",
+        // A server with no swap is given a file for it, a few servers a pass.
+        everyMs: 10 * MINUTE,
+        // Leased: two passes would write the same file at once. Long, because it is
+        // written slowly on purpose.
+        leaseMs: 60 * MINUTE,
+        run: sweepReserves
     },
     {
         key: "own-data-protection",
