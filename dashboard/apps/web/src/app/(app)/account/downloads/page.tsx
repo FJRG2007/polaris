@@ -131,7 +131,7 @@ export default async function DownloadsPage() {
                 </Suspense>
             }
             mobileFiles={<AndroidFiles repo={repo} />}
-            iosFiles={<IosFiles repo={repo} />}
+            iosFiles={<IosFiles repo={repo} serverUrl={serverUrl} />}
             terminalFiles={<TerminalFiles repo={repo} />}
             desktopFiles={
                 <NativeAppOffer>

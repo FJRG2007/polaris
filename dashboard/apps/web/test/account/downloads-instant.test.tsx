@@ -316,7 +316,7 @@ describe("the phones card's two picks", () => {
         <MobileMethods
             repo={REPO}
             android={<p>android files</p>}
-            ios={<IosFilesOffer download={download} sourcePath="/api/polaris/ios-source" />}
+            ios={<IosFilesOffer download={download} sourceUrl="https://polaris.example.com/api/polaris/ios-source" />}
         />
     );
     const pick = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
@@ -332,7 +332,7 @@ describe("the phones card's two picks", () => {
     it("adds this server's source to the app picked for iPhone", () => {
         render(card(listed), { wrapper: MessagesWrapper });
         pick("iOS");
-        const source = encodeURIComponent(`${window.location.origin}/api/polaris/ios-source`);
+        const source = encodeURIComponent("https://polaris.example.com/api/polaris/ios-source");
         const add = () => screen.getByRole("link", { name: /Add to/ }).getAttribute("href");
         expect(add()).toBe(`sidestore://source?url=${source}`);
         pick("AltStore");

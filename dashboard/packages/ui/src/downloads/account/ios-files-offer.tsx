@@ -14,7 +14,7 @@ import { CopyLine } from "./copy-line";
 import { IosChoice } from "./ios-choice";
 import { Button } from "../../index";
 import { useTranslations } from "../../i18n";
-import { useContext, useEffect, useState } from "react";
+import { useContext } from "react";
 import { Download, ExternalLink, Loader2, PlusCircle } from "lucide-react";
 import { IOS_SOURCE_ASSET, pickFile, pickFileAcross, type AppDownload } from "./app-releases";
 
@@ -22,22 +22,19 @@ export function IosFilesOffer({
     download,
     unreachable,
     pending = false,
-    sourcePath
+    sourceUrl
 }: {
     download: AppDownload | null;
     /** The repository, when GitHub could not be asked. */
     unreachable?: string;
     /** The release is still being looked up; `download` is the last one seen. */
     pending?: boolean;
-    /** Where this server publishes the app source; none on the public site. */
-    sourcePath?: string;
+    /** The address this server publishes the app source at, on its public app
+     *  address (what the phone can reach); none on the public site. */
+    sourceUrl?: string | null;
 }) {
     const t = useTranslations("account");
     const way = useContext(IosChoice);
-    // The source address is this page's own: the one the reader has just proven
-    // reaches this Polaris.
-    const [origin, setOrigin] = useState<string | null>(null);
-    useEffect(() => setOrigin(window.location.origin), []);
 
     if (pending) {
         return (
@@ -67,7 +64,7 @@ export function IosFilesOffer({
         );
     }
     const listed = download && pickFile(download.files, [IOS_SOURCE_ASSET]);
-    const source = way !== "paid" && listed && sourcePath && origin ? origin + sourcePath : null;
+    const source = way !== "paid" && listed && sourceUrl ? sourceUrl : null;
     const tool = way === "altstore" ? "AltStore" : "SideStore";
     return (
         <div className="flex min-w-0 flex-col gap-2">

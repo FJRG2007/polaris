@@ -86,12 +86,12 @@ export function AndroidFiles({ repo }: { repo: string }) {
 }
 
 /** The iPhone release, and this server's app source for SideStore and AltStore. */
-export function IosFiles({ repo }: { repo: string }) {
+export function IosFiles({ repo, serverUrl }: { repo: string; serverUrl: Promise<string | null> }) {
     return (
         <LiveIosFiles
             repo={repo}
             lookup={lookup(repo, IOS_TAG_PREFIX)}
-            sourcePath={IOS_SOURCE_ROUTE}
+            sourceUrl={serverUrl.then((url) => (url ? `${url.replace(/\/+$/, "")}${IOS_SOURCE_ROUTE}` : null))}
         />
     );
 }

@@ -16,7 +16,7 @@
  * the half above it does nothing but await.
  */
 
-import { useContext } from "react";
+import { useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Download, ExternalLink, Loader2 } from "lucide-react";
 import { Badge, Button, Skeleton } from "../../index";
@@ -679,18 +679,25 @@ export function LiveFiles({
 export function LiveIosFiles({
     repo,
     lookup,
-    sourcePath
+    sourceUrl
 }: {
     repo: string;
     lookup: Promise<AppLookup>;
-    sourcePath: string;
+    /** The app source on this server's public address, once that is read. */
+    sourceUrl: Promise<string | null>;
 }) {
     const { value, pending } = useLiveAnswer(`${repo}:ios`, lookup, LOOKUP_ANSWER);
+    const [source, setSource] = useState<string | null>(null);
+    useEffect(() => {
+        let live = true;
+        sourceUrl.then((url) => live && setSource(url)).catch(() => undefined);
+        return () => void (live = false);
+    }, [sourceUrl]);
     return (
         <IosFilesOffer
             download={value?.download ?? null}
             pending={pending}
-            sourcePath={sourcePath}
+            sourceUrl={source}
             unreachable={pending || value?.reached ? undefined : repo}
         />
     );
