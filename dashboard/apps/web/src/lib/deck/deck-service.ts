@@ -54,6 +54,9 @@ interface Resolved {
 
 /** The most choices one picker carries. */
 const CHOICE_LIMIT = 100;
+/** Polaris Desktop's pickers search only what they were sent, with no key to
+ *  ask `/api/deck/choices`, so a device's catalog carries more. */
+const DEVICE_CHOICE_LIMIT = 1000;
 
 /** Whether the key carries a scope - a finer one (`calendar.manage`) counts
  *  as carried when the key holds the permission it stands on, as it does for
@@ -192,8 +195,8 @@ async function viewOf(
             }
             if (field.choices) {
                 const outcome = await callTool(caller, field.choices.tool, field.choices.input);
-                const listed = outcome.ok ? field.choices.pick(outcome.structured) : [];
-                choices = [...(choices ?? []), ...listed].slice(0, CHOICE_LIMIT);
+                const listed = outcome.ok ? field.choices.pick(outcome.structured, caller.locale) : [];
+                choices = [...(choices ?? []), ...listed].slice(0, caller.via === "device" ? DEVICE_CHOICE_LIMIT : CHOICE_LIMIT);
             }
             return {
                 name: field.name,
@@ -230,6 +233,32 @@ export async function deckCatalogue(
     );
     const listings: ToolListings = new Map();
     return Promise.all(offered.map((action) => viewOf(action, caller, words, listings)));
+}
+
+/** Lower case without accents, for a search. */
+const folded = (text: string) => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+
+/** One field's choices narrowed by what the person typed, asked of Polaris so
+ *  a picker reaches past the first `CHOICE_LIMIT`. Null when this key may not
+ *  have that field. */
+export async function deckChoices(
+    caller: DeckCaller,
+    words: DeckWords,
+    ask: { readonly action: string; readonly field: string; readonly query: string }
+): Promise<{ value: string; label: string }[] | null> {
+    const action = (await everyAction(words, caller, false)).find((candidate) => candidate.id === ask.action);
+    const source = action?.app?.fields.find((field) => field.name === ask.field)?.choices;
+    if (!action || !source || !allowed(action.scope, caller)) return null;
+    const wanted = folded(ask.query).split(/\s+/).filter(Boolean);
+    const search = async (input: Record<string, unknown>) => {
+        const outcome = await callTool(caller, source.tool, input);
+        const listed = outcome.ok ? source.pick(outcome.structured, caller.locale) : [];
+        return listed.filter((choice) => wanted.every((word) => folded(choice.label).includes(word)));
+    };
+    let found = await search(source.input);
+    // The tool answers a bounded list: what is past it is found by asking it.
+    if (found.length === 0 && ask.query) found = await search({ ...source.input, query: ask.query });
+    return found.slice(0, CHOICE_LIMIT);
 }
 
 /** A run as the plugin asks for it. */
@@ -507,8 +536,9 @@ export async function turnDial(
     }
     if (turn.ticks === 0) return { ok: true, level };
     if (level.value === null) return { ok: false, message: words("deck.errors.refused") };
-    const raw = Math.min(level.max, Math.max(level.min, level.value + turn.ticks * level.step));
-    const target = Math.round(raw * 10) / 10;
+    // On the device's own grid, whatever the size of its step.
+    const stepped = level.min + Math.round((level.value + turn.ticks * level.step - level.min) / level.step) * level.step;
+    const target = Number(Math.min(level.max, Math.max(level.min, stepped)).toFixed(3));
     if (target === level.value) return { ok: true, level };
     const result = await runDeckAction(caller, { action: turn.action, options: { ...turn.options, level: target } }, words);
     return result.ok ? { ok: true, level: { ...level, value: target } } : { ok: false, message: result.message };

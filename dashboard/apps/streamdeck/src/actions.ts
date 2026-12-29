@@ -224,49 +224,74 @@ export class PolarisDial extends SingletonAction<KeySettings> {
         this.#surface = surfaceOf(manifestId) ?? "dial";
     }
 
+    /** Where a knob is turned to while its turn is on the way. */
+    readonly #turned = new Map<string, number>();
+
     #draw(id: string, settings: KeySettings): void {
         const action = streamDeck.actions.getActionById(id);
         if (!action?.isDial()) return;
         const entry = hub.entry(settings);
-        const level = turnLevel(runOptions(settings).level, 0, entry?.dial);
-        const title = settings.label?.trim() || entry?.label || hub.words.pick;
+        const state = hub.state(id);
+        // The device as Polaris read it; an older Polaris sends none, and the
+        // dial then shows where it was last turned to.
+        const read = state?.level;
+        const range = read ?? entry?.dial;
+        const value = this.#turned.get(id) ?? (read ? read.value : turnLevel(runOptions(settings).level, 0, entry?.dial));
+        const title = settings.label?.trim() || read?.name || entry?.label || hub.words.pick;
         // A range Polaris sent is a temperature or the like, drawn as it is.
-        const shown = entry?.dial ? String(level) : `${level}%`;
-        const range = entry?.dial ?? { min: 0, max: 100 };
+        const unit = read ? read.unit : entry?.dial ? "" : "%";
+        const shown = value === null ? (state?.detail ?? "-") : `${value}${unit}`;
+        const bounds = range ?? { min: 0, max: 100 };
         void action.setFeedback({
             title,
-            value: hub.link === "online" ? shown : hub.words.offline,
-            indicator: { value: level, range: { min: range.min, max: range.max } }
+            value: hub.link !== "online" ? hub.words.offline : !read && state?.tone === "bad" ? (state.detail ?? shown) : shown,
+            indicator: { value: value ?? bounds.min, range: { min: bounds.min, max: bounds.max } }
         });
     }
 
+    #watch(id: string, settings: KeySettings): void {
+        hub.dialDraws.set(id, () => this.#draw(id, this.#settings.get(id) ?? settings));
+        this.#settings.set(id, settings);
+    }
+
+    readonly #settings = new Map<string, KeySettings>();
+
     override onWillAppear(ev: WillAppearEvent<KeySettings>): void {
         if (!ev.action.isDial()) return;
+        this.#watch(ev.action.id, ev.payload.settings);
         hub.attach({ action: ev.action, settings: ev.payload.settings, surface: "dial" });
         this.#draw(ev.action.id, ev.payload.settings);
     }
 
     override onWillDisappear(ev: WillDisappearEvent<KeySettings>): void {
         this.#burst.forget(ev.action.id);
+        this.#turned.delete(ev.action.id);
+        this.#settings.delete(ev.action.id);
+        hub.dialDraws.delete(ev.action.id);
         hub.detach(ev.action.id);
     }
 
     override onDidReceiveSettings(ev: DidReceiveSettingsEvent<KeySettings>): void {
+        this.#watch(ev.action.id, ev.payload.settings);
         hub.update(ev.action.id, ev.payload.settings);
         this.#draw(ev.action.id, ev.payload.settings);
     }
 
     override async onDialRotate(ev: DialRotateEvent<KeySettings>): Promise<void> {
+        const id = ev.action.id;
         const settings = ev.payload.settings;
-        const range = hub.entry(settings)?.dial;
-        const from = turnLevel(runOptions(settings).level, 0, range);
-        const level = turnLevel(runOptions(settings).level, ev.payload.ticks, range);
+        const read = hub.state(id)?.level;
+        const range = read ?? hub.entry(settings)?.dial;
+        const from = turnLevel(this.#turned.get(id) ?? read?.value ?? runOptions(settings).level, 0, range);
+        const level = turnLevel(from, ev.payload.ticks, range);
         const next: KeySettings = { ...settings, options: { ...settings.options, level } };
-        hub.update(ev.action.id, next);
-        this.#draw(ev.action.id, next);
+        this.#turned.set(id, level);
+        this.#watch(id, next);
+        hub.update(id, next);
+        this.#draw(id, next);
         await ev.action.setSettings(next);
         // Sent once the dial settles: a quick turn is one command, not twenty.
-        this.#burst.turn(ev.action.id, from);
+        this.#burst.turn(id, from);
     }
 
     /** A burst of turns is over: send where it landed, unless that is where
@@ -275,13 +300,22 @@ export class PolarisDial extends SingletonAction<KeySettings> {
         const action = streamDeck.actions.getActionById(id);
         if (!action?.isDial()) return;
         const settings = (await action.getSettings()) as KeySettings;
-        const level = turnLevel(runOptions(settings).level, 0, hub.entry(settings)?.dial);
-        if (level === from) return;
-        const result = await hub.run(id, undefined, null);
-        if (result?.ok) return;
+        const level = this.#turned.get(id);
+        const result = level === undefined || level === from ? null : await hub.run(id, undefined, null);
         // Turned again meanwhile: the newer burst decides.
         if (this.#burst.turning(id)) return;
+        this.#turned.delete(id);
+        if (level === undefined || level === from) return this.#draw(id, settings);
+        if (result?.ok) {
+            // Shown where it landed until the stream says what the device did.
+            const state = hub.state(id);
+            if (state?.level)
+                hub.setState(id, { ...state, level: { ...state.level, value: level } });
+            else this.#draw(id, settings);
+            return;
+        }
         const back: KeySettings = { ...settings, options: { ...settings.options, level: from } };
+        this.#watch(id, back);
         hub.update(id, back);
         this.#draw(id, back);
         await action.setSettings(back);

@@ -853,7 +853,8 @@ describe("a device's knob on a Polaris value", () => {
             id: DEVICE,
             name: "Room",
             climate: { target: 22, min: 16, max: 30, step: 0.5 },
-            volume: { level: 20, max: 100, muted: false }
+            volume: { level: 20, max: 100, muted: false },
+            actions: ["turn-on", "turn-off", "set-temperature"]
         };
     });
 
@@ -891,6 +892,16 @@ describe("a device's knob on a Polaris value", () => {
             { deviceId: DEVICE, action: "set-option", property: "volume", value: 100, wait: false },
             { deviceId: DEVICE, action: "set-option", property: "muted", value: true, wait: false }
         ]);
+    });
+
+    it("searches a picker's choices, for who may have them", async () => {
+        appActions = await load("places.level");
+        const ask = { action: "places.level", field: "target", query: "temper" };
+        expect(await service.deckChoices(holder(), words, ask)).toEqual([
+            { value: `${DEVICE}/temperature`, label: "Room - Temperature" }
+        ]);
+        expect(await service.deckChoices(holder(), words, { ...ask, query: "nothing" })).toEqual([]);
+        expect(await service.deckChoices(caller([]), words, ask)).toBeNull();
     });
 
     it("refuses a caller without the permission to operate devices", async () => {

@@ -219,7 +219,7 @@ export interface AppDeckAction {
         readonly choices?: {
             readonly tool: string;
             readonly input: Record<string, unknown>;
-            readonly pick: (structured: unknown) => { value: string; label: string }[];
+            readonly pick: (structured: unknown, locale?: Locale) => { value: string; label: string }[];
         };
     }[];
     /** It cannot be undone: the key asks for a second press before it runs. */

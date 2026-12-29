@@ -64,6 +64,8 @@ const RESTART_DEBOUNCE_MS = 400;
 class Hub {
     // Set in start(): what the Stream Deck app said about itself is read once
     // the plugin is running, not when this module loads.
+    /** Draws a dial's touch strip again when what it knows changes, by action id. */
+    readonly dialDraws = new Map<string, () => void>();
     client = new PolarisClient("0.0.0");
     words = wordsFor("en");
     credentials: Credentials | null = null;
@@ -162,6 +164,7 @@ class Hub {
 
     redraw(id: string): void {
         const instance = this.#instances.get(id);
+        if (instance?.surface === "dial") this.dialDraws.get(id)?.();
         if (!instance || instance.surface !== "key") return;
         const face = faceFor(
             this.link,

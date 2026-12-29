@@ -251,7 +251,44 @@
         return el("div", { class: "multi" }, [search, list]);
     }
 
-    function fieldControl(field, value, onChange) {
+    /** The open searches, by action and field: what Polaris answers lands here. */
+    const searches = new Map();
+
+    /** A long list of choices: a search box over the select, narrowed here at
+     *  once and then by Polaris, which reaches past what the catalog carried. */
+    function searchable(actionId, field, select) {
+        const known = [...(field.choices ?? [])];
+        const search = el("input", {
+            type: "search",
+            maxlength: 100,
+            placeholder: words.searchChoices,
+            "aria-label": words.searchChoices
+        });
+        const fill = (choices) => {
+            const picked = select.value;
+            const kept = known.find((choice) => choice.value === picked);
+            const shown = kept && !choices.some((choice) => choice.value === picked) ? [kept, ...choices] : choices;
+            select.replaceChildren(
+                el("option", { value: "", text: words.pickAction }),
+                ...shown.map((choice) =>
+                    el("option", { value: choice.value, text: choice.label, selected: choice.value === picked })
+                )
+            );
+            for (const choice of choices) if (!known.some((one) => one.value === choice.value)) known.push(choice);
+        };
+        let wait = 0;
+        search.addEventListener("input", () => {
+            const query = search.value.trim();
+            const low = query.toLowerCase();
+            fill((field.choices ?? []).filter((choice) => choice.label.toLowerCase().includes(low)));
+            clearTimeout(wait);
+            wait = setTimeout(() => toPlugin({ type: "choices", action: actionId, field: field.name, query }), 300);
+        });
+        searches.set(`${actionId}/${field.name}`, { search, fill });
+        return el("div", { class: "multi" }, [search, select]);
+    }
+
+    function fieldControl(field, value, onChange, actionId) {
         if (field.type === "choice" && field.multiple) return multiControl(field, value, onChange);
         if (field.type === "choice") {
             const select = el("select", {}, [el("option", { value: "", text: words.pickAction })]);
@@ -267,7 +304,7 @@
             select.addEventListener("change", () =>
                 onChange(select.value === "" ? null : select.value)
             );
-            return select;
+            return actionId && (field.choices?.length ?? 0) > 8 ? searchable(actionId, field, select) : select;
         }
         const input = el("input", {
             type: field.type === "number" ? "number" : "text",
@@ -315,7 +352,7 @@
                 if (value === null) delete options[field.name];
                 else options[field.name] = value;
                 save({ ...settings, options });
-            });
+            }, entry.id);
             box.append(row(field.label, control, null, field.required));
         }
         if (entry?.confirm) box.append(el("p", { class: "hint", text: words.confirmHint }));
@@ -381,7 +418,7 @@
                 if (value === null) delete options[field.name];
                 else options[field.name] = value;
                 save({ ...settings, [key]: { ...(settings[key] ?? {}), options } });
-            });
+            }, entry.id);
             box.append(row(field.label, control, null, field.required));
         }
     }
@@ -592,6 +629,10 @@
                 if (JSON.stringify(data.payload) === JSON.stringify(status)) return;
                 status = data.payload;
                 render();
+            } else if (data.event === "sendToPropertyInspector" && data.payload?.type === "choices") {
+                const open = searches.get(`${data.payload.action}/${data.payload.field}`);
+                // A newer search is already on its way.
+                if (open && open.search.value.trim() === data.payload.query) open.fill(data.payload.choices ?? []);
             }
         });
     };
