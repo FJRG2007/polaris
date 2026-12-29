@@ -12,6 +12,7 @@ import { Button, cn } from "@polaris/ui";
 import type { MatchProps } from "./match-view";
 import { RotateCw, Shuffle } from "lucide-react";
 import * as sea from "../../lib/party/rules/sea";
+import type { HouseRules } from "../../lib/party/rules/options";
 import { useEffect, useRef, useState } from "react";
 import { Hull, SeaBoard, type DrawnShip } from "./sea-board";
 
@@ -22,7 +23,11 @@ export const drawn = (ships: readonly sea.Ship[], sunk: readonly number[] = []):
 
 /** The fleet with ship `id` turned, sliding it along where it would not fit;
  *  null where no such turn is allowed. */
-export function rotated(ships: readonly sea.Ship[], id: number): sea.Ship[] | null {
+export function rotated(
+    ships: readonly sea.Ship[],
+    id: number,
+    touching = false
+): sea.Ship[] | null {
     const ship = ships[id]!;
     const horizontal = !ship.horizontal;
     for (let back = 0; back < ship.length; back++) {
@@ -30,14 +35,18 @@ export function rotated(ships: readonly sea.Ship[], id: number): sea.Ship[] | nu
         const next = ships.map((each, index) =>
             index === id ? { ...each, horizontal, cell } : each
         );
-        if (sea.fits(next)) return next;
+        if (sea.fits(next, touching)) return next;
     }
     return null;
 }
 
-export function Placing({ send }: Pick<MatchProps, "send">) {
+export function Placing({
+    send,
+    rules
+}: Pick<MatchProps, "send"> & { rules?: HouseRules }) {
     const t = useArcadeT();
-    const [ships, setShips] = useState(() => sea.randomFleet());
+    const touching = sea.mayTouch(rules);
+    const [ships, setShips] = useState(() => sea.randomFleet(Math.random, rules));
     const [chosen, setChosen] = useState<number | null>(null);
     const [over, setOver] = useState<number | null>(null);
     /** Counts refused moves, so each one shakes again. */
@@ -45,7 +54,7 @@ export function Placing({ send }: Pick<MatchProps, "send">) {
     const drag = useRef<{ id: number; offset: number; from: number } | null>(null);
 
     const apply = (next: sea.Ship[] | null) => {
-        if (next && sea.fits(next)) {
+        if (next && sea.fits(next, touching)) {
             setShips(next);
             playSound("place");
         } else {
@@ -55,7 +64,7 @@ export function Placing({ send }: Pick<MatchProps, "send">) {
     };
     const move = (id: number, cell: number) =>
         apply(ships.map((ship, index) => (index === id ? { ...ship, cell } : ship)));
-    const rotate = (id: number) => apply(rotated(ships, id));
+    const rotate = (id: number) => apply(rotated(ships, id, touching));
 
     const press = (cell: number, id: number) => {
         if (id >= 0 && id === chosen) return rotate(id);
@@ -86,7 +95,11 @@ export function Placing({ send }: Pick<MatchProps, "send">) {
     const ghost = chosen === null || !free ? null : { ...ships[chosen]!, cell: over };
     const ghostCells = ghost ? sea.shipCells(ghost) : null;
     const ghostOk =
-        !ghost || sea.fits(ships.map((ship, index) => (index === chosen ? ghost : ship)));
+        !ghost ||
+        sea.fits(
+            ships.map((ship, index) => (index === chosen ? ghost : ship)),
+            touching
+        );
 
     return (
         <div
@@ -137,7 +150,7 @@ export function Placing({ send }: Pick<MatchProps, "send">) {
                 </div>
             </div>
             <p role="status" className="min-h-5 text-center text-sm text-danger">
-                {refused > 0 && t("party.noTouch")}
+                {refused > 0 && t(touching ? "party.noOverlap" : "party.noTouch")}
             </p>
             <div className="flex max-w-full flex-wrap justify-center gap-2">
                 {ships.map((ship, id) => (
@@ -179,7 +192,7 @@ export function Placing({ send }: Pick<MatchProps, "send">) {
                     onClick={() => {
                         setChosen(null);
                         setRefused(0);
-                        setShips(sea.randomFleet());
+                        setShips(sea.randomFleet(Math.random, rules));
                     }}
                 >
                     <Shuffle className="h-4 w-4" aria-hidden />

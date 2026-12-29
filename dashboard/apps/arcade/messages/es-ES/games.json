@@ -44,8 +44,9 @@
             "summary": "Salta, captura y corona tus fichas."
         },
         "dots-and-boxes": {
-            "name": "Puntos y cajas",
-            "summary": "Traza líneas y cierra más cajas."
+            "name": "Timbiriche",
+            "summary": "Traza líneas y cierra más cajas.",
+            "aliases": "puntos y cajas, cuadritos, cuadraditos, cuadrito, cajas, los puntitos, dots and boxes"
         },
         "mancala": {
             "name": "Mancala",
@@ -319,7 +320,122 @@
             "sad": "Triste",
             "fire": "En racha",
             "heart": "Me encanta"
-        }
+        },
+        "house": {
+            "title": "Reglas",
+            "standard": "Reglas estándar",
+            "reset": "Volver al estándar",
+            "save": "Guardar como mías",
+            "saved": "Guardadas como tuyas",
+            "saveFailed": "No se pudieron guardar tus reglas.",
+            "on": "Sí",
+            "off": "No",
+            "noLimit": "Sin límite",
+            "entry": "{label}: {value}",
+            "options": {
+                "quiz": {
+                    "speedBonus": "Responder antes puntúa más"
+                },
+                "three": {
+                    "board": "Tablero",
+                    "misere": "Hacer línea pierde"
+                },
+                "four": {
+                    "board": "Tablero",
+                    "popOut": "Sacar tus fichas de abajo"
+                },
+                "sea": {
+                    "hitAgain": "Si aciertas, repites",
+                    "weapons": "Armas especiales",
+                    "fleet": "Flota",
+                    "touching": "Pueden tocarse"
+                },
+                "gomoku": {
+                    "size": "Tablero",
+                    "line": "Línea ganadora"
+                },
+                "reversi": {
+                    "opening": "Apertura",
+                    "fewest": "Gana quien tenga menos"
+                },
+                "checkers": {
+                    "forcedCapture": "Capturar es obligatorio",
+                    "flyingKings": "Dama voladora",
+                    "backwardCapture": "Comen hacia atrás",
+                    "giveaway": "Pierde: gana quien se queda sin"
+                },
+                "dots": {
+                    "extraTurn": "Cerrar una caja repite turno",
+                    "maxExtra": "Turnos extra seguidos",
+                    "size": "Cajas por lado",
+                    "border": "Empezar con el borde trazado"
+                },
+                "mancala": {
+                    "stones": "Piedras por hoyo",
+                    "emptyCapture": "Capturar aunque enfrente esté vacío",
+                    "leftovers": "Piedras sobrantes"
+                }
+            },
+            "values": {
+                "three": {
+                    "board": {
+                        "3": "3x3",
+                        "4": "4x4, cuatro en raya",
+                        "5": "5x5, cuatro en raya"
+                    }
+                },
+                "four": {
+                    "board": {
+                        "7x6": "7x6",
+                        "6x5": "6x5",
+                        "8x7": "8x7",
+                        "9x7": "9x7"
+                    }
+                },
+                "sea": {
+                    "fleet": {
+                        "classic": "5 barcos",
+                        "paper": "10 barcos pequeños"
+                    }
+                },
+                "gomoku": {
+                    "size": {
+                        "15": "15x15",
+                        "19": "19x19"
+                    },
+                    "line": {
+                        "free": "Cinco o más",
+                        "exact": "Cinco exactas",
+                        "caro": "Caro: sin cerrar ambos lados"
+                    }
+                },
+                "reversi": {
+                    "opening": {
+                        "set": "4 ya puestas",
+                        "classic": "Las ponen los jugadores"
+                    }
+                },
+                "dots": {
+                    "size": {
+                        "5": "5",
+                        "3": "3",
+                        "4": "4",
+                        "6": "6",
+                        "8": "8"
+                    }
+                },
+                "mancala": {
+                    "leftovers": {
+                        "owner": "Para su dueño",
+                        "finisher": "Para quien vació"
+                    }
+                }
+            }
+        },
+        "popOut": "Sacar",
+        "popColumn": "Sacar de la columna {column}",
+        "noOverlap": "Los barcos no pueden solaparse.",
+        "borderLine": "borde"
     },
     "controllers": {
         "title": "Mandos",

@@ -15,6 +15,8 @@ import * as grid from "./rules/grid";
 import { quizPoints } from "./rules/quiz";
 import type { Action, PartyKind, Quiz } from "./schema";
 import { MAX_LOCAL_PLAYERS, MAX_QUIZ_PLAYERS } from "./schema";
+import { defaultRules } from "./house-rules";
+import type { HouseRules } from "./rules/options";
 
 /** A question stays open, and its answer shown, at least this long: a second
  *  press of the same button never skips the step it just opened. */
@@ -58,6 +60,8 @@ export interface Match {
     /** A quiz on one device: players answer one after another. */
     readonly turns: boolean;
     readonly quiz: Quiz | null;
+    /** The house rules it was opened with, whole and checked. */
+    readonly rules: HouseRules;
     phase: Phase;
     players: Player[];
     // Quiz
@@ -100,8 +104,8 @@ export interface Actor {
     readonly playerId: string | null;
 }
 
-export function shapeOf(kind: PartyKind): grid.GridShape {
-    return kind === "four" ? grid.FOUR : grid.THREE;
+export function shapeOf(kind: PartyKind, rules?: HouseRules): grid.GridShape {
+    return grid.gridShape(kind === "four", rules);
 }
 
 export function maxPlayers(match: Pick<Match, "kind" | "turns">): number {
@@ -111,9 +115,11 @@ export function maxPlayers(match: Pick<Match, "kind" | "turns">): number {
 
 export function createMatch(
     kind: PartyKind,
-    options: { quiz?: Quiz | null; turns?: boolean } = {}
+    options: { quiz?: Quiz | null; turns?: boolean; rules?: HouseRules } = {}
 ): Match {
+    const rules = options.rules ?? defaultRules(kind);
     return {
+        rules,
         kind,
         turns: options.turns ?? false,
         quiz: options.quiz ?? null,
@@ -124,7 +130,7 @@ export function createMatch(
         deadline: null,
         steppedAt: 0,
         answering: 0,
-        board: grid.emptyBoard(shapeOf(kind)),
+        board: grid.emptyBoard(shapeOf(kind, rules)),
         position: null,
         fleets: [null, null],
         shots: [[], []],
@@ -201,15 +207,16 @@ function pass(match: Match, now: number) {
 }
 
 function beginRound(match: Match, now: number) {
-    match.board = grid.emptyBoard(shapeOf(match.kind));
-    match.position = isBoardKind(match.kind) ? RULES[match.kind].start(match.starter) : null;
+    match.board = grid.emptyBoard(shapeOf(match.kind, match.rules));
+    match.position = isBoardKind(match.kind) ? RULES[match.kind].start(match.starter, match.rules) : null;
     match.fleets = [null, null];
     match.shots = [[], []];
     match.turn = match.starter;
     match.winner = null;
     match.line = [];
     match.last = null;
-    match.arsenals = [sea.ARSENAL, sea.ARSENAL];
+    const arsenal = match.rules.weapons === false ? sea.NO_ARSENAL : sea.ARSENAL;
+    match.arsenals = [arsenal, arsenal];
     match.pings = [[], []];
     match.strike = null;
     match.banks = [match.clockMs, match.clockMs];
@@ -272,7 +279,8 @@ function answer(match: Match, playerId: string, choice: number, now: number): Ma
     player.gain = quizPoints(
         question.correct.includes(choice),
         now - next.askedAt,
-        question.seconds * 1000
+        question.seconds * 1000,
+        next.rules.speedBonus !== false
     );
     player.score += player.gain;
     if (next.turns) passTurn(next, now);
@@ -312,23 +320,21 @@ function play(match: Match, seat: grid.Seat, move: number, now: number): Match |
     if (isBoardKind(match.kind)) return advance(match, seat, move, now);
     if (match.kind !== "three" && match.kind !== "four") return null;
     if (match.phase !== "playing" || match.turn !== seat || late(match, now)) return null;
-    const shape = shapeOf(match.kind);
-    const cell = grid.landing(match.board, shape, move);
-    if (cell === null) return null;
+    const shape = shapeOf(match.kind, match.rules);
+    const played = grid.playGrid(match.board, shape, seat, move);
+    if (!played) return null;
     const next = copy(match);
-    next.board[cell] = seat;
-    next.last = cell;
+    next.board = played.board;
+    next.last = played.cell;
     stopTurn(next, now);
-    const line = grid.winningLine(next.board, shape);
-    if (line) finish(next, seat, line);
-    else if (grid.legalMoves(next.board, shape).length === 0) finish(next, "draw", []);
+    if (played.winner !== null) finish(next, played.winner, played.line);
     else pass(next, now);
     return next;
 }
 
 function place(match: Match, seat: grid.Seat, ships: sea.Ship[], now: number): Match | null {
     if (match.kind !== "sea" || match.phase !== "placing" || match.fleets[seat]) return null;
-    if (!sea.validFleet(ships)) return null;
+    if (!sea.validFleet(ships, match.rules)) return null;
     const next = copy(match);
     next.fleets[seat] = ships;
     if (next.fleets[0] && next.fleets[1]) {
@@ -383,6 +389,7 @@ function shoot(
     next.last = cell;
     stopTurn(next, now);
     if (sea.seaReport(fleet, next.shots[seat]).allSunk) finish(next, seat, []);
+    else if (match.rules.hitAgain === true && next.strike?.hit) startTurn(next, now);
     else pass(next, now);
     return next;
 }
@@ -530,6 +537,7 @@ export interface Clock {
 
 export interface MatchView {
     readonly kind: PartyKind;
+    readonly rules: HouseRules;
     readonly phase: Phase;
     readonly turns: boolean;
     readonly title: string | null;
@@ -635,6 +643,7 @@ export function viewFor(match: Match, actor: Actor, now: number): MatchView {
     const placed = me && (match.phase === "reveal" || match.phase === "over");
     return {
         kind: match.kind,
+        rules: match.rules,
         phase: match.phase,
         turns: match.turns,
         title: match.quiz?.title ?? null,

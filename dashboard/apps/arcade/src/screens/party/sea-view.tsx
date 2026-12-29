@@ -175,7 +175,8 @@ export function SeaView({ view, send, shared }: MatchProps) {
     if (!sides) return null;
     const seat = view.you.seat;
     if (view.phase === "placing") {
-        if (seat !== null && !sides[seat].ready) return <Placing send={send} />;
+        if (seat !== null && !sides[seat].ready)
+            return <Placing send={send} rules={view.rules} />;
         const ships = seat === null ? null : sides[seat].ships;
         return (
             <div className="flex w-full min-w-0 flex-col items-center gap-3">
@@ -278,12 +279,16 @@ export function SeaView({ view, send, shared }: MatchProps) {
                                 }
                             />
                             <FleetStrip
+                                fleet={sea.fleetFor(view.rules)}
                                 sunk={side.sunkIds}
                                 label={t("party.shipsLeft", {
-                                    count: sea.FLEET.length - side.sunk.length
+                                    count: sea.fleetFor(view.rules).length - side.sunk.length
                                 })}
                             />
-                            {seat !== null && each === enemy && view.phase === "playing" && (
+                            {view.rules.weapons !== false &&
+                                seat !== null &&
+                                each === enemy &&
+                                view.phase === "playing" && (
                                 <Weapons
                                     mine={sides[seat]}
                                     theirs={side}
