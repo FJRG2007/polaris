@@ -6,6 +6,7 @@
  * on the network can reach.
  */
 
+import { forgetSends, sendDevicesToFilter } from "@/lib/dns-blocker/auto-send";
 import type { Outage } from "@/lib/router/alerts/rules";
 import { recentOutages } from "@/lib/router/alerts/line-store";
 import { z } from "zod";
@@ -175,12 +176,19 @@ export async function applyNetworkPlanAction(
     const user = await requireAdmin();
     try {
         const result = await networks.applyNetworkPlan(input);
+        const { routerId } = networks.applyInputSchema.parse(input);
         await recordAudit({
             actorId: user.id,
             action: "router.equipment.networks",
             targetType: "network-equipment",
-            targetId: networks.applyInputSchema.parse(input).routerId
+            targetId: routerId
         });
+        // A network added here goes to the filter too. Not awaited: the apply is done.
+        void forgetSends(routerId)
+            .then(() => sendDevicesToFilter())
+            .catch((error: unknown) =>
+                console.error("polaris: a new network was not sent to the filter:", error)
+            );
         return { result };
     } catch (error) {
         await refused(error, (input as { routerId?: unknown } | null)?.routerId);

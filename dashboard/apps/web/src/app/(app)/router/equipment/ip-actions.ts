@@ -11,6 +11,7 @@ import { requireAdmin } from "@/lib/session";
 import { recordAudit } from "@/lib/audit-service";
 import { getTranslations } from "@/lib/i18n/request";
 import { refusalFrom } from "@/lib/router/equipment/service";
+import { editSettings } from "@/lib/dns-blocker/service";
 import * as ip from "@/lib/router/equipment/ros-ip-service";
 import type { CachePage } from "@/lib/router/equipment/ros-dns";
 import type { ConnectionPage } from "@/lib/router/equipment/ros-internet";
@@ -105,7 +106,16 @@ export async function flushDnsCacheAction(input: unknown): Promise<Result> {
 }
 
 export async function forceDnsAction(input: unknown): Promise<Result> {
-    return change("router.equipment.dns-force", idOf(input), () => ip.setForceDns(input));
+    const user = await requireAdmin();
+    return change("router.equipment.dns-force", idOf(input), async () => {
+        // Taking a network off the filter by hand is a choice Polaris keeps: the
+        // automatic send would otherwise put it back.
+        if (!(await ip.setForceDns(input))) return;
+        await editSettings((current) => ({ ...current, keepNetworkDns: true }), user.id).catch(
+            (error: unknown) =>
+                console.error("polaris: the choice to leave network DNS was not saved:", error)
+        );
+    });
 }
 
 export async function readInternetAction(

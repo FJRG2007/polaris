@@ -28,6 +28,7 @@ export function DnsSettingsSection() {
     const [cacheMinText, setCacheMinText] = useField("cacheMinText");
     const [cacheMaxText, setCacheMaxText] = useField("cacheMaxText");
     const [encryptedDns, setEncryptedDns] = useField("encryptedDns");
+    const [keepNetworkDns, setKeepNetworkDns] = useField("keepNetworkDns");
     const status = useDnsBlocker().status;
     // An older status (cached before this existed) has none: nothing is known yet.
     const dot = status?.encryptedDns ?? null;
@@ -309,6 +310,18 @@ export function DnsSettingsSection() {
                                 : t("encrypted.ready", { hostname: dot.hostname })}
                         </p>
                     ) : null}
+                </CardBody>
+            </Card>
+            <Card>
+                <CardHeader>
+                    <CardTitle>{t("networkDns.title")}</CardTitle>
+                    <p className="text-xs text-muted-foreground">{t("networkDns.intro")}</p>
+                </CardHeader>
+                <CardBody className="text-sm">
+                    <label className="flex items-center gap-2">
+                        <Switch checked={keepNetworkDns} onChange={setKeepNetworkDns} />
+                        <span>{t("networkDns.keep")}</span>
+                    </label>
                 </CardBody>
             </Card>
             <DnsTransferCard />
