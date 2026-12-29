@@ -52,10 +52,28 @@ Valen para los dos:
 
 ### Apple Developer Program de pago
 
-Con la suscripción (99 USD al año) firmas tú el archivo, directamente o con SideStore o AltStore usando esa cuenta. La firma dura un año, los permisos de push y VPN están disponibles y no hay revisión de App Store.
+Con la suscripción (99 USD al año), tu Polaris firma la app y la instala desde Safari. Sin ordenador ni App Store.
 
-- Para que las llamadas suenen con la app cerrada hace falta además una clave push de Apple en **Administración > Integraciones > Apple push**. El push en una copia re-firmada de este archivo no se ha probado.
-- La app publicada todavía no tiene túnel VPN propio. **Conectar** pasa la configuración a la app de WireGuard.
+Una vez, un administrador:
+
+1. En App Store Connect, en **Usuarios y acceso > Integraciones**, crea una clave de equipo con el rol **Admin** y descarga el archivo `.p8`.
+2. La añade en **Gestión > App en iPhone** con su Key ID y su Issuer ID.
+
+Cada persona, en el iPhone, en Safari:
+
+1. Abre **Cuenta > Descargas**, elige **iOS** y después la cuenta de pago de Apple.
+2. Descarga el perfil de registro y lo instala en **Ajustes > Perfil descargado**.
+3. Toca **Instalar la app** cuando esté lista.
+
+Polaris tiene que estar abierto en una dirección HTTPS con un certificado de confianza. La app ofrece actualizarse cuando hay una versión nueva o su firma está a punto de caducar.
+
+Límites:
+
+- Apple registra como mucho 100 iPhone y 100 iPad por año de suscripción; quitar uno no libera su plaza. Cada persona puede registrar 5 dispositivos.
+- En una cuenta de Apple nueva, registrar un dispositivo puede tardar hasta 72 horas.
+- La firma ad hoc dura como mucho un año.
+- Las llamadas con la app cerrada necesitan además una clave push de Apple en **Admin > Integraciones > Apple push**, con el identificador de app que muestra Gestión > App en iPhone. Las notificaciones push en una copia firmada de nuevo no se han probado.
+- La app publicada aún no tiene túnel VPN propio. **Conectar** pasa la configuración a la app de WireGuard.
 
 ### Tiendas alternativas (UE)
 

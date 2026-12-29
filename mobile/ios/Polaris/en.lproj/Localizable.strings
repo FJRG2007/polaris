@@ -43,3 +43,7 @@
 "domain.switch" = "Switch";
 "domain.later" = "Not now";
 "domain.notReady" = "%@ isn't answering as this Polaris yet. The address stays as it is.";
+"update.title" = "Update Polaris";
+"update.body" = "Your Polaris has a newer version of this app, or its signature is about to expire.";
+"update.later" = "Later";
+"update.open" = "Open the install page";
