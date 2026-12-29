@@ -150,8 +150,9 @@ class Shooter {
     const hud = document.createElement('div');
     hud.className = 'shooter-hud';
     hud.setAttribute('aria-live', 'polite');
-    hud.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:5;font:600 14px/1.2 inherit;color:#fff;'
+    hud.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:5;font:600 14px/1.2 inherit;'
       + 'text-shadow:0 1px 2px rgba(0,0,0,.8)';
+    hud.style.color = this.theme.hud.text;
     hud.innerHTML = `
       <div data-x="cross" style="position:absolute;left:50%;top:50%;width:0;height:0">
         <span style="position:absolute;left:-1.5px;top:-1.5px;width:3px;height:3px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.6);border-radius:2px"></span>
@@ -167,11 +168,11 @@ class Shooter {
         <span style="position:absolute;left:-1px;top:-13px;width:2px;height:7px;background:currentColor;transform-origin:1px 13px;transform:rotate(315deg)"></span>
       </div>
       <div style="position:absolute;right:24px;top:84px;text-align:right;min-width:0;max-width:40vw">
-        <div data-x="stars" style="font-size:22px;letter-spacing:2px;color:#ffd24a"></div>
+        <div data-x="stars" style="font-size:22px;letter-spacing:2px"></div>
         <div data-x="weapon" style="margin-top:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div>
         <div data-x="ammo" style="font-size:26px;font-variant-numeric:tabular-nums"></div>
         <div style="margin-top:6px;width:160px;height:6px;background:rgba(255,255,255,.2);border-radius:3px;margin-left:auto">
-          <div data-x="health" style="height:100%;background:#4ade80;border-radius:3px;transform-origin:left"></div>
+          <div data-x="health" style="height:100%;border-radius:3px;transform-origin:left"></div>
         </div>
       </div>
       <div data-x="look" style="position:absolute;left:50%;top:58%;transform:translateX(-50%);max-width:90vw;text-align:center;display:none"></div>
@@ -180,6 +181,8 @@ class Shooter {
     document.body.appendChild(hud);
     this.hud = Object.fromEntries([...hud.querySelectorAll('[data-x]')].map((el) => [el.dataset.x, el]));
     this.hudRoot = hud;
+    this.hud.stars.style.color = this.theme.hud.stars;
+    this.hud.health.style.background = this.theme.hud.health;
     this.hud.hint.textContent = t('shooter.hint');
     this.hud.look.textContent = t('shooter.lookHint');
     this.hintUntil = 12;
@@ -202,7 +205,7 @@ class Shooter {
     this.hud.weapon.textContent = t(`shooter.weapons.${this.current}`);
     this.hud.ammo.textContent = isReloading(state, this.time) ? t('shooter.reloading') : `${state.magazine} / ${state.reserve}`;
     this.hud.health.style.transform = `scaleX(${Math.max(0, this.health) / PLAYER_HEALTH})`;
-    this.hud.health.style.background = this.health < 35 ? '#ef4444' : '#4ade80';
+    this.hud.health.style.background = this.health < 35 ? '#ef4444' : this.theme.hud.health;
     this.renderCrosshair(state);
     this.hud.look.style.display = document.body.dataset.input !== 'gamepad' && this.cameraSystem.needsLock?.() ? '' : 'none';
     if (this.time > this.messageUntil) this.hud.message.style.opacity = '0';
@@ -357,7 +360,7 @@ class Shooter {
     crack.buffer = noise;
     const band = context.createBiquadFilter();
     band.type = 'bandpass';
-    band.frequency.value = kind === 'pistol' ? 1800 : kind === 'smg' ? 2400 : 1200;
+    band.frequency.value = this.theme.gunTones[kind];
     band.Q.value = 0.7;
     crack.connect(band).connect(out);
     crack.start(now);
@@ -397,7 +400,10 @@ class Shooter {
       const [first, ...rest] = this.theme.crewWeapons;
       member.weapon = rest.length && Math.random() < 0.3 ? rest[0] : first;
       member.y = this.groundAt(x, z);
-      member.rig = new PersonRig({ seed: member.id * 1.618 + 0.7, scale: 0.98 + Math.random() * 0.08, girth: 1.08 });
+      member.rig = new PersonRig({
+        ...this.theme.characters.crew, seed: member.id * 1.618 + 0.7,
+        scale: this.theme.characters.crew.scale + Math.random() * this.theme.characters.crew.scaleRange
+      });
       member.group = new THREE.Group();
       member.marker = new THREE.Mesh(this.geometry.marker, this.materials.marker);
       member.marker.position.y = 2.25;

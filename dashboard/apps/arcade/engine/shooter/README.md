@@ -39,8 +39,8 @@ game.update(dt, elapsed);
 - **Vehicles** (`vehicles/define-vehicle.js`): kind (`car`, `bike`, `heli`), seats, handling, spawn tags and
   `create(controller)`, which builds the meshes. The player controller drives the `car`, `cyclist` and `helicopter`
   modes.
-- **Theme** (`combat/define-weapons.js`): the weapons (rules, `model`, `sound`), their key order, what crews carry and
-  what lies about the map.
+- **Theme** (`combat/define-weapons.js`): the weapons (rules, `model`, `sound`), their key order, what crews carry,
+  what lies about the map, the character skins, the HUD colors and the gunshot tones.
 - **Mode**: `{ id, spawnInterval, budget(shooter) }` (`modes/`).
 - **Audio**: `new WorldAudioSystem(simulation, { createSources })`, where `createSources` returns the map's
   `collect(listener, elapsed)`.
@@ -51,3 +51,8 @@ game.update(dt, elapsed);
 - `onImpact(point, surface)` for effects by surface.
 - `game.snapshot()` for player networking.
 - Weapon models and grip points are keyed by `model` in `combat/weapon-models.js`.
+
+## Not data yet
+
+The key bindings are one fixed set (`input/keybindings.js`), and player networking is each game's own
+(Skyline Roam's `remote-players.js`).

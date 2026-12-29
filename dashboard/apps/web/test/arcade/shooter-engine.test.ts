@@ -53,6 +53,9 @@ describe("the engine", () => {
         expect(game.snapshot()).toMatchObject({ mode: "person", weapon: "blaster", health: 100, x: 0, z: 10 });
         expect(Object.keys(game.controller.entities)).toEqual(["person"]);
         expect(localStorage.getItem("arena-controls")).toBeNull();
+        // The theme's own HUD color and skin, over the engine's
+        expect(document.querySelector<HTMLElement>("[data-x=\"health\"]")!.style.background).toMatch(/245, 158, 11|f59e0b/);
+        expect(game.controller.character).toMatchObject({ girth: 1.1, seed: 4.2 });
     });
 
     it("walks where the keys say", () => {

@@ -14,4 +14,8 @@ const weapons = defineWeapons({
   }
 });
 
-export const ARENA_THEME = defineTheme({ weapons, order: ['blaster', 'scatter'] });
+export const ARENA_THEME = defineTheme({ weapons, order: ['blaster', 'scatter'],
+  characters: { player: { girth: 1.1 }, crew: { girth: 1 } },
+  hud: { health: '#f59e0b' },
+  gunTones: { smg: 3000 }
+});

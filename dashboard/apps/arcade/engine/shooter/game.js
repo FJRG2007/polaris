@@ -17,7 +17,7 @@ import { PlayerController } from './player/controllers.js';
  * @param {(point: object, surface: string) => void} [options.onImpact]
  */
 export function createShooterGame({ scene, canvas, world, theme, mode, colliders = [], scenic = null, soundOn = () => true, onImpact = null }) {
-  const controller = new PlayerController(scene, colliders, world);
+  const controller = new PlayerController(scene, colliders, world, theme.characters.player);
   const cameraSystem = new CameraSystem(canvas, controller, scenic);
   scene.add(cameraSystem.camera);
   const shooter = new Shooter({
