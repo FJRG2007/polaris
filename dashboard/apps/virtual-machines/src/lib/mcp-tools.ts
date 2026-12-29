@@ -13,10 +13,11 @@ import { vmT } from "./i18n";
 import * as store from "./store";
 import * as life from "./life-store";
 import * as machines from "./machines";
+import * as moves from "./moves";
 import { engineFor, VmRefusal } from "./reach";
 import { EngineError } from "./engine/types";
 import type { AppHostTypes } from "@polaris/app-host";
-import { catalogEntry, commandSchema, copySchema, createSchema, instanceRef, pathSchema, powerSchema, snapshotSchema, writeFileSchema } from "../model/catalog";
+import { catalogEntry, commandSchema, copySchema, createSchema, instanceRef, moveSchema, pathSchema, powerSchema, snapshotSchema, writeFileSchema } from "../model/catalog";
 
 type AppMcpToolHandler = AppHostTypes["AppMcpToolHandler"];
 
@@ -107,6 +108,11 @@ const copy = tool(copySchema, ({ connectionId, name, to, snapshot }) => ({ conne
     return { name: input.to };
 });
 
+const move = tool(moveSchema, ({ connectionId, name, toConnectionId, mode }) => ({ connectionId, name, toConnectionId, mode: mode || "live" }), async (input, userId) => {
+    await moves.start(userId, input, input.toConnectionId, input.mode);
+    return { name: input.name, started: true };
+});
+
 const remove = tool(instanceRef, same, async (input, userId) => {
     await machines.remove(userId, input);
     return { name: input.name };
@@ -148,6 +154,7 @@ export const vmMcpTools: Readonly<Record<string, AppMcpToolHandler>> = {
     virtual_machines_power: power,
     virtual_machines_create: create,
     virtual_machines_copy: copy,
+    virtual_machines_move: move,
     virtual_machines_delete: remove,
     virtual_machines_snapshot: snapshot,
     virtual_machines_run: run,

@@ -149,7 +149,9 @@ const MAX_OUTPUT = 256 * 1024;
 export function instanceBody(input: CreateInstance, pool: string): Record<string, unknown> {
     const config: Record<string, string> = {
         "limits.cpu": String(input.cpus),
-        "limits.memory": `${input.memoryMiB}MiB`
+        "limits.memory": `${input.memoryMiB}MiB`,
+        // Lets it go to another server while it runs; only taken in at a start.
+        ...(input.kind === "virtual-machine" && { "migration.stateful": "true" })
     };
     const devices: Record<string, Record<string, string>> = {
         root: { type: "disk", path: "/", pool, size: `${input.diskGiB}GiB` }
@@ -196,6 +198,8 @@ export interface MoveHow {
     readonly whileRunning: boolean;
     /** Bring an earlier copy up to date instead of making a new one. */
     readonly refresh: boolean;
+    /** Devices the machine leaves behind. */
+    readonly without: readonly string[];
 }
 
 const configSchema = z.record(z.string(), z.unknown()).catch({});
@@ -394,6 +398,12 @@ export class IncusEngine implements VmEngine {
         }
     }
 
+    /** Memory nothing on the server is using, or null where it does not say. */
+    async freeMemoryMiB(): Promise<number | null> {
+        const row = z.object({ memory: z.object({ total: z.number(), used: z.number() }) }).safeParse(await this.call("GET", "/1.0/resources"));
+        return row.success && row.data.memory.total > 0 ? Math.round((row.data.memory.total - row.data.memory.used) / 1024 / 1024) : null;
+    }
+
     /** Let a virtual machine be moved while it is on, counted from its next start. */
     async allowLiveMoves(name: string): Promise<void> {
         await this.call("PATCH", this.instance(name), { config: { "migration.stateful": "true" } });
@@ -424,7 +434,7 @@ export class IncusEngine implements VmEngine {
                 architecture: machine.architecture,
                 description: machine.description,
                 config: machine.config,
-                devices: { ...machine.devices, ...target.rootFor(machine) },
+                devices: Object.fromEntries(Object.entries({ ...machine.devices, ...target.rootFor(machine) }).filter(([device]) => !how.without.includes(device))),
                 profiles: machine.profiles,
                 ephemeral: machine.ephemeral,
                 source: {

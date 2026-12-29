@@ -27,7 +27,7 @@ const USAGE_MS = 5_000;
 /** How often an open console says somebody is there, well inside the shortest wait. */
 const AWAKE_MS = 60_000;
 
-function bytes(value: number | null): string {
+export function bytesLabel(value: number | null): string {
     if (value === null) return "-";
     const units = ["B", "KiB", "MiB", "GiB", "TiB"];
     let size = value;
@@ -118,8 +118,8 @@ function UsageTab({ target, running, onError }: { target: Target; running: boole
     if (!usage) return <div className="h-24 animate-pulse rounded-md bg-muted" />;
     const rows: [string, string][] = [
         [t("usage.cpu"), cpu === null ? "-" : t("usage.cpuValue", { percent: cpu.toFixed(0) })],
-        [t("usage.memory"), usage.memoryTotalBytes ? `${bytes(usage.memoryBytes)} / ${bytes(usage.memoryTotalBytes)}` : bytes(usage.memoryBytes)],
-        [t("usage.disk"), usage.diskTotalBytes ? `${bytes(usage.diskBytes)} / ${bytes(usage.diskTotalBytes)}` : bytes(usage.diskBytes)],
+        [t("usage.memory"), usage.memoryTotalBytes ? `${bytesLabel(usage.memoryBytes)} / ${bytesLabel(usage.memoryTotalBytes)}` : bytesLabel(usage.memoryBytes)],
+        [t("usage.disk"), usage.diskTotalBytes ? `${bytesLabel(usage.diskBytes)} / ${bytesLabel(usage.diskTotalBytes)}` : bytesLabel(usage.diskBytes)],
         [t("usage.processes"), usage.processes === null || usage.processes < 0 ? "-" : String(usage.processes)],
         [t("usage.addresses"), usage.addresses.join(", ") || "-"]
     ];

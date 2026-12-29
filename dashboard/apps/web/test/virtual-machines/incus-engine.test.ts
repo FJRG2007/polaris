@@ -89,7 +89,7 @@ describe("machines", () => {
             name: "web-2",
             type: "virtual-machine",
             source: { type: "image", mode: "pull", server: "https://images.linuxcontainers.org", protocol: "simplestreams", alias: "ubuntu/noble" },
-            config: { "limits.cpu": "2", "limits.memory": "2048MiB" },
+            config: { "limits.cpu": "2", "limits.memory": "2048MiB", "migration.stateful": "true" },
             devices: { root: { type: "disk", path: "/", pool: "default", size: "20GiB" } },
             start: true
         });
@@ -228,7 +228,7 @@ describe("instanceBody", () => {
             name: "win",
             type: "virtual-machine",
             source: { type: "none" },
-            config: { "limits.cpu": "4", "limits.memory": "8192MiB" },
+            config: { "limits.cpu": "4", "limits.memory": "8192MiB", "migration.stateful": "true" },
             devices: {
                 root: { type: "disk", path: "/", pool: "default", size: "64GiB" },
                 install: { type: "disk", pool: "default", source: "win11", "boot.priority": "10" },

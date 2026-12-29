@@ -73,8 +73,22 @@ export async function listOperations(filter: { connectionId?: string; instance?:
 /** Close what a restart cut short, and drop what is older than ninety days. */
 export async function tidyOperations(): Promise<void> {
     const open = await db();
-    await open.execute("UPDATE vm_operation SET status = 'failed', failure = 'interrupted', finished_at = now() WHERE status = 'running' AND started_at < now() - interval '1 hour'");
+    await open.execute("UPDATE vm_operation SET status = 'failed', failure = 'interrupted', finished_at = now() WHERE status = 'running' AND started_at < now() - interval '1 hour' AND NOT EXISTS (SELECT 1 FROM vm_move WHERE vm_move.id = vm_operation.id)");
     await open.execute("DELETE FROM vm_operation WHERE started_at < now() - interval '90 days'");
+}
+
+/** A machine now lives on another server: its history and its wait follow it. */
+export async function moveMachine(from: string, instance: string, to: string): Promise<void> {
+    const open = await db();
+    await open.execute("UPDATE vm_operation SET connection_id = $3::uuid WHERE connection_id = $1::uuid AND instance = $2", from, instance, to);
+    await forgetIdle(to, instance);
+    // The new server counts its use from zero, so the first reading there has nothing to be compared with.
+    await open.execute(
+        "UPDATE vm_idle SET connection_id = $3::uuid, active_at = now(), paused_at = NULL, read_at = NULL WHERE connection_id = $1::uuid AND instance = $2",
+        from,
+        instance,
+        to
+    );
 }
 
 export interface IdleRow {

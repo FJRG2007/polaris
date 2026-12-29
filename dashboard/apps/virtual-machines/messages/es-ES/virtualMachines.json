@@ -199,7 +199,11 @@
         "notRunning": "Esta máquina está apagada. Enciéndela antes.",
         "noAgent": "Esta máquina aún no ejecuta comandos desde aquí. Puede que siga arrancando o que su sistema no lo admita.",
         "noFile": "Ese archivo o carpeta no está.",
-        "fileRefused": "La máquina no lo ha permitido. Puede que el archivo sea muy grande o la carpeta no esté vacía."
+        "fileRefused": "La máquina no lo ha permitido. Puede que el archivo sea muy grande o la carpeta no esté vacía.",
+        "moving": "Esta máquina se está moviendo. Espera a que llegue.",
+        "moveSame": "Ya está en ese hipervisor.",
+        "moveChanged": "Ahora no se puede mover así. Revisa el traslado.",
+        "connectionMoving": "Se está moviendo una máquina desde o hacia este hipervisor. Espera a que acabe."
     },
     "engine": {
         "unreachable": "El hipervisor no ha respondido.",
@@ -317,7 +321,45 @@
             "schedule": "Programa cambiado",
             "command": "Comando",
             "file-write": "Archivo escrito",
-            "file-delete": "Archivo borrado"
+            "file-delete": "Archivo borrado",
+            "move": "Movida"
         }
+    },
+    "move": {
+        "open": "Mover",
+        "title": "Mover {name}",
+        "description": "A otro de tus hipervisores, con su disco, ajustes e instantáneas.",
+        "to": "Mover a",
+        "pick": "Elige un hipervisor",
+        "checking": "Comprobando ambos",
+        "modes": {
+            "live": "Sigue encendida todo el tiempo y nada se reinicia dentro.",
+            "short": "Se copia encendida y luego se apaga un momento para traer lo que cambió.",
+            "off": "Está apagada y sigue así hasta que la enciendas allí."
+        },
+        "reasons": {
+            "container": "Los contenedores no se pueden mover encendidos.",
+            "version": "Para moverla sin apagarla, ambos servidores necesitan Incus 7.7 o posterior.",
+            "setting": "Esta máquina no se preparó para moverse encendida.",
+            "installer": "Aún tiene el disco de instalación, que no se lleva."
+        },
+        "newAddress": "Su dirección cambiará: la red en la que está es propia de cada servidor. Lo que se conecte a ella por dirección tendrá que usar la nueva.",
+        "sameAddress": "Conserva su dirección.",
+        "problems": {
+            "paused": "Reanuda esta máquina antes de moverla.",
+            "nameTaken": "Ese servidor ya tiene una máquina con este nombre.",
+            "profile": "Ese servidor no tiene los perfiles que usa esta máquina.",
+            "network": "Ese servidor no tiene la red en la que está esta máquina.",
+            "hardware": "Esta máquina usa hardware del servidor en el que está.",
+            "disk": "Esta máquina tiene más discos que el suyo, y esos no se pueden mover desde aquí.",
+            "memory": "Ese servidor no tiene suficiente memoria libre."
+        },
+        "submitLive": "Mover sin apagar",
+        "submitShort": "Mover con un corte breve",
+        "submitOff": "Mover",
+        "starting": "Iniciando",
+        "progress": "Moviendo a {to}",
+        "progressSize": "Moviendo a {to}, {size} por ahora",
+        "finishing": "Terminando de mover a {to}"
     }
 }

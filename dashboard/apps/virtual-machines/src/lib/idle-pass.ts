@@ -11,6 +11,7 @@ import { idleStep } from "./idle";
 import { engineFor } from "./reach";
 import * as life from "./life-store";
 import { pauseIdle } from "./machines";
+import { ofConnection } from "./move-store";
 
 /** Hypervisors read at once, and machines read at once on each. */
 const WIDTH = 6;
@@ -37,7 +38,9 @@ export async function pauseUnused(now: () => Date = () => new Date()): Promise<v
         const engine = await engineFor(connection);
         try {
             const machines = new Map((await engine.listInstances()).map((one) => [one.name, one]));
+            const moving = new Set((await ofConnection(connection.id)).map((one) => one.instance));
             await each(byConnection.get(connection.id)!, async (row) => {
+                if (moving.has(row.instance)) return;
                 const machine = machines.get(row.instance);
                 // Deleted on the hypervisor itself.
                 if (!machine) return life.forgetIdle(connection.id, row.instance);

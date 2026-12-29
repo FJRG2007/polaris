@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import type { TLSSocket } from "node:tls";
 import type { AddressInfo } from "node:net";
 import { createServer, type Server } from "node:https";
+import { transfers, type MovableMachine, type Trouble } from "./incus-transfers";
 import { createClientIdentity, type ClientIdentity } from "../../../virtual-machines/src/lib/engine/x509";
 
 export interface Seen {
@@ -35,6 +36,19 @@ export interface StandIn {
     command: { code: number; stdout: string; stderr: string };
     /** Each machine's CPU and network counters, over the defaults. */
     counters: Record<string, { cpu: number; bytes: number }>;
+    /** What this server can do, as Incus names it. */
+    extensions: string[];
+    profiles: string[];
+    networks: Record<string, { type: string; managed: boolean; config: Record<string, string> }>;
+    memory: { total: number; used: number };
+    /** How a machine sent from here or arriving here goes wrong. */
+    trouble: Trouble;
+    /** How many messages a disk is. */
+    chunks: number;
+    /** Whether this server takes what arrives slowly. */
+    slow: boolean;
+    /** Every connection to it drops until this is false again. */
+    down: boolean;
     close(): Promise<void>;
 }
 
@@ -52,8 +66,17 @@ export async function startIncusStandIn(): Promise<StandIn> {
         instances: [],
         files: {},
         command: { code: 0, stdout: "", stderr: "" },
-        counters: {}
+        counters: {},
+        extensions: ["instance_migration_keep_paused"],
+        profiles: ["default"],
+        networks: { br0: { type: "bridge", managed: false, config: {} } },
+        memory: { total: 64 * 1024 ** 3, used: 1024 ** 3 },
+        trouble: null,
+        chunks: 40,
+        slow: false,
+        down: false
     };
+    const moves = transfers({ chunks: () => state.chunks, trouble: () => state.trouble, slow: () => state.slow });
     const results = new Map<string, unknown>();
     const outputs = new Map<string, string>();
     const named = (name: string) => state.instances.find((one) => one.name === name);
@@ -81,7 +104,7 @@ export async function startIncusStandIn(): Promise<StandIn> {
                 send(202, { type: "async", status_code: 100, operation: `/1.0/operations/${id}`, metadata: { id } });
             };
             const key = `${req.method} ${url.pathname}`;
-            if (key === "GET /1.0") return sync({ auth: trusted ? "trusted" : "untrusted", environment: { server_version: "6.0" } });
+            if (key === "GET /1.0") return sync({ auth: trusted ? "trusted" : "untrusted", environment: { server_version: "6.0" }, api_extensions: state.extensions });
             if (key === "POST /1.0/certificates") {
                 const asked = JSON.parse(body.toString() || "{}") as { trust_token?: string };
                 if (!state.token || asked.trust_token !== state.token) return error(403, "not authorized");
@@ -89,6 +112,20 @@ export async function startIncusStandIn(): Promise<StandIn> {
                 return sync();
             }
             if (!trusted) return error(403, "not authorized");
+            const transfer = moves.running.get(url.pathname.split("/")[3] ?? "");
+            if (transfer && url.pathname.startsWith("/1.0/operations/")) {
+                if (req.method === "DELETE") return transfer.end("cancelled"), sync();
+                return void transfer.outcome.then((failure) => sync(failure ? { status: "Failure", status_code: 400, err: failure } : { status: "Success", status_code: 200, err: "" }));
+            }
+            const moving = (made: { secrets: Record<string, string> }, id: string) =>
+                send(202, { type: "async", status_code: 100, operation: `/1.0/operations/${id}`, metadata: { id, metadata: made.secrets } });
+            const nextId = () => `${String((operations += 1)).padStart(8, "0")}-aaaa-bbbb-cccc-dddddddddddd`;
+            if (key === "GET /1.0/profiles") return sync(state.profiles.map((name) => `/1.0/profiles/${name}`));
+            if (key === "GET /1.0/resources") return sync({ memory: state.memory });
+            if (key.startsWith("GET /1.0/networks/")) {
+                const network = state.networks[url.pathname.split("/")[3]!];
+                return network ? sync(network) : error(404, "not found");
+            }
             if (url.pathname.startsWith("/1.0/operations/") && url.pathname.endsWith("/wait")) {
                 const failed = state.failNextOperation || results.get(url.pathname.split("/")[3]!) === "failed";
                 state.failNextOperation = false;
@@ -99,11 +136,28 @@ export async function startIncusStandIn(): Promise<StandIn> {
             const [, , , machineName = "", part = ""] = url.pathname.split("/");
             const machine = url.pathname.startsWith("/1.0/instances/") ? named(machineName) : undefined;
             if (key === "POST /1.0/instances") {
-                const asked = JSON.parse(body.toString()) as { name: string; source: { type: string; source?: string } };
+                const asked = JSON.parse(body.toString()) as { name: string; source: { type: string; source?: string; live?: boolean; refresh?: boolean } };
+                if (asked.source.type === "migration") {
+                    if (named(asked.name) && !asked.source.refresh) return error(409, "already exists");
+                    const id = nextId();
+                    return moving(
+                        moves.receive(id, Boolean(asked.source.live), (disk) => {
+                            state.instances = state.instances.filter((one) => one.name !== asked.name);
+                            state.instances.push({ ...asked, disk, source: undefined, expanded_devices: asked, status: asked.source.live ? "Running" : "Stopped" });
+                        }),
+                        id
+                    );
+                }
                 const from = asked.source.type === "copy" ? named(asked.source.source!.split("/")[0]!) : undefined;
                 if (from) state.instances.push({ ...from, name: asked.name, status: "Running" });
             } else if (machine && !part && req.method === "GET") return sync(machine);
-            else if (machine && !part && req.method === "PATCH") {
+            else if (machine && !part && req.method === "POST") {
+                const asked = JSON.parse(body.toString()) as { live: boolean; keep_paused?: boolean; allow_inconsistent: boolean };
+                if (!asked.live && !asked.allow_inconsistent && machine.status !== "Stopped") return error(400, "Instance is running");
+                const id = nextId();
+                if (asked.live && !asked.keep_paused) return error(400, "the stand-in only hands over");
+                return moving(moves.send(id, machine as MovableMachine, asked.live), id);
+            } else if (machine && !part && req.method === "PATCH") {
                 const asked = JSON.parse(body.toString()) as { config?: object; devices?: object };
                 machine.config = { ...(machine.config as object), ...asked.config };
                 machine.devices = { ...(machine.devices as object), ...asked.devices };
@@ -113,8 +167,8 @@ export async function startIncusStandIn(): Promise<StandIn> {
                 state.instances = state.instances.filter((one) => one !== machine);
                 return async();
             } else if (machine && part === "state" && req.method === "PUT") {
-                const { action } = JSON.parse(body.toString()) as { action: string };
-                if (action === "stop" && machine.status === "Frozen") return error(400, "Instance is frozen");
+                const { action, force } = JSON.parse(body.toString()) as { action: string; force?: boolean };
+                if (action === "stop" && !force && machine.status === "Frozen") return error(400, "Instance is frozen");
                 machine.status = { stop: "Stopped", freeze: "Frozen" }[action] ?? "Running";
                 return async();
             } else if (machine && part === "state" && req.method === "GET") {
@@ -184,6 +238,8 @@ export async function startIncusStandIn(): Promise<StandIn> {
             return error(404, "not found");
         });
     });
+    server.on("upgrade", (req, socket, head) => moves.upgrade(req, socket, head));
+    server.on("connection", (socket) => state.down && socket.destroy());
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     return Object.assign(state, {
         port: (server.address() as AddressInfo).port,

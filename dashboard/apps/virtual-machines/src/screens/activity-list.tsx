@@ -24,6 +24,7 @@ const ACTIONS = [
     "pause",
     "resume",
     "copy",
+    "move",
     "resize",
     "delete",
     "snapshot-create",
@@ -103,7 +104,7 @@ export function ActivityList({ connectionId, instance, onError }: { connectionId
                                 <p className="truncate" title={[action, one.instance, one.subject].filter(Boolean).join(" - ")}>
                                     <span className="font-medium">{action}</span>
                                     {!instance && <span> {one.instance}</span>}
-                                    {one.subject && one.subject !== "idle" && <span className="text-muted-foreground">{one.action === "copy" ? ` -> ${one.subject}` : ` ${one.subject}`}</span>}
+                                    {one.subject && one.subject !== "idle" && <span className="text-muted-foreground">{one.action === "copy" || one.action === "move" ? ` -> ${one.subject}` : ` ${one.subject}`}</span>}
                                 </p>
                                 <p className="truncate text-xs text-muted-foreground">
                                     {one.subject === "idle" ? t("activity.unused") : who} <span aria-hidden>-</span> <hostUi.relativeTime.RelativeTime iso={one.startedAt} />

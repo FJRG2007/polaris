@@ -168,6 +168,15 @@ export const copySchema = instanceRef
     .extend({ to: instanceName, snapshot: objectName.nullable().default(null) })
     .refine((input) => input.to !== input.name, { path: ["to"], message: "same" });
 
+export const movePlanSchema = instanceRef.extend({ toConnectionId: z.string().uuid() }).refine((input) => input.toConnectionId !== input.connectionId, { path: ["toConnectionId"], message: "same" });
+
+export const MOVE_MODES = ["live", "short", "off"] as const;
+
+/** `mode` is what the reader was told would happen, and agreed to. */
+export const moveSchema = instanceRef
+    .extend({ toConnectionId: z.string().uuid(), mode: z.enum(MOVE_MODES) })
+    .refine((input) => input.toConnectionId !== input.connectionId, { path: ["toConnectionId"], message: "same" });
+
 export const resizeSchema = instanceRef.extend({
     cpus: z.number().int().min(LIMITS.cpus.min).max(LIMITS.cpus.max),
     memoryMiB: z.number().int().min(LIMITS.memoryMiB.min).max(LIMITS.memoryMiB.max),

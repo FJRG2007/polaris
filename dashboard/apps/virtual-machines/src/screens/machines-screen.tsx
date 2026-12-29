@@ -8,7 +8,7 @@
 
 import { hostUi } from "@polaris/app-host/client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Copy, History, MonitorCog, MoreHorizontal, Pause, Play, Plus, RefreshCw, RotateCw, Server, Square, SquareArrowOutUpRight, Trash2, type LucideIcon } from "lucide-react";
+import { ArrowRightLeft, Copy, History, MonitorCog, MoreHorizontal, Pause, Play, Plus, RefreshCw, RotateCw, Server, Square, SquareArrowOutUpRight, Trash2, type LucideIcon } from "lucide-react";
 import {
     Badge,
     Button,
@@ -34,9 +34,10 @@ import {
 import { useVmT } from "./i18n";
 import * as actions from "../actions/machines";
 import { CopyDialog } from "./copy-dialog";
+import { MoveDialog } from "./move-dialog";
 import { ActivityList } from "./activity-list";
 import { CreateDialog } from "./create-dialog";
-import { MachinePanel } from "./machine-panel";
+import { bytesLabel, MachinePanel } from "./machine-panel";
 import { ConnectDialog } from "./connect-dialog";
 import type { ConnectionView, MachineView } from "../lib/service";
 
@@ -101,6 +102,7 @@ export function MachinesScreen({ initialConnection }: { initialConnection?: stri
     const [connecting, setConnecting] = useState(false);
     const [creatingOn, setCreatingOn] = useState<ConnectionView | null>(null);
     const [copying, setCopying] = useState<Row | null>(null);
+    const [moving, setMoving] = useState<Row | null>(null);
     const [activity, setActivity] = useState(false);
     const [activityError, setActivityError] = useState<string | null>(null);
     const [open, setOpen] = useState<{ connectionId: string; name: string } | null>(null);
@@ -218,10 +220,13 @@ export function MachinesScreen({ initialConnection }: { initialConnection?: stri
 
     const menuOf = (row: Row): MenuAction[] => {
         const { machine } = row;
+        const opens: MenuAction = { key: "open", label: t("machines.open"), icon: SquareArrowOutUpRight, run: () => setOpen({ connectionId: row.connection.id, name: machine.name }) };
+        // Nothing else can be done to it until it has arrived.
+        if (machine.moving) return [opens];
         const act = (key: Power, icon: LucideIcon): MenuAction => ({ key, icon, label: t(`power.${key}`), run: () => void power(row, key) });
         const frozen = machine.status === "Frozen";
         return [
-            { key: "open", label: t("machines.open"), icon: SquareArrowOutUpRight, run: () => setOpen({ connectionId: row.connection.id, name: machine.name }) },
+            opens,
             ...(frozen ? [act("resume", Play)] : []),
             ...(!machine.running && !frozen ? [act("start", Play)] : []),
             ...(machine.running ? [act("pause", Pause)] : []),
@@ -229,6 +234,7 @@ export function MachinesScreen({ initialConnection }: { initialConnection?: stri
             ...(manage
                 ? [
                       { key: "copy", label: t("copy.open"), icon: Copy, run: () => setCopying(row) },
+                      ...(connections.length > 1 ? [{ key: "move", label: t("move.open"), icon: ArrowRightLeft, run: () => setMoving(row) }] : []),
                       { key: "delete", label: t("delete.open"), icon: Trash2, run: () => void remove(row) }
                   ]
                 : [])
@@ -419,6 +425,18 @@ export function MachinesScreen({ initialConnection }: { initialConnection?: stri
                     }}
                 />
             )}
+            {moving && (
+                <MoveDialog
+                    target={{ connectionId: moving.connection.id, name: moving.machine.name }}
+                    connections={connections}
+                    onClose={() => setMoving(null)}
+                    onStarted={async () => {
+                        const { id } = moving.connection;
+                        setMoving(null);
+                        await loadMachines(id);
+                    }}
+                />
+            )}
             {activity && (
                 <Dialog open onOpenChange={(next) => !next && setActivity(false)}>
                     <DialogContent className="max-h-[90vh] w-[min(44rem,calc(100vw-2rem))] max-w-none overflow-y-auto">
@@ -447,7 +465,7 @@ export function MachinesScreen({ initialConnection }: { initialConnection?: stri
                             </DialogTitle>
                             <DialogDescription>
                                 {t(opened.machine.kind === "virtual-machine" ? "machines.vm" : "machines.container")}
-                                {(opened.machine.pausesAt || opened.machine.pausedIdle) && <span aria-hidden> - </span>}
+                                {(opened.machine.moving || opened.machine.pausesAt || opened.machine.pausedIdle) && <span aria-hidden> - </span>}
                                 <PausesIn machine={opened.machine} />
                             </DialogDescription>
                         </DialogHeader>
@@ -482,9 +500,15 @@ function StateBadge({ machine, busy }: { machine: MachineView; busy: string | un
     return <Badge variant={busy || machine.status === "Frozen" ? "warning" : machine.running ? "success" : "neutral"}>{busy ?? statusLabel(t, machine.status)}</Badge>;
 }
 
-/** When it pauses if nobody uses it, or that it did. */
+function movingLabel(t: ReturnType<typeof useVmT>, { to, stage, bytes }: NonNullable<MachineView["moving"]>): string {
+    if (stage === "cleaning") return t("move.finishing", { to });
+    return bytes > 0 ? t("move.progressSize", { to, size: bytesLabel(bytes) }) : t("move.progress", { to });
+}
+
+/** Where it is going, when it pauses if nobody uses it, or that it did. */
 function PausesIn({ machine }: { machine: MachineView }) {
     const t = useVmT();
+    if (machine.moving) return <span className="text-xs text-muted-foreground">{movingLabel(t, machine.moving)}</span>;
     if (machine.pausedIdle) return <span className="text-xs text-muted-foreground">{t("machines.pausedIdle")}</span>;
     if (!machine.pausesAt) return null;
     // The check runs every minute, so the last one is already on its way.

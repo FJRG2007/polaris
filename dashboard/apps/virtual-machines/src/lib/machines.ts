@@ -12,6 +12,7 @@ import { host } from "@polaris/app-host";
 import { randomBytes } from "node:crypto";
 import { APP_ID, forgetLicense } from "./store";
 import type { IncusEngine } from "./engine/incus";
+import { isMoving } from "./move-store";
 import { refuse, VmRefusal, withEngine } from "./reach";
 import { catalogEntry, type CreateInput, type ResizeInput, type ScheduleInput } from "../model/catalog";
 import { EngineError, type CreateInstance, type ExecResult, type InstanceSummary, type MachineFile, type PowerAction } from "./engine/types";
@@ -49,6 +50,8 @@ async function announce(target: Target, event: string, kind: string): Promise<vo
 
 /** Do one thing to a machine, keeping what it was, who asked and how it ended. */
 async function recorded<T>(actor: Actor, target: Target, action: string, subject: string | null, work: (engine: IncusEngine) => Promise<T>, kind = ""): Promise<T> {
+    // Between two servers, what is done to one of them would not reach the other.
+    if (await isMoving(target.connectionId, target.name)) return refuse("errors.moving");
     const id = await life.startOperation({ connectionId: target.connectionId, instance: target.name, action, subject, actorId: actor });
     try {
         const result = await withEngine(target.connectionId, work);

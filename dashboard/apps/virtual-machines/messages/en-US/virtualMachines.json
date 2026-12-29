@@ -199,7 +199,11 @@
         "notRunning": "This machine is off. Start it first.",
         "noAgent": "This machine does not run commands from here yet. It may still be starting, or its system does not support it.",
         "noFile": "That file or folder is not there.",
-        "fileRefused": "The machine did not allow it. The file may be too large, or the folder not empty."
+        "fileRefused": "The machine did not allow it. The file may be too large, or the folder not empty.",
+        "moving": "This machine is being moved. Wait until it has arrived.",
+        "moveSame": "It is already on that hypervisor.",
+        "moveChanged": "It cannot be moved that way now. Check the move again.",
+        "connectionMoving": "A machine is being moved to or from this hypervisor. Wait until it ends."
     },
     "engine": {
         "unreachable": "The hypervisor did not answer.",
@@ -317,7 +321,45 @@
             "schedule": "Schedule changed",
             "command": "Command run",
             "file-write": "File written",
-            "file-delete": "File deleted"
+            "file-delete": "File deleted",
+            "move": "Moved"
         }
+    },
+    "move": {
+        "open": "Move",
+        "title": "Move {name}",
+        "description": "To another of your hypervisors, with its disk, settings and snapshots.",
+        "to": "Move to",
+        "pick": "Choose a hypervisor",
+        "checking": "Checking both servers",
+        "modes": {
+            "live": "It keeps running the whole time, with nothing inside restarted.",
+            "short": "It is copied while it runs, then stops for a moment to bring over what changed.",
+            "off": "It is off and stays off until you start it there."
+        },
+        "reasons": {
+            "container": "Containers cannot be moved while they run.",
+            "version": "To move it without stopping, both servers need Incus 7.7 or later.",
+            "setting": "This machine was not made ready to move while it runs.",
+            "installer": "It still has its installer disc, which stays behind."
+        },
+        "newAddress": "Its address will change: the network it is on belongs to each server. Whatever connects to it by address has to use the new one.",
+        "sameAddress": "It keeps its address.",
+        "problems": {
+            "paused": "Resume this machine before moving it.",
+            "nameTaken": "That server already has a machine with this name.",
+            "profile": "That server does not have the profiles this machine uses.",
+            "network": "That server does not have the network this machine is on.",
+            "hardware": "This machine uses hardware of the server it is on.",
+            "disk": "This machine has more disks than its own, and those cannot be moved from here.",
+            "memory": "That server does not have enough free memory for it."
+        },
+        "submitLive": "Move without stopping",
+        "submitShort": "Move with a short stop",
+        "submitOff": "Move",
+        "starting": "Starting",
+        "progress": "Moving to {to}",
+        "progressSize": "Moving to {to}, {size} so far",
+        "finishing": "Finishing the move to {to}"
     }
 }

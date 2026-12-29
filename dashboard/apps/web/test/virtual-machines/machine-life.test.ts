@@ -33,6 +33,7 @@ vi.mock("../../../virtual-machines/src/lib/store", () => ({
     listConnections: async () => kept.connections,
     forgetLicense: async () => {}
 }));
+vi.mock("../../../virtual-machines/src/lib/move-store", () => ({ isMoving: async () => false, ofConnection: async () => [] }));
 vi.mock("../../../virtual-machines/src/lib/life-store", () => ({
     startOperation: async (entry: { connectionId: string; instance: string; action: string; subject: string | null; actorId: string | null }) =>
         String(kept.operations.push({ ...entry, status: "running", failure: null }) - 1),

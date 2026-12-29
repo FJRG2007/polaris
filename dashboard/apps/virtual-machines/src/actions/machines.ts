@@ -12,6 +12,8 @@ import {
     connectServerSchema,
     connectTokenSchema,
     copySchema,
+    movePlanSchema,
+    moveSchema,
     createSchema,
     idleSchema,
     instanceRef,
@@ -86,6 +88,21 @@ export async function copyAction(input: unknown): Promise<Outcome<object>> {
     if (!parsed.success) return invalid();
     return outcome(async () => {
         await service.copyInstance(parsed.data, parsed.data.to, parsed.data.snapshot);
+        return {};
+    });
+}
+
+export async function movePlanAction(input: unknown): Promise<Outcome<{ plan: Awaited<ReturnType<typeof service.planMove>> }>> {
+    const parsed = movePlanSchema.safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(async () => ({ plan: await service.planMove(parsed.data, parsed.data.toConnectionId) }));
+}
+
+export async function moveAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = moveSchema.safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(async () => {
+        await service.moveInstance(parsed.data, parsed.data.toConnectionId, parsed.data.mode);
         return {};
     });
 }

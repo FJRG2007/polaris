@@ -294,6 +294,44 @@
                     "output": { "name": "string" }
                 },
                 {
+                    "name": "virtual_machines_move",
+                    "title": { "en-US": "Move a machine", "es-ES": "Mover una máquina" },
+                    "description": {
+                        "en-US": "Starts moving a machine to another hypervisor and answers at once; the list shows when it has arrived. It is refused when it cannot go the way asked for.",
+                        "es-ES": "Empieza a mover una máquina a otro hipervisor y responde al momento; la lista muestra cuándo ha llegado. Se rechaza si no puede ir como se pidió."
+                    },
+                    "permission": "virtual-machines.manage",
+                    "readOnly": false,
+                    "destructive": true,
+                    "fields": [
+                        {
+                            "key": "connectionId",
+                            "kind": "id",
+                            "required": true,
+                            "label": { "en-US": "Hypervisor", "es-ES": "Hipervisor" }
+                        },
+                        {
+                            "key": "name",
+                            "kind": "string",
+                            "required": true,
+                            "label": { "en-US": "Machine", "es-ES": "Máquina" }
+                        },
+                        {
+                            "key": "toConnectionId",
+                            "kind": "id",
+                            "required": true,
+                            "label": { "en-US": "Move to", "es-ES": "Mover a" }
+                        },
+                        {
+                            "key": "mode",
+                            "kind": "string",
+                            "label": { "en-US": "How", "es-ES": "Cómo" },
+                            "hint": { "en-US": "live keeps it running, short stops it for a moment, off is for one that is off. Empty means live.", "es-ES": "live la mantiene encendida, short la apaga un momento, off es para una apagada. Vacío es live." }
+                        }
+                    ],
+                    "output": { "name": "string", "started": "boolean" }
+                },
+                {
                     "name": "virtual_machines_delete",
                     "title": { "en-US": "Delete a machine", "es-ES": "Borrar una máquina" },
                     "description": {

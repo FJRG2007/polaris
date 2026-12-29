@@ -16,6 +16,9 @@
  */
 
 import * as store from "./store";
+import * as moves from "./moves";
+import { ofConnection, type MoveStage } from "./move-store";
+import type { MoveMode, MovePlan } from "./move-plan";
 import * as life from "./life-store";
 import * as machines from "./machines";
 import { own } from "./own-permission";
@@ -226,6 +229,7 @@ export async function connectServer(name: string, hostId: string, install: boole
 /** Forget a connection. The machines keep running where they are. */
 export async function removeConnection(connectionId: string): Promise<void> {
     await requireManage();
+    if ((await ofConnection(connectionId)).length > 0) return refuse("errors.connectionMoving");
     await store.removeConnection(connectionId);
 }
 
@@ -239,19 +243,31 @@ export interface MachineView extends InstanceSummary {
     readonly pausesAt: string | null;
     /** Paused because nobody used it, so working in it brings it back. */
     readonly pausedIdle: boolean;
+    /** On its way to another server; null while it is not. */
+    readonly moving: { readonly to: string; readonly mode: MoveMode; readonly stage: MoveStage; readonly bytes: number } | null;
 }
 
 export async function listInstances(connectionId: string): Promise<MachineView[]> {
     await requireUse();
-    const [instances, idle] = await Promise.all([withEngine(connectionId, (engine) => engine.listInstances()), life.listIdle(connectionId)]);
+    const [instances, idle, moves] = await Promise.all([
+        withEngine(connectionId, (engine) => engine.listInstances()),
+        life.listIdle(connectionId),
+        ofConnection(connectionId)
+    ]);
+    const leaving = new Map(moves.filter((one) => one.from_connection === connectionId).map((one) => [one.instance, one]));
+    // Half of a machine until it is all here: it is listed where it comes from.
+    const arriving = new Set(moves.filter((one) => one.to_connection === connectionId).map((one) => one.instance));
+    const names = leaving.size > 0 ? new Map((await store.listConnections()).map((row) => [row.id, row.name])) : null;
     const policies = new Map(idle.map((row) => [row.instance, row]));
-    return instances.map((one) => {
+    return instances.filter((one) => !arriving.has(one.name)).map((one) => {
         const policy = policies.get(one.name);
+        const move = leaving.get(one.name);
         return {
             ...one,
             idleMinutes: policy?.minutes ?? null,
             pausesAt: policy && one.running ? new Date(policy.active_at.getTime() + policy.minutes * 60_000).toISOString() : null,
-            pausedIdle: Boolean(policy?.paused_at) && one.status === "Frozen"
+            pausedIdle: Boolean(policy?.paused_at) && one.status === "Frozen",
+            moving: move ? { to: names?.get(move.to_connection) ?? "", mode: move.mode, stage: move.stage, bytes: move.bytes } : null
         };
     });
 }
@@ -272,6 +288,16 @@ export async function power(connectionId: string, name: string, action: PowerAct
 
 export async function copyInstance(target: machines.Target, to: string, snapshot: string | null): Promise<void> {
     await machines.copy((await requireManage()).id, target, to, snapshot);
+}
+
+/** How the machine would go to another server, and what is in the way. */
+export async function planMove(target: machines.Target, toConnectionId: string): Promise<MovePlan> {
+    await requireManage();
+    return moves.plan(target, toConnectionId);
+}
+
+export async function moveInstance(target: machines.Target, toConnectionId: string, mode: MoveMode): Promise<void> {
+    await moves.start((await requireManage()).id, target, toConnectionId, mode);
 }
 
 export async function resizeInstance(input: ResizeInput): Promise<void> {
