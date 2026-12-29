@@ -44,7 +44,7 @@ vi.mock("@/lib/session-guard", () => ({ revokeSessionsRefusedByRules: async () =
 vi.mock("@polaris/db", () => ({
     VISIBLE_USER: {},
     prisma: {
-        session: { deleteMany: async () => ({ count: 1 }) },
+        session: { findMany: async () => [{ id: "browser" }], deleteMany: async () => ({ count: 1 }) },
         user: { count: async () => 1 }
     }
 }));

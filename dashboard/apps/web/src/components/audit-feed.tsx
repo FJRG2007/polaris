@@ -24,6 +24,7 @@
 import * as core from "@polaris/core";
 import type { AuditEntry } from "@/lib/audit-query";
 import { mergeAdjacent } from "@/lib/audit-collapse";
+import { AuditTimeline } from "@/components/audit-timeline";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useLiveResource } from "@/components/use-live-resource";
 import { Download, Loader2, RefreshCw, Search, X } from "lucide-react";
@@ -102,7 +103,8 @@ export function AuditFeed({
     technical = false,
     extra,
     ownFilter,
-    onPage
+    onPage,
+    timeline
 }: {
     /** Where the pages come from. */
     endpoint: string;
@@ -128,6 +130,11 @@ export function AuditFeed({
     ownFilter?: ReactNode;
     /** The raw first page, for a screen that reads more than the rows off it. */
     onPage?: (body: unknown) => void;
+    /** Draw a timeline grouped by day and session instead of the table. */
+    timeline?: {
+        sessionTitle: (sessionId: string | null) => string;
+        sessionHref: (sessionId: string | null) => string;
+    };
 }) {
     const router = useRouter();
     const params = useSearchParams();
@@ -397,14 +404,26 @@ export function AuditFeed({
 
             {stale ? <p className="text-sm text-warning">{stale}</p> : null}
 
-            <ActivityTable
-                rows={rows}
-                loading={loading}
-                error={error}
-                contextLabel={contextLabel}
-                emptyLabel={narrowed ? t("auditFeed.noMatch") : emptyLabel}
-                technical={technical}
-            />
+            {timeline ? (
+                <AuditTimeline
+                    entries={entries}
+                    loading={loading}
+                    error={error}
+                    emptyLabel={narrowed ? t("auditFeed.noMatch") : emptyLabel}
+                    sessionTitle={timeline.sessionTitle}
+                    sessionHref={timeline.sessionHref}
+                    detail={detail}
+                />
+            ) : (
+                <ActivityTable
+                    rows={rows}
+                    loading={loading}
+                    error={error}
+                    contextLabel={contextLabel}
+                    emptyLabel={narrowed ? t("auditFeed.noMatch") : emptyLabel}
+                    technical={technical}
+                />
+            )}
 
             {nextCursor ? (
                 <div ref={sentinel} className="flex justify-center py-2">

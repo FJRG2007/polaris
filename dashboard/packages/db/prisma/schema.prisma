@@ -4667,6 +4667,8 @@ model AuditLog {
     @@index([action])
     @@index([sessionId])
     @@index([orgId])
+    // One account's recent entries: the recently ended sessions are grouped out of them.
+    @@index([actorId, at])
     // The firewall asks this table what an address did, by hashing the address and
     // matching. Without the index that is a scan of every action ever taken.
     @@index([ipHash])
