@@ -390,3 +390,36 @@ describe("sending the shown code", () => {
         expect(h.session.sendPath()).toBeNull();
     });
 });
+
+describe("an unattended connection", () => {
+    const call = () => ({
+        origin: ORIGIN,
+        sessionId: ID,
+        viewerName: "Ada",
+        ticket: { token: "t", path: "/api/deploy/ws/support" },
+        binding: ORIGIN,
+        accessKey: "ABCDEFGH2345",
+        end: vi.fn(async () => undefined),
+        done: vi.fn()
+    });
+
+    it("shares with the indicator up once the key is proved, with nobody pressing Allow", async () => {
+        const h = harness();
+        await h.session.attend(call());
+        expect(h.indicator.show).not.toHaveBeenCalled();
+        h.emit({ type: "authenticated" });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(h.indicator.show).toHaveBeenCalled();
+        expect(h.stream.consent).toHaveBeenCalledWith("allow", "control");
+        expect(h.deps.ask).not.toHaveBeenCalled();
+    });
+
+    it("reports one that ended without the key", async () => {
+        const h = harness();
+        const made = call();
+        await h.session.attend(made);
+        h.emit({ type: "closed", reason: "confirm_failed" });
+        expect(made.done).toHaveBeenCalledWith(false);
+        expect(h.stream.consent).not.toHaveBeenCalled();
+    });
+});

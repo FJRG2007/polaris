@@ -7,7 +7,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 import { followTextSize } from "./own-text-size";
 import { SUPPORT_IPC } from "@/shared/support-ipc";
-import type { HelpView, StreamCommand, StreamEvent } from "@/shared/support";
+import type { HelpView, StreamCommand, StreamEvent, UnattendedView } from "@/shared/support";
 
 contextBridge.exposeInMainWorld("polarisSupport", {
     state: (): Promise<HelpView | null> => ipcRenderer.invoke(SUPPORT_IPC.state),
@@ -21,7 +21,14 @@ contextBridge.exposeInMainWorld("polarisSupport", {
     deny: () => ipcRenderer.send(SUPPORT_IPC.deny),
     pause: (paused: boolean) => ipcRenderer.send(SUPPORT_IPC.pause, paused),
     stop: () => ipcRenderer.send(SUPPORT_IPC.stop),
-    screenSettings: () => ipcRenderer.send(SUPPORT_IPC.screenSettings)
+    screenSettings: () => ipcRenderer.send(SUPPORT_IPC.screenSettings),
+    unattended: (): Promise<UnattendedView | null> => ipcRenderer.invoke(SUPPORT_IPC.unattendedState),
+    onUnattended: (listener: (view: UnattendedView) => void) => {
+        ipcRenderer.on(SUPPORT_IPC.unattendedChanged, (_event: IpcRendererEvent, view: UnattendedView) => listener(view));
+    },
+    allowUnattended: () => ipcRenderer.send(SUPPORT_IPC.unattendedAllow),
+    approveUnattended: () => ipcRenderer.send(SUPPORT_IPC.unattendedApprove),
+    turnOffUnattended: () => ipcRenderer.send(SUPPORT_IPC.unattendedOff)
 });
 
 contextBridge.exposeInMainWorld("polarisSupportStream", {

@@ -24,6 +24,8 @@ import {
 } from "electron";
 import { createGuestSupportApi, createSupportApi } from "./api";
 import { SupportSession, type SupportIndicator, type SupportInput, type SupportStream } from "./session";
+import { UnattendedAgent } from "./unattended";
+import { keepAccess, loadAccess } from "./unattended-store";
 import { startInputDriver, type InputDriver } from "../remote-control";
 import { parseControlBatch, type PixelRect } from "@/shared/remote-control";
 import { textSize } from "../settings";
@@ -43,6 +45,8 @@ export interface SupportHost {
     readonly show: (path: string) => void;
     /** The other addresses the Polaris in use answers on. */
     readonly addresses: () => readonly string[];
+    /** Start with the computer, so it can be reached after a restart and a sign-in. */
+    readonly openAtLogin: () => void;
 }
 
 const PARTITION = "polaris-support";
@@ -56,6 +60,9 @@ const BAR = { width: 380, height: 44 };
 
 let host: SupportHost | null = null;
 let help: SupportSession | null = null;
+let unattended: UnattendedAgent | null = null;
+/** The running session nobody here allowed, which turning access off ends. */
+let attended: string | null = null;
 let helpWindow: BrowserWindow | null = null;
 let stream: { window: BrowserWindow; heard: (event: StreamEvent) => void; } | null = null;
 /** The indicator, by the display it is on. */
@@ -401,6 +408,43 @@ function createSession(): SupportSession {
     });
 }
 
+function createAgent(): UnattendedAgent {
+    return new UnattendedAgent({
+        fetch: (url, init) => {
+            const partition = sessions.fromPartition(GUEST_PARTITION);
+            host?.prepare(partition);
+            return partition.fetch(url, init);
+        },
+        load: loadAccess,
+        keep: keepAccess,
+        server: () => host?.server() ?? null,
+        device: () => ({ name: hostname(), platform: `${process.platform} ${release()}` }),
+        locked: () => powerMonitor.getSystemIdleState(3600) === "locked",
+        busy: () => help?.active ?? false,
+        attend: (call) => {
+            help ??= createSession();
+            attended = call.sessionId;
+            void help.attend({
+                ...call,
+                done: (proved) => {
+                    attended = null;
+                    call.done(proved);
+                }
+            });
+        },
+        hangUp: () => {
+            if (attended) help?.stop("stopped");
+        },
+        changed: (view) => send(helpWindow, SUPPORT_IPC.unattendedChanged, view),
+        unsupported: () =>
+            process.platform === "linux" && (process.env.XDG_SESSION_TYPE === "wayland" || process.env.WAYLAND_DISPLAY)
+                ? "Wayland asks at the computer every time its screen is shared, so it cannot be left unattended. Sign in with an X11 session to use this."
+                : screenBlocked()
+                  ? "Let Polaris record the screen first, under Screen Recording in System Settings."
+                  : null
+    });
+}
+
 /** Open Get help, with a code or link to fill in when a deep link brought one. */
 export function openHelp(prefill?: string): void {
     if (!host) return;
@@ -430,6 +474,23 @@ export function openHelp(prefill?: string): void {
 export function startSupport(given: SupportHost): void {
     host = given;
     const from = (event: IpcMainEvent | IpcMainInvokeEvent, ...kinds: string[]) => kinds.includes(kindOf(event.sender) ?? "");
+    const agent = (unattended ??= createAgent());
+    agent.start();
+    ipcMain.handle(SUPPORT_IPC.unattendedState, (event) => (from(event, "support") ? agent.view() : null));
+    ipcMain.on(SUPPORT_IPC.unattendedAllow, (event) => {
+        if (!from(event, "support")) return;
+        void agent.allow().then(() => {
+            if (agent.view().phase !== "off") host?.openAtLogin();
+        });
+    });
+    ipcMain.on(SUPPORT_IPC.unattendedApprove, (event) => {
+        if (!from(event, "support")) return;
+        const path = agent.approvePath();
+        if (path) host?.show(path);
+    });
+    ipcMain.on(SUPPORT_IPC.unattendedOff, (event) => {
+        if (from(event, "support")) agent.turnOff();
+    });
     ipcMain.handle(SUPPORT_IPC.state, (event) => {
         if (!from(event, "support", "support-bar") || !help) return null;
         return help.view();

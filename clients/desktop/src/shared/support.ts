@@ -154,3 +154,15 @@ export function endedWords(reason: SupportEndReason | "lost"): string {
             return "The connection was lost. Nobody can see your screen.";
     }
 }
+
+/** Unattended access as the Get help window draws it. */
+export interface UnattendedView {
+    readonly phase: "off" | "pairing" | "on";
+    /** The code to approve this computer with, while pairing. */
+    readonly code: string | null;
+    /** What whoever connects types, grouped for reading. */
+    readonly accessKey: string | null;
+    readonly owner: string | null;
+    readonly instance: string | null;
+    readonly message: string | null;
+}

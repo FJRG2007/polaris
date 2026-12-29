@@ -1408,7 +1408,12 @@ function start(): void {
             },
             running: setTrayHelping,
             show: showPolaris,
-            addresses: () => (current ? (instanceRecordFor(current)?.addresses ?? []) : [])
+            addresses: () => (current ? (instanceRecordFor(current)?.addresses ?? []) : []),
+            openAtLogin: () => {
+                void setOpenAtLogin(true).then((set) => {
+                    if (set) settings.rememberOpenAtLogin(true);
+                });
+            }
         });
         // Hospitality's receipt printers: the USB and serial choosers, for this Polaris only.
         installDeviceChoosers(session.defaultSession, server);

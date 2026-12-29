@@ -1,7 +1,7 @@
 /** The Get help window: draws whatever state the main process says the session is in. */
 
 import { byId, say } from "./dom";
-import type { HelpView } from "@/shared/support";
+import type { HelpView, UnattendedView } from "@/shared/support";
 
 declare global {
     interface Window {
@@ -16,6 +16,11 @@ declare global {
             pause(paused: boolean): void;
             stop(): void;
             screenSettings(): void;
+            unattended(): Promise<UnattendedView | null>;
+            onUnattended(listener: (view: UnattendedView) => void): void;
+            allowUnattended(): void;
+            approveUnattended(): void;
+            turnOffUnattended(): void;
         };
     }
 }
@@ -96,6 +101,24 @@ byId("deny").addEventListener("click", () => bridge.deny());
 byId("pause").addEventListener("click", () => bridge.pause(view?.phase !== "paused"));
 byId("stop").addEventListener("click", () => bridge.stop());
 byId("screen-settings").addEventListener("click", () => bridge.screenSettings());
+
+function drawUnattended(next: UnattendedView): void {
+    byId("unattended-off").hidden = next.phase !== "off";
+    byId("unattended-pairing").hidden = next.phase !== "pairing";
+    byId("unattended-on").hidden = next.phase !== "on";
+    byId("unattended-key-block").hidden = next.phase === "off";
+    byId("pairing-code").textContent = next.code ?? "";
+    byId("access-key").textContent = next.accessKey ?? "";
+    byId("unattended-owner").textContent = `On for ${next.owner ?? "you"}${next.instance ? ` (${next.instance})` : ""}. It works while this computer is signed in and unlocked.`;
+    say(byId("unattended-message"), next.message);
+}
+
+byId("unattended-allow").addEventListener("click", () => bridge.allowUnattended());
+byId("unattended-approve").addEventListener("click", () => bridge.approveUnattended());
+byId("unattended-cancel").addEventListener("click", () => bridge.turnOffUnattended());
+byId("unattended-turn-off").addEventListener("click", () => bridge.turnOffUnattended());
+bridge.onUnattended(drawUnattended);
+void bridge.unattended().then((state) => state && drawUnattended(state));
 
 bridge.onChanged(draw);
 void bridge.state().then((state) => state && draw(state));
