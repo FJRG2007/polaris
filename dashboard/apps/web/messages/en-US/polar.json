@@ -5059,5 +5059,181 @@
                 "unreachable": "GitHub did not answer. Try again."
             }
         }
+    },
+    "reviews": {
+        "title": "Reviews",
+        "untitled": "Untitled board",
+        "intro": "Boards where agents explain a change before you approve it.",
+        "new": "New review",
+        "empty": "No reviews yet. Start one from a pull request or a branch, or ask an agent to review its work.",
+        "more": "Load more",
+        "shared": "Shared with you",
+        "expand": "Show child boards of {title}",
+        "collapse": "Hide child boards of {title}",
+        "addChild": "Add a child board to {title}",
+        "back": "All reviews",
+        "parent": "Up to the stack",
+        "share": "Share",
+        "delete": "Delete",
+        "deleteTitle": "Delete this board?",
+        "deleteBody": "Its child boards and shares go with it.",
+        "rename": "Rename",
+        "name": "Name",
+        "save": "Save",
+        "cancel": "Cancel",
+        "confirm": "Create",
+        "close": "Close",
+        "failed": "That did not work. Try again.",
+        "loading": "Loading",
+        "gone": "This board no longer exists, or you no longer have access.",
+        "tabs": {
+            "board": "Board",
+            "diff": "Changes",
+            "activity": "Activity",
+            "decisions": "Decisions"
+        },
+        "writing": "Nothing drawn yet. Blocks appear here as the agent writes them.",
+        "search": "Search this board",
+        "noMatches": "Nothing matches.",
+        "outline": "Contents",
+        "linkHeading": "Copy link to {title}",
+        "viewed": "Viewed",
+        "markViewed": "Mark as viewed",
+        "coverage": "Seen: {blocks} of {allBlocks} blocks, {files} of {allFiles} files",
+        "evidence": {
+            "verified": "Verified",
+            "unverified": "Not verified",
+            "failed": "Check failed"
+        },
+        "quote": {
+            "open": "Open the session"
+        },
+        "code": {
+            "missing": "{file} is not stored on this board.",
+            "open": "Open {file}",
+            "title": "Source",
+            "define": "Definitions of {name}",
+            "noDefinition": "No definition of {name} in this board's files.",
+            "hint": "Double-click a name to find where it is defined.",
+            "base": "Before",
+            "head": "After"
+        },
+        "diagram": {
+            "step": "Step {n}: {label}",
+            "before": "Before",
+            "after": "After",
+            "noCode": "No code",
+            "read": "Reads",
+            "write": "Writes",
+            "useCase": "Use case",
+            "via": {
+                "call": "Call",
+                "queue": "Queue",
+                "callback": "Callback",
+                "rpc": "Remote call"
+            }
+        },
+        "stage": {
+            "play": "Play",
+            "pause": "Pause",
+            "previous": "Previous step",
+            "next": "Next step",
+            "scenario": "Scenario",
+            "error": "This animation hit an error: {message}"
+        },
+        "diff": {
+            "none": "No changes stored on this board.",
+            "lens": "Lens",
+            "everything": "Everything",
+            "hidden": "{count} hidden files",
+            "showHidden": "Show hidden files",
+            "tag": {
+                "generated": "Generated",
+                "vendored": "Vendored",
+                "deleted": "Deleted"
+            },
+            "fold": {
+                "context": "{count} unchanged lines",
+                "test": "Test body, {count} lines",
+                "deleted-body": "Deleted body, {count} lines",
+                "removed-run": "{count} removed lines",
+                "summary": "Summary of {count} lines"
+            },
+            "noText": "This file is binary or too large to show.",
+            "unchanged": "Only formatting changed.",
+            "summarize": "Summarize large functions",
+            "summarizing": "Summarizing",
+            "summaryNone": "Nothing here is large enough to summarize."
+        },
+        "activity": {
+            "created": "Created the board",
+            "renamed": "Renamed the board",
+            "edited": "Edited blocks",
+            "files": "Updated the changes",
+            "lenses": "Set the lenses",
+            "decisions": "Logged decisions",
+            "agent": "Agent of {name}",
+            "someone": "Someone"
+        },
+        "decisions": {
+            "none": "No requirements or decisions logged.",
+            "requirement": "Asked for",
+            "decision": "Decided by the agent"
+        },
+        "settings": {
+            "title": "Diff display and summaries",
+            "open": "Diff settings",
+            "context": "Collapse unchanged lines",
+            "testBodies": "Collapse test bodies",
+            "deletedBodies": "Collapse deleted function bodies",
+            "removedRuns": "Collapse long removed stretches",
+            "hideGenerated": "Hide generated files",
+            "hideVendored": "Hide vendored files",
+            "hideDeleted": "Hide deleted files",
+            "rules": "Path rules",
+            "rulesHint": "The first rule that matches a path wins.",
+            "pattern": "Path pattern",
+            "action": "Action",
+            "addRule": "Add rule",
+            "removeRule": "Remove rule",
+            "show": "Show",
+            "hide": "Hide",
+            "asGenerated": "Treat as generated",
+            "asVendored": "Treat as vendored",
+            "summaries": "AI summaries of large new functions",
+            "summariesHint": "The code is sent to the model you pick.",
+            "model": "Model",
+            "pickModel": "Pick a model",
+            "test": "Test setup",
+            "testOk": "It works: {text}",
+            "testFailed": "The model did not answer. Check it in Polar settings."
+        },
+        "create": {
+            "title": "New review",
+            "repository": "Repository",
+            "pickRepository": "Pick a repository",
+            "noRepositories": "Connect a repository in Code review to review its changes here.",
+            "connect": "Connect a repository",
+            "from": "Review",
+            "pullRequest": "A pull request",
+            "branch": "A branch",
+            "stack": "A stack of pull requests",
+            "number": "Pull request number",
+            "head": "Branch",
+            "base": "Compared with"
+        },
+        "ask": {
+            "button": "Ask Polar to write it",
+            "prompt": "Review the change on board {id}: read it with review_board_get, then explain it on that board.",
+            "copied": "Request copied. Paste it to Polar or your agent."
+        },
+        "bug": {
+            "button": "Report a problem",
+            "title": "Report a problem with this board",
+            "what": "What is wrong",
+            "send": "Create task",
+            "sent": "Saved as a task.",
+            "noList": "Create a task list first, then report it here."
+        }
     }
 }
