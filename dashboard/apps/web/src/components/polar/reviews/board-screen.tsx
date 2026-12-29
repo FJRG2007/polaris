@@ -17,7 +17,7 @@ import { coverage, definitionsOf } from "@/lib/review-boards/present";
 import { Bug, Pencil, Settings2, Share2, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { outlineOf, searchBlocks, walk } from "@/lib/review-boards/document";
-import { Button, Dialog, DialogContent, DialogTitle, Input, Textarea, cn } from "@polaris/ui";
+import { Button, Dialog, DialogContent, DialogTitle, Input, Textarea, cn, useResetOnOpen } from "@polaris/ui";
 import {
     boardSourcesAction,
     deleteBoardAction,
@@ -53,6 +53,9 @@ export function BoardScreen({ initial, guest = null }: { initial: BoardView; gue
     const [found, setFound] = useState<{ path: string; line: number; text: string }[] | null>(null);
     const [dialog, setDialog] = useState<"share" | "settings" | "rename" | "bug" | null>(null);
     const [text, setText] = useState("");
+    useResetOnOpen(dialog === "rename" || dialog === "bug", () =>
+        setText(dialog === "rename" ? board.title : "")
+    );
     const [note, setNote] = useState<string | null>(null);
     const [gone, setGone] = useState(false);
     const [diffEpoch, setDiffEpoch] = useState(0);
@@ -195,10 +198,7 @@ export function BoardScreen({ initial, guest = null }: { initial: BoardView; gue
                                     variant="ghost"
                                     aria-label={t("reviews.rename")}
                                     title={t("reviews.rename")}
-                                    onClick={() => {
-                                        setText(board.title);
-                                        setDialog("rename");
-                                    }}
+                                    onClick={() => setDialog("rename")}
                                 >
                                     <Pencil />
                                 </Button>
@@ -238,10 +238,7 @@ export function BoardScreen({ initial, guest = null }: { initial: BoardView; gue
                             variant="ghost"
                             aria-label={t("reviews.bug.button")}
                             title={t("reviews.bug.button")}
-                            onClick={() => {
-                                setText("");
-                                setDialog("bug");
-                            }}
+                            onClick={() => setDialog("bug")}
                         >
                             <Bug />
                         </Button>
