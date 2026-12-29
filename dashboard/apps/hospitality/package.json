@@ -7,7 +7,7 @@
     "polaris": {
         "id": "hospitality",
         "locales": "manifest/locales",
-        "hostApi": "1.33",
+        "hostApi": "1.35",
         "orgPermissionDefs": [
             {
                 "key": "hospitality.manage",

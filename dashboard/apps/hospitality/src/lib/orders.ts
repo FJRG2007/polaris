@@ -1792,6 +1792,18 @@ export async function removeLine(
         servedAt: l.servedAt?.toISOString() ?? null,
         stockAt: l.stockAt?.toISOString() ?? null
     });
+    // Each removal its own paper: removed, undone and removed again tells the kitchen twice.
+    const voided = fired
+        ? {
+              orderId: order.id,
+              reason: reason.trim(),
+              key: `line:${lineId}:${randomUUID()}`,
+              lines: [line, ...dishes]
+                  .filter((l) => l.status !== "pending" && l.status !== SET_STATUS)
+                  .map(voidedLine)
+          }
+        : null;
+    const language = await ticketLanguage();
     const removed = await prisma.$transaction(async (tx) => {
         await touchOrder(tx, order.id, actor, seen);
         // Read again under the lock: a line another till fired or removed a moment ago.
@@ -1822,6 +1834,8 @@ export async function removeLine(
         }
         await repriceOrder(tx, order.id);
         await assertPaidCovered(tx, order.id);
+        // The stations' VOID paper is owed from here: written with the removal, so it outlives a crash.
+        if (voided) await oweVoid(tx, order.venueId, voided, actor, language);
         await audit(tx, actor, {
             venueId: order.venueId,
             orderId: order.id,
@@ -1842,17 +1856,27 @@ export async function removeLine(
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
     if (fired && dishes.some((d) => d.status === "sent"))
         publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "kitchen" });
-    // What the stations had and lost: their VOID paper is printed by the caller (lib/printing printVoid).
-    if (!fired) return null;
-    return {
-        orderId: order.id,
-        reason: reason.trim(),
-        // Each removal its own paper: removed, undone and removed again tells the kitchen twice.
-        key: `line:${lineId}:${randomUUID()}`,
-        lines: [line, ...dishes]
-            .filter((l) => l.status !== "pending" && l.status !== SET_STATUS)
-            .map(voidedLine)
-    };
+    // Written down above; the caller prints it now (lib/print-outbox printNow).
+    return voided;
+}
+
+/** Writes the VOID paper of what a station had into the outbox. */
+async function oweVoid(
+    tx: Prisma.TransactionClient,
+    venueId: string,
+    voided: VoidedLines,
+    actor: Actor,
+    language: string
+): Promise<void> {
+    const lines = voided.lines.filter((l) => l.station !== DIRECT);
+    await enqueuePrint(tx, {
+        venueId,
+        orderId: voided.orderId,
+        lineIds: lines.map((l) => l.id),
+        actor,
+        language,
+        voided: { key: voided.key, reason: voided.reason, lines }
+    });
 }
 
 /** Lines a station already had, taken off: what its VOID paper lists. */
@@ -2662,6 +2686,18 @@ export async function voidOrder(
         where: { venueId: order.venueId, closedAt: null },
         select: { id: true }
     });
+    const voided =
+        fired > 0
+            ? {
+                  orderId: order.id,
+                  reason: input.reason ?? "",
+                  key: `order:${order.id}`,
+                  lines: order.lines
+                      .filter((l) => l.status !== "pending" && l.status !== SET_STATUS)
+                      .map(voidedLine)
+              }
+            : null;
+    const language = await ticketLanguage();
     await prisma.$transaction(async (tx) => {
         await touchOrder(tx, order.id, actor, input.version);
         // Under the lock: a payment taken a moment ago on another till wins.
@@ -2683,6 +2719,7 @@ export async function voidOrder(
             data: { status: "void", closedAt: new Date(), shiftId: shift?.id ?? null }
         });
         if (order.channel === "delivery") await cancelWithOrder(tx, order.id);
+        if (voided) await oweVoid(tx, order.venueId, voided, actor, language);
         await audit(tx, actor, {
             venueId: order.venueId,
             orderId: order.id,
@@ -2701,13 +2738,5 @@ export async function voidOrder(
         });
     });
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
-    if (fired === 0) return null;
-    return {
-        orderId: order.id,
-        reason: input.reason ?? "",
-        key: `order:${order.id}`,
-        lines: order.lines
-            .filter((l) => l.status !== "pending" && l.status !== SET_STATUS)
-            .map(voidedLine)
-    };
+    return voided;
 }

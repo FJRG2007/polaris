@@ -152,7 +152,7 @@ export async function removeLineAction(raw: unknown): Promise<Outcome<object>> {
         async (user) => {
             const voided = await orders.removeLine(input.data.lineId, user, input.data.version, input.data.reason, voidApprover(user, input.data.pin));
             // The stations that printed it get a VOID paper; a printer that is off never undoes the removal.
-            if (voided) await printing.quietly("void ticket", () => printing.printVoid({ ...voided, by: user.name }, user));
+            if (voided) await printing.quietly("void ticket", () => outbox.printNow(voided.orderId));
             return {};
         },
         "service"
@@ -213,7 +213,7 @@ export async function voidOrderAction(raw: unknown): Promise<Outcome<object>> {
         "hospitality.refunds",
         async (user) => {
             const voided = await orders.voidOrder(input.data, user, voidApprover(user, input.data.pin));
-            if (voided) await printing.quietly("void ticket", () => printing.printVoid({ ...voided, by: user.name }, user));
+            if (voided) await printing.quietly("void ticket", () => outbox.printNow(voided.orderId));
             return {};
         },
         "service"

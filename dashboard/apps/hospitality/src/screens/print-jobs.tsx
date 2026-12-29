@@ -58,7 +58,7 @@ export function PrintJobs({ venueId }: { venueId: string | null }) {
                     <Printer aria-hidden className="size-4 shrink-0 text-red-700 dark:text-red-400" />
                     <div className="flex min-w-0 flex-1 basis-48 flex-col text-sm">
                         <span className="truncate font-semibold" title={job.place}>
-                            {t(job.moved ? "print.jobs.moved" : "print.jobs.order", { place: job.place || "-" })}
+                            {t(job.kind === "void" ? "print.jobs.void" : job.kind === "moved" ? "print.jobs.moved" : "print.jobs.order", { place: job.place || "-" })}
                         </span>
                         <span className="break-words text-muted-foreground">
                             {[job.stations.map(station).join(", "), t(`print.jobs.${job.state}`)].filter(Boolean).join(" - ")}

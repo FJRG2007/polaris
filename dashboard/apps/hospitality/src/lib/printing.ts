@@ -1429,7 +1429,9 @@ export async function printVoid(
         by: string;
         key: string;
     },
-    actor: Actor
+    actor: Actor,
+    only?: readonly string[],
+    job: KitchenJob = {}
 ): Promise<KitchenPrint> {
     const sent = input.lines.filter((l) => l.station !== DIRECT && l.status !== "pending");
     if (sent.length === 0) return {};
@@ -1437,7 +1439,7 @@ export async function printVoid(
     const stations = stationMap(printerMap(venue.printers));
     const byStation = new Map<string, PrintLine[]>();
     for (const line of sent)
-        if (stations[line.station])
+        if (stations[line.station] && (!only || only.includes(line.station)))
             byStation.set(line.station, [...(byStation.get(line.station) ?? []), line]);
     if (byStation.size === 0) return {};
     const [t, locale, own] = await Promise.all([
@@ -1456,9 +1458,10 @@ export async function printVoid(
         combinesStations(venue.printers)
     )) {
         const lines = paper.stations.flatMap((station) => byStation.get(station) ?? []);
-        const stationName = paper.stations
-            .map((station) => stationLabel(station, own, (kind) => t(`stations.${kind}`)))
-            .join(" + ");
+        const stationName =
+            paper.stations
+                .map((station) => stationLabel(station, own, (kind) => t(`stations.${kind}`)))
+                .join(" + ") + (job.reprint ? ` - ${t("print.reprintMark")}` : "");
         const document = applyTemplate(
             voidTicket({
                 stationName,
@@ -1485,7 +1488,9 @@ export async function printVoid(
             paper.printerId,
             document,
             t,
-            `void:${input.key}:${paper.printerId}`
+            // Two stations on one printer are two papers: each has its own key.
+            `void:${input.key}:${paper.stations.join("+")}:${paper.printerId}`,
+            job.queued && ((jobId) => job.queued!(jobId, paper.stations))
         );
         for (const station of paper.stations) outcomes[station] = worse(outcomes[station], outcome);
     }

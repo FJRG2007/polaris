@@ -1425,6 +1425,7 @@
             "title": "Tickets not printed",
             "order": "Order not printed - {place}",
             "moved": "Table change not printed - {place}",
+            "void": "Cancellation not printed - {place}",
             "failed": "needs a retry",
             "retrying": "trying again",
             "waiting": "waiting for the printer",

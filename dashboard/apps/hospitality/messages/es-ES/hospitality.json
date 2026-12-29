@@ -1425,6 +1425,7 @@
             "title": "Comandas sin imprimir",
             "order": "Comanda sin imprimir - {place}",
             "moved": "Cambio sin imprimir - {place}",
+            "void": "Anulación sin imprimir - {place}",
             "failed": "falta reintentar",
             "retrying": "reintentando",
             "waiting": "esperando a la impresora",

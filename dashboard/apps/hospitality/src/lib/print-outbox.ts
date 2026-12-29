@@ -1,6 +1,6 @@
 /**
  * The print outbox: kitchen paper is written down in the same transaction as
- * the step that owes it (a send, a remake, a restore, a move), then printed. A
+ * the step that owes it (a send, a remake, a restore, a move, a removal's VOID), then printed. A
  * server that dies in between prints it on the next sweep.
  *
  * A job goes pending -> printing (claimed, so one process works it) -> queued
@@ -20,7 +20,8 @@ import { publishHospitalityChange } from "./live";
 import { inLanguage, readerLanguage } from "./i18n";
 import { DEFAULT_LOCALE, type Locale } from "@polaris/core";
 import { movedNoticeSchema, type MovedNotice } from "../model/moved-ticket";
-import { printKitchen, printMoved, worse, type KitchenPrint } from "./printing";
+import { voidNoticeSchema, type VoidNotice } from "../model/void-ticket";
+import { printKitchen, printMoved, printVoid, worse, type KitchenPrint } from "./printing";
 
 /** Long enough for the request that wrote a job to print it itself. */
 const GRACE_MS = 30_000;
@@ -65,6 +66,8 @@ export interface Owed {
     readonly language: string;
     /** A moved check's notice; without it, the lines' station order. */
     readonly notice?: MovedNotice;
+    /** What a removal took off a station: its VOID paper. */
+    readonly voided?: VoidNotice;
 }
 
 /** Writes a job inside the transaction of the step that owes the paper. */
@@ -74,9 +77,9 @@ export async function enqueuePrint(tx: Prisma.TransactionClient, owed: Owed): Pr
         data: {
             venueId: owed.venueId,
             orderId: owed.orderId,
-            kind: owed.notice ? "moved" : "kitchen",
+            kind: owed.voided ? "void" : owed.notice ? "moved" : "kitchen",
             lineIds: [...owed.lineIds],
-            ...(owed.notice ? { notice: owed.notice as unknown as Prisma.InputJsonValue } : {}),
+            ...(owed.notice || owed.voided ? { notice: (owed.voided ?? owed.notice) as unknown as Prisma.InputJsonValue } : {}),
             stations: [],
             hostJobs: [],
             state: "pending",
@@ -121,6 +124,13 @@ async function runJob(id: string, now = Date.now()): Promise<KitchenPrint | null
             if (job.kind === "moved") {
                 const notice = movedNoticeSchema.parse(job.notice);
                 merge(outcomes, await printMoved(job.orderId, notice, actor, only, paper));
+                return;
+            }
+            if (job.kind === "void") {
+                const notice = voidNoticeSchema.parse(job.notice);
+                const lines = notice.lines as unknown as VoidNotice["lines"];
+                const input = { orderId: job.orderId, lines, reason: notice.reason, by: actor.name, key: `${notice.key}:${job.round}` };
+                merge(outcomes, await printVoid(input, actor, only, paper));
                 return;
             }
             // Read where the lines are now: a check moved or split since the send prints where it sits.
@@ -231,7 +241,7 @@ export interface PrintJobView {
     readonly id: string;
     /** failed: needs a person. retrying: being tried again. waiting: the printer has it and it is not out. */
     readonly state: "failed" | "retrying" | "waiting";
-    readonly moved: boolean;
+    readonly kind: "kitchen" | "moved" | "void";
     readonly place: string;
     readonly stations: readonly string[];
     /** When the paper was first owed, ISO. */
@@ -265,7 +275,7 @@ export async function readPrintJobs(venueId: string, now = Date.now()): Promise<
         return {
             id: job.id,
             state: job.state === "failed" ? "failed" : job.state === "queued" ? "waiting" : "retrying",
-            moved: job.kind === "moved",
+            kind: job.kind === "moved" || job.kind === "void" ? job.kind : "kitchen",
             place: table?.name ?? (order?.label || (order?.pickupNo ? `#${order.pickupNo}` : "")),
             stations: job.stations,
             at: job.createdAt.toISOString()

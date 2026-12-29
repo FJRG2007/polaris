@@ -118,7 +118,7 @@ describe("a sent round's tickets", () => {
         queue.refuse = false;
         expect(await outbox.retryPrintJob(VENUE, job().id)).toEqual({ kitchen: "printed" });
         expect(papers()).toHaveLength(1);
-        expect(papers()[0]!.text).not.toContain("print.reprintMark");
+        expect(papers()[0]!.text).not.toContain("REPRINT");
     });
 
     it("mark a new copy as a reprint when the first may be on paper", async () => {
@@ -140,6 +140,20 @@ describe("a sent round's tickets", () => {
         expect(papers()).toHaveLength(2);
         expect(papers()[1]!.text).toContain("Three -> Five");
         expect(papers()[1]!.text).toContain("Soup");
+    });
+
+    it("print the VOID of a removed line once after a crash before printing", async () => {
+        await send();
+        await outbox.printNow(ORDER);
+        await orders.removeLine(SOUP, actor, undefined, "Wrong table", async () => ({ id: "m", name: "Marta", via: "account" }) as never);
+        // The request died here: the removal is stored, and so is its paper.
+        expect(rows("hospitalityPrintJob")[1]).toMatchObject({ kind: "void", state: "pending", lineIds: [SOUP] });
+        expect(papers()).toHaveLength(1);
+        await outbox.sweepPrintOutbox(later(31_000));
+        await outbox.sweepPrintOutbox(later(120_000));
+        expect(papers()).toHaveLength(2);
+        expect(papers()[1]!.text).toContain("VOID");
+        expect(papers()[1]!.text).toContain("Wrong table");
     });
 
     it("say nothing about a move of lines not sent yet", async () => {
