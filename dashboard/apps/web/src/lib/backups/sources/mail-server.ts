@@ -246,7 +246,7 @@ export const mailServerSource: BackupSource = {
                 "sh",
                 "-c",
                 `tar -czf ${shellQuote(inContainer)} -C ${shellQuote(EXPORT_DIR)} .`
-            ]);
+            ], { long: true });
             if (tarred.code !== 0) {
                 throw new SourceUnavailableError(
                     `Archiving the export failed: ${tarred.output.trim().slice(0, 400) || `exit ${tarred.code}`}`
@@ -295,7 +295,7 @@ export const mailServerSource: BackupSource = {
                 "sh",
                 "-c",
                 `rm -rf ${shellQuote(IMPORT_DIR)} && mkdir -p ${shellQuote(IMPORT_DIR)} && tar -xzf ${shellQuote(inContainer)} -C ${shellQuote(IMPORT_DIR)}`
-            ]);
+            ], { long: true });
             if (unpacked.code !== 0) {
                 throw new SourceUnavailableError(`Unpacking the export failed: ${unpacked.output.trim().slice(0, 400)}`);
             }

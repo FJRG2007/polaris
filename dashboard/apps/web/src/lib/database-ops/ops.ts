@@ -192,7 +192,7 @@ export async function runStep(
     command: MaintenanceCommand,
     secrets: readonly string[] = []
 ): Promise<string> {
-    const result = await ports.runIn(container, command.argv);
+    const result = await ports.runIn(container, command.argv, { long: true });
     if (result.code !== 0) {
         const said = lastLine(result.output, secrets);
         throw new DatabaseOperationError(`${command.describe} failed${said ? `: ${said}` : ""}`);

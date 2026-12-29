@@ -381,6 +381,7 @@
     "deploy.db.row.update": "Cambió una fila de base de datos",
     "deploy.db.statement": "Ejecutó una sentencia en una base de datos",
     "deploy.db.table.create": "Creó una tabla de base de datos",
+    "deploy.db.transfer": "Copió datos entre bases de datos",
     "deploy.db.tuning": "Cambió el ajuste de una base de datos",
     "deploy.db.upgrade": "Actualizó una base de datos",
     "deploy.db.upgrade.cancel": "Canceló una actualización de base de datos",

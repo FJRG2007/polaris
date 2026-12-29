@@ -92,6 +92,19 @@ function deviceState(structured: unknown, locale: Locale) {
     return { tone: on ? ("ok" as const) : ("idle" as const), on };
 }
 
+/**
+ * A device switched from a key, drawn with its own kind's icon: an air
+ * conditioner is not a light bulb. The kind comes with the device's row; a row
+ * without one keeps the key's own icon.
+ */
+export function switchState(structured: unknown, locale: Locale) {
+    const state = deviceState(structured, locale);
+    const parsed = naturalRows.safeParse(structured);
+    const kind = parsed.success ? parsed.data.devices[0]?.kind : undefined;
+    const icon = kind ? KIND_ICONS[kind] : undefined;
+    return icon ? { ...state, icon } : state;
+}
+
 /** What a lock's bolt is, in the reader's language. */
 const BOLT: Readonly<Record<"locked" | "unlocked", LocaleWords>> = {
     // The bolt, not the door: "Abierta" read as the door standing open.
@@ -1302,7 +1315,7 @@ function everyPlacesAction(): AppDeckAction[] {
             read: {
                 tool: "places_devices",
                 input: (options) => ({ deviceId: options.deviceId, stored: true }),
-                pick: deviceState,
+                pick: switchState,
                 press: (state, _options, _structured, locale) =>
                     typeof state.on === "boolean"
                         ? commandPress(state, state.on ? "turn-off" : "turn-on", locale)

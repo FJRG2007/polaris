@@ -34,6 +34,10 @@ const WORLD_TOOL_PATH = "/data/.polaris-world-trim.py";
 export const BUILD_OPTIONS_UNSUPPORTED =
     "this machine's Polaris service cannot pass a target stage or build arguments yet - update Polaris from Settings, then deploy again";
 
+/** How long a command known to be long may stay silent: a large database, over a
+ *  slow line, takes most of a day. */
+const LONG_RUN_MS = 24 * 3_600_000;
+
 export class HostdPorts implements RuntimePorts {
     private readonly client: HostdClient;
 
@@ -360,8 +364,15 @@ export class HostdPorts implements RuntimePorts {
 
     /** Ended with the scheduled pass it runs inside, when it runs inside one:
      *  closing the connection is what ends the command on the daemon's side. */
-    public async runIn(container: string, argv: readonly string[]): Promise<ExecResult> {
-        return this.client.execRun(container, [...argv], { signal: passSignal() });
+    public async runIn(
+        container: string,
+        argv: readonly string[],
+        options?: { readonly long?: boolean }
+    ): Promise<ExecResult> {
+        return this.client.execRun(container, [...argv], {
+            signal: passSignal(),
+            ...(options?.long ? { idleMs: LONG_RUN_MS } : {})
+        });
     }
 
     public async readFile(container: string, path: string): Promise<ReadableStream<Uint8Array>> {

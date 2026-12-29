@@ -160,6 +160,7 @@ export const CORE_MENTIONS: Readonly<Record<string, Readonly<Record<string, read
     "apps/web/src/lib/overview/empty-cards.ts": { "id:calendar": [1, OVERVIEW] },
     "apps/web/src/lib/overview/features.ts": { "id:calendar": [1, OVERVIEW] },
     "apps/web/src/lib/overview/overview-service.ts": { "id:calendar": [4, OVERVIEW], "perm:calendar.use": [1, PERMISSION], "perm:games.read": [1, PERMISSION] },
+    "apps/web/src/lib/places/place-filing.ts": { "perm:home.manage": [1, PERMISSION] },
     "apps/web/src/lib/polar/claude-subscription/server-runtime.ts": { "id:home": [1, WORD] },
     "apps/web/src/lib/polar/connectors/catalog.ts": { "id:finance": [2, WORD] },
     "apps/web/src/lib/polar/greeting.ts": { "id:calendar": [1, CALENDAR_WORD], "id:home": [1, HOME] },
