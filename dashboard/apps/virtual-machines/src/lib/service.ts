@@ -31,7 +31,7 @@ import type { AppHostTypes } from "@polaris/app-host";
 import { openTls, type TransportIdentity } from "./engine/incus-transport";
 import { openSsh, refuse, tcp, withEngine } from "./reach";
 import { execCommand, forwardOut, quoteWord, type Client } from "@polaris/ssh";
-import { installCommand, loopbackTarget } from "./install-plan";
+import { installSteps, loopbackTarget } from "./install-plan";
 import { catalogEntry, decodeTrustToken, splitAddress, type CreateInput, type ResizeInput, type ScheduleInput } from "../model/catalog";
 import { EngineError, type InstanceSummary, type InstanceUsage, type PowerAction } from "./engine/types";
 
@@ -176,9 +176,9 @@ export async function connectServer(name: string, hostId: string, install: boole
         const run = runner(client, root);
         if ((await run(["incus", "--version"])).code !== 0) {
             if (!install) return refuse("errors.notInstalled");
-            const steps = installCommand((await run(["cat", "/etc/os-release"])).out);
+            const steps = installSteps((await run(["cat", "/etc/os-release"])).out);
             if (!steps) return refuse("errors.unsupportedOs");
-            for (const step of steps) if ((await run(step)).code !== 0) return refuse("errors.installFailed");
+            for (const step of steps) if ((await run(step.argv, step.input)).code !== 0) return refuse("errors.installFailed");
             await run(["systemctl", "enable", "--now", "incus.socket", "incus.service"]);
             if ((await run(["incus", "--version"])).code !== 0) return refuse("errors.installFailed");
         }

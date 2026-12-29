@@ -27,7 +27,7 @@ sudo iptables -P FORWARD ACCEPT
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:secp384r1 -nodes -days 2 \
     -subj "/CN=polaris" -keyout "$OUT/client.key" -out "$OUT/client.crt" 2>/dev/null
 
-for name in one two; do
+for name in one two old; do
     sudo incus launch images:ubuntu/24.04 "$name" -c security.nesting=true -c security.privileged=true
     for device in kvm vsock vhost-vsock vhost-net; do
         [ -e "/dev/$device" ] || sudo modprobe "$(echo "$device" | tr - _)" || true
@@ -39,6 +39,12 @@ for name in one two; do
         [ "$i" -lt 60 ] || { echo "$name has no network"; exit 1; }
         sleep 1
     done
+    if [ "$name" = old ]; then
+        # The distribution's own, with a machine on it, for the update.
+        sudo incus exec old -- sh -c 'apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -yq incus && incus admin init --auto'
+        sudo incus exec old -- incus launch images:alpine/edge keeps-running
+        continue
+    fi
     add_incus sudo incus exec "$name" --
     sudo incus exec "$name" -- incus admin init --auto
     sudo incus exec "$name" -- incus config set core.https_address :8443

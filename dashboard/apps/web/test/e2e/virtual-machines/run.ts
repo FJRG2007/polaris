@@ -10,6 +10,8 @@ import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { connect as tcpConnect } from "node:net";
+import { spawnSync } from "node:child_process";
+import { installSteps } from "../../../../virtual-machines/src/lib/install-plan";
 import { decodeTrustToken } from "../../../../virtual-machines/src/model/catalog";
 import { IncusEngine } from "../../../../virtual-machines/src/lib/engine/incus";
 
@@ -66,7 +68,7 @@ async function sh(engine: IncusEngine, name: string, line: string, tries = 60): 
 /** Everything a machine's page offers, on one server. */
 async function everyday(one: IncusEngine, kind: "container" | "virtual-machine"): Promise<void> {
     const name = `day-${kind === "container" ? "ct" : "vm"}`;
-    await one.createInstance({ name, kind, source: { kind: "image", alias: "debian/13" }, cpus: 1, memoryMiB: 512, diskGiB: 8, start: true });
+    await one.createInstance({ name, kind, source: { kind: "image", alias: "debian/trixie" }, cpus: 1, memoryMiB: 512, diskGiB: 8, start: true });
     await sh(one, name, "true");
     step(`${kind}: created and answering`);
 
@@ -115,7 +117,7 @@ const CLOCK = "nohup sh -c 'while :; do date +%s%3N >> /root/clock; sync /root/c
 
 async function liveMove(one: IncusEngine, two: IncusEngine): Promise<void> {
     const name = "moving";
-    await one.createInstance({ name, kind: "virtual-machine", source: { kind: "image", alias: "debian/13" }, cpus: 1, memoryMiB: 512, diskGiB: 8, start: false });
+    await one.createInstance({ name, kind: "virtual-machine", source: { kind: "image", alias: "debian/trixie" }, cpus: 1, memoryMiB: 512, diskGiB: 8, start: false });
     await one.allowLiveMoves(name);
     await one.power(name, "start", false);
     await sh(one, name, "true");
@@ -139,7 +141,7 @@ async function liveMove(one: IncusEngine, two: IncusEngine): Promise<void> {
     for (let at = 1; at < clock.length; at += 1) longest = Math.max(longest, clock[at]! - clock[at - 1]!);
     console.log(`${clock.length} ticks, the longest wait between two of them ${longest} ms`);
     assert.ok(clock.length > 80 && longest < 10_000);
-    await one.power(name, "stop", true).catch(() => {});
+    await one.power(name, "stop", true);
     await one.deleteInstance(name);
     assert.equal(await status(two, name), "Running");
     step("live move: the original removed, the machine still running");
@@ -160,6 +162,22 @@ async function shortStop(one: IncusEngine, two: IncusEngine, name: string): Prom
     step(`${name}: moved with a short stop`);
 }
 
+/** The distribution's old Incus brought up to date under a machine that is on. */
+async function update(): Promise<void> {
+    const old = (argv: readonly string[], input?: string) => {
+        const done = spawnSync("sudo", ["incus", "exec", "old", "--", ...argv], { encoding: "utf8", input: input ?? "" });
+        assert.equal(done.status, 0, `${argv.join(" ")}: ${done.stderr}`);
+        return done.stdout.trim();
+    };
+    const running = () => old(["incus", "exec", "keeps-running", "--", "cat", "/proc/1/stat"]).split(" ")[21];
+    const before = running();
+    const from = old(["incus", "--version"]);
+    for (const { argv, input } of installSteps(old(["cat", "/etc/os-release"]))!) old(argv, input);
+    console.log(`Incus ${from} -> ${old(["incus", "--version"])}`);
+    assert.equal(running(), before, "the machine on it was not restarted");
+    step("Incus updated under a running machine");
+}
+
 const one = await server("one");
 const two = await server("two");
 const problems: string[] = [];
@@ -171,6 +189,7 @@ async function attempt(name: string, work: () => Promise<void>): Promise<void> {
         console.error(`FAILED ${name}:`, caught, (caught as { detail?: string }).detail ?? "");
     }
 }
+await attempt("update", update);
 await attempt("container", () => everyday(one, "container"));
 await attempt("virtual machine", () => everyday(one, "virtual-machine"));
 await attempt("live move", () => liveMove(one, two));

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { X509Certificate } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { installCommand, loopbackTarget } from "../../../virtual-machines/src/lib/install-plan";
+import { installSteps, loopbackTarget } from "../../../virtual-machines/src/lib/install-plan";
 import { certificateFingerprint, createClientIdentity } from "../../../virtual-machines/src/lib/engine/x509";
 import { CATALOG, createSchema, decodeTrustToken, productKey, splitAddress } from "../../../virtual-machines/src/model/catalog";
 
@@ -95,17 +95,27 @@ describe("trust tokens", () => {
 });
 
 describe("setting Incus up on a server", () => {
-    it("installs from the distribution's own packages where they carry Incus", () => {
-        expect(installCommand('ID=ubuntu\nVERSION_ID="24.04"\n')?.at(-1)).toEqual(["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "incus"]);
-        expect(installCommand('ID=debian\nVERSION_ID="13"\n')).not.toBeNull();
-        expect(installCommand("ID=fedora\nVERSION_ID=43\n")).toEqual([["dnf", "install", "-y", "incus"]]);
-        expect(installCommand("ID=arch\n")).toEqual([["pacman", "-S", "--noconfirm", "--needed", "incus"]]);
+    it("installs the maintainers' current version where they build it, trusting only their key", () => {
+        const steps = installSteps('ID=ubuntu\nVERSION_ID="24.04"\nVERSION_CODENAME=noble\n')!;
+        expect(steps.map((step) => step.argv.slice(-2))).toEqual([
+            ["-p", "/etc/apt/keyrings"],
+            ["tee", "/etc/apt/keyrings/zabbly.asc"],
+            ["tee", "/etc/apt/sources.list.d/zabbly-incus-stable.sources"],
+            ["apt-get", "update"],
+            ["Dpkg::Options::=--force-confold", "incus"]
+        ]);
+        expect(steps[1]!.input).toMatch(/^-----BEGIN PGP PUBLIC KEY BLOCK-----[\s\S]+-----END PGP PUBLIC KEY BLOCK-----\n$/);
+        expect(steps[2]!.input).toContain("Suites: noble\n");
+        expect(steps[2]!.input).toContain("Signed-By: /etc/apt/keyrings/zabbly.asc\n");
+        for (const release of ["ID=debian\nVERSION_ID=12\nVERSION_CODENAME=bookworm\n", "ID=debian\nVERSION_ID=13\nVERSION_CODENAME=trixie\n"]) expect(installSteps(release)).toHaveLength(5);
     });
 
-    it("says it cannot where they do not", () => {
-        expect(installCommand('ID=debian\nVERSION_ID="12"\n')).toBeNull();
-        expect(installCommand('ID=ubuntu\nVERSION_ID="22.04"\n')).toBeNull();
-        expect(installCommand("ID=alpine\n")).toBeNull();
+    it("installs the distribution's own elsewhere, and says it cannot where there is none", () => {
+        expect(installSteps('ID=ubuntu\nVERSION_ID="25.10"\nVERSION_CODENAME=questing\n')?.at(-1)?.argv.at(-1)).toBe("incus");
+        expect(installSteps("ID=fedora\nVERSION_ID=43\n")?.[0]?.argv).toEqual(["dnf", "install", "-y", "incus"]);
+        expect(installSteps("ID=arch\n")).toHaveLength(1);
+        expect(installSteps('ID=debian\nVERSION_ID="11"\nVERSION_CODENAME=bullseye\n')).toBeNull();
+        expect(installSteps("ID=alpine\n")).toBeNull();
     });
 
     it("reaches Incus on the server's loopback whatever it listens on", () => {
