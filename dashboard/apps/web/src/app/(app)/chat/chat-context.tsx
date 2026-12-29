@@ -21,6 +21,7 @@ import { chatStore } from "@/lib/chat/offline/chat-cache";
 import { configureSealedChat, prepareSealedDevice } from "@/lib/chat/e2ee/sealed-chat";
 import { useOutboxFlusher } from "./outbox";
 import * as core from "@polaris/core";
+import { anySignal, timeoutSignal } from "@polaris/core/abort-signals";
 import type { ChatCategoryView, ChatChannelView, ChatSpaceView } from "@/lib/chat/chat-service";
 import {
     createContext,
@@ -195,7 +196,7 @@ const keptListsKey = (viewerId: string): string => `chat.lists.${viewerId}`;
  */
 async function fetchChatLists(signal: AbortSignal): Promise<ChatLists | null> {
     const response = await fetch("/api/chat/lists", {
-        signal: AbortSignal.any([signal, AbortSignal.timeout(LISTS_TIMEOUT_MS)])
+        signal: anySignal([signal, timeoutSignal(LISTS_TIMEOUT_MS)])
     });
     if (response.status === 401 || response.status === 403) return null;
     if (!response.ok) throw new Error(`chat lists answered ${response.status}`);
@@ -376,7 +377,7 @@ export function ChatProvider({
                         backoff.current = new AbortController();
                         await waitToRetry(
                             failures,
-                            AbortSignal.any([current.signal, backoff.current.signal])
+                            anySignal([current.signal, backoff.current.signal])
                         );
                     }
                     failures += 1;
@@ -417,7 +418,7 @@ export function ChatProvider({
             channelsRead.current = current;
             void polls
                 .channelList(
-                    AbortSignal.any([current.signal, AbortSignal.timeout(LISTS_TIMEOUT_MS)])
+                    anySignal([current.signal, timeoutSignal(LISTS_TIMEOUT_MS)])
                 )
                 .then((result) => {
                     if (current.signal.aborted) return;
