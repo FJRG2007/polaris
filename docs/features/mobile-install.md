@@ -25,7 +25,7 @@ Obtainium tracks GitHub release files in general; these steps have not been test
 
 ## iPhone
 
-The iPhone app is an unsigned file, `polaris-ios.ipa`, on the `ios-v*` releases in [GitHub Releases](https://github.com/FJRG2007/polaris/releases?q=ios-v&expanded=true). iOS only runs signed apps, so a tool signs it with your Apple ID as it installs it. To update, download the newer file and install it the same way.
+The iPhone app is an unsigned file, `polaris-ios.ipa`, on the `ios-v*` releases in [GitHub Releases](https://github.com/FJRG2007/polaris/releases?q=ios-v&expanded=true). iOS only runs signed apps, so a tool signs it with your Apple ID as it installs it. Account > Downloads in your Polaris has an **Add to SideStore** or **Add to AltStore** button, which adds your server's app source so new versions show up in that app. To update by hand instead, download the newer file and install it the same way.
 
 ### SideStore (recommended)
 

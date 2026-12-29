@@ -205,8 +205,10 @@ describe("the page", () => {
                 )
             ]).then((parts) => parts.join(" "));
         const mobile = source.slice(source.indexOf('id="mobile"'), source.indexOf("{tv ?? ("));
-        expect(mobile).toContain("{mobileFiles ?? (");
-        expect(mobile).toContain("<MobileMethods repo={repo} />");
+        expect(mobile).toContain("mobileFiles ?? (");
+        expect(mobile).toContain("<MobileMethods");
+        expect(mobile).toContain("ios={iosFiles}");
+        expect(source).toContain("iosFiles={<IosFiles");
         expect(source).toContain("mobileFiles={");
     });
 });
