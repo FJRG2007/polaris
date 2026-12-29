@@ -81,6 +81,22 @@ describe("describeClient", () => {
         );
     });
 
+    it("reads each hinted brand whole, however it is punctuated", () => {
+        // An empty brand, or a comma inside the padding one, used to name a browser `;v=`.
+        for (const brands of [
+            '"";v="99", "Chromium";v="157"',
+            '"Not,A;Brand";v="99", "Chromium";v="157"',
+            '" Not A;Brand";v="99", "Chromium";v="157"',
+            '"Not)A;Brand";v="8", "Chromium";v="157"',
+            '""'
+        ])
+            expect(describeClient(CHROME_WINDOWS, brands).browser, brands).toBe("Chrome");
+        expect(describeClient(CHROME_WINDOWS, '"Not,A;Brand";v="99", "Brave";v="157"')).toMatchObject({
+            browser: "Brave",
+            browserVersion: "157"
+        });
+    });
+
     it("takes the major version only, which is the one anybody reads", () => {
         expect(describeClient(CHROME_WINDOWS).browserVersion).toBe("131");
         expect(describeClient(FIREFOX_LINUX).browserVersion).toBe("130");

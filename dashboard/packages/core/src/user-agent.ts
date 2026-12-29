@@ -56,10 +56,22 @@ export interface ClientReading {
     claimedOs: string;
 }
 
-/** Brands the hints header carries that name no browser: the engine every
- *  Chromium shares, and the deliberate nonsense entry they all pad the list
- *  with so parsers cannot assume a fixed shape. */
-const UNNAMED_BRAND = /^chromium$|not.?a.?brand/i;
+/** Whether a hinted brand names no browser: empty, the engine every Chromium
+ *  shares, or the deliberate nonsense entry they all pad the list with. That one
+ *  reads "Not A Brand" with whatever punctuation the release chose, so it is
+ *  compared by its letters alone. */
+function namesNoBrowser(name: string): boolean {
+    const letters = name.replace(/[^a-z]/gi, "").toLowerCase();
+    return letters === "" || letters === "chromium" || letters === "notabrand";
+}
+
+/**
+ * One `"Brand";v="version"` entry: two quoted strings, escapes included. Matched
+ * over the whole header rather than split on commas, because a brand may hold a
+ * comma or a semicolon and may be empty, and reading a fragment of one as a
+ * brand named a browser `;v=`.
+ */
+const BRAND_ENTRY = /"((?:[^"\\]|\\.)*)"(?:\s*;\s*v\s*=\s*"((?:[^"\\]|\\.)*)")?/g;
 
 /** A hints header is a header. Read a bounded amount of it and no more. */
 const MAX_BRANDS = 256;
@@ -87,22 +99,20 @@ const VENDOR_PREFIXED = new Map([
 /**
  * The browser named by a `sec-ch-ua` value, or null when it names none.
  *
- * The header is a comma-separated list of `"Brand";v="version"`, so the version
- * is quoted exactly like the brand is. Each entry is therefore read on its own
- * and only its first quoted token taken - reading every quoted string in the
- * header would name browsers after their version numbers.
+ * The version is quoted exactly like the brand is, so the two are read as one
+ * entry - reading every quoted string in the header would name browsers after
+ * their version numbers.
  */
 function brandFromHints(
     brands: string | null | undefined
 ): { name: string; version: string | null } | null {
     if (!brands) return null;
-    for (const entry of brands.slice(0, MAX_BRANDS).split(",")) {
-        const name = entry.match(/"([^"]{1,40})"/)?.[1]?.trim();
-        if (!name || UNNAMED_BRAND.test(name)) continue;
-        // The version is the brand's own `v="..."`, read from this entry alone.
-        // Taken from the header at large it would be whichever brand came first,
-        // which on a Chromium is the padding entry's made-up number.
-        const version = entry.match(/v="(\d{1,4})/)?.[1] ?? null;
+    for (const [, quoted = "", stated] of brands.slice(0, MAX_BRANDS).matchAll(BRAND_ENTRY)) {
+        const name = quoted.trim();
+        if (name.length > 40 || namesNoBrowser(name)) continue;
+        // The brand's own version: taken from the header at large it would be
+        // the padding entry's made-up number.
+        const version = stated?.match(/^\d{1,4}/)?.[0] ?? null;
         return { name: VENDOR_PREFIXED.get(name) ?? name, version };
     }
     return null;

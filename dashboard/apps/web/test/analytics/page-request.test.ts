@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { markFor } from "@/lib/analytics-marks";
 import { reclassify } from "@/lib/analytics-regroup";
-import { isPagePath, isPageView } from "@/lib/analytics-page-request";
+import { appAgentResolver, isPagePath, isPageView } from "@/lib/analytics-page-request";
 
 const get = (path: string, headers: Record<string, string> = {}, status = 200) => ({
     method: "GET",
@@ -156,5 +156,24 @@ describe("browser and system marks", () => {
         expect(markFor("browser", "Unknown")).toBeNull();
         expect(markFor("os", "Unknown")).toBeNull();
         expect(markFor("os", null)).toBeNull();
+    });
+});
+
+describe("the phone app's page loads its service worker sends", () => {
+    const bare = "Mozilla/5.0 (Linux; Android 15; Pixel 8; wv) AppleWebKit/537.36 Chrome/157.0.0.0 Mobile Safari/537.36";
+    const app = `${bare} PolarisMobile/0.1.5 (Android)`;
+    const entry = (userAgent: string, ip = "203.0.113.9", host = "polaris.example") => ({ host, ip, userAgent });
+
+    it("are the app's where the same address asked that host with the marked agent", () => {
+        const resolve = appAgentResolver([entry(app)]);
+        expect(resolve(entry(bare))).toBe(app);
+        expect(resolve(entry(app))).toBe(app);
+    });
+
+    it("leaves a plain WebView as it is from another address or on another host", () => {
+        const resolve = appAgentResolver([entry(app)]);
+        expect(resolve(entry(bare, "198.51.100.7"))).toBe(bare);
+        expect(resolve(entry(bare, "203.0.113.9", "shop.example"))).toBe(bare);
+        expect(appAgentResolver([])(entry(bare))).toBe(bare);
     });
 });

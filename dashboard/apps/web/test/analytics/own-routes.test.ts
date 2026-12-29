@@ -79,6 +79,11 @@ describe("the visit endpoint", () => {
         expect(spies.recordVisitLeave).toHaveBeenCalledWith(expect.objectContaining({ siteId: "site-1", durationMs: null, scroll: null }));
     });
 
+    it("counts a view of a private screen: only its heatmaps and recordings are refused", async () => {
+        await collect.POST(post("/api/analytics/collect", { key: KEY, type: "view", url: "/chat" }));
+        expect(spies.recordVisit).toHaveBeenCalledWith(expect.objectContaining({ url: "/chat" }));
+    });
+
     it("turns away a beat of a type it does not know", async () => {
         await collect.POST(post("/api/analytics/collect", { key: KEY, type: "surprise", url: "/home" }));
         expect(spies.recordVisit).not.toHaveBeenCalled();
