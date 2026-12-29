@@ -4405,6 +4405,7 @@
             "neverReported": "An update was running at {at} and never reported a result. It may still be going, or it may have been cut off.",
             "lastFailed": "The last update failed (exit code {code}). See the log below.",
             "reportFailed": "Could not prepare the report. The log above can be attached to an issue by hand.",
+            "copying": "Saving a copy of your data before updating. This takes a minute at most.",
             "started": "The dashboard keeps serving while the new build starts; this page reloads when it takes over.",
             "unavailable": "This installation cannot update itself from here: it was set up without the part that installs updates. It updates only by installing it again, the same way it was installed. Your data and settings are kept, and this button works from then on.",
             "disabled": "Updates were switched off for this machine when it was set up, so Polaris does not install them, from here or on a schedule.",
