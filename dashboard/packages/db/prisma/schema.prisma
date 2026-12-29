@@ -50,6 +50,7 @@ model User {
     polarGatewayKeys     PolarGatewayKey[]
     polarGatewayTokens   PolarGatewayToken[]
     polarToolUses     PolarToolUse[]
+    appSuspensions AppSuspension[]
     agentLimitHits    AgentLimitHit[]
     translateHistory  TranslateHistory[]
     translateGlossaries TranslateGlossary[]
@@ -19357,6 +19358,7 @@ model Automation {
 
     @@index([orgId, updatedAt])
     @@index([userId, updatedAt])
+    @@index([createdById, enabled])
     @@index([origin, originRef])
 }
 
@@ -24806,4 +24808,43 @@ model ResourceScope {
     updatedAt     DateTime @updatedAt
 
     @@unique([principalType, principalId, app])
+}
+
+// How many of an app's things a person, a group or a policy may hold.
+model ResourceQuota {
+    id            String   @id @default(uuid(7)) @db.Uuid
+    // user | group | policy.
+    principalType String
+    principalId   String   @db.Uuid
+    // A limit an app declares, `<app>.<name>`.
+    limitId       String
+    amount        Int
+    updatedById   String   @db.Uuid
+    createdAt     DateTime @default(now())
+    updatedAt     DateTime @updatedAt
+
+    @@unique([principalType, principalId, limitId])
+}
+
+// An account suspended from one app, or from a part of it, while the rest of it
+// keeps working.
+model AppSuspension {
+    id          String    @id @default(uuid(7)) @db.Uuid
+    userId      String    @db.Uuid
+    app         String
+    // A scope the app declares, or "" for the whole app.
+    scope       String    @default("")
+    // JSON array of the permission patterns taken away.
+    permissions String
+    reason      String    @default("")
+    // Null until somebody lifts it.
+    until       DateTime?
+    createdById String?   @db.Uuid
+    createdAt   DateTime  @default(now())
+    liftedAt    DateTime?
+    liftedById  String?   @db.Uuid
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@index([userId, liftedAt])
 }

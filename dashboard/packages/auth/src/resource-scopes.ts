@@ -8,12 +8,10 @@ import * as core from "@polaris/core";
 import { perRequest } from "./request-cache.js";
 import { principalsOfUser } from "./policies.js";
 
-/** The limit on `app` for this account, or null when it has none. Administrators
- *  are never limited, as everywhere else. */
-export const scopeFor = perRequest(async function scopeFor(
-    userId: string,
-    app: core.ScopableApp
-): Promise<core.ResolvedScope | null> {
+/** Every limit that applies to an account, over every app, read once per
+ *  request: the frame asks about several apps to draw one page. Null for an
+ *  administrator, who is never limited. */
+const scopeRowsOf = perRequest(async function scopeRowsOf(userId: string) {
     const account = await prisma.user.findUnique({
         where: { id: userId },
         select: { isAdmin: true }
@@ -24,9 +22,8 @@ export const scopeFor = perRequest(async function scopeFor(
         where: { OR: principals },
         select: { policyId: true }
     });
-    const rows = await prisma.resourceScope.findMany({
+    return prisma.resourceScope.findMany({
         where: {
-            app,
             OR: [
                 ...principals,
                 {
@@ -35,11 +32,21 @@ export const scopeFor = perRequest(async function scopeFor(
                 }
             ]
         },
-        select: { entries: true }
+        select: { app: true, entries: true }
     });
+});
+
+/** The limit on `app` for this account, or null when it has none. Administrators
+ *  are never limited, as everywhere else. */
+export const scopeFor = perRequest(async function scopeFor(
+    userId: string,
+    app: core.ScopableApp
+): Promise<core.ResolvedScope | null> {
+    const rows = await scopeRowsOf(userId);
+    if (!rows) return null;
     return core.mergeScopes(
         app,
-        rows.map((row) => row.entries)
+        rows.filter((row) => row.app === app).map((row) => row.entries)
     );
 });
 

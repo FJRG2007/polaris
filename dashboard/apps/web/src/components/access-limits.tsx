@@ -2,12 +2,15 @@
 
 /**
  * Limiting a person, a group or a policy to some of an app's things, with what
- * they may do on each. One block per app that can be limited.
+ * they may do on each, and to how many of them they may hold: one section per
+ * app, drawn the way capabilities are.
  */
 
 import { Trash2 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
-import { PolarisAppIcon } from "@/components/polaris-app-icon";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { QuotaRow } from "@/components/quota-row";
+import type { Section } from "@/lib/permission-sections";
+import { PermissionSections } from "@/components/permission-sections";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     SCOPABLE_APPS,
@@ -15,12 +18,13 @@ import {
     type ScopableApp,
     type ScopePrincipalType
 } from "@polaris/core";
-import { Button, Checkbox, Input, SegmentedControl, Skeleton, cn, settingType } from "@polaris/ui";
+import { Badge, Button, Checkbox, Input, SegmentedControl, Skeleton, cn, settingType } from "@polaris/ui";
 import {
     loadLimitsAction,
     saveLimitAction,
     searchLimitResourcesAction,
-    type AppLimit
+    type AppLimit,
+    type AppQuota
 } from "@/app/(app)/admin/access-limits/actions";
 
 /** The label of one feature of one app: only the pairs SCOPABLE_APPS defines. */
@@ -37,18 +41,26 @@ interface Principal {
     readonly id: string;
 }
 
+type LimitItem = { id: string; label: string; set: boolean } & (
+    | { allowlist: AppLimit; quota?: undefined }
+    | { quota: AppQuota; allowlist?: undefined }
+);
+
+const isSet = (item: LimitItem) => item.set;
+
 export function AccessLimits({ type, id }: Principal) {
     const t = useTranslations("admin");
-    const [limits, setLimits] = useState<AppLimit[] | null>(null);
+    const [loaded, setLoaded] = useState<{ limits: AppLimit[]; quotas: AppQuota[] } | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const [onlySet, setOnlySet] = useState(false);
 
     const load = useCallback(async () => {
         try {
             const result = await loadLimitsAction({ type, id });
-            setLimits(result.limits ?? []);
+            setLoaded({ limits: result.limits ?? [], quotas: result.quotas ?? [] });
             setError(result.error ?? null);
         } catch {
-            setLimits([]);
+            setLoaded({ limits: [], quotas: [] });
             setError(t("accessLimits.failed"));
         }
     }, [type, id, t]);
@@ -57,12 +69,40 @@ export function AccessLimits({ type, id }: Principal) {
         void load();
     }, [load]);
 
+    const sections = useMemo(() => {
+        const byApp = new Map<string, { label: string; items: LimitItem[] }>();
+        const section = (app: string, label: string) => {
+            const found = byApp.get(app) ?? { label, items: [] };
+            byApp.set(app, found);
+            return found;
+        };
+        for (const allowlist of loaded?.limits ?? [])
+            section(allowlist.app, t(`accessLimits.apps.${allowlist.app}`)).items.push({
+                id: `allow:${allowlist.app}`,
+                label: t("appLimits.allowlist"),
+                set: allowlist.entries !== null,
+                allowlist
+            });
+        for (const quota of loaded?.quotas ?? [])
+            section(quota.app, quota.appName).items.push({
+                id: quota.id,
+                label: quota.label,
+                set: quota.amount !== null,
+                quota
+            });
+        return [...byApp].map(
+            ([app, { label, items }]): Section<LimitItem> => ({ id: app, label, app, items })
+        );
+    }, [loaded, t]);
+
+    const anySet = sections.some((section) => section.items.some(isSet));
+
     return (
         <div className="flex min-w-0 flex-col gap-3">
             <div>
                 <h2 className="text-sm font-medium">{t("accessLimits.title")}</h2>
                 <p className={cn(settingType.body, "mt-1 text-muted-foreground")}>
-                    {t("accessLimits.hint")}
+                    {t("appLimits.hint")}
                 </p>
             </div>
             {error && (
@@ -70,17 +110,53 @@ export function AccessLimits({ type, id }: Principal) {
                     {error}
                 </p>
             )}
-            {limits === null ? (
+            {loaded === null ? (
                 <Skeleton className="h-10 w-full" />
             ) : (
-                limits.map((limit) => (
-                    <AppLimitBlock
-                        key={limit.app}
-                        principal={{ type, id }}
-                        limit={limit}
-                        onSaved={load}
-                    />
-                ))
+                <PermissionSections
+                    sections={sections}
+                    storageKey="admin.limits"
+                    searchLabel={t("appLimits.search")}
+                    startOpen={(section) => section.items.some(isSet)}
+                    keep={onlySet ? isSet : undefined}
+                    toolbar={
+                        <label className="flex cursor-pointer items-center gap-2 text-sm">
+                            <Checkbox
+                                checked={onlySet}
+                                disabled={!anySet && !onlySet}
+                                onChange={(event) => setOnlySet(event.target.checked)}
+                            />
+                            {t("appLimits.onlySet")}
+                        </label>
+                    }
+                    summary={(section) => {
+                        const count = section.items.filter(isSet).length;
+                        return count > 0 ? (
+                            <Badge variant="primary">{t("appLimits.setCount", { count })}</Badge>
+                        ) : null;
+                    }}
+                    renderItems={(section) => (
+                        <div className="flex min-w-0 flex-col gap-3">
+                            {section.items.map((item) =>
+                                item.allowlist ? (
+                                    <AppLimitBlock
+                                        key={item.id}
+                                        principal={{ type, id }}
+                                        limit={item.allowlist}
+                                        onSaved={load}
+                                    />
+                                ) : (
+                                    <QuotaRow
+                                        key={item.id}
+                                        principal={{ type, id }}
+                                        quota={item.quota!}
+                                        onSaved={load}
+                                    />
+                                )
+                            )}
+                        </div>
+                    )}
+                />
             )}
         </div>
     );
@@ -137,10 +213,7 @@ function AppLimitBlock({
     return (
         <div className="flex min-w-0 flex-col gap-3">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <PolarisAppIcon appId={app} size={18} />
-                <span className="min-w-0 flex-1 truncate text-sm font-medium" title={name}>
-                    {name}
-                </span>
+                                <span className="min-w-0 flex-1 text-sm">{t("appLimits.allowlist")}</span>
                 <SegmentedControl
                     size="sm"
                     value={entries === null ? "all" : "some"}

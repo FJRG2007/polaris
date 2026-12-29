@@ -23,6 +23,8 @@ import { automationIssues } from "./node-registry";
 import { appAutomationWarnings } from "@/lib/app-extensions/registry";
 import { mayAllowLocalNetwork, mayEditShelf, mayReadShelf, type Shelf, type ShelfAction } from "./runner";
 import { AutomationAccessError } from "./access-error";
+import { madeBy, switchedOnBy } from "./quota";
+import { withRoom, type LimitDb } from "@/lib/limits/room";
 import { clearAutomationAccess, grantedAutomationIds } from "./access";
 import { checkChatWebhooks } from "./chat-webhooks";
 import { checkNoticeTargets } from "./notice-targets";
@@ -173,6 +175,7 @@ export async function load(actor: RunActor, id: string, write: boolean | ShelfAc
             name: true,
             description: true,
             enabled: true,
+            createdById: true,
             draft: true,
             publishedVersionId: true,
             mode: true,
@@ -380,7 +383,7 @@ export async function createAutomation(
             typeVersion: 1,
             config: {}
         });
-    const row = await prisma.automation.create({
+    const row = await withRoom(actor.id, [madeBy(actor.id)], (db) => db.automation.create({
         data: {
             orgId: shelf.orgId,
             userId: shelf.userId,
@@ -393,7 +396,7 @@ export async function createAutomation(
             rateLimit: core.DEFAULT_RATE_LIMIT
         },
         select: { id: true }
-    });
+    }));
     return row.id;
 }
 
@@ -534,10 +537,14 @@ export async function publishAutomation(
         },
         select: { id: true }
     });
-    await prisma.automation.update({
-        where: { id },
-        data: { publishedVersionId: version.id, runAsId: actor.id, enabled: true }
-    });
+    const publish = (db: LimitDb) =>
+        db.automation.update({
+            where: { id },
+            data: { publishedVersionId: version.id, runAsId: actor.id, enabled: true }
+        });
+    // Publishing a live one again takes no new place.
+    const maker = row.createdById ?? actor.id;
+    await withRoom(maker, row.enabled ? [] : [switchedOnBy(maker)], publish);
     await armVersion(id, version.id, core.withoutPins(parsed.data));
     return [];
 }
@@ -545,7 +552,12 @@ export async function publishAutomation(
 export async function setEnabled(actor: RunActor, id: string, enabled: boolean): Promise<void> {
     const row = await load(actor, id, true);
     if (enabled && !row.publishedVersionId) throw new AutomationAccessError("notPublished");
-    await prisma.automation.update({ where: { id }, data: { enabled } });
+    const maker = row.createdById ?? actor.id;
+    await withRoom(
+        maker,
+        enabled && !row.enabled ? [switchedOnBy(maker)] : [],
+        (db) => db.automation.update({ where: { id }, data: { enabled } })
+    );
     if (!enabled) return disarm(id);
     const version = await prisma.automationVersion.findUnique({
         where: { id: row.publishedVersionId! },
@@ -626,7 +638,7 @@ export async function duplicateAutomation(
         where: { id },
         select: { folderId: true, tags: true }
     });
-    const copy = await prisma.automation.create({
+    const copy = await withRoom(actor.id, [madeBy(actor.id)], (db) => db.automation.create({
         data: {
             orgId: shelf.orgId,
             userId: shelf.userId,
@@ -641,7 +653,7 @@ export async function duplicateAutomation(
             rateLimit: row.rateLimit
         },
         select: { id: true }
-    });
+    }));
     return copy.id;
 }
 

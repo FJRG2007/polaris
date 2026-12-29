@@ -57,6 +57,7 @@ vi.mock("@polaris/db", () => ({
                         role: { permissions: JSON.stringify(row.grants) }
                     }))
         },
+        appSuspension: { findMany: async () => [] },
         userPermission: {
             findMany: async ({
                 where

@@ -666,6 +666,9 @@ export async function deleteUser(actorId: string, userId: string): Promise<{ err
     await prisma.resourceScope.deleteMany({
         where: { principalType: "user", principalId: userId }
     });
+    await prisma.resourceQuota.deleteMany({
+        where: { principalType: "user", principalId: userId }
+    });
     await sweepOrphanGrants();
     refreshVpnAccessLater();
     await recordAudit({

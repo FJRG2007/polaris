@@ -6,6 +6,8 @@
  * the owner's local target lazily, so a first deploy works with no server setup.
  */
 
+import { LimitReached } from "@/lib/limits/room";
+import { limitRefusal } from "@/lib/limits/message";
 import * as recycleBin from "@/lib/deploy/recycle-bin";
 import { z } from "zod";
 import { domainPrivateInputSchema } from "@/lib/deploy/private-domain";
@@ -219,6 +221,7 @@ export async function createProjectAction(input: {
         revalidatePath(DEPLOY_PATH);
         return { id: project.id };
     } catch (caught) {
+        if (caught instanceof LimitReached) return { error: await limitRefusal(caught) };
         return {
             error: caught instanceof Error ? caught.message : await reply("project.createFailed")
         };

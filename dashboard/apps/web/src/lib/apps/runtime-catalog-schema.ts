@@ -15,6 +15,7 @@
  */
 
 import { MESSAGE_ROWS } from "@/lib/chat/in-game-choice";
+import { LIMIT_KINDS, type LimitDefinition, type SuspendableManifest } from "@polaris/core";
 import type {
     AppChatCommandDefinition,
     AppMcpPromptDefinition,
@@ -211,6 +212,38 @@ export const runtimeAppEntrySchema = z.object({
         )
         .max(64)
         .default([]),
+    /**
+     * What an administrator can cap for an account, each `<id>.<name>`; the app
+     * counts it before creating or switching on (docs/building-apps.md).
+     */
+    limitDefs: z
+        .array(
+            z.object({
+                id: z.string().regex(PERMISSION),
+                kind: z.enum(LIMIT_KINDS),
+                label: localized(80),
+                hint: localized(200).optional()
+            })
+        )
+        .max(32)
+        .default([]),
+    /** Whether an account can be suspended from it, and from which parts. */
+    suspendable: z
+        .object({
+            /** Permission areas besides its own id that are its own. */
+            areas: z.array(z.string().regex(/^[a-z][a-z0-9-]{0,47}$/)).max(8).default([]),
+            scopes: z
+                .array(
+                    z.object({
+                        id: z.string().regex(/^[a-z][a-zA-Z0-9-]{0,31}$/),
+                        label: localized(80),
+                        permissions: z.array(z.string().max(96)).min(1).max(16)
+                    })
+                )
+                .max(8)
+                .default([])
+        })
+        .optional(),
     /** The automation trigger events it emits, each `<id>.<event>` with typed payload fields. */
     events: z
         .array(
@@ -680,6 +713,9 @@ export type RuntimeAppView = Omit<AppManifest, "icon"> & {
     /** Its icon's name (`APP_ICONS`), turned back into the icon on the browser's side. */
     readonly iconName?: string;
     readonly nav?: RuntimeAppEntry["nav"];
+    /** What it caps and how it can be suspended, labeled in the reader's language. */
+    readonly limitDefs?: readonly LimitDefinition[];
+    readonly suspendable?: SuspendableManifest;
     /** Its own permissions, labeled in the reader's language, for a runnable entry. */
     readonly permissionDefs?: readonly {
         key: string;
@@ -856,6 +892,20 @@ export function runtimeViews(
             writes: definition.writes,
             ...(definition.minor ? { minor: definition.minor } : {})
         }));
+        const limitDefs = entry.limitDefs.map((limit) => ({
+            id: limit.id,
+            kind: limit.kind,
+            label: entryText(limit.label, locale),
+            ...(limit.hint ? { hint: entryText(limit.hint, locale) } : {})
+        }));
+        const suspendable = entry.suspendable && {
+            areas: entry.suspendable.areas,
+            scopes: entry.suspendable.scopes.map((scope) => ({
+                id: scope.id,
+                label: entryText(scope.label, locale),
+                permissions: scope.permissions
+            }))
+        };
         // An event without a permission of its own is gated like the app's place on the rail.
         const events = entry.events.map((event) => {
             const permission = event.permission ?? entry.nav?.permission;
@@ -995,6 +1045,8 @@ export function runtimeViews(
             ...(chatCommands.length ? { chatCommands } : {}),
             ...(entry.nav ? { nav: entry.nav } : {}),
             ...(permissionDefs.length ? { permissionDefs } : {}),
+            ...(limitDefs.length ? { limitDefs } : {}),
+            ...(suspendable ? { suspendable } : {}),
             ...(events.length ? { events, eventPermissions: entry.permissions } : {}),
             ...(events.length && entry.eventNamespaces.length
                 ? { eventNamespaces: entry.eventNamespaces }

@@ -13,7 +13,7 @@ import { usePathname } from "next/navigation";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
 /** Each section's name is `usersDetail.nav.<section>`; "" is the overview. */
-const SECTIONS = ["", "security", "sessions", "access", "danger"] as const;
+const SECTIONS = ["", "security", "sessions", "access", "limits", "suspensions", "danger"] as const;
 
 export function UserSectionNav({ userId }: { userId: string }) {
     const pathname = usePathname();

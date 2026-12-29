@@ -189,6 +189,22 @@ stale.
   Some older apps' permissions are still there; they move out with their
   `permissionDefs` under the same key (see [Core backlog](#core-backlog)).
 
+## Limits and suspensions
+
+Both are optional keys of `polaris.catalog`.
+
+- `limitDefs`: what an administrator can cap for an account, each
+  `{ "id": "<app>.<name>", "kind": "count" | "activeCount", "label", "hint"? }`
+  with localized words. They appear on Management > Users > Limits, and on groups
+  and policies. A limit is only real where the app enforces it: create or switch
+  on inside `host.limits.withRoom(userId, [{ limit, used }], write)` (host API
+  1.33) and word a refusal with `host.limits.limitRefusal(caught)`.
+- `suspendable`: `{ "areas": [], "scopes": [] }`. Present, an administrator can
+  suspend one account from the app. `areas` are permission areas besides the
+  app's id that are its own (`games`, `home`); a scope is
+  `{ "id", "label", "permissions" }` naming a part of them. Enforcement is the
+  permission check itself, so an app that checks its permissions needs no code.
+
 ## Automations
 
 `events` (trigger events, typed `fields`, own `permission`), `automationSteps`

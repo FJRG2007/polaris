@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = vi.hoisted(() => ({
     user: { findMany: vi.fn(async () => []) },
+    appSuspension: { findMany: async () => [] },
     userPermission: { findMany: vi.fn(async () => []) },
     userRole: { findMany: vi.fn(async () => []) },
     policy: { findMany: vi.fn(async () => []) },

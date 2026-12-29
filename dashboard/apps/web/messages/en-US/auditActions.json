@@ -11,6 +11,8 @@
     "*.ai-key.renamed": "Renamed an AI provider key",
     "*.ai-key.replaced": "Replaced the secret of an AI provider key",
     "*.ai-key.strategy": "Changed how AI provider keys are chosen",
+    "access.app.lift": "Lifted an app suspension",
+    "access.app.suspend": "Suspended an account from an app",
     "access.changed": "Changed who has access",
     "access.limit.lift": "Removed an access limit",
     "access.limit.set": "Set an access limit",

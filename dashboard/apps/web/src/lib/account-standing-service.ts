@@ -16,7 +16,9 @@
  */
 
 import { prisma } from "@polaris/db";
-import { spamRestrictionFor } from "@/lib/chat/spam-restriction";
+import { activeSuspensions } from "@polaris/auth";
+import { chatRestrictions } from "@/lib/chat/restrictions";
+import { restrictionCatalog } from "@/lib/limits/catalog";
 import {
     accountStanding,
     ACCOUNT_STANDING_WINDOW_DAYS,
@@ -28,11 +30,13 @@ export interface AccountRestriction {
     /** `timeout` and `spam` end by themselves; `ban` does not. `spam` is the
      *  automatic restriction on reaching new people (`chat/spam-restriction`),
      *  and its `where` is how many people blocked or reported the account. */
-    readonly kind: "timeout" | "ban" | "spam";
+    readonly kind: "timeout" | "ban" | "spam" | "app";
     /** The conversation or space it applies in, named the way its owner sees it. */
     readonly where: string;
     /** When it lifts, or null for one that does not lift on its own. */
     readonly until: Date | null;
+    /** Why, where whoever decided said. */
+    readonly reason?: string;
 }
 
 export interface AccountStandingView {
@@ -50,7 +54,7 @@ export async function accountStandingFor(userId: string): Promise<AccountStandin
     const now = new Date();
     const since = new Date(now.getTime() - ACCOUNT_STANDING_WINDOW_DAYS * 24 * 60 * 60 * 1000);
 
-    const [user, upheld, spaceTimeouts, channelTimeouts, bans, spam] = await Promise.all([
+    const [user, upheld, chat, apps] = await Promise.all([
         prisma.user.findUnique({ where: { id: userId }, select: { bannedAt: true } }),
         // Upheld rather than reported: anybody can report anything, and a
         // standing that moved on accusations is a standing anybody can push
@@ -58,37 +62,10 @@ export async function accountStandingFor(userId: string): Promise<AccountStandin
         prisma.chatReport.count({
             where: { authorId: userId, status: "removed", handledAt: { gte: since } }
         }),
-        prisma.chatSpaceMember.findMany({
-            where: { userId, timeoutUntil: { gt: now } },
-            select: { timeoutUntil: true, space: { select: { name: true } } }
-        }),
-        prisma.chatChannelMember.findMany({
-            where: { userId, timeoutUntil: { gt: now } },
-            select: { timeoutUntil: true, channel: { select: { name: true } } }
-        }),
-        prisma.chatSpaceBan.findMany({
-            where: { userId },
-            select: { space: { select: { name: true } } }
-        }),
-        // Never fails the page: the standing stands without it.
-        spamRestrictionFor(userId, now).catch(() => null)
+        chatRestrictions(userId, now),
+        appSuspensionRestrictions(userId)
     ]);
-
-    const restrictions: AccountRestriction[] = [
-        ...spaceTimeouts.map((row) => ({
-            kind: "timeout" as const,
-            where: row.space.name,
-            until: row.timeoutUntil
-        })),
-        ...channelTimeouts.map((row) => ({
-            kind: "timeout" as const,
-            // A group has a name; the odd unnamed one is still a place.
-            where: row.channel.name || "a conversation",
-            until: row.timeoutUntil
-        })),
-        ...bans.map((row) => ({ kind: "ban" as const, where: row.space.name, until: null })),
-        ...(spam ? [{ kind: "spam" as const, where: String(spam.people), until: spam.until }] : [])
-    ];
+    const restrictions = [...apps, ...chat];
 
     return {
         standing: accountStanding({ suspended: user?.bannedAt !== null && user?.bannedAt !== undefined, upheld }),
@@ -96,4 +73,22 @@ export async function accountStandingFor(userId: string): Promise<AccountStandin
         since,
         restrictions
     };
+}
+
+/** The apps this account is suspended from, named in the reader's words. */
+async function appSuspensionRestrictions(userId: string): Promise<AccountRestriction[]> {
+    const rows = await activeSuspensions(userId);
+    if (rows.length === 0) return [];
+    const catalog = new Map((await restrictionCatalog()).map((entry) => [entry.app, entry]));
+    return rows.map((row) => {
+        const entry = catalog.get(row.app);
+        const part = entry?.scopes.find((scope) => scope.id === row.scope)?.label;
+        const name = entry?.name ?? row.app;
+        return {
+            kind: "app" as const,
+            where: part ? `${name} - ${part}` : name,
+            until: row.until,
+            reason: row.reason
+        };
+    });
 }

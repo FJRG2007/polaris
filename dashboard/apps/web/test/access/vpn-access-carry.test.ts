@@ -106,6 +106,7 @@ vi.mock("@polaris/db", () => {
                         .map(userRow);
                 }
             },
+            appSuspension: { findMany: async () => [] },
             userPermission: {
                 createMany: async ({
                     data

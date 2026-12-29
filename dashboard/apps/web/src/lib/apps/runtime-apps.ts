@@ -37,6 +37,8 @@ import {
     registerAppNodes,
     retainAppNodes,
     registerAppPermissions,
+    registerAppRestrictions,
+    retainAppRestrictions,
     registerAppPermissionMinors,
     retainAppPermissionMinors,
     retainAppEvents,
@@ -65,6 +67,8 @@ export function registerRuntimeApps(views: readonly RuntimeAppView[]): void {
             ({
                 nav: _nav,
                 permissionDefs: _permissions,
+                limitDefs: _limits,
+                suspendable: _suspendable,
                 events: _events,
                 eventNamespaces: _namespaces,
                 eventPermissions: _asked,
@@ -161,6 +165,12 @@ export function registerRuntimeApps(views: readonly RuntimeAppView[]): void {
     retainAppPermissions(views.filter((view) => view.permissionDefs).map((view) => view.id));
     for (const view of views)
         if (view.permissionDefs) registerAppPermissions(view.id, view.name, view.permissionDefs);
+    // What each caps and how an account is suspended from it.
+    retainAppRestrictions(
+        views.filter((view) => view.limitDefs || view.suspendable).map((view) => view.id)
+    );
+    for (const view of views)
+        if (view.limitDefs || view.suspendable) registerAppRestrictions(view.id, view);
     // What a minor may hold of each, as its manifest says (BUG-0230); the floor otherwise.
     retainAppPermissionMinors(views.filter((view) => view.permissionDefs).map((view) => view.id));
     for (const view of views)

@@ -1528,13 +1528,15 @@
         "countedSince": "Counted since {date}. Older decisions no longer count.",
         "inForce": {
             "title": "In force now",
-            "description": "A timeout ends by itself. A ban is lifted by whoever runs that space.",
+            "description": "A timeout ends by itself. A ban is lifted by whoever set it.",
             "none": "Nothing. You can post everywhere you are a member.",
             "banned": "Banned from <where>{place}</where>",
             "timedOut": "Timed out in <where>{place}</where>",
             "until": "until {time}",
             "untilLifted": "until it is lifted",
-            "spamRestricted": "Cannot start new chats, create groups or add people ({people} people blocked or reported you)"
+            "spamRestricted": "Cannot start new chats, create groups or add people ({people} people blocked or reported you)",
+            "suspendedApp": "Suspended from <where>{place}</where>",
+            "reason": "Reason: {reason}"
         },
         "games": {
             "title": "Game server sanctions",

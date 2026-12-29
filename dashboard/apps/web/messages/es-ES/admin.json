@@ -4174,7 +4174,9 @@
             "security": "Acceso y seguridad",
             "sessions": "Sesiones",
             "access": "Permisos",
-            "danger": "Zona de riesgo"
+            "danger": "Zona de riesgo",
+            "limits": "Límites",
+            "suspensions": "Suspensiones"
         },
         "credentials": {
             "self": "Es tu cuenta. Cambia tu contraseña y dirección desde tu página de seguridad.",
@@ -4904,7 +4906,7 @@
         "some": "Solo elegidos",
         "none": "Nada elegido: aquí no accede a nada.",
         "search": {
-                "places": "Añadir un lugar...",
+            "places": "Añadir un lugar...",
             "deploy": "Añadir proyecto...",
             "analytics": "Añadir un sitio...",
             "notes": "Añadir un cuaderno..."
@@ -4917,14 +4919,26 @@
         "failed": "No ha funcionado. Reintenta.",
         "modeLabel": "Límite de {app}",
         "apps": {
-                "places": "Lugares",
+            "places": "Lugares",
             "deploy": "Deploy",
             "analytics": "Analytics",
             "notes": "Notas"
         },
         "features": {
-                "places": { "view": "Ver", "live": "En directo", "recordings": "Eventos y grabaciones", "control": "Manejar equipos", "edit": "Equipos, salas y rutinas", "manage": "Ajustes del lugar y compartir" },
-            "deploy": { "view": "Ver", "export": "Registros y descargas", "edit": "Desplegar y ajustar", "manage": "Ajustes, miembros, borrar" },
+            "places": {
+                "view": "Ver",
+                "live": "En directo",
+                "recordings": "Eventos y grabaciones",
+                "control": "Manejar equipos",
+                "edit": "Equipos, salas y rutinas",
+                "manage": "Ajustes del lugar y compartir"
+            },
+            "deploy": {
+                "view": "Ver",
+                "export": "Registros y descargas",
+                "edit": "Desplegar y ajustar",
+                "manage": "Ajustes, miembros, borrar"
+            },
             "analytics": {
                 "view": "Ver",
                 "export": "Exportar",
@@ -4937,6 +4951,47 @@
                 "edit": "Escribir y borrar notas",
                 "manage": "Compartir y gestionar"
             }
+        }
+    },
+    "appLimits": {
+        "hint": "Qué partes de cada app alcanza y cuántas cosas puede tener en ella. Los administradores no tienen límites.",
+        "search": "Buscar límites",
+        "allowlist": "Cuáles alcanza",
+        "onlySet": "Solo limitadas",
+        "setCount": "{count} fijados",
+        "used": "Usa {count}",
+        "save": "Guardar",
+        "builtIn": {
+            "analytics-sites": "Sitios web",
+            "analytics-activeSites": "Sitios activos",
+            "automations-automations": "Autom.",
+            "automations-activeAutomations": "Autom. activas",
+            "deploy-projects": "Proyectos"
+        },
+        "scopes": {
+            "chat-calls": "Llamadas y reuniones",
+            "chat-uploads": "Adjuntar archivos",
+            "chat-creating": "Crear espacios y grupos",
+            "drive-sharing": "Compartir",
+            "drive-writing": "Cambiar archivos",
+            "tasks-managing": "Gestionar tareas"
+        },
+        "suspensions": {
+            "title": "Suspensiones",
+            "hint": "Quita una app un tiempo o hasta levantarlo. El resto de la cuenta sigue igual.",
+            "none": "Sin suspensiones.",
+            "noAdmins": "No se puede suspender de una app a un administrador.",
+            "app": "App",
+            "scope": "Qué suspender",
+            "wholeApp": "Toda la app",
+            "length": "Duración",
+            "reason": "Motivo (lo verá)",
+            "submit": "Suspender",
+            "lift": "Quitar",
+            "liftTitle": "¿Levantar la suspensión de {app}?",
+            "liftDescription": "La recupera al momento.",
+            "until": "Hasta {time}",
+            "untilLifted": "Sin plazo"
         }
     }
 }

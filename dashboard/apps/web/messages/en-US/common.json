@@ -347,5 +347,8 @@
     "alreadyListed": {
         "named": "Already on your list as {name}.",
         "show": "Show it"
+    },
+    "limits": {
+        "reached": "You have reached your limit ({max}). An administrator sets it."
     }
 }

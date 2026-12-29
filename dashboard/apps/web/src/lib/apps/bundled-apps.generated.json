@@ -1,7 +1,7 @@
 [
     {
         "id": "arcade",
-        "version": "0.1.1",
+        "version": "0.1.2",
         "name": {
             "en-US": "Games",
             "es-ES": "Juegos"
@@ -22,6 +22,10 @@
             "activities"
         ],
         "settingsAt": "/games/admin",
+        "suspendable": {
+            "areas": [],
+            "scopes": []
+        },
         "nav": {
             "category": "games",
             "permission": "arcade.open",
@@ -43,7 +47,7 @@
     },
     {
         "id": "calendar",
-        "version": "0.1.0",
+        "version": "0.1.1",
         "name": {
             "en-US": "Calendar",
             "es-ES": "Calendario"
@@ -59,6 +63,10 @@
         "category": "Productivity",
         "keywords": [],
         "settingsAt": "/calendar/admin",
+        "suspendable": {
+            "areas": [],
+            "scopes": []
+        },
         "nav": {
             "category": "work",
             "permission": "calendar.use",
@@ -251,7 +259,7 @@
     },
     {
         "id": "crm",
-        "version": "0.1.0",
+        "version": "0.1.1",
         "name": {
             "en-US": "CRM",
             "es-ES": "CRM"
@@ -266,6 +274,10 @@
         },
         "category": "Productivity",
         "keywords": [],
+        "suspendable": {
+            "areas": [],
+            "scopes": []
+        },
         "nav": {
             "category": "work",
             "permission": "crm.use",
@@ -550,7 +562,7 @@
     },
     {
         "id": "finance",
-        "version": "0.1.0",
+        "version": "0.1.1",
         "name": {
             "en-US": "Finance",
             "es-ES": "Finanzas"
@@ -566,6 +578,10 @@
         "category": "Productivity",
         "keywords": [],
         "settingsAt": "/finance/admin",
+        "suspendable": {
+            "areas": [],
+            "scopes": []
+        },
         "nav": {
             "category": "work",
             "permission": "finance.view",
@@ -978,7 +994,7 @@
     },
     {
         "id": "game-servers",
-        "version": "0.1.7",
+        "version": "0.1.8",
         "name": {
             "en-US": "Game servers",
             "es-ES": "Hosting juegos"
@@ -998,6 +1014,12 @@
             "game-manager"
         ],
         "instanceWide": false,
+        "suspendable": {
+            "areas": [
+                "games"
+            ],
+            "scopes": []
+        },
         "consent": {
             "label": "Minecraft EULA",
             "url": "https://www.minecraft.net/eula"
@@ -1092,7 +1114,7 @@
     },
     {
         "id": "home",
-        "version": "0.1.0",
+        "version": "0.1.1",
         "name": {
             "en-US": "Places",
             "es-ES": "Lugares"
@@ -1110,6 +1132,12 @@
         "capabilities": [
             "home-hub"
         ],
+        "suspendable": {
+            "areas": [
+                "home"
+            ],
+            "scopes": []
+        },
         "nav": {
             "category": "home",
             "permission": "home.read",
@@ -1712,7 +1740,7 @@
     },
     {
         "id": "hospitality",
-        "version": "0.1.0",
+        "version": "0.1.1",
         "name": {
             "en-US": "Hospitality",
             "es-ES": "Hostelería"
@@ -1727,6 +1755,10 @@
         },
         "category": "Productivity",
         "keywords": [],
+        "suspendable": {
+            "areas": [],
+            "scopes": []
+        },
         "nav": {
             "category": "work",
             "permission": "hospitality.use",

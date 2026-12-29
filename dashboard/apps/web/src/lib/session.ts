@@ -24,7 +24,7 @@ import {
 } from "@/lib/session-guard";
 import { appLockRedirect } from "@/lib/app-lock-service";
 import { signInHref, withReturn } from "@/lib/safe-redirect";
-import { canAny, scopeFor, userHasPermission } from "@polaris/auth";
+import { canAny, scopeFor, userHasPermission, activeSuspensions, suspensionOf } from "@polaris/auth";
 import { isAppInstalled } from "@/lib/apps/install-presence";
 import { hasPermission, type GrantSubject, type Permission } from "@polaris/core";
 import { homePathFor, type AppAccessInput } from "@/lib/app-access";
@@ -332,6 +332,15 @@ export function accessFor(user: SessionUser): AppAccessInput {
         // route checks - never merely being signed in.
         closes: async (appId) => {
             if (user.viewingAs?.mode === "role") return false;
+            const suspended = user.isAdmin ? [] : await activeSuspensions(user.id);
+            if (
+                suspended.some(
+                    (row) =>
+                        row.scope === "" &&
+                        (row.app === appId || row.permissions.includes(`${appId}.*`))
+                )
+            )
+                return true;
             if (appId === "analytics") return (await analyticsLimit(user))?.size === 0;
             if (appId === "home" && !user.isAdmin) {
                 return (await scopeFor(user.id, "places"))?.size === 0;
@@ -358,6 +367,14 @@ export async function homePathForUser(user: SessionUser): Promise<string> {
     return homePathFor(accessFor(user));
 }
 
+/** Where a refusal lands. A suspension says so on the account's standing page,
+ *  with when it ends; anything else goes home. */
+async function refusedPath(user: SessionUser, permission: Permission): Promise<string> {
+    if (!user.viewingAs && !user.isAdmin && (await suspensionOf(user.id, permission)))
+        return "/account/standing";
+    return `${await homePathForUser(user)}?denied=1`;
+}
+
 /**
  * Require a specific permission. A user who lacks it is sent to whichever app
  * they can actually reach - for an account that reaches none, that is their own
@@ -367,7 +384,7 @@ export async function homePathForUser(user: SessionUser): Promise<string> {
 export async function requirePermission(permission: Permission): Promise<SessionUser> {
     const user = await requireUser();
     if (await sessionCan(user, permission)) return user;
-    redirect(`${await homePathForUser(user)}?denied=1`);
+    redirect(await refusedPath(user, permission));
 }
 
 /**
@@ -381,7 +398,7 @@ export async function requirePermission(permission: Permission): Promise<Session
 export async function requirePermissionAny(permission: Permission): Promise<SessionUser> {
     const user = await requireUser();
     if (await sessionCanAny(user, permission)) return user;
-    redirect(`${await homePathForUser(user)}?denied=1`);
+    redirect(await refusedPath(user, permission));
 }
 
 /** Require the admin flag (the second gate for operator-only surfaces). */

@@ -18,7 +18,8 @@ vi.mock("@polaris/db", () => ({
             delete: db.remove
         },
         setting: { deleteMany: async () => ({ count: 0 }) },
-        resourceScope: { deleteMany: db.scopes }
+        resourceScope: { deleteMany: db.scopes },
+        resourceQuota: { deleteMany: async () => ({ count: 0 }) }
     }
 }));
 vi.mock("@/lib/audit-service", () => ({ recordAudit: vi.fn() }));

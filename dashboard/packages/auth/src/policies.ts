@@ -108,6 +108,10 @@ export async function deletePolicy(id: string): Promise<void> {
         await prisma.resourceScope.deleteMany({
             where: { principalType: "policy", principalId: id }
         });
+    if (removed.count > 0)
+        await prisma.resourceQuota.deleteMany({
+            where: { principalType: "policy", principalId: id }
+        });
 }
 
 /** All policies with attachment counts, alphabetical. */

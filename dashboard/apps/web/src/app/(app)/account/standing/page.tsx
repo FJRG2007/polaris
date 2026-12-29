@@ -58,7 +58,8 @@ export default async function AccountStandingPage() {
                     restrictions={view.restrictions.map((restriction) => ({
                         kind: restriction.kind,
                         where: restriction.where,
-                        until: restriction.until ? restriction.until.toISOString() : null
+                        until: restriction.until ? restriction.until.toISOString() : null,
+                        reason: restriction.reason
                     }))}
                 />
             </PlainNames>

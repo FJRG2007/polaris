@@ -26,6 +26,15 @@ const box = (name: string) => screen.getByRole<HTMLInputElement>("checkbox", { n
 // click or a resolved search shows; failures here were that, in other PRs.
 configure({ asyncUtilTimeout: 5000 });
 
+// The app's section is folded until something in it is limited.
+async function chooseOnly(app = "Analytics") {
+    fireEvent.click(await screen.findByRole("button", { name: new RegExp(app) }));
+    return screen.findByRole("radio", { name: "Only chosen" });
+}
+
+// The list has a search of its own, so the picker's is asked for by name.
+const picker = { name: "Add a site..." };
+
 function open() {
     render(<AccessLimits type="group" id="g" />, { wrapper: MessagesWrapper });
 }
@@ -40,14 +49,16 @@ beforeEach(() => {
 
 afterEach(() => {
     cleanup();
+    // What was opened is remembered; every case starts folded.
+    window.localStorage.clear();
     vi.clearAllMocks();
 });
 
 describe("the limit editor", () => {
     it("adds a site and saves it with the features ticked", async () => {
         open();
-        fireEvent.click(await screen.findByRole("radio", { name: "Only chosen" }));
-        fireEvent.focus(await screen.findByRole("searchbox"));
+        fireEvent.click(await chooseOnly());
+        fireEvent.focus(await screen.findByRole("searchbox", picker));
         fireEvent.click(await screen.findByRole("button", { name: "shop" }));
         expect(box("View").disabled).toBe(true);
         fireEvent.click(box("Export"));
@@ -86,19 +97,19 @@ describe("the limit editor", () => {
     it("says a search failed instead of that nothing matches", async () => {
         vi.mocked(actions.searchLimitResourcesAction).mockRejectedValueOnce(new Error("offline"));
         open();
-        fireEvent.click(await screen.findByRole("radio", { name: "Only chosen" }));
-        fireEvent.focus(await screen.findByRole("searchbox"));
+        fireEvent.click(await chooseOnly());
+        fireEvent.focus(await screen.findByRole("searchbox", picker));
         expect((await screen.findByRole("alert")).textContent).toBe(FAILED);
         expect(screen.queryByText("Nothing matches.")).toBeNull();
-        fireEvent.change(screen.getByRole("searchbox"), { target: { value: "sh" } });
+        fireEvent.change(screen.getByRole("searchbox", picker), { target: { value: "sh" } });
         await screen.findByRole("button", { name: "shop" });
         expect(screen.queryByRole("alert")).toBeNull();
     });
 
     it("keeps the results open while picking, and closes them on Escape and on leaving", async () => {
         open();
-        fireEvent.click(await screen.findByRole("radio", { name: "Only chosen" }));
-        const field = await screen.findByRole("searchbox");
+        fireEvent.click(await chooseOnly());
+        const field = await screen.findByRole("searchbox", picker);
         const result = () => screen.queryByRole("button", { name: "shop" });
         fireEvent.focus(field);
         await screen.findByRole("button", { name: "shop" });
@@ -115,7 +126,7 @@ describe("the limit editor", () => {
     it("shows why a save was refused and keeps what was chosen", async () => {
         vi.mocked(actions.saveLimitAction).mockResolvedValue({ error: FAILED });
         open();
-        fireEvent.click(await screen.findByRole("radio", { name: "Only chosen" }));
+        fireEvent.click(await chooseOnly());
         fireEvent.click(screen.getByRole("button", { name: "Save limit" }));
         expect((await screen.findByRole("alert")).textContent).toBe(FAILED);
         expect(screen.getByRole("button", { name: "Save limit" })).toBeTruthy();
@@ -129,7 +140,7 @@ describe("the limit editor", () => {
             { id: "p1", label: "site (Ada)" }
         ]);
         open();
-        fireEvent.click(await screen.findByRole("radio", { name: "Only chosen" }));
+        fireEvent.click(await chooseOnly("Deploy"));
         const field = await screen.findByRole("searchbox", { name: "Add a project..." });
         fireEvent.focus(field);
         fireEvent.change(field, { target: { value: "si" } });
@@ -150,7 +161,7 @@ describe("the limit editor", () => {
             { id: "home-1", label: "Home" }
         ]);
         open();
-        fireEvent.click(await screen.findByRole("radio", { name: "Only chosen" }));
+        fireEvent.click(await chooseOnly("Places"));
         fireEvent.focus(await screen.findByRole("searchbox", { name: "Add a place..." }));
         fireEvent.click(await screen.findByRole("button", { name: "Home" }));
         fireEvent.click(box("Place settings and sharing"));

@@ -12,11 +12,15 @@ const APP = "0192f0aa-0000-7000-8000-000000000003";
 const state = vi.hoisted(() => ({ admin: true, exists: true }));
 const auth = vi.hoisted(() => ({
     setScope: vi.fn(async () => undefined),
+    quotasOn: vi.fn(async () => new Map()),
+    setQuota: vi.fn(async () => undefined),
     scopesOn: vi.fn(async () => new Map())
 }));
 const recordAudit = vi.hoisted(() => vi.fn());
 
 vi.mock("@polaris/auth", () => auth);
+vi.mock("@/lib/limits/usage", () => ({ limitUsage: async () => new Map() }));
+vi.mock("@/lib/limits/catalog", () => ({ restrictionCatalog: async () => [] }));
 vi.mock("@polaris/db", () => {
     const table = { findUnique: async () => (state.exists ? { id: "x" } : null) };
     return {
@@ -101,7 +105,8 @@ describe("reading limits", () => {
                 { app: "notes", entries: null },
                 { app: "deploy", entries: null },
                 { app: "places", entries: null }
-            ]
+            ],
+            quotas: []
         });
     });
 
@@ -112,7 +117,8 @@ describe("reading limits", () => {
                 { app: "notes", entries: null },
                 { app: "deploy", entries: null },
                 { app: "places", entries: null }
-            ]
+            ],
+            quotas: []
         });
         auth.scopesOn.mockResolvedValueOnce(new Map([["analytics", []]]));
         expect(await actions.loadLimitsAction(principal)).toEqual({
@@ -121,7 +127,8 @@ describe("reading limits", () => {
                 { app: "notes", entries: null },
                 { app: "deploy", entries: null },
                 { app: "places", entries: null }
-            ]
+            ],
+            quotas: []
         });
     });
 });

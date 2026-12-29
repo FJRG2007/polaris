@@ -6,6 +6,8 @@
  * anything unexpected is logged here and answered with a generic sentence.
  */
 
+import { LimitReached } from "@/lib/limits/room";
+import { limitRefusal } from "@/lib/limits/message";
 import type { AddressView } from "@/lib/alerts/addresses";
 import { appAutomationNodeSlots, appSceneSteps } from "@/lib/app-extensions/registry";
 import { z } from "zod";
@@ -67,6 +69,7 @@ async function openShelf(who: RunActor): Promise<Shelf> {
 
 async function failure(caught: unknown): Promise<{ ok: false; error: string }> {
     const t = await getTranslations("automations");
+    if (caught instanceof LimitReached) return { ok: false, error: await limitRefusal(caught) };
     if (caught instanceof service.AutomationAccessError)
         return { ok: false, error: t(`errors.${caught.code}`) };
     if (caught instanceof secrets.SecretLimitError) return { ok: false, error: t("errors.limit") };
