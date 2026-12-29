@@ -262,9 +262,6 @@ export interface EndSpecInput {
     readonly status?: boolean;
     /** Its port, where the usual one is a port the end forwards. */
     readonly statusPort?: number;
-    /** Names the helper answers to on every network it joins, and on one only. */
-    readonly aliases?: readonly string[];
-    readonly networkAliases?: Readonly<Record<string, readonly string[]>>;
 }
 
 /**
@@ -335,8 +332,6 @@ export function endSpec(input: EndSpecInput): ComposeSpec {
                 command: ["sh", "-c", script],
                 ...(input.extraHosts?.length ? { extraHosts: [...input.extraHosts] } : {}),
                 networks: input.networks,
-                ...(input.aliases?.length ? { aliases: [...input.aliases] } : {}),
-                ...(input.networkAliases ? { networkAliases: input.networkAliases } : {}),
                 restart: "unless-stopped"
             },
             {

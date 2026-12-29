@@ -9,6 +9,7 @@ import * as plan from "./plan";
 import { PATH_PORTS } from "./ports";
 import { isIP } from "node:net";
 import { getPorts } from "@/lib/deploy/runtime";
+import type { ComposeSpec, ComposeSpecService } from "@polaris/deploy";
 import { prisma, type Prisma } from "@polaris/db";
 import * as wg from "@/lib/deploy/wireguard/tunnel-config";
 import * as tunnels from "@/lib/deploy/wireguard/tunnel-service";
@@ -151,8 +152,17 @@ function baseNetwork(service: PathService, target: Target): string {
     })[0]!;
 }
 
+/** The ports a path carries. An application called without one is reached on its own. */
+function carriedPorts(service: PathService, ports: readonly number[]): plan.CarriedPort[] {
+    const portless = service.kind === "application" && !ports.includes(80);
+    return [
+        ...(portless ? [{ port: 80, to: service.port }] : []),
+        ...ports.map((port) => ({ port, to: port }))
+    ];
+}
+
 /** What both ends run, as the service is now. */
-async function endsOf(row: Row, service: PathService, ports: number[], answering: boolean) {
+async function endsOf(row: Row, service: PathService, ports: number[]) {
     const listener = row.listenTargetId === row.atTargetId ? row.atTarget : row.fromTarget;
     const address = listener.host?.address ?? "";
     const config = plan.pathConfigs({
@@ -165,27 +175,9 @@ async function endsOf(row: Row, service: PathService, ports: number[], answering
         listen: listener === row.atTarget ? "at" : "from",
         listenPort: row.listenPort,
         endpoint: `${isIP(address) === 6 ? `[${address}]` : address}:${row.listenPort}`,
-        // A name called without a port reaches the service on its own.
-        carried: plan
-            .cleanPorts([...ports, ...(service.kind === "application" ? [80] : [])])
-            .map((port) => ({
-                port,
-                to: port === 80 && !ports.includes(80) ? service.port : port
-            })),
+        carried: carriedPorts(service, ports),
         origin: service.container
     });
-    const given = answering
-        ? await prepareDeployNames({
-              kind: service.kind,
-              id: service.id,
-              slug: service.slug,
-              privateNetwork: service.privateNetwork,
-              environment: service.environment,
-              projectSlug: service.environment.project.slug,
-              target: row.atTarget
-          })
-        : null;
-    const aliases = given?.networkAliases ?? {};
     const common = { tunnelId: row.id, statusPort: plan.statusPortFor([...ports, 80]) };
     const end = (side: "at" | "from"): Pick<wg.EndSpecInput, "end" | "listenPort" | "config"> => ({
         end: listener === (side === "at" ? row.atTarget : row.fromTarget) ? "public" : "nat",
@@ -197,8 +189,7 @@ async function endsOf(row: Row, service: PathService, ports: number[], answering
     const at: wg.EndSpecInput = {
         ...common,
         ...end("at"),
-        networks: [...new Set([baseNetwork(service, row.atTarget), ...Object.keys(aliases)])],
-        ...(answering ? { aliases: [service.container], networkAliases: aliases } : {})
+        networks: [baseNetwork(service, row.atTarget)]
     };
     const from: wg.EndSpecInput = {
         ...common,
@@ -206,6 +197,31 @@ async function endsOf(row: Row, service: PathService, ports: number[], answering
         networks: [baseNetwork(service, row.fromTarget)]
     };
     return { at, from, listener };
+}
+
+/** What answers to the service's names on the calling server. */
+async function namesOf(
+    row: Row,
+    service: PathService,
+    ports: number[],
+    ends: Ends
+): Promise<ComposeSpecService> {
+    const { networkAliases } = await prepareDeployNames({
+        kind: service.kind,
+        id: service.id,
+        slug: service.slug,
+        privateNetwork: service.privateNetwork,
+        environment: service.environment,
+        projectSlug: service.environment.project.slug,
+        target: row.atTarget
+    });
+    return plan.namesService({
+        helper: wg.endNames(row.id, ends.at.end).helper,
+        container: service.container,
+        ports: carriedPorts(service, ports).map((one) => one.port),
+        network: ends.at.networks[0]!,
+        networkAliases
+    });
 }
 
 type Ends = Awaited<ReturnType<typeof endsOf>>;
@@ -232,23 +248,33 @@ async function meets(row: Row, statusPort: number): Promise<boolean> {
     return into.at?.health === "up" && into.from?.health === "up";
 }
 
-async function startEnds(row: Row, ends: Ends): Promise<void> {
-    const one = async (target: Target, input: wg.EndSpecInput) => {
-        try {
-            // An environment that shares the edge's network needs that network there.
-            if (target.kind !== "local" && target.hostId && input.networks.includes(target.proxyNetwork))
-                await tunnels.ensureEdge(target.hostId, row.ownerId, target.proxyNetwork);
-            await tunnels.up(target, row.ownerId, input);
-        } catch (error) {
-            throw new PathFailed(
-                target.name,
-                error instanceof Error ? error.message : String(error)
-            );
-        }
+async function start(row: Row, target: Target, spec: ComposeSpec): Promise<void> {
+    try {
+        // An environment that shares the edge's network needs that network there.
+        if (target.kind !== "local" && target.hostId && spec.networks.includes(target.proxyNetwork))
+            await tunnels.ensureEdge(target.hostId, row.ownerId, target.proxyNetwork);
+        await tunnels.upSpec(target, row.ownerId, spec);
+    } catch (error) {
+        throw new PathFailed(target.name, error instanceof Error ? error.message : String(error));
+    }
+}
+
+/** The one that listens first: the other's first call is then heard at once. */
+async function startEnds(row: Row, ends: Ends, names: ComposeSpecService | null): Promise<void> {
+    const at = () => start(row, row.atTarget, frontSpec(ends, names));
+    const from = () => start(row, row.fromTarget, wg.endSpec(ends.from));
+    for (const one of ends.at.end === "public" ? [at, from] : [from, at]) await one();
+}
+
+/** The calling server's end, with what answers to the names once there is one. */
+function frontSpec(ends: Ends, names: ComposeSpecService | null): ComposeSpec {
+    const spec = wg.endSpec(ends.at);
+    if (!names) return spec;
+    return {
+        ...spec,
+        services: [...spec.services, names],
+        networks: [...new Set([...(spec.networks ?? []), ...names.networks])]
     };
-    // Beside the service first, so names never answer before there is somewhere to go.
-    await one(row.fromTarget, ends.from);
-    await one(row.atTarget, ends.at);
 }
 
 async function untilTheyMeet(row: Row, statusPort: number): Promise<boolean> {
@@ -297,31 +323,35 @@ export async function ensurePath(want: PathWanted): Promise<void> {
             .listeners(row.fromTarget, row.atTarget)
             .filter((target) => target.id !== row.listenTargetId);
         for (;;) {
-            const ends = await endsOf(row, service, ports, answering);
+            const ends = await endsOf(row, service, ports);
+            const names = answering ? await namesOf(row, service, ports, ends) : null;
             const statusPort = ends.at.statusPort!;
-            const applied = JSON.stringify([ends.at, ends.from].map(({ config, ...rest }) => ({
-                ...rest,
-                // The keys are in it, and they are stored sealed.
-                config: config.replace(/^PrivateKey = .*$/m, "")
-            })));
-            const same = row.applied === applied;
-            let up = same && (await meets(row, statusPort));
-            if (!up) {
-                try {
-                    await startEnds(row, ends);
-                } catch (error) {
-                    await keep(row, { state: "down", error: serverOf(error) });
-                    throw error;
+            const now = appliedOf(ends, names);
+            const before = readApplied(row.applied);
+            let up = before.ends === now.ends && (await meets(row, statusPort));
+            try {
+                if (!up) {
+                    // The names stay on what already answers to them, and wait for the
+                    // tunnel where nothing does yet.
+                    await startEnds(row, ends, row.answering ? names : null);
+                    row = await applied(row, { ...now, names: row.answering ? now.names : "" });
+                    up = await untilTheyMeet(row, statusPort);
                 }
-                row = await prisma.privatePath.update({
-                    where: { id: row.id },
-                    data: { applied, ports: JSON.stringify(ports), answering },
-                    include: ROW
-                });
-                up = await untilTheyMeet(row, statusPort);
+                if (up && names && readApplied(row.applied).names !== now.names) {
+                    await start(row, row.atTarget, frontSpec(ends, names));
+                    row = await applied(row, now);
+                }
+            } catch (error) {
+                await keep(row, { state: "down", error: serverOf(error) });
+                throw error;
             }
             if (up) {
-                await keep(row, { state: "up", error: null });
+                await keep(row, {
+                    state: "up",
+                    error: null,
+                    ports: JSON.stringify(ports),
+                    answering
+                });
                 return;
             }
             const next = untried.shift();
@@ -342,6 +372,32 @@ export async function ensurePath(want: PathWanted): Promise<void> {
                 })
             );
         }
+    });
+}
+
+interface Applied {
+    readonly ends: string;
+    readonly names: string;
+}
+
+/** What is running, to compare with. The keys are left out: they are stored sealed. */
+function appliedOf(ends: Ends, names: ComposeSpecService | null): Applied {
+    const plain = [ends.at, ends.from].map(({ config, ...rest }) => ({
+        ...rest,
+        config: config.replace(/^PrivateKey = .*$/m, "")
+    }));
+    return { ends: JSON.stringify(plain), names: names ? JSON.stringify(names) : "" };
+}
+
+function readApplied(raw: string | null): Applied {
+    return raw ? (JSON.parse(raw) as Applied) : { ends: "", names: "" };
+}
+
+async function applied(row: Row, now: Applied): Promise<Row> {
+    return prisma.privatePath.update({
+        where: { id: row.id },
+        data: { applied: JSON.stringify(now) },
+        include: ROW
     });
 }
 

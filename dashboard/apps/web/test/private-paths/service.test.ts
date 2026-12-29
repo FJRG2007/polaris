@@ -137,17 +137,16 @@ vi.mock("@/lib/deploy/runtime", () => ({
         };
     }
 }));
-vi.mock("@/lib/deploy/wireguard/tunnel-service", async () => {
-    const wg = await import("@/lib/deploy/wireguard/tunnel-config");
+vi.mock("@/lib/deploy/wireguard/tunnel-service", () => {
     return {
         sealKey: (key: string) => `sealed:${key}`,
         openKey: (key: string) => key.slice("sealed:".length),
         ensureEdge: async () => undefined,
         endGone: async () => false,
-        up: async (target: { id: string }, _owner: string, input: any) => {
+        upSpec: async (target: { id: string }, _owner: string, spec: any) => {
             if (world.away.has(target.id)) throw new Error("no answer");
-            const spec = wg.endSpec(input);
-            world.running.set(`${target.id}/${spec.project}`, { spec, config: input.config });
+            const config = Buffer.from(spec.services[0].env.WG_CONFIG, "base64").toString();
+            world.running.set(`${target.id}/${spec.project}`, { spec, config });
             world.log.push(`up ${target.id}`);
         },
         // The two find each other when both run, know each other's key, and the port of
@@ -207,23 +206,36 @@ beforeEach(() => {
 describe("a path", () => {
     it("answers to the service's names there and leads to it here", async () => {
         await paths.ensurePath(want());
-        const at = ran("b").spec.services[0];
-        expect(at.aliases).toEqual(["polaris-db-orders-1a"]);
-        expect(at.networkAliases).toEqual({ "polaris-net-n1": ["orders.polaris.internal", "orders"] });
+        const [helper, , named] = ran("b").spec.services;
+        // The tunnel's own container answers to nothing, so names never restart it.
+        expect(helper.aliases).toBeUndefined();
+        expect(named.aliases).toEqual(["polaris-db-orders-1a"]);
+        expect(named.command[0]).toContain(`TCP4:${helper.name}:5432`);
+        expect(named.networkAliases).toEqual({ "polaris-net-n1": ["orders.polaris.internal", "orders"] });
         expect(ran("b").config).toContain("BindAddress = 0.0.0.0:5432");
         const from = ran("a").spec.services[0];
         expect(from.aliases).toBeUndefined();
         expect(ran("a").config).toContain("Target = polaris-db-orders-1a:5432");
         expect(world.rows[0]).toMatchObject({ state: "up", error: null, answering: true });
-        // The end beside the service first, so a name never answers with nothing behind it.
-        expect(world.log).toEqual(["up a", "up b"]);
+        // Names only once the two ends have met.
+        expect(world.log).toEqual(["up a", "up b", "up b"]);
     });
 
     it("is not started again while it stands and nothing changed", async () => {
         await paths.ensurePath(want());
         await paths.ensurePath(want());
         await paths.ensurePath(want({ answering: false, ports: [] }));
-        expect(world.log).toEqual(["up a", "up b"]);
+        expect(world.log).toEqual(["up a", "up b", "up b"]);
+    });
+
+    it("gives the names without touching a tunnel that was proven before", async () => {
+        await paths.ensurePath(want({ answering: false }));
+        const before = ran("b").spec.services.slice(0, 2);
+        expect(ran("b").spec.services).toHaveLength(2);
+        await paths.ensurePath(want());
+        expect(ran("b").spec.services).toHaveLength(3);
+        expect(ran("b").spec.services.slice(0, 2)).toEqual(before);
+        expect(world.log).toEqual(["up a", "up b", "up b"]);
     });
 
     it("never writes a private key where it is not sealed", async () => {

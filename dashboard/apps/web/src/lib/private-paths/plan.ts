@@ -15,6 +15,7 @@ import { isIP } from "node:net";
 import { isPrivateIp } from "@polaris/core";
 import { FIRST_PATH_PORT, LAST_PATH_PORT } from "./ports";
 import * as wg from "@/lib/deploy/wireguard/tunnel-config";
+import { FORWARDER_IMAGE, type ComposeSpecService } from "@polaris/deploy";
 
 export const PATH_STATES = ["starting", "up", "down"] as const;
 export type PathState = (typeof PATH_STATES)[number];
@@ -163,6 +164,54 @@ export function pathConfigs(input: PathConfigInput): {
         from.push("[TCPServerTunnel]", `ListenPort = ${port}`, `Target = ${target}`, "");
     }
     return { at: at.join("\n"), from: from.join("\n") };
+}
+
+/**
+ * The container that answers to the service's names on the calling server.
+ *
+ * Apart from the tunnel, so it is only there once the tunnel is up and giving or taking
+ * a name never restarts the tunnel under the connections it carries: an end that starts
+ * again can take twenty seconds to be heard from. A half-closed connection is held for
+ * an hour, because a caller that is done sending is still waiting for its answer.
+ */
+export function namesService(input: {
+    readonly helper: string;
+    readonly container: string;
+    readonly ports: readonly number[];
+    readonly network: string;
+    readonly networkAliases: Readonly<Record<string, readonly string[]>>;
+}): ComposeSpecService {
+    const { helper, ports } = input;
+    const listen = (port: number) => {
+        const options = `${port},fork,reuseaddr,nodelay,backlog=1024`;
+        const to = `TCP4:${helper}:${port},nodelay`;
+        return [
+            `socat -t 3600 TCP4-LISTEN:${options} ${to} & pids="$pids $!";`,
+            // Best effort: a network without IPv6 has nothing to listen on.
+            `socat -t 3600 TCP6-LISTEN:${options},ipv6only=1 ${to} 2>/dev/null &`
+        ].join(" ");
+    };
+    return {
+        name: `${helper}-names`,
+        image: FORWARDER_IMAGE,
+        pullPolicy: "missing",
+        env: {},
+        ports: [],
+        volumes: [],
+        labels: {},
+        networks: [...new Set([input.network, ...Object.keys(input.networkAliases)])],
+        aliases: [input.container],
+        networkAliases: input.networkAliases,
+        entrypoint: ["sh", "-c"],
+        command: [
+            [
+                'pids="";',
+                ...ports.map(listen),
+                "while sleep 5; do for p in $pids; do kill -0 $p 2>/dev/null || exit 1; done; done"
+            ].join(" ")
+        ],
+        restart: "unless-stopped"
+    };
 }
 
 /** How long a path nothing needs any more is kept: a deploy or a move in progress

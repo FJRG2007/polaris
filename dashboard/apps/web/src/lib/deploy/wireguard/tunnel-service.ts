@@ -15,6 +15,7 @@
 
 import { prisma } from "@polaris/db";
 import * as wg from "./tunnel-config";
+import type { ComposeSpec } from "@polaris/deploy";
 import { normalizeHostname } from "./tunnel-hostname";
 import { loadEnv } from "@polaris/config";
 import { serviceName } from "@polaris/deploy";
@@ -617,9 +618,17 @@ export async function up(
     ownerId: string,
     input: wg.EndSpecInput
 ): Promise<void> {
+    await upSpec(target, ownerId, wg.endSpec(input));
+}
+
+export async function upSpec(
+    target: EndTarget,
+    ownerId: string,
+    spec: ComposeSpec
+): Promise<void> {
     const ports = await getPorts(target, ownerId);
     try {
-        await ports.composeUp(wg.endSpec(input));
+        await ports.composeUp(spec);
     } finally {
         await ports.dispose();
     }
