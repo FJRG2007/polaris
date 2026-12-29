@@ -8,6 +8,15 @@
 //   damage              per pellet at the body; `pellets` > 1 for the shotgun; `range` in metres
 
 
+// The climb of sustained fire per weapon class: [pitch, yaw] multiples of `recoil` for the first, second... shot of a
+// burst, the last one repeating. A weapon can bring its own as `pattern`.
+const RECOIL_PATTERNS = {
+  pistol: [[1, 0], [1.1, 0.12], [1.15, -0.1]],
+  smg: [[1, 0], [0.9, 0.25], [0.85, 0.35], [0.8, -0.2], [0.8, -0.4], [0.75, 0.15]],
+  rifle: [[1, 0], [1.15, 0.08], [1.25, 0.18], [1.05, 0.35], [0.8, 0.45], [0.7, -0.15], [0.7, -0.45], [0.7, -0.2], [0.7, 0.3]],
+  shotgun: [[1, 0]]
+};
+
 function createWeaponState(weapon, { magazine, reserve } = {}) {
   return {
     weapon,
@@ -18,6 +27,8 @@ function createWeaponState(weapon, { magazine, reserve } = {}) {
     bloom: 0,
     recoilPitch: 0,
     recoilYaw: 0,
+    burst: 0,
+    lastShotAt: -Infinity,
     triggerWasDown: false
   };
 }
@@ -76,11 +87,17 @@ function pullTrigger(state, now, { down, aiming = false, moving = false, random 
   state.magazine -= 1;
   state.nextShotAt = now + 1 / w.rate;
   state.bloom = Math.min(state.bloom + w.bloom, w.spread * 3);
-  const kickYaw = (random() - 0.5) * w.recoil * 0.6;
-  state.recoilPitch += w.recoil;
+  // A pause longer than a couple of rounds starts the pattern over
+  state.burst = now - state.lastShotAt > 1.5 / w.rate + 0.12 ? 0 : state.burst + 1;
+  state.lastShotAt = now;
+  const pattern = w.pattern ?? RECOIL_PATTERNS[w.model] ?? RECOIL_PATTERNS.pistol;
+  const [climb, drift] = pattern[Math.min(state.burst, pattern.length - 1)];
+  const kickPitch = w.recoil * climb;
+  const kickYaw = w.recoil * (drift + (random() - 0.5) * 0.4);
+  state.recoilPitch += kickPitch;
   state.recoilYaw += kickYaw;
   if (state.magazine === 0) startReload(state, now + 1 / w.rate);
-  return { empty: false, pellets, recoil: { pitch: w.recoil, yaw: kickYaw } };
+  return { empty: false, pellets, recoil: { pitch: kickPitch, yaw: kickYaw } };
 }
 
 /** Recoil and bloom ease back each frame; returns the camera correction (radians) to apply this frame. */
@@ -103,5 +120,5 @@ function addAmmo(state, rounds) {
 }
 
 export {
-  addAmmo, createWeaponState, currentSpread, finishReload, isReloading, pullTrigger, recoverRecoil, startReload
+  RECOIL_PATTERNS, addAmmo, createWeaponState, currentSpread, finishReload, isReloading, pullTrigger, recoverRecoil, startReload
 };
