@@ -107,14 +107,13 @@ const certWarnDays = z.coerce
     .nullable()
     .default(DEFAULT_CERT_WARN_DAYS);
 
-/** A pasted address with no scheme reads as https. Text that is no address at
- *  all, such as one half typed, becomes one the URL rule refuses. */
+/** A pasted address with no scheme reads as https, when it looks like one: a
+ *  name with a dot or a port. A single word is left as typed, and refused. */
 export function normalizeUrl(value: unknown): unknown {
     if (typeof value !== "string") return value;
     const text = value.trim();
-    const bare = !/^[a-z][a-z0-9+.-]*:\/\//i.test(text) && /^[a-z0-9[]/i.test(text);
-    const address = bare && !/\s/.test(text) ? `https://${text}` : text;
-    return URL.canParse(address) ? address : "invalid:";
+    const bare = /^(\[[0-9a-f:.]+\]|[a-z0-9-]+(\.[a-z0-9-]+)+|[a-z0-9-]+(?=:\d))(:\d+)?([/?#]\S*)?$/i;
+    return bare.test(text) ? `https://${text}` : text;
 }
 
 export const checkInput = z.discriminatedUnion("kind", [
