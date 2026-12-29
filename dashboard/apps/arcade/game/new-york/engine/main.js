@@ -283,7 +283,7 @@ async function initApp() {
     }
 
     const cameraSystem = new CameraSystem(renderer.domElement, controllerManager);
-    const remotePlayers = createRemotePlayers(scene);
+    const remotePlayers = createRemotePlayers(scene, (x, z) => controllerManager.getGroundHeight(x, z));
     const touchControls = new TouchControls(controllerManager);
     const soundButton = document.getElementById("btn-sound");
     const audioSystem = new CityAudioSystem(

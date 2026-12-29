@@ -5,9 +5,10 @@
  * Every connection resolves its name here and dials only an address
  * `addressAllowed` accepts, for every address the name answers with, at the
  * moment of connecting - so a name cannot pass the check and then answer with
- * another address. Redirects are not followed: a check reports the first answer,
- * which is what the operator's expected status is about. Bodies are read up to a
- * ceiling, only when a keyword asks for them.
+ * another address. A redirect is followed only when the check asks, at most
+ * `MAX_REDIRECTS` hops, each held to the same address rule, and the check's own
+ * headers and body never leave the origin they were written for. Bodies are
+ * read up to a ceiling, only when a keyword or a JSON path asks for them.
  *
  * Server-only.
  */
@@ -16,16 +17,20 @@ import * as net from "node:net";
 import * as dns from "node:dns";
 import * as http from "node:http";
 import * as https from "node:https";
+import * as tls from "node:tls";
+import { execFile } from "node:child_process";
 import {
+    MAX_REDIRECTS,
     addressAllowed,
     clampTimeout,
+    parseHeaders,
     type CheckError,
     type CheckSpec,
     type ProbeResult
 } from "../model/checks";
 
 /** How much of a body is read to look for a keyword. */
-const BODY_CEILING = 64 * 1024;
+const BODY_CEILING = 256 * 1024;
 
 const USER_AGENT = "Polaris-StatusCheck/1";
 
@@ -74,70 +79,220 @@ function errorCode(caught: unknown): CheckError {
     if (code === "ETIMEDOUT" || code === "ESOCKETTIMEDOUT") return "timeout";
     if (code === "ECONNREFUSED" || code === "ECONNRESET") return "refused";
     if (code === "ENOTFOUND" || code === "EAI_AGAIN") return "unresolved";
-    if (code.startsWith("ERR_TLS") || code.startsWith("CERT_") || code.includes("SELF_SIGNED"))
+    if (code === "CERT_HAS_EXPIRED") return "certExpired";
+    if (
+        code.startsWith("ERR_TLS") ||
+        code.startsWith("ERR_SSL") ||
+        code.startsWith("CERT_") ||
+        code.startsWith("UNABLE_TO_") ||
+        code.includes("SELF_SIGNED")
+    )
         return "tls";
     return "network";
+}
+
+/** When the certificate on a connected TLS socket stops being valid. */
+function certExpiry(socket: unknown): Date | null {
+    const held = socket as tls.TLSSocket | null;
+    const until = held?.getPeerCertificate?.()?.valid_to;
+    if (!until) return null;
+    const at = new Date(until);
+    return Number.isNaN(at.getTime()) ? null : at;
+}
+
+/** What one request is sent with; a redirect may change all of it but the deadline. */
+export interface SentRequest {
+    readonly url: URL;
+    readonly method: string;
+    readonly headers: Record<string, string>;
+    readonly body: string;
+    readonly hops: number;
+}
+
+/** What a redirect asks next: 307 and 308 repeat the request, the others turn
+ *  it into a read; another origin gets none of the check's headers or body. */
+export function redirected(
+    sent: SentRequest,
+    status: number,
+    location: string
+): SentRequest | null {
+    let url: URL;
+    try {
+        url = new URL(location, sent.url);
+    } catch {
+        return null;
+    }
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    const same = url.origin === sent.url.origin;
+    const keep = status === 307 || status === 308;
+    const method = keep || sent.method === "HEAD" ? sent.method : "GET";
+    return {
+        url,
+        method,
+        headers: same ? sent.headers : {},
+        body: same && method === sent.method ? sent.body : "",
+        hops: sent.hops + 1
+    };
 }
 
 function probeHttp(spec: CheckSpec, timeoutMs: number, started: number): Promise<ProbeResult> {
     return new Promise((resolve) => {
         let settled = false;
+        let current: http.ClientRequest | null = null;
         const finish = (result: ProbeResult) => {
             if (settled) return;
             settled = true;
             clearTimeout(timer);
             resolve(result);
         };
-        const fail = (caught: unknown) =>
-            finish({ kind: "error", error: errorCode(caught), latencyMs: null });
-        let url: URL;
-        try {
-            url = new URL(spec.target);
-        } catch {
-            return finish({ kind: "error", error: "network", latencyMs: null });
-        }
-        const client = url.protocol === "https:" ? https : http;
-        const request = client.request(
-            url,
-            {
-                method: "GET",
-                lookup: guardedLookup,
-                headers: { "user-agent": USER_AGENT, accept: "*/*" },
-                agent: false
-            },
-            (response) => {
-                const latencyMs = Date.now() - started;
-                const status = response.statusCode ?? 0;
-                if (!spec.keyword) {
-                    response.destroy();
-                    return finish({ kind: "http", status, body: "", latencyMs });
-                }
-                const chunks: Buffer[] = [];
-                let size = 0;
-                response.on("data", (chunk: Buffer) => {
-                    chunks.push(chunk);
-                    size += chunk.length;
-                    if (size >= BODY_CEILING) response.destroy();
-                });
-                const done = () =>
-                    finish({
-                        kind: "http",
-                        status,
-                        body: Buffer.concat(chunks).subarray(0, BODY_CEILING).toString("utf8"),
-                        latencyMs
-                    });
-                response.on("end", done);
-                response.on("close", done);
-                response.on("error", done);
-            }
-        );
+        const failed = (error: CheckError) => finish({ kind: "error", error, latencyMs: null });
+        const fail = (caught: unknown) => failed(errorCode(caught));
         const timer = setTimeout(() => {
-            request.destroy();
-            finish({ kind: "error", error: "timeout", latencyMs: null });
+            current?.destroy();
+            failed("timeout");
         }, timeoutMs);
-        request.on("error", fail);
-        request.end();
+
+        const send = (sent: SentRequest) => {
+            // A redirect may name an address outright, which skips `lookup`.
+            if (!literalAllowed({ kind: "http", target: sent.url.href })) return failed("blocked");
+            const client = sent.url.protocol === "https:" ? https : http;
+            const request = client.request(
+                sent.url,
+                {
+                    method: sent.method,
+                    lookup: guardedLookup,
+                    headers: {
+                        "user-agent": USER_AGENT,
+                        accept: "*/*",
+                        ...sent.headers,
+                        ...(sent.body
+                            ? { "content-length": String(Buffer.byteLength(sent.body)) }
+                            : {})
+                    },
+                    agent: false
+                },
+                (response) => {
+                    const latencyMs = Date.now() - started;
+                    const status = response.statusCode ?? 0;
+                    const location = response.headers.location;
+                    if (spec.followRedirects && location && REDIRECTS.has(status)) {
+                        response.destroy();
+                        const next =
+                            sent.hops < MAX_REDIRECTS ? redirected(sent, status, location) : null;
+                        return next ? send(next) : failed("redirects");
+                    }
+                    const certExpiresAt = certExpiry(response.socket);
+                    const answer = (body: string) =>
+                        finish({ kind: "http", status, body, latencyMs, certExpiresAt });
+                    if (!spec.keyword && !spec.jsonPath) {
+                        answer("");
+                        response.destroy();
+                        return;
+                    }
+                    const chunks: Buffer[] = [];
+                    let size = 0;
+                    response.on("data", (chunk: Buffer) => {
+                        chunks.push(chunk);
+                        size += chunk.length;
+                        if (size >= BODY_CEILING) response.destroy();
+                    });
+                    const done = () =>
+                        answer(Buffer.concat(chunks).subarray(0, BODY_CEILING).toString("utf8"));
+                    response.on("end", done);
+                    response.on("close", done);
+                    response.on("error", done);
+                }
+            );
+            current = request;
+            request.on("error", fail);
+            request.end(sent.body || undefined);
+        };
+
+        try {
+            send({
+                url: new URL(spec.target),
+                method: spec.method ?? "GET",
+                headers: parseHeaders(spec.headers ?? "") ?? {},
+                body: spec.requestBody ?? "",
+                hops: 0
+            });
+        } catch (caught) {
+            fail(caught);
+        }
     });
+}
+
+const REDIRECTS: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
+
+function probeTls(
+    host: string,
+    port: number,
+    timeoutMs: number,
+    started: number
+): Promise<ProbeResult> {
+    return new Promise((resolve) => {
+        let settled = false;
+        const bare = host.replace(/^\[|\]$/g, "");
+        const socket = tls.connect({
+            host: bare,
+            port,
+            lookup: guardedLookup,
+            ...(net.isIP(bare) ? {} : { servername: bare })
+        });
+        const finish = (result: ProbeResult) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            socket.destroy();
+            resolve(result);
+        };
+        const timer = setTimeout(
+            () => finish({ kind: "error", error: "timeout", latencyMs: null }),
+            timeoutMs
+        );
+        socket.once("secureConnect", () =>
+            finish({
+                kind: "tcp",
+                latencyMs: Date.now() - started,
+                certExpiresAt: certExpiry(socket)
+            })
+        );
+        socket.once("error", (caught) =>
+            finish({ kind: "error", error: errorCode(caught), latencyMs: null })
+        );
+    });
+}
+
+/** Runs the system's `ping` once: arguments only, never a shell, and only ever
+ *  an address that was already vetted. */
+export type PingRunner = (
+    address: string,
+    seconds: number
+) => Promise<{ code: string | number | null; output: string }>;
+
+const systemPing: PingRunner = (address, seconds) =>
+    new Promise((resolve) => {
+        execFile(
+            "ping",
+            ["-n", "-c", "1", "-W", String(seconds), address],
+            { timeout: (seconds + 1) * 1000, windowsHide: true },
+            (error, stdout, stderr) =>
+                resolve({ code: error ? (error.code ?? null) : 0, output: `${stdout}${stderr}` })
+        );
+    });
+
+export async function probeIcmp(
+    host: string,
+    timeoutMs: number,
+    run: PingRunner = systemPing
+): Promise<ProbeResult> {
+    const [first] = await vetted(host);
+    const answer = await run(first!.address, Math.ceil(timeoutMs / 1000));
+    const time = /time[=<]\s*([\d.]+)\s*ms/i.exec(answer.output);
+    if (answer.code === 0 && time) return { kind: "tcp", latencyMs: Math.round(Number(time[1])) };
+    const unavailable =
+        answer.code === "ENOENT" || /not permitted|permission denied/i.test(answer.output);
+    return { kind: "error", error: unavailable ? "pingUnavailable" : "timeout", latencyMs: null };
 }
 
 function probeTcp(
@@ -236,6 +391,13 @@ export async function probe(spec: CheckSpec): Promise<ProbeResult> {
                 return await probeHttp(spec, timeoutMs, started);
             case "dns":
                 return await probeDns(spec, timeoutMs, started);
+            case "icmp":
+                return await probeIcmp(spec.target, timeoutMs);
+            case "tls":
+                return await probeTls(spec.target, spec.port ?? 443, timeoutMs, started);
+            case "push":
+                // Nothing to dial: the runner judges it from the beats received.
+                return { kind: "error", error: "noBeat", latencyMs: null };
             case "tcp":
             case "ping":
                 return await probeTcp(spec.target, spec.port ?? 443, timeoutMs, started);

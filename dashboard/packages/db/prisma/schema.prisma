@@ -18600,9 +18600,9 @@ model StatusComponent {
 model StatusCheck {
     id            String    @id @default(uuid(7)) @db.Uuid
     componentId   String    @db.Uuid
-    // http | tcp | dns | ping
+    // http | tcp | dns | ping | icmp | tls | push
     kind          String
-    // A URL for http, a host name or address for the others.
+    // A URL for http, a host name or address for the others, empty for push.
     target        String
     port          Int?
     // http: the status expected; null takes any 2xx or 3xx.
@@ -18613,6 +18613,31 @@ model StatusCheck {
     dnsType       String?
     // dns: a value one of the answers must equal; empty takes any answer.
     dnsExpect     String    @default("")
+    // http: the request. headers is "Name: value", one per line.
+    method          String    @default("GET")
+    headers         String    @default("")
+    requestBody     String    @default("")
+    followRedirects Boolean   @default(false)
+    keywordAbsent   Boolean   @default(false)
+    jsonPath        String    @default("")
+    jsonExpect      String    @default("")
+    // Slower than this counts as down; null accepts any.
+    maxLatencyMs    Int?
+    // Days before expiry to be told; null never. certWarnedFor is the expiry
+    // already announced.
+    certWarnDays    Int?
+    certExpiresAt   DateTime?
+    certWarnedFor   DateTime?
+    // push: the secret in the address the service calls, and what it last said.
+    pushToken       String?   @unique
+    graceSec        Int       @default(60)
+    lastBeatAt      DateTime?
+    beatDown        Boolean   @default(false)
+    armedAt         DateTime  @default(now())
+    // Failed runs in a row before the down notification.
+    failAfter       Int       @default(2)
+    failStreak      Int       @default(0)
+    alertedDownAt   DateTime?
     intervalSec   Int       @default(60)
     timeoutMs     Int       @default(10000)
     enabled       Boolean   @default(true)
@@ -18639,6 +18664,7 @@ model StatusSample {
     at        DateTime @default(now())
     ok        Boolean
     latencyMs Int?
+    error     String?
 
     check StatusCheck @relation(fields: [checkId], references: [id], onDelete: Cascade)
 
