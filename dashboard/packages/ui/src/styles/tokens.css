@@ -733,6 +733,15 @@ html[data-input="touch"] :is(a, button, [role="button"], [role="tab"], [role="me
     app-region: no-drag;
 }
 
+/* While a menu, a popover or a dialog is open, the header stops moving the
+   window. A drag region hands its clicks to the system, so the page never saw
+   one there: a click on the bar left the menu open in the desktop app, where
+   the same click anywhere else closed it, as it does in a browser. */
+html:has([data-radix-popper-content-wrapper], [role="dialog"], [role="alertdialog"])
+    :is(.app-titlebar, .app-drag-strip) {
+    app-region: no-drag;
+}
+
 /* The app shell's bar sits in this frame. The frame keeps the window buttons'
    width clear, so the bar ends where they begin, and it is the container the
    bar's `tb-*` widths are measured on: the window less the buttons, which is
