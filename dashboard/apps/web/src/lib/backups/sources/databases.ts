@@ -514,7 +514,8 @@ export async function dumpInContainer(request: DumpRequest): Promise<StagedArtif
                       ...Object.entries(environment).map(([key, value]) => `${key}=${value}`),
                       ...command
                   ]
-                : command
+                : command,
+            { long: true }
         );
         if (result.code !== 0) {
             throw new SourceUnavailableError(
@@ -606,7 +607,7 @@ export async function dumpRedisCluster(request: ClusterDumpRequest): Promise<Sta
                 "sh",
                 "-c",
                 `[ "$(redis-cli --no-auth-warning SAVE)" = "OK" ] && cp /data/dump.rdb ${inContainer}`
-            ]);
+            ], { long: true });
             written.push(node);
             if (result.code !== 0) {
                 throw new SourceUnavailableError(

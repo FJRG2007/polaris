@@ -264,7 +264,7 @@ async function copyFromExternal(
             }
         })();
         try {
-            const result = await ports.runIn(into.container, command.argv);
+            const result = await ports.runIn(into.container, command.argv, { long: true });
             if (result.code !== 0) {
                 throw new DatabaseOperationError(
                     `${command.describe} failed: ${lastLine(result.output, [source.password]) || `exit status ${result.code}`}`
