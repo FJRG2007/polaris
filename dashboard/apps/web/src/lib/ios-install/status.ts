@@ -62,6 +62,8 @@ export async function installView(userId: string, admin: boolean, origin: string
     const covered = devices.some((device) => device.inProfile);
     if (behind || !covered || !row.profileContent || expires < Date.now()) {
         if (row.lastError) return view("failed");
+        // Apple has the device disabled: nothing left to wait for.
+        if (!behind && !covered && !devices.some((device) => device.status === "PROCESSING")) return view("failed");
         return view(!behind && devices.some((device) => device.status === "PROCESSING") ? "processing" : "preparing");
     }
     const built = await signedBuild(row, release);
