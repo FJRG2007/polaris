@@ -16,7 +16,7 @@ import { registerReceiptPrinterIpc } from "./receipt-printers-electron";
 import { registerRemoteDesktopIpc } from "./remote-desktop-electron";
 import { z } from "zod";
 import { readHostPath, type HostPageOutcome, type LocalSettingsState } from "@/shared/settings-route";
-import { overlayHeight, titleBarColorsSchema } from "@/shared/title-bar";
+import { hexOfBgra, overlayHeight, symbolFor, titleBarColorsSchema } from "@/shared/title-bar";
 import { runningPrograms } from "./game-detect";
 import { chooseShare, endShare, listShareSources, SOURCE_ID } from "./screen-share";
 import { canDrawOnShare, drawOnShare, stopDrawing } from "./annotate-overlay";
@@ -281,6 +281,58 @@ const busyPages = new Map<number, () => void>();
 /** Whether any Polaris page reported work a restart would lose. */
 export function anyPageBusy(): boolean {
     return busyPages.size > 0;
+}
+
+/**
+ * The color the window buttons sit on, read from the pixel actually drawn just
+ * left of them, not from styles: a theme's gradient or artwork, a full-window
+ * viewer or a dialog that left no style to read kept the buttons a black block
+ * on a navy page. Read when the page reports a change and again every couple
+ * of seconds while the window is shown, since a picture changes no style.
+ */
+const drawnColorTimers = new WeakMap<
+    BrowserWindow,
+    { point: { x: number; y: number }; timer: NodeJS.Timeout; drawn: string | null; read: () => Promise<void> }
+>();
+
+function followDrawnColor(
+    window: BrowserWindow,
+    contents: Electron.WebContents,
+    point: { x: number; y: number },
+    paint: (background: string, symbol: string) => void
+): void {
+    const held = drawnColorTimers.get(window);
+    if (held) {
+        held.point = point;
+        void held.read();
+        return;
+    }
+    const read = async () => {
+        if (window.isDestroyed() || contents.isDestroyed() || !window.isVisible() || window.isMinimized()) return;
+        const state = drawnColorTimers.get(window);
+        if (!state) return;
+        const at = state.point;
+        const zoom = contents.getZoomFactor();
+        try {
+            const image = await contents.capturePage({
+                x: Math.max(0, Math.floor(at.x * zoom)),
+                y: Math.max(0, Math.floor(at.y * zoom)),
+                width: 1,
+                height: 1
+            });
+            const hex = image.isEmpty() ? null : hexOfBgra(image.toBitmap());
+            if (!hex || hex === state.drawn) return;
+            state.drawn = hex;
+            paint(hex, symbolFor(hex));
+        } catch {
+            // A window being closed or hidden mid-capture: the styles' color stays.
+        }
+    };
+    const timer = setInterval(() => void read(), 2000);
+    timer.unref?.();
+    drawnColorTimers.set(window, { point, timer, drawn: null, read });
+    window.once("closed", () => clearInterval(timer));
+    void read();
 }
 
 export function registerIpc(host: IpcHost): void {
@@ -745,11 +797,18 @@ export function registerIpc(host: IpcHost): void {
         const colors = titleBarColorsSchema.safeParse(raw);
         const window = BrowserWindow.fromWebContents(event.sender);
         if (!colors.success || !window) return;
-        window.setTitleBarOverlay({
-            color: colors.data.background,
-            symbolColor: colors.data.symbol,
-            height: overlayHeight(event.sender.getZoomFactor())
-        });
+        const paint = (background: string, symbol: string) => {
+            if (window.isDestroyed()) return;
+            window.setTitleBarOverlay({
+                color: background,
+                symbolColor: symbol,
+                height: overlayHeight(event.sender.getZoomFactor())
+            });
+        };
+        // Once a drawn pixel has been read, a style's guess no longer repaints
+        // the buttons first: that flashed them black before every read.
+        if (!drawnColorTimers.get(window)?.drawn) paint(colors.data.background, colors.data.symbol);
+        if (colors.data.at) followDrawnColor(window, event.sender, colors.data.at, paint);
     });
 
     ipcMain.handle(CHANNELS.checkUpdates, (event, ...args: unknown[]) => {
