@@ -1,4 +1,4 @@
-import { polygonContains, polygonSegmentFraction } from './building-collision.js';
+import { polygonContains, polygonSegmentFraction } from '../world/building-collision.js';
 
 // Cheap outdoor obstruction using the same static building bounds as movement. Nearby bounds are cached;
 // only audible voices trace them, a few times per second. This deliberately avoids mesh raycasts or audio-rate DSP.
@@ -41,7 +41,7 @@ function thickness(c, ax, ay, az, bx, by, bz, allowEndInside = false) {
   return fraction * Math.hypot(dx, dy, dz);
 }
 
-class CityAcoustics {
+class WorldAcoustics {
   constructor(controllerManager) {
     this.controllers = controllerManager;
     this.buildings = [];
@@ -99,4 +99,4 @@ class CityAcoustics {
   }
 }
 
-export { CityAcoustics };
+export { WorldAcoustics };

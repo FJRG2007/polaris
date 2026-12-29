@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { WALL_KINDS } from './tsl-materials.js';
-import { polygonContains } from './building-collision.js';
+import { polygonContains } from '../../../engine/shooter/world/building-collision.js';
 import { buildSlice } from './build-slice.js';
 
 function partyWallHeight(record, a, b, neighbours) {

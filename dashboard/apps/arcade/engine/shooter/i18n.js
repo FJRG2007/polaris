@@ -1,11 +1,10 @@
 // The game's words. Every string the page shows lives in the app's catalogs
-// (`apps/arcade/messages/<locale>/new-york.json`); the framing page sends the
+// (`apps/arcade/messages/<locale>/<game>.json`); the framing page sends the
 // reader's one over postMessage (`polaris-game:setup`, embed.js), and the English
 // one is bundled for a page opened on its own and for any key a catalog lacks.
 //
 // In the page, `data-t="key"` sets an element's text, and `data-t-title`,
 // `data-t-aria` and `data-t-placeholder` its title, aria-label and placeholder.
-import source from '../../../messages/en-US/new-york.json';
 
 const MAX_KEYS = 2000;
 const MAX_TEXT = 500;
@@ -39,10 +38,18 @@ export function fill(text, values) {
   return text.replace(/\{(\w+)\}/g, (whole, name) => (Object.hasOwn(values, name) ? String(values[name]) : whole));
 }
 
-const fallback = readCatalog(source);
+let fallback = new Map();
 let table = fallback;
 let locale = 'en-US';
 const listeners = new Set();
+
+/** The game's own English, shown until the reader's catalog arrives and for any key it lacks. */
+export function setFallbackCatalog(source) {
+  const catalog = readCatalog(source);
+  if (!catalog) throw new Error('the fallback catalog is not a catalog of strings');
+  if (table === fallback) table = catalog;
+  fallback = catalog;
+}
 
 export function t(key, values) {
   return fill(table.get(key) ?? fallback.get(key) ?? key, values);

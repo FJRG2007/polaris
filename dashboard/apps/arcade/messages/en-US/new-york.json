@@ -247,6 +247,7 @@
         "exit": "Get out"
     },
     "menu": {
+        "toolbar": "Use the toolbar",
         "title": "Paused",
         "resume": "Resume",
         "graphics": "Graphics",

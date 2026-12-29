@@ -10,8 +10,8 @@
 //      polaris-game:pad { connected, name }                    (a phone took the pad, or let go of it)
 //      polaris-game:pad { failed: true }                       (no pad could be opened)
 //      polaris-game:pad-input { axes[4], buttons[17] }         (the phone's controls, each 0..1, axes -1..1)
-import { tellHost } from './embed.js';
-import { t } from './i18n.js';
+import { tellHost } from '../embed.js';
+import { t } from '../i18n.js';
 
 const AXES = 4;
 const BUTTONS = 17;

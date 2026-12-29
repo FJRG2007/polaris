@@ -1836,12 +1836,8 @@ body.touch-enabled .pop-item { min-height: 44px; }
 .start-phone-code { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: 0.12em; font-variant-numeric: tabular-nums; }
 .start-phone-code:empty { display: none; }
 
-/* The mouse cursor is never seen while playing: menus, the map and popovers clear the class (cameras.js) */
-body.cursor-hidden,
-body.cursor-hidden * {
+/* The cursor is hidden over the game itself while playing; over the toolbar and every other control it shows.
+   Menus, the map, popovers and a freed mouse clear the class (engine/shooter/camera/cameras.js) */
+body.cursor-hidden canvas {
   cursor: none !important;
-}
-
-body.cursor-hidden .loader-error-box * {
-  cursor: pointer !important;
 }

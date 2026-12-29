@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { LAMP_GLOW } from './player-rules.js';
+import { LAMP_GLOW } from '../../../engine/shooter/player/player-rules.js';
 import { cityUniforms } from './tsl-materials.js';
 import {
   Fn,

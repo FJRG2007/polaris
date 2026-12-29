@@ -4,24 +4,26 @@
 // game has it. The game pauses while it is open (main.js stops
 // the simulation and the sound) and the keyboard drives only the menu. It is a modal <dialog>, so focus stays inside
 // it and it sits above every popover.
-import { t, formatNumber, onLocaleChange } from './i18n.js';
-import { callAction, callControls, exitAvailable, exitGame, onCallControls, onExitAvailability } from './embed.js';
+import { t, formatNumber, onLocaleChange } from '../i18n.js';
+import { callAction, callControls, exitAvailable, exitGame, onCallControls, onExitAvailability } from '../embed.js';
 
-import { bindings, canonical, keyLabel } from './keybindings.js';
+import { bindings, canonical, keyLabel } from '../input/keybindings.js';
 const VIEWS = ['main', 'graphics', 'controls', 'sound', 'mode'];
 const FOCUSABLE = 'button:not([hidden]):not(:disabled), input:not(:disabled)';
 
 class GameMenu {
   /**
    * @param {object} options
-   * @param {object} options.audio        CityAudioSystem
+   * @param {object} options.audio        WorldAudioSystem
    * @param {() => string} options.mode   the active mode
    * @param {(mode: string) => Array} options.controls  sections of [keys, label] rows for the Controls page
    * @param {() => string} options.quality  the graphics setting's name, for the main page
    * @param {(open: boolean) => void} options.onOpenChange
    * @param {() => boolean} options.blocked  something else owns Esc right now (the map, a popover)
+   * @param {() => void} [options.freeMouse]  gives the pointer back to reach the on-screen controls while playing
    */
-  constructor({ audio, mode, controls, quality, onOpenChange, blocked, look = null }) {
+  constructor({ audio, mode, controls, quality, onOpenChange, blocked, look = null, freeMouse = () => {} }) {
+    this.freeMouse = freeMouse;
     this.audio = audio;
     this.mode = mode;
     this.controls = controls;
@@ -55,6 +57,11 @@ class GameMenu {
       else if (target.hasAttribute('data-menu-back')) this.show('main');
       else if (target.dataset.menuAction === 'pair') this.pads?.pair();
       else if (target.dataset.menuAction === 'resume') this.close();
+      else if (target.dataset.menuAction === 'toolbar') {
+        // Closing takes the mouse back, so it is given up after
+        this.close();
+        this.freeMouse();
+      }
       else if (target.dataset.menuAction === 'exit') exitGame();
       else if (target.dataset.callAction) {
         callAction(target.dataset.callAction);

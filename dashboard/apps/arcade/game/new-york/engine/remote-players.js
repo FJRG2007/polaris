@@ -4,13 +4,13 @@
 // second (`embed.js`), so each one eases towards the last it was given instead
 // of jumping.
 import * as THREE from 'three/webgpu';
-import { onPlayers } from './embed.js';
+import { onPlayers } from '../../../engine/shooter/embed.js';
 import { colorFor, cssColor } from './player-markers.js';
-import { createWeaponModel } from './weapon-models.js';
-import { PersonCrowd, PersonRig } from './pedestrians.js';
-import { createBikeFrame } from './bike-frame.js';
+import { createWeaponModel } from '../../../engine/shooter/combat/weapon-models.js';
+import { PersonCrowd, PersonRig } from '../../../engine/shooter/characters/pedestrians.js';
+import { createBikeFrame } from '../../../engine/shooter/characters/bike-frame.js';
 import { BODY_SPECS, buildCarGeometry, createLoftedCarMaterial } from './cars.js';
-import { TURN_SIGNAL } from './player-rules.js';
+import { TURN_SIGNAL } from '../../../engine/shooter/player/player-rules.js';
 import {
   buildHelicopterBodyGeometry,
   buildHelicopterMainRotorGeometry,

@@ -247,6 +247,7 @@
         "exit": "Bajar"
     },
     "menu": {
+        "toolbar": "Usar la barra de herramientas",
         "title": "En pausa",
         "resume": "Seguir",
         "graphics": "Gráficos",

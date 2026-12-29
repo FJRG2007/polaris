@@ -4,7 +4,7 @@ import { createPedestrianSystem } from './pedestrian-system.js';
 import { vehicleContact, resolveVehicleContact, sweptVehicleContact } from './vehicle-physics.js';
 import { signalPhase, walkSignal } from './city-config.js';
 import { cityUniforms, createContactShadowMaterial, createCarFlareMaterial } from './tsl-materials.js';
-import { HEADLIGHTS, brakeLamp, createVehicleHeadlight, placeVehicleHeadlight } from './vehicle-lights.js';
+import { HEADLIGHTS, brakeLamp, createVehicleHeadlight, placeVehicleHeadlight } from '../../../engine/shooter/world/vehicle-lights.js';
 import {
   BODY_SPECS,
   buildCarGeometry,

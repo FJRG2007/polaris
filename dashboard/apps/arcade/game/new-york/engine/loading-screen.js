@@ -3,8 +3,8 @@
 // the framing page hides its own as soon as this page reports progress (game-frame.tsx).
 //
 // Imported first by main.js, so it runs before any module that waits on the city data (nyc-geodata.js).
-import { onProgress } from './embed.js';
-import { formatNumber, localeReady, onLocaleChange, t } from './i18n.js';
+import { onProgress } from '../../../engine/shooter/embed.js';
+import { formatNumber, localeReady, onLocaleChange, t } from '../../../engine/shooter/i18n.js';
 
 /** Where each step sits on the whole load: the same weights the bar's three segments are drawn with. */
 const STAGES = { data: [0, 0.3], build: [0.3, 0.55], compile: [0.55, 1] };

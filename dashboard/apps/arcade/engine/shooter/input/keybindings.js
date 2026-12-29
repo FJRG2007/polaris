@@ -1,6 +1,8 @@
 // The player's keys and the hold-or-toggle choices, kept on this device. The game's code is written against the default
 // codes: canonical() turns the key that was pressed into the default code of the action it is bound to.
 
+import { onConfigure, storageKey } from '../config.js';
+
 const DEFAULT_BINDINGS = Object.freeze({
   forward: 'KeyW', backward: 'KeyS', left: 'KeyA', right: 'KeyD', sprint: 'ShiftLeft', jump: 'Space', crouch: 'KeyC',
   fire: 'Mouse0', aim: 'Mouse2', reload: 'KeyR', interact: 'KeyE', exit: 'KeyF', map: 'KeyM', menu: 'Tab',
@@ -14,7 +16,6 @@ const DEFAULT_MODES = Object.freeze({ crouch: 'toggle', sprint: 'hold', aim: 'ho
 const MOUSE_ACTIONS = new Set(['fire', 'aim', 'reload']);
 const TWINS = { ShiftRight: 'ShiftLeft', ControlRight: 'ControlLeft' };
 const CODE = /^(Key[A-Z]|Digit\d|Numpad\w+|F\d{1,2}|Arrow\w+|Mouse[0-4]|Space|Tab|Enter|CapsLock|Shift(Left|Right)|Control(Left|Right)|Alt(Left|Right)|Backquote|Minus|Equal|Bracket(Left|Right)|Semicolon|Quote|Comma|Period|Slash|Backslash|IntlBackslash)$/;
-const STORAGE_KEY = 'nyc-controls';
 
 const keys = { ...DEFAULT_BINDINGS };
 const modes = { ...DEFAULT_MODES };
@@ -26,7 +27,7 @@ function load() {
   Object.assign(keys, DEFAULT_BINDINGS);
   Object.assign(modes, DEFAULT_MODES);
   let saved = null;
-  try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY)); } catch { /* Storage is optional, and may hold anything. */ }
+  try { saved = JSON.parse(localStorage.getItem(storageKey('controls'))); } catch { /* Storage is optional, and may hold anything. */ }
   for (const action of Object.keys(DEFAULT_BINDINGS)) {
     if (allowed(action, saved?.keys?.[action])) keys[action] = saved.keys[action];
   }
@@ -36,7 +37,7 @@ function load() {
 }
 
 function changed() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ keys, modes })); } catch { /* Storage is optional. */ }
+  try { localStorage.setItem(storageKey('controls'), JSON.stringify({ keys, modes })); } catch { /* Storage is optional. */ }
   for (const listener of listeners) listener();
 }
 
@@ -85,6 +86,7 @@ function keyLabel(code, t) {
 }
 
 load();
+onConfigure(load);
 
 const bindings = {
   keys, modes, bind, setMode, reset: resetBindings, load,

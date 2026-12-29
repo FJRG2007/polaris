@@ -1,5 +1,5 @@
 // Touch input stays separate from the keyboard, so releasing a finger never releases a held key.
-import { t } from './i18n.js';
+import { t } from '../i18n.js';
 
 const DEAD_ZONE = 0.15;
 const MAX_RADIUS = 44;
