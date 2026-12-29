@@ -215,6 +215,7 @@ export * from "./schemas/build-settings.js";
 export * from "./schemas/server-templates.js";
 export * from "./edge-config.js";
 export * from "./maintenance.js";
+export * from "./service-password.js";
 export * from "./frame-protection.js";
 export * from "./frame-rules.js";
 export * from "./schemas/database.js";

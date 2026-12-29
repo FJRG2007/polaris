@@ -151,6 +151,13 @@ export const SERVICE_SETTINGS_INDEX = {
             es: ["red docker", "red externa", "alias"]
         }
     },
+    password: {
+        section: "security",
+        keywords: {
+            en: ["password", "protect", "preview", "private", "basic auth"],
+            es: ["contrasena", "proteger", "previsualizacion", "privado", "clave"]
+        }
+    },
     publishPort: {
         section: "security",
         keywords: {

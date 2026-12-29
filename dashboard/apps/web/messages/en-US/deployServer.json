@@ -426,5 +426,10 @@
             "other": "The file has no services section."
         },
         "unknownHost": "Pick a repository from the list, or paste the file."
+    },
+    "password": {
+        "loadFailed": "Could not read the password settings",
+        "saveFailed": "Could not save it. Try again.",
+        "invalid": "Check the password and the paths"
     }
 }

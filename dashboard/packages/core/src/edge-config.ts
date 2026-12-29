@@ -25,6 +25,7 @@ import {
     serviceMaintenanceSchema,
     servicePageSchema
 } from "./maintenance.js";
+import { servicePasswordSchema } from "./service-password.js";
 
 /* -------------------------------------------------------------------------- */
 /* Hostnames                                                                   */
@@ -347,7 +348,9 @@ export const appEdgeConfigSchema = z.object({
     /** Taken off the air on purpose, with a page of its own. */
     maintenance: serviceMaintenanceSchema.default(NO_MAINTENANCE),
     /** What visitors read when the service is down by itself. */
-    downPage: servicePageSchema.default(NO_PAGE)
+    downPage: servicePageSchema.default(NO_PAGE),
+    /** Asked of every visitor before anything of the service answers. */
+    password: servicePasswordSchema.nullable().default(null)
 });
 export type AppEdgeConfig = z.infer<typeof appEdgeConfigSchema>;
 
@@ -400,6 +403,7 @@ export function parseAppEdgeConfig(raw: string | null | undefined): AppEdgeConfi
     const canary = edgeCanarySchema.safeParse(obj.canary);
     const maintenance = serviceMaintenanceSchema.safeParse(obj.maintenance ?? {});
     const downPage = servicePageSchema.safeParse(obj.downPage ?? {});
+    const password = servicePasswordSchema.safeParse(obj.password);
     return {
         rateLimits: each(obj.rateLimits, edgeRateLimitSchema, EDGE_RATE_LIMITS_MAX),
         concurrency: concurrency.success ? concurrency.data : 0,
@@ -411,7 +415,8 @@ export function parseAppEdgeConfig(raw: string | null | undefined): AppEdgeConfi
         balancing: balancing.success ? balancing.data : EMPTY_EDGE_CONFIG.balancing,
         canary: canary.success ? canary.data : null,
         maintenance: maintenance.success ? maintenance.data : NO_MAINTENANCE,
-        downPage: downPage.success ? downPage.data : NO_PAGE
+        downPage: downPage.success ? downPage.data : NO_PAGE,
+        password: password.success ? password.data : null
     };
 }
 

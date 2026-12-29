@@ -308,6 +308,28 @@
         "cancel": "Cancelar",
         "close": "Cerrar"
     },
+    "password": {
+        "title": "Contraseña",
+        "intro": "Los visitantes la escriben antes de ver nada del servicio.",
+        "active": "Activa",
+        "scope": "Pedirla en",
+        "off": "Ninguna",
+        "all": "Todas las direcciones",
+        "previews": "Previsualizaciones",
+        "field": "Contraseña",
+        "change": "Contraseña nueva",
+        "keep": "Sin cambios",
+        "open": "Rutas sin ella",
+        "openHint": "Para programas que no pueden escribirla, una por línea. Otros pueden enviarla como autenticación básica.",
+        "short": "Al menos {min} caracteres",
+        "missing": "Escribe una contraseña",
+        "badPath": "{path} no es una ruta",
+        "tooMany": "Hasta {max} rutas",
+        "guardTooOld": "Este servidor aún no puede pedirla, así que los visitantes tienen que iniciar sesión en Polaris. Actualiza Polaris desde Ajustes.",
+        "direct": "El servicio también responde en la dirección del propio servidor, y ahí no se pide contraseña. Ciérralo en \"Accesible en la dirección del servidor\".",
+        "loadFailed": "No se han podido leer los ajustes de la contraseña",
+        "saveFailed": "No se ha podido guardar. Vuelve a probar."
+    },
     "maintenance": {
         "title": "Mantenimiento",
         "short": "Los visitantes ven una página que avisa de que volverá, incluso con el servicio parado.",

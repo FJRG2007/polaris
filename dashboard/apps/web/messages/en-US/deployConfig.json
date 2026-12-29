@@ -308,6 +308,28 @@
         "cancel": "Cancel",
         "close": "Close"
     },
+    "password": {
+        "title": "Password",
+        "intro": "Visitors enter it before they see anything of the service.",
+        "active": "On",
+        "scope": "Ask for it on",
+        "off": "Nowhere",
+        "all": "Every address",
+        "previews": "Previews only",
+        "field": "Password",
+        "change": "New password",
+        "keep": "Unchanged",
+        "open": "Paths left open",
+        "openHint": "For programs that cannot enter it, one per line. Others can send it as basic authentication.",
+        "short": "At least {min} characters",
+        "missing": "Enter a password",
+        "badPath": "{path} is not a path",
+        "tooMany": "Up to {max} paths",
+        "guardTooOld": "This server cannot ask for it yet, so visitors have to sign in to Polaris instead. Update Polaris from Settings.",
+        "direct": "The service also answers on the server's own address, where no password is asked for. Close it in \"Reachable on the server's address\".",
+        "loadFailed": "Could not read the password settings",
+        "saveFailed": "Could not save it. Try again."
+    },
     "maintenance": {
         "title": "Maintenance",
         "short": "Visitors get a page that says it is coming back, even while the service is stopped.",

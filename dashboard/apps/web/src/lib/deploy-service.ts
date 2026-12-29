@@ -141,6 +141,7 @@ import {
     type AppEdgeConfig,
     edgeConfigForCopy,
     guardMaintenance,
+    guardPassword,
     hostnameCovers,
     isTunnelHostname,
     isWildcardHostname,
@@ -1236,7 +1237,8 @@ export async function getApplicationEdgeSettings(
         select: { id: true }
     });
     return {
-        config: parseAppEdgeConfig(app.edgeConfig),
+        // The password has a card of its own, and its hash stays here.
+        config: { ...parseAppEdgeConfig(app.edgeConfig), password: null },
         // Closed already when the release that closes it is on its way.
         publishPort: app.publishPort && !(await closingInFlight(app.id)),
         flooded: (await floodedServices()).has(app.id),
@@ -1273,7 +1275,8 @@ export async function setApplicationEdgeConfig(
         balancing: stored.balancing,
         canary: stored.canary,
         maintenance: stored.maintenance,
-        downPage: stored.downPage
+        downPage: stored.downPage,
+        password: stored.password
     };
     await prisma.application.update({
         where: { id: app.id },
@@ -1427,7 +1430,7 @@ const ROUTE_APP_SELECT = {
     asleepSince: true,
     target: { select: { kind: true, hostId: true, runtime: true } },
     environment: {
-        select: { project: { select: { slug: true, ownerId: true } } }
+        select: { pullRequest: true, project: { select: { slug: true, ownerId: true } } }
     }
 } as const satisfies Prisma.ApplicationSelect;
 
@@ -1693,7 +1696,9 @@ async function publishAppRoutes(
                           sourceType: true,
                           sourceConfig: true,
                           edgeConfig: true,
-                          environment: { select: { project: { select: { slug: true } } } },
+                          environment: {
+                              select: { pullRequest: true, project: { select: { slug: true } } }
+                          },
                           domains: { select: { targetPort: true }, take: 1 }
                       }
                   })
@@ -1805,6 +1810,7 @@ async function publishAppRoutes(
                         hostname: domain.hostname,
                         pathPrefix: domain.pathPrefix ?? undefined,
                         ...edgeOf.get(domain.applicationId),
+                        password: passwordAt(domain, edgeOf),
                         certResolver: domain.certResolver,
                         dialHost,
                         dialPort: front
@@ -1856,6 +1862,7 @@ async function publishAppRoutes(
                 edge,
                 challenge: await challengeActive(app.id, edge.challenge, flooded),
                 maintenance: guardMaintenance(edge.maintenance, Date.now()),
+                password: guardPassword(edge.password, app.environment.pullRequest !== null),
                 dialHost: privately
                     ? deployReleases.edgeDialName(
                           deployReleases.serviceRef(app.environment.project.slug, app.slug, app.id),
@@ -1976,6 +1983,20 @@ function frontFor(
 /** The per-service edge settings a route carries, resolved once per service. */
 type EdgeRouteFields = Pick<AppRoute, "edge" | "challenge" | "maintenance" | "appHostnames">;
 
+/**
+ * The password one address asks for. A preview is an address of one release, or any
+ * address of a copy made for a pull request.
+ */
+function passwordAt(
+    domain: Pick<RoutableDomain, "applicationId" | "deploymentId" | "application">,
+    edgeOf: ReadonlyMap<string, EdgeRouteFields>
+): AppRoute["password"] {
+    return guardPassword(
+        edgeOf.get(domain.applicationId)?.edge?.password ?? null,
+        domain.deploymentId !== null || domain.application.environment.pullRequest !== null
+    );
+}
+
 /** One row of the query above, narrowed to what a remote push reads. */
 type RoutableDomain = {
     id: string;
@@ -1995,7 +2016,7 @@ type RoutableDomain = {
         sourceConfig: string;
         replicas: number;
         target: { kind: string; hostId: string | null; runtime: string };
-        environment: { project: { slug: string; ownerId: string } };
+        environment: { pullRequest: number | null; project: { slug: string; ownerId: string } };
     };
 };
 
@@ -2080,6 +2101,7 @@ async function pushRemoteRoutes(
                             hostname: domain.hostname,
                             pathPrefix: domain.pathPrefix ?? undefined,
                             ...edgeOf.get(domain.applicationId),
+                            password: passwordAt(domain, edgeOf),
                             certResolver: domain.certResolver,
                             // The container itself, by name, on the proxy network both
                             // it and that server's edge are on. Never a published host
@@ -3343,6 +3365,11 @@ async function buildAppPlan(
     // check, read once here and carried into the labels like the rest of the plan.
     const edge = parseAppEdgeConfig(app.edgeConfig);
     const challenge = await challengeActive(app.id, edge.challenge);
+    // In the labels too, so it is still asked for if the edge loses its own route.
+    const password = guardPassword(
+        edge.password,
+        app.environment.pullRequest !== null || (release !== undefined && !release.cutover)
+    );
     const waf =
         resolvedWaf.allowLists.length > 0 ||
         resolvedWaf.deny.length > 0 ||
@@ -3353,7 +3380,8 @@ async function buildAppPlan(
         resolvedWaf.sqlInjectionProtection ||
         resolvedWaf.xssProtection ||
         resolvedWaf.frameProtection ||
-        challenge
+        challenge ||
+        password
             ? // The login address rides along for the same reason it does on a local
               // route: the remote server's guard would otherwise redirect to whatever
               // address it was deployed with. Baked in at deploy here rather than
@@ -3364,6 +3392,7 @@ async function buildAppPlan(
                   ...resolvedWaf,
                   frameAncestors: frameRuleOf(resolvedWaf),
                   challenge,
+                  password,
                   loginUrl: resolvedWaf.requireLogin ? await appBaseUrl() : undefined,
                   loginKeys: resolvedWaf.requireLogin ? await edgeLoginKeys() : undefined
               }
@@ -3607,6 +3636,7 @@ async function buildAppPlan(
                                       ...resolvedWaf,
                                       frameAncestors: frameRuleOf(resolvedWaf),
                                       challenge,
+                                      password,
                                       ...privateLogin
                                   },
                                   access

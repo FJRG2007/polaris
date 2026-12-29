@@ -406,6 +406,8 @@
     "deploy.domain.toggle": "Activó o desactivó un dominio",
     "deploy.downpage.set": "Cambió lo que muestra un servicio al caerse",
     "deploy.maintenance.off": "Terminó el mantenimiento de un servicio",
+    "deploy.password.off": "Quitó la contraseña de un servicio",
+    "deploy.password.set": "Puso una contraseña a un servicio",
     "deploy.maintenance.on": "Puso un servicio en mantenimiento",
     "deploy.edge.update": "Cambió los ajustes del borde",
     "deploy.env.create": "Creó un entorno",

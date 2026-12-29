@@ -25,6 +25,7 @@ import * as exposure from "@/lib/deploy/exposure-deny";
 import type {
     AppEdgeConfig,
     GuardMaintenance,
+    GuardPassword,
     WafCustomRule,
     WafFrameRule,
     WafPrincipalGrant
@@ -63,6 +64,8 @@ export interface AppRoute {
     readonly challenge?: boolean;
     /** Off the air on purpose, with the page its visitors get. */
     readonly maintenance?: GuardMaintenance;
+    /** Asked of every visitor on this address before the app is reached. */
+    readonly password?: GuardPassword;
     /** "le" (Let's Encrypt), "none" (plain HTTP, TLS handled upstream), or the
      *  edge's default cert for anything else (a LAN/internal name). */
     readonly certResolver: string;
@@ -191,7 +194,8 @@ function needsGuard(route: AppRoute): boolean {
         route.sqlInjectionProtection === true ||
         route.xssProtection === true ||
         route.challenge === true ||
-        route.maintenance !== undefined
+        route.maintenance !== undefined ||
+        route.password !== undefined
     );
 }
 
@@ -446,6 +450,7 @@ function routeMiddlewares(
             emailObfuscation: route.emailObfuscation === true,
             challenge: route.challenge === true,
             maintenance: route.maintenance,
+            password: route.password,
             // Only when this route really is the guard's to frame-protect: a route
             // the guard cannot merge for gets the fallback header instead.
             frameAncestors:
@@ -468,6 +473,15 @@ function routeMiddlewares(
                 `    polaris-waf-guard:\n      forwardAuth:\n        address: "${guardUrl()}/authz"`
             );
             names.push("polaris-waf-guard");
+            // Read by now: the app is not handed what its own password is checked with.
+            if (route.password) {
+                const done = `${name}-waf-done`;
+                defs.set(
+                    done,
+                    `    ${done}:\n      headers:\n        customRequestHeaders:\n          X-Polaris-Waf: ""`
+                );
+                names.push(done);
+            }
         }
     }
     names.push(...chain.late);
