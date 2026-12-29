@@ -319,6 +319,49 @@ export async function createAutomationAction(
     }
 }
 
+/**
+ * "New alert": an automation made and published in one go from the alert's few
+ * answers. Nothing is left behind when it cannot be made live.
+ */
+export async function createAlertAction(
+    input: unknown,
+    timeZone: unknown
+): Promise<Result<{ id: string }>> {
+    const parsed = core.alertRuleSchema.safeParse(input);
+    const zone = z.string().min(1).max(64).safeParse(timeZone);
+    if (!parsed.success) return invalid();
+    const rule = parsed.data;
+    const where = zone.success ? zone.data : "UTC";
+    try {
+        const who = await actor();
+        const { thresholdSource } = await import("@/lib/automations/threshold-sources");
+        const provided = thresholdSource(rule.source);
+        if (!provided || !(await provided.kind.mayRead(who, rule.subjectId))) return invalid();
+        const newId = await service.createAutomation(
+            who,
+            { name: rule.name, description: "", orgId: rule.orgId },
+            where
+        );
+        try {
+            let problems: readonly core.AutomationIssue[] = core.blockingIssues(
+                await service.saveDraft(who, newId, core.alertRuleGraph(rule, where))
+            );
+            if (problems.length === 0) problems = await service.publishAutomation(who, newId);
+            if (problems.length > 0) {
+                await service.deleteAutomation(who, newId);
+                return { ok: false, error: await problemError(problems, "notReady") };
+            }
+        } catch (caught) {
+            await service.deleteAutomation(who, newId);
+            throw caught;
+        }
+        refresh();
+        return { ok: true, id: newId };
+    } catch (caught) {
+        return failure(caught);
+    }
+}
+
 export async function setEnabledAction(automationId: unknown, enabled: unknown): Promise<Result> {
     const parsed = z.tuple([id, z.boolean()]).safeParse([automationId, enabled]);
     if (!parsed.success) return invalid();
