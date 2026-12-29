@@ -691,6 +691,10 @@
             "label": "Perdieron un equipo que compartes",
             "description": "Otra persona con sesión en un dispositivo que también usas lo ha dado por perdido, y se cerró tu sesión allí."
         },
+        "securityHazardAlarm": {
+            "label": "Saltó un sensor de seguridad",
+            "description": "Humo, monóxido de carbono, gas o una fuga de agua. Llega en horas de silencio."
+        },
         "orgMemberDeviceLost": {
             "label": "Un miembro perdió un dispositivo",
             "description": "Un miembro de una organización que diriges ha dado un dispositivo por perdido. Revisa las claves y secretos a su alcance."

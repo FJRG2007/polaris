@@ -93,6 +93,10 @@ export interface DeviceSnapshot {
     readonly value?: string | null;
     /** What that reading is in, as its own maker wrote it. */
     readonly unit?: string | null;
+    /** Nothing has been heard from it since this process started: its state,
+     *  reading, battery and settings say nothing, and what was last stored
+     *  stands. */
+    readonly unheard?: boolean;
     /** How an air conditioner is set and what it can be set to. Its room
      *  temperature is `value`, in `unit`, like any other thermometer's. */
     readonly climate?: ClimateSettings | null;

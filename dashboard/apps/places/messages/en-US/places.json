@@ -956,8 +956,8 @@
         },
         "mqtt-discovery": {
             "label": "A broker on your own network",
-            "summary": "Every switch, plug and light that announces itself on your broker, whatever made it - one connection instead of one per brand.",
-            "note": "Zigbee2MQTT, Tasmota, ESPHome, Shelly and anything written against them publish a description of each device alongside its state, and this reads those. Nothing here talks to Home Assistant or needs it installed; the convention is what is being read, and a broker that has one on it is simply a broker with these topics on it. Things that are on or off and things that lock arrive; sensors, blinds and thermostats announce themselves the same way and are left out until Polaris can draw them honestly.",
+            "summary": "Every switch, light, lock and sensor that announces itself on your broker, whatever made it - one connection instead of one per brand.",
+            "note": "Zigbee2MQTT, Tasmota, ESPHome, Shelly and anything written against them publish a description of each device alongside its state, and this reads those. Nothing here talks to Home Assistant or needs it installed. Switches, lights, locks and sirens can be operated; temperature, humidity, smoke, gas, leak, contact and motion sensors are read, and smoke, gas and leaks alert you. Buttons and choices appear on a settings row per device. Blinds and thermostats are not listed yet.",
             "steps": {
                 "s0": "You need an MQTT broker on the same network, which anything publishing devices this way already has.",
                 "s1": "Switch discovery on in whatever publishes them. It is on by default in Zigbee2MQTT and Tasmota.",
@@ -1127,9 +1127,9 @@
             }
         },
         "matter": {
-            "label": "Matter light, plug, switch or remote",
-            "summary": "Lights, plugs, switches and remotes that work with Matter, added with the code or QR their own app shows. Nothing goes through the cloud.",
-            "note": "Polaris joins the device as one more app, so its own app keeps working. Lights and plugs switch on and off, dim and change color where the device can. A remote's button presses show in its history and can start automations. A Thread device needs a Thread border router on your network.",
+            "label": "Matter light, plug, sensor or remote",
+            "summary": "Lights, plugs, switches, sensors and remotes that work with Matter, added with the code or QR their own app shows. Nothing goes through the cloud.",
+            "note": "Polaris joins the device or its hub as one more app, so its own app keeps working. Lights and plugs switch on and off, dim and change color where the device can. Temperature, humidity, smoke, leak, contact and occupancy sensors are read, including those a hub such as Aqara brings along. A remote's button presses show in its history and can start automations. A Thread device needs a Thread border router on your network.",
             "steps": {
                 "s0": "In the device's own app, choose to share it with another app (Matter). Set up a new device in its maker's app first, so it is on your network.",
                 "s1": "Copy the 11-digit code, or the text under the QR that starts with MT:.",
@@ -1917,6 +1917,10 @@
             "resume": "Resumed",
             "dump": "Litter emptied",
             "reset-deodorizer": "Deodorizer reset",
+            "hazard-smoke": "Smoke detected",
+            "hazard-co": "Carbon monoxide detected",
+            "hazard-gas": "Gas detected",
+            "hazard-leak": "Water detected",
             "bin-full": "Waste bin full",
             "litter-low": "Litter running low",
             "fault": "Stopped on a fault",
@@ -1962,6 +1966,7 @@
             "low": "Low",
             "connected": "Connected",
             "disconnected": "Disconnected",
+            "carbonMonoxide": "Carbon monoxide",
             "tampered": "Tampered"
         },
         "climate": {
@@ -3724,6 +3729,24 @@
     "guest": {
         "until": "Works until {when}.",
         "nearby": "Only works within {meters} m of the place. Your browser will ask for your location when you press."
+    },
+    "hazardAlerts": {
+        "smoke": {
+            "title": "{name}: smoke detected",
+            "body": "Check the room now and get everyone out if there is a fire."
+        },
+        "co": {
+            "title": "{name}: carbon monoxide detected",
+            "body": "Get everyone into fresh air now, then call emergency services."
+        },
+        "gas": {
+            "title": "{name}: gas detected",
+            "body": "Ventilate, use no flames or switches, and leave if you smell it."
+        },
+        "leak": {
+            "title": "{name}: water detected",
+            "body": "Check for a leak and close the water supply if needed."
+        }
     },
     "litterAlerts": {
         "bin-full": {

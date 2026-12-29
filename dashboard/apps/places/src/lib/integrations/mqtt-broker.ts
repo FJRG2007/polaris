@@ -211,8 +211,9 @@ export async function publish(
 export async function watchTopics(
     broker: BrokerAddress,
     filters: readonly string[],
-    onMessage: (topic: string) => void,
-    signal: AbortSignal
+    onMessage: (topic: string, payload: string) => void,
+    signal: AbortSignal,
+    hooks: { onRetained?: (topic: string) => void; onReady?: () => void } = {}
 ): Promise<void> {
     const client = await connect(broker);
     try {
@@ -228,13 +229,17 @@ export async function watchTopics(
             signal.addEventListener("abort", close);
             client.on(
                 "message",
-                (topic: string, _payload: Buffer, packet: { retain?: boolean }) => {
-                    if (!packet.retain) onMessage(topic);
+                (topic: string, payload: Buffer, packet: { retain?: boolean }) => {
+                    if (packet.retain) hooks.onRetained?.(topic);
+                    else onMessage(topic, payload.toString("utf8"));
                 }
             );
             client.once("close", close);
             client.subscribe([...filters], { qos: 0 }, (error) => {
-                if (!error) return;
+                if (!error) {
+                    hooks.onReady?.();
+                    return;
+                }
                 signal.removeEventListener("abort", close);
                 reject(new BrokerError("The broker would not let Polaris read that.", "refused"));
             });

@@ -94,7 +94,14 @@ const KIND_LINES: Partial<Readonly<Record<DeviceKind, number>>> = {
 };
 
 /** The safety sensors, by the words their drivers read them in. */
-const SAFETY_READINGS: readonly string[] = ["Smoke", "Gas", "Wet", "Dry", "Clear"];
+const SAFETY_READINGS: readonly string[] = [
+    "Smoke",
+    "Carbon monoxide",
+    "Gas",
+    "Wet",
+    "Dry",
+    "Clear"
+];
 
 /** What a device says about its battery, where it has one, and what decides
  *  the line it is read against. */
@@ -389,6 +396,7 @@ export const READING_PAIRS: readonly (readonly [string, string])[] = [
     ["Wet", "Dry"],
     ["Smoke", "Clear"],
     ["Gas", "Clear"],
+    ["Carbon monoxide", "Clear"],
     ["Problem", "Fine"],
     ["Connected", "Disconnected"],
     ["Tampered", "Clear"]

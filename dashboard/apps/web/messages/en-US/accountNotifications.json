@@ -691,6 +691,10 @@
             "label": "A device you share was reported lost",
             "description": "Someone else signed in on a device you also use reported it lost, and you were signed out there."
         },
+        "securityHazardAlarm": {
+            "label": "A safety sensor went off",
+            "description": "Smoke, carbon monoxide, gas or a water leak. Reaches you during quiet hours."
+        },
         "orgMemberDeviceLost": {
             "label": "A member reported a lost device",
             "description": "A member of an organization you run reported a device lost. Review the keys and secrets they can reach."
