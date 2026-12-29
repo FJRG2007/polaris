@@ -8,7 +8,7 @@ import type { Failure } from "./api";
 import { Button, Skeleton } from "@polaris/ui";
 import { MatchBoard } from "./match-view";
 import { followMatch } from "./match-stream";
-import { Bubbles, ChatDock } from "./chat";
+import { Bubbles, ChatDock, type Room } from "./chat";
 import type { ChatMessage } from "../../lib/party/match-store";
 import { useMatchSounds } from "../kit/match-sounds";
 import { useEffect, useState } from "react";
@@ -36,6 +36,7 @@ export function RemoteMatch({
     const [view, setView] = useState<MatchView | null>(null);
     const [link, setLink] = useState<Link>("live");
     const [error, setError] = useState<Failure | null>(null);
+    const [room, setRoom] = useState<Room | null>(null);
     const [lines, setLines] = useState<readonly ChatMessage[]>([]);
     /** Sent just now, for the bubbles over a TV. */
     const [fresh, setFresh] = useState<readonly ChatMessage[]>([]);
@@ -49,6 +50,7 @@ export function RemoteMatch({
                     setView(next);
                 },
                 history: (messages) => setLines(messages),
+                room: ({ guests, channelId }) => setRoom({ guests, channelId }),
                 chat: (message) => {
                     if ("text" in message)
                         setLines((seen) => [...seen, message].slice(-CHAT_SHOWN));
@@ -104,6 +106,8 @@ export function RemoteMatch({
                 </div>
                 {!onTv && view.kind !== "quiz" && (
                     <ChatDock
+                        code={code}
+                        room={room}
                         lines={lines}
                         fresh={fresh}
                         playerId={view.you.playerId}

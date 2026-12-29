@@ -47,10 +47,21 @@ export type ChatMessage = {
     readonly name: string;
 } & ({ readonly text: string } | { readonly reaction: Reaction });
 
+/** The dashboard's conversation for a match whose seats all have accounts. */
+export interface MatchRooms {
+    open(code: string, userIds: readonly string[]): Promise<string>;
+    add(channelId: string, userId: string): Promise<void>;
+    remove(channelId: string, userId: string): Promise<void>;
+    close(channelId: string): Promise<void>;
+}
+
 export type PartyEvent =
     | { type: "view"; view: engine.MatchView }
     | { type: "chat"; message: ChatMessage }
     | { type: "history"; messages: readonly ChatMessage[] }
+    /** How the seats talk: the chat's own conversation (`guests` false, null
+     *  until a second account is seated), or lines between seats. */
+    | { type: "room"; guests: boolean; channelId: string | null }
     | { type: "closed" };
 
 interface Listener {
@@ -65,6 +76,13 @@ interface Entry {
     readonly hostToken: string;
     /** Whether somebody without an account may take a seat. */
     readonly guests: boolean;
+    /** Null where the match has no conversation: guests may sit, or a quiz. */
+    readonly rooms: MatchRooms | null;
+    /** The account behind each seat token that has one. */
+    readonly accounts: Map<string, string>;
+    channelId: string | null;
+    /** The conversation's writes, one after another. */
+    roomWork: Promise<void>;
     /** How much its quiz weighs in memory. */
     readonly held: number;
     match: engine.Match;
@@ -207,10 +225,42 @@ function think(entry: Entry) {
     entry.thinking.unref?.();
 }
 
+function onRoom(entry: Entry, work: (rooms: MatchRooms) => Promise<void>) {
+    const { rooms } = entry;
+    if (!rooms) return;
+    // The match is played whatever becomes of its conversation
+    entry.roomWork = entry.roomWork
+        .then(() => work(rooms))
+        .catch((error: unknown) => console.warn("arcade: match conversation failed", error));
+}
+
+/** Puts a newly seated account in the conversation, opening it on the second one. */
+function enterRoom(entry: Entry, userId: string) {
+    onRoom(entry, async (rooms) => {
+        if (entry.channelId) return rooms.add(entry.channelId, userId);
+        const ids = [...new Set([entry.ownerId, ...entry.accounts.values()])];
+        if (ids.length < 2) return;
+        entry.channelId = await rooms.open(entry.code, ids);
+        for (const listener of entry.listeners) deliver(listener, roomEvent(entry));
+    });
+}
+
+function roomEvent(entry: Entry): PartyEvent {
+    return { type: "room", guests: entry.rooms === null, channelId: entry.channelId };
+}
+
+/** For tests: the conversation writes asked for so far. */
+export function roomSettled(code: string): Promise<void> {
+    return matches.get(code)?.roomWork ?? Promise.resolve();
+}
+
 function drop(code: string) {
     const entry = matches.get(code);
     if (!entry) return;
     matches.delete(code);
+    onRoom(entry, async (rooms) => {
+        if (entry.channelId) await rooms.close(entry.channelId);
+    });
     if (entry.clock) clearTimeout(entry.clock);
     if (entry.thinking) clearTimeout(entry.thinking);
     if (entry.pending) clearTimeout(entry.pending.timer);
@@ -261,6 +311,7 @@ export function openMatch(options: {
     quiz: Quiz | null;
     guests: boolean;
     playAs: string | null;
+    rooms?: MatchRooms;
 }): { code: string; token: string } | null {
     const owned = [...matches.values()].filter((each) => each.ownerId === options.ownerId);
     // The owner's oldest makes way: an abandoned tab leaves one behind
@@ -272,6 +323,10 @@ export function openMatch(options: {
         ownerId: options.ownerId,
         hostToken: token(),
         guests: options.guests,
+        rooms: options.guests || options.kind === "quiz" ? null : (options.rooms ?? null),
+        accounts: new Map(),
+        channelId: null,
+        roomWork: Promise.resolve(),
         held,
         match: engine.createMatch(options.kind, { quiz: options.quiz }),
         players: new Map(),
@@ -323,7 +378,8 @@ export function hostsMatch(code: string, held: string, ownerId: string): PartyKi
 
 export function joinByCode(
     code: string,
-    name: string
+    name: string,
+    userId?: string
 ): { token: string } | "missing" | "full" | "taken" {
     const entry = matches.get(code);
     if (!entry) return "missing";
@@ -338,6 +394,10 @@ export function joinByCode(
     const held = token();
     entry.players.set(held, id);
     update(entry, next);
+    if (userId) {
+        entry.accounts.set(held, userId);
+        enterRoom(entry, userId);
+    }
     return { token: held };
 }
 
@@ -365,6 +425,17 @@ export function actInMatch(
         for (const [other, playerId] of entry.players) {
             if (playerId !== freed) continue;
             entry.players.delete(other);
+            const userId = entry.accounts.get(other);
+            entry.accounts.delete(other);
+            // Out of the conversation once no seat of theirs is left
+            if (
+                userId &&
+                userId !== entry.ownerId &&
+                ![...entry.accounts.values()].includes(userId)
+            )
+                onRoom(entry, async (rooms) => {
+                    if (entry.channelId) await rooms.remove(entry.channelId, userId);
+                });
             for (const listener of entry.listeners) {
                 if (listener.token !== other) continue;
                 deliver(listener, { type: "closed" });
@@ -452,6 +523,7 @@ export function watchMatch(
     const listener: Listener = { token: held, send, end };
     entry.listeners.add(listener);
     send({ type: "view", view: viewOf(entry, actor, held) });
+    if (entry.match.kind !== "quiz") send(roomEvent(entry));
     if (entry.messages.length) send({ type: "history", messages: [...entry.messages] });
     return () => void entry.listeners.delete(listener);
 }
