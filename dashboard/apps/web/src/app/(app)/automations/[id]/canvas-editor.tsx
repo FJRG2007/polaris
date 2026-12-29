@@ -66,7 +66,7 @@ import {
     type CanvasSelection,
     type CanvasViewActions
 } from "./canvas-board";
-import { comparatorSymbol } from "@/lib/automations/threshold-form";
+import { comparatorSymbol, isUpDownSource } from "@/lib/automations/threshold-form";
 import { NodeFields, configValid, newNode, type T } from "./node-fields";
 import * as catalog from "./node-catalog";
 import { AddBlockDialog, type AddGroup } from "@polaris/ui/automation-add";
@@ -119,7 +119,9 @@ export function nodeSubtitle(t: T, node: core.GraphNode): string | null {
     if (node.type === "core.message")
         return typeof config.body === "string" && config.body ? config.body : null;
     if (node.type === "core.threshold" && typeof config.value === "number")
-        return `${comparatorSymbol(String(config.comparator ?? "gt"))} ${config.value}`;
+        return isUpDownSource(String(config.source ?? ""))
+            ? ""
+            : `${comparatorSymbol(String(config.comparator ?? "gt"))} ${config.value}`;
     if (node.type === "core.schedule") return scheduleSummary(t, node.config);
     if (node.type === "core.package") return packageStepLabel(node.config);
     return null;

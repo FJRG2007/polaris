@@ -21,6 +21,7 @@ import { randomBytes } from "node:crypto";
 import { countryOf } from "@/lib/ip-location";
 import { emailFromTraits, resolveVisitor } from "@/lib/analytics-visitors";
 import { pathGrouping, readTrackerOptions } from "@/lib/analytics-tracker-options";
+import { trackerCountedLoad } from "@/lib/analytics-page-load";
 import { forgetOwnTracker } from "@/lib/analytics-own-tracker";
 import { visitorKeyFor } from "@/lib/analytics-visitor-key";
 import { getSetting, setSetting } from "@/lib/setting-store";
@@ -489,6 +490,8 @@ export interface VisitInput {
      *  from itself. */
     readonly self?: string | null;
     readonly kind?: "pageview" | "event";
+    /** Set by the edge-log ingest, whose page loads the tracker may already have counted. */
+    readonly fromEdgeLog?: boolean;
     readonly name?: string | null;
     readonly props?: Record<string, unknown> | null;
     readonly language?: string | null;
@@ -576,6 +579,18 @@ export async function recordVisit(input: VisitInput): Promise<void> {
 
     const at = new Date(input.at);
     const kind = input.kind ?? "pageview";
+    // A load the script on the page already reported is not a second view.
+    if (
+        input.fromEdgeLog &&
+        kind === "pageview" &&
+        (await trackerCountedLoad({
+            sessionId,
+            path: groupVisitPath(path, pathGrouping(options)),
+            at: input.at
+        }))
+    ) {
+        return;
+    }
     const language = input.language ?? parseLanguage(input.acceptLanguage);
     // The proxy's own header when there is one, then the address, then - for a
     // tracker visit on a server that has no geo database yet - the time zone.

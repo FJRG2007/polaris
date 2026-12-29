@@ -10,6 +10,7 @@
  * rows wait behind a skeleton shaped like them.
  */
 
+import { visitorName } from "./visitor-name";
 import Link from "next/link";
 import { LoadMore } from "../load-more";
 import { useEffect, useState } from "react";
@@ -67,7 +68,7 @@ export function VisitorsView({ scope, siteId }: { scope: AnalyticsScope; siteId:
         .filter((visitor) => picked.has(visitor.id))
         .map((visitor) => ({
             id: visitor.id,
-            label: visitor.distinctId ?? visitor.email ?? t("visitors.anonymous"),
+            label: visitorName(visitor) ?? t("visitors.anonymous"),
             detail: [visitor.email && visitor.email !== visitor.distinctId ? visitor.email : "", t("visitors.visitsCount", { count: visitor.sessions })]
                 .filter(Boolean)
                 .join(" - ")
@@ -170,7 +171,7 @@ export function VisitorsView({ scope, siteId }: { scope: AnalyticsScope; siteId:
                                             <PickFace
                                                 face={<SessionAvatar id={visitor.id} size={32} />}
                                                 picked={picked.has(visitor.id)}
-                                                label={t("visitors.select", { name: visitor.distinctId ?? visitor.email ?? t("visitors.anonymous") })}
+                                                label={t("visitors.select", { name: visitorName(visitor) ?? t("visitors.anonymous") })}
                                                 onToggle={() => toggle(visitor.id)}
                                             />
                                         ) : (
@@ -193,7 +194,7 @@ export function VisitorsView({ scope, siteId }: { scope: AnalyticsScope; siteId:
 
 function VisitorLine({ visitor, href }: { visitor: VisitorRow; href: string }) {
     const t = useTranslations("analytics");
-    const name = visitor.distinctId ?? visitor.email ?? t("visitors.anonymous");
+    const name = visitorName(visitor) ?? t("visitors.anonymous");
     return (
         <Link href={href} className="group flex min-w-0 items-center gap-3 px-3 py-2.5 hover:bg-muted/40" prefetch={false}>
             <span className="flex min-w-0 flex-1 flex-col">

@@ -3,8 +3,9 @@
 /**
  * "Play on a TV": the dashboard's own TV list and remote (`castPanel`) for one
  * game, then how the phones get in. A party game's match is opened here, as the
- * reader, once a TV is picked; this screen keeps the host's seat too, so the
- * code, the QR and Start are on the phone as well as on the TV.
+ * reader, once a TV is picked; this screen keeps the host's place (and, unless
+ * switched off, a seat to play from) while the TV gets a screen's place. Closing
+ * the dialog or leaving the page takes the game off the TV.
  */
 
 import { z } from "zod";
@@ -32,6 +33,8 @@ const devicesSchema = z.object({ devices: z.array(z.object({ transport: z.string
 const storedSchema = z.object({
     code: z.string(),
     token: z.string(),
+    screen: z.string(),
+    play: z.boolean(),
     quizId: z.string(),
     guests: z.boolean()
 });
@@ -80,6 +83,21 @@ export function PlayOnTv({
     const t = useArcadeT();
     const [open, setOpen] = useState(false);
     const name = t(`games.${gameId}.name` as never);
+    const [confirm, confirmNode] = hostUi.confirmDialog.useConfirm();
+    const [live, setLive] = useState(false);
+    const change = async (next: boolean) => {
+        if (!next && live) {
+            const sure = await confirm({
+                title: t("tv.leaveTitle"),
+                description: t("tv.leaveBody"),
+                confirmLabel: t("tv.leave"),
+                danger: true
+            });
+            if (!sure) return;
+        }
+        if (!next) setLive(false);
+        setOpen(next);
+    };
     return (
         <>
             <Button size="sm" variant="outline" className={className} onClick={() => setOpen(true)}>
@@ -87,27 +105,42 @@ export function PlayOnTv({
                 {t("tv.button")}
             </Button>
             {open && (
-                <Dialog open onOpenChange={setOpen}>
-                    <DialogContent className="flex max-h-[85vh] max-w-md flex-col gap-4 overflow-y-auto overscroll-contain">
+                <Dialog open onOpenChange={(next) => void change(next)}>
+                    <DialogContent className="flex max-h-[85vh] max-w-lg flex-col gap-4 overflow-y-auto overscroll-contain">
                         <DialogHeader>
                             <DialogTitle className="break-words">{name}</DialogTitle>
                             <DialogDescription>{t("tv.intro")}</DialogDescription>
                         </DialogHeader>
-                        <TvPanel gameId={gameId} party={party} name={name} />
+                        <TvPanel gameId={gameId} party={party} name={name} onLive={setLive} />
                     </DialogContent>
                 </Dialog>
             )}
+            {confirmNode}
         </>
     );
 }
 
 type Session = { state: { phase: string } } | null;
 
-function TvPanel({ gameId, party, name }: { gameId: string; party?: PartyKind; name: string }) {
+function TvPanel({
+    gameId,
+    party,
+    name,
+    onLive
+}: {
+    gameId: string;
+    party?: PartyKind;
+    name: string;
+    onLive: (live: boolean) => void;
+}) {
     const t = useArcadeT();
     const CastPanel = hostUi.castPanel.CastPanel;
     const [guests, setGuests] = useState(party === "quiz");
     const policy = useGuestPolicy();
+    // A quiz's opener runs it; in the other games they are one of the players
+    const [play, setPlay] = useState(party !== "quiz");
+    // Going to the controller page is how this device plays a framed game
+    const [toPad, setToPad] = useState(false);
     const [quizzes, setQuizzes] = useState<{ id: string; title: string }[] | null>(null);
     const [quizId, setQuizId] = useState("");
     const [match, setMatch] = useState<Stored | null>(() => readStored(gameId));
@@ -115,9 +148,12 @@ function TvPanel({ gameId, party, name }: { gameId: string; party?: PartyKind; n
     const [error, setError] = useState<Failure | null>(null);
     const source = useMemo(() => ({ kind: "game" as const, gameId }), [gameId]);
     const onSession = useCallback(
-        (session: Session) =>
-            setLive(Boolean(session && !["ended", "failed"].includes(session.state.phase))),
-        []
+        (session: Session) => {
+            const on = Boolean(session && !["ended", "failed"].includes(session.state.phase));
+            setLive(on);
+            onLive(on);
+        },
+        [onLive]
     );
 
     useEffect(() => {
@@ -139,24 +175,24 @@ function TvPanel({ gameId, party, name }: { gameId: string; party?: PartyKind; n
         if (!party) return source;
         setError(null);
         const kept = readStored(gameId);
-        if (kept && kept.quizId === quizId && kept.guests === guests) {
+        if (kept && kept.quizId === quizId && kept.guests === guests && kept.play === play) {
             const held = await call(`party/${kept.code}?token=${kept.token}`);
-            if (held.ok) return { ...source, match: { code: kept.code, token: kept.token } };
+            if (held.ok) return { ...source, match: { code: kept.code, token: kept.screen } };
         }
-        const answer = await call<{ code: string; token: string }>("party", "POST", {
+        const answer = await call<{ code: string; token: string; screen: string }>("party", "POST", {
             kind: party,
             quizId: quizId || undefined,
-            play: false,
+            play,
             guests
         });
         if (!answer.ok) {
             setError(answer.error);
             return null;
         }
-        const opened = { ...answer.data, quizId, guests };
+        const opened = { ...answer.data, play, quizId, guests };
         sessionStorage.setItem(storeKey(gameId), JSON.stringify(opened));
         setMatch(opened);
-        return { ...source, match: answer.data };
+        return { ...source, match: { code: opened.code, token: opened.screen } };
     };
 
     const noQuiz = party === "quiz" && quizzes?.length === 0;
@@ -166,6 +202,12 @@ function TvPanel({ gameId, party, name }: { gameId: string; party?: PartyKind; n
                 <label className="flex items-center gap-3 text-sm">
                     <Switch checked={guests} onChange={setGuests} aria-label={t("party.guests")} />
                     {t("party.guests")}
+                </label>
+            )}
+            {party && !live && (
+                <label className="flex items-center gap-3 text-sm">
+                    <Switch checked={play} onChange={setPlay} aria-label={t("tv.playHere")} />
+                    {t("tv.playHere")}
                 </label>
             )}
             {quizzes && quizzes.length > 0 && !live && (
@@ -190,20 +232,21 @@ function TvPanel({ gameId, party, name }: { gameId: string; party?: PartyKind; n
                         title={name}
                         prepare={prepare}
                         onSession={onSession}
+                        endOnLeave={!toPad}
                     />
                 </div>
             )}
             <p role="alert" className="text-sm text-danger empty:hidden">
                 {error && t(`party.errors.${error}`)}
             </p>
-            {live && party && match && <RemoteMatch code={match.code} token={match.token} />}
-            {live && !party && <PadInvite />}
+            {live && party && match && <RemoteMatch code={match.code} token={match.token} stacked />}
+            {live && !party && <PadInvite onPad={() => setToPad(true)} />}
         </>
     );
 }
 
-/** A framed game's way in: this phone in one tap, or the code the TV shows. */
-function PadInvite() {
+/** A framed game's way in: this device in one tap, or the code the TV shows. */
+function PadInvite({ onPad }: { onPad: () => void }) {
     const t = useArcadeT();
     // Only a phone or a tablet is a controller: a computer is offered the code to scan
     const [touch, setTouch] = useState(false);
@@ -212,14 +255,12 @@ function PadInvite() {
     const appUrl = hostUi.appUrl?.useAppUrl() ?? "";
     return (
         <div className="flex min-w-0 flex-col items-center gap-3 text-center">
-            {touch && (
-                <Button asChild>
-                    <Link href="/games/pad">
-                        <Gamepad2 className="h-4 w-4" aria-hidden />
-                        {t("tv.pad")}
-                    </Link>
-                </Button>
-            )}
+            <Button asChild variant={touch ? "primary" : "outline"}>
+                <Link href="/games/pad" onClick={onPad}>
+                    <Gamepad2 className="h-4 w-4" aria-hidden />
+                    {t(touch ? "tv.pad" : "tv.playHere")}
+                </Link>
+            </Button>
             {QRCodeSVG && appUrl && (
                 <div className="rounded-md bg-white p-3">
                     <QRCodeSVG value={`${appUrl}/games/pad`} size={160} />

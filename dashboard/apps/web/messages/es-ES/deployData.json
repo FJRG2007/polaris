@@ -305,6 +305,15 @@
             "killConfirm": "Cerrar conexión"
         },
         "tuning": {
+            "queryLimit": {
+                "title": "Tope de consulta",
+                "hint": "Una consulta que tarda más se para, y así un error no agota el servidor. Se aplica al momento, sin reiniciar. No afecta a las copias de seguridad.",
+                "failed": "No se pudo cambiar el límite.",
+                "none": "Sin límite",
+                "seconds": "{count} segundos",
+                "minutes": "{count} min",
+                "hours": "{count} h"
+            },
             "title": "Ajustes de memoria",
             "fromLimit": "Calculados para su límite de {size}.",
             "fromContainer": "Calculados para los {size} que indica su contenedor. Pon un límite de memoria para usar menos.",

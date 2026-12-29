@@ -76,7 +76,7 @@ import { hostUi } from "@polaris/app-host/client";
 
 const { RelativeTime } = hostUi.relativeTime;
 
-export const GRID_CLASS = "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5";
+export const GRID_CLASS = "grid grid-flow-row-dense grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5";
 /** The same cards, smaller, where a screen shows a few of them among other
  *  things: a room on a place's Overview. Sized to the panel it sits in rather
  *  than the window, so a narrow column still fits two. */

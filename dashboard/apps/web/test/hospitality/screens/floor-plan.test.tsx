@@ -36,7 +36,9 @@ describe.each(["light", "dark"])("hospitality floor plan (%s)", (theme) => {
             ["3", order("3", { status: "billed", paid: 500, lines: [{ status: "served", sentAt: null }] }) as never]
         ]);
         const { container } = render(<FloorPlan currency="EUR" room={rooms} byTable={byTable} basic={false} selected={null} onPick={onPick} onClean={() => undefined} onCloseEmpty={() => undefined} />);
-        expect(container.querySelectorAll("g[role=button] > circle")).toHaveLength(12);
+        expect(container.querySelectorAll("g[role=button] > [data-chair]")).toHaveLength(12);
+        // Two guests at each of the two open checks
+        expect(container.querySelectorAll("[data-chair=taken]")).toHaveLength(4);
         const marks = screen.getAllByRole("button").filter((b) => b.tagName.toLowerCase() === "g");
         expect(marks.map((m) => m.getAttribute("aria-label"))).toEqual([
             expect.stringContaining("floor.state.free"),

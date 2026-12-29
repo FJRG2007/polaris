@@ -27,7 +27,7 @@ import { Home, SectionBar, TopBar, useSection } from "./shell";
 import { useWords } from "./words";
 import { UpdaterBroken } from "./updater-broken";
 import { PinHint } from "./pin-hint";
-import type { UpdaterTrouble } from "@/lib/self-update";
+import { POPUP_PORT, type UpdaterTrouble } from "@/lib/self-update";
 import type { Words } from "@/lib/words";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { askBackground, type ItemSummary, type Request, type VaultStatus } from "@/lib/messages";
@@ -343,11 +343,15 @@ function ManualSteps({ notice }: { notice: UpdateNotice; }): React.JSX.Element {
 function UpdateBanner({
     notice,
     pending,
+    vaultOpen,
     dismissed,
     onDismiss
 }: {
     notice: UpdateNotice | null;
     pending: string | null;
+    /** Whether starting it now costs an unlock: with the vault locked or not
+     *  connected, closing this is all it waits for. */
+    vaultOpen: boolean;
     dismissed: string | null;
     onDismiss: (version: string) => void;
 }): React.JSX.Element | null {
@@ -357,7 +361,11 @@ function UpdateBanner({
     if (pending) {
         return (
             <div className="notice small">
-                <p>{t("popup.update.ready", { version: pending })}</p>
+                <p>
+                    {vaultOpen
+                        ? t("popup.update.ready", { version: pending })
+                        : t("popup.update.readyOnClose", { version: pending })}
+                </p>
                 <button
                     className="ghost notice-act"
                     disabled={starting}
@@ -368,7 +376,7 @@ function UpdateBanner({
                 >
                     {t("popup.update.startNow")}
                 </button>
-                <p className="muted">{t("popup.update.startNowHint")}</p>
+                {vaultOpen ? <p className="muted">{t("popup.update.startNowHint")}</p> : null}
             </div>
         );
     }
@@ -470,6 +478,12 @@ export function App(): React.JSX.Element {
     const updates = useUpdate();
     const { notice: update, pending, dismissed, dismiss } = updates;
     const [held, setSection] = useSection();
+    // Held while this is on screen: its closing is when a version waiting on
+    // disk starts, without anybody pressing "Start it now".
+    useEffect(() => {
+        const port = browser.runtime.connect({ name: POPUP_PORT });
+        return () => port.disconnect();
+    }, []);
     /**
      * Asking Polaris to let this browser in, from the locked screen.
      *
@@ -510,6 +524,7 @@ export function App(): React.JSX.Element {
                 <UpdateBanner
                     notice={update}
                     pending={pending}
+                    vaultOpen={status.unlocked}
                     dismissed={dismissed}
                     onDismiss={dismiss}
                 />
@@ -532,6 +547,7 @@ export function App(): React.JSX.Element {
             <UpdateBanner
                     notice={update}
                     pending={pending}
+                    vaultOpen={status.unlocked}
                     dismissed={dismissed}
                     onDismiss={dismiss}
                 />

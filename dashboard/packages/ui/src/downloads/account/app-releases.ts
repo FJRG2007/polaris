@@ -61,6 +61,10 @@ export const STREAMDECK_TAG_PREFIX = "streamdeck-v";
 export const COMPANION_TAG_PREFIX = "companion-v";
 export const TV_TAG_PREFIX = "tv-v";
 export const ANDROID_TAG_PREFIX = "android-v";
+/** Polaris for iPhone, the unsigned IPA (`.github/workflows/mobile.yml`). */
+export const IOS_TAG_PREFIX = "ios-v";
+/** The AltStore and SideStore source file that release carries. */
+export const IOS_SOURCE_ASSET = "polaris-ios-source.json";
 /** Polaris Terminal, `terminal-v0.YYYY.MM.DD.HH.MM.oss_NN`
  *  (`clients/terminal/script/release_tag`). */
 export const TERMINAL_TAG_PREFIX = "terminal-v";
@@ -256,6 +260,7 @@ const KNOWN_PREFIXES = [
     COMPANION_TAG_PREFIX,
     TV_TAG_PREFIX,
     ANDROID_TAG_PREFIX,
+    IOS_TAG_PREFIX,
     TERMINAL_TAG_PREFIX
 ] as const;
 
@@ -453,6 +458,11 @@ export async function tvDownload(repo: string): Promise<AppDownload | null> {
 /** Polaris for Android phones, as the signed APK of an `android-v*` release. */
 export async function androidDownload(repo: string): Promise<AppDownload | null> {
     return appDownload(repo, ANDROID_TAG_PREFIX);
+}
+
+/** Polaris for iPhone, as the unsigned IPA of an `ios-v*` release. */
+export async function iosDownload(repo: string): Promise<AppDownload | null> {
+    return appDownload(repo, IOS_TAG_PREFIX);
 }
 
 /** Polaris Terminal, as the installer `terminal-release.yml` attaches per system. */

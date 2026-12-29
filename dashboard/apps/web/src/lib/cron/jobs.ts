@@ -78,6 +78,10 @@ import { pollLastfm } from "@/lib/presence-activity/lastfm-poll";
 import { pruneDriveJobs, sweepDriveJobs } from "@/lib/drive-jobs";
 import { pruneMoveHistory, sweepLeftCopies, sweepStorageMoves } from "@/lib/storage-moves/service";
 import { sweepAppStorage } from "@/lib/storage-moves/app-storage";
+import { sweepServerMoves } from "@/lib/server-moves/service";
+import { sweepStandbys } from "@/lib/server-moves/standby";
+import { sweepEmptying } from "@/lib/server-moves/empty";
+import { sweepPrivatePaths } from "@/lib/private-paths/service";
 import { liftExpiredSuspensions } from "@/lib/user-admin-service";
 import { sweepBadgeUnlocks } from "@/lib/badges/badge-service";
 import { sweepSilentSessions, sweepStalledStarts } from "@/lib/agents/session-runtime";
@@ -109,6 +113,7 @@ import { sweepReleaseImages } from "@/lib/deploy/release-retention";
 import { watchDisks } from "@/lib/deploy/disk-watch";
 import { watchDiskHealth } from "@/lib/disk-health/service";
 import { watchOverload } from "@/lib/overload-guard/service";
+import { sweepReserves } from "@/lib/overload-guard/reserve";
 import { ensureOwnProtection } from "@/lib/backups/own-protection";
 import { runCutoverPass } from "@/lib/deploy/dns-cutover-service";
 import { reapplyAfterClockChange, refreshServiceCategories } from "@/lib/dns-blocker/service";
@@ -524,6 +529,44 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         everyMs: Number(process.env.POLARIS_STORAGE_MOVES_MS) || MINUTE,
         leaseMs: null,
         run: sweepStorageMoves
+    },
+    {
+        key: "server-moves",
+        // Carries on a service's move to another server whose worker went away with
+        // the container during an update, and follows DNS for the ones waiting on
+        // it. Each move is taken under its own lease.
+        everyMs: MINUTE,
+        leaseMs: null,
+        run: sweepServerMoves
+    },
+    {
+        key: "server-standby",
+        // Whether the servers of the services with a backup server answer. Often: how
+        // long a service is down when its server dies starts with noticing.
+        everyMs: 15_000,
+        // Leased, so a silence is counted once. A pass only asks and starts: images
+        // are carried outside it.
+        leaseMs: 2 * MINUTE,
+        run: sweepStandbys
+    },
+    {
+        key: "server-emptying",
+        // Every minute: the next service leaves soon after the one before arrived.
+        everyMs: MINUTE,
+        // Leased: two passes would each start a service moving, and only one goes at
+        // a time.
+        leaseMs: 10 * MINUTE,
+        run: sweepEmptying
+    },
+    {
+        key: "private-paths",
+        // The connections that let services on different servers call each other by
+        // name: brought up where they are needed, taken away where nothing needs them.
+        everyMs: 2 * MINUTE,
+        // Leased: two passes would start the same ends twice. Long enough for several
+        // servers that do not answer.
+        leaseMs: 15 * MINUTE,
+        run: () => sweepPrivatePaths()
     },
     {
         key: "storage-move-leftovers",
@@ -1105,6 +1148,15 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // the same container on a server. Long, for a first image on a slow line.
         leaseMs: 15 * MINUTE,
         run: watchOverload
+    },
+    {
+        key: "server-reserve",
+        // A server with no swap is given a file for it, a few servers a pass.
+        everyMs: 10 * MINUTE,
+        // Leased: two passes would write the same file at once. Long, because it is
+        // written slowly on purpose.
+        leaseMs: 60 * MINUTE,
+        run: sweepReserves
     },
     {
         key: "own-data-protection",

@@ -24,13 +24,16 @@ export function RemoteMatch({
     code,
     token,
     onClosed,
-    onTv
+    onTv,
+    stacked
 }: {
     code: string;
     token: string;
     /** The seat is gone: the match ended, or this player was removed. */
     onClosed?: () => void;
     onTv?: boolean;
+    /** Inside something narrow: the chat stays under the board at any width. */
+    stacked?: boolean;
 }) {
     const t = useArcadeT();
     const [view, setView] = useState<MatchView | null>(null);
@@ -98,7 +101,9 @@ export function RemoteMatch({
                 {link === "reconnecting" && t("party.reconnecting")}
                 {error && t(`party.errors.${error}`)}
             </div>
-            <div className="flex w-full min-w-0 flex-1 flex-col gap-3 xl:flex-row">
+            <div
+                className={`flex w-full min-w-0 flex-1 flex-col gap-3 ${stacked ? "" : "xl:flex-row"}`}
+            >
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
                     <MatchBoard view={view} send={send} code={code} onTv={onTv} />
                 </div>

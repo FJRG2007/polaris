@@ -797,6 +797,10 @@ export function CallRoom({
                         {/* Play a game together, like an activity in the call. Only
                     for an account: a guest holds no permission to play. */}
                         {viewerId && <CallGamesButton activity={activity} />}
+                        {/* The room's own screen, for whoever has a TV. Reached for
+                    once, when the meeting starts, so it sits up here and not
+                    among the controls. */}
+                        {viewerId && <RoomTvButton meetingId={meetingId} />}
                         {/* The band, made the whole column and back. Where a
                     watched stream gets the people in a row under it -
                     see `directLayout`. */}
@@ -1605,9 +1609,6 @@ export function CallRoom({
                         not play. Its picker is anchored to its own button, so it
                         stays out even on a narrow bar. */}
                             <SoundboardButton meetingId={meetingId} call={call} />
-
-                            {/* The room's own screen, for whoever has a TV. */}
-                            {viewerId && <RoomTvButton meetingId={meetingId} />}
 
                             {/* Everything not reached for mid-sentence: recording,
                         bringing somebody in, what the caller adds - a meeting's

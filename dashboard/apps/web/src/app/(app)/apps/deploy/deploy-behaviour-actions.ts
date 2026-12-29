@@ -15,6 +15,8 @@ import type { NamespaceKey } from "@/lib/i18n/types";
 import { recordDeployAudit } from "@/lib/deploy-audit";
 import { setExternalNetworks } from "@/lib/deploy/external-networks";
 import { requireApplicationAccess } from "@/lib/deploy-project-access";
+import { readReleaseSteps, setReleaseSteps } from "@/lib/deploy/release-steps";
+import { releaseStepsSchema, type ReleaseSteps } from "@/lib/deploy/release-steps-schema";
 import { externalNetworksSchema } from "@/lib/deploy/external-networks-schema";
 import type { RestartPolicy } from "@polaris/deploy";
 import { overloadPrioritySchema, type OverloadPriority } from "@/lib/overload-guard/report";
@@ -189,6 +191,46 @@ export async function setOverloadPriorityAction(
             targetId: applicationId,
             metadata: { priority: parsed.data }
         });
+        return {};
+    } catch (caught) {
+        return failure(caught, "behaviour.saveFailed");
+    }
+}
+
+export async function releaseStepsAction(
+    applicationId: string
+): Promise<{ error?: string; steps?: ReleaseSteps }> {
+    const user = await requirePermission("deploy.read");
+    try {
+        const access = await requireApplicationAccess(applicationId, user.id, "project.read");
+        return { steps: await readReleaseSteps(applicationId, access.ownerId) };
+    } catch (caught) {
+        return failure(caught, "behaviour.loadFailed");
+    }
+}
+
+export async function setReleaseStepsAction(
+    applicationId: string,
+    value: unknown
+): Promise<{ error?: string }> {
+    const user = await requirePermission("deploy.manage");
+    const parsed = releaseStepsSchema.safeParse(value);
+    if (!parsed.success) return { error: await reply("behaviour.saveFailed") };
+    try {
+        const access = await requireApplicationAccess(applicationId, user.id, "service.configure");
+        if (!(await setReleaseSteps(applicationId, access.ownerId, parsed.data))) return {};
+        await recordDeployAudit({
+            actorId: user.id,
+            action: "deploy.app.releaseSteps",
+            targetType: "application",
+            targetId: applicationId,
+            // Not the command itself: people put credentials in them.
+            metadata: {
+                command: parsed.data.preDeployCommand !== null,
+                drainSeconds: parsed.data.drainSeconds
+            }
+        });
+        revalidatePath(DEPLOY_PATH);
         return {};
     } catch (caught) {
         return failure(caught, "behaviour.saveFailed");

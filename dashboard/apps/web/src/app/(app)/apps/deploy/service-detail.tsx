@@ -523,6 +523,8 @@ function deploySubtitle(
                 ? t("deployments.viaUpload")
                 : deployment.trigger === "promotion"
                   ? t("deployments.viaPromotion")
+                  : deployment.trigger === "move"
+                    ? t("deployments.viaMove")
                   : deployment.trigger === "preview"
                     ? t("deployments.viaPreview", { source })
                     : deployment.trigger === "push"
