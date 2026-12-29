@@ -6,12 +6,10 @@
  */
 
 import { z } from "zod";
-import { listHosts } from "@/lib/host-service";
-import { LOCAL_SERVER_ID } from "@polaris/core";
+import { machineOf } from "@/lib/machine-of";
 import { recordAudit } from "@/lib/audit-service";
 import { requirePermission } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
-import { LOCAL_MACHINE } from "@/lib/deploy/image-store-lock";
 import {
     guardChoiceSchema,
     type GuardChoice,
@@ -47,21 +45,6 @@ export interface OverloadView {
     readonly events: readonly OverloadEvent[];
     /** Whether memory in reserve is wanted, and what the server was last found with. */
     readonly reserve: { readonly wanted: boolean; readonly found: Reserve | null };
-}
-
-const machineSchema = z.union([
-    z.literal(LOCAL_SERVER_ID),
-    z.literal(LOCAL_MACHINE),
-    z.string().uuid()
-]);
-
-/** The machine named, when it is this one or a server of the caller's. */
-async function machineOf(server: unknown, userId: string): Promise<string | null> {
-    const parsed = machineSchema.safeParse(typeof server === "string" ? server.trim() : server);
-    if (!parsed.success) return null;
-    if (parsed.data === LOCAL_SERVER_ID || parsed.data === LOCAL_MACHINE) return LOCAL_MACHINE;
-    const own = await listHosts(userId);
-    return own.some((host) => host.id === parsed.data) ? parsed.data : null;
 }
 
 export async function overloadAction(
