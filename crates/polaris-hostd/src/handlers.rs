@@ -94,6 +94,9 @@ fn capabilities(config: &Config) -> serde_json::Value {
         // (`X-Polaris-Target`, `X-Polaris-Build-Args`). An older daemon ignores
         // both headers, so a dashboard refuses such a build there instead.
         "buildOptions": true,
+        // Builds without the cache when asked (`X-Polaris-No-Cache`). An older
+        // daemon ignores the header, so a dashboard refuses such a build there.
+        "buildNoCache": true,
         // Lets Polaris's own Matter bridge image, and nothing else, run on the
         // host's network (mDNS discovery needs it). A dashboard newer than this
         // daemon keeps the bridge on an isolated network until it updates.
@@ -892,13 +895,14 @@ fn deploy_build<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Respo
 
     // A Dockerfile build's target stage and ARG values. Read and refused before
     // the context is taken in, so a bad one costs nothing to send back.
-    let options = match deploy::parse_build_options(
+    let mut options = match deploy::parse_build_options(
         req.header("x-polaris-target").unwrap_or(""),
         req.header("x-polaris-build-args").unwrap_or(""),
     ) {
         Ok(options) => options,
         Err(message) => return Response::bad_request(&message),
     };
+    options.no_cache = req.header("x-polaris-no-cache") == Some("1");
 
     // Stream the tar context to a private file under the deploy root, bounded.
     let build_dir = state.config.deploy_root.join("_build");
@@ -939,7 +943,7 @@ fn deploy_build<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Respo
             let _ = std::fs::remove_dir_all(&extract_dir);
             return Response::text(502, "Bad Gateway", "could not unpack the build context");
         }
-        return match deploy::build_nixpacks(tag, &extract_dir, root) {
+        return match deploy::build_nixpacks(tag, &extract_dir, root, options.no_cache) {
             Ok(reader) => stream_response(reader),
             Err(_) => {
                 let _ = std::fs::remove_dir_all(&extract_dir);
@@ -2643,5 +2647,6 @@ mod tests {
         assert_eq!(caps["countedRestart"], true);
         assert_eq!(caps["gpuDevices"], true);
         assert_eq!(caps["buildOptions"], true);
+        assert_eq!(caps["buildNoCache"], true);
     }
 }

@@ -133,6 +133,7 @@ import { notifyVolumeHealth } from "./notifications/volume-events";
 import { nasBinding } from "./deploy/nas-binding";
 import * as quotas from "@/lib/orgs/quotas";
 import * as quota from "@/lib/orgs/quota-service";
+import { commitEnv } from "./deploy/commit-env";
 import { storedBuildOptions } from "./deploy/build-options-schema";
 import { refreshFileAccess, takeDownFileAccess } from "./deploy/file-access";
 import {
@@ -3969,6 +3970,8 @@ export async function deployApplication(
         /** The server a move starts the new copy on, which becomes the service's
          *  own once this release is promoted (see lib/server-moves). */
         onto?: string;
+        /** Build every step again instead of reusing what earlier builds left. */
+        noCache?: boolean;
     },
     /** Run a kept release image instead of building: a rollback, or the live
      *  release started again with changed variables. */
@@ -3992,7 +3995,7 @@ export async function deployApplication(
         rollback?.kind === "scale" && keptImage
             ? await prisma.deployment.findUnique({
                   where: { id: rollback.deploymentId },
-                  select: { id: true, commitSha: true, cutover: true }
+                  select: { id: true, commitSha: true, cutover: true, commitVars: true }
               })
             : null;
     // On another server there is nothing to change over beside: the copy it
@@ -4077,6 +4080,7 @@ export async function deployApplication(
             authorAvatarUrl,
             isolated: keepsHistory || cutover,
             cutover,
+            commitVars: scaled ? scaled.commitVars : true,
             // Promoted, it stores the service's port as closed (`promoteRelease`).
             closesPort: built.closesPort,
             // Where its image is built, when that is not where it runs - so the
@@ -4149,10 +4153,19 @@ export async function deployApplication(
     // exactly as it was; a rollback runs one of those instead of making one. The
     // build also goes at the commit it names, when there is one - the branch head
     // can have moved on since whatever announced this deploy.
+    // A scale step adds copies beside running ones, which a change to what they
+    // are given would start again: it gives them what its release was given.
+    const about =
+        !scaled || scaled.commitVars
+            ? commitEnv({ commitSha, branch: built.gitSource?.branch })
+            : {};
     planned = {
         ...planned,
+        // Underneath what the operator set, like every variable of Polaris's own.
+        env: { ...about, ...planned.env },
         build: {
             ...planned.build,
+            ...(meta?.noCache && fromSource ? { noCache: true } : {}),
             ...(keptImage
                 ? { rollbackImage: keptImage }
                 : prebuilt

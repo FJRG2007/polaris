@@ -30,6 +30,8 @@ export interface BuildRequest {
     readonly buildArgs?: Readonly<Record<string, string>>;
     /** The Dockerfile stage to stop at (`docker build --target`). */
     readonly target?: string;
+    /** Build every step again and fetch the base images anew. */
+    readonly noCache?: boolean;
     /** Build strategy: "docker" uses the Dockerfile, "nixpacks" auto-detects the
      *  framework and builds without one. Defaults to "docker". */
     readonly builder?: "docker" | "nixpacks";

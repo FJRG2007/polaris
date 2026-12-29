@@ -89,6 +89,7 @@
         "rollBack": "Volver a esta versión",
         "redeploy": "Redesplegar",
         "deployLatest": "Desplegar lo último",
+        "rebuild": "Reconstruir sin caché",
         "unpin": "Dejar de guardar esta versión",
         "pin": "Guardar esta versión",
         "stopTraffic": "Dejar de enviar aquí el {percent} % del tráfico",

@@ -87,6 +87,7 @@ import {
     Bug,
     Clock,
     FolderOpen,
+    Hammer,
     HardDrive,
     MessageSquare,
     Rocket,
@@ -660,9 +661,9 @@ function DeploymentMenu({
      * there looking untouched while a build runs, and clicking it again opens the
      * log of the deployment that was replaced, which reads as the UI being stuck.
      */
-    function redeploy() {
+    function redeploy(noCache = false) {
         startTransition(async () => {
-            const result = await deployActions.deployApplicationAction(app.id).catch(() => ({
+            const result = await deployActions.deployApplicationAction(app.id, noCache).catch(() => ({
                 error: t("errors.deployNotStarted"),
                 deploymentId: undefined
             }));
@@ -718,10 +719,15 @@ function DeploymentMenu({
                         <Undo2 className="size-4" /> {t("menu.rollBack")}
                     </DropdownMenuItem>
                 )}
-                <DropdownMenuItem onSelect={redeploy}>
+                <DropdownMenuItem onSelect={() => redeploy()}>
                     <RotateCw className="size-4" />{" "}
                     {isActive ? t("menu.redeploy") : t("menu.deployLatest")}
                 </DropdownMenuItem>
+                {(app.sourceType === "dockerfile" || app.sourceType === "nixpacks") && (
+                    <DropdownMenuItem onSelect={() => redeploy(true)}>
+                        <Hammer className="size-4" /> {t("menu.rebuild")}
+                    </DropdownMenuItem>
+                )}
                 {deployment.imageKept && (
                     <DropdownMenuItem
                         onSelect={() =>

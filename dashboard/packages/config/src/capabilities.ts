@@ -40,6 +40,7 @@ export interface HostdCapabilityReport {
     /** Whether the daemon passes a Dockerfile build its target stage and ARG
      *  values. Absent on a daemon that predates it, which ignores both. */
     readonly buildOptions?: boolean;
+    readonly buildNoCache?: boolean;
     /** Whether the daemon lets Polaris's own Matter bridge image run on the
      *  host's network. Absent on a daemon that predates it, where the bridge
      *  stays on an isolated network. */
@@ -68,6 +69,8 @@ export interface Capabilities {
     readonly countedRestart: boolean;
     readonly gpuDevices: boolean;
     readonly buildOptions: boolean;
+    /** The daemon can build without its cache. */
+    readonly buildNoCache: boolean;
     readonly hostNetwork: boolean;
     readonly kubernetes: boolean;
     readonly systemd: boolean;
@@ -88,6 +91,7 @@ export const LIMITED_CAPABILITIES: Capabilities = {
     countedRestart: false,
     gpuDevices: false,
     buildOptions: false,
+    buildNoCache: false,
     hostNetwork: false,
     kubernetes: false,
     systemd: false,
@@ -125,6 +129,7 @@ export function deriveCapabilities(
         countedRestart: reported.countedRestart ?? false,
         gpuDevices: reported.gpuDevices ?? false,
         buildOptions: reported.buildOptions ?? false,
+        buildNoCache: reported.buildNoCache ?? false,
         hostNetwork: reported.hostNetwork ?? false,
         kubernetes: reported.kubernetes,
         systemd: reported.systemd,

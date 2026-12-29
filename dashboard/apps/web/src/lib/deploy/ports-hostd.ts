@@ -34,6 +34,10 @@ const WORLD_TOOL_PATH = "/data/.polaris-world-trim.py";
 export const BUILD_OPTIONS_UNSUPPORTED =
     "this machine's Polaris service cannot pass a target stage or build arguments yet - update Polaris from Settings, then deploy again";
 
+/** The same, for one asked to build without its cache. */
+export const BUILD_NO_CACHE_UNSUPPORTED =
+    "this machine's Polaris service cannot build without its cache yet - update Polaris from Settings, then deploy again";
+
 export class HostdPorts implements RuntimePorts {
     private readonly client: HostdClient;
 
@@ -86,6 +90,7 @@ export class HostdPorts implements RuntimePorts {
         // A daemon from before build options ignores both headers and would build
         // something other than what was asked; better a deploy that says why.
         if (Object.keys(options).length > 0 && !getCapabilities().buildOptions) throw new Error(BUILD_OPTIONS_UNSUPPORTED);
+        if (request.noCache && !getCapabilities().buildNoCache) throw new Error(BUILD_NO_CACHE_UNSUPPORTED);
         const tar = await bufferStream(request.contextTar);
         await withImageUse(LOCAL_MACHINE, async () => {
             const res = await this.client.deployBuild(
@@ -94,7 +99,7 @@ export class HostdPorts implements RuntimePorts {
                 tar,
                 request.builder ?? "docker",
                 request.root ?? "",
-                options
+                { ...options, ...(request.noCache ? { noCache: true } : {}) }
             );
             await drain(res, onOutput);
         });

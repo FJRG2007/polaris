@@ -169,13 +169,14 @@ export class SshPorts implements RuntimePorts {
                       "d=$(mktemp -d)",
                       "trap 'rm -rf \"$d\"' EXIT",
                       'tar -x -C "$d"',
-                      `nixpacks build "$d"/${quoteArg(root || ".")} --name ${quoteArg(request.tag)}`
+                      `nixpacks build "$d"/${quoteArg(root || ".")} --name ${quoteArg(request.tag)}${request.noCache ? " --no-cache" : ""}`
                   ].join("\n")
                 : [
                       "docker build",
                       `-t ${quoteArg(request.tag)}`,
                       `-f ${quoteArg(dockerfile)}`,
                       ...(request.target ? [`--target ${quoteArg(request.target)}`] : []),
+                      ...(request.noCache ? ["--no-cache --pull"] : []),
                       ...Object.entries(request.buildArgs ?? {}).map(
                           ([key, value]) => `--build-arg ${quoteArg(`${key}=${value}`)}`
                       ),
