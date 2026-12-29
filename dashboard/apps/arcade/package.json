@@ -1,12 +1,12 @@
 {
     "name": "@polaris-app/arcade",
-    "version": "0.1.1",
+    "version": "0.1.4",
     "private": true,
     "type": "module",
     "description": "Games: games people play on their own or together in a call. An installable Polaris app.",
     "polaris": {
         "id": "arcade",
-        "hostApi": "1.31",
+        "hostApi": "1.33",
         "extension": "src/lib/arcade-extension.ts#arcadeExtension",
         "slot": "src/screens/extension-slot.tsx#ArcadeSlot",
         "prepare": "scripts/build-games.mjs",
