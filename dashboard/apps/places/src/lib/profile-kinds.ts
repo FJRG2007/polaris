@@ -228,7 +228,7 @@ export function spellOut(code: string): string {
 
 /** A property's name on screen: its own word, after the compartment or part it
  *  is about where there is one ("Fridge - Target temperature"). */
-export function propertyLabel(property: ProfileProperty, t: PlacesTranslator = en): string {
+export function propertyLabel(property: Pick<ProfileProperty, "key" | "sub" | "location">, t: PlacesTranslator = en): string {
     const where = [property.sub, property.location]
         .filter((part): part is string => Boolean(part))
         .map((part) => profileWord(part, t));
