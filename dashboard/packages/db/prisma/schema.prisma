@@ -18372,6 +18372,9 @@ model ServerMove {
     switchedAt       DateTime?
     // JSON MovingName[]: what happens to each address.
     names            String?
+    // null: visitors wait for nothing, or cannot be held | ready: they can be, while the
+    // last files are copied | on: they are sent to the new server through a private path.
+    front            String?
     error            String?
     leaseUntil       DateTime?
     leaseToken       String?
@@ -18435,6 +18438,9 @@ model PrivatePath {
     ports          String    @default("[]")
     // Whether the stand-in answers to the service's names yet.
     answering      Boolean   @default(false)
+    // Made for a move: the edge of the calling server reaches the service through it,
+    // and what arrives before the service has started there waits for it.
+    fronting       Boolean   @default(false)
     // What both ends were last started with, to know when they have to be again.
     applied        String?
     // starting | up | down

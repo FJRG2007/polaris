@@ -58,6 +58,8 @@ export interface PathWanted {
     readonly ports: readonly number[];
     /** False makes the path and proves it, without the names answering yet. */
     readonly answering: boolean;
+    /** The calling server's edge uses it too, and it holds what arrives early. */
+    readonly fronting?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -162,7 +164,7 @@ function carriedPorts(service: PathService, ports: readonly number[]): plan.Carr
 }
 
 /** What both ends run, as the service is now. */
-async function endsOf(row: Row, service: PathService, ports: number[]) {
+async function endsOf(row: Row, service: PathService, ports: number[], fronting: boolean) {
     const listener = row.listenTargetId === row.atTargetId ? row.atTarget : row.fromTarget;
     const address = listener.host?.address ?? "";
     const config = plan.pathConfigs({
@@ -176,7 +178,8 @@ async function endsOf(row: Row, service: PathService, ports: number[]) {
         listenPort: row.listenPort,
         endpoint: `${isIP(address) === 6 ? `[${address}]` : address}:${row.listenPort}`,
         carried: carriedPorts(service, ports),
-        origin: service.container
+        origin: service.container,
+        hold: fronting
     });
     const common = { tunnelId: row.id, statusPort: plan.statusPortFor([...ports, 80]) };
     const end = (side: "at" | "from"): Pick<wg.EndSpecInput, "end" | "listenPort" | "config"> => ({
@@ -189,7 +192,12 @@ async function endsOf(row: Row, service: PathService, ports: number[]) {
     const at: wg.EndSpecInput = {
         ...common,
         ...end("at"),
-        networks: [baseNetwork(service, row.atTarget)]
+        networks: [
+            ...new Set([
+                baseNetwork(service, row.atTarget),
+                ...(fronting ? [row.atTarget.proxyNetwork] : [])
+            ])
+        ]
     };
     const from: wg.EndSpecInput = {
         ...common,
@@ -319,11 +327,12 @@ export async function ensurePath(want: PathWanted): Promise<void> {
         // under whoever is connected.
         const ports = plan.cleanPorts([...plan.readPorts(row.ports), ...want.ports]);
         const answering = want.answering || row.answering;
+        const fronting = want.fronting === true || row.fronting;
         const untried = plan
             .listeners(row.fromTarget, row.atTarget)
             .filter((target) => target.id !== row.listenTargetId);
         for (;;) {
-            const ends = await endsOf(row, service, ports);
+            const ends = await endsOf(row, service, ports, fronting);
             const names = answering ? await namesOf(row, service, ports, ends) : null;
             const statusPort = ends.at.statusPort!;
             const now = appliedOf(ends, names);
@@ -350,7 +359,8 @@ export async function ensurePath(want: PathWanted): Promise<void> {
                     state: "up",
                     error: null,
                     ports: JSON.stringify(ports),
-                    answering
+                    answering,
+                    fronting
                 });
                 return;
             }
@@ -444,7 +454,8 @@ export function merged(wants: readonly PathWanted[]): PathWanted[] {
         found.set(key, {
             ...want,
             ports: plan.cleanPorts([...(known?.ports ?? []), ...want.ports]),
-            answering: want.answering || known?.answering === true
+            answering: want.answering || known?.answering === true,
+            fronting: want.fronting === true || known?.fronting === true
         });
     }
     return [...found.values()];
@@ -488,6 +499,112 @@ export async function openForMove(app: Place, toTargetId: string): Promise<void>
         ...reachedBy(app, calls, toTargetId, false)
     ]);
     for (const want of wants) await ensurePath(want);
+}
+
+// ---------------------------------------------------------------------------
+// Visitors while a service with files changes server
+// ---------------------------------------------------------------------------
+
+/**
+ * Make the way by which the old server's edge hands visitors to the new one, before
+ * anything stops: whoever arrives while the last files are copied waits at the new
+ * server until the service answers there. `edges` are the servers whose edge serves
+ * its addresses. Nothing uses it yet.
+ */
+export async function openFront(input: {
+    readonly applicationId: string;
+    readonly ownerId: string;
+    readonly toTargetId: string;
+    readonly edges: readonly string[];
+    readonly ports: readonly number[];
+}): Promise<void> {
+    for (const atTargetId of new Set(input.edges))
+        await ensurePath({
+            service: { kind: "application", id: input.applicationId },
+            ownerId: input.ownerId,
+            fromTargetId: input.toTargetId,
+            atTargetId,
+            ports: input.ports,
+            answering: false,
+            fronting: true
+        });
+}
+
+const fronts = (applicationId: string, toTargetId: string) =>
+    prisma.privatePath.findMany({
+        where: { serviceId: applicationId, fromTargetId: toTargetId, fronting: true },
+        include: ROW
+    });
+
+/** Those who call it by name on the server it leaves are held too, from here on. */
+export async function answerThroughFront(
+    applicationId: string,
+    fromTargetId: string,
+    toTargetId: string
+): Promise<void> {
+    for (const row of await fronts(applicationId, toTargetId))
+        await ensurePath({
+            service: { kind: "application", id: applicationId },
+            ownerId: row.ownerId,
+            fromTargetId: toTargetId,
+            atTargetId: row.atTargetId,
+            ports: [],
+            answering: row.atTargetId === fromTargetId,
+            fronting: true
+        });
+}
+
+/** The service stays where it was: nobody is led to the other server any more. */
+export async function closeFront(applicationId: string, toTargetId: string): Promise<void> {
+    for (const row of await fronts(applicationId, toTargetId)) await removePath(row);
+}
+
+export interface Front {
+    readonly applicationId: string;
+    /** The machine whose edge hands visitors over: "local", or a server's id. */
+    readonly edge: string;
+    /** The machine the service is leaving, the same way. */
+    readonly leaving: string;
+    /** What that edge dials. */
+    readonly host: string;
+}
+
+export const machineKey = (target: { readonly kind: string; readonly hostId: string | null }) =>
+    target.kind === "local" ? "local" : (target.hostId ?? "");
+
+/** Every service whose visitors are being handed over right now. */
+export async function openFronts(): Promise<Front[]> {
+    const moves = await prisma.serverMove.findMany({
+        where: { front: "on", openKey: { not: null } },
+        select: { applicationId: true, fromTargetId: true, toTargetId: true }
+    });
+    if (moves.length === 0) return [];
+    const [rows, targets] = await Promise.all([
+        prisma.privatePath.findMany({
+            where: { fronting: true, serviceId: { in: moves.map((move) => move.applicationId) } },
+            include: ROW
+        }),
+        prisma.deployTarget.findMany({
+            where: { id: { in: moves.map((move) => move.fromTargetId) } },
+            select: { id: true, kind: true, hostId: true }
+        })
+    ]);
+    return rows.flatMap((row) => {
+        const move = moves.find(
+            (one) => one.applicationId === row.serviceId && one.toTargetId === row.fromTargetId
+        );
+        const leaving = targets.find((target) => target.id === move?.fromTargetId);
+        if (!leaving) return [];
+        const end = row.listenTargetId === row.atTargetId ? "public" : "nat";
+        return [
+            {
+                applicationId: row.serviceId,
+                edge: machineKey(row.atTarget),
+                leaving: machineKey(leaving),
+                host: wg.endNames(row.id, end).helper
+            }
+        ];
+    });
 }
 
 /**

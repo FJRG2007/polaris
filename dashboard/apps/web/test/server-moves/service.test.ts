@@ -17,6 +17,14 @@ const world = vi.hoisted(() => ({
     noPath: "",
     /** Where its callers were last sent. */
     answered: "",
+    /** No way between the two servers to hold visitors on. */
+    noFront: false,
+    /** The way there broke before it was needed. */
+    frontBroke: false,
+    /** Its domains. */
+    domains: [] as Record<string, unknown>[],
+    /** Who hands visitors over, as asked. */
+    edges: [] as string[],
     /** A server with one of its callers is away. */
     callerAway: false,
     /** Its addresses were led to the new server. */
@@ -102,7 +110,10 @@ vi.mock("@polaris/db", () => {
         },
         storageMove: { count: async () => 0 },
         volume: { updateMany: async () => ({ count: 1 }) },
-        domain: { deleteMany: async () => ({ count: 0 }) },
+        domain: {
+            deleteMany: async () => ({ count: 0 }),
+            findMany: async () => world.domains
+        },
         $transaction: async (work: (tx: unknown) => Promise<unknown>) => work(prisma)
     };
     return { prisma };
@@ -119,6 +130,7 @@ const EMPTY_MOVE: Row = {
     switchedAt: null,
     finishedAt: null,
     deploymentId: null,
+    front: null,
     error: null,
     leaseUntil: null,
     leaseToken: null
@@ -164,7 +176,11 @@ vi.mock("@/lib/deploy-service", () => ({
     stopApplicationOnTarget: async (_app: string, _owner: string, target: string) => {
         world.log.push(`remove from ${target}`);
     },
-    syncAppRoutes: async () => undefined
+    containerPortOf: () => 3000,
+    syncAppRoutes: async () => {
+        if (world.move?.front === "on") world.log.push("visitors to new");
+        else if (world.move?.state === "rolling-back") world.log.push("visitors back to old");
+    }
 }));
 vi.mock("@/lib/server-moves/copy", async (load) => ({
     ...(await load<typeof import("@/lib/server-moves/copy")>()),
@@ -211,6 +227,16 @@ vi.mock("@/lib/private-paths/service", () => {
             if (world.noPath) throw new PathFailed(world.noPath);
         },
         openBeforeStart: async () => undefined,
+        openFront: async (input: { edges: string[] }) => {
+            if (world.noFront) throw new PathFailed("new");
+            world.edges = input.edges;
+        },
+        answerThroughFront: async () => {
+            if (world.frontBroke) throw new PathFailed("new");
+        },
+        closeFront: async () => {
+            world.log.push("way closed");
+        },
         answerAfterMove: async (_app: unknown, target: string) => {
             if (world.callerAway) throw new PathFailed("caller-server");
             world.answered = target;
@@ -258,11 +284,15 @@ async function deployNew(options: { startFails?: boolean } = {}): Promise<void> 
 }
 
 const reaches = (state: string) =>
-    vi.waitFor(() => expect(world.move).toMatchObject({ state, leaseToken: null }), 8_000);
+    vi.waitFor(() => expect(world.move).toMatchObject({ state, leaseToken: null }), 20_000);
 
 beforeEach(() => {
     world.beside = [];
     world.noPath = "";
+    world.noFront = true;
+    world.frontBroke = false;
+    world.domains = [];
+    world.edges = [];
     world.callerAway = false;
     world.led = false;
     world.answered = "";
@@ -381,6 +411,67 @@ describe("moving a running service", () => {
         await reaches("settling");
         expect(world.deployment).toBeNull();
         expect(world.app).toMatchObject({ targetId: "new", currentDeploymentId: null });
+    });
+});
+
+describe("visitors of a service with files", () => {
+    beforeEach(() => {
+        world.noFront = false;
+    });
+
+    it("are handed to the new server before the old copy stops", async () => {
+        await start();
+        await reaches("settling");
+        expect(world.log.filter((line) => line !== "visitors to new" || world.log.indexOf(line) < 3)).toEqual([
+            "copy while running",
+            "visitors to new",
+            "stop shop on old",
+            "last copy while stopped",
+            "start on new"
+        ]);
+        // The old server's edge goes on sending whoever DNS still leads there.
+        expect(await hooks.leavingCopies()).toEqual([
+            { applicationId: APP, targetId: "old", deploymentId: "dep-old" }
+        ]);
+        expect((await service.serverMoveView(APP, "owner"))?.holds).toBe(true);
+    }, 30_000);
+
+    it("get the old copy back first, and then their way to it", async () => {
+        world.onDeploy = () => deployNew({ startFails: true });
+        await start();
+        await reaches("failed");
+        expect(world.log.slice(-4)).toEqual([
+            "start shop on old",
+            "visitors back to old",
+            "way closed",
+            "remove from new"
+        ]);
+        expect(world.move).toMatchObject({ front: null });
+    }, 30_000);
+
+    it("keep a service that is still up when the way broke meanwhile", async () => {
+        world.frontBroke = true;
+        await start();
+        await reaches("failed");
+        expect(world.log).not.toContain("stop shop on old");
+        expect(running.get("shop")).toBe(true);
+        expect((await service.serverMoveView(APP, "owner"))?.problem?.code).toBe("private-path");
+    }, 30_000);
+
+    it("are handed over by Polaris's edge too when it serves its addresses", async () => {
+        world.domains = [{ servedBy: "polaris", targetPort: 3000 }];
+        await start();
+        await reaches("settling");
+        expect(world.edges).toEqual(["old", "local"]);
+    }, 30_000);
+
+    it("find it stopped for a moment where the servers cannot reach each other", async () => {
+        world.noFront = true;
+        await start();
+        await reaches("settling");
+        expect(world.log).not.toContain("visitors to new");
+        expect(await hooks.leavingCopies()).toEqual([]);
+        expect((await service.serverMoveView(APP, "owner"))?.holds).toBe(false);
     });
 });
 

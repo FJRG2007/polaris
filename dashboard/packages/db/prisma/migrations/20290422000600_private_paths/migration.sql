@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS "PrivatePath" (
     "fromKeySealed" TEXT NOT NULL,
     "ports" TEXT NOT NULL DEFAULT '[]',
     "answering" BOOLEAN NOT NULL DEFAULT false,
+    "fronting" BOOLEAN NOT NULL DEFAULT false,
     "applied" TEXT,
     "state" TEXT NOT NULL DEFAULT 'starting',
     "error" TEXT,
@@ -32,3 +33,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS "PrivatePath_serviceId_fromTargetId_atTargetId
 CREATE UNIQUE INDEX IF NOT EXISTS "PrivatePath_listenTargetId_listenPort_key" ON "PrivatePath"("listenTargetId", "listenPort");
 CREATE INDEX IF NOT EXISTS "PrivatePath_fromTargetId_idx" ON "PrivatePath"("fromTargetId");
 CREATE INDEX IF NOT EXISTS "PrivatePath_atTargetId_idx" ON "PrivatePath"("atTargetId");
+
+-- How visitors of a service that is moving are held while its last files are copied.
+ALTER TABLE "ServerMove" ADD COLUMN IF NOT EXISTS "front" TEXT;

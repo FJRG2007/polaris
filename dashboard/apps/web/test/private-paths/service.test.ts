@@ -63,6 +63,11 @@ vi.mock("@polaris/db", () => ({
                 world.rows
                     .filter((row) => {
                         if (!where) return true;
+                        if (where.fronting)
+                            return (
+                                row.fronting &&
+                                (!where.fromTargetId || row.fromTargetId === where.fromTargetId)
+                            );
                         if (where.state)
                             return row.state === where.state && row.atTargetId === where.atTargetId;
                         if (where.listenTargetId) return row.listenTargetId === where.listenTargetId;
@@ -81,6 +86,7 @@ vi.mock("@polaris/db", () => ({
                     id: `01900000-0000-7000-8000-${hex}`,
                     ports: "[]",
                     answering: false,
+                    fronting: false,
                     applied: null,
                     state: "starting",
                     unusedSince: null,
@@ -98,7 +104,10 @@ vi.mock("@polaris/db", () => ({
                 world.rows = world.rows.filter((row) => row.id !== where.id);
             }
         },
-        deployTarget: { findUniqueOrThrow: async ({ where }: any) => TARGETS[where.id] },
+        deployTarget: {
+            findUniqueOrThrow: async ({ where }: any) => TARGETS[where.id],
+            findMany: async ({ where }: any) => where.id.in.map((id: string) => TARGETS[id])
+        },
         serverMove: { findMany: async () => world.moves },
         serverStandby: { findMany: async () => world.standbys },
         privateLink: { findMany: async () => [] },
@@ -304,6 +313,52 @@ describe("a service that moves", () => {
         await paths.answerAfterMove(place, "b");
         expect(world.rows).toHaveLength(1);
         expect(world.rows[0]).toMatchObject({ fromTargetId: "b", atTargetId: "a", answering: true });
+    });
+});
+
+describe("visitors of a service that is stopped for its last files", () => {
+    const front = (edges: string[]) =>
+        paths.openFront({ applicationId: "web", ownerId: "o", toTargetId: "b", edges, ports: [3000] });
+    const move = { applicationId: "web", fromTargetId: "a", toTargetId: "b" };
+
+    it("are sent by the old server's edge and held at the new one", async () => {
+        await front(["a"]);
+        const helper = ran("a").spec.services[0];
+        expect(helper.networks).toEqual(["polaris-net-e1", "polaris-proxy"]);
+        // Names stay with the copy that still runs.
+        expect(ran("a").spec.services).toHaveLength(2);
+        expect(ran("b").config).toContain("WaitForTarget = 1800");
+        expect(ran("a").config).not.toContain("WaitForTarget");
+
+        expect(await paths.openFronts()).toEqual([]);
+        world.moves = [move];
+        expect(await paths.openFronts()).toEqual([
+            { applicationId: "web", edge: "h-a", leaving: "h-a", host: helper.name }
+        ]);
+    });
+
+    it("include those who call it by name there, without restarting the way", async () => {
+        await front(["a", "home"]);
+        const before = ran("a").spec.services.slice(0, 2);
+        world.log = [];
+        await paths.answerThroughFront("web", "a", "b");
+        expect(world.log).toEqual(["up a"]);
+        expect(ran("a").spec.services.slice(0, 2)).toEqual(before);
+        expect(ran("a").spec.services[2].aliases).toEqual(["shop-web-9f"]);
+        // Polaris's edge only hands over: nobody calls it by name on that server.
+        expect(ran("home").spec.services).toHaveLength(2);
+    });
+
+    it("do not wait on an ordinary path", async () => {
+        await paths.ensurePath(want());
+        expect(ran("a").config).not.toContain("WaitForTarget");
+    });
+
+    it("are led nowhere else once the move is undone", async () => {
+        await front(["a"]);
+        await paths.closeFront("web", "b");
+        expect(world.running.size).toBe(0);
+        expect(world.rows).toEqual([]);
     });
 });
 

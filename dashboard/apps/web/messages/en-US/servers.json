@@ -464,7 +464,7 @@
         "thisServer": "this server",
         "start": "Move everything",
         "confirmTitle": "Move {count, plural, one {# service} other {# services}} to {server}?",
-        "confirmBody": "They leave one by one. One with files pauses while its last changes are copied. Until you stop it, anything started here is moved too.",
+        "confirmBody": "They leave one by one. Visitors of one with files wait while its last changes are copied. Until you stop it, anything started here is moved too.",
         "nothing": "No services run here.",
         "moving": "Moving {service} to {server}",
         "next": "The next service leaves for {server} shortly",

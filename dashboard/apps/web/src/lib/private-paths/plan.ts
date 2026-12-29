@@ -94,6 +94,9 @@ export function mentionedPorts(
 }
 
 /** A port as it is carried: where the caller dials it and where the service listens. */
+/** As long as the last copy and the start of a large service may take. */
+const HOLD_SECONDS = 1800;
+
 export interface CarriedPort {
     readonly port: number;
     /** The service's own port, which differs for a name called without one. */
@@ -116,6 +119,8 @@ export interface PathConfigInput {
     readonly carried: readonly CarriedPort[];
     /** The service's container name, as the end beside it resolves it. */
     readonly origin: string;
+    /** Hold what arrives before the service has answered for the first time. */
+    readonly hold?: boolean;
 }
 
 /**
@@ -161,7 +166,7 @@ export function pathConfigs(input: PathConfigInput): {
             `Target = ${fromAddress}:${port}`,
             ""
         );
-        from.push("[TCPServerTunnel]", `ListenPort = ${port}`, `Target = ${target}`, "");
+        from.push("[TCPServerTunnel]", `ListenPort = ${port}`, `Target = ${target}`, ...(input.hold ? [`WaitForTarget = ${HOLD_SECONDS}`] : []), "");
     }
     return { at: at.join("\n"), from: from.join("\n") };
 }

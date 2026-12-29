@@ -332,7 +332,13 @@ async function failStep(
     // is asked again rather than left with the service stopped.
     if (state === "rolling-back" && row.stoppedAt && !plan.givesUpUndoing(row.stoppedAt, new Date()))
         return;
-    const first = plan.readProblem(row.error);
+    // Read again: the deploy of the new copy writes down what stopped it, and that says
+    // more than the deploy having failed.
+    const now = await prisma.serverMove.findUnique({
+        where: { id: row.id },
+        select: { error: true }
+    });
+    const first = plan.readProblem(now?.error ?? null);
     const problem: plan.MoveProblem =
         state === "rolling-back"
             ? { ...(first ?? { code: "unexpected" }), notRestarted: row.stoppedAt !== null }
@@ -370,13 +376,15 @@ async function step(
         // First of all: a service that could not reach its database there never moves.
         // One whose server is gone starts with what already answers.
         if (!row.lost) await openPaths(row, app);
+        const front = (await holdsVisitors(row, app)) ? "ready" : null;
         const found = await names.planNames(await nameInput(row, app));
-        await save(held, { state: "copying", names: JSON.stringify(found) });
+        await save(held, { state: "copying", names: JSON.stringify(found), front });
         return "next";
     }
     if (state === "copying") {
         await copyLive(held, row, app);
-        if (row.running && app.volumes.length > 0) await waitForNames(held, row);
+        // With visitors handed over, an old answer from DNS still leads to the service.
+        if (row.running && app.volumes.length > 0 && !row.front) await waitForNames(held, row);
         await save(held, { state: "releasing" });
         return "next";
     }
@@ -401,6 +409,83 @@ async function openPaths(row: hooks.MoveRow, app: MovingApp): Promise<void> {
             ...(error.server ? { detail: error.server } : {})
         });
     }
+}
+
+/**
+ * Whether whoever arrives while the service is stopped for its last files can wait for
+ * it instead of being turned away: its server and the new one have a way between them,
+ * and every edge that serves its addresses can use it. A service that is not stopped
+ * needs none. Failing here costs that wait, never the move.
+ */
+async function holdsVisitors(row: hooks.MoveRow, app: MovingApp): Promise<boolean> {
+    if (!row.running || row.lost || app.volumes.length === 0) return false;
+    // Each of its releases has a route of its own there, which Polaris does not write.
+    if (app.keepReleases && app.target.kind !== "local") return false;
+    const domains = await prisma.domain.findMany({
+        where: { applicationId: app.id, enabled: true, deploymentId: null },
+        select: { servedBy: true, targetPort: true }
+    });
+    const edges = [row.fromTargetId];
+    if (app.target.kind !== "local" && domains.some((one) => one.servedBy === "polaris")) {
+        const here = await targetFor("local", row.ownerId);
+        // Its addresses are served by the very machine it goes to.
+        if (!here || here.id === row.toTargetId) return false;
+        edges.push(here.id);
+    }
+    try {
+        await paths.openFront({
+            applicationId: app.id,
+            ownerId: row.ownerId,
+            toTargetId: row.toTargetId,
+            edges,
+            ports: [
+                ...new Set([
+                    deployService.containerPortOf({ ...app, domains }),
+                    ...domains.map((one) => one.targetPort)
+                ])
+            ]
+        });
+        return true;
+    } catch (error) {
+        console.warn(`polaris: server move ${row.id} cannot hold its visitors:`, error);
+        return false;
+    }
+}
+
+/** How long an edge may take to read a changed route: it looks every two seconds. */
+const EDGE_READS_MS = 5_000;
+
+/**
+ * Hand visitors over to the new server, where they wait until the service answers. The
+ * old copy still runs, so nobody meets a closed door while the edges change over.
+ */
+async function handOver(row: hooks.MoveRow): Promise<void> {
+    if (row.front !== "ready") return;
+    try {
+        await paths.answerThroughFront(row.applicationId, row.fromTargetId, row.toTargetId);
+    } catch (error) {
+        if (!(error instanceof paths.PathFailed)) throw error;
+        // It worked when the move began. Nothing has stopped, so nothing is lost by
+        // giving up here, and the service would go down by going on.
+        throw new MoveFailed({
+            code: "private-path",
+            ...(error.server ? { detail: error.server } : {})
+        });
+    }
+    await prisma.serverMove.update({ where: { id: row.id }, data: { front: "on" } });
+    await deployService.syncAppRoutes();
+    await sleep(EDGE_READS_MS);
+}
+
+/** Lead visitors back to the copy that never left, and drop the way there. */
+async function handBack(row: hooks.MoveRow): Promise<void> {
+    if (!row.front) return;
+    if (row.front === "on") {
+        await prisma.serverMove.update({ where: { id: row.id }, data: { front: null } });
+        await deployService.syncAppRoutes();
+        await sleep(EDGE_READS_MS);
+    }
+    await paths.closeFront(row.applicationId, row.toTargetId);
 }
 
 async function nameInput(row: hooks.MoveRow, app: MovingApp): Promise<names.MoveNamesInput> {
@@ -593,6 +678,7 @@ async function stopOld(row: hooks.MoveRow, app: MovingApp, from: RuntimePorts): 
 
 /** The last copy, with nothing writing any more. */
 async function copyStopped(row: hooks.MoveRow, app: MovingApp): Promise<void> {
+    if (row.running) await handOver(row);
     await withBoth(row, async (from, to) => {
         if (row.running) await stopOld(row, app, from);
         if (carried(app).length === 0) return;
@@ -803,6 +889,9 @@ async function rollBack(row: hooks.MoveRow, app: MovingApp): Promise<void> {
             await from.dispose().catch(() => undefined);
         }
     }
+    await handBack(row).catch((error: unknown) =>
+        console.warn("polaris: the way a move handed visitors over was left there:", error)
+    );
     // Only while the service is still the old one: past that, the new project is it.
     if (app.targetId !== row.fromTargetId) return;
     const { ownerId, orgId } = app.environment.project;
@@ -875,6 +964,8 @@ export interface ServerMoveView {
     readonly totalBytes: number | null;
     /** The service is stopped right now for the last of its files. */
     readonly stopped: boolean;
+    /** Whoever visits it meanwhile waits for it, rather than finding it down. */
+    readonly holds: boolean;
     /** The addresses somebody has to change themselves, and what to. */
     readonly manual: { readonly hostname: string; readonly to: string | null }[];
     /** Free addresses that stop answering once the old copy goes. */
@@ -902,6 +993,7 @@ export async function serverMoveView(
         copiedBytes: row.copiedBytes === null ? null : Number(row.copiedBytes),
         totalBytes: row.totalBytes === null ? null : Number(row.totalBytes),
         stopped: state === "releasing" && row.stoppedAt !== null,
+        holds: row.front !== null,
         manual: found
             .filter((name) => (name.how === "manual" || name.how === "cloudflare") && !name.movedAt)
             .filter((name) => name.how === "manual" || state === "settling")

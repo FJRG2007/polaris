@@ -403,6 +403,8 @@
             "copying": "Copiando sus archivos a {to}. Sigue funcionando en {from}.",
             "starting": "Arrancándolo en {to}. Sigue funcionando en {from}.",
             "lastFiles": "Parado en {from} para copiar los últimos cambios a {to}",
+            "lastFilesHeld": "Copiando los últimos cambios a {to}. Las visitas esperan y ninguna se pierde.",
+            "willPause": "Al final parará un momento, mientras se copian los últimos cambios. Con los puertos UDP {ports} abiertos entre {from} y {to}, las visitas esperarían.",
             "undoing": "Devolviéndolo a {from}",
             "progress": "{done} de {total}",
             "settling": "Ya funciona en {to}. La copia de {from} se quita cuando todas las direcciones lleven a {to}.",

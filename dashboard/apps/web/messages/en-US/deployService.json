@@ -403,6 +403,8 @@
             "copying": "Copying its files to {to}. It keeps running on {from}.",
             "starting": "Starting it on {to}. It keeps running on {from}.",
             "lastFiles": "Stopped on {from} to copy the last changes to {to}",
+            "lastFilesHeld": "Copying the last changes to {to}. Visitors wait and none is turned away.",
+            "willPause": "It will be down for a moment at the end, while the last changes are copied. With UDP ports {ports} open between {from} and {to}, visitors would wait instead.",
             "undoing": "Putting it back on {from}",
             "progress": "{done} of {total}",
             "settling": "It runs on {to} now. The copy on {from} goes once every address leads to {to}.",

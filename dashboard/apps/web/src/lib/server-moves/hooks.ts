@@ -153,7 +153,12 @@ export async function leavingCopies(): Promise<
     { applicationId: string; targetId: string; deploymentId: string }[]
 > {
     const rows = await prisma.serverMove.findMany({
-        where: { state: "settling", stoppedAt: null, running: true },
+        where: {
+            state: "settling",
+            running: true,
+            // One that was stopped for its files answers through the new server.
+            OR: [{ stoppedAt: null }, { front: "on" }]
+        },
         select: { applicationId: true, fromTargetId: true, fromDeploymentId: true }
     });
     return rows.flatMap(({ applicationId, fromTargetId, fromDeploymentId }) =>
