@@ -1197,6 +1197,16 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: false }
     },
     {
+        id: "network.routerRecommendation",
+        group: "network",
+        label: "Router finds something important to fix",
+        description:
+            "A new high-severity recommendation, such as a router open to the internet. Told once.",
+        level: "warning",
+        target: "/router",
+        defaults: { inapp: true, email: false }
+    },
+    {
         id: "network.routerUnreachable",
         group: "network",
         label: "A router stops answering",

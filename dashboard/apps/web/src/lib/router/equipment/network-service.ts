@@ -393,7 +393,7 @@ export async function applyDesired(
  * change. A router that cannot write one still gets the change: the undo window
  * is what protects it.
  */
-async function keepCopy(router: RouterOs, now = new Date()): Promise<void> {
+export async function keepCopy(router: RouterOs, now = new Date()): Promise<void> {
     try {
         await router.command("/system/backup/save", {
             name: preApplyStem(now),
@@ -407,7 +407,7 @@ async function keepCopy(router: RouterOs, now = new Date()): Promise<void> {
 }
 
 /** Makes `ops` under one undo window. */
-async function applyOps(
+export async function applyOps(
     router: RouterOs,
     ops: readonly Op[],
     reconnect: () => RouterOs

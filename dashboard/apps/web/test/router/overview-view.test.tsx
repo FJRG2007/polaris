@@ -23,6 +23,9 @@ vi.mock("@/app/(app)/router/equipment/actions", () => ({ listEquipmentAction }))
 vi.mock("@/app/(app)/router/overview-actions", () => ({ readCardAction }));
 const readSitesAction = vi.fn(async () => ({ sites: [], routers: [] as unknown[] }));
 vi.mock("@/app/(app)/router/sites/actions", () => ({ readSitesAction }));
+vi.mock("@/app/(app)/router/recommendations/actions", () => ({
+    listRecommendationsAction: async () => ({ routers: [] })
+}));
 
 const ROUTER = {
     id: "0190f1c2-0000-7000-8000-0000000000a1",
