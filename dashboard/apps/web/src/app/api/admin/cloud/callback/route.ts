@@ -26,7 +26,7 @@ const querySchema = z.object({
 function back(outcome: "linked" | "denied" | "failed" | "unassigned"): Response {
     return new Response(null, {
         status: 303,
-        headers: { location: `/admin/domains/remote-access?cloud=${outcome}#polaris-cloud` }
+        headers: { location: `/admin/cloud?cloud=${outcome}` }
     });
 }
 

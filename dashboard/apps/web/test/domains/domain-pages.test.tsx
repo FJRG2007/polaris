@@ -83,12 +83,13 @@ vi.mock("@/components/domain-security/security-inventory", () => ({
     SecurityInventory: stub("SecurityInventory")
 }));
 
-import { APP_SUBAPPS, resolveSubapp } from "@/lib/apps";
+import { APP_SECTIONS, APP_SUBAPPS, resolveSubapp } from "@/lib/apps";
 import DomainsPage from "@/app/(app)/admin/domains/page";
 import PortsPage from "@/app/(app)/admin/domains/ports/page";
 import SecurityPage from "@/app/(app)/admin/domains/security/page";
 import CertificatesPage from "@/app/(app)/admin/domains/certificates/page";
 import RemoteAccessPage from "@/app/(app)/admin/domains/remote-access/page";
+import PolarisCloudPage from "@/app/(app)/admin/cloud/page";
 import { MovedAnchorRedirect } from "@/app/(app)/admin/domains/moved-anchor-redirect";
 import { GAME_SERVERS_SETTINGS, MOVED_ANCHORS, movedAnchorHref } from "@/app/(app)/admin/domains/moved-anchors";
 
@@ -97,7 +98,7 @@ const PAGES: Record<string, { page: () => Promise<React.ReactElement>; cards: st
     "/admin/domains": { page: DomainsPage, cards: ["DomainsView"] },
     "/admin/domains/remote-access": {
         page: RemoteAccessPage,
-        cards: ["CloudCard", "BackupAccessCard", "TailscaleCard"]
+        cards: ["BackupAccessCard", "TailscaleCard"]
     },
     "/admin/domains/ports": { page: PortsPage, cards: ["CallPortsCard"] },
     "/admin/domains/certificates": {
@@ -185,6 +186,32 @@ describe("the Domains pages", () => {
         }
 
         expect(seen.length).toBe(new Set(seen).size);
+    });
+});
+
+describe("the Polaris Cloud page", () => {
+    it("draws the cloud card after the admin check", async () => {
+        const markup = renderToStaticMarkup(withMessages(await PolarisCloudPage()));
+
+        expect(session.requireAdmin).toHaveBeenCalledTimes(1);
+        expect(markup).toContain('data-card="CloudCard"');
+    });
+
+    it("is refused to anybody who is not an administrator", async () => {
+        session.requireAdmin.mockRejectedValueOnce(new Error("NEXT_REDIRECT"));
+
+        await expect(PolarisCloudPage()).rejects.toThrow("NEXT_REDIRECT");
+    });
+
+    it("is linked from Remote access instead of drawn there", async () => {
+        const markup = renderToStaticMarkup(withMessages(await RemoteAccessPage()));
+
+        expect(markup).not.toContain('data-card="CloudCard"');
+        expect(markup).toContain('href="/admin/cloud"');
+    });
+
+    it("is an entry of its own in the Management rail", () => {
+        expect(APP_SECTIONS.admin?.find((entry) => entry.href === "/admin/cloud")?.adminOnly).toBe(true);
     });
 });
 
