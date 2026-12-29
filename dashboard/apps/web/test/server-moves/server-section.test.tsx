@@ -1,0 +1,132 @@
+// @vitest-environment jsdom
+/** Moving a service from its settings: what is said at each step, and each refusal. */
+
+import { MessagesWrapper } from "../setup/i18n";
+import type { ServerMoveView } from "@/lib/server-moves/service";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import type { MoveReply } from "@/app/(app)/apps/deploy/server-move-actions";
+
+let move: ServerMoveView | null;
+const start = vi.fn(async (): Promise<MoveReply> => ({}));
+const startEmpty = vi.fn(async (): Promise<MoveReply> => ({}));
+const finish = vi.fn(async (): Promise<MoveReply> => ({}));
+
+vi.mock("@/components/use-live-resource", () => ({
+    useLiveRead: () => ({ data: { move }, refresh: () => undefined })
+}));
+vi.mock("@/app/(app)/apps/deploy/server-move-actions", () => ({
+    startServerMoveAction: start,
+    startOnServerAction: startEmpty,
+    finishServerMoveAction: finish
+}));
+vi.mock("@/components/server-picker", () => ({
+    ServerPicker: ({
+        onValueChange
+    }: {
+        onValueChange: (id: string, server: { name: string }) => void;
+    }) => <button onClick={() => onValueChange("srv-2", { name: "Madrid" })}>pick</button>
+}));
+
+const { ServerSection } = await import("@/app/(app)/apps/deploy/server-section");
+
+const APP = { id: "app", serverId: "local", serverName: "", environmentId: "env" } as never;
+const BASE: ServerMoveView = {
+    state: "copying",
+    from: "",
+    to: "Madrid",
+    copiedBytes: 1024 ** 3,
+    totalBytes: 4 * 1024 ** 3,
+    stopped: false,
+    manual: [],
+    replaced: [],
+    problem: null,
+    finishedAt: null
+};
+
+const draw = () => render(<ServerSection app={APP} onChanged={() => undefined} />, { wrapper: MessagesWrapper });
+
+beforeEach(() => {
+    move = null;
+});
+afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+});
+
+describe("a move under way", () => {
+    it("says how far the copy is, and that the service still runs", () => {
+        move = BASE;
+        const page = draw();
+        const text = page.container.textContent ?? "";
+        expect(text).toContain("Copying its files to Madrid. It keeps running on this server.");
+        expect(text).toMatch(/1(\.0+)? Gi?B of 4(\.0+)? Gi?B/);
+        expect(page.getByRole("progressbar").firstElementChild).toHaveProperty("style.width", "25%");
+    });
+
+    it("says it when the service is stopped for the last files", () => {
+        move = { ...BASE, state: "releasing", stopped: true };
+        expect(draw().container.textContent).toContain("Stopped on this server to copy the last");
+    });
+
+    it("gives the record to change, and asks before cutting the old address off", async () => {
+        move = {
+            ...BASE,
+            state: "settling",
+            manual: [{ hostname: "shop.example.com", to: "192.0.2.7" }]
+        };
+        const page = draw();
+        expect(page.container.textContent).toContain("shop.example.com");
+        expect(page.container.textContent).toContain("192.0.2.7");
+        fireEvent.click(page.getByRole("button", { name: "Remove the old copy now" }));
+        expect(finish).not.toHaveBeenCalled();
+        const dialog = await page.findByRole("dialog");
+        expect(dialog.textContent).toContain("shop.example.com");
+        const sure = [...dialog.querySelectorAll("button")].find(
+            (one) => one.textContent === "Remove the old copy now"
+        );
+        fireEvent.click(sure!);
+        await waitFor(() => expect(finish).toHaveBeenCalledWith("app"));
+    });
+
+    it("says why it failed and where the service is", () => {
+        move = {
+            ...BASE,
+            state: "failed",
+            problem: { code: "no-space", neededBytes: 3 * 1024 ** 3, freeBytes: 1024 ** 3 }
+        };
+        const text = draw().container.textContent ?? "";
+        expect(text).toMatch(/needs 3(\.0+)? Gi?B and 1(\.0+)? Gi?B are free/);
+        expect(text).toContain("It is running on this server, as before.");
+    });
+});
+
+describe("pressing Move", () => {
+    async function press() {
+        const page = draw();
+        fireEvent.click(page.getByRole("button", { name: "pick" }));
+        fireEvent.click(await page.findByRole("button", { name: /Move to Madrid/ }));
+        await waitFor(() => expect(start).toHaveBeenCalledWith("app", "srv-2"));
+        return page;
+    }
+
+    it("words a refusal", async () => {
+        start.mockResolvedValueOnce({ refused: "deploying" });
+        const page = await press();
+        await page.findByText(/It is being deployed/);
+        expect(startEmpty).not.toHaveBeenCalled();
+    });
+
+    it("offers to go on without the files only when the old server is gone, and asks", async () => {
+        start.mockResolvedValueOnce({ refused: "old-server-away" });
+        const page = await press();
+        const dialog = await page.findByRole("dialog");
+        expect(dialog.textContent).toContain("Start it on Madrid without its files?");
+        expect(startEmpty).not.toHaveBeenCalled();
+        const sure = [...dialog.querySelectorAll("button")].find(
+            (one) => one.textContent === "Start without files"
+        );
+        fireEvent.click(sure!);
+        await waitFor(() => expect(startEmpty).toHaveBeenCalledWith("app", "srv-2"));
+    });
+});

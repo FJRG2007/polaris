@@ -78,6 +78,7 @@ import { pollLastfm } from "@/lib/presence-activity/lastfm-poll";
 import { pruneDriveJobs, sweepDriveJobs } from "@/lib/drive-jobs";
 import { pruneMoveHistory, sweepLeftCopies, sweepStorageMoves } from "@/lib/storage-moves/service";
 import { sweepAppStorage } from "@/lib/storage-moves/app-storage";
+import { sweepServerMoves } from "@/lib/server-moves/service";
 import { liftExpiredSuspensions } from "@/lib/user-admin-service";
 import { sweepBadgeUnlocks } from "@/lib/badges/badge-service";
 import { sweepSilentSessions, sweepStalledStarts } from "@/lib/agents/session-runtime";
@@ -514,6 +515,15 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         everyMs: Number(process.env.POLARIS_STORAGE_MOVES_MS) || MINUTE,
         leaseMs: null,
         run: sweepStorageMoves
+    },
+    {
+        key: "server-moves",
+        // Carries on a service's move to another server whose worker went away with
+        // the container during an update, and follows DNS for the ones waiting on
+        // it. Each move is taken under its own lease.
+        everyMs: MINUTE,
+        leaseMs: null,
+        run: sweepServerMoves
     },
     {
         key: "storage-move-leftovers",

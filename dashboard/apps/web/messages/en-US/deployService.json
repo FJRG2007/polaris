@@ -65,7 +65,8 @@
         "status": "Status: {status}",
         "history": "History",
         "builtOn": " - built on {machine}",
-        "viaPromotion": " - promoted from another environment"
+        "viaPromotion": " - promoted from another environment",
+        "viaMove": " - moved from another server"
     },
     "kept": {
         "rollbackTitle": "Put back from a kept image",
@@ -392,9 +393,50 @@
     },
     "server": {
         "label": "Where this service runs",
-        "hint": "Move the service to another connected server. Connect more under Servers. Changing this stops the current container on the old server; redeploy to bring it up on the new one.",
+        "hint": "Move the service to another connected server while it keeps running. Its files are copied first, and it only stops for the last changes. Connect more servers under Servers.",
         "moveTo": "Move to {server}",
-        "fallback": "server"
+        "fallback": "server",
+        "move": {
+            "thisServer": "this server",
+            "busyDeploy": "This service is being moved to another server. Deploy again once it is there.",
+            "preparing": "Getting ready to move to {to}",
+            "copying": "Copying its files to {to}. It keeps running on {from}.",
+            "starting": "Starting it on {to}. It keeps running on {from}.",
+            "lastFiles": "Stopped on {from} to copy the last changes to {to}",
+            "undoing": "Putting it back on {from}",
+            "progress": "{done} of {total}",
+            "settling": "It runs on {to} now. The copy on {from} goes once every address leads to {to}.",
+            "changeRecords": "Change these records where your domain is managed:",
+            "replaced": "{names} keeps leading to the old server and stops with it. The service has a new free address.",
+            "finishNow": "Remove the old copy now",
+            "finishTitle": "Remove the old copy now?",
+            "finishBody": "These addresses may stop answering: {names}",
+            "failed": "It could not be moved to {to}",
+            "stillHere": "It is running on {from}, as before.",
+            "notRestarted": "It could not be started again on {from}. Start it from its deployments.",
+            "failedStart": "The move could not be started. Try again.",
+            "withoutTitle": "Start it on {to} without its files?",
+            "withoutBody": "It stops here and starts there empty. Files on the old server are not deleted.",
+            "withoutConfirm": "Start without files",
+            "problem": {
+                "same-server": "It already runs on that server.",
+                "swarm": "Services on a server cluster cannot be moved while running.",
+                "compose-file": "A service with its own compose file cannot be moved while running.",
+                "busy": "It is already being moved, or its files are in use. Try again when that ends.",
+                "deploying": "It is being deployed. Try again when that ends.",
+                "old-server-away": "The server it runs on does not answer, so its files cannot be copied.",
+                "new-server-away": "The chosen server does not answer. Check it under Servers.",
+                "missing": "The service or the server no longer exists.",
+                "no-space": "There is not enough room there: it needs {needed} and {free} are free.",
+                "copy": "Its files could not be copied: {detail}",
+                "mismatch": "The copy did not match the original at {detail}.",
+                "line-break": "One of its files has a line break in its name. Rename it and try again.",
+                "volume-missing": "The volume {detail} is not attached to the running service. Deploy it once and try again.",
+                "still-running": "It did not stop for the last copy.",
+                "release": "It did not start there: {detail}",
+                "unexpected": "Something went wrong. Try again."
+            }
+        }
     },
     "scaling": {
         "checkSettings": "Check these settings",
@@ -670,7 +712,7 @@
         "removeDomainTitle": "Remove {hostname}?",
         "removeDomainBody": "It stops answering at once. You can add it again later.",
         "moveOutShort": "It keeps its variables and stays on this board. Nothing is deleted.",
-        "serverShort": "Moving it stops the container here; redeploy to start it there.",
+        "serverShort": "Move it to another server while it keeps running.",
         "move": "Move",
         "disableNamed": "Turn off {name}",
         "enableNamed": "Turn on {name}",

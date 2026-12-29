@@ -33,6 +33,7 @@ const FILES = [
     "deploy-hooks-card.tsx",
     "restart-policy-card.tsx",
     "overload-priority-card.tsx",
+    "server-section.tsx",
     "build-options-card.tsx",
     "registries/registry-pick-card.tsx"
 ];

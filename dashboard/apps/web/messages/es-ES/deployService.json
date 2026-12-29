@@ -65,7 +65,8 @@
         "status": "Estado: {status}",
         "history": "Historial",
         "builtOn": " - compilado en {machine}",
-        "viaPromotion": " - promovido desde otro entorno"
+        "viaPromotion": " - promovido desde otro entorno",
+        "viaMove": " - movido desde otro servidor"
     },
     "kept": {
         "rollbackTitle": "Restaurado de una imagen",
@@ -392,9 +393,50 @@
     },
     "server": {
         "label": "Dónde se ejecuta",
-        "hint": "Mueve el servicio a otro servidor conectado. Conecta más en Servidores. Al cambiarlo se detiene el contenedor actual en el servidor anterior; vuelve a desplegar para levantarlo en el nuevo.",
+        "hint": "Mueve el servicio a otro servidor conectado mientras sigue funcionando. Primero se copian sus archivos y solo se para para los últimos cambios. Conecta más en Servidores.",
         "moveTo": "Mover a {server}",
-        "fallback": "servidor"
+        "fallback": "servidor",
+        "move": {
+            "thisServer": "este servidor",
+            "busyDeploy": "Este servicio se está moviendo a otro servidor. Despliega de nuevo cuando esté allí.",
+            "preparing": "Preparando el cambio a {to}",
+            "copying": "Copiando sus archivos a {to}. Sigue funcionando en {from}.",
+            "starting": "Arrancándolo en {to}. Sigue funcionando en {from}.",
+            "lastFiles": "Parado en {from} para copiar los últimos cambios a {to}",
+            "undoing": "Devolviéndolo a {from}",
+            "progress": "{done} de {total}",
+            "settling": "Ya funciona en {to}. La copia de {from} se quita cuando todas las direcciones lleven a {to}.",
+            "changeRecords": "Cambia estos registros donde gestionas tu dominio:",
+            "replaced": "{names} sigue llevando al servidor antiguo y se para con él. El servicio tiene otra dirección gratis.",
+            "finishNow": "Quitar ya la copia antigua",
+            "finishTitle": "¿Quitar ya la copia antigua?",
+            "finishBody": "Estas direcciones pueden dejar de responder: {names}",
+            "failed": "No se pudo mover a {to}",
+            "stillHere": "Está funcionando en {from}, como antes.",
+            "notRestarted": "No se pudo volver a arrancar en {from}. Arráncalo desde sus despliegues.",
+            "failedStart": "No se pudo empezar el cambio. Inténtalo de nuevo.",
+            "withoutTitle": "¿Arrancarlo en {to} sin sus archivos?",
+            "withoutBody": "Se para aquí y arranca allí vacío. Los archivos del servidor antiguo no se borran.",
+            "withoutConfirm": "Arrancar sin archivos",
+            "problem": {
+                "same-server": "Ya funciona en ese servidor.",
+                "swarm": "Los servicios de un clúster no se pueden mover en marcha.",
+                "compose-file": "Un servicio con su propio archivo compose no se puede mover en marcha.",
+                "busy": "Ya se está moviendo o sus archivos están en uso. Prueba cuando termine.",
+                "deploying": "Se está desplegando. Prueba cuando termine.",
+                "old-server-away": "El servidor donde está no responde, así que no se pueden copiar sus archivos.",
+                "new-server-away": "El servidor elegido no responde. Revísalo en Servidores.",
+                "missing": "El servicio o el servidor ya no existe.",
+                "no-space": "Allí no hay sitio: necesita {needed} y hay {free} libres.",
+                "copy": "No se pudieron copiar sus archivos: {detail}",
+                "mismatch": "La copia no coincide con el original en {detail}.",
+                "line-break": "Uno de sus archivos tiene un salto de línea en el nombre. Renómbralo y prueba otra vez.",
+                "volume-missing": "El volumen {detail} no está unido al servicio en marcha. Despliégalo una vez y prueba otra vez.",
+                "still-running": "No se paró para la última copia.",
+                "release": "No arrancó allí: {detail}",
+                "unexpected": "Algo salió mal. Inténtalo de nuevo."
+            }
+        }
     },
     "scaling": {
         "checkSettings": "Revisa estos ajustes",
@@ -670,7 +712,7 @@
         "removeDomainTitle": "¿Quitar {hostname}?",
         "removeDomainBody": "Deja de responder al momento. Puedes volver a añadirlo después.",
         "moveOutShort": "Conserva sus variables y sigue en este tablero. No se borra nada.",
-        "serverShort": "Moverlo para el contenedor aquí; despliega para arrancarlo allí.",
+        "serverShort": "Muévelo a otro servidor sin dejar de funcionar.",
         "move": "Mover",
         "disableNamed": "Desactivar {name}",
         "enableNamed": "Activar {name}",
