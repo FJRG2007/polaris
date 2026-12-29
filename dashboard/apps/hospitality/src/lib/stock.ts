@@ -28,7 +28,9 @@
 import { z } from "zod";
 import { sharedGroups } from "./modifier-sets";
 import { setRefsOf, withShared } from "../model/modifiers";
-import { Prisma, prisma } from "@polaris/db";
+import { Prisma } from "@polaris/db";
+import { prisma as unscoped } from "@polaris/db";
+import { adoptVenueCatalog, inVenueCatalog, prisma } from "./catalog-owner";
 import { HospitalityRefusal } from "./outcome";
 import { publishHospitalityChange } from "./live";
 import { tellStockLow } from "./manager-alerts";
@@ -69,6 +71,7 @@ export async function stockVenue(venueId: string | null, shelf: Prisma.Hospitali
     const own = venueId ? await prisma.hospitalityVenue.findFirst({ where: { id: venueId, ...shelf }, select }) : null;
     if (venueId && !own) throw new HospitalityRefusal("orders.gone");
     const row = own ?? (await prisma.hospitalityVenue.findFirst({ where: { archivedAt: null, ...shelf }, select, orderBy: [{ position: "asc" }, { createdAt: "asc" }] }));
+    if (row) await adoptVenueCatalog(row.id);
     return row ? { id: row.id, name: row.name, currency: row.currency, pricesIncludeTax: row.pricesIncludeTax, autoSoldOut: row.stockAutoSoldOut } : null;
 }
 
@@ -210,6 +213,10 @@ export type TakeWhich = { readonly lineIds: readonly string[] } | { readonly ord
  * and what was not taken is taken when the check closes.
  */
 export async function takeStock(venueId: string, which: TakeWhich, actor: Actor, kind: "sale" | "waste" = "sale", reason = ""): Promise<void> {
+    return inVenueCatalog(venueId, () => takeFromStock(venueId, which, actor, kind, reason));
+}
+
+async function takeFromStock(venueId: string, which: TakeWhich, actor: Actor, kind: "sale" | "waste", reason: string): Promise<void> {
     try {
         if ("lineIds" in which && which.lineIds.length === 0) return;
         const effect = await prisma.$transaction(async (tx) => {
@@ -253,6 +260,10 @@ function readNames(raw: unknown): Array<{ id?: string; name: string; count?: num
  * venue turned it on. A dish a person sold out is never put back here.
  */
 export async function reviewHolds(venueId: string, itemIds: readonly string[], actorId: string): Promise<void> {
+    return inVenueCatalog(venueId, () => reviewVenueHolds(venueId, itemIds, actorId));
+}
+
+async function reviewVenueHolds(venueId: string, itemIds: readonly string[], actorId: string): Promise<void> {
     const venue = await prisma.hospitalityVenue.findUnique({ where: { id: venueId }, select: { stockAutoSoldOut: true } });
     if (!venue?.stockAutoSoldOut) return;
     const touching = await prisma.hospitalityRecipe.findMany({ where: { itemId: { in: [...itemIds] }, optionId: "" }, select: { productId: true } });
@@ -416,6 +427,10 @@ export async function readItems(query: ItemQuery, shelf: Prisma.HospitalityVenue
 
 /** Creates or edits an item, and this venue's threshold and par level. */
 export async function saveItem(input: ItemInput, actor: Actor): Promise<string> {
+    if (input.venueId) await venueOrRefuse(input.venueId, actor);
+    // What the item points at must be in the same catalog.
+    if (input.productId && !(await prisma.hospitalityProduct.findUnique({ where: { id: input.productId }, select: { id: true } }))) throw new HospitalityRefusal("orders.gone");
+    if (input.supplierId && !(await prisma.hospitalitySupplier.findUnique({ where: { id: input.supplierId }, select: { id: true } }))) throw new HospitalityRefusal("stock.supplierGone");
     if (input.productId) {
         const owner = await prisma.hospitalityStockItem.findFirst({ where: { productId: input.productId, id: input.id ? { not: input.id } : undefined, archivedAt: null }, select: { name: true } });
         if (owner) throw new HospitalityRefusal("stock.productLinked", { name: owner.name });
@@ -463,6 +478,7 @@ export async function saveItem(input: ItemInput, actor: Actor): Promise<string> 
 
 /** Archives an item; one a recipe still uses is refused by name, so the recipe is changed first. */
 export async function archiveItem(id: string): Promise<void> {
+    if (!(await prisma.hospitalityStockItem.findUnique({ where: { id }, select: { id: true } }))) throw new HospitalityRefusal("stock.itemGone");
     const uses = await prisma.hospitalityRecipe.findMany({ where: { itemId: id }, select: { productId: true }, take: 1 });
     if (uses[0]) {
         const product = await prisma.hospitalityProduct.findUnique({ where: { id: uses[0].productId }, select: { name: true } });
@@ -577,6 +593,23 @@ export interface MovementView {
     readonly countId: string | null;
 }
 
+/**
+ * The items a venue's ledger names. Names come from the venue's own catalog
+ * only. A venue that changed organization keeps history naming the old one's
+ * items: those give their unit, so quantities still read right, and no name.
+ */
+export async function ledgerItems(venueId: string, ids: readonly string[]) {
+    const select = { id: true, name: true, unit: true, cost: true, archivedAt: true } as const;
+    const own = await inVenueCatalog(venueId, () => prisma.hospitalityStockItem.findMany({ where: { id: { in: [...ids] } }, select }));
+    const found = new Map(own.map((i) => [i.id, i]));
+    const others = ids.filter((id) => !found.has(id));
+    if (others.length) {
+        for (const i of await unscoped.hospitalityStockItem.findMany({ where: { id: { in: others } }, select: { id: true, unit: true } }))
+            found.set(i.id, { ...i, name: "", cost: 0, archivedAt: null });
+    }
+    return found;
+}
+
 /** The ledger, newest first, a page at a time. */
 export async function readMovements(query: MovementQuery, shelf: Prisma.HospitalityVenueWhereInput = {}): Promise<{ venue: StockVenue; movements: MovementView[]; more: boolean } | null> {
     const venue = await stockVenue(query.venueId, shelf);
@@ -592,8 +625,7 @@ export async function readMovements(query: MovementQuery, shelf: Prisma.Hospital
         take: query.take + 1
     });
     const page = rows.slice(0, query.take);
-    const items = await prisma.hospitalityStockItem.findMany({ where: { id: { in: [...new Set(page.map((m) => m.itemId))] } }, select: { id: true, name: true, unit: true } });
-    const item = new Map(items.map((i) => [i.id, i]));
+    const item = await ledgerItems(venue.id, [...new Set(page.map((m) => m.itemId))]);
     return {
         venue,
         movements: page.map((m) => ({
@@ -632,10 +664,9 @@ export interface RecipeView {
 }
 
 export async function readRecipe(productId: string, venueId: string | null, shelf: Prisma.HospitalityVenueWhereInput = {}): Promise<RecipeView> {
-    const [product, venue] = await Promise.all([
-        prisma.hospitalityProduct.findUnique({ where: { id: productId }, select: { id: true, name: true, price: true, taxRateBp: true, modifiers: true, modifierSets: true, category: { select: { modifierSets: true } } } }),
-        stockVenue(venueId, shelf)
-    ]);
+    // The venue first: it decides whose catalog the product is looked up in.
+    const venue = await stockVenue(venueId, shelf);
+    const product = await prisma.hospitalityProduct.findUnique({ where: { id: productId }, select: { id: true, name: true, price: true, taxRateBp: true, modifiers: true, modifierSets: true, category: { select: { modifierSets: true } } } });
     if (!product) throw new HospitalityRefusal("orders.gone");
     const [recipes, resaleItem, override] = await Promise.all([
         prisma.hospitalityRecipe.findMany({ where: { productId }, orderBy: { id: "asc" } }),
@@ -834,12 +865,40 @@ async function openCount(id: string) {
 }
 
 /** A count sheet: searched and filtered on the server, at most `take` rows; its totals cover all of it. */
+/**
+ * What was in stock when each line was counted: what is on hand now, less
+ * whatever moved since (a sale during a count taken in service). The variance
+ * is against that, or the count would put sold stock back.
+ */
+async function onHandWhenCounted(
+    db: Tx | typeof prisma,
+    venueId: string,
+    lines: ReadonlyArray<{ itemId: string; countedAt?: Date | null }>,
+    onHand: ReadonlyMap<string, number>
+): Promise<Map<string, number>> {
+    const counted = lines.filter((l) => l.countedAt);
+    const found = new Map(onHand);
+    if (counted.length === 0) return found;
+    const first = new Date(Math.min(...counted.map((l) => l.countedAt!.getTime())));
+    const since = await db.hospitalityStockMovement.findMany({
+        where: { venueId, itemId: { in: counted.map((l) => l.itemId) }, at: { gt: first } },
+        select: { itemId: true, quantity: true, at: true, kind: true }
+    });
+    const countedAt = new Map(counted.map((l) => [l.itemId, l.countedAt!]));
+    for (const m of since) {
+        const at = countedAt.get(m.itemId);
+        if (at && m.kind !== "count" && m.at > at)
+            found.set(m.itemId, roundQuantity((found.get(m.itemId) ?? 0) - m.quantity));
+    }
+    return found;
+}
+
 export async function readCount(input: { id: string; q: string; pending: boolean; take: number }): Promise<CountView> {
     const count = await openCount(input.id);
     const venue = await prisma.hospitalityVenue.findUnique({ where: { id: count.venueId }, select: { currency: true } });
-    const all = await prisma.hospitalityStockCountLine.findMany({ where: { countId: count.id }, select: { itemId: true, counted: true, expected: true, value: true } });
+    const all = await prisma.hospitalityStockCountLine.findMany({ where: { countId: count.id }, select: { itemId: true, counted: true, countedAt: true, expected: true, value: true } });
     const levels = await prisma.hospitalityStockLevel.findMany({ where: { venueId: count.venueId, itemId: { in: all.map((l) => l.itemId) } }, select: { itemId: true, onHand: true } });
-    const onHand = new Map(levels.map((l) => [l.itemId, l.onHand]));
+    const onHand = await onHandWhenCounted(prisma, count.venueId, all, new Map(levels.map((l) => [l.itemId, l.onHand])));
     const items = await prisma.hospitalityStockItem.findMany({
         where: { id: { in: all.filter((l) => !input.pending || l.counted === null).map((l) => l.itemId) }, ...itemSearch(input.q) },
         orderBy: { name: "asc" },
@@ -926,7 +985,8 @@ export async function applyCount(id: string, actor: Actor): Promise<{ value: num
             tx.hospitalityStockLevel.findMany({ where: { venueId: count.venueId, itemId: { in: lines.map((l) => l.itemId) } }, select: { itemId: true, onHand: true } })
         ]);
         const item = new Map(items.map((i) => [i.id, i]));
-        const onHand = new Map(levels.map((l) => [l.itemId, l.onHand]));
+        const now = new Map(levels.map((l) => [l.itemId, l.onHand]));
+        const onHand = await onHandWhenCounted(tx, count.venueId, lines, now);
         const found = countVariance(lines.flatMap((l) => {
             const it = item.get(l.itemId);
             return it ? [{ itemId: l.itemId, counted: l.counted, expected: onHand.get(l.itemId) ?? 0, unit: readUnit(it.unit), cost: it.cost }] : [];

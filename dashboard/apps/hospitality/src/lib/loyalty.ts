@@ -18,7 +18,8 @@
 
 import { hospitalityT } from "./i18n";
 import { repriceOrder } from "./pricing";
-import { Prisma, prisma } from "@polaris/db";
+import { Prisma } from "@polaris/db";
+import { prisma, inVenueCatalog } from "./catalog-owner";
 import { HospitalityRefusal } from "./outcome";
 import { publishHospitalityChange } from "./live";
 import { readDiscount, readModifiers } from "./orders";
@@ -136,11 +137,11 @@ export async function readLoyaltySettings(
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
             take: 200
         }),
-        prisma.hospitalityCategory.findMany({
+        inVenueCatalog(venueId, () => prisma.hospitalityCategory.findMany({
             select: { id: true, name: true },
             orderBy: { position: "asc" },
             take: 200
-        })
+        }))
     ]);
     return { program, groupVenueId: venue.loyaltyGroupId, members, venues, categories };
 }
@@ -318,10 +319,10 @@ export async function redeem(
             return { value, units: input.points };
         }
         if (available < program.stampsForReward) throw new HospitalityRefusal("loyalty.notEnough");
-        const products = await tx.hospitalityProduct.findMany({
+        const products = await inVenueCatalog(head.venueId, () => tx.hospitalityProduct.findMany({
             where: { id: { in: lines.flatMap((l) => (l.productId ? [l.productId] : [])) } },
             select: { id: true, categoryId: true }
-        });
+        }));
         const category = new Map(products.map((p) => [p.id, p.categoryId]));
         const stamped = lines.map((l) => ({
             ...l,
@@ -481,10 +482,10 @@ export async function settleLoyalty(
         if (unit === "points") {
             earned = { unit, earned: pointsEarned(earningBase(totals, fees), program) };
         } else if (unit === "stamps") {
-            const products = await tx.hospitalityProduct.findMany({
+            const products = await inVenueCatalog(order.venueId, () => tx.hospitalityProduct.findMany({
                 where: { id: { in: lines.flatMap((l) => (l.productId ? [l.productId] : [])) } },
                 select: { id: true, categoryId: true }
-            });
+            }));
             const category = new Map(products.map((p) => [p.id, p.categoryId]));
             const stamped = lines.map((l) => ({
                 ...l,

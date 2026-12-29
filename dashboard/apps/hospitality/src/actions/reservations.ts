@@ -10,6 +10,7 @@ import { ownVenue } from "../lib/audit";
 import * as stand from "../lib/reservations";
 import { resolveVenue } from "../lib/catalog";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
+import { scoped } from "../lib/reach";
 import {
     reservationInput,
     reservationStatusInput,
@@ -35,8 +36,7 @@ export async function readReservationsAction(raw: unknown): Promise<Outcome<Rese
         "hospitality.reservations.read",
         async (user) => {
             const venue = await resolveVenue(
-                user.device ? (user.venueId ?? null) : input.data.venueId
-            );
+                user.device ? (user.venueId ?? null) : input.data.venueId, user);
             if (!venue) return { venueId: null, list: [], tables: [], busy: [], rooms: [] };
             ownVenue(user, venue.id);
             const [list, seating] = await Promise.all([
@@ -54,7 +54,7 @@ export async function saveReservationAction(raw: unknown): Promise<Outcome<objec
     if (!input.success) return invalid();
     return outcome(
         "hospitality.reservations.write",
-        async (user) => (await stand.saveReservation(input.data, user), {}),
+        scoped(input.data, async (user) => (await stand.saveReservation(input.data, user), {}), { reservationId: input.data.id }),
         "reservations"
     );
 }
@@ -64,7 +64,7 @@ export async function setReservationStatusAction(raw: unknown): Promise<Outcome<
     if (!input.success) return invalid();
     return outcome(
         "hospitality.reservations.write",
-        async (user) => (await stand.setReservationStatus(input.data, user), {}),
+        scoped(input.data, async (user) => (await stand.setReservationStatus(input.data, user), {}), { reservationId: input.data.id }),
         "reservations"
     );
 }
@@ -74,7 +74,7 @@ export async function seatReservationAction(raw: unknown): Promise<Outcome<{ ord
     if (!input.success) return invalid();
     return outcome(
         "hospitality.reservations.write",
-        async (user) => stand.seatReservation(input.data, user),
+        scoped(input.data, async (user) => stand.seatReservation(input.data, user), { reservationId: input.data.id }),
         "reservations"
     );
 }
