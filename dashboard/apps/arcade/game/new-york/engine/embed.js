@@ -9,6 +9,7 @@
 //      polaris-game:failed { reason: 'graphics' | 'data' | 'error' }
 //      polaris-game:state { x, y, z, heading, mode, speed, lamps? }   (10 a second, while joined)
 //                                                              lamps: { brake 0..1, reverse, signal -1|0|1 }, only while one is lit
+//                                                              aim: true, only while a weapon is raised on foot
 //      polaris-game:exit                                       (the reader chose Exit game in the menu)
 //      polaris-game:call-action { action: 'mic' | 'leave-game' | 'leave-call' }   (a call control in the menu)
 //      polaris-game:rooms                                      (the reader chose Play with others on the start screen)
@@ -156,7 +157,7 @@ function readPlayer(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const { id, name, x, y, z, heading, mode } = raw;
   if (!text(id, 128) || !text(name, 64) || ![x, y, z, heading].every(finite) || !MODES.has(mode)) return null;
-  return { id, name, x, y, z, heading, mode, lamps: readLamps(raw.lamps) };
+  return { id, name, x, y, z, heading, mode, lamps: readLamps(raw.lamps), aim: raw.aim === true };
 }
 
 /** A player's car lamps; anything missing or out of range is off. */
@@ -209,13 +210,13 @@ window.addEventListener('message', (event) => {
 let nextState = 0;
 
 /** Send the active player's state to the host, at most ten times a second, while in a session. */
-export function shareState(now, entity, mode) {
+export function shareState(now, entity, mode, aiming = false) {
   if (!joined || now < nextState) return;
   nextState = now + 100;
   const { x, y, z } = entity.position;
   const heading = Math.atan2(Math.sin(entity.heading), Math.cos(entity.heading));
   const lamps = carLamps(entity, mode);
-  tellHost({ type: 'polaris-game:state', x, y, z, heading, mode, speed: entity.speed || 0, ...(lamps && { lamps }) });
+  tellHost({ type: 'polaris-game:state', x, y, z, heading, mode, speed: entity.speed || 0, ...(lamps && { lamps }), ...(aiming && mode === 'person' && { aim: true }) });
 }
 
 if (embedded) {

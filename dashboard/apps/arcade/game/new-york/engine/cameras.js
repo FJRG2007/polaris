@@ -604,7 +604,10 @@ class CameraSystem {
     // Crouched, the whole rig comes down with the body
     const low = (entity.crouch || 0) * PERSON_MOVE.crouchDrop;
     const feetAt = low ? { x: pivot.x, y: pivot.y - low, z: pivot.z } : pivot;
-    const pose = personCameraPose(feetAt, look, view, this.zoomMultiplier);
+    // Aiming eases the lens in over the shoulder, through the same spring arm, so a wall is never cut through
+    const aiming = !first && this.controllerManager.zoomAim ? 1 : 0;
+    this._aim = arriving ? 0 : (this._aim || 0) + (aiming - (this._aim || 0)) * (1 - Math.exp(-PERSON_CAMERA.aimRate * dt));
+    const pose = personCameraPose(feetAt, look, view, this.zoomMultiplier, this._aim);
     let eye = pose.eye;
     let arm = 0;
     if (!first) {

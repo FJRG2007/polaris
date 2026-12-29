@@ -199,6 +199,9 @@ const PERSON_CAMERA = {
   pivotHeight: 1.55,   // m above the feet the arm hangs from: the shoulders of a 1.8 m body
   shoulder: 0.5,       // m to the right of the pivot, so the body sits left of centre and the street ahead stays clear
   distance: 3.3,       // m of arm behind the shoulder at zoom 1
+  aimShoulder: 0.66,   // aiming: further over the shoulder...
+  aimDistance: 1.9,    // ...and closer in behind it
+  aimRate: 12,         // 1/s the camera closes on the aiming view and leaves it
   minArm: 0.35,        // the arm never gets shorter than this, however close the wall
   probe: 0.25,         // m kept between the lens and anything it would otherwise touch
   eyeHeight: 1.66,     // first person: the eyes of the same body, over its centre so the 0.48 m collider keeps walls off
@@ -385,7 +388,7 @@ function lookDirection(look) {
  * Where the camera wants to be for a body at `pivot`'s feet and a look, before collision: `pivot` (the arm's root),
  * `shoulder` (the root moved to the right) and `eye`, plus the view direction. First person puts the eye in the head.
  */
-function personCameraPose(feet, look, view, zoom = 1) {
+function personCameraPose(feet, look, view, zoom = 1, aim = 0) {
   const dir = lookDirection(look);
   if (view === 'first') {
     const eye = { x: feet.x, y: feet.y + PERSON_CAMERA.eyeHeight, z: feet.z };
@@ -393,10 +396,13 @@ function personCameraPose(feet, look, view, zoom = 1) {
   }
   const pivot = { x: feet.x, y: feet.y + PERSON_CAMERA.pivotHeight, z: feet.z };
   const side = { x: -Math.cos(look.yaw), z: Math.sin(look.yaw) };
-  const shoulder = { x: pivot.x + side.x * PERSON_CAMERA.shoulder, y: pivot.y, z: pivot.z + side.z * PERSON_CAMERA.shoulder };
-  const arm = PERSON_CAMERA.distance * (Number.isFinite(zoom) && zoom > 0 ? zoom : 1);
+  const share = Math.min(1, Math.max(0, aim || 0));
+  const reach = PERSON_CAMERA.shoulder + (PERSON_CAMERA.aimShoulder - PERSON_CAMERA.shoulder) * share;
+  const shoulder = { x: pivot.x + side.x * reach, y: pivot.y, z: pivot.z + side.z * reach };
+  const distance = PERSON_CAMERA.distance + (PERSON_CAMERA.aimDistance - PERSON_CAMERA.distance) * share;
+  const arm = distance * (Number.isFinite(zoom) && zoom > 0 ? zoom : 1);
   const eye = { x: shoulder.x - dir.x * arm, y: shoulder.y - dir.y * arm, z: shoulder.z - dir.z * arm };
-  return { pivot, shoulder, eye, dir, arm, side };
+  return { pivot, shoulder, eye, dir, arm, side, reach };
 }
 
 // A collider's footprint as a polygon: its own, or the four corners of its (oriented) box, built once.
@@ -489,7 +495,7 @@ function clearLength(colliders, from, to, probe = PERSON_CAMERA.probe) {
  * camera in behind the head instead of through the wall. Returns { side, arm } in metres.
  */
 function springArm(colliders, pose) {
-  const reach = PERSON_CAMERA.shoulder;
+  const reach = pose.reach ?? PERSON_CAMERA.shoulder;
   const sideTo = { x: pose.pivot.x + pose.side.x * reach, y: pose.pivot.y, z: pose.pivot.z + pose.side.z * reach };
   const side = reach > 0 ? clearLength(colliders, pose.pivot, sideTo) : 0;
   const shoulder = { x: pose.pivot.x + pose.side.x * side, y: pose.pivot.y, z: pose.pivot.z + pose.side.z * side };

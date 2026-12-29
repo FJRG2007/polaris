@@ -24,6 +24,8 @@ import {
   createLoftedHelicopterMaterial
 } from './helicopter.js';
 import { PersonCrowd, PersonRig } from './pedestrians.js';
+import { CarBoarding } from './car-boarding.js';
+import { createBikeFrame } from './bike-frame.js';
 import { HEADLIGHTS, createVehicleHeadlight, placeVehicleHeadlight } from './vehicle-lights.js';
 import {
   HELI_CRUISE_SPEED, KEY_BINDINGS, PERSON_MOVE, approachVelocity, arrivalFor, cameraRelativeMove, createJumpState, createTurnSignal,
@@ -366,10 +368,12 @@ class ThirdPersonControllerManager {
   setMode(mode, { follow = false } = {}) {
     if (!this.entities[mode]) return;
     const previous = this.entities[this.activeMode];
-    const switching = follow && mode !== this.activeMode;
+    const from = this.activeMode;
+    const switching = follow && mode !== from;
     // Both bodies are settled first, so the new one never arrives at (or keeps) a NaN place
     this.settleBodies();
     this.activeMode = mode;
+    this.boarding?.cancel();
     // The new body arrives where the player is, not where it was last left; where nothing is clear it stays put
     const arrival = switching ? arrivalFor(previous?.position && { ...previous.position, heading: previous.heading }, mode) : null;
     if (arrival) this.teleportActiveTo(arrival.x, arrival.z, arrival.heading, arrival.altitude, { preferLane: true });
@@ -382,10 +386,26 @@ class ThirdPersonControllerManager {
       active._posedX = NaN;
     }
     const car = this.entities.car;
+    // Between on foot and the wheel the driver is seen getting in or out
+    const pair = `${from}>${mode}`;
+    if (switching && car?.mesh && (pair === 'person>car' || pair === 'car>person')) {
+      this.boarding ??= new CarBoarding(car);
+      this.boarding.start(mode === 'car');
+      if (mode === 'person') this.stepOut(car, active);
+    }
     if (mode !== 'car' && car?.carState) {
       car.carState.value.set(0, 0, 0, 0); // brake, indicators & reverse off
       car.turnSignal = null;
     }
+  }
+
+  // Out of the driver's door, facing the way the car does, unless something stands there
+  stepOut(car, person) {
+    const door = this.boarding.doorPlace();
+    this.resolveHorizontalCollision(door, 0.48);
+    person.position.set(door.x, this.getGroundHeight(door.x, door.z, 'person'), door.z);
+    person.heading = wrapAngle(car.heading);
+    person.vx = person.vz = person.speed = person.verticalVel = 0;
   }
 
   /**
@@ -545,7 +565,7 @@ class ThirdPersonControllerManager {
     root.name = 'PlayerPerson';
 
     // One skinned person, posed in world space every frame by its rig (walk, run, turn, jump)
-    const crowd = new PersonCrowd(1, { farDistance: Infinity });
+    const crowd = new PersonCrowd(1, { farDistance: Infinity, outline: true });
     crowd.meshes.forEach((m) => this.scene.add(m));
     const rig = new PersonRig({ seed: 4.2, scale: 1.0, girth: 1.02, hair: 0.18, armSwing: 1.0 });
 
@@ -782,13 +802,7 @@ class ThirdPersonControllerManager {
     leanPivot.add(handlebar);
 
     // Pedal cranks at the bottom bracket (they turn with the pedal phase, the pedals stay level)
-    const bikeFrame = {
-      seat: new THREE.Vector3(0, 0.98, -0.28),
-      bars: new THREE.Vector3(0, 0.98, 0.4),
-      gripHalf: 0.22,
-      bracket: new THREE.Vector3(0, 0.34, -0.145),
-      crankLength: 0.17
-    };
+    const bikeFrame = createBikeFrame();
     const crankPivot = new THREE.Group();
     crankPivot.position.copy(bikeFrame.bracket);
     const crankGeo = new THREE.BoxGeometry(0.016, bikeFrame.crankLength, 0.03).translate(0, -bikeFrame.crankLength / 2, 0);
@@ -809,7 +823,7 @@ class ThirdPersonControllerManager {
 
     // Skinned rider (see pedestrians.js), posed every frame with its hands on the grips and feet on the pedals; the
     // helmet rides on its head
-    const riderCrowd = new PersonCrowd(1, { farDistance: Infinity });
+    const riderCrowd = new PersonCrowd(1, { farDistance: Infinity, outline: true });
     riderCrowd.meshes.forEach((m) => this.scene.add(m));
     const riderRig = new PersonRig({ seed: 12.8, scale: 1.0, girth: 0.97, hair: 0.1 });
     const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.125, 14, 12), helmetMat);
@@ -1091,7 +1105,15 @@ class ThirdPersonControllerManager {
         p._charHidden = false;
         if (p.mesh) p.mesh.visible = true;
         const air = p.position.y - this.getGroundHeight(p.position.x, p.position.z, 'person');
-        p.rig.update(dt, p.position.x, p.position.z, p.heading, personGround, this, air > 0.02 ? air : 0);
+        const held = this.activeMode === 'person' ? this.weaponPose : null;
+        p.rig.aim = held?.aim ?? 0;
+        p.rig.aimPitch = held?.pitch ?? 0;
+        p.rig.longGun = Boolean(held?.long);
+        const down = this.activeMode === 'person' ? this.personDown ?? -1 : -1;
+        p.rig.fallBack = true;
+        // At the car's door the rig is posed against the car instead (car-boarding.js)
+        if (this.boarding?.active) this.boarding.pose(p.rig, dt);
+        else p.rig.update(dt, p.position.x, p.position.z, p.heading, personGround, this, air > 0.02 ? air : 0, true, down);
         // Not drawn from inside its own head: first person, or the spring arm pulled in to the shoulder (cameras.js)
         const hidden = this.activeMode === 'person' && this.personHidden;
         if (p.mesh) p.mesh.visible = !hidden;
