@@ -235,6 +235,10 @@
             "types": "./src/downloads/account/app-download-offers.tsx",
             "import": "./src/downloads/account/app-download-offers.tsx"
         },
+        "./account-downloads/mobile-methods": {
+            "types": "./src/downloads/account/mobile-methods.tsx",
+            "import": "./src/downloads/account/mobile-methods.tsx"
+        },
         "./account-downloads/ios-files-offer": {
             "types": "./src/downloads/account/ios-files-offer.tsx",
             "import": "./src/downloads/account/ios-files-offer.tsx"

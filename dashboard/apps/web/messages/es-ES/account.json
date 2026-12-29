@@ -2164,7 +2164,7 @@
             "checking": "Comprobando la última versión",
             "notPublished": "La app para iPhone aún no está publicada.",
             "unreachable": "GitHub no ha respondido ahora mismo.",
-            "releases": "Versiones publicadas",
+            "releases": "Versiones",
             "stepTool": "Prepara primero esta app en tu iPhone:",
             "stepSource": "Abre esta página en el iPhone y pulsa Añadir a {tool}.",
             "stepInstall": "En {tool}, instala Polaris desde esa fuente y fírmala con tu Apple ID.",
