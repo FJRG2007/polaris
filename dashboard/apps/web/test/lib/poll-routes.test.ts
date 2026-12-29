@@ -130,6 +130,7 @@ const actions = vi.hoisted(() => {
         "leftoverAutoRemoveAction",
         "sharedHostAction",
         "overloadAction",
+        "emptyingAction",
         "serverMoveAction",
         "agentHandoffChoicesAction",
         "getTaskDetailAction",
@@ -228,6 +229,9 @@ vi.mock("@/app/(app)/apps/servers/actions", () => ({
     serverFollowStateAction: actions.serverFollowStateAction,
     leftoverAutoRemoveAction: actions.leftoverAutoRemoveAction,
     sharedHostAction: actions.sharedHostAction
+}));
+vi.mock("@/app/(app)/apps/servers/emptying-actions", () => ({
+    emptyingAction: actions.emptyingAction
 }));
 vi.mock("@/app/(app)/apps/servers/overload-actions", () => ({
     overloadAction: actions.overloadAction
@@ -644,6 +648,7 @@ const ROUTES: Record<string, () => Promise<{ GET?: Handler; POST?: Handler }>> =
     "/api/servers/leftover-auto-remove": () =>
         import("@/app/api/servers/leftover-auto-remove/route"),
     "/api/deploy/server-move": () => import("@/app/api/deploy/server-move/route"),
+    "/api/servers/emptying": () => import("@/app/api/servers/emptying/route"),
     "/api/servers/overload": () => import("@/app/api/servers/overload/route"),
     "/api/servers/shared-host": () => import("@/app/api/servers/shared-host/route"),
     "/api/tasks/agent-handoff": () => import("@/app/api/tasks/agent-handoff/route"),
@@ -2142,6 +2147,18 @@ const CASES: Case[] = [
             ).leftoverAutoRemove(),
         action: "leftoverAutoRemoveAction",
         args: []
+    },
+    {
+        name: "how emptying a server is going",
+        path: "/api/servers/emptying",
+        ask: async () =>
+            (
+                await actual<typeof import("@/app/(app)/apps/servers/servers-polls")>(
+                    "@/app/(app)/apps/servers/servers-polls"
+                )
+            ).serverEmptying("server-1"),
+        action: "emptyingAction",
+        args: ["server-1"]
     },
     {
         name: "how a server's overload guard is doing",

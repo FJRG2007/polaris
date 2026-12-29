@@ -974,6 +974,7 @@
     "server.leftovers.cleaned": "Limpió restos en un servidor",
     "server.leftovers.removed": "Quitó restos de un servidor",
     "server.rename": "Renombró un servidor",
+    "server.empty": "Vació un servidor",
     "server.overload": "Cambió la protección contra saturación de un servidor",
     "server.shared": "Cambió quién comparte un servidor",
     "server.space.reclaimed": "Liberó espacio en un servidor",

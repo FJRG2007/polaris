@@ -30,7 +30,7 @@ export { isRouteHostname };
  * handshake. TCP forwards ride the tunnel end to end and UDP forwards ride it
  * natively, each datagram on its own.
  */
-export const WIREGUARD_IMAGE = "ghcr.io/fjrg2007/polaris-dashboard:latest-service-tunnel-0.1.5";
+export const WIREGUARD_IMAGE = "ghcr.io/fjrg2007/polaris-dashboard:latest-service-tunnel-0.1.6";
 
 /** Where the helper writes the config files, in the volume both containers mount. */
 export const CONFIG_DIR = "/etc/polaris-tunnel";
@@ -49,6 +49,11 @@ export const TUNNEL_TCP_PORT = 8080;
 
 /** Where the status endpoint listens: loopback in the shared namespace. */
 export const STATUS_ADDRESS = "127.0.0.1:9080";
+
+/** The same on another port, for an end that forwards that one. */
+function statusAddress(port?: number): string {
+    return port ? `127.0.0.1:${port}` : STATUS_ADDRESS;
+}
 
 /** Seconds between keepalives from the end behind NAT: under every common NAT
  *  mapping timeout, the figure WireGuard's own documentation suggests. */
@@ -255,6 +260,8 @@ export interface EndSpecInput {
     /** Serve the status endpoint on `STATUS_ADDRESS` (the default). Off for an end
      *  whose forwards may need that port: nothing reads its status. */
     readonly status?: boolean;
+    /** Its port, where the usual one is a port the end forwards. */
+    readonly statusPort?: number;
 }
 
 /**
@@ -337,7 +344,7 @@ export function endSpec(input: EndSpecInput): ComposeSpec {
                 labels: {},
                 command: input.status === false
                     ? ["--config", `${CONFIG_DIR}/config`]
-                    : ["--config", `${CONFIG_DIR}/config`, "--info", STATUS_ADDRESS],
+                    : ["--config", `${CONFIG_DIR}/config`, "--info", statusAddress(input.statusPort)],
                 networks: [],
                 networkMode: `service:${names.helper}`,
                 dependsOn: [names.helper],
@@ -351,8 +358,8 @@ export function endSpec(input: EndSpecInput): ComposeSpec {
 }
 
 /** The command the helper runs to read the live device state. */
-export function statusCommand(): string[] {
-    return ["wget", "-q", "-T", "3", "-O", "-", `http://${STATUS_ADDRESS}/metrics`];
+export function statusCommand(port?: number): string[] {
+    return ["wget", "-q", "-T", "3", "-O", "-", `http://${statusAddress(port)}/metrics`];
 }
 
 export interface PeerReading {
