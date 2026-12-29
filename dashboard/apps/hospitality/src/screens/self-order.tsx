@@ -25,6 +25,7 @@ import {
     MAX_ROUND_UNITS,
     NAME_MAX,
     NOTE_MAX,
+    basketLeft,
     roundFromBasket,
     roundUnits,
     setBasketNote,
@@ -225,7 +226,7 @@ export function Ordering(props: {
             .send(roundFromBasket(id, name, basket))
             .then((answer) => {
                 if (answer.kind === "ok") {
-                    change([]);
+                    change(basketLeft(basket, answer.round.lines));
                     roundId.current = newId();
                     store(`${props.storageKey}:round`, roundId.current);
                     setOpen(false);
