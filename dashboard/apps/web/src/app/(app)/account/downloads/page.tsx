@@ -36,6 +36,7 @@ import { publicAppUrl } from "@/lib/domain-service";
 import { InstallAppOffer, NativeAppOffer } from "@/components/installed-app";
 import {
     AndroidFiles,
+    IosFiles,
     CompanionRelease,
     DesktopFiles,
     ExtensionFiles,
@@ -130,6 +131,7 @@ export default async function DownloadsPage() {
                 </Suspense>
             }
             mobileFiles={<AndroidFiles repo={repo} />}
+            iosFiles={<IosFiles repo={repo} />}
             terminalFiles={<TerminalFiles repo={repo} />}
             desktopFiles={
                 <NativeAppOffer>

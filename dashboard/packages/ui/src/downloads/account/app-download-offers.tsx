@@ -29,6 +29,7 @@ import {
     type FoundFile
 } from "./app-releases";
 import { BrowserChoice } from "./browser-choice";
+import { IosFilesOffer } from "./ios-files-offer";
 import { browserGuide } from "./browser-guide";
 import { DownloadRow, DownloadRows } from "../download-card";
 import type { AndroidStores } from "./store-listings";
@@ -669,6 +670,27 @@ export function LiveFiles({
         <Offer
             download={value?.download ?? null}
             pending={pending}
+            unreachable={pending || value?.reached ? undefined : repo}
+        />
+    );
+}
+
+/** The iPhone release, drawn at once like the others. */
+export function LiveIosFiles({
+    repo,
+    lookup,
+    sourcePath
+}: {
+    repo: string;
+    lookup: Promise<AppLookup>;
+    sourcePath: string;
+}) {
+    const { value, pending } = useLiveAnswer(`${repo}:ios`, lookup, LOOKUP_ANSWER);
+    return (
+        <IosFilesOffer
+            download={value?.download ?? null}
+            pending={pending}
+            sourcePath={sourcePath}
             unreachable={pending || value?.reached ? undefined : repo}
         />
     );

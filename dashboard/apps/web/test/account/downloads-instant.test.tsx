@@ -16,9 +16,11 @@
 
 import type { AppLookup } from "@/lib/app-releases";
 import { renderToStaticMarkup } from "react-dom/server";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MessagesWrapper, withMessages } from "../setup/i18n";
+import { MobileMethods } from "@polaris/ui/account-downloads/mobile-methods";
+import { IosFilesOffer } from "@polaris/ui/account-downloads/ios-files-offer";
 import { AndroidFiles, DesktopFiles } from "@/components/app-download";
 import { LiveAndroidFiles, LiveFiles } from "@/components/app-download-offers";
 import { LiveDeckFile } from "@polaris/ui/account-downloads/deck-card";
@@ -301,5 +303,51 @@ describe("the Stream Deck files before GitHub has answered", () => {
         const link = screen.getByRole("link");
         expect(link.getAttribute("href")).toContain("polaris.streamDeckPlugin");
         expect(link.textContent).toContain("1.2.0");
+    });
+});
+
+describe("the phones card's two picks", () => {
+    const ipa = release("0.1.5", "polaris-ios.ipa");
+    const listed = {
+        ...ipa,
+        files: [...ipa.files, ...release("0.1.5", "polaris-ios-source.json").files]
+    };
+    const card = (download: typeof listed | null) => (
+        <MobileMethods
+            repo={REPO}
+            android={<p>android files</p>}
+            ios={<IosFilesOffer download={download} sourcePath="/api/polaris/ios-source" />}
+        />
+    );
+    const pick = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
+
+    it("starts on Android, and shows Obtainium's address when picked", () => {
+        render(card(listed), { wrapper: MessagesWrapper });
+        expect(screen.getByText("android files")).toBeTruthy();
+        pick("Obtainium");
+        expect(screen.queryByText("android files")).toBeNull();
+        expect(screen.getByText(`https://github.com/${REPO}`)).toBeTruthy();
+    });
+
+    it("adds this server's source to the app picked for iPhone", () => {
+        render(card(listed), { wrapper: MessagesWrapper });
+        pick("iOS");
+        const source = encodeURIComponent(`${window.location.origin}/api/polaris/ios-source`);
+        const add = () => screen.getByRole("link", { name: /Add to/ }).getAttribute("href");
+        expect(add()).toBe(`sidestore://source?url=${source}`);
+        pick("AltStore");
+        expect(add()).toBe(`altstore://source?url=${source}`);
+        pick("Paid account");
+        expect(screen.queryByRole("link", { name: /Add to/ })).toBeNull();
+        expect(screen.getByRole("link", { name: /Get the IPA/ }).getAttribute("href")).toContain(
+            "polaris-ios.ipa"
+        );
+    });
+
+    it("says the iPhone app is not published, with no link, while there is no release", () => {
+        render(card(null), { wrapper: MessagesWrapper });
+        pick("iOS");
+        expect(screen.getByText("The iPhone app is not published yet.")).toBeTruthy();
+        expect(screen.queryByRole("link", { name: /IPA|Add to/ })).toBeNull();
     });
 });
