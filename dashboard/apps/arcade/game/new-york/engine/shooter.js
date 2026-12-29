@@ -736,7 +736,6 @@ class Shooter {
     }
     void back;
 
-    this.poseCrew(dt, player);
     this.placeWeapons(dt, camera, player, entity, on);
 
     if (on) {
@@ -748,6 +747,7 @@ class Shooter {
       }
     }
     this.updateCrew(dt, player, this.controllerManager.activeMode === 'car');
+    this.poseCrew(dt, player);
 
     if (this.hitMarkUntil && this.time > this.hitMarkUntil) this.hud.hit.style.opacity = '0';
     this.effects.update(dt);

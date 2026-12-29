@@ -19,8 +19,8 @@ import {
 
 // How many of the others on foot are drawn as people
 const MAX_ON_FOOT = 32;
-// Where they stand is what their own game sent
-const theirGround = (marker) => marker.root.position.y;
+// The street under them. Their own game sends the height they are at, which is above it while they jump
+const theirGround = (marker) => marker.floor;
 
 // How far above where a player is their name is drawn.
 const LABEL_HEIGHT = { person: 2.2, cyclist: 2.6, car: 2.2, helicopter: 3.6 };
@@ -103,7 +103,7 @@ function buildModel(mode, paint) {
   return { root, owned, rotors, lamps };
 }
 
-export function createRemotePlayers(scene) {
+export function createRemotePlayers(scene, groundAt) {
   const labels = document.createElement('div');
   labels.className = 'remote-labels';
   document.body.appendChild(labels);
@@ -119,8 +119,13 @@ export function createRemotePlayers(scene) {
       crowd.begin();
     }
     marker.rig ??= new PersonRig({ seed: [...String(id)].reduce((sum, c) => sum + c.charCodeAt(0), 0) * 0.618 });
-    const { x, z } = marker.root.position;
-    marker.rig.update(dt, x, z, marker.root.rotation.y, theirGround, marker);
+    const { x, y, z } = marker.root.position;
+    marker.floor = groundAt?.(x, z) ?? y;
+    const air = Math.max(0, y - marker.floor);
+    // Feet left in the air by a jump are put back down as it ends
+    if (marker.airborne && air <= 0.03) marker.rig.placed = false;
+    marker.airborne = air > 0.03;
+    marker.rig.update(dt, x, z, marker.root.rotation.y, theirGround, marker, marker.airborne ? air : 0);
     crowd.add(marker.rig, camera.position ? camera.position.distanceTo(marker.root.position) : 0);
   }
 

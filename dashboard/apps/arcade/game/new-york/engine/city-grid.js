@@ -1927,6 +1927,12 @@ async function buildCityGrid(scene) {
       seg.rotation.y = Math.atan2(dx, dz);
       seg.receiveShadow = true;
       group.add(seg);
+      // The deck as drawn: `len` along the segment, `width` across it
+      const hl = len * 0.5 / Math.hypot(dx, dz), hw = width * 0.5 / Math.hypot(dx, dz);
+      const cx = seg.position.x, cz = seg.position.z;
+      addStreetGround([[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => (
+        { x: cx + dx * hl * a + dz * hw * b, z: cz + dz * hl * a - dx * hw * b }
+      )), y + 0.04);
     }
   }
   for (const d of CPG.drives) {
@@ -1961,6 +1967,7 @@ async function buildCityGrid(scene) {
   mallPromenade.position.set(mallX, 1.18, mallZ0 + MALL_LEN * 0.5);
   mallPromenade.receiveShadow = true;
   group.add(mallPromenade);
+  addStreetGround([[-9, 0], [9, 0], [9, MALL_LEN], [-9, MALL_LEN]].map(([x, z]) => ({ x: mallX + x, z: mallZ0 + z })), 1.26);
   const bethesdaTerrace = new THREE.Mesh(new THREE.BoxGeometry(48, 2.2, 16), marbleArchMat);
   bethesdaTerrace.position.set(beth.x + 4, 1.8, beth.z + 20);
   group.add(bethesdaTerrace);
