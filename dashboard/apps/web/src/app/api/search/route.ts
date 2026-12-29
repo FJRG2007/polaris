@@ -17,7 +17,7 @@ import { scopeOrgIdFor } from "@/lib/workspace-scope";
 import type { SearchResource } from "@/lib/search/entries";
 import { userHasManage } from "@/lib/session";
 import { listInstalledApps } from "@/lib/apps/install-service";
-import { installedAppHref } from "@/lib/apps/catalog";
+import { findApp, installedAppHref } from "@/lib/apps/catalog";
 import { listRunnerPools } from "@/lib/runners/runner-service";
 import { listSnippetsForOwner } from "@/lib/snippet-service";
 
@@ -76,6 +76,10 @@ export async function GET(): Promise<Response> {
 
         const installed = await listInstalledApps(user.id);
         for (const app of installed.slice(0, MAX_PER_SOURCE)) {
+            // A builtin app (Calendar, Notes...) runs nothing: its install only
+            // records that this Polaris has it, and the app itself is already
+            // found as a page. Listing the install too showed it twice.
+            if (findApp(app.catalogId)?.installMethod === "builtin") continue;
             resources.push({
                 id: app.id,
                 kind: "installed",
