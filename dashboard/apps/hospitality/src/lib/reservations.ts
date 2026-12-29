@@ -13,6 +13,7 @@ import { HospitalityRefusal } from "./outcome";
 import { publishHospitalityChange } from "./live";
 import { audit, LIVE, ownVenue, type Actor } from "./audit";
 import { venueFilter } from "./shelf";
+import { venueZone } from "../model/availability";
 import * as rules from "../model/reservations";
 
 /** The waitlist the stand shows: parties that joined in the last twelve hours. */
@@ -101,6 +102,15 @@ export async function readReservations(
         take: 500
     });
     return rows.map(viewOf);
+}
+
+/** The zone the venue's bookings are read and typed in. */
+export async function readZone(venueId: string): Promise<string> {
+    const venue = await prisma.hospitalityVenue.findUnique({
+        where: { id: venueId },
+        select: { timeZone: true, country: true }
+    });
+    return venueZone(venue ?? {});
 }
 
 export interface SeatingTable {

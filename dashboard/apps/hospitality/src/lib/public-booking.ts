@@ -12,7 +12,7 @@
  * Server-only.
  */
 
-import { prisma } from "@polaris/db";
+import { prisma, type Prisma } from "@polaris/db";
 import { host } from "@polaris/app-host";
 import { randomBytes } from "node:crypto";
 import { audit, type Actor } from "./audit";
@@ -21,7 +21,7 @@ import { HospitalityRefusal } from "./outcome";
 import { publishHospitalityChange } from "./live";
 import { localDay } from "../model/report-ranges";
 import { venueZone } from "../model/availability";
-import { BOOKING_AHEAD_MS, BOOKING_SLUG, bookingRefusal, type BookingAnswer, type BookingPage, type BookingRequest } from "../model/public-booking";
+import { BOOKING_AHEAD_MS, BOOKING_SITTING_MS, BOOKING_SLUG, bookingRefusal, fitsSeats, type BookingAnswer, type BookingPage, type BookingRequest } from "../model/public-booking";
 
 function newSlug(): string {
     return randomBytes(18).toString("base64url");
@@ -79,7 +79,7 @@ async function venueBySlug(slug: string) {
         where: { bookingSlug: slug },
         select: { id: true, name: true, address: true, country: true, timeZone: true, bookingEnabled: true, bookingMaxParty: true }
     });
-    return venue?.bookingEnabled ? venue : null;
+    return venue?.bookingEnabled ? { ...venue, bookingSlug: slug } : null;
 }
 
 /** The page behind a booking link, or null for a link that opens nothing (unknown, changed, or turned off). */
@@ -93,6 +93,40 @@ export async function readBookingPage(slug: string, now: number = Date.now()): P
         today: localDay(now, zone),
         lastDay: localDay(now + BOOKING_AHEAD_MS, zone)
     };
+}
+
+/**
+ * Whether the venue has seats left for a party at a time, counting the parties
+ * booked or seated around it (a whole room booked takes all its seats). Takes
+ * the venue's row first, so two guests asking for the last table at once are
+ * answered one after the other. Only the booking page asks: the host stand
+ * books what it decides to.
+ */
+async function seatsLeft(
+    tx: Prisma.TransactionClient,
+    venue: { id: string; bookingSlug: string },
+    at: number,
+    partySize: number,
+    own: string
+): Promise<boolean> {
+    await tx.hospitalityVenue.updateMany({ where: { id: venue.id }, data: { bookingSlug: venue.bookingSlug } });
+    const [rooms, rows] = await Promise.all([
+        tx.hospitalityRoom.findMany({ where: { venueId: venue.id }, select: { id: true, tables: { select: { seats: true } } }, take: 50 }),
+        tx.hospitalityReservation.findMany({
+            where: {
+                venueId: venue.id,
+                kind: "booking",
+                status: { in: ["booked", "seated"] },
+                at: { gt: new Date(at - BOOKING_SITTING_MS), lt: new Date(at + BOOKING_SITTING_MS) },
+                id: { not: own }
+            },
+            select: { at: true, partySize: true, roomId: true },
+            take: 500
+        })
+    ]);
+    const seatsOf = new Map(rooms.map((r) => [r.id, r.tables.reduce((sum, t) => sum + t.seats, 0)]));
+    const booked = rows.map((r) => ({ at: r.at!.getTime(), seats: Math.max(r.partySize, (r.roomId && seatsOf.get(r.roomId)) || 0) }));
+    return fitsSeats(at, partySize, booked, [...seatsOf.values()].reduce((sum, n) => sum + n, 0));
 }
 
 /**
@@ -118,6 +152,7 @@ export async function submitBooking(input: BookingRequest, now: number = Date.no
     // Sent again changed, after an answer that never came: the guest's correction, never "booked" at the old time.
     if (already) {
         const changed = await prisma.$transaction(async (tx) => {
+            if (!(await seatsLeft(tx, venue, at, input.partySize, input.id))) return "full" as const;
             const done = await tx.hospitalityReservation.updateMany({
                 where: { id: input.id, status: "booked" },
                 data: { name: input.name, phone: input.phone, partySize: input.partySize, note: input.note, at: new Date(at) }
@@ -125,11 +160,13 @@ export async function submitBooking(input: BookingRequest, now: number = Date.no
             if (done.count > 0) await audit(tx, actor, { venueId: venue.id, subjectId: input.id, kind: "reservation.online", payload: { partySize: input.partySize, at: new Date(at).toISOString(), changed: true } });
             return done.count > 0;
         });
+        if (changed === "full") return { ok: false, error: "full" };
         if (!changed) return { ok: false, error: "invalid" };
         publishHospitalityChange({ venueId: venue.id, actorId: actor.id, topic: "floor" });
         return { ok: true, at: new Date(at).toISOString() };
     }
     const made = await prisma.$transaction(async (tx) => {
+        if (!(await seatsLeft(tx, venue, at, input.partySize, input.id))) return "full" as const;
         const created = await tx.hospitalityReservation.createMany({
             data: [{ id: input.id, venueId: venue.id, kind: "booking", status: "booked", source: "online", name: input.name, phone: input.phone, partySize: input.partySize, note: input.note, at: new Date(at), byName: "" }],
             skipDuplicates: true
@@ -138,6 +175,7 @@ export async function submitBooking(input: BookingRequest, now: number = Date.no
         await audit(tx, actor, { venueId: venue.id, subjectId: input.id, kind: "reservation.online", payload: { partySize: input.partySize, at: new Date(at).toISOString() } });
         return true;
     });
+    if (made === "full") return { ok: false, error: "full" };
     if (made) publishHospitalityChange({ venueId: venue.id, actorId: actor.id, topic: "floor" });
     return { ok: true, at: new Date(at).toISOString() };
 }

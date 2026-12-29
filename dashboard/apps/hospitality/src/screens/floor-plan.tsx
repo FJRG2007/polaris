@@ -52,6 +52,7 @@ function TableShape({ table, className }: { table: Box; className: string }) {
 }
 
 const TableMark = memo(function TableMark(props: {
+    zone?: string;
     table: TableView;
     order: OrderView | undefined;
     now: number;
@@ -67,7 +68,7 @@ const TableMark = memo(function TableMark(props: {
     guest?: boolean;
 }) {
     const t = useHospitalityT();
-    const format = useHospitalityFormat();
+    const format = useHospitalityFormat(props.zone);
     const { table, order } = props;
     // A free table held for a booking says for whom and when.
     const booking = !order && table.booking ? table.booking : null;
@@ -367,6 +368,8 @@ export function quickActions(tables: readonly TableView[], byTable: ReadonlyMap<
 
 /** The live plan: fits the room to the screen, zooms, and opens a table on tap. */
 export function FloorPlan(props: {
+    /** The venue's time zone, for its bookings' times. */
+    zone?: string;
     currency: string;
     room: RoomView;
     byTable: Map<string | null, OrderView>;
@@ -459,7 +462,7 @@ export function FloorPlan(props: {
                     aria-label={props.room.name}
                 >
                     {layout.tables.map((x) => (
-                        <TableMark key={x.id} table={x} order={props.byTable.get(x.id)} now={now} basic={props.basic} selected={props.selected === x.id} money={money} onPick={props.onPick} onLongPress={longPress} dimmed={servedByOthers(props.byTable.get(x.id), props.mine) || !tableFound(props.query ?? "", x, props.byTable.get(x.id))} guest={props.guest?.has(x.id) ?? false} />
+                        <TableMark zone={props.zone} key={x.id} table={x} order={props.byTable.get(x.id)} now={now} basic={props.basic} selected={props.selected === x.id} money={money} onPick={props.onPick} onLongPress={longPress} dimmed={servedByOthers(props.byTable.get(x.id), props.mine) || !tableFound(props.query ?? "", x, props.byTable.get(x.id))} guest={props.guest?.has(x.id) ?? false} />
                     ))}
                 </svg>
             </div>
