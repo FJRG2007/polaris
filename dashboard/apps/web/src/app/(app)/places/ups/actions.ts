@@ -12,6 +12,7 @@
 import { z } from "zod";
 import { listServerRows } from "@/app/(app)/apps/servers/server-rows";
 import { requirePermission, requireUser, type SessionUser } from "@/lib/session";
+import { mayFileUnderPlace } from "@/lib/places/place-filing";
 import { spendGrant, type LiveGrant } from "@/lib/access/grants";
 import * as core from "@polaris/core";
 import { upsNearby, upsStanding } from "@/lib/ups/ups-access";
@@ -412,6 +413,8 @@ export async function setUpsPlaceAction(id: string, placeId: unknown): Promise<U
     try {
         const upsId = idSchema.parse(id);
         const place = idSchema.nullable().parse(placeId ?? null);
+        if (place && !(await mayFileUnderPlace(user, place)))
+            return { ok: false, error: "notFound" };
         if (!(await upsService.updateUpsPlace(upsId, place)))
             return { ok: false, error: "notFound" };
         await recordAudit({
