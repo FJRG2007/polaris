@@ -22,11 +22,6 @@ export function dayKey(at: Date): string {
     return at.toISOString().slice(0, 10);
 }
 
-/** The UTC midnight of an instant, as the `StatusDay.day` column stores it. */
-export function dayStart(at: Date): Date {
-    return new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()));
-}
-
 /** Uptime over the bars as a percentage with two decimals, or null with no data. */
 export function uptimePercent(rollups: readonly DayRollup[]): number | null {
     let total = 0;
