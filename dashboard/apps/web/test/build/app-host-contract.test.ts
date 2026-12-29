@@ -167,6 +167,9 @@ const EAGER_UI = [
     "displayFormat.useDisplayFormat",
     "logos.IntegrationLogo",
     "runAction.runAction",
+    // A hook: the shell's own security screens already load it, and its dialog
+    // and server action only come in when a proof is asked for.
+    "stepUp.useStepUpGate",
     // The same kind for Game servers: hooks and helpers the shell's own screens
     // already load, a button, a logo of a few paths, the specs a chart is handed
     // (the chart itself is drawn later), and the tabs a server page is cut into.

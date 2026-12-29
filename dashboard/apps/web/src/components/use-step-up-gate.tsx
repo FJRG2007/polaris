@@ -23,7 +23,11 @@ import { StepUpDialog } from "@/components/step-up-dialog";
 import { StepUpFields } from "@/components/step-up-fields";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { stepUpProofToSend } from "@/lib/step-up-proof-client";
-import { proveStepUpAction } from "@/app/(app)/account/step-up-actions";
+
+/** The server action, loaded when a proof is sent: importing it here would pull
+ *  the server's session module into every screen that offers a step-up. */
+const proveAction = async () =>
+    (await import("@/app/(app)/account/step-up-actions")).proveStepUpAction;
 
 type GatePurpose =
     | "device-security"
@@ -104,7 +108,7 @@ export function useStepUpGate(purpose: GatePurpose) {
         if (!proof || busy) return;
         setBusy(true);
         setError("");
-        const result = await proveStepUpAction(
+        const result = await (await proveAction())(
             purpose,
             await stepUpProofToSend(proof, () => undefined)
         );

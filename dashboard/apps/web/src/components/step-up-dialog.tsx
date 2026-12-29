@@ -19,7 +19,6 @@ import { Loader2 } from "lucide-react";
 import type { StepUpProofInput } from "@polaris/core";
 import { StepUpFields } from "@/components/step-up-fields";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { proveStepUpAction } from "@/app/(app)/account/step-up-actions";
 import { SlowSubmitLabel } from "@/components/slow-submit-label";
 import { stepUpProofToSend } from "@/lib/step-up-proof-client";
 import {
@@ -32,6 +31,11 @@ import {
     DialogTitle,
     useResetOnOpen
 } from "@polaris/ui";
+
+/** The server action, loaded when a proof is sent: importing it here would pull
+ *  the server's session module into every screen that offers a step-up. */
+const proveAction = async () =>
+    (await import("@/app/(app)/account/step-up-actions")).proveStepUpAction;
 
 export function StepUpDialog({
     open,
@@ -68,7 +72,7 @@ export function StepUpDialog({
         // A typed password is proven over OPAQUE when the account can, so it
         // never leaves this browser; loaded only when one was typed.
         const sent = await stepUpProofToSend(proof, () => setProtecting(true));
-        const result = await proveStepUpAction(purpose, sent);
+        const result = await (await proveAction())(purpose, sent);
         setBusy(false);
         if (result.error) {
             setError(result.error);
