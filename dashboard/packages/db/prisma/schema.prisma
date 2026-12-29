@@ -6289,6 +6289,34 @@ model ServiceCron {
     @@index([retryAt])
 }
 
+// A spell of a service or database going down by itself (lib/service-crashes): open
+// while `openKey` is set, which is the server and container it is about, and over once
+// it has stayed up for a while. Kept a month.
+model ServiceCrash {
+    id         String    @id @default(uuid(7)) @db.Uuid
+    // application | database
+    kind       String
+    serviceId  String    @db.Uuid
+    openKey    String?   @unique
+    // restarted | looping | down
+    state      String
+    // memory | error | killed | stopped | finished | unknown
+    reason     String
+    exitCode   Int?
+    // How many times since it began, and the engine's own count when last read.
+    restarts   Int       @default(0)
+    lastCount  Int       @default(0)
+    // The line of its output that best explains it. Shown only to who reads its logs.
+    line       String?
+    openedAt   DateTime  @default(now())
+    lastAt     DateTime  @default(now())
+    notifiedAt DateTime?
+    endedAt    DateTime?
+
+    @@index([serviceId, openKey])
+    @@index([endedAt])
+}
+
 // One run of a scheduled command, and what it printed.
 model ServiceCronRun {
     id         String    @id @default(uuid(7)) @db.Uuid

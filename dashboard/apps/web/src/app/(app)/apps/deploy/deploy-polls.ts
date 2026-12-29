@@ -82,6 +82,9 @@ export const imageUpdate = (applicationId: string, signal?: AbortSignal) =>
         signal
     );
 
+export const crash = (kind: "application" | "database", id: string, signal?: AbortSignal) =>
+    readPoll<Answer<typeof glance.crashAction>>("/api/deploy/crash", { kind, id }, signal);
+
 export const deployments = (applicationId: string, signal?: AbortSignal) =>
     readPoll<Answer<typeof actions.listDeploymentsAction>>(
         "/api/deploy/deployments",

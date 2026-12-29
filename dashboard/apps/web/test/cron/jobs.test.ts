@@ -318,6 +318,8 @@ describe("the work Polaris runs on a schedule", () => {
             "server-templates",
             // Two passes would both see the same streak and both add a copy.
             "service-autoscale",
+            // Two passes would each tell the same crash.
+            "service-crashes",
             // Two passes would both stop the same container, and the one that
             // lost would fail on a container the other had already halted.
             "service-desired-state",

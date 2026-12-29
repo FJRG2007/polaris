@@ -110,6 +110,7 @@ import { sweepHostSpace, sweepServerSpace } from "@/lib/deploy/host-housekeeping
 import { sweepReleaseImages } from "@/lib/deploy/release-retention";
 import { watchDisks } from "@/lib/deploy/disk-watch";
 import { watchDiskHealth } from "@/lib/disk-health/service";
+import { watchCrashes } from "@/lib/service-crashes/service";
 import { watchOverload } from "@/lib/overload-guard/service";
 import { sweepReserves } from "@/lib/overload-guard/reserve";
 import { ensureOwnProtection } from "@/lib/backups/own-protection";
@@ -926,6 +927,15 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // it, so two passes at once would both store the same lines.
         leaseMs: 5 * MINUTE,
         run: captureRuntimeLogs
+    },
+    {
+        key: "service-crashes",
+        // Every minute: a service that keeps going down is news, and what the
+        // engine says of the last run is only there until the next one starts.
+        everyMs: MINUTE,
+        // Leased: two passes would each tell the same crash.
+        leaseMs: 5 * MINUTE,
+        run: () => watchCrashes()
     },
     {
         key: "runtime-logs-prune",

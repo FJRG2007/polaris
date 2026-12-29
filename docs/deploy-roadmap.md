@@ -156,7 +156,7 @@ Counts on 2026-11-23: present 27, partial 10, missing 7.
 | CPU/mem/network/disk metrics with history       | done    | P1   |                                                              |
 | Health checks + status                          | done    | P0   |                                                              |
 | Alarms (health, spikes, outages, disk, network) | done    | P1   | Watch > Alarms                                               |
-| Crash-loop detection for services               | partial | P1   | outages alarm; no restart-loop signal like game servers have |
+| Crash-loop detection for services               | done    | P1   | `lib/service-crashes`: each container is read every minute; three restarts in a spell, or one that nothing started again, alerts with the reason (memory, error, forced, stopped, finished); the service and its database panel show it with the line that explains it |
 | Per-service activity timeline                   | done    | P2   |                                                              |
 
 ## 6. Scaling & runtime

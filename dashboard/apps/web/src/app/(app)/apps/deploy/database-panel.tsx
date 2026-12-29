@@ -36,6 +36,7 @@ import {
     RotateCcw,
     Trash2
 } from "lucide-react";
+import { CrashCallout } from "./crash-callout";
 import { DatabaseWorkspace } from "./database-workspace";
 import { ProcessesSection, UsersSection, hasAccountTabs } from "./database-accounts-panel";
 import { TuningSection } from "./database-tuning-panel";
@@ -292,6 +293,7 @@ export function DatabaseManageDialog({
                                 onFixed={() => void load()}
                             />
                         ) : null}
+                        <CrashCallout kind="database" id={database.id} />
                         {tabs.length > 1 ? (
                             <ScrollRow>
                                 <SegmentedControl

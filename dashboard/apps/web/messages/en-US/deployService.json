@@ -18,7 +18,8 @@
     "attention": {
         "deployFailed": "The last deploy failed",
         "domainDown": "An address is down",
-        "cronFailing": "A scheduled job is failing"
+        "cronFailing": "A scheduled job is failing",
+        "crashing": "It keeps stopping"
     },
     "panel": {
         "removalPending": "Removal pending",
@@ -115,6 +116,14 @@
         "started": "{who} started it",
         "stopped": "{who} stopped it",
         "stoppedUnasked": "{who} stopped it: it was running although it was set to stopped",
+        "crashed": {
+            "memory": "It ran out of memory and stopped",
+            "error": "It stopped with an error",
+            "killed": "It was ended by force",
+            "stopped": "Something on the server stopped it",
+            "finished": "The program finished by itself",
+            "unknown": "It stopped unexpectedly"
+        },
         "resumed": "{who} set it back to running: it was stopped for failing to start and is up again",
         "tornDown": "{who} tore down the running deployment",
         "duplicated": "{who} duplicated it",
@@ -537,6 +546,21 @@
         "compare": "Compare",
         "deployLatest": "Deploy latest",
         "newerImage": "A newer image is published"
+    },
+    "crash": {
+        "restarted": "{count, plural, one {It stopped and started again} other {It stopped # times and is up again}}",
+        "looping": "It keeps stopping: {count, plural, one {once} other {# times}} in a row",
+        "down": "It stopped and did not start again",
+        "last": "Last time {when}.",
+        "memoryLimit": "Change its memory",
+        "reasons": {
+            "memory": "It ran out of memory. Give it more, or find what fills it.",
+            "error": "The program ended with an error (code {code}).",
+            "killed": "Something ended it by force: often the server running short of memory, or a stop that took too long.",
+            "stopped": "Something on the server asked it to stop.",
+            "finished": "The program finished by itself. A service has to keep running.",
+            "unknown": "The reason was not recorded. Its logs may say."
+        }
     },
     "failure": {
         "failedTitle": "Why it failed",
