@@ -281,6 +281,9 @@ describe("the work Polaris runs on a schedule", () => {
             // Two passes would race for the same due rows; each row is claimed on
             // its own, so this saves the time, not a duplicate.
             "outbound-webhooks",
+            // Two passes would each tell the same event, and race to start the
+            // same container on a server.
+            "overload-guard",
             // Two passes racing to set up the first NAS plan would each create
             // their own destination and plan for the same administrator.
             "own-data-protection",

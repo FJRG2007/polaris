@@ -260,6 +260,13 @@ export const SERVICE_SETTINGS_INDEX = {
             es: ["politica de reinicio", "reiniciar", "fallo", "reintentos", "caida"]
         }
     },
+    overloadPriority: {
+        section: "deploy",
+        keywords: {
+            en: ["overload", "out of memory", "oom", "priority", "restart"],
+            es: ["saturacion", "sin memoria", "oom", "prioridad", "reiniciar"]
+        }
+    },
     keepReleases: {
         section: "deploy",
         keywords: {

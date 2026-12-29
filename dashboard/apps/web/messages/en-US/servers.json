@@ -457,6 +457,37 @@
         "loadFailed": "Could not read this setting",
         "saveFailed": "Could not save this setting"
     },
+    "overload": {
+        "title": "Overload protection",
+        "hint": "A service that leaks memory or takes every core is held back before it brings the server down.",
+        "unavailable": "Update Polaris to protect this server from overload.",
+        "restart": "Restart as a last resort",
+        "restartHint": "When the server is about to stop answering, the heaviest service is restarted. Databases never are.",
+        "quiet": "Nothing has had to be held back.",
+        "loadFailed": "Could not read this server's protection",
+        "saveFailed": "Could not save this setting",
+        "unknownService": "A container",
+        "state": {
+            "running": "Protected",
+            "starting": "Starting",
+            "stopped": "Not running",
+            "unreachable": "No answer",
+            "unavailable": "Needs an update"
+        },
+        "held": {
+            "memory": "{service} is being held back: it was using up the memory.",
+            "cpu": "{service} is being held back: it was using every core."
+        },
+        "event": {
+            "memory-held": "{service} reached {used} of memory and was held to {limit}",
+            "cpu-held": "{service} took {used} of the processor and was held to {limit}",
+            "released": "{service} is no longer held back",
+            "restarted": "{service} was restarted while using {used}",
+            "helpless": "Memory ran out with nothing left that may be restarted",
+            "query-stopped": "A query on {service} using {used} was canceled ({who})",
+            "went-down": "The server ran out of memory and restarted; {service} was using {used}"
+        }
+    },
     "onboard": {
         "stepsLabel": "Steps to add this server",
         "steps": {

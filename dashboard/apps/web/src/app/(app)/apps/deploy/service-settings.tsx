@@ -9,6 +9,7 @@
 
 import { ServerPicker } from "@/components/server-picker";
 import { DeployHooksCard } from "./deploy-hooks-card";
+import { OverloadPriorityCard } from "./overload-priority-card";
 import { RestartPolicyCard } from "./restart-policy-card";
 import { BuildOptionsCard } from "./build-options-card";
 import { RestoreHistoryButton } from "@/components/restore-history";
@@ -881,6 +882,7 @@ export function SettingsTab({
                     parts={["strategy"]}
                 />
                 <RestartPolicyCard applicationId={app.id} canConfigure={configure} />
+                <OverloadPriorityCard applicationId={app.id} canConfigure={configure} />
                 <SourceCards {...sourceProps} part="releases" />
                 {can("deploy.run") && <DeployHooksCard applicationId={app.id} />}
             </SettingsSection>

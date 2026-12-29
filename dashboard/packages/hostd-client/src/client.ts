@@ -356,6 +356,31 @@ export class HostdClient {
     }
 
     /**
+     * What the overload guard on this host last saw and did, for
+     * `lib/overload-guard` to validate. Null from a daemon that predates it.
+     */
+    public async hostGuard(): Promise<{ status: unknown } | null> {
+        const response = await this.call("GET", "/v1/host/guard");
+        if (response.status === 404) return null;
+        if (response.status !== 200) {
+            throw new Error(`hostd guard reading failed (${response.status})`);
+        }
+        const parsed = JSON.parse(response.body) as { status?: unknown };
+        return { status: parsed.status ?? null };
+    }
+
+    /** Replace the overload guard's policy. False when the daemon did not take it. */
+    public async setHostGuard(policy: {
+        readonly enabled: boolean;
+        readonly restart: boolean;
+        readonly protect: readonly string[];
+        readonly expendable: readonly string[];
+    }): Promise<boolean> {
+        const response = await this.call("POST", "/v1/host/guard", JSON.stringify(policy));
+        return response.status === 200;
+    }
+
+    /**
      * The addresses on the host's own interfaces (the dashboard only sees its
      * docker bridge). Null from a daemon that predates the call.
      */

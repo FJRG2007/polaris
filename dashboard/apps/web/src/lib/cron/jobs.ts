@@ -108,6 +108,7 @@ import { sweepHostSpace, sweepServerSpace } from "@/lib/deploy/host-housekeeping
 import { sweepReleaseImages } from "@/lib/deploy/release-retention";
 import { watchDisks } from "@/lib/deploy/disk-watch";
 import { watchDiskHealth } from "@/lib/disk-health/service";
+import { watchOverload } from "@/lib/overload-guard/service";
 import { ensureOwnProtection } from "@/lib/backups/own-protection";
 import { runCutoverPass } from "@/lib/deploy/dns-cutover-service";
 import { reapplyAfterClockChange, refreshServiceCategories } from "@/lib/dns-blocker/service";
@@ -1093,6 +1094,17 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         everyMs: Number(process.env.POLARIS_DISK_HEALTH_MS) || 10 * MINUTE,
         leaseMs: 20 * MINUTE,
         run: async () => (await watchDiskHealth()).filter((one) => one.level !== null).length
+    },
+    {
+        key: "overload-guard",
+        // Every minute. The guard acts by itself, on the machine; this is what
+        // installs it on a server that has none, hands it the policy, and says
+        // what it had to do while it is still news.
+        everyMs: Number(process.env.POLARIS_OVERLOAD_GUARD_MS) || MINUTE,
+        // Leased: two passes would each tell the same event, and race to start
+        // the same container on a server. Long, for a first image on a slow line.
+        leaseMs: 15 * MINUTE,
+        run: watchOverload
     },
     {
         key: "own-data-protection",

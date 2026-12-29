@@ -17,6 +17,8 @@ import { setExternalNetworks } from "@/lib/deploy/external-networks";
 import { requireApplicationAccess } from "@/lib/deploy-project-access";
 import { externalNetworksSchema } from "@/lib/deploy/external-networks-schema";
 import type { RestartPolicy } from "@polaris/deploy";
+import { overloadPrioritySchema, type OverloadPriority } from "@/lib/overload-guard/report";
+import { readOverloadPriority, setOverloadPriority } from "@/lib/deploy/overload-priority";
 import { readRestartPolicy, restartPolicySchema, setRestartPolicy } from "@/lib/deploy/restart-policy";
 import {
     deployBehaviour,
@@ -152,6 +154,41 @@ export async function setRestartPolicyAction(
             metadata: { ...parsed.data }
         });
         revalidatePath(DEPLOY_PATH);
+        return {};
+    } catch (caught) {
+        return failure(caught, "behaviour.saveFailed");
+    }
+}
+
+export async function overloadPriorityAction(
+    applicationId: string
+): Promise<{ error?: string; priority?: OverloadPriority }> {
+    const user = await requirePermission("deploy.read");
+    try {
+        const access = await requireApplicationAccess(applicationId, user.id, "project.read");
+        return { priority: await readOverloadPriority(applicationId, access.ownerId) };
+    } catch (caught) {
+        return failure(caught, "behaviour.loadFailed");
+    }
+}
+
+export async function setOverloadPriorityAction(
+    applicationId: string,
+    value: unknown
+): Promise<{ error?: string }> {
+    const user = await requirePermission("deploy.manage");
+    const parsed = overloadPrioritySchema.safeParse(value);
+    if (!parsed.success) return { error: await reply("behaviour.saveFailed") };
+    try {
+        const access = await requireApplicationAccess(applicationId, user.id, "service.configure");
+        if (!(await setOverloadPriority(applicationId, access.ownerId, parsed.data))) return {};
+        await recordDeployAudit({
+            actorId: user.id,
+            action: "deploy.app.overloadPriority",
+            targetType: "application",
+            targetId: applicationId,
+            metadata: { priority: parsed.data }
+        });
         return {};
     } catch (caught) {
         return failure(caught, "behaviour.saveFailed");
