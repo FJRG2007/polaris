@@ -421,6 +421,11 @@ async function applyOps(
     if (!job) throw new EquipmentRefusal("rejected", "no rollback job");
     const done: Op[] = [];
     try {
+        // RouterOS parses a whole script before running it: one it cannot parse
+        // still hands back an id, leaves no job, and nothing would undo the change.
+        const jobs = await router.list("/system/script/job", [".id"]);
+        if (!jobs.some((one) => one[".id"] === job))
+            throw new EquipmentRefusal("rejected", "the rollback job did not start");
         for (const op of ops) {
             if (Date.now() - started > WRITE_BUDGET_MS)
                 throw new EquipmentRefusal("unreachable", "the change took too long");
@@ -429,9 +434,10 @@ async function applyOps(
         }
     } catch (error) {
         // Still connected: undo now rather than in two minutes, and stop the job.
-        await router
-            .command("/execute", { script: inverseScript(done), "as-string": "" })
-            .catch(() => undefined);
+        if (done.length > 0)
+            await router
+                .command("/execute", { script: inverseScript(done), "as-string": "" })
+                .catch(() => undefined);
         // A job left running would undo whatever is changed next: the router stays held.
         await router.remove("/system/script/job", job).catch(() => {
             throw new EquipmentRefusal("unconfirmed");

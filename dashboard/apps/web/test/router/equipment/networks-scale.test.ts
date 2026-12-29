@@ -110,6 +110,7 @@ describe("many networks", () => {
     it("applies many networks under one undo job per step, each confirmed", async () => {
         const transport = fx.replay(
             fx.on("POST", "/rest/execute", { body: { ret: "*2F" } }),
+            fx.on("GET", "/rest/system/script/job", { body: [{ ".id": "*2F" }] }),
             fx.on("DELETE", "/rest/system/script/job/*2F", { status: 204 }),
             fx.on("GET", "/rest/system/resource", { body: fx.ROS_RESOURCE }),
             fx.on("GET", "/rest/interface/list", {

@@ -38,6 +38,7 @@ function routerWith(...first: fx.Route[]) {
     const transport = fx.replay(
         ...first,
         fx.on("POST", "/rest/execute", { body: { ret: "*2F" } }),
+        fx.on("GET", "/rest/system/script/job", { body: [{ ".id": "*2F" }] }),
         fx.on("GET", "/rest/system/resource", { body: fx.ROS_RESOURCE }),
         fx.on("GET", "/rest/interface/bridge", {
             body: [{ ".id": "*20", name: "bridge", "vlan-filtering": "false" }]
@@ -48,7 +49,7 @@ function routerWith(...first: fx.Route[]) {
             request.method === "PUT" ? { status: 201, body: { ".id": "*99" } } : undefined,
         (request) => (request.method === "PATCH" ? { body: {} } : undefined)
     );
-    return new RouterOs(TARGET, transport);
+    return Object.assign(new RouterOs(TARGET, transport), { sent: transport.sent });
 }
 
 const job = (answer: Parameters<typeof fx.on>[2]) =>
@@ -106,5 +107,21 @@ describe("canceling the undo job", () => {
         quiet();
         const router = routerWith(fx.on("DELETE", "/rest/ip/firewall/connection/*1", NOT_FOUND));
         await expect(router.remove("/ip/firewall/connection", "*1")).resolves.toBe(false);
+    });
+
+    it("changes nothing when the job is not there right after it was started", async () => {
+        quiet();
+        // A script RouterOS could not parse: an id comes back, no job is listed.
+        const router = routerWith(
+            fx.on("GET", "/rest/system/script/job", { body: [] }),
+            job(NOT_FOUND)
+        );
+        await expect(applyToRouter(router, plan, null)).rejects.toMatchObject({
+            code: "rejected"
+        });
+        const written = router.sent.filter(
+            (one) => !["GET", "DELETE"].includes(one.method) && !one.url.endsWith("/backup/save")
+        );
+        expect(written.map((one) => one.url.replace(/^.*\/rest/, ""))).toEqual(["/execute"]);
     });
 });

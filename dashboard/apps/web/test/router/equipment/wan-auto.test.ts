@@ -316,6 +316,7 @@ describe("the whole pass, against the incident's router", () => {
             fx.on("GET", "/rest/tool/netwatch", { body: [handWatch] }),
             fx.on("GET", "/rest/ip/dns", { body: { servers: "1.1.1.1,9.9.9.9" } }),
             fx.on("GET", "/rest/interface/list", { body: [{ ".id": "*2000010", name: "LAN" }] }),
+            fx.on("GET", "/rest/system/script/job", { body: [{ ".id": "*2F" }] }),
             (request) => (request.method === "GET" ? { body: [] } : undefined),
             fx.on("POST", "/rest/execute", { body: { ret: "*2F" } }),
             fx.on("DELETE", "/rest/system/script/job/*2F", { status: 204 }),

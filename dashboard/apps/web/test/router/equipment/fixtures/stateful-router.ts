@@ -37,6 +37,7 @@ export function statefulRouter(initial: Record<string, Records> = {}): StatefulR
         if (failing.has(`${request.method} ${path}`))
             return answer(400, { error: 400, message: "Bad Request", detail: "refused" });
         if (path === "/execute") return answer(200, { ret: "*5F" });
+        if (path === "/system/script/job") return answer(200, [{ ".id": "*5F" }]);
         if (path === "/system/script/job/*5F") return answer(200, {});
         if (path === "/system/resource") return answer(200, { version: "7.16" });
         const body = request.body ? (JSON.parse(request.body) as Record<string, string>) : {};
