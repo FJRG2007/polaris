@@ -12,6 +12,7 @@ import { notFound } from "next/navigation";
 import { host } from "@polaris/app-host";
 import * as access from "../../../lib/page-access";
 import { StatusPagesScreen } from "../../../screens/manager";
+import { SECTIONS, type Section } from "../../../model/sections";
 
 export const dynamic = "force-dynamic";
 
@@ -27,9 +28,10 @@ export default async function StatusPagesPage({
         params.then((all) => all.path)
     ]);
     const path = Array.isArray(raw) ? raw : raw ? [raw] : [];
-    if (path.length > 1) notFound();
-    const [id] = path;
+    const [id, section = "overview", monitor] = path;
     if (id !== undefined && !UUID.test(id)) notFound();
+    if (path.length > 3 || !(SECTIONS as readonly string[]).includes(section)) notFound();
+    if (monitor !== undefined && (section !== "monitors" || !UUID.test(monitor))) notFound();
     const manager = await access.isStatusManager(user);
     if (!manager) {
         const reaches = id
@@ -38,5 +40,12 @@ export default async function StatusPagesPage({
         // Nobody shared anything: the same refusal as before.
         if (!reaches) await host.session.requirePermission("status.manage");
     }
-    return <StatusPagesScreen key={id ?? "list"} pageId={id ?? null} manager={manager} />;
+    return (
+        <StatusPagesScreen
+            pageId={id ?? null}
+            section={section as Section}
+            monitorId={monitor ?? null}
+            manager={manager}
+        />
+    );
 }
