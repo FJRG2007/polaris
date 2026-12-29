@@ -48,12 +48,14 @@
 import {
     browserIntegrityFailure,
     evaluateWafRules,
+    heldByMaintenance,
     injectionFailure,
     ipAllowed,
     isPolarisOwnPath,
     isStaticAssetPath,
     reputationSparesPath,
     signInLiftsBan,
+    type GuardMaintenance,
     type WafBlockCause,
     type WafCustomRule,
     type WafIntelEntry,
@@ -169,6 +171,7 @@ export type GuardDecision =
       }
     | { readonly status: 302; readonly location: string; readonly setCookie?: string }
     | { readonly status: 503; readonly challenge: string; readonly bits: number }
+    | { readonly status: 503; readonly maintenance: GuardMaintenance }
     | { readonly status: 503; readonly signInUnavailable: true };
 
 /** The originating client IP as Traefik forwarded it (leftmost X-Forwarded-For).
@@ -384,6 +387,12 @@ export function evaluate(req: GuardRequest, cfg: GuardConfig): GuardDecision {
             };
         }
     }
+
+    // Off the air on purpose. Ahead of the operator's own rules, because one that
+    // admits a request admits it past the firewall, not into a service somebody is
+    // working on: who still gets in is the maintenance's own list.
+    if (heldByMaintenance(rule.maintenance, clientIp(req.forwardedFor), cfg.now))
+        return { status: 503, maintenance: rule.maintenance };
 
     // Custom rules next, before the login handoff: a rule that admits a request is
     // meant to admit it, and one that blocks it should not first be sent round a

@@ -275,6 +275,36 @@
         "noOutput": "No imprimió nada.",
         "deleteTitle": "Borrar tarea programada"
     },
+    "maintenance": {
+        "title": "Mantenimiento",
+        "short": "Los visitantes ven una página que avisa de que volverá, incluso con el servicio parado.",
+        "active": "En mantenimiento",
+        "heading": "Título",
+        "message": "Mensaje",
+        "titlePlaceholder": "Volvemos enseguida",
+        "messagePlaceholder": "Qué está pasando, con tus palabras",
+        "until": "Termina solo",
+        "untilHint": "Vacío: hasta que lo apagues.",
+        "endsAt": "Termina: {at}.",
+        "allow": "Direcciones que sí entran",
+        "addMine": "Añadir mía",
+        "badAddress": "{address} no es una dirección ni un rango",
+        "tooMany": "Hasta {max} direcciones",
+        "past": "Elige una hora que no haya pasado",
+        "noDomains": "Añade antes un dominio: esto es lo que ven sus visitantes.",
+        "checking": "Comprobando qué ven los visitantes...",
+        "seen": "Comprobado: los visitantes ven esta página.",
+        "notSeen": "Guardado, pero el servicio sigue respondiendo a sus visitantes. Actualiza Polaris y el servidor donde está, y vuelve a probar.",
+        "guardTooOld": "Este servidor aún no puede mostrarla. Actualiza Polaris desde Ajustes.",
+        "loadFailed": "No se pudo leer el mantenimiento",
+        "saveFailed": "No se pudo guardar. Reinténtalo."
+    },
+    "downPage": {
+        "title": "Cuando se cae",
+        "short": "Lo que leen los visitantes si el servicio deja de responder.",
+        "titlePlaceholder": "Esta app no está en marcha",
+        "messagePlaceholder": "Dónde encontrarte mientras tanto"
+    },
     "groups": {
         "open": "Grupos de variables",
         "title": "Grupos de variables",

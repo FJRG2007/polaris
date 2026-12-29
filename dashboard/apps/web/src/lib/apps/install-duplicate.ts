@@ -22,6 +22,7 @@
  */
 
 import { prisma } from "@polaris/db";
+import { edgeConfigForCopy } from "@polaris/core";
 import { revealEnvVar, setEnvVars } from "@/lib/env-var-service";
 import { publishAccessChange } from "@/lib/access-live";
 import { createVolume, volumeMountSource } from "@/lib/deploy-volume-service";
@@ -222,7 +223,7 @@ export async function createInstallCopy(
                 updateCheck: source.updateCheck,
                 privateNetwork: source.privateNetwork,
                 externalNetworks: source.externalNetworks,
-                edgeConfig: source.edgeConfig,
+                edgeConfig: edgeConfigForCopy(source.edgeConfig),
                 overlapVolumes: source.overlapVolumes,
                 preDeployCommand: source.preDeployCommand,
                 drainSeconds: source.drainSeconds

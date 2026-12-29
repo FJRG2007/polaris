@@ -6,12 +6,13 @@
  * forwardAuth check, so Traefik can point at `/authz` (or any path) uniformly.
  */
 
-import { VACANT_PATH } from "@polaris/core";
+import { downPageWords, VACANT_PATH } from "@polaris/core";
 import { sendVacant } from "./vacant.js";
 import { sendRedirect } from "./redirect.js";
 import { blockLog, sendBlocked } from "./block-page.js";
 import { sendSignInUnavailable } from "./signin-unavailable.js";
 import { sendChallenge } from "./challenge-page.js";
+import { sendMaintenance } from "./maintenance-page.js";
 import { clientIp, evaluate, type GuardConfig } from "./authz.js";
 import {
     TAILNET_COOKIES_PATH,
@@ -27,7 +28,7 @@ export const GUARD_FEATURES_HEADER = "x-polaris-guard-features";
 
 /** What this guard enforces beyond the rules every guard has always read. `frame` is
  *  the proxy merging framing protection into the app's own response headers. */
-export const GUARD_FEATURES = "challenge,frame,ed25519,blocks,vacant";
+export const GUARD_FEATURES = "challenge,frame,ed25519,blocks,vacant,maintenance";
 
 /** First value of a request header (Node lower-cases header names). */
 function header(req: IncomingMessage, name: string): string | undefined {
@@ -63,7 +64,10 @@ export function createGuardServer(config: () => GuardConfig): Server {
             sendVacant(res, {
                 host: header(req, "x-forwarded-host") ?? header(req, "host"),
                 accept: header(req, "accept"),
-                path: url
+                path: url,
+                // Only here: no visitor's own path ever reaches this listener, so
+                // nobody can write words of theirs on somebody else's domain.
+                words: downPageWords(url)
             });
             return;
         }
@@ -120,6 +124,16 @@ export function createGuardServer(config: () => GuardConfig): Server {
                 sendSignInUnavailable(res, {
                     host: header(req, "x-forwarded-host"),
                     accept: header(req, "accept")
+                });
+                return;
+            }
+            if ("maintenance" in decision) {
+                sendMaintenance(res, {
+                    maintenance: decision.maintenance,
+                    host: header(req, "x-forwarded-host"),
+                    accept: header(req, "accept"),
+                    acceptLanguage: header(req, "accept-language"),
+                    now: Math.floor(Date.now() / 1000)
                 });
                 return;
             }

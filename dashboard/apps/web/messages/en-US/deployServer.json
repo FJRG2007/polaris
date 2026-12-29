@@ -50,6 +50,12 @@
         "deleteFailed": "Could not delete the service",
         "duplicateFailed": "Could not duplicate the service"
     },
+    "maintenance": {
+        "readFailed": "Could not read the maintenance page",
+        "invalid": "Those settings are not valid",
+        "past": "Choose a time that has not passed",
+        "saveFailed": "Could not save the maintenance page"
+    },
     "variables": {
         "gone": "That variable no longer exists",
         "revealFailed": "Could not reveal the variable",

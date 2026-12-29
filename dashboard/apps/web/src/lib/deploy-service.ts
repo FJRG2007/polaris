@@ -139,6 +139,8 @@ import {
     appEdgeConfigSchema,
     applicationDefaultWafPresets,
     type AppEdgeConfig,
+    edgeConfigForCopy,
+    guardMaintenance,
     hostnameCovers,
     isTunnelHostname,
     isWildcardHostname,
@@ -1263,12 +1265,15 @@ export async function setApplicationEdgeConfig(
     });
     if (!app) throw new Error("Application not found");
     // How traffic is spread over copies and releases is set from Scaling and from
-    // the deployments, not from this screen, so what those saved is kept.
+    // the deployments, and what visitors read from its own cards, not from this
+    // screen, so what those saved is kept.
     const stored = parseAppEdgeConfig(app.edgeConfig);
     const next = {
         ...appEdgeConfigSchema.parse(config),
         balancing: stored.balancing,
-        canary: stored.canary
+        canary: stored.canary,
+        maintenance: stored.maintenance,
+        downPage: stored.downPage
     };
     await prisma.application.update({
         where: { id: app.id },
@@ -1572,6 +1577,9 @@ async function publishAppRoutes(
             challenge: machineProtocol.has(domain.applicationId)
                 ? false
                 : await challengeActive(domain.applicationId, edge.challenge, flooded),
+            maintenance: machineProtocol.has(domain.applicationId)
+                ? undefined
+                : guardMaintenance(edge.maintenance, Date.now()),
             appHostnames: domains
                 .filter((other) => other.applicationId === domain.applicationId)
                 .map((other) => normalizeDeployHostname(other.hostname) ?? other.hostname)
@@ -1834,6 +1842,7 @@ async function publishAppRoutes(
                 certResolver: "none",
                 edge,
                 challenge: await challengeActive(app.id, edge.challenge, flooded),
+                maintenance: guardMaintenance(edge.maintenance, Date.now()),
                 dialHost: privately
                     ? deployReleases.edgeDialName(
                           deployReleases.serviceRef(app.environment.project.slug, app.slug, app.id),
@@ -1926,7 +1935,7 @@ function canaryRoute(
 }
 
 /** The per-service edge settings a route carries, resolved once per service. */
-type EdgeRouteFields = Pick<AppRoute, "edge" | "challenge" | "appHostnames">;
+type EdgeRouteFields = Pick<AppRoute, "edge" | "challenge" | "maintenance" | "appHostnames">;
 
 /** One row of the query above, narrowed to what a remote push reads. */
 type RoutableDomain = {
@@ -3120,7 +3129,7 @@ export async function duplicateApplication(
             // A copy is reached the way the original is, and guarded the same way.
             publishPort: app.publishPort,
             publishPortChosen: app.publishPortChosen,
-            edgeConfig: app.edgeConfig
+            edgeConfig: edgeConfigForCopy(app.edgeConfig)
         }
     });
     // With their ciphertext: copying only `value` gave every secret on the copy

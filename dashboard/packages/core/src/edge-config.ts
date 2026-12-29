@@ -19,6 +19,12 @@
  */
 
 import { z } from "zod";
+import {
+    NO_MAINTENANCE,
+    NO_PAGE,
+    serviceMaintenanceSchema,
+    servicePageSchema
+} from "./maintenance.js";
 
 /* -------------------------------------------------------------------------- */
 /* Hostnames                                                                   */
@@ -337,7 +343,11 @@ export const appEdgeConfigSchema = z.object({
     redirects: z.array(edgeRedirectSchema).max(EDGE_REDIRECTS_MAX).default([]),
     rewrites: z.array(edgeRewriteSchema).max(EDGE_REWRITES_MAX).default([]),
     balancing: edgeBalancingSchema.default({ sticky: false, healthPath: null }),
-    canary: edgeCanarySchema.nullable().default(null)
+    canary: edgeCanarySchema.nullable().default(null),
+    /** Taken off the air on purpose, with a page of its own. */
+    maintenance: serviceMaintenanceSchema.default(NO_MAINTENANCE),
+    /** What visitors read when the service is down by itself. */
+    downPage: servicePageSchema.default(NO_PAGE)
 });
 export type AppEdgeConfig = z.infer<typeof appEdgeConfigSchema>;
 
@@ -388,6 +398,8 @@ export function parseAppEdgeConfig(raw: string | null | undefined): AppEdgeConfi
     const challenge = z.enum(EDGE_CHALLENGE_MODES).safeParse(obj.challenge);
     const balancing = edgeBalancingSchema.safeParse(obj.balancing ?? {});
     const canary = edgeCanarySchema.safeParse(obj.canary);
+    const maintenance = serviceMaintenanceSchema.safeParse(obj.maintenance ?? {});
+    const downPage = servicePageSchema.safeParse(obj.downPage ?? {});
     return {
         rateLimits: each(obj.rateLimits, edgeRateLimitSchema, EDGE_RATE_LIMITS_MAX),
         concurrency: concurrency.success ? concurrency.data : 0,
@@ -397,8 +409,20 @@ export function parseAppEdgeConfig(raw: string | null | undefined): AppEdgeConfi
         redirects: each(obj.redirects, edgeRedirectSchema, EDGE_REDIRECTS_MAX),
         rewrites: each(obj.rewrites, edgeRewriteSchema, EDGE_REWRITES_MAX),
         balancing: balancing.success ? balancing.data : EMPTY_EDGE_CONFIG.balancing,
-        canary: canary.success ? canary.data : null
+        canary: canary.success ? canary.data : null,
+        maintenance: maintenance.success ? maintenance.data : NO_MAINTENANCE,
+        downPage: downPage.success ? downPage.data : NO_PAGE
     };
+}
+
+/** The edge settings a copy of a service starts with: the same, but on the air. */
+export function edgeConfigForCopy(raw: string): string {
+    const config = parseAppEdgeConfig(raw);
+    if (!config.maintenance.enabled) return raw;
+    return JSON.stringify({
+        ...config,
+        maintenance: { ...config.maintenance, enabled: false, until: null }
+    });
 }
 
 /** Whether a config asks the edge for anything at all - the common case is not. */

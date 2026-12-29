@@ -22,9 +22,16 @@ import { writeDynamicFile } from "@/lib/traefik-dynamic";
 import { encodeGuardRule, signEdgeOrigin } from "@polaris/core/waf";
 import { NO_ROUTES_FILE } from "@polaris/core";
 import * as exposure from "@/lib/deploy/exposure-deny";
-import type { AppEdgeConfig, WafCustomRule, WafFrameRule, WafPrincipalGrant } from "@polaris/core";
+import type {
+    AppEdgeConfig,
+    GuardMaintenance,
+    WafCustomRule,
+    WafFrameRule,
+    WafPrincipalGrant
+} from "@polaris/core";
 import {
     declaresFraming,
+    downPagePath,
     fallbackFrameHeaders,
     isWildcardHostname,
     normalizeDeployHostname,
@@ -54,6 +61,8 @@ export interface AppRoute {
      *  "on", or "auto" while the flood check has it marked. Resolved by the caller,
      *  because "auto" depends on what the edge log says this minute. */
     readonly challenge?: boolean;
+    /** Off the air on purpose, with the page its visitors get. */
+    readonly maintenance?: GuardMaintenance;
     /** "le" (Let's Encrypt), "none" (plain HTTP, TLS handled upstream), or the
      *  edge's default cert for anything else (a LAN/internal name). */
     readonly certResolver: string;
@@ -181,7 +190,8 @@ function needsGuard(route: AppRoute): boolean {
         route.browserIntegrity === true ||
         route.sqlInjectionProtection === true ||
         route.xssProtection === true ||
-        route.challenge === true
+        route.challenge === true ||
+        route.maintenance !== undefined
     );
 }
 
@@ -356,6 +366,9 @@ export interface RenderOptions {
      *  guard older than that) leaves a route on the blind fallback header instead of
      *  sending it through a proxy that would do nothing to it. */
     readonly frameAvailable?: boolean;
+    /** Whether the guard writes a service's own words on the page for one that is
+     *  down. False leaves the page every other service has. */
+    readonly wordsAvailable?: boolean;
 }
 
 /** The one compress middleware every proxied route shares. */
@@ -432,6 +445,7 @@ function routeMiddlewares(
             xssProtection: route.xssProtection === true,
             emailObfuscation: route.emailObfuscation === true,
             challenge: route.challenge === true,
+            maintenance: route.maintenance,
             // Only when this route really is the guard's to frame-protect: a route
             // the guard cannot merge for gets the fallback header instead.
             frameAncestors:
@@ -867,8 +881,20 @@ export function renderDynamicConfig(
         // First in the chain, so it wraps the rest of it and the service behind it. It
         // only ever fires on a status the app never returned, so nothing else in the
         // chain is affected by sitting inside it.
+        const words = route.edge?.downPage;
+        const own =
+            vacant && options.wordsAvailable === true && words && (words.title || words.message)
+                ? `${name}-down`
+                : null;
+        if (own && words)
+            defs.set(
+                own,
+                `    ${own}:\n      errors:\n        status: ["502", "504"]\n        service: ${VACANT}\n        query: "${downPagePath(words)}"`
+            );
         const appMw = [
-            ...(vacant ? [route.asleep === true ? VACANT_ASLEEP_ERRORS : VACANT_ERRORS] : []),
+            ...(vacant
+                ? [route.asleep === true ? VACANT_ASLEEP_ERRORS : (own ?? VACANT_ERRORS)]
+                : []),
             ...routeMiddlewares(route, name, defs, options, edge),
             // Last, so it strips the headers whatever an earlier middleware added.
             exposure.EXPOSURE_HEADERS_MIDDLEWARE
@@ -1073,6 +1099,10 @@ export class LocalRouter implements Router {
             guardVacantUpstream(),
             wantsFrame ? guardSupportsFeature("frame") : Promise.resolve(false)
         ]);
+        // The words are only read on the listener no visitor reaches, so a guard that
+        // serves the page on the other one shows the plain page instead.
+        const wordsAvailable =
+            vacantUpstream === guardUrl() && (await guardSupportsFeature("maintenance"));
         if (wantsProxy && !proxyAvailable) {
             const affected = routes.filter((route) => route.emailObfuscation === true).length;
             console.warn(
@@ -1102,6 +1132,7 @@ export class LocalRouter implements Router {
                 vacantAvailable,
                 ...(vacantUpstream ? { vacantUpstream } : {}),
                 frameAvailable: frameAvailable && proxyAvailable,
+                wordsAvailable,
                 vacantZones: this.vacantZones,
                 vacantSecureZones: await trustedVacantZones(this.vacantZones)
             }),
