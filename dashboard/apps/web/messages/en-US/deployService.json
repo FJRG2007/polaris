@@ -938,6 +938,20 @@
             "always": "Started again whenever it exits, unless you stopped it."
         }
     },
+    "overload": {
+        "title": "If the server runs out of memory",
+        "saveFailed": "Could not save this setting",
+        "option": {
+            "normal": "Restart if needed",
+            "first": "Restart this first",
+            "never": "Never restart"
+        },
+        "hint": {
+            "normal": "Restarted only if it is the heaviest service on the server.",
+            "first": "Restarted before any other service on the server.",
+            "never": "Other services are restarted instead of this one."
+        }
+    },
     "buildOptions": {
         "title": "Build arguments",
         "description": "Values the Dockerfile reads with ARG, and the stage the build stops at. They stay in the image's history, so keep secrets in Variables.",

@@ -771,6 +771,18 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: true }
     },
     {
+        id: "server.overload",
+        group: "deploy",
+        label: "A service nearly took a server down",
+        description:
+            "Polaris held back or restarted a service that was using up a server's memory or processor.",
+        level: "warning",
+        target: "/apps/servers/[serverId]",
+        // On: the server is still up because of it, but the service has a leak or
+        // a runaway query that will come back until somebody looks.
+        defaults: { inapp: true, email: true }
+    },
+    {
         id: "backups.protected",
         group: "deploy",
         label: "Polaris set up its own backup",

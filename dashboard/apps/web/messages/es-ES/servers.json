@@ -457,6 +457,37 @@
         "loadFailed": "No se pudo leer este ajuste",
         "saveFailed": "No se pudo guardar este ajuste"
     },
+    "overload": {
+        "title": "Protección contra saturación",
+        "hint": "Un servicio que pierde memoria o acapara los núcleos se frena antes de que tumbe el servidor.",
+        "unavailable": "Actualiza Polaris para proteger este servidor de la saturación.",
+        "restart": "Reiniciar como último recurso",
+        "restartHint": "Si el servidor está a punto de no responder, se reinicia el servicio más pesado. Nunca una base de datos.",
+        "quiet": "No ha hecho falta frenar nada.",
+        "loadFailed": "No se pudo leer la protección de este servidor",
+        "saveFailed": "No se pudo guardar este ajuste",
+        "unknownService": "Un contenedor",
+        "state": {
+            "running": "Protegido",
+            "starting": "Iniciando",
+            "stopped": "Parada",
+            "unreachable": "No responde",
+            "unavailable": "Falta actualizar"
+        },
+        "held": {
+            "memory": "{service} está frenado: estaba agotando la memoria.",
+            "cpu": "{service} está frenado: acaparaba todos los núcleos."
+        },
+        "event": {
+            "memory-held": "{service} llegó a {used} de memoria y se limitó a {limit}",
+            "cpu-held": "{service} usó el {used} del procesador y se limitó al {limit}",
+            "released": "{service} ya no está frenado",
+            "restarted": "{service} se reinició cuando usaba {used}",
+            "helpless": "Se agotó la memoria y no quedaba nada que se pudiera reiniciar",
+            "query-stopped": "Se canceló una consulta en {service} que usaba {used} ({who})",
+            "went-down": "El servidor se quedó sin memoria y se reinició; {service} usaba {used}"
+        }
+    },
     "onboard": {
         "stepsLabel": "Pasos para agregar el servidor",
         "steps": {
