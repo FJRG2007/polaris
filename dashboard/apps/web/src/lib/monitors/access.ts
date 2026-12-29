@@ -13,7 +13,7 @@ import "server-only";
 import * as core from "@polaris/core";
 import type { Prisma } from "@polaris/db";
 import { grantedSubjects } from "@/lib/access/grants";
-import { requireUser, sessionCan } from "@/lib/session";
+import { requirePermission, requireUser, sessionCan } from "@/lib/session";
 
 export interface MonitorAccess {
     readonly userId: string;
@@ -41,6 +41,13 @@ export async function monitorAccess(): Promise<MonitorAccess> {
               .filter(([, capability]) => core.atLeast("status.page", capability, "edit"))
               .map(([id]) => id);
     return { userId: user.id, manager, viewer, pages };
+}
+
+/** A screen's guard: somebody with no monitor to see is refused the way the
+ *  rest of Watch refuses. */
+export async function requireMonitorPage(): Promise<void> {
+    const access = await monitorAccess();
+    if (!access.viewer && access.pages.length === 0) await requirePermission("deploy.read");
 }
 
 const onPages = (pages: readonly string[]) => ({ component: { pageId: { in: [...pages] } } });
