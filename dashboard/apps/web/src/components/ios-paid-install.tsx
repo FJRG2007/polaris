@@ -120,7 +120,11 @@ export function IosPaidInstall() {
                     ) : (
                         <p className="flex min-w-0 items-center gap-2 text-muted-foreground" aria-live="polite">
                             {view.state === "preparing" ? <Loader2 className="size-4 shrink-0 animate-spin" /> : null}
-                            <span className="min-w-0">{t(`downloads.mobile.paidState.${view.state}`)}</span>
+                            <span className="min-w-0">{view.state === "preparing"
+                                    ? t("downloads.mobile.paidState.preparing")
+                                    : view.state === "processing"
+                                      ? t("downloads.mobile.paidState.processing")
+                                      : t("downloads.mobile.paidState.failed")}</span>
                         </p>
                     )}
                 </li>
