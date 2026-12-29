@@ -24,7 +24,18 @@ import { RelativeTime } from "@/components/relative-time";
 import { DbEngineIcon } from "@/components/db-engine-icon";
 import { useDisplayFormat } from "@/components/display-format";
 import type { DataConnectionView } from "@/lib/data/connections";
-import { ArrowRight, Loader2, Pencil, Plug, Plus, Trash2 } from "lucide-react";
+import { RowActionsMenu, RowContextMenu, type RowAction } from "@/components/row-menu";
+import {
+    ArrowRight,
+    ArrowRightLeft,
+    CalendarClock,
+    HardDriveDownload,
+    Loader2,
+    Pencil,
+    Plug,
+    Plus,
+    Trash2
+} from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { dataText, whereText } from "@/lib/data/words";
 
@@ -42,6 +53,12 @@ export interface ConnectionTableProps {
     /** Save a database Polaris runs as a connection of one's own. */
     onSave: (connection: DataConnectionView) => void;
     onRemove: (connection: DataConnectionView) => void;
+    /** Back it up now. Absent for somebody who may not. */
+    onBackUp?: (connection: DataConnectionView) => void;
+    /** Its schedule and its copies. */
+    onBackups?: (connection: DataConnectionView) => void;
+    /** Copy its data into another database. Absent for somebody who may not. */
+    onMove?: (connection: DataConnectionView) => void;
     /** Shown in place of rows when the filters leave none. */
     noMatch: ReactNode;
 }
@@ -119,7 +136,10 @@ function ConnectionRow({
     onTest,
     onEdit,
     onSave,
-    onRemove
+    onRemove,
+    onBackUp,
+    onBackups,
+    onMove
 }: Omit<ConnectionTableProps, "rows" | "noMatch"> & { connection: DataConnectionView }) {
     const t = useTranslations("databases");
     const format = useDisplayFormat();
@@ -137,148 +157,189 @@ function ConnectionRow({
         run();
     };
 
+    const icon = "size-4 shrink-0";
+    const actions: RowAction[] = [
+        {
+            key: "open",
+            label: t("list.open"),
+            icon: <ArrowRight className={icon} />,
+            onSelect: () => onOpen(connection)
+        },
+        {
+            key: "test",
+            label: t("list.test"),
+            icon: <Plug className={icon} />,
+            disabled: busy,
+            onSelect: () => onTest(connection)
+        }
+    ];
+    if (onBackUp)
+        actions.push({
+            key: "backup",
+            label: t("backups.now"),
+            icon: <HardDriveDownload className={icon} />,
+            manage: true,
+            onSelect: () => onBackUp(connection)
+        });
+    if (onBackups)
+        actions.push({
+            key: "backups",
+            label: t("backups.open"),
+            icon: <CalendarClock className={icon} />,
+            manage: true,
+            onSelect: () => onBackups(connection)
+        });
+    if (onMove && connection.origin !== "polaris")
+        actions.push({
+            key: "move",
+            label: t("transfer.open"),
+            icon: <ArrowRightLeft className={icon} />,
+            manage: true,
+            onSelect: () => onMove(connection)
+        });
+    if (connection.origin === "managed")
+        actions.push({
+            key: "save",
+            label: t("list.save"),
+            icon: <Plus className={icon} />,
+            manage: true,
+            onSelect: () => onSave(connection)
+        });
+    if (connection.origin === "saved")
+        actions.push(
+            {
+                key: "edit",
+                label: t("list.edit"),
+                icon: <Pencil className={icon} />,
+                manage: true,
+                onSelect: () => onEdit(connection)
+            },
+            {
+                key: "remove",
+                label: t("view.remove"),
+                icon: <Trash2 className={icon} />,
+                manage: true,
+                danger: true,
+                onSelect: () => onRemove(connection)
+            }
+        );
+
     return (
-        <tr
-            onClick={() => onOpen(connection)}
-            className="cursor-pointer border-t border-border hover:bg-card-hover"
-        >
-            <td className="w-full max-w-0 px-3 py-2">
-                <span className="flex min-w-0 items-center gap-3">
-                    <DbEngineIcon engine={connection.engine} className="size-7 shrink-0" />
-                    <span className="min-w-0">
-                        <span className="flex min-w-0 items-center gap-1.5">
-                            {/* The keyboard's way in; the row is the pointer's. */}
-                            <button
-                                type="button"
-                                onClick={only(() => onOpen(connection))}
-                                className="min-w-0 truncate text-start font-medium hover:underline"
-                                title={connection.name}
-                            >
-                                {connection.name}
-                            </button>
-                            {connection.readOnly && <Badge>{t("view.readOnly")}</Badge>}
-                        </span>
-                        {connection.note && (
-                            <span
-                                className="block truncate text-xs text-muted-foreground"
-                                title={dataText(t, connection.note)}
-                            >
-                                {dataText(t, connection.note)}
+        <RowContextMenu title={connection.name} actions={actions}>
+            <tr
+                onClick={() => onOpen(connection)}
+                className="cursor-pointer border-t border-border hover:bg-card-hover"
+            >
+                <td className="w-full max-w-0 px-3 py-2">
+                    <span className="flex min-w-0 items-center gap-3">
+                        <DbEngineIcon engine={connection.engine} className="size-7 shrink-0" />
+                        <span className="min-w-0">
+                            <span className="flex min-w-0 items-center gap-1.5">
+                                {/* The keyboard's way in; the row is the pointer's. */}
+                                <button
+                                    type="button"
+                                    onClick={only(() => onOpen(connection))}
+                                    className="min-w-0 truncate text-start font-medium hover:underline"
+                                    title={connection.name}
+                                >
+                                    {connection.name}
+                                </button>
+                                {connection.readOnly && <Badge>{t("view.readOnly")}</Badge>}
                             </span>
-                        )}
+                            {connection.note && (
+                                <span
+                                    className="block truncate text-xs text-muted-foreground"
+                                    title={dataText(t, connection.note)}
+                                >
+                                    {dataText(t, connection.note)}
+                                </span>
+                            )}
+                        </span>
                     </span>
-                </span>
-            </td>
-            <td className="whitespace-nowrap px-3 py-2">
-                <span title={test?.ok ? test.detail : undefined}>
-                    {engine}
-                    {version && <span className="text-muted-foreground"> {version}</span>}
-                </span>
-            </td>
-            <td className="px-3 py-2">
-                <span className="flex flex-col items-start gap-0.5">
-                    <Badge variant={home === "external" ? "neutral" : "primary"}>
-                        {t(`list.homes.${home}`)}
-                    </Badge>
-                    <span
-                        className="block max-w-[14rem] truncate text-xs text-muted-foreground"
-                        title={whereText(t, connection.where)}
-                    >
-                        {whereText(t, connection.where)}
+                </td>
+                <td className="whitespace-nowrap px-3 py-2">
+                    <span title={test?.ok ? test.detail : undefined}>
+                        {engine}
+                        {version && <span className="text-muted-foreground"> {version}</span>}
                     </span>
-                </span>
-            </td>
-            <td className="px-3 py-2">
-                {connection.database ? (
-                    <span className="block max-w-[10rem] truncate" title={connection.database}>
-                        {connection.database}
+                </td>
+                <td className="px-3 py-2">
+                    <span className="flex flex-col items-start gap-0.5">
+                        <Badge variant={home === "external" ? "neutral" : "primary"}>
+                            {t(`list.homes.${home}`)}
+                        </Badge>
+                        <span
+                            className="block max-w-[14rem] truncate text-xs text-muted-foreground"
+                            title={whereText(t, connection.where)}
+                        >
+                            {whereText(t, connection.where)}
+                        </span>
                     </span>
-                ) : (
-                    <Absent />
-                )}
-            </td>
-            <td className="whitespace-nowrap px-3 py-2">
-                <Badge variant={status.tone} title={status.detail ? dataText(t, status.detail) : undefined}>
-                    {t(`list.status.${status.state}`)}
-                </Badge>
-            </td>
-            <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">
-                {connection.lastUsedAt ? (
-                    <span title={format.dateTime(connection.lastUsedAt)}>
-                        <RelativeTime iso={connection.lastUsedAt} />
-                    </span>
-                ) : connection.origin === "saved" ? (
-                    t("list.never")
-                ) : (
-                    <Absent />
-                )}
-            </td>
-            <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">
-                {connection.createdAt ? format.date(connection.createdAt) : <Absent />}
-            </td>
-            <td className="px-3 py-1.5">
-                <span className="flex items-center justify-end gap-0.5">
-                    <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        title={t("list.open")}
-                        aria-label={t("list.openNamed", { name: connection.name })}
-                        onClick={only(() => onOpen(connection))}
-                    >
-                        <ArrowRight className="size-4" />
-                    </Button>
-                    <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        title={t("list.test")}
-                        aria-label={t("list.testNamed", { name: connection.name })}
-                        disabled={busy}
-                        onClick={only(() => onTest(connection))}
-                    >
-                        {busy ? (
-                            <Loader2 className="size-4 animate-spin" />
-                        ) : (
-                            <Plug className="size-4" />
-                        )}
-                    </Button>
-                    {connection.origin === "saved" ? (
-                        <>
-                            <Button
-                                size="icon-sm"
-                                variant="ghost"
-                                title={t("list.edit")}
-                                aria-label={t("list.editNamed", { name: connection.name })}
-                                onClick={only(() => onEdit(connection))}
-                            >
-                                <Pencil className="size-4" />
-                            </Button>
-                            <Button
-                                size="icon-sm"
-                                variant="ghost"
-                                title={t("view.remove")}
-                                aria-label={t("list.removeNamed", { name: connection.name })}
-                                onClick={only(() => onRemove(connection))}
-                            >
-                                <Trash2 className="size-4" />
-                            </Button>
-                        </>
+                </td>
+                <td className="px-3 py-2">
+                    {connection.database ? (
+                        <span className="block max-w-[10rem] truncate" title={connection.database}>
+                            {connection.database}
+                        </span>
                     ) : (
-                        connection.origin === "managed" && (
-                            // The way to give it a name of your own, or to write to
-                            // it: what is listed here is read-only on purpose.
-                            <Button
-                                size="icon-sm"
-                                variant="ghost"
-                                title={t("list.save")}
-                                aria-label={t("list.saveNamed", { name: connection.name })}
-                                onClick={only(() => onSave(connection))}
-                            >
-                                <Plus className="size-4" />
-                            </Button>
-                        )
+                        <Absent />
                     )}
-                </span>
-            </td>
-        </tr>
+                </td>
+                <td className="whitespace-nowrap px-3 py-2">
+                    <Badge variant={status.tone} title={status.detail ? dataText(t, status.detail) : undefined}>
+                        {t(`list.status.${status.state}`)}
+                    </Badge>
+                </td>
+                <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">
+                    {connection.lastUsedAt ? (
+                        <span title={format.dateTime(connection.lastUsedAt)}>
+                            <RelativeTime iso={connection.lastUsedAt} />
+                        </span>
+                    ) : connection.origin === "saved" ? (
+                        t("list.never")
+                    ) : (
+                        <Absent />
+                    )}
+                </td>
+                <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">
+                    {connection.createdAt ? format.date(connection.createdAt) : <Absent />}
+                </td>
+                <td className="px-3 py-1.5">
+                    <span className="flex items-center justify-end gap-0.5">
+                        <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            title={t("list.open")}
+                            aria-label={t("list.openNamed", { name: connection.name })}
+                            onClick={only(() => onOpen(connection))}
+                        >
+                            <ArrowRight className="size-4" />
+                        </Button>
+                        <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            title={t("list.test")}
+                            aria-label={t("list.testNamed", { name: connection.name })}
+                            disabled={busy}
+                            onClick={only(() => onTest(connection))}
+                        >
+                            {busy ? (
+                                <Loader2 className="size-4 animate-spin" />
+                            ) : (
+                                <Plug className="size-4" />
+                            )}
+                        </Button>
+                        {/* A press inside the menu bubbles to the row through React. */}
+                        <span onClick={(event) => event.stopPropagation()}>
+                            <RowActionsMenu
+                                title={connection.name}
+                                label={t("list.actionsNamed", { name: connection.name })}
+                                actions={actions}
+                            />
+                        </span>
+                    </span>
+                </td>
+            </tr>
+        </RowContextMenu>
     );
 }

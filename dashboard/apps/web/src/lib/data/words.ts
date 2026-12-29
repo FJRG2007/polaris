@@ -9,6 +9,7 @@
  * an engine's own error, a newer driver's - passes through as it was written.
  */
 
+import { copyText } from "@/lib/database-ops/copy-words";
 import type { NamespaceKey, NamespaceTranslator } from "@/lib/i18n/types";
 import { DRIVER_REFUSALS } from "./driver-refusal";
 
@@ -334,7 +335,7 @@ export function dataText(t: Words, message: string | undefined): string | undefi
         });
         return t(key, params);
     }
-    return message;
+    return copyText(t, message) ?? message;
 }
 
 /** Where a connection points, as the list says it: a host and port, the tunnel it
