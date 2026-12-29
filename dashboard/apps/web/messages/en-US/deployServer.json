@@ -50,6 +50,15 @@
         "deleteFailed": "Could not delete the service",
         "duplicateFailed": "Could not duplicate the service"
     },
+    "files": {
+        "gone": "That file no longer exists",
+        "taken": "There is already a file at that path",
+        "volume": "A volume is already mounted at that path",
+        "count": "This service has as many files as it can",
+        "empty": "Add the file's contents first",
+        "invalid": "Check the path and the contents",
+        "failed": "That did not work. Try again in a moment."
+    },
     "variables": {
         "gone": "That variable no longer exists",
         "revealFailed": "Could not reveal the variable",

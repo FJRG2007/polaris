@@ -6,6 +6,7 @@
  * the implementations and the deploy pipeline that calls them come in P3/P5.
  */
 
+import type { ServiceFile } from "../service-files.js";
 import type { AppEdgeConfig } from "@polaris/core";
 import type { BuildInput } from "../builders/types.js";
 import type { BuildContext } from "../build-context.js";
@@ -192,6 +193,8 @@ export interface AppDeployPlan {
         readonly source: string;
         readonly kind: "volume" | "bind" | "nas";
     }[];
+    /** Files the container finds at a path of their own, read-only. */
+    readonly files?: readonly ServiceFile[];
     /** JSON healthcheck spec (or null for none). */
     readonly healthcheck?: HealthcheckSpec;
     /** The most CPU (cores) and memory (MB) the container may use. Absent is no

@@ -38,6 +38,7 @@ use serde::Deserialize;
 use crate::config::Config;
 use crate::networks;
 use crate::security::{self, PathError};
+use crate::service_files::{self, FileSpec};
 
 /// A deploy request: one compose project made of one or more services.
 #[derive(Debug, Deserialize)]
@@ -145,6 +146,9 @@ pub struct ServiceSpec {
     /// beside `devices`, never group 0.
     #[serde(default)]
     pub group_add: Vec<u32>,
+    /// Files written on the host and mounted read-only (see `service_files`).
+    #[serde(default)]
+    pub files: Vec<FileSpec>,
 }
 
 /// How many NVIDIA cards a container asks for.
@@ -389,6 +393,15 @@ pub fn validate_spec(spec: &DeploySpec, config: &Config) -> Result<(), String> {
         for volume in &service.volumes {
             validate_volume(volume, config)?;
         }
+        service_files::validate(&service.files)?;
+        for file in &service.files {
+            if service.volumes.iter().any(|v| v.target == file.path) {
+                return Err(format!(
+                    "{} is already a volume of {}",
+                    file.path, service.name
+                ));
+            }
+        }
         if let Some(health) = &service.healthcheck {
             if health.test.is_empty() {
                 return Err("healthcheck test must not be empty".into());
@@ -627,7 +640,11 @@ fn validate_volume(volume: &VolumeSpec, config: &Config) -> Result<(), String> {
         "nas" => {
             // Like "bind", but confined under the mount root, where storage
             // connections are mounted (`<mount_root>/<connectionId>/...`). Same
-            // confinement guarantee: never an arbitrary host path.
+            // confinement guarantee: never an arbitrary host path. The files of
+            // every service live there too, and belong to no share.
+            if service_files::is_reserved(&volume.source) {
+                return Err("nas source belongs to Polaris".into());
+            }
             match security::resolve_within(&config.mount_root, &volume.source) {
                 Ok(_) => Ok(()),
                 Err(PathError::Nul) => Err("nas source contains a NUL byte".into()),
@@ -763,7 +780,7 @@ pub fn render_compose(spec: &DeploySpec, config: &Config) -> String {
                 ));
             }
         }
-        if !service.volumes.is_empty() {
+        if !service.volumes.is_empty() || !service.files.is_empty() {
             out.push_str("    volumes:\n");
             for volume in &service.volumes {
                 let source = match volume.kind.as_str() {
@@ -782,6 +799,13 @@ pub fn render_compose(spec: &DeploySpec, config: &Config) -> String {
                 out.push_str(&format!(
                     "      - {}\n",
                     yaml_quote(&format!("{}:{}", source, volume.target))
+                ));
+            }
+            for file in &service.files {
+                let source = service_files::dir(&config.mount_root, &spec.project).join(&file.id);
+                out.push_str(&format!(
+                    "      - {}\n",
+                    yaml_quote(&format!("{}:{}:ro", source.to_string_lossy(), file.path))
                 ));
             }
         }
@@ -1330,7 +1354,22 @@ pub fn compose_down(config: &Config, project: &str) -> io::Result<Box<dyn Read +
         .arg(&file)
         .arg("down")
         .stdin(Stdio::null());
-    stream_command(cmd)
+    Ok(Box::new(service_files::ForgetAfter::new(
+        stream_command(cmd)?,
+        &config.mount_root,
+        project,
+    )))
+}
+
+/// Write the files a spec's services mount, before anything starts on them.
+/// What neither this spec nor the compose file it replaces names is removed: the
+/// container still running until compose replaces it keeps its own.
+pub fn write_service_files(config: &Config, spec: &DeploySpec) -> io::Result<()> {
+    let files: Vec<&FileSpec> = spec.services.iter().flat_map(|s| &s.files).collect();
+    let before = project_dir(config, &spec.project)
+        .and_then(|dir| std::fs::read_to_string(dir.join("compose.yml")))
+        .unwrap_or_default();
+    service_files::write(&config.mount_root, &spec.project, &files, &before)
 }
 
 /// `docker stack deploy` a rendered compose file onto a swarm, streaming output.
@@ -2488,6 +2527,32 @@ mod tests {
         let bad_project =
             spec(r#"{"project":"Bad Proj","services":[{"name":"a","image":"nginx"}]}"#);
         assert!(validate_spec(&bad_project, &config).is_err());
+    }
+
+    #[test]
+    fn mounts_a_service_file_read_only_and_never_over_a_volume() {
+        let config = test_config();
+        let id = "a".repeat(32);
+        let with = |path: &str| {
+            spec(&format!(
+                r#"{{"project":"p","services":[{{"name":"a","image":"nginx",
+                "volumes":[{{"source":"data","target":"/data","kind":"volume"}}],
+                "files":[{{"id":"{id}","path":"{path}","content":"x: $HOME\n"}}]}}]}}"#
+            ))
+        };
+        let ok = with("/etc/app.yml");
+        assert!(validate_spec(&ok, &config).is_ok());
+        let source = service_files::dir(&config.mount_root, "p").join(&id);
+        assert!(render_compose(&ok, &config).contains(&yaml_quote(&format!(
+            "{}:/etc/app.yml:ro",
+            source.to_string_lossy()
+        ))));
+        assert!(validate_spec(&with("/data"), &config).is_err());
+        assert!(validate_spec(&with("/etc/../x"), &config).is_err());
+        let stolen = spec(
+            r#"{"project":"p","services":[{"name":"a","image":"nginx","volumes":[{"source":".service-files/other","target":"/d","kind":"nas"}]}]}"#,
+        );
+        assert!(validate_spec(&stolen, &config).is_err());
     }
 
     #[test]

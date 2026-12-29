@@ -77,6 +77,7 @@ import { getFlagsForEnvironment } from "./deploy-project-service";
 import { resolveRegistryLogin } from "./registry-credential-service";
 import { notifyDeployFinished } from "./notifications/deploy-events";
 import { copyScopeValues, decryptedValue } from "./deploy/env-values";
+import { filesForPlan } from "./deploy/service-files";
 import { challengeActive, floodedServices } from "./deploy/edge-state";
 import { hasTunnel, networksForService } from "./deploy/service-networks";
 import {
@@ -2956,7 +2957,9 @@ export async function deleteApplication(
     await prisma.deployment.deleteMany({
         where: { deployableType: "application", deployableId: applicationId }
     });
-    await prisma.envVar.deleteMany({ where: { scopeType: "application", scopeId: applicationId } });
+    await prisma.envVar.deleteMany({
+        where: { scopeType: { in: ["application", "file"] }, scopeId: applicationId }
+    });
     // Polymorphic like the env vars: a firewall rule for a service that no longer
     // exists guards nothing, and would be read back onto a new service given the id.
     await prisma.wafRule.deleteMany({
@@ -3130,6 +3133,10 @@ export async function duplicateApplication(
         { scopeType: "application", scopeId: app.id },
         { scopeType: "application", scopeId: created.id }
     );
+    await copyScopeValues(
+        { scopeType: "file", scopeId: app.id },
+        { scopeType: "file", scopeId: created.id }
+    );
     await copyGroupLinks(app.id, created.id);
     return created.id;
 }
@@ -3252,6 +3259,7 @@ async function buildAppPlan(
         ownerId
     });
     const env = references.env;
+    const files = await filesForPlan(app.id);
     // An app may decide the image a release runs - a Minecraft server runs the
     // Java its release needs, which changes with the release it is set to.
     const storedImage = typeof source.imageRef === "string" ? source.imageRef : undefined;
@@ -3544,6 +3552,7 @@ async function buildAppPlan(
             mountPath: volume.mountPath,
             ...volumeMountSource(volume)
         })),
+        ...(files.length > 0 ? { files } : {}),
         healthcheck,
         restart,
         // A move starts the release already serving, whose command has run.

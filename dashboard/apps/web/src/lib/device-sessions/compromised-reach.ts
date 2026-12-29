@@ -407,7 +407,7 @@ async function readableSecrets(
                 ...(applications.length
                     ? [
                           {
-                              scopeType: "application",
+                              scopeType: { in: ["application", "file"] },
                               scopeId: { in: applications.map((application) => application.id) }
                           }
                       ]

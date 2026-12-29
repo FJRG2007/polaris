@@ -321,6 +321,11 @@ export async function copyApplicationInto(
         { scopeType: "application", scopeId: created.id },
         { secrets: options.secrets }
     );
+    const files = await copyScopeValues(
+        { scopeType: "file", scopeId: application.id },
+        { scopeType: "file", scopeId: created.id },
+        { secrets: options.secrets }
+    );
     // The copy reads the same variable groups; a preview skips any
     // group holding a secret, the way it is not given the service's own.
     const linked = await copyGroupLinks(application.id, created.id, {
@@ -344,7 +349,7 @@ export async function copyApplicationInto(
             ...(volume.sizeLimit ? { sizeLimit: volume.sizeLimit } : {})
         });
     }
-    return { id: created.id, withheld: [...new Set([...own.withheld, ...linked.withheld])] };
+    return { id: created.id, withheld: [...new Set([...own.withheld, ...files.withheld, ...linked.withheld])] };
 }
 
 /**
@@ -358,7 +363,12 @@ async function discardClone(environmentId: string, ownerId: string): Promise<voi
             select: { id: true }
         });
         await prisma.envVar.deleteMany({
-            where: { scopeType: "environment", scopeId: environmentId }
+            where: {
+                OR: [
+                    { scopeType: "environment", scopeId: environmentId },
+                    { scopeType: "file", scopeId: { in: applications.map((one) => one.id) } }
+                ]
+            }
         });
         await prisma.wafRule.deleteMany({
             where: {

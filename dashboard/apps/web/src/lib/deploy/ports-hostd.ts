@@ -38,6 +38,16 @@ export const BUILD_OPTIONS_UNSUPPORTED =
 export const BUILD_NO_CACHE_UNSUPPORTED =
     "this machine's Polaris service cannot build without its cache yet - update Polaris from Settings, then deploy again";
 
+/** Why a service with files of its own did not start here. */
+export const SERVICE_FILES_UNSUPPORTED =
+    "this machine's Polaris service cannot give a service files yet - update Polaris from Settings, then deploy again";
+
+function refuseFilesHere(spec: ComposeSpec): void {
+    if (getCapabilities().serviceFiles) return;
+    if (spec.services.some((service) => (service.files ?? []).length > 0))
+        throw new Error(SERVICE_FILES_UNSUPPORTED);
+}
+
 export class HostdPorts implements RuntimePorts {
     private readonly client: HostdClient;
 
@@ -56,6 +66,7 @@ export class HostdPorts implements RuntimePorts {
     }
 
     public async composeUp(spec: ComposeSpec, onOutput?: OutputSink): Promise<void> {
+        refuseFilesHere(spec);
         // The daemon writes values into the compose file as they are, so a `$` in any
         // of them is escaped here - see `forCompose`. Held open against a prune:
         // compose fetches any image it does not have yet - see `image-store-lock`.
@@ -71,6 +82,7 @@ export class HostdPorts implements RuntimePorts {
     }
 
     public async stackUp(spec: ComposeSpec, onOutput?: OutputSink): Promise<void> {
+        refuseFilesHere(spec);
         await withImageUse(LOCAL_MACHINE, async () => {
             const res = await this.client.stackUp(forDaemon(forCompose(spec), { countedRestart: getCapabilities().countedRestart }));
             await drain(res, onOutput);

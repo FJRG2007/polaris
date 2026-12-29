@@ -30,6 +30,7 @@ import { DependenciesPanel } from "./dependencies-panel";
 import { useSearchParams } from "next/navigation";
 import { ImageVulnerabilitiesPanel } from "./image-vulnerabilities-panel";
 import { LinkedGroupsPanel } from "./variable-groups";
+import { ServiceFilesPanel } from "./service-files-panel";
 import { Discussion } from "@/components/discussion";
 import { isInFlightStatus } from "@/lib/deploy/status";
 import { RuntimeLogs } from "@/components/runtime-logs";
@@ -2212,7 +2213,15 @@ function VariablesTab({ app }: { app: ProjectApp }) {
                 onConfigureShared={() => setScope("environment")}
             />
             {scope === "application" && (
-                <LinkedGroupsPanel applicationId={app.id} canDeploy={can("deploy.run")} />
+                <>
+                    <LinkedGroupsPanel applicationId={app.id} canDeploy={can("deploy.run")} />
+                    <ServiceFilesPanel
+                        applicationId={app.id}
+                        deployed={Boolean(app.currentDeploymentId)}
+                        canWrite={can("variables.write")}
+                        canDeploy={can("deploy.run")}
+                    />
+                </>
             )}
         </div>
     );

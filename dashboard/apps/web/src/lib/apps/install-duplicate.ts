@@ -24,6 +24,7 @@
 import { prisma } from "@polaris/db";
 import { revealEnvVar, setEnvVars } from "@/lib/env-var-service";
 import { publishAccessChange } from "@/lib/access-live";
+import { copyScopeValues } from "@/lib/deploy/env-values";
 import { createVolume, volumeMountSource } from "@/lib/deploy-volume-service";
 import { holdWhileCopying } from "@/lib/apps/install-copy-hold";
 import { getPorts, type TargetRow } from "@/lib/deploy/runtime";
@@ -230,6 +231,10 @@ export async function createInstallCopy(
         });
         if (input.env.length > 0)
             await setEnvVars("application", application.id, ownerId, [...input.env]);
+        await copyScopeValues(
+            { scopeType: "file", scopeId: source.id },
+            { scopeType: "file", scopeId: application.id }
+        );
         for (const volume of source.volumes) {
             const kind = volume.kind === "nas" ? "nas" : volume.kind === "bind" ? "bind" : "volume";
             await createVolume(ownerId, {
