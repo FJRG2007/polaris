@@ -1,7 +1,7 @@
 {
     "view": {
         "emptyEnvironment": "Aún no hay servicios en este entorno",
-        "emptyEnvironmentHint": "Añade un repositorio de GitHub, una imagen de Docker o una base de datos.",
+        "emptyEnvironmentHint": "Añade un repositorio de Git, una imagen de Docker o una base de datos.",
         "notDeployed": "Sin desplegar",
         "removalPending": "Borrado pendiente",
         "autoDeployBadge": "autodespliegue",
@@ -50,7 +50,7 @@
         },
         "copy": "Copiar",
         "types": {
-            "github": "Repositorio de GitHub",
+            "github": "Repositorio de Git",
             "docker": "Imagen Docker",
             "stack": "Archivo Compose",
             "folder": "Subir una carpeta",
@@ -314,7 +314,7 @@
         },
         "github": {
             "nixpacks": "Autodetectar (Nixpacks)",
-            "publicOnly": "Buscando en repositorios públicos. <link>Conecta tu cuenta de GitHub</link> para llegar a los privados y a tu propia lista.",
+            "publicOnly": "Buscando en repositorios públicos. <link>Conecta tu cuenta de Git</link> para llegar a los privados y a tu propia lista.",
             "change": "Cambiar",
             "branch": "Rama",
             "builder": "Compilador",

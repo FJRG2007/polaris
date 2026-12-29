@@ -412,7 +412,6 @@
         "readFailed": "The file could not be read.",
         "createFailed": "The services could not be created.",
         "none": "Choose at least one service.",
-        "onlyGithub": "Pick a GitHub repository, or paste the file.",
         "noFile": "There is no Compose file on that branch.",
         "changed": "The file changed. Check the services again.",
         "broken": "{name} cannot be created as it is.",
@@ -424,6 +423,7 @@
             "large": "The file is too large.",
             "many": "Up to {max} services at a time.",
             "other": "The file has no services section."
-        }
+        },
+        "unknownHost": "Pick a repository from the list, or paste the file."
     }
 }

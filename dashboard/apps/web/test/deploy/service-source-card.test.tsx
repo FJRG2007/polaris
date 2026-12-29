@@ -25,9 +25,9 @@ vi.mock("@/app/(app)/apps/deploy/source-actions", () => ({
     changeSourceAction: vi.fn(async () => ({})),
     disconnectSourceAction: vi.fn(async () => ({}))
 }));
-vi.mock("@/app/(app)/apps/deploy/actions", () => ({
-    githubReposAction: vi.fn(async () => ({ connected: true, login: null, repos: [] })),
-    searchGithubReposAction: vi.fn(async () => ({ repos: [] }))
+vi.mock("@/app/(app)/apps/deploy/repository-actions", () => ({
+    repositoriesAction: vi.fn(async () => ({ connected: true, repos: [] })),
+    searchRepositoriesAction: vi.fn(async () => ({ repos: [] }))
 }));
 
 const { SourceRepositoryCard, SourceRepositoryView, builderOf } =

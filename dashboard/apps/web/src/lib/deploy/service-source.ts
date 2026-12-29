@@ -10,11 +10,12 @@
 import { trackedBranch } from "./branches";
 import { uploadedSourceOf } from "./source-upload";
 import { parseGithubRepo } from "@/lib/repo-reference";
+import { PUBLIC_FORGES, repositoryOn, type ForgeKind } from "@/lib/forges/address";
 
 export type ServiceSourceView =
     | {
           readonly kind: "repository";
-          readonly provider: "github" | "git";
+          readonly provider: "github" | ForgeKind | "git";
           /** `owner/repo` on GitHub; host and path for any other host. */
           readonly name: string;
           /** The repository's page, when it has one to open. */
@@ -74,7 +75,8 @@ export function describeServiceSource(app: {
         const name = withoutCredentials(repoUrl);
         const scheme = /^(https?):\/\//i.exec(repoUrl)?.[1]?.toLowerCase();
         const url = scheme ? `${scheme}://${name}` : null;
-        return { kind: "repository", provider: "git", name, url, branch };
+        const known = PUBLIC_FORGES.find((forge) => repositoryOn(forge, repoUrl));
+        return { kind: "repository", provider: known?.kind ?? "git", name, url, branch };
     }
     if (app.sourceType === "image") {
         const image = typeof source.imageRef === "string" ? source.imageRef.trim() : "";

@@ -39,7 +39,14 @@ import type { ServiceAttention } from "@/lib/deploy/attention";
 import { runStateTone, type ServiceRunState } from "@/lib/deploy/run-state";
 import type { ElsewhereSummary } from "@/lib/deploy/external-services";
 import { DockerMark, GitHubMark } from "@/components/brand-icons";
-import { RepoPicker, type PickerRepo } from "@/components/repo-picker";
+import type { ForgeKind } from "@/lib/forges/address";
+import { repoAddress } from "@/lib/repo-picker-accounts";
+import { RepoHostMark, RepoPicker, type PickerRepo } from "@/components/repo-picker";
+import {
+    inspectRepositoryAction,
+    repositoriesAction,
+    searchRepositoriesAction
+} from "./repository-actions";
 import { SERVICE_LIST_METRICS_MS, useServiceMetrics } from "./service-metrics";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import {
@@ -1155,11 +1162,12 @@ function NewImageForm({ environmentId, onDone }: { environmentId: string; onDone
     );
 }
 
-/** What the picker settled on. `fullName` is null for a git URL somewhere other
- *  than GitHub, which is what decides whether the clone is authenticated. */
+/** What the picker settled on. `fullName` is null for an address on a server
+ *  that can only be cloned from: nothing about it is known until it builds. */
 interface RepoChoice {
     url: string;
     fullName: string | null;
+    host?: ForgeKind;
     defaultBranch: string;
     private: boolean;
 }
@@ -1200,6 +1208,7 @@ function NewGithubForm({
     const connectionsLink = useConnectionsHref("github");
     const [connected, setConnected] = useState<boolean | null>(null);
     const [choice, setChoice] = useState<RepoChoice | null>(null);
+    const asked = useRef(0);
     const [name, setName] = useState("");
     const [branch, setBranch] = useState("");
     const [builder, setBuilder] = useState<Builder>("dockerfile");
@@ -1218,33 +1227,36 @@ function NewGithubForm({
     // Whether the account is connected decides one line of copy here and whether
     // the clone is authenticated, so it is read alongside the picker's own load.
     const listRepos = useCallback(async () => {
-        const result = await deployActions.githubReposAction();
+        const result = await repositoriesAction();
         setConnected(result.connected);
         return result;
     }, []);
 
     function pickRepo(repo: PickerRepo) {
-        setChoice({
-            url: `https://github.com/${repo.fullName}`,
-            fullName: repo.fullName,
-            defaultBranch: repo.defaultBranch,
-            private: repo.private
-        });
-        setName(repo.fullName.split("/")[1] ?? "");
+        const url = repoAddress(repo);
+        setChoice({ ...repo, url });
+        setName(repo.fullName.split("/").pop() ?? "");
         setBranch(repo.defaultBranch);
         setFramework(null);
         setImported(null);
         setUseRepoConfig(true);
         setHasStack(false);
+        inspect(url, repo.defaultBranch);
+    }
+
+    /** Fill in how to build what was chosen. An answer about a repository that is
+     *  no longer the one chosen is dropped. */
+    function inspect(url: string, known?: string) {
+        const mine = ++asked.current;
         setInspecting(true);
-        const [owner, repoName] = repo.fullName.split("/");
-        void deployActions
-            .inspectRepoAction({
-                owner: owner ?? "",
-                repo: repoName ?? "",
-                branch: repo.defaultBranch
-            })
-            .then((inspection) => {
+        void inspectRepositoryAction({ url, branch: known })
+            .then((found) => {
+                if (mine !== asked.current || !found) return;
+                const { inspection, repo } = found;
+                if (repo) {
+                    setChoice({ ...repo, url: repoAddress(repo) });
+                    setBranch((typed) => typed || repo.defaultBranch);
+                }
                 setBuilder(inspection.builder);
                 setDockerfilePath(inspection.dockerfile ?? "Dockerfile");
                 setFramework(inspection.framework);
@@ -1252,20 +1264,28 @@ function NewGithubForm({
                 setHasStack((inspection.stackFiles?.length ?? 0) > 0);
             })
             .catch(() => undefined)
-            .finally(() => setInspecting(false));
+            .finally(() => {
+                if (mine === asked.current) setInspecting(false);
+            });
     }
 
-    /** A git URL outside GitHub: nothing can be read from it up front, so the
-     *  branch and the builder are left for the operator to state. */
+    /** A git address outside GitHub. One on a server that can be asked fills in
+     *  its branch and builder; any other leaves them for the operator to state. */
     function pickUrl(url: string) {
         setChoice({ url, fullName: null, defaultBranch: "", private: false });
         setName(nameFromUrl(url));
         setBranch("");
         setBuilder("nixpacks");
         setFramework(null);
+        setImported(null);
+        setUseRepoConfig(true);
+        setHasStack(false);
+        inspect(url);
     }
 
     function clearChoice() {
+        asked.current += 1;
+        setInspecting(false);
         setChoice(null);
         setHasStack(false);
         setName("");
@@ -1288,8 +1308,7 @@ function NewGithubForm({
                 dockerfilePath:
                     builder === "dockerfile" ? dockerfilePath.trim() || undefined : undefined,
                 rootDirectory: rootDirectory.trim() || undefined,
-                // Only a GitHub repository can be cloned with the stored credentials.
-                provider: connected && choice.fullName ? "github" : undefined,
+                provider: choice.fullName ? (choice.host ?? "github") : undefined,
                 serverId,
                 useRepoConfig: imported !== null && useRepoConfig
             });
@@ -1319,7 +1338,7 @@ function NewGithubForm({
             {choice ? (
                 <div className="flex items-center gap-2 rounded-md border border-border/60 px-3 py-2">
                     {choice.fullName ? (
-                        <GitHubMark className="size-4 shrink-0 text-muted-foreground" />
+                        <RepoHostMark host={choice.host} className="size-4 shrink-0" />
                     ) : (
                         <Globe
                             className="size-4 shrink-0 text-muted-foreground"
@@ -1339,7 +1358,7 @@ function NewGithubForm({
                     cacheKey="deploy"
                     autoFocus
                     list={listRepos}
-                    search={deployActions.searchGithubReposAction}
+                    search={searchRepositoriesAction}
                     onPick={pickRepo}
                     onPickUrl={pickUrl}
                 />
@@ -1356,6 +1375,8 @@ function NewGithubForm({
                         size="sm"
                         onClick={() =>
                             onStack({
+                                url: choice.url,
+                                host: choice.host,
                                 fullName: choice.fullName ?? "",
                                 branch: branch.trim() || choice.defaultBranch
                             })

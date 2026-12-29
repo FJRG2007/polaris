@@ -1,6 +1,6 @@
 /**
- * Vercel-style auto-deploy without a public webhook. GitHub App webhooks cannot
- * reach a LAN install, so this polls the connected repos on an interval: for each
+ * Vercel-style auto-deploy without a public webhook. Webhooks cannot reach a LAN
+ * install, and a Git server other than GitHub sends none here, so this polls the connected repos on an interval: for each
  * application with auto-deploy on, it reads the latest commit on the tracked
  * branch and deploys when the SHA changes (and the commit-message filter passes).
  * Deduped per repo+branch so many services on one repo cost a single API call.
@@ -12,10 +12,9 @@
 import { prisma } from "@polaris/db";
 import { dataSaverActive } from "@/lib/backup-access";
 import { trackedBranch } from "./branches";
-import { parseGithubRepo } from "../repo-reference";
-import { githubTokenForOwner } from "../github-access";
 import { reconcilePullRequestPreviews } from "./environments";
-import { getChangedFiles, getLatestCommit } from "../github-service";
+import type { CommitInfo } from "../github-service";
+import { sourceRepository, type SourceRepository } from "./source-repository";
 import { parseWatchPaths, shouldDeployForPaths } from "@polaris/deploy";
 import { commitPassesFilter } from "./push-deploys";
 import { deployOrHold, pollCiWaits } from "./ci-wait";
@@ -33,7 +32,8 @@ export async function pollAutoDeploys(): Promise<void> {
             ciWait: { select: { commitSha: true } }
         }
     });
-    const commitCache = new Map<string, Awaited<ReturnType<typeof getLatestCommit>>>();
+    const repositories = new Map<string, Promise<SourceRepository | null>>();
+    const commitCache = new Map<string, CommitInfo | null>();
 
     for (const app of apps) {
         let source: Record<string, unknown>;
@@ -43,20 +43,22 @@ export async function pollAutoDeploys(): Promise<void> {
             continue;
         }
         const repoUrl = typeof source.repoUrl === "string" ? source.repoUrl : "";
-        const parsed = parseGithubRepo(repoUrl);
-        if (!parsed) continue;
-        const branch = trackedBranch(app, app.environment);
+        const branch = repoUrl ? trackedBranch(app, app.environment) : "";
         if (!branch) continue;
 
         // Keyed by who is asking as well as what is asked: a repository one
         // project owner reaches and another does not must not answer from a cache
         // filled on the first owner's behalf.
         const ownerId = app.environment.project.ownerId;
-        const key = `${ownerId}:${parsed.owner}/${parsed.repo}@${branch}`.toLowerCase();
+        const at = `${ownerId}:${repoUrl}`;
+        const found = repositories.get(at) ?? sourceRepository(ownerId, repoUrl).catch(() => null);
+        repositories.set(at, found);
+        const repository = await found;
+        if (!repository) continue;
+        const key = `${ownerId}:${repository.name.toLowerCase()}@${branch}`;
         let latest = commitCache.get(key);
         if (latest === undefined) {
-            const token = await githubTokenForOwner(ownerId, parsed.owner);
-            latest = await getLatestCommit(parsed.owner, parsed.repo, branch, token);
+            latest = await repository.latestCommit(branch);
             commitCache.set(key, latest);
         }
         if (!latest || latest.sha === app.lastDeployedSha) continue;
@@ -79,14 +81,7 @@ export async function pollAutoDeploys(): Promise<void> {
         // fourth touches it, because the range it is judged on grows until it does.
         const watch = parseWatchPaths(app.watchPaths);
         if (watch.length > 0) {
-            const token = await githubTokenForOwner(ownerId, parsed.owner);
-            const changed = await getChangedFiles(
-                parsed.owner,
-                parsed.repo,
-                app.lastDeployedSha,
-                latest.sha,
-                token
-            );
+            const changed = await repository.changedFiles(app.lastDeployedSha, latest.sha);
             if (!shouldDeployForPaths(changed, watch)) {
                 console.info(
                     `polaris: skipping auto-deploy of ${app.slug}; nothing it watches changed since ${app.lastDeployedSha.slice(0, 7)}`
@@ -101,7 +96,7 @@ export async function pollAutoDeploys(): Promise<void> {
                 commitSha: latest.sha,
                 authorName: latest.authorName ?? undefined,
                 authorAvatarUrl: latest.authorAvatarUrl ?? undefined,
-                repoFullName: `${parsed.owner}/${parsed.repo}`,
+                repoFullName: repository.name,
                 branch
             });
         } catch {

@@ -412,7 +412,6 @@
         "readFailed": "No se ha podido leer el archivo.",
         "createFailed": "No se han podido crear los servicios.",
         "none": "Elige al menos un servicio.",
-        "onlyGithub": "Elige un repositorio de GitHub o pega el archivo.",
         "noFile": "No hay ningún archivo Compose en esa rama.",
         "changed": "El archivo ha cambiado. Revisa los servicios otra vez.",
         "broken": "{name} no se puede crear tal como está.",
@@ -424,6 +423,7 @@
             "large": "El archivo es demasiado grande.",
             "many": "Hasta {max} servicios a la vez.",
             "other": "El archivo no tiene la sección services."
-        }
+        },
+        "unknownHost": "Elige un repositorio de la lista o pega el archivo."
     }
 }

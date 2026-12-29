@@ -94,7 +94,7 @@ Counts on 2026-11-23: present 27, partial 10, missing 7.
 | Rollback to a previous deployment             | done    | P0   | kept images, no rebuild; pinned releases                                                                                                              |
 | Build cache reuse across deploys              | todo    | P1   | no `--cache-from` in the builders                                                                                                                     |
 | Commit SHA / message on a deployment          | done    | P1   |                                                                                                                                                       |
-| GitLab / Bitbucket / Gitea sources            | todo    | P2   |                                                                                                                                                       |
+| GitLab, Gitea and Forgejo sources              | done    | P2   |                                                                                                                                                       |
 | Deploy from a Docker Compose file in the repo | done | P1 | From the repository or pasted (`lib/deploy/stack-file.ts`): each service in it becomes a service of its own, with its logs, domains and rollbacks; what has no setting here is said before creating it |
 | Newer base image noticed                      | partial | P2   | `update-scan` job reports a moved tag digest or a branch it is behind; redeploy is a press, not automatic                                             |
 | Smart fixes for failed deploys                | done    | P1   | likely cause read from the log, one-press fix and redeploy                                                                                            |
@@ -336,4 +336,3 @@ incremental log reader would only re-read the whole log more often).
 2. Build cache reuse.
 3. Deploy from a Compose file in the repository.
 4. Target stage / build args fields, `.env` export, restart policy.
-5. GitLab and Gitea sources.

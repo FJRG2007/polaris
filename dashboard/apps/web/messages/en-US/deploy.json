@@ -1,7 +1,7 @@
 {
     "view": {
         "emptyEnvironment": "No services in this environment yet",
-        "emptyEnvironmentHint": "Add a GitHub repository, a Docker image, or a database.",
+        "emptyEnvironmentHint": "Add a Git repository, a Docker image, or a database.",
         "notDeployed": "Not deployed",
         "removalPending": "Removal pending",
         "autoDeployBadge": "auto-deploy",
@@ -50,7 +50,7 @@
         },
         "copy": "Copy",
         "types": {
-            "github": "GitHub Repository",
+            "github": "Git repository",
             "docker": "Docker Image",
             "stack": "Compose file",
             "folder": "Upload a folder",
@@ -314,7 +314,7 @@
         },
         "github": {
             "nixpacks": "Auto-detect (Nixpacks)",
-            "publicOnly": "Searching public repositories. <link>Connect your GitHub account</link> to reach private ones and your own list.",
+            "publicOnly": "Searching public repositories. <link>Connect your Git account</link> to reach private ones and your own list.",
             "change": "Change",
             "branch": "Branch",
             "builder": "Builder",

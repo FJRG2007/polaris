@@ -1202,7 +1202,10 @@
             "accessToken": "Access token",
             "title": "Connect {provider} with a token",
             "description": "Polaris checks the token with {provider} and connects whichever account it belongs to.",
-            "createOne": "Create one"
+            "createOne": "Create one",
+            "server": "Server address",
+            "serverOptional": "Leave it empty for gitlab.com.",
+            "serverHint": "The address you open it at in your browser."
         },
         "errors": {
             "noToken": "That service cannot be connected with a token",
@@ -1221,7 +1224,12 @@
             "lastfmNameShape": "Letters, numbers, hyphens or underscores, 2 to 64 of them.",
             "lastfmUnknown": "Last.fm has no account with that username. Check it against your profile address.",
             "lastfmUnavailable": "Last.fm is not set up on this Polaris yet. Ask an administrator to add a Last.fm API key under Integrations.",
-            "lastfmUnreachable": "Last.fm could not be reached. Try again in a moment."
+            "lastfmUnreachable": "Last.fm could not be reached. Try again in a moment.",
+            "serverAddress": "Enter an https:// address. http:// only works on your own network.",
+            "privateServer": "That server is on a private network. Only an administrator can connect it.",
+            "serverRefusedToken": "{host} did not accept that token.",
+            "serverUnreachable": "{host} could not be reached.",
+            "notThatServer": "{host} did not answer as expected. Check the address."
         },
         "enterUsername": "Enter your username",
         "ownApp": {

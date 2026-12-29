@@ -17,14 +17,13 @@ import { failure, firstIssue, reply } from "./reply";
 import { assertScopeOwner } from "@/lib/waf-service";
 import { ensurePublicIp } from "@/lib/domain-service";
 import { recordDeployAudit } from "@/lib/deploy-audit";
-import { parseGithubRepo } from "@/lib/repo-reference";
-import { readGithubStack } from "@/lib/github-service";
+import { readRepoStack } from "@/lib/github-service";
 import { principalsWithinReach } from "@/lib/waf-login";
 import { addApplicationDomain } from "@/lib/deploy-service";
 import { wafPrincipalGrantSchema, WAF_LIST_MAX } from "@polaris/core";
 import { getFlagsForEnvironment } from "@/lib/deploy-project-service";
 import { requireEnvironmentAccess } from "@/lib/deploy-project-access";
-import { githubRepoChoiceRefusal, githubTokenForUser } from "@/lib/github-access";
+import { repoChoiceRefusal, repoReaderFor } from "@/lib/deploy/repository-access";
 import { getOrCreateHostTarget, getOrCreateLocalTarget } from "@/lib/deploy-target-service";
 import {
     MAX_STACK_BYTES,
@@ -100,10 +99,9 @@ async function load(
 ): Promise<{ input: StackInput; path: string | null; candidates: string[] } | { error: string }> {
     if (source.kind === "text")
         return { input: { text: source.text, directory: null }, path: null, candidates: [] };
-    const repo = parseGithubRepo(source.url);
-    if (!repo) return { error: await reply("stack.onlyGithub") };
-    const token = await githubTokenForUser(userId, repo.owner);
-    const found = await readGithubStack(repo.owner, repo.repo, source.branch, source.path, token);
+    const reader = await repoReaderFor(userId, source.url, source.branch);
+    if (!reader) return { error: await reply("stack.unknownHost") };
+    const found = await readRepoStack(reader, source.path);
     return found ?? { error: await reply("stack.noFile") };
 }
 
@@ -177,7 +175,7 @@ export async function createStackAction(
                 return { error: await reply("service.loginOutOfReach") };
         }
         if (source.kind === "repository") {
-            const refusal = await githubRepoChoiceRefusal(user, ownerId, source.url);
+            const refusal = await repoChoiceRefusal(user, ownerId, source.url);
             if (refusal) return { error: refusal };
         }
         const loaded = await load(source, user.id);

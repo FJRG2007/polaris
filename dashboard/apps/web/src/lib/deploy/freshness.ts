@@ -10,9 +10,9 @@
 
 import { prisma } from "@polaris/db";
 import { trackedBranch } from "./branches";
-import { parseGithubRepo } from "../repo-reference";
-import { githubTokenForOwner } from "../github-access";
-import { compareCommits, type CommitDistance } from "../github-service";
+import { repositoryName } from "../forges/address";
+import { sourceRepository } from "./source-repository";
+import type { CommitDistance } from "../github-service";
 
 export interface DeployFreshness {
     /** The branch the service builds from. */
@@ -71,17 +71,17 @@ export async function deployFreshness(applicationId: string): Promise<DeployFres
     } catch {
         return null;
     }
-    const repo = parseGithubRepo(repoUrl);
+    const repo = repositoryName(repoUrl);
     const branch = trackedBranch(app, app.environment);
     if (!repo || !branch) return null;
 
     // Keyed by who asks as well as what: a repository one owner reaches and
     // another does not must not answer from a cache filled for the first.
     const ownerId = app.environment.project.ownerId;
-    const key = `${ownerId}:${repo.owner}/${repo.repo}@${branch}:${current.commitSha}`.toLowerCase();
+    const key = `${ownerId}:${repo}@${branch}:${current.commitSha}`.toLowerCase();
     const distance = await cachedCompare(key, async () => {
-        const token = await githubTokenForOwner(ownerId, repo.owner);
-        return compareCommits(repo.owner, repo.repo, current.commitSha as string, branch, token);
+        const repository = await sourceRepository(ownerId, repoUrl);
+        return repository?.compare(current.commitSha as string, branch) ?? null;
     });
     if (!distance) return null;
     return { branch, behindBy: distance.aheadBy, compareUrl: distance.htmlUrl };

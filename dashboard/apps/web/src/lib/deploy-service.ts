@@ -30,9 +30,7 @@ import * as activity from "./activity/activity";
 import * as comments from "./comments/comments";
 import { commitUrl } from "./deploy/commit-url";
 import { ensureLocalCa } from "./local-ca-service";
-import { getLatestCommit } from "./github-service";
 import type { DomainOwner } from "./owner-domains";
-import { parseGithubRepo } from "./repo-reference";
 import { resolveAutoDomain } from "./network-service";
 import { mkdir, readFile, rm } from "node:fs/promises";
 import { resolveMountTarget } from "./storage-service";
@@ -113,12 +111,8 @@ import {
     announceDeployQueued,
     announceDeployStarted
 } from "./deploy/github-deployment";
-import {
-    githubCloneIdentity,
-    githubCloneProblem,
-    githubRepoReach,
-    githubTokenForOwner
-} from "./github-access";
+import { sourceRepository } from "./deploy/source-repository";
+import { cloneAccess, repoReach } from "./deploy/repository-access";
 import * as deployReleases from "./deploy/releases";
 import { downSupersededReleases } from "./deploy/release-sweep";
 import {
@@ -3660,29 +3654,20 @@ async function buildAppPlan(
                 (typeof source.branch === "string" ? source.branch : undefined),
             ...(ownFolder ? { onlyDirectory: ownFolder } : {})
         };
-        // GitHub-sourced repos clone with the project owner's own account so their
-        // private repositories build, falling back to the App installation an
-        // administrator put on them; the header is null (public clone) when there
-        // is neither.
-        //
-        // The address is what decides this, not the note left on the service when
-        // it was created. That note is only written when the repository was picked
-        // out of the browser, so a URL somebody pasted by hand - the same
-        // repository, typed rather than clicked - was cloned as nobody, and a
-        // private one failed with git asking a terminal that does not exist for a
-        // username. Read with the anchored parser rather than by looking for the
-        // words: what hangs on the answer is whether a token is handed over, and
-        // `https://elsewhere.example/github.com/o/r` contains the words.
-        const repo = parseGithubRepo(gitSource.repoUrl);
-        if (repo) {
-            const identity = await githubCloneIdentity(ownerId, repo.owner);
-            if (identity) {
-                gitSource.authHeader = identity.header;
-                gitSource.authAs = identity.as;
+        // Cloned with the project owner's own account, so their private repositories
+        // build; on GitHub it falls back to the App installation an administrator put
+        // on them. The address decides which, not the note left on the service when it
+        // was created: that note is only written when the repository was picked, and
+        // one pasted by hand has to clone the same way.
+        const access = await cloneAccess(ownerId, gitSource.repoUrl);
+        if (access) {
+            if (access.identity) {
+                gitSource.authHeader = access.identity.header;
+                gitSource.authAs = access.identity.as;
             }
-            // Asked only if the clone is refused, and asked of GitHub rather
+            // Asked only if the clone is refused, and asked of the server rather
             // than guessed at from what git printed.
-            gitSource.explain = () => githubCloneProblem(ownerId, repo.owner, repo.repo);
+            gitSource.explain = access.explain;
         }
     }
     // A folder somebody uploaded is built the way a clone is, from the newest upload.
@@ -4081,7 +4066,7 @@ export async function deployApplication(
     // the account's owner is told their link has stopped working at the same
     // time - which is how they find out before the next thing needs it.
     if (gitSource) {
-        const reach = await githubRepoReach(ownerId, gitSource.repoUrl);
+        const reach = await repoReach(ownerId, gitSource.repoUrl);
         if (reach) throw new Error(reach);
     }
 
@@ -4094,15 +4079,11 @@ export async function deployApplication(
     let authorName = rollback ? rollback.authorName : (meta?.authorName ?? null);
     let authorAvatarUrl = rollback ? rollback.authorAvatarUrl : (meta?.authorAvatarUrl ?? null);
     if (gitSource && !authorAvatarUrl) {
-        const parsed = parseGithubRepo(gitSource.repoUrl);
-        if (parsed) {
-            const token = await githubTokenForOwner(ownerId, parsed.owner);
-            const commit = await getLatestCommit(
-                parsed.owner,
-                parsed.repo,
-                commitSha ?? gitSource.branch ?? "HEAD",
-                token
-            ).catch(() => null);
+        const repository = await sourceRepository(ownerId, gitSource.repoUrl).catch(() => null);
+        if (repository) {
+            const commit = await repository
+                .latestCommit(commitSha ?? gitSource.branch ?? "HEAD")
+                .catch(() => null);
             if (commit) {
                 commitSha = commitSha ?? commit.sha;
                 commitMessage = commitMessage ?? (commit.message.split("\n")[0]?.trim() || null);

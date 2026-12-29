@@ -180,6 +180,7 @@ vi.mock("@/lib/activity/activity", () => ({ recordMany: vi.fn(async () => undefi
 vi.mock("@/lib/notification-service", () => ({ createNotification: vi.fn() }));
 vi.mock("@/lib/github-service", () => ({ listOpenPullRequests: vi.fn(), pullRequestIsOpen: vi.fn() }));
 vi.mock("@/lib/github-access", () => ({ githubTokenForOwner: vi.fn() }));
+vi.mock("@/lib/forges/access", () => ({ forgeRepository: vi.fn(async () => null) }));
 vi.mock("@/lib/orgs/quota-service", () => ({
     assertOrgReservation: vi.fn(async () => undefined),
     orgIdOfEnvironment: vi.fn(async () => null)

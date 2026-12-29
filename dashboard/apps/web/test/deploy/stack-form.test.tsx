@@ -44,14 +44,13 @@ vi.mock("../../src/app/(app)/apps/deploy/stack-actions", () => ({
     readStackAction: read,
     createStackAction: create
 }));
-vi.mock("../../src/app/(app)/apps/deploy/actions", () => ({}));
+vi.mock("../../src/app/(app)/apps/deploy/repository-actions", () => ({}));
 vi.mock("../../src/app/(app)/apps/deploy/service-login", () => ({ LoginOnCreate: () => null }));
 vi.mock("../../src/app/(app)/apps/deploy/service-form", () => ({
     ServerField: () => null,
     useDeployServers: () => ({ servers: {}, serverId: "local", setServerId: () => undefined })
 }));
-vi.mock("@/components/repo-picker", () => ({ RepoPicker: () => null }));
-vi.mock("@/components/brand-icons", () => ({ GitHubMark: () => null }));
+vi.mock("@/components/repo-picker", () => ({ RepoHostMark: () => null, RepoPicker: () => null }));
 
 const { NewStackForm } = await import("../../src/app/(app)/apps/deploy/stack-form");
 const done = vi.fn();
@@ -61,7 +60,11 @@ function open(): void {
         <MessagesWrapper>
             <NewStackForm
                 environmentId="env"
-                initial={{ fullName: "acme/shop", branch: "main" }}
+                initial={{
+                    url: "https://github.com/acme/shop",
+                    fullName: "acme/shop",
+                    branch: "main"
+                }}
                 onDone={done}
             />
         </MessagesWrapper>

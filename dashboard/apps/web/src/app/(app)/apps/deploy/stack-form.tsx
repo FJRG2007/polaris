@@ -7,13 +7,14 @@
  */
 
 import { Field } from "./form-field";
-import * as deployActions from "./actions";
 import { ServerField, useDeployServers } from "./service-form";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { RepoPicker, type PickerRepo } from "@/components/repo-picker";
+import type { ForgeKind } from "@/lib/forges/address";
+import { repoAddress } from "@/lib/repo-picker-accounts";
+import { RepoHostMark, RepoPicker } from "@/components/repo-picker";
+import { repositoriesAction, searchRepositoriesAction } from "./repository-actions";
 import { LoginOnCreate, type LoginOnCreateValue } from "./service-login";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { GitHubMark } from "@/components/brand-icons";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { FileText, HardDrive, Loader2, TriangleAlert } from "lucide-react";
 import { Button, Checkbox, Input, Select, Skeleton, Switch, Textarea } from "@polaris/ui";
 import {
@@ -25,7 +26,9 @@ import {
 
 /** A repository already chosen somewhere else in the dialog. */
 export interface StackRepository {
+    readonly url: string;
     readonly fullName: string;
+    readonly host?: ForgeKind;
     readonly branch: string;
 }
 
@@ -65,8 +68,6 @@ export function NewStackForm({
     const { servers, serverId, setServerId } = useDeployServers(environmentId);
     const latest = useRef(0);
 
-    const listRepos = useCallback(() => deployActions.githubReposAction(), []);
-
     const forget = () => {
         setStack(null);
         setAsked([]);
@@ -82,7 +83,7 @@ export function NewStackForm({
         ? { kind: "text" as const, text }
         : {
               kind: "repository" as const,
-              url: `https://github.com/${repository?.fullName ?? ""}`,
+              url: repository?.url ?? "",
               branch: repository?.branch.trim() ?? "",
               path
           };
@@ -167,7 +168,7 @@ export function NewStackForm({
             ) : repository ? (
                 <>
                     <div className="flex items-center gap-2 rounded-md border border-border/60 px-3 py-2">
-                        <GitHubMark className="size-4 shrink-0 text-muted-foreground" />
+                        <RepoHostMark host={repository.host} className="size-4 shrink-0" />
                         <span className="min-w-0 flex-1 truncate text-sm" title={repository.fullName}>
                             {repository.fullName}
                         </span>
@@ -211,10 +212,15 @@ export function NewStackForm({
                 <RepoPicker
                     cacheKey="deploy"
                     autoFocus
-                    list={listRepos}
-                    search={deployActions.searchGithubReposAction}
-                    onPick={(repo: PickerRepo) =>
-                        setRepository({ fullName: repo.fullName, branch: repo.defaultBranch })
+                    list={repositoriesAction}
+                    search={searchRepositoriesAction}
+                    onPick={(repo) =>
+                        setRepository({
+                            url: repoAddress(repo),
+                            fullName: repo.fullName,
+                            host: repo.host,
+                            branch: repo.defaultBranch
+                        })
                     }
                 />
             )}

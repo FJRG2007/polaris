@@ -15,24 +15,41 @@ import { prisma } from "@polaris/db";
 import { dropCiWait } from "./ci-wait";
 import * as activity from "@/lib/activity/activity";
 import { describeServiceSource } from "./service-source";
+import { repositoryName } from "@/lib/forges/address";
+import { externalGitUrl, parseGithubRepo } from "@/lib/repo-reference";
 
 /** What a repository change asks for, as the picker sends it. */
-export const repointSourceSchema = z.object({
-    repoFullName: z
-        .string()
-        .trim()
-        .regex(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/),
-    branch: z
-        .string()
-        .trim()
-        .max(255)
-        // A git ref name: no spaces, control characters, ".." or a leading "-".
-        .refine(
-            (value) => value === "" || /^(?!-)(?!.*\.\.)[^\s~^:?*[\\\x00-\x1f\x7f]+$/.test(value)
-        )
-});
+export const repointSourceSchema = z
+    .object({
+        /** A repository on GitHub, by its name. */
+        repoFullName: z
+            .string()
+            .trim()
+            .regex(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/)
+            .optional(),
+        /** One on any other server, by its address. */
+        repoUrl: z.string().trim().max(500).optional(),
+        branch: z
+            .string()
+            .trim()
+            .max(255)
+            // A git ref name: no spaces, control characters, ".." or a leading "-".
+            .refine(
+                (value) =>
+                    value === "" || /^(?!-)(?!.*\.\.)[^\s~^:?*[\\\x00-\x1f\x7f]+$/.test(value)
+            )
+    })
+    .transform(({ repoFullName, repoUrl, branch }, context) => {
+        if (repoFullName)
+            return { repoUrl: `https://github.com/${repoFullName}`, name: repoFullName, branch };
+        const url = repoUrl ? externalGitUrl(repoUrl) : null;
+        const name = url ? repositoryName(url) : null;
+        if (url && name) return { repoUrl: url, name, branch };
+        context.addIssue({ code: "custom", message: "repository" });
+        return z.NEVER;
+    });
 
-export type RepointSource = z.infer<typeof repointSourceSchema>;
+export type RepointSource = z.output<typeof repointSourceSchema>;
 
 /** Source types built from code; only these have a repository to change. */
 const BUILT = ["dockerfile", "nixpacks"];
@@ -109,7 +126,7 @@ export async function disconnectSource(
     return name;
 }
 
-/** Point a built service at another GitHub repository and branch. */
+/** Point a built service at another repository and branch. */
 export async function repointSource(
     applicationId: string,
     ownerId: string,
@@ -123,8 +140,8 @@ export async function repointSource(
     const branch = input.branch || undefined;
     const next = {
         ...source,
-        repoUrl: `https://github.com/${input.repoFullName}`,
-        provider: "github",
+        repoUrl: input.repoUrl,
+        provider: parseGithubRepo(input.repoUrl) ? "github" : undefined,
         branch
     };
     await prisma.application.update({
@@ -142,6 +159,6 @@ export async function repointSource(
         userId: actorId,
         action: "source-changed",
         fromValue: before,
-        toValue: branch ? `${input.repoFullName}@${branch}` : input.repoFullName
+        toValue: branch ? `${input.name}@${branch}` : input.name
     });
 }

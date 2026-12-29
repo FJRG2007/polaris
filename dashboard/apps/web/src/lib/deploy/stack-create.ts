@@ -8,6 +8,7 @@ import { prisma } from "@polaris/db";
 import { linksOfLayout } from "@polaris/deploy";
 import { saveServiceFile } from "./service-files";
 import { setEnvVars } from "@/lib/env-var-service";
+import { parseGithubRepo } from "@/lib/repo-reference";
 import { createVolume } from "@/lib/deploy-volume-service";
 import { reaches, startOrder, type StackService } from "./stack-file";
 import { normalizeBuildOptions, buildOptionsSchema } from "./build-options-schema";
@@ -66,7 +67,7 @@ function sourceOf(service: StackService, repository: StackDestination["repositor
         sourceConfig: {
             repoUrl: repository.url,
             branch: repository.branch,
-            provider: "github",
+            ...(parseGithubRepo(repository.url) ? { provider: "github" } : {}),
             dockerfilePath: service.build.dockerfile,
             ...(service.build.directory ? { rootDirectory: service.build.directory } : {}),
             ...run

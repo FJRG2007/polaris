@@ -9,6 +9,7 @@
 import { prisma } from "@polaris/db";
 import { trackedBranch } from "./branches";
 import { deployOrHold } from "./ci-wait";
+import { repositoryName } from "../forges/address";
 import { parseWatchPaths, shouldDeployForPaths } from "@polaris/deploy";
 
 // Where it always lived; kept importable from here for every caller that does.
@@ -64,12 +65,10 @@ export async function triggerAutoDeploysForPush(input: {
         } catch {
             continue;
         }
-        const repoUrl = typeof source.repoUrl === "string" ? source.repoUrl.toLowerCase() : "";
-        const matchesRepo =
-            repoUrl.includes(`github.com/${wanted}`) ||
-            repoUrl.endsWith(`/${wanted}`) ||
-            repoUrl.endsWith(`/${wanted}.git`);
-        if (!matchesRepo) continue;
+        // The whole name, server included: `acme/web` on GitHub is not the
+        // `acme/web` on somebody's GitLab.
+        const repoUrl = typeof source.repoUrl === "string" ? source.repoUrl : "";
+        if (repositoryName(repoUrl) !== wanted) continue;
         const configuredBranch = trackedBranch(app, app.environment);
         if (configuredBranch && configuredBranch !== input.branch) continue;
         if (!commitPassesFilter(input.commitMessage, app.commitFilter)) continue;

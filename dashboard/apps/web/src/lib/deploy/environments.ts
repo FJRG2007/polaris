@@ -32,8 +32,8 @@ import { copyGroupLinks } from "./variable-groups";
 import * as quotas from "@/lib/orgs/quotas";
 import * as quota from "@/lib/orgs/quota-service";
 import * as activity from "../activity/activity";
-import { parseGithubRepo } from "../repo-reference";
-import { githubTokenForOwner } from "../github-access";
+import { repositoryName, shortRepositoryName } from "../forges/address";
+import { sourceRepository, type SourceRepository } from "./source-repository";
 import { createNotification } from "../notification-service";
 import {
     edgeConfigForCopy,
@@ -43,7 +43,7 @@ import {
     resolveTopology,
     topologyRequest
 } from "@polaris/core";
-import { listOpenPullRequests, pullRequestIsOpen, type OpenPullRequest } from "../github-service";
+import type { OpenPullRequest } from "../github-service";
 import { recipientShelf } from "../workspace-scope";
 import { wordsFor } from "@/lib/notifications/notice-words";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
@@ -474,15 +474,20 @@ export async function deployEnvironment(
     return { started, failed };
 }
 
-/** "owner/repo" of a service's GitHub repository, lower-cased, or null. */
-function repositoryOf(sourceConfig: string): string | null {
+/** The address of a service's repository, or "". */
+function repoUrlOf(sourceConfig: string): string {
     try {
         const source = JSON.parse(sourceConfig) as Record<string, unknown>;
-        const parsed = typeof source.repoUrl === "string" ? parseGithubRepo(source.repoUrl) : null;
-        return parsed ? `${parsed.owner}/${parsed.repo}`.toLowerCase() : null;
+        return typeof source.repoUrl === "string" ? source.repoUrl : "";
     } catch {
-        return null;
+        return "";
     }
+}
+
+/** The name of a service's repository, lower-cased: "owner/repo" on GitHub, the
+ *  server in front anywhere else. Null when it has none. */
+function repositoryOf(sourceConfig: string): string | null {
+    return repositoryName(repoUrlOf(sourceConfig));
 }
 
 /**
@@ -533,7 +538,7 @@ export const FORK_REFUSAL =
 /** A preview's name. The repository is in it: one project can build from several,
  *  and each has its own pull request 12. */
 export function previewName(repo: string, number: number): string {
-    return `PR ${number} ${repo.toLowerCase()}`;
+    return `PR ${number} ${shortRepositoryName(repo.toLowerCase())}`;
 }
 
 /** The keys named in a sentence short enough for a notification. */
@@ -715,14 +720,17 @@ export async function reconcilePullRequestPreviews(): Promise<void> {
         })
     ]);
     const baselines = new Map(stored.map((row) => [row.key, row.value]));
-    const openByRepo = new Map<string, OpenPullRequest[] | null>();
+    const openByRepo = new Map<
+        string,
+        { repository: SourceRepository | null; open: OpenPullRequest[] | null }
+    >();
     for (const project of projects) {
         const enabled = parseProjectFlags(project.flags).previewEnvironments;
         const base = project.environments.find((one) => one.isDefault);
-        const repos = new Set(
+        const repos = new Map(
             (base?.applications ?? []).flatMap((one) => {
                 const repo = repositoryOf(one.sourceConfig);
-                return repo ? [repo] : [];
+                return repo ? [[repo, repoUrlOf(one.sourceConfig)] as const] : [];
             })
         );
         const previews = project.environments.flatMap((one) =>
@@ -751,7 +759,17 @@ export async function reconcilePullRequestPreviews(): Promise<void> {
             }
         }
         if (!enabled) continue;
-        for (const repo of repos) {
+        for (const [repo, repoUrl] of repos) {
+            const key = `${project.ownerId}:${repo}`;
+            let asked = openByRepo.get(key);
+            if (!asked) {
+                const repository = await sourceRepository(project.ownerId, repoUrl);
+                asked = { repository, open: (await repository?.openPulls()) ?? null };
+                openByRepo.set(key, asked);
+            }
+            const { repository, open } = asked;
+            // Not a server whose pull requests can be read.
+            if (!repository) continue;
             const sinceKey = `${prefix}${repo}`;
             let since = baselines.get(sinceKey);
             if (!since) {
@@ -759,17 +777,11 @@ export async function reconcilePullRequestPreviews(): Promise<void> {
                 await setSetting(sinceKey, since);
                 baselines.set(sinceKey, since);
             }
-            const [owner, name] = repo.split("/") as [string, string];
-            const token = await githubTokenForOwner(project.ownerId, owner);
-            const key = `${project.ownerId}:${repo}`;
-            if (!openByRepo.has(key))
-                openByRepo.set(key, await listOpenPullRequests(owner, name, token));
-            const open = openByRepo.get(key);
             if (!open) continue;
             const numbers = new Set(open.map((pull) => pull.number));
             for (const preview of previews) {
                 if (preview.repo !== repo || numbers.has(preview.pullRequest)) continue;
-                if ((await pullRequestIsOpen(owner, name, preview.pullRequest, token)) === false) {
+                if ((await repository.pullIsOpen(preview.pullRequest)) === false) {
                     await removePreview(
                         preview.id,
                         project.ownerId,

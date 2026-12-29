@@ -16,7 +16,7 @@ import { recordDeployAudit } from "@/lib/deploy-audit";
 import * as buildMachine from "@/lib/deploy/build-machine";
 import { parseGithubRepo } from "@/lib/repo-reference";
 import { githubChecksAccess } from "@/lib/github-service";
-import { githubRepoChoiceRefusal } from "@/lib/github-access";
+import { repoChoiceRefusal } from "@/lib/deploy/repository-access";
 import { requireApplicationAccess } from "@/lib/deploy-project-access";
 import * as sourceConnection from "@/lib/deploy/source-connection";
 import { uploadedSourceOf, type UploadedSource } from "@/lib/deploy/source-upload";
@@ -155,7 +155,7 @@ export async function disconnectSourceAction(applicationId: unknown): Promise<{ 
 }
 
 /**
- * Point the service at another GitHub repository and branch, picked from the
+ * Point the service at another repository and branch, picked from the
  * repositories this person can see - the same check a new service gets.
  */
 export async function changeSourceAction(
@@ -169,11 +169,7 @@ export async function changeSourceAction(
     if (!parsed.success) return { error: await reply("source.repositoryInvalid") };
     try {
         const access = await requireApplicationAccess(id.data, user.id, "service.configure");
-        const refusal = await githubRepoChoiceRefusal(
-            user,
-            access.ownerId,
-            `https://github.com/${parsed.data.repoFullName}`
-        );
+        const refusal = await repoChoiceRefusal(user, access.ownerId, parsed.data.repoUrl);
         if (refusal) return { error: refusal };
         await sourceConnection.repointSource(id.data, access.ownerId, user.id, parsed.data);
         await recordDeployAudit({
@@ -181,7 +177,7 @@ export async function changeSourceAction(
             action: "deploy.app.source.change",
             targetType: "application",
             targetId: id.data,
-            metadata: { repository: parsed.data.repoFullName, branch: parsed.data.branch || null }
+            metadata: { repository: parsed.data.name, branch: parsed.data.branch || null }
         });
         revalidatePath(DEPLOY_PATH);
         return {};
