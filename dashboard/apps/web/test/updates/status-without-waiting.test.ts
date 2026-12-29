@@ -11,7 +11,7 @@ import type { UpdateStatus } from "../../src/lib/update-service";
 
 const RUNNING = "1111111111111111111111111111111111111111";
 
-async function load(settings: Map<string, string>, running = RUNNING) {
+async function load(settings: Map<string, string>, running = RUNNING, published = RUNNING) {
     vi.resetModules();
     vi.doMock("../../src/lib/update-source", () => ({ getUpdateSource: async () => "image" }));
     vi.doMock("@/lib/setting-store", () => ({
@@ -31,7 +31,7 @@ async function load(settings: Map<string, string>, running = RUNNING) {
         })
     }));
     vi.doMock("../../src/lib/registry", () => ({
-        readPublishedImage: async () => ({ digest: "sha256:d", buildSha: RUNNING, createdAt: "2026-07-30T13:35:18Z" })
+        readPublishedImage: async () => ({ digest: "sha256:d", buildSha: published, createdAt: "2026-07-30T13:35:18Z" })
     }));
     const asked = vi.fn(async () => new Response(JSON.stringify({ check_runs: [] }), { status: 200 }));
     vi.stubGlobal("fetch", asked);
@@ -83,5 +83,37 @@ describe("the update status after a restart", () => {
         const { service, asked } = await load(settings);
         await service.getUpdateStatus();
         expect(asked).toHaveBeenCalled();
+    });
+});
+
+describe("a release published while the cached answer is still fresh", () => {
+    const NEWER = "2222222222222222222222222222222222222222";
+
+    it("starts the full check behind the answer once the tag has moved", async () => {
+        const settings = new Map([["updates.lastStatus", kept(Date.now())]]);
+        const { service, asked } = await load(settings, RUNNING, NEWER);
+
+        expect((await service.getUpdateStatus()).upToDate).toBe(true);
+        await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+    });
+
+    it("does not start it again for the same build while that check keeps failing", async () => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        try {
+            const settings = new Map([["updates.lastStatus", kept(Date.now())]]);
+            const { service, asked } = await load(settings, RUNNING, NEWER);
+            asked.mockImplementation(async () => new Response("", { status: 403 }));
+
+            await service.getUpdateStatus();
+            await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+            const calls = asked.mock.calls.length;
+            vi.setSystemTime(Date.now() + 60_000);
+            await service.getUpdateStatus();
+            await new Promise((resolve) => setTimeout(resolve, 20));
+
+            expect(asked.mock.calls.length).toBe(calls);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });
