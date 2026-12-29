@@ -464,7 +464,7 @@
         "sticky": "Keep each visitor on one copy",
         "stickyHint": "For WebSockets and sessions kept in memory. A cookie pins the visitor to the copy that answered them first.",
         "healthPath": "Health check path",
-        "healthPathHint": "Asked of every copy every 10 seconds. One that stops answering is left out until it answers again. Blank = no check.",
+        "healthPathHint": "Asked of every copy every 10 seconds. One that stops answering is left out until it answers again. A new version has to answer it before it gets visitors. Blank = no check.",
         "emailShield": "With more than one copy the edge balances between them itself, so email addresses in its pages are not hidden from scrapers.",
         "balancing": "Load balancing",
         "balancingShort": "How the edge spreads visitors over the copies.",
@@ -963,6 +963,15 @@
         "imageShort": "Nothing is built here. The image runs as published.",
         "other": "Set at creation",
         "otherShort": "Built the way it was set up when the service was created."
+    },
+    "releaseSteps": {
+        "title": "Around a deploy",
+        "short": "What runs before the new version, and how the old one leaves.",
+        "command": "Run before the deploy",
+        "commandHint": "Once, in the new version, with its variables and without its volumes. If it fails, nothing changes.",
+        "drain": "Seconds the old version stays",
+        "drainHint": "It gets no new visitors, and finishes the ones it has.",
+        "drainInvalid": "Between {min} and {max} seconds."
     },
     "restart": {
         "title": "Restart policy",

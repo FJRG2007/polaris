@@ -3115,6 +3115,8 @@ export async function duplicateApplication(
             commitFilter: app.commitFilter,
             waitForCi: app.waitForCi,
             keepReleases: app.keepReleases,
+            preDeployCommand: app.preDeployCommand,
+            drainSeconds: app.drainSeconds,
             // A copy is reached the way the original is, and guarded the same way.
             publishPort: app.publishPort,
             publishPortChosen: app.publishPortChosen,
@@ -3543,6 +3545,8 @@ async function buildAppPlan(
         })),
         healthcheck,
         restart,
+        // A move starts the release already serving, whose command has run.
+        ...(app.preDeployCommand && !onto ? { preDeploy: app.preDeployCommand } : {}),
         // The image's command replaced, for a one-click service whose image does
         // nothing without its arguments (MinIO's `server /data`).
         ...(Array.isArray(source.command) &&
@@ -3555,6 +3559,7 @@ async function buildAppPlan(
     // else its environment's own (or its links'), plus the proxy network only when
     // the edge has to dial it there.
     const routed = plan.domains.length > 0 || (await hasTunnel(app.id));
+    const healthPath = parseAppEdgeConfig(app.edgeConfig).balancing?.healthPath;
     // And its private names, `<name>.polaris.internal`, on a network of their own
     // (see `deploy/private-names.ts`), with the forwarder that answers port 80 for
     // it where it listens elsewhere - plain compose only.
@@ -3591,6 +3596,9 @@ async function buildAppPlan(
         ...plan,
         networks,
         ...(routed ? { awaitPort: true } : {}),
+        ...(cutover && healthPath && plan.domains[0]
+            ? { awaitPath: { path: healthPath, host: plan.domains[0].hostname } }
+            : {}),
         ...(names.enabled
             ? {
                   networkAliases: { ...plan.networkAliases, ...names.networkAliases },
@@ -5923,6 +5931,7 @@ async function promoteRelease(
             where: { id: dep.deployableId },
             select: {
                 keepReleases: true,
+                drainSeconds: true,
                 target: { select: { hostId: true } },
                 environment: { select: { project: { select: { ownerId: true } } } }
             }
@@ -5981,7 +5990,7 @@ async function promoteRelease(
     if (switched) {
         // The drain: the edge picks the file up, and what is in flight to the old
         // release finishes. Only when something is about to be taken down.
-        if (await anythingToRetire(dep.deployableId, replaced)) await drain();
+        if (await anythingToRetire(dep.deployableId, replaced)) await drain(app?.drainSeconds);
         // A kept release out of the window goes only now: until the edge took the
         // file, the one before this was still the one it dialed.
         await retireOldReleases(dep.deployableId).catch((error) => {
@@ -6080,11 +6089,12 @@ export const CUTOVER_DRAIN_MS = 10_000;
 
 /** Wait out the drain. A seam, so the ordering can be tested without waiting. */
 export const cutoverClock = {
-    drain: (): Promise<void> => new Promise((resolve) => setTimeout(resolve, CUTOVER_DRAIN_MS))
+    drain: (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 };
 
-function drain(): Promise<void> {
-    return cutoverClock.drain();
+/** Never less than the edge needs to pick its new routes up. */
+function drain(seconds?: number | null): Promise<void> {
+    return cutoverClock.drain(Math.max(CUTOVER_DRAIN_MS, (seconds ?? 0) * 1000));
 }
 
 /** Whether promoting leaves a release container to take down: one the change-over

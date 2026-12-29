@@ -253,6 +253,13 @@ export const SERVICE_SETTINGS_INDEX = {
             es: ["sin cortes", "reinicio", "solapar", "volumenes", "estrategia"]
         }
     },
+    releaseSteps: {
+        section: "deploy",
+        keywords: {
+            en: ["pre-deploy", "release command", "migration", "drain", "overlap", "before"],
+            es: ["comando previo", "migracion", "drenaje", "antes de desplegar", "solape"]
+        }
+    },
     restartPolicy: {
         section: "deploy",
         keywords: {

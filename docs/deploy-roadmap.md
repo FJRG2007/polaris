@@ -46,10 +46,10 @@ of it, the gap is named; **missing** = nothing on screen. Paths are relative to
 | Watch paths | present | autoDeploy card, `watchPaths` |
 | Dockerfile build args / target stage | partial | builders take them, no field on screen |
 | Custom start command | present | buildCommands card |
-| Pre-deploy command | missing | run in the new release before it takes traffic, failure keeps the old one |
-| Teardown: overlap and draining seconds | partial | `deploy-behaviour-section.tsx`: overlap on/off; no overlap or draining time |
+| Pre-deploy command | present | `release-steps-card.tsx`; runs once in the new release's image without its volumes, failure starts nothing |
+| Teardown: overlap and draining seconds | partial | `release-steps-card.tsx`: seconds the replaced release goes on answering (10-600); no longer stop signal grace for a worker |
 | Cron schedule for the whole service | partial | `cron-panel.tsx` runs commands inside the service; no "this service runs on a schedule and exits" mode |
-| Healthcheck path + timeout gating a deploy | partial | `scaling-section.tsx` health path feeds the balancer only with 2+ copies; the deploy gate (`packages/deploy/src/runtime/readiness.ts`) never probes a path |
+| Healthcheck path + timeout gating a deploy | present | `waitUntilAnswering` asks it through the edge before a change-over; fixed 3 minute limit. A service that restarts in place is not gated |
 | Restart policy (never / on failure / always) + max retries | partial | `restart-policy-card.tsx`, `lib/deploy/restart-policy.ts`; on this machine the daemon takes `on-failure` without a count, so retries are unlimited there |
 | Config-as-code file path | partial | `lib/deploy/repo-import.ts` reads `railway.json`/`railway.toml` once, when the service is created; no path setting, not re-read on deploy |
 | Service feature flags | partial | project-level flags only (`settings/feature-flags-section.tsx`) |
@@ -117,7 +117,7 @@ Counts on 2026-11-23: present 27, partial 10, missing 7.
 | Settings from railway/render/netlify/vercel/Procfile/app.json | done    | P2   | read when a service is created from GitHub                                                                                                                                                                  |
 | Deploy an uploaded folder                                     | done    | P1   | folder or zip, built like a repository                                                                                                                                                                      |
 | One-click templates                                           | done    | P1   | 19 apps: plain images, plus a managed database (Ghost, Umami), a companion service (Kafka) or setup run inside once serving (Gitea, FreshRSS, MinIO); ClickHouse, Convex, PostHog and Supabase are left out |
-| Pre-deploy / release command (migrations)                     | todo    | P1   |                                                                                                                                                                                                             |
+| Pre-deploy / release command (migrations)                     | done    | P1   |                                                                                                                                                                                                             |
 
 ## 3. Networking, domains & proxy
 
@@ -332,7 +332,7 @@ incremental log reader would only re-read the whole log more often).
 ## Suggested order
 
 1. Zero-downtime for services with a published port.
-2. Pre-deploy command, then build cache reuse.
+2. Build cache reuse.
 3. Deploy from a Compose file in the repository.
 4. Target stage / build args fields, `.env` export, restart policy.
 5. GitLab and Gitea sources.

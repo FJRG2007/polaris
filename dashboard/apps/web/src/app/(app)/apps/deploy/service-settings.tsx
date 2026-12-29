@@ -10,6 +10,7 @@
 import { DeployHooksCard } from "./deploy-hooks-card";
 import { OverloadPriorityCard } from "./overload-priority-card";
 import { ServerSection } from "./server-section";
+import { ReleaseStepsCard } from "./release-steps-card";
 import { RestartPolicyCard } from "./restart-policy-card";
 import { BuildOptionsCard } from "./build-options-card";
 import { RestoreHistoryButton } from "@/components/restore-history";
@@ -881,6 +882,7 @@ export function SettingsTab({
                     canConfigure={configure}
                     parts={["strategy"]}
                 />
+                <ReleaseStepsCard applicationId={app.id} canConfigure={configure} />
                 <RestartPolicyCard applicationId={app.id} canConfigure={configure} />
                 <OverloadPriorityCard applicationId={app.id} canConfigure={configure} />
                 <SourceCards {...sourceProps} part="releases" />

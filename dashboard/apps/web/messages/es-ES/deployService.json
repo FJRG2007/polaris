@@ -464,7 +464,7 @@
         "sticky": "Cada visitante en una copia",
         "stickyHint": "Para WebSockets y sesiones guardadas en memoria. Una cookie fija al visitante en la copia que le respondió primero.",
         "healthPath": "Ruta de salud",
-        "healthPathHint": "Se consulta a cada copia cada 10 segundos. La que deja de responder se aparta hasta que vuelve a responder. En blanco = sin comprobación.",
+        "healthPathHint": "Se consulta a cada copia cada 10 segundos. La que deja de responder se aparta hasta que vuelve a responder. Una versión nueva tiene que responder ahí antes de recibir visitas. En blanco = sin comprobación.",
         "emailShield": "Con más de una copia, el borde reparte entre ellas por sí mismo, así que las direcciones de correo de sus páginas no se ocultan a los scrapers.",
         "balancing": "Reparto de carga",
         "balancingShort": "Cómo reparte el borde a los visitantes entre las copias.",
@@ -963,6 +963,15 @@
         "imageShort": "Aquí no se construye nada. La imagen corre tal cual.",
         "other": "Fijado al crearlo",
         "otherShort": "Se construye como se configuró al crear el servicio."
+    },
+    "releaseSteps": {
+        "title": "En cada despliegue",
+        "short": "Qué se ejecuta antes de la versión nueva y cómo se retira la anterior.",
+        "command": "Ejecutar antes",
+        "commandHint": "Una vez, en la versión nueva, con sus variables y sin sus volúmenes. Si falla, no cambia nada.",
+        "drain": "Segundos que sigue la anterior",
+        "drainHint": "No recibe visitas nuevas y termina las que tiene.",
+        "drainInvalid": "Entre {min} y {max} segundos."
     },
     "restart": {
         "title": "Reinicios",
