@@ -593,6 +593,23 @@ export interface MovementView {
     readonly countId: string | null;
 }
 
+/**
+ * The items a venue's ledger names. Names come from the venue's own catalog
+ * only. A venue that changed organization keeps history naming the old one's
+ * items: those give their unit, so quantities still read right, and no name.
+ */
+export async function ledgerItems(venueId: string, ids: readonly string[]) {
+    const select = { id: true, name: true, unit: true, cost: true, archivedAt: true } as const;
+    const own = await inVenueCatalog(venueId, () => prisma.hospitalityStockItem.findMany({ where: { id: { in: [...ids] } }, select }));
+    const found = new Map(own.map((i) => [i.id, i]));
+    const others = ids.filter((id) => !found.has(id));
+    if (others.length) {
+        for (const i of await unscoped.hospitalityStockItem.findMany({ where: { id: { in: others } }, select: { id: true, unit: true } }))
+            found.set(i.id, { ...i, name: "", cost: 0, archivedAt: null });
+    }
+    return found;
+}
+
 /** The ledger, newest first, a page at a time. */
 export async function readMovements(query: MovementQuery, shelf: Prisma.HospitalityVenueWhereInput = {}): Promise<{ venue: StockVenue; movements: MovementView[]; more: boolean } | null> {
     const venue = await stockVenue(query.venueId, shelf);
@@ -608,8 +625,7 @@ export async function readMovements(query: MovementQuery, shelf: Prisma.Hospital
         take: query.take + 1
     });
     const page = rows.slice(0, query.take);
-    const items = await unscoped.hospitalityStockItem.findMany({ where: { id: { in: [...new Set(page.map((m) => m.itemId))] } }, select: { id: true, name: true, unit: true } });
-    const item = new Map(items.map((i) => [i.id, i]));
+    const item = await ledgerItems(venue.id, [...new Set(page.map((m) => m.itemId))]);
     return {
         venue,
         movements: page.map((m) => ({

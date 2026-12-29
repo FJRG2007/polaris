@@ -3,8 +3,10 @@
 --
 -- Only adds: a nullable column and its index per table, then a backfill from the
 -- venues that use each row. A row used on two shelves stays with one and is
--- copied for the other, whose venues are pointed at the copy. Paid checks and
--- the stock ledger are history and are not rewritten. A second run does nothing.
+-- copied for the other, whose venues are pointed at the copy. That includes
+-- paid checks and the stock ledger, where only the id of the row named changes:
+-- left as it was, one organization's history would keep naming another's rows.
+-- A second run does nothing.
 
 ALTER TABLE "HospitalityCategory" ADD COLUMN IF NOT EXISTS "orgId" UUID;
 ALTER TABLE "HospitalityModifierSet" ADD COLUMN IF NOT EXISTS "orgId" UUID;
@@ -68,6 +70,11 @@ BEGIN
     INSERT INTO _use SELECT 'product', p."id", v.s FROM "HospitalityOrderLine" l
         JOIN "HospitalityOrder" o ON o."id" = l."orderId" JOIN _venue v ON v."id" = o."venueId"
         JOIN "HospitalityProduct" p ON p."id" = l."productId" AND p."areaId" IS NULL
+        ON CONFLICT DO NOTHING;
+    INSERT INTO _use SELECT 'product', p."id", v.s FROM "HospitalityGuestRound" x
+        JOIN _venue v ON v."id" = x."venueId"
+        CROSS JOIN LATERAL jsonb_path_query(x."lines", 'strict $.**.productId') AS r(named)
+        JOIN "HospitalityProduct" p ON p."id"::text = r.named #>> '{}' AND p."areaId" IS NULL
         ON CONFLICT DO NOTHING;
     INSERT INTO _use SELECT 'product', p."id", v.s FROM "HospitalityPriceOverride" x
         JOIN _venue v ON v."id" = x."venueId" JOIN "HospitalityProduct" p ON p."id" = x."productId" AND p."areaId" IS NULL
@@ -285,9 +292,9 @@ BEGIN
         FROM _map k WHERE k.kind = 'product' AND k.new = t."id" AND (t."setMenu" IS NOT NULL OR t."buffet" IS NOT NULL);
     UPDATE "HospitalityPromotion" x SET "slots" = pg_temp.hospitality_shelf(x."slots", v.s)
         FROM _venue v WHERE v."id" = x."venueId" AND x."slots" IS NOT NULL;
-    -- A guest's round still waiting for staff.
+    -- A guest's rounds, waiting or decided.
     UPDATE "HospitalityGuestRound" x SET "lines" = pg_temp.hospitality_shelf(x."lines", v.s)
-        FROM _venue v WHERE v."id" = x."venueId" AND x."status" = 'pending';
+        FROM _venue v WHERE v."id" = x."venueId";
 
     -- Recipes: a copied product gets its own, and every recipe uses its product's shelf's items.
     INSERT INTO "HospitalityRecipe" ("id", "productId", "optionId", "itemId", "quantity", "unit")
@@ -329,10 +336,16 @@ BEGIN
         WHERE o."id" = x."purchaseOrderId" AND v."id" = o."venueId" AND k.kind = 'item' AND k.old = x."itemId" AND k.s = v.s AND k.new <> k.old;
     UPDATE "HospitalityStockCountLine" x SET "itemId" = k.new FROM "HospitalityStockCount" c, _venue v, _map k
         WHERE c."id" = x."countId" AND v."id" = c."venueId" AND k.kind = 'item' AND k.old = x."itemId" AND k.s = v.s AND k.new <> k.old;
-    -- Open checks only: a paid one cannot change, and carries its own names and prices.
+    -- Every check, closed ones too: their lines keep their own names, quantities and prices,
+    -- and the paid-line guard allows the id of the product named to change.
     UPDATE "HospitalityOrderLine" x SET "productId" = k.new FROM "HospitalityOrder" o, _venue v, _map k
-        WHERE o."id" = x."orderId" AND o."status" IN ('open', 'billed') AND v."id" = o."venueId"
+        WHERE o."id" = x."orderId" AND v."id" = o."venueId"
             AND k.kind = 'product' AND k.old = x."productId" AND k.s = v.s AND k.new <> k.old;
+    -- The stock ledger is append-only: it is opened for the item's id alone, within this transaction.
+    ALTER TABLE "HospitalityStockMovement" DISABLE TRIGGER "HospitalityStockMovement_append_only";
+    UPDATE "HospitalityStockMovement" x SET "itemId" = k.new FROM _venue v, _map k
+        WHERE v."id" = x."venueId" AND k.kind = 'item' AND k.old = x."itemId" AND k.s = v.s AND k.new <> k.old;
+    ALTER TABLE "HospitalityStockMovement" ENABLE TRIGGER "HospitalityStockMovement_append_only";
 
     -- The menu's change log goes to the shelf of the venue it was made for, else of a product it
     -- names, and names that shelf's copies, so its undo works there and nobody else reads it.
