@@ -966,12 +966,13 @@ export const SCREEN_MAX_PIXELS = 3840 * 2160;
 /** The bound that brings a screen of this size within `SCREEN_MAX_PIXELS`,
  *  keeping its shape, or nothing when it already fits. */
 export function screenFit(
-    source: { readonly width?: number; readonly height?: number } | null | undefined
+    source: { readonly width?: number; readonly height?: number } | null | undefined,
+    maxPixels: number = SCREEN_MAX_PIXELS
 ): MediaTrackConstraints {
     const width = source?.width ?? 0;
     const height = source?.height ?? 0;
-    if (width <= 0 || height <= 0 || width * height <= SCREEN_MAX_PIXELS) return {};
-    const scale = Math.sqrt(SCREEN_MAX_PIXELS / (width * height));
+    if (width <= 0 || height <= 0 || width * height <= maxPixels) return {};
+    const scale = Math.sqrt(maxPixels / (width * height));
     return {
         width: { max: Math.floor(width * scale) },
         height: { max: Math.floor(height * scale) }

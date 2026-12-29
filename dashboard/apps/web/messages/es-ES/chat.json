@@ -633,6 +633,14 @@
         "micSwitchedToDefault": "Tu micrófono se desconectó. Se usa el micrófono del sistema.",
         "micLost": "Tu micrófono se desconectó y no se pudo abrir otro. Pulsa activar para reintentar.",
         "micFilterDropped": "La supresión de ruido se detenía, así que tu micrófono se envía sin ella.",
+        "shareStarting": "Iniciando la transmisión... pulsa otra vez para cancelar",
+        "shareReduced": "Tu conexión no pudo con la transmisión, así que sale en menor tamaño.",
+        "shareFailed": {
+            "capture": "No se pudo iniciar la transmisión: lo que elegiste no se pudo capturar a tiempo. Pulsa Transmitir para reintentar o elige la pantalla completa.",
+            "publish": "Tu transmisión no pudo llegar a la llamada. Pulsa Transmitir para reintentar.",
+            "noFrames": "Se detuvo la transmisión: no se pudo capturar nada de lo que elegiste. Si es una ventana minimizada o un juego a pantalla completa, transmite la pantalla completa.",
+            "notReceived": "Se detuvo la transmisión: la llamada no llegó a recibirla, ni en tamaño pequeño. Puede que tu conexión esté bloqueando el vídeo. Reintenta o prueba otra red."
+        },
         "shareSoundHasCall": {
             "system": "El audio de tu emisión incluye la llamada y otros se oirán. Windows 11 la deja fuera; mientras, desactiva Compartir audio.",
             "app": "El audio de tu emisión incluye la llamada y otros se oirán. Actualiza el navegador o Polaris Desktop, o desactiva Compartir audio."

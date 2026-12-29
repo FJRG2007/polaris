@@ -10,6 +10,7 @@
  * with nothing on screen saying why.
  */
 
+import { ShareStartError, withinStep } from "./call-share-start";
 import type { CallDevice } from "./call-state";
 import { desktopBridge } from "@/lib/desktop-bridge";
 import { micConstraints } from "./mic-cleanup";
@@ -139,6 +140,9 @@ export function canShareScreen(): boolean {
     return typeof navigator?.mediaDevices?.getDisplayMedia === "function";
 }
 
+/** How long bringing an oversized capture down is waited for. */
+const FIT_MS = 4_000;
+
 /** Each open screen's own size, read before anything scaled it. */
 const sources = new WeakMap<MediaStreamTrack, { readonly width: number; readonly height: number }>();
 
@@ -169,7 +173,11 @@ export async function fitScreen(stream: MediaStream): Promise<MediaStream> {
     sources.set(track, { width: settings.width, height: settings.height });
     const fit = screenFit(settings);
     if (!fit.width) return stream;
-    await track.applyConstraints({ ...track.getConstraints(), ...fit }).catch(() => undefined);
+    // A constraint that never settles leaves the capture as it was.
+    await Promise.race([
+        track.applyConstraints({ ...track.getConstraints(), ...fit }).catch(() => undefined),
+        new Promise((resolve) => setTimeout(resolve, FIT_MS))
+    ]);
     return stream;
 }
 
@@ -204,6 +212,8 @@ export async function openScreen(video: MediaTrackConstraints): Promise<MediaStr
     // card, a camera) picked there is opened as a camera and goes out as the
     // share; macOS, whose own picker is the one to use, never sees this one.
     const desktop = desktopBridge();
+    /** Picked in Polaris's picker: nothing is left to wait on a person for. */
+    let picked = false;
     if (
         desktop?.shareSources &&
         desktop.chooseShare &&
@@ -212,14 +222,23 @@ export async function openScreen(video: MediaTrackConstraints): Promise<MediaStr
     ) {
         const pick = await pickDesktopShare(desktop);
         if (!pick) throw new DOMException("The share was canceled.", "AbortError");
-        if (pick.kind === "device") return openCaptureDevice(pick, video);
-        if (pick.kind === "source") await desktop.chooseShare({ id: pick.id, sound: pick.sound });
+        if (pick.kind === "device") {
+            return withinStep("capture", openCaptureDevice(pick, video), stopStream).catch(
+                (caught: unknown) => {
+                    throw isDenial(caught) ? caught : shareStartError(caught);
+                }
+            );
+        }
+        if (pick.kind === "source") {
+            await withinStep("handover", desktop.chooseShare({ id: pick.id, sound: pick.sound }));
+            picked = true;
+        }
     }
     // Whether the system can keep the call out of the sound. Asked once and
     // kept; the first answer is a quick round trip to the browser, well inside
     // the few seconds the press on Share stays usable for.
     const restrictOwnAudio = screenSoundWorthAsking() && (await ownAudioCanBeLeftOut());
-    const ask = (withSound: boolean) =>
+    const request = (withSound: boolean) =>
         navigator.mediaDevices.getDisplayMedia(
             // Offered, never forced: the browser's picker has the box that says
             // whether a tab's or the system's sound goes with it. The call
@@ -229,15 +248,25 @@ export async function openScreen(video: MediaTrackConstraints): Promise<MediaStr
                 ? { ...PICKER, video, ...screenAudioRequest(restrictOwnAudio) }
                 : { ...PICKER, video }
         );
+    // A browser's own picker waits as long as the person does. A source already
+    // picked does not: it is answered in time or it failed, and a refusal then
+    // is a failure to say, not somebody canceling (BUG-0493).
+    const ask = (withSound: boolean): Promise<MediaStream> =>
+        picked ? withinStep("capture", request(withSound), stopStream) : request(withSound);
+    const silent = () =>
+        ask(false).then(fitScreen, (caught: unknown) => {
+            throw picked ? shareStartError(caught) : caught;
+        });
 
-    if (!screenSoundWorthAsking()) return fitScreen(await ask(false));
+    if (!screenSoundWorthAsking()) return silent();
     try {
-        return fitScreen(await ask(true));
+        return await fitScreen(await ask(true));
     } catch (caught) {
         // A refusal is the reader's own answer - canceling the picker is what
         // it usually is - and asking the same question twice over one press is
         // not something to do with it.
-        if (isDenial(caught) || (caught as Error)?.name === "AbortError") throw caught;
+        if (!picked && (isDenial(caught) || (caught as Error)?.name === "AbortError"))
+            throw caught;
         // The sound is the only difference between the two requests, so this
         // share goes without it. Only an engine that says it cannot take the
         // request is written down - before the retry, because the retry is the
@@ -245,8 +274,16 @@ export async function openScreen(video: MediaTrackConstraints): Promise<MediaStr
         // that would not start this once, costs this share its sound and not
         // every share after it.
         if (cannotCarrySound(caught)) rememberNoScreenSound();
-        return fitScreen(await ask(false));
+        return silent();
     }
+}
+
+function stopStream(stream: MediaStream): void {
+    for (const track of stream.getTracks()) track.stop();
+}
+
+function shareStartError(cause: unknown): ShareStartError {
+    return cause instanceof ShareStartError ? cause : new ShareStartError("capture", cause);
 }
 
 /**

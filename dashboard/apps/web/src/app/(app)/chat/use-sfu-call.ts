@@ -38,6 +38,7 @@
 import { z } from "zod";
 import { callRemoteSchema, emitCallRemote } from "@/lib/chat/call-remote";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import * as shareStart from "./call-share-start";
 import * as quality from "./call-quality";
 import * as layer from "./call-layer";
 import * as pressure from "./call-pressure";
@@ -448,6 +449,16 @@ export function useSfuCall(
     const [cameraOn, setCameraOn] = useState(withVideo);
     const [hasCamera, setHasCamera] = useState(false);
     const [sharing, setSharing] = useState(false);
+    /** Between the press on Share and a share that is up or failed. */
+    const [shareStarting, setShareStarting] = useState(false);
+    /** Which share is current: a later press or a stop overtakes the one opening. */
+    const shareAttempt = useRef(0);
+    /** The attempt still opening, or -1. */
+    const shareOpening = useRef(-1);
+    /** The share goes out at `SHARE_REDUCED`, because the path asked for it. */
+    const shareReduced = useRef(false);
+    const failShareRef = useRef<(why: "publish") => void>(() => undefined);
+    const watchShareMediaRef = useRef<(track: MediaStreamTrack) => void>(() => undefined);
     /**
      * Whether what is being shared has stopped sending pictures: the browser
      * mutes the track while the window it films is minimized or covered - a
@@ -1273,6 +1284,20 @@ export function useSfuCall(
             if (existing?.track) {
                 await local.unpublishTrack(existing.track, false).catch(() => undefined);
             }
+            // A share brought down to what a poor path carries: one small copy,
+            // in VP8, which every machine can encode (BUG-0493).
+            const reduced = source === SCREEN && shareReduced.current;
+            if (reduced) {
+                const fit = quality.screenFit(
+                    track.getSettings(),
+                    shareStart.SHARE_REDUCED.maxPixels
+                );
+                if (fit.width) {
+                    await track
+                        .applyConstraints({ ...track.getConstraints(), ...fit })
+                        .catch(() => undefined);
+                }
+            }
             const screening = source === SCREEN;
             const level = levelNow(screening ? "screen" : "camera");
             if (source === SCREEN_AUDIO) {
@@ -1292,7 +1317,7 @@ export function useSfuCall(
             }
             // The smaller copies of a shared screen, cut from the size it is
             // actually being sent at - see `screenLayers`.
-            const lk = screening ? await livekit() : null;
+            const lk = screening && !reduced ? await livekit() : null;
             const screenShareSimulcastLayers = lk
                 ? quality
                       .screenLayers(track.getSettings())
@@ -1307,7 +1332,7 @@ export function useSfuCall(
                       )
                 : undefined;
             try {
-                await local.publishTrack(track, {
+                const sent = local.publishTrack(track, {
                     source,
                     // What the encoder is allowed to spend, sized to the picture
                     // it is being given. Left out, the client sizes it from the
@@ -1321,7 +1346,9 @@ export function useSfuCall(
                         : {}),
                     ...(screening
                         ? {
-                              screenShareEncoding: quality.screenEncoding(level, screenMotion()),
+                              screenShareEncoding: reduced
+                                  ? { ...shareStart.SHARE_REDUCED.encoding }
+                                  : quality.screenEncoding(level, screenMotion()),
                               ...(screenShareSimulcastLayers?.length
                                   ? { screenShareSimulcastLayers }
                                   : {}),
@@ -1344,7 +1371,7 @@ export function useSfuCall(
                               // That backup is not sent on an encrypted call,
                               // so an encrypted share stays VP8, which every
                               // browser decodes.
-                              videoCodec: current.isE2EEEnabled
+                              videoCodec: current.isE2EEEnabled || reduced
                                   ? ("vp8" as const)
                                   : ("h264" as const)
                           }
@@ -1368,6 +1395,7 @@ export function useSfuCall(
                               .preference
                         : "balanced"
                 });
+                await (screening ? shareStart.withinStep("publish", sent) : sent);
                 return true;
             } catch (caught) {
                 // Swallowed until now, and that was the whole of a reported
@@ -3356,6 +3384,9 @@ export function useSfuCall(
     /** Take the screen and its sound down together, however it ended. */
     const stopSharing = useCallback(() => {
         screen.current = null;
+        shareAttempt.current += 1;
+        shareReduced.current = false;
+        setShareStarting(false);
         if (shareRepair.current.timer) clearTimeout(shareRepair.current.timer);
         shareRepair.current = { timer: null, attempt: 0 };
         screenAudio.current?.stop();
@@ -3389,6 +3420,7 @@ export function useSfuCall(
         const wait = shareHeal.republishDelay(held.attempt);
         if (wait === null) {
             console.error("call: the shared screen could not be put back up");
+            failShareRef.current("publish");
             return;
         }
         held.timer = setTimeout(() => {
@@ -3413,10 +3445,63 @@ export function useSfuCall(
                 }
                 held.attempt = 0;
                 publishLocalPreview();
+                watchShareMediaRef.current(track);
             });
         }, wait);
     }, [publish, publishLocalPreview]);
     healShareRef.current = healShare;
+
+    /** Take a share that did not work down, and say why on screen. */
+    const failShare = useCallback(
+        (why: "capture" | "publish" | "noFrames" | "notReceived") => {
+            screen.current?.stop();
+            stopSharing();
+            sayDevice("screen", words.current(`callRoom.shareFailed.${why}` as const));
+        },
+        [sayDevice, stopSharing]
+    );
+    failShareRef.current = failShare;
+
+    /**
+     * See that a published share reaches the server. One that does not is put
+     * up again much smaller, and one that still does not is stopped with the
+     * reason - never left on as a share nobody can see.
+     */
+    const watchShareMedia = useCallback(
+        async (track: MediaStreamTrack): Promise<void> => {
+            const attempt = shareAttempt.current;
+            const stillIt = () =>
+                attempt === shareAttempt.current &&
+                screen.current === track &&
+                track.readyState === "live" &&
+                room.current?.state === CONNECTED;
+            if (!stillIt()) return;
+            const publication = room.current?.localParticipant.getTrackPublication(SCREEN);
+            const sender = (publication?.track as EncodedTrack | undefined)?.sender;
+            const media = await shareStart.shareMedia(sender);
+            if (media === "received" || media === "unknown" || !stillIt()) return;
+            // Replaced meanwhile: what was watched is not what is going out.
+            const now = room.current?.localParticipant.getTrackPublication(SCREEN);
+            if (now?.trackSid !== publication?.trackSid) return;
+            console.error(`call: screen share step=media result=${media}`);
+            if (shareReduced.current) {
+                failShare(media === "no-frames" ? "noFrames" : "notReceived");
+                return;
+            }
+            shareReduced.current = true;
+            toastRef.current.show({
+                key: "call-share-reduced",
+                title: words.current("callRoom.shareReduced")
+            });
+            if (!(await publish(SCREEN, track, { again: true }))) {
+                healShareRef.current();
+                return;
+            }
+            watchShareMediaRef.current(track);
+        },
+        [failShare, publish]
+    );
+    watchShareMediaRef.current = (track) => void watchShareMedia(track);
 
     /**
      * Make a freshly picked screen the one being followed: what the encoder is
@@ -3552,7 +3637,23 @@ export function useSfuCall(
             });
             return;
         }
+        // A second press while the first share is still being opened cancels
+        // it: there is always a way back from a share that is taking long.
+        if (shareOpening.current === shareAttempt.current) {
+            stopSharing();
+            return;
+        }
         const level = levelNow("screen");
+        const attempt = (shareAttempt.current += 1);
+        const overtaken = () => attempt !== shareAttempt.current;
+        const settled = () => {
+            if (shareOpening.current === attempt) shareOpening.current = -1;
+            if (!overtaken()) setShareStarting(false);
+        };
+        shareOpening.current = attempt;
+        const connection = String(room.current?.localParticipant.connectionQuality ?? "");
+        shareReduced.current = connection === "poor" || connection === "lost";
+        setShareStarting(true);
         // Asked for with its sound where this browser has any to offer, and
         // without where it has not - see `openScreen`, which owns both the
         // asking and what is remembered about a browser that cannot.
@@ -3560,15 +3661,28 @@ export function useSfuCall(
             .then(async (stream) => {
                 const track = stream.getVideoTracks()[0];
                 const audio = stream.getAudioTracks()[0] ?? null;
-                if (!track) {
+                if (!track || overtaken()) {
+                    track?.stop();
                     audio?.stop();
                     return;
                 }
                 watchScreen(track, level);
                 screen.current = track;
                 screenAudio.current = audio;
-                if (!(await publish(SCREEN, track))) healShareRef.current();
+                const up = await publish(SCREEN, track);
+                // Stopped while it was going up: whatever reached the server
+                // comes down too.
+                if (overtaken()) {
+                    void publish(SCREEN, null);
+                    return;
+                }
+                if (!up) healShareRef.current();
                 if (audio) await publish(SCREEN_AUDIO, audio);
+                if (overtaken()) {
+                    void publish(SCREEN, null);
+                    void publish(SCREEN_AUDIO, null);
+                    return;
+                }
                 applyShareAudio(shareAudioOn.current);
                 warnShareSound(audio, track);
                 publishLocalPreview();
@@ -3576,8 +3690,16 @@ export function useSfuCall(
                 sharingRef.current = true;
                 deviceBack("screen");
                 sound("shareOn");
+                if (up) watchShareMediaRef.current(track);
             })
             .catch((caught) => {
+                if (overtaken()) return;
+                if (caught instanceof shareStart.ShareStartError) {
+                    // In the desktop app this line reaches `perf.log`.
+                    console.error(`call: screen share step=${caught.step} ${caught.message}`);
+                    sayDevice("screen", words.current("callRoom.shareFailed.capture"));
+                    return;
+                }
                 // Canceling the picker is the ordinary way out of this dialog,
                 // not a failure worth a line on the screen.
                 if (isDenial(caught) || (caught as Error)?.name === "AbortError") return;
@@ -3586,7 +3708,8 @@ export function useSfuCall(
                 // Share button that does nothing and says nothing is the one
                 // failure nobody can act on.
                 sayDevice("screen", refused(caught, "screen"));
-            });
+            })
+            .finally(settled);
     }, [
         applyShareAudio,
         levelNow,
@@ -5361,6 +5484,7 @@ export function useSfuCall(
         cameraOn,
         hasCamera,
         sharing,
+        shareStarting,
         /** Whether what is shared has stopped sending pictures - see `shareStill`
          *  and `shareStalled`. Everybody watching sees it paused. */
         shareStill: sharePausedNow,
