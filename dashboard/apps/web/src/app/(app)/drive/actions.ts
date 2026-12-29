@@ -981,9 +981,16 @@ export async function driveJobsAction(
     // Everybody's jobs on this connection, not only this account's: two people
     // looking at the same shared folder are two people who can start the same
     // deletion, and the one who did not start it is the one who needs telling.
-    // Nothing about the source is disclosed by it - these are paths they are
-    // already looking at.
+    // Only for a folder this account may read: the connection and the folder
+    // are both named by the browser.
     const here = normalizeRelPath(folder ?? "");
+    try {
+        await authorizeDrive(user.id, connectionId, here, "read");
+    } catch (caught) {
+        if (caught instanceof DriveAccessError || caught instanceof DriveLockedError)
+            return { jobs, going: [] };
+        throw caught;
+    }
     const going = [...(await pathsInFlight(connectionId))].filter((path) => {
         const parent = path.slice(0, Math.max(0, path.lastIndexOf("/")));
         return parent === here;
