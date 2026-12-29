@@ -151,7 +151,7 @@ function Standings({ view, final }: { view: MatchProps["view"]; final: boolean }
         </div>
     );
 }
-export function QuizView({ view, send }: MatchProps) {
+export function QuizView({ view, send, coach }: MatchProps) {
     const t = useArcadeT();
     const { question, you } = view;
     const [picked, setPicked] = useState<{ index: number; choice: number } | null>(null);
@@ -164,7 +164,7 @@ export function QuizView({ view, send }: MatchProps) {
             <div className="m-auto flex w-full flex-col items-center gap-4">
                 <Confetti />
                 <Standings view={view} final />
-                {you.host && (
+                {you.host && !coach && (
                     <Button size="lg" data-cursor onClick={() => send({ type: "rematch" })}>{t("party.again")}</Button>
                 )}
             </div>
@@ -209,6 +209,7 @@ export function QuizView({ view, send }: MatchProps) {
                             type="button"
                             data-quiet={canAnswer ? undefined : true}
                             data-cursor={index === 0 || undefined}
+                            data-choice={index}
                             aria-disabled={!canAnswer}
                             aria-pressed={choice === index}
                             onClick={() => canAnswer && void answer(index)}
@@ -265,6 +266,7 @@ export function QuizView({ view, send }: MatchProps) {
             {!open && <Standings view={view} final={false} />}
             {you.host && (
                 <Button
+                    data-action={open ? "skip" : "next"}
                     variant={open ? "outline" : "primary"}
                     onClick={() =>
                         send({

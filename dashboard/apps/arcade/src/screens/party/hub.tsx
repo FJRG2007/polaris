@@ -13,6 +13,8 @@ import { RemoteMatch } from "./remote-match";
 import { GameStage, pressSound } from "../kit/stage";
 import { SoundControls } from "../kit/sound-controls";
 import { QuizLibrary } from "./quiz-library";
+import { Tutorial } from "../kit/party/tutorial";
+import { useTutorialOffer } from "../kit/party/use-tutorial-offer";
 import type { Level } from "../../lib/party/ai";
 import { useGameInput } from "./use-game-input";
 import { isBoardKind } from "../../lib/party/boards/rules";
@@ -23,7 +25,7 @@ import { useGuestPolicy } from "../use-guest-policy";
 import { LocalMatch, type LocalOptions } from "./local-match";
 import type { PartyKind, Quiz } from "../../lib/party/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Bot, MonitorSmartphone, Tv, Users } from "lucide-react";
+import { ArrowLeft, Bot, GraduationCap, MonitorSmartphone, Tv, Users } from "lucide-react";
 import { Button, Card, CardBody, SegmentedControl, Switch } from "@polaris/ui";
 
 export type Mode = "screen" | "online" | "local" | "computer";
@@ -56,8 +58,14 @@ export function PartyHub({
     const [inside, setInside] = useState(false);
     const game = PARTY_GAMES.find((each) => each.party === kind)!.id;
     const hasTv = useHasTv();
+    const [learning, setLearning] = useState(false);
+    const [offered, dismissOffer] = useTutorialOffer(kind);
+    const learn = () => {
+        dismissOffer();
+        setLearning(true);
+    };
     // The menu has its own tune; a match brings its own with its stage
-    useGameAudio(remote || local ? null : "lobby");
+    useGameAudio(remote || local || learning ? null : "lobby");
 
     const address = useCallback(
         (code: string | null) =>
@@ -76,6 +84,7 @@ export function PartyHub({
 
     const open = async (play: boolean, quizId?: string) => {
         if (busy) return;
+        dismissOffer();
         setBusy(true);
         setError(null);
         const answer = await call<{ code: string; token: string }>("party", "POST", {
@@ -92,6 +101,7 @@ export function PartyHub({
     };
 
     const startLocal = (mode: "local" | "computer", quiz?: Quiz, names?: string[]) => {
+        dismissOffer();
         const computer = mode === "computer";
         setLocal({
             kind,
@@ -129,12 +139,31 @@ export function PartyHub({
     return (
         <div
             ref={root}
-            onClickCapture={playing ? undefined : pressSound}
+            onClickCapture={playing || learning ? undefined : pressSound}
             className="kit-root mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-6"
         >
             <KitStyles />
             {confirmNode}
-            {playing ? (
+            {learning ? (
+                <GameStage
+                    title={t(`games.${game}.name` as never)}
+                    accent={ACCENTS[kind]}
+                    mood={kind === "quiz" ? "quiz" : kind === "sea" ? "sea" : "board"}
+                >
+                    <Tutorial
+                        kind={kind}
+                        onClose={() => setLearning(false)}
+                        onPlay={
+                            kind === "quiz"
+                                ? undefined
+                                : () => {
+                                      setLearning(false);
+                                      startLocal("computer");
+                                  }
+                        }
+                    />
+                </GameStage>
+            ) : playing ? (
                 <GameStage
                     title={t(`games.${game}.name` as never)}
                     accent={ACCENTS[kind]}
@@ -168,11 +197,32 @@ export function PartyHub({
                         </h1>
                         <SoundControls />
                         {!inside && (
+                            <Button variant="outline" onClick={learn}>
+                                <GraduationCap className="h-4 w-4" aria-hidden />
+                                {t("party.tutorial.title")}
+                            </Button>
+                        )}
+                        {!inside && (
                             <Button asChild variant="outline">
                                 <Link href="/play">{t("party.joinWithCode")}</Link>
                             </Button>
                         )}
                     </div>
+                    {!inside && offered && (
+                        <div
+                            role="region"
+                            aria-label={t("party.tutorial.title")}
+                            className="kit-pop mx-auto flex w-full min-w-0 max-w-md flex-col items-center gap-2 rounded-xl border border-primary bg-background p-4 text-center"
+                        >
+                            <p className="font-medium">{t("party.tutorial.offer")}</p>
+                            <div className="flex max-w-full flex-wrap justify-center gap-2">
+                                <Button onClick={learn}>{t("party.tutorial.start")}</Button>
+                                <Button variant="ghost" onClick={dismissOffer}>
+                                    {t("party.tutorial.skip")}
+                                </Button>
+                            </div>
+                        </div>
+                    )}
                     {!inside && (
                         <div className="kit-pop mx-auto w-full max-w-md overflow-hidden rounded-2xl shadow-lg">
                             <PartyCover party={kind} />
@@ -188,7 +238,7 @@ export function PartyHub({
                     </p>
                 </>
             )}
-            {!playing && (
+            {!playing && !learning && (
                 <>
                     {together ? (
                         policy === "host" && (

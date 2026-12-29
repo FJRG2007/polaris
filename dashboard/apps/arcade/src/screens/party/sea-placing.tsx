@@ -185,7 +185,7 @@ export function Placing({ send }: Pick<MatchProps, "send">) {
                     <Shuffle className="h-4 w-4" aria-hidden />
                     {t("party.shuffle")}
                 </Button>
-                <Button onClick={() => send({ type: "place", ships })}>
+                <Button data-action="place" onClick={() => send({ type: "place", ships })}>
                     {t("party.fleetReady")}
                 </Button>
             </div>

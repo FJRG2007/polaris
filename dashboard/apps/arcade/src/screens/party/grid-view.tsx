@@ -165,6 +165,7 @@ function FourBoard({ view, send }: MatchProps) {
                             type="button"
                             data-quiet
                             data-cursor={column === Math.floor(shape.width / 2) || undefined}
+                            data-target={column}
                             // Never `disabled`: a gamepad's focus would be lost with it
                             aria-disabled={!open}
                             aria-label={`${t("party.column", { column: column + 1 })}. ${held.join(". ")}`}
@@ -274,6 +275,7 @@ function ThreeBoard({ view, send }: MatchProps) {
                             type="button"
                             data-quiet
                             data-cursor={cell === 4 || undefined}
+                            data-target={cell}
                             aria-disabled={!open}
                             aria-label={label(cell)}
                             onClick={() => open && send({ type: "move", move: cell })}

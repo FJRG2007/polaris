@@ -319,6 +319,139 @@
             "sad": "Sad",
             "fire": "On fire",
             "heart": "Love it"
+        },
+        "tutorial": {
+            "title": "Tutorial",
+            "offer": "New here? A short tutorial shows how to play.",
+            "start": "Start tutorial",
+            "skip": "Skip",
+            "close": "Close",
+            "step": "Step {number} of {total}",
+            "next": "Continue",
+            "replay": "Replay",
+            "playComputer": "Play vs computer",
+            "finished": "That is all you need to play.",
+            "hint": "Not that one. Press the highlighted spot.",
+            "quiz": {
+                "title": "Practice quiz",
+                "question": "How many sides does a hexagon have?",
+                "a": "Five",
+                "b": "Six",
+                "c": "Seven",
+                "d": "Eight"
+            },
+            "steps": {
+                "three": {
+                    "mark": {
+                        "text": "Take turns marking a square. Start in the middle.",
+                        "done": "The middle is part of the most lines."
+                    },
+                    "win": {
+                        "text": "Three in a line wins. Finish your top row.",
+                        "done": "Three in a row: you win."
+                    }
+                },
+                "four": {
+                    "drop": {
+                        "text": "Drop a disc into the middle column.",
+                        "done": "Discs fall to the lowest free space."
+                    },
+                    "win": {
+                        "text": "Four in a line wins. Complete the bottom row.",
+                        "done": "Four in a row: you win."
+                    }
+                },
+                "sea": {
+                    "place": {
+                        "text": "These are your ships. Move them if you like, then press Fleet ready.",
+                        "done": "Your fleet is hidden from the other player."
+                    },
+                    "shot": {
+                        "text": "Fire at the highlighted cell.",
+                        "done": "A hit. Each shot uses your turn."
+                    },
+                    "sonar": {
+                        "text": "Pick Sonar, then scan the highlighted area.",
+                        "done": "Sonar says if a ship is there. It fires nothing."
+                    },
+                    "torpedo": {
+                        "text": "Pick Torpedo, then send it along the highlighted row.",
+                        "done": "It runs until it hits a ship."
+                    },
+                    "bomb": {
+                        "text": "Two ships are sunk, so the bomb is open. Pick it and drop it.",
+                        "done": "The bomb hits a whole 3x3 area."
+                    }
+                },
+                "gomoku": {
+                    "stone": {
+                        "text": "Stones go where lines cross. Place one in the middle.",
+                        "done": "Now you take turns, one stone each."
+                    },
+                    "five": {
+                        "text": "Five in a line wins. Complete yours.",
+                        "done": "Five in a row: you win."
+                    }
+                },
+                "reversi": {
+                    "flip": {
+                        "text": "Trap a disc between your new one and another of yours.",
+                        "done": "The trapped disc turns to your color."
+                    },
+                    "corner": {
+                        "text": "Take the corner.",
+                        "done": "A corner can never be turned over."
+                    }
+                },
+                "checkers": {
+                    "move": {
+                        "text": "Pick the highlighted piece, then move it diagonally.",
+                        "done": "Pieces move forward on dark squares."
+                    },
+                    "capture": {
+                        "text": "Jump over the other piece to capture it.",
+                        "done": "If you can jump, you must."
+                    },
+                    "king": {
+                        "text": "Reach the far row with this piece.",
+                        "done": "It is now a king and moves both ways."
+                    }
+                },
+                "dots": {
+                    "line": {
+                        "text": "Draw the highlighted line between two dots.",
+                        "done": "Players draw one line a turn."
+                    },
+                    "box": {
+                        "text": "Close the fourth side of the box.",
+                        "done": "The box is yours and you play again."
+                    }
+                },
+                "mancala": {
+                    "sow": {
+                        "text": "Pick the highlighted pit to sow its stones.",
+                        "done": "One stone goes into each following pit."
+                    },
+                    "again": {
+                        "text": "Sow this pit so the last stone lands in your store.",
+                        "done": "Ending in your store gives another turn."
+                    },
+                    "capture": {
+                        "text": "Land the last stone in your empty pit.",
+                        "done": "You captured the stones across from it."
+                    }
+                },
+                "quiz": {
+                    "answer": {
+                        "text": "Press the right answer. Faster answers score more.",
+                        "done": "A right answer scores, plus a bonus for speed."
+                    },
+                    "score": {
+                        "text": "Scores add up after each question. Press Next.",
+                        "done": "The highest total wins."
+                    }
+                }
+            }
         }
     },
     "controllers": {
