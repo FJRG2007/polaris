@@ -282,6 +282,9 @@ export function appChoice(view: ProfileView | null | undefined, wanted: string):
     return app?.choices.find((choice) => choice === slug) ? slug : null;
 }
 
+/** The slug the "Polaris TV" button launches. */
+export const POLARIS_TV_SLUG = appSlug("Polaris TV");
+
 /** What this TV's remote has. */
 export function tvRemoteOf(view: ProfileView | null | undefined): {
     keys: ReadonlySet<TvKey>;
@@ -308,6 +311,9 @@ export function tvCommandIssue(view: ProfileView | null, command: TvCommand): st
         const listed = view?.properties.some((entry) => entry.id === TV_PROPERTY.keys);
         return !listed || remote.keys.has(command.key) ? null : "That TV has no such key";
     }
+    // Polaris's own TV app is not one the TV lists among its apps: whether it is
+    // installed is only known by asking the TV to open it, which the driver does.
+    if (appSlug(command.app) === POLARIS_TV_SLUG) return null;
     if (!view) return "That TV has not said which apps it has yet";
     return appChoice(view, command.app) ? null : "That TV does not have that app";
 }
