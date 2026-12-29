@@ -23,6 +23,7 @@ const db = vi.hoisted(() => ({
 vi.mock("@polaris/db", () => {
     const venue = {
         findUniqueOrThrow: vi.fn(async () => ({ name: "Bar", businessName: "", taxId: "", address: "", currency: "EUR", footer: "", printers: db.printers })),
+        findMany: vi.fn(async () => []),
         update: vi.fn(async (args: unknown) => db.updated.push(args))
     };
     return {

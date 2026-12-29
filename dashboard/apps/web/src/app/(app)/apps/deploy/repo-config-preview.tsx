@@ -18,7 +18,8 @@ const LABELS = {
     rootDirectory: "repoConfig.labels.root",
     dockerfilePath: "repoConfig.labels.dockerfile",
     healthPath: "repoConfig.labels.health",
-    replicas: "repoConfig.labels.copies"
+    replicas: "repoConfig.labels.copies",
+    preDeployCommand: "repoConfig.labels.preDeploy"
 } as const satisfies Record<PickedSetting["setting"], string>;
 
 export function RepoConfigPreview({

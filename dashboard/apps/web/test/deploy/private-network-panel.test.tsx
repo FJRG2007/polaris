@@ -59,7 +59,7 @@ const BASE_VIEW: PrivateNetworkView = {
     sharedEnvironment: false,
     linksMode: false,
     reach: [{ id: "svc-worker", kind: "application", name: "worker", serverName: "edge-1" }],
-    unreachable: [{ id: "svc-cache", kind: "database", name: "cache", serverName: "edge-2" }],
+    unreachable: [{ id: "svc-cache", kind: "database", name: "cache", serverName: "edge-2", closedOn: null }],
     crossLinks: [
         {
             id: "link-1",
@@ -67,7 +67,7 @@ const BASE_VIEW: PrivateNetworkView = {
             serviceName: "billing",
             projectName: "Billing",
             domain: "api.acme.polaris.internal",
-            sameServer: true
+            reaches: true
         }
     ],
     crossLinksOffered: true

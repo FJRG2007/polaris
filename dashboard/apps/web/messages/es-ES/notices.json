@@ -635,6 +635,12 @@
             "readOnly": "{disk} pasó a solo lectura por errores del disco, así que no se puede guardar nada."
         }
     },
+    "failover": {
+        "title": "{service} ahora está en {to}",
+        "body": "{from} dejó de responder y Polaris lo arrancó en su servidor de relevo.",
+        "failedTitle": "{service} no funciona",
+        "failedBody": "{from} dejó de responder y no arrancó en {to}. Polaris lo sigue intentando."
+    },
     "overload": {
         "thisServer": "Este servidor",
         "unknownService": "Un contenedor",

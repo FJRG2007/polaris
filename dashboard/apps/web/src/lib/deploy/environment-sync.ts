@@ -150,6 +150,17 @@ function settingsOf(application: SyncedApplication): Record<core.SyncSettingFiel
             `${application.restartPolicy}\n${application.restartMaxRetries}`,
             `${application.restartPolicy} (${application.restartMaxRetries})`
         ),
+        releaseSteps: field(
+            application.preDeployCommand || application.drainSeconds
+                ? `${application.preDeployCommand ?? ""}\n${application.drainSeconds ?? ""}`
+                : null,
+            [
+                application.preDeployCommand,
+                application.drainSeconds ? `${application.drainSeconds} s` : null
+            ]
+                .filter(Boolean)
+                .join(", ") || null
+        ),
         privateNetwork: field(canonical(application.privateNetwork)),
         variableGroups: field(
             groups.map((link) => link.groupId).join(",") || null,
@@ -352,6 +363,10 @@ async function applySetting(
             restartPolicy: from.restartPolicy,
             restartMaxRetries: from.restartMaxRetries
         },
+        releaseSteps: {
+            preDeployCommand: from.preDeployCommand,
+            drainSeconds: from.drainSeconds
+        },
         privateNetwork: { privateNetwork: from.privateNetwork }
     }[setting];
     await prisma.application.update({ where: { id: into.id }, data });
@@ -445,7 +460,7 @@ export async function applySync(input: {
                     // What a copy does not carry over by itself, so the two
                     // compare equal afterwards and a second sync finds nothing.
                     const fresh = { ...from, id: copied.id };
-                    for (const setting of ["restart", "privateNetwork", "replicas", "resources"] as const)
+                    for (const setting of ["restart", "releaseSteps", "privateNetwork", "replicas", "resources"] as const)
                         await applySetting(from, fresh, setting, target.environment.id);
                     break;
                 }

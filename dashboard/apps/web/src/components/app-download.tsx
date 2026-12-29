@@ -10,12 +10,14 @@
  */
 
 import { androidStores } from "@polaris/ui/account-downloads/store-listings";
+import { IOS_SOURCE_ROUTE } from "@/lib/ios-source";
 import { LiveDeckFile } from "@polaris/ui/account-downloads/deck-card";
 import {
     ANDROID_TAG_PREFIX,
     COMPANION_TAG_PREFIX,
     DESKTOP_TAG_PREFIX,
     EXTENSION_TAG_PREFIX,
+    IOS_TAG_PREFIX,
     STREAMDECK_TAG_PREFIX,
     TERMINAL_TAG_PREFIX,
     appLookup,
@@ -29,6 +31,7 @@ import {
     ExtensionFilesOffer,
     LiveAndroidFiles,
     LiveFiles,
+    LiveIosFiles,
     TerminalFilesOffer
 } from "@/components/app-download-offers";
 
@@ -78,6 +81,17 @@ export function AndroidFiles({ repo }: { repo: string }) {
             // Never rejects into the page: a store that cannot be asked is a
             // store not offered, as it was before.
             stores={androidStores().catch(() => ({ play: null, fdroid: null }))}
+        />
+    );
+}
+
+/** The iPhone release, and this server's app source for SideStore and AltStore. */
+export function IosFiles({ repo, serverUrl }: { repo: string; serverUrl: Promise<string | null> }) {
+    return (
+        <LiveIosFiles
+            repo={repo}
+            lookup={lookup(repo, IOS_TAG_PREFIX)}
+            sourceUrl={serverUrl.then((url) => (url ? `${url.replace(/\/+$/, "")}${IOS_SOURCE_ROUTE}` : null))}
         />
     );
 }

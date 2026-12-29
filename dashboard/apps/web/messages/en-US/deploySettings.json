@@ -537,6 +537,7 @@
             "replicas": "Replicas",
             "resources": "Resources",
             "restart": "Restart policy",
+            "releaseSteps": "Around a deploy",
             "privateNetwork": "Private networking",
             "variableGroups": "Shared variable groups"
         },

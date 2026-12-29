@@ -32,6 +32,9 @@ fn err<T>(message: impl Into<String>) -> Result<T, ConfigError> {
     Err(ConfigError(message.into()))
 }
 
+/// The longest a connection may be held for its target.
+const MAX_WAIT_SECONDS: u64 = 3600;
+
 /// An address and prefix length, as AllowedIPs and Address write them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Cidr {
@@ -114,6 +117,9 @@ pub struct TcpClient {
 pub struct TcpServer {
     pub listen_port: u16,
     pub target: String,
+    /// How long a connection waits for a target that has not answered yet. Once it
+    /// has answered, a refusal is passed on at once.
+    pub wait: Option<Duration>,
 }
 
 /// Datagrams to `bind` on this machine go through the tunnel to `target`.
@@ -402,10 +408,23 @@ pub fn parse_with_env(
             "tcpservertunnel" => {
                 let listen_port = port(&s.require("ListenPort")?, "ListenPort")?;
                 let target = host_port(&s.require("Target")?, "Target")?;
+                let wait = match s.take("WaitForTarget") {
+                    None => None,
+                    Some(t) => match t.parse::<u64>() {
+                        Ok(0) => None,
+                        Ok(s) if s <= MAX_WAIT_SECONDS => Some(Duration::from_secs(s)),
+                        _ => {
+                            return err(format!(
+                                "WaitForTarget {t:?} is not 0 to {MAX_WAIT_SECONDS} seconds"
+                            ))
+                        }
+                    },
+                };
                 s.done()?;
                 tcp_servers.push(TcpServer {
                     listen_port,
                     target,
+                    wait,
                 });
             }
             "udpproxytunnel" => {
@@ -550,6 +569,7 @@ mod tests {
             (base("[UDPServerTunnel]\nListenPort = 1\nTarget = a:1\nInactivityTimeout = x\n"), "seconds"),
             (base("[UDPServerTunnel]\nListenPort = 1\nTarget = a:1\nMaxSessions = 0\n"), "positive"),
             (base("[TCPServerTunnel]\nListenPort = 1\n"), "no Target"),
+            (base("[TCPServerTunnel]\nListenPort = 1\nTarget = a:1\nWaitForTarget = 3601\n"), "WaitForTarget"),
         ];
         for (text, expected) in cases {
             let e = parse(&text).unwrap_err();

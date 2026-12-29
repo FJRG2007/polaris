@@ -305,6 +305,15 @@
             "killConfirm": "End connection"
         },
         "tuning": {
+            "queryLimit": {
+                "title": "Longest query",
+                "hint": "A query that runs longer is stopped, so one mistake cannot use up the server. It applies at once, without a restart. Backups are not affected.",
+                "failed": "Could not change the limit.",
+                "none": "No limit",
+                "seconds": "{count} seconds",
+                "minutes": "{count} min",
+                "hours": "{count} h"
+            },
             "title": "Memory settings",
             "fromLimit": "Sized for its {size} memory limit.",
             "fromContainer": "Sized for the {size} its container reports. Set a memory limit to size it for less.",

@@ -760,6 +760,28 @@ export async function databaseTuningAction(
     }
 }
 
+const queryLimitSchema = z.object({
+    databaseId: z.string().uuid(),
+    seconds: z.number().refine(core.isQueryLimit)
+});
+
+/** How long a query may run before the database stops it. */
+export async function setQueryLimitAction(databaseId: string, seconds: number): Promise<Result> {
+    const parsed = queryLimitSchema.safeParse({ databaseId, seconds });
+    if (!parsed.success) return invalid(parsed.error);
+    try {
+        const { userId, ownerId } = await manage(parsed.data.databaseId);
+        const limit = parsed.data.seconds;
+        await tuning.setQueryLimit(parsed.data.databaseId, ownerId, limit);
+        await audit(userId, "deploy.db.tuning", parsed.data.databaseId, {
+            settings: { statement_timeout: `${limit}s` }
+        });
+        return {};
+    } catch (caught) {
+        return failure(caught, "databases.tuningFailed");
+    }
+}
+
 /** Saves the settings suggested for the database's memory and restarts it. */
 export async function applyDatabaseTuningAction(databaseId: string): Promise<Result> {
     const parsed = z.string().uuid().safeParse(databaseId);

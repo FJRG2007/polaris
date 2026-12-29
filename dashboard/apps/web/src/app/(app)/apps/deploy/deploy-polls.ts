@@ -22,6 +22,7 @@ import type * as projects from "./project-actions";
 import type * as external from "./external-actions";
 import type * as databases from "./database-actions";
 import type * as cutover from "./dns-cutover-actions";
+import type * as serverMoves from "./server-move-actions";
 
 type Answer<F extends (...args: never[]) => Promise<unknown>> = Awaited<ReturnType<F>>;
 
@@ -43,6 +44,13 @@ export const cutoverPanel = (domainId: string, signal?: AbortSignal) =>
     readPoll<Answer<typeof cutover.cutoverPanelAction>>(
         "/api/deploy/cutover",
         { domainId },
+        signal
+    );
+
+export const serverMove = (applicationId: string, signal?: AbortSignal) =>
+    readPoll<Answer<typeof serverMoves.serverMoveAction>>(
+        "/api/deploy/server-move",
+        { applicationId },
         signal
     );
 

@@ -28,8 +28,8 @@ const db = vi.hoisted(() => {
                 const run = find({ id: where.id });
                 return run ? { ...run, parts: [...run.parts] } : null;
             }),
-            findFirst: vi.fn(async ({ where }: { where: { venueId: string; status: { not: string } } }) => {
-                const runs = state.runs.filter((r) => r.venueId === where.venueId && r.status !== where.status.not);
+            findFirst: vi.fn(async ({ where }: { where: { venueId: string; status: { not?: string; in?: string[] } } }) => {
+                const runs = state.runs.filter((r) => r.venueId === where.venueId && (where.status.in ? where.status.in.includes(r.status) : r.status !== where.status.not));
                 const run = runs.sort((a, b) => (b.at as Date).getTime() - (a.at as Date).getTime())[0];
                 return run ? { ...run, parts: [...run.parts] } : null;
             }),
@@ -67,6 +67,7 @@ const db = vi.hoisted(() => {
     return { state, prisma, publish: vi.fn(), removeStation: vi.fn(), removeServer: vi.fn(), undoMenu: vi.fn() };
 });
 
+vi.mock("@polaris-app/hospitality/src/lib/shelf", () => ({ venueOnShelf: vi.fn() }));
 vi.mock("@polaris/db", () => ({ prisma: db.prisma, Prisma: {} }));
 vi.mock("@polaris-app/hospitality/src/lib/outcome", () => ({ HospitalityRefusal: Refusal }));
 vi.mock("@polaris-app/hospitality/src/lib/live", () => ({ publishHospitalityChange: db.publish }));
@@ -241,5 +242,30 @@ describe("MCP part helpers", () => {
         expect(signatureDigest(long)).toMatch(/^[0-9a-f]{64}$/);
         expect(signatureDigest(long)).toBe(createHash("sha256").update(long).digest("hex"));
         expect(signatureDigest(long)).not.toBe(signatureDigest(`${long}y`));
+    });
+});
+
+describe("a run cut off half way", () => {
+    const cutOff = async (status: string, beat: Date | null) => {
+        const { id } = await runs.createRun(VENUE, "generic", 1, actor);
+        await runs.appendChunk(id, 0, "a", actor);
+        Object.assign(db.state.runs.find((r) => r.id === id)!, { status, committedAt: beat, created: { station: ["s1"], staff: ["p1"] } });
+        return id;
+    };
+
+    it("can be run again once a commit has stopped moving", async () => {
+        const id = await cutOff("committing", new Date(Date.now() - 60 * 60_000));
+        expect((await runs.readRun(id, actor)).status).toBe("uploading");
+    });
+
+    it("is left alone while its commit is still moving", async () => {
+        const id = await cutOff("committing", new Date());
+        expect((await runs.readRun(id, actor)).status).toBe("committing");
+    });
+
+    it("hands what it had made to the run that replaces it", async () => {
+        await cutOff("committing", new Date(Date.now() - 60 * 60_000));
+        const next = await runs.createRun(VENUE, "generic", 1, actor);
+        expect(db.state.runs.find((r) => r.id === next.id)!.created).toEqual({ station: ["s1"], staff: ["p1"] });
     });
 });

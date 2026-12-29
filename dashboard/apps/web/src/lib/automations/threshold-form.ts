@@ -7,7 +7,14 @@
 
 import * as core from "@polaris/core";
 
-export const THRESHOLD_FIELDS = ["source", "subjectId", "comparator", "value", "streak"] as const;
+export const THRESHOLD_FIELDS = [
+    "source",
+    "subjectId",
+    "comparator",
+    "value",
+    "streak",
+    "repeatMinutes"
+] as const;
 export type ThresholdField = (typeof THRESHOLD_FIELDS)[number];
 export type FieldState = "ok" | "required" | "invalid";
 
@@ -57,4 +64,27 @@ export function comparatorSymbol(comparator: string): string {
 /** A source id's catalog key under `automations.threshold.sources`. */
 export function sourceKey(source: string): string {
     return `threshold.sources.${source.replace(/\./g, "_")}`;
+}
+
+/** A source that reads 1 while fine and 0 while not: there is no value to type. */
+export function isUpDownSource(source: string): boolean {
+    return source.endsWith(".up");
+}
+
+/** What choosing a source sets beside it, so the comparison makes sense for it. */
+export function sourceChoice(
+    source: string,
+    previous = ""
+): {
+    source: string;
+    comparator?: "lt";
+    value?: number;
+} {
+    if (isUpDownSource(source)) return { source, comparator: "lt", value: 1 };
+    // The 1 an up-or-down reading set was never typed, so it does not stay behind.
+    const cleared = isUpDownSource(previous) ? { value: undefined } : {};
+    // Days left only ever matter when they run low.
+    return source === "domain.cert_days"
+        ? { source, comparator: "lt", ...cleared }
+        : { source, ...cleared };
 }

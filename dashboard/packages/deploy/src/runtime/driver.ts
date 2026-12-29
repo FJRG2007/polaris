@@ -171,6 +171,14 @@ export interface AppDeployPlan {
      */
     readonly awaitPort?: boolean;
     /**
+     * A path that has to answer before the edge is moved onto this release, asked
+     * for as `host`. Only set for a release starting beside the one it replaces:
+     * there, waiting costs nothing.
+     */
+    readonly awaitPath?: { readonly path: string; readonly host?: string };
+    /** A shell command run once before the release starts (see `pre-deploy.ts`). */
+    readonly preDeploy?: string;
+    /**
      * The compose project whose named volumes this release mounts, by their exact
      * names and declared external, instead of owning volumes of its own: a release
      * changing over beside the one it replaces, allowed to share the service's

@@ -21,6 +21,9 @@ export interface TuningView {
     /** Where the memory figure came from. */
     readonly ramSource: "limit" | "container";
     readonly settings: { name: string; current: string | null; suggested: string }[];
+    /** How long a query may run, in seconds, 0 without a limit. Null where the
+     *  engine keeps none. */
+    readonly queryLimit: number | null;
     /** Why applying is not offered, or null when it is. */
     readonly applyRefusal: TuningRefusal | null;
 }
@@ -62,7 +65,12 @@ async function memoryOf(
 export async function tuningView(databaseId: string, ownerId: string): Promise<TuningView> {
     const scope = await accountScope(databaseId, ownerId);
     const memory = await memoryOf(scope);
-    const [output = ""] = await runCommands(scope, [core.readTuningCommand(scope.target)]);
+    const [output = "", limit = ""] = await runCommands(scope, [
+        core.readTuningCommand(scope.target),
+        ...(core.limitsQueries(scope.target.engine)
+            ? [core.readQueryLimitCommand(scope.target)]
+            : [])
+    ]);
     const current = core.parseTuning(scope.target.engine, output);
     return {
         engine: scope.target.engine,
@@ -72,8 +80,21 @@ export async function tuningView(databaseId: string, ownerId: string): Promise<T
             current: current[entry.name] ?? null,
             suggested: entry.value
         })),
+        queryLimit: core.parseQueryLimit(limit),
         applyRefusal: applyRefusal(scope, memory.ramSource)
     };
+}
+
+/** Hold every query on the instance to a time limit, or lift it. */
+export async function setQueryLimit(
+    databaseId: string,
+    ownerId: string,
+    seconds: core.QueryLimit
+): Promise<void> {
+    const scope = await accountScope(databaseId, ownerId);
+    if (!core.limitsQueries(scope.target.engine))
+        throw new DatabaseOperationError("databases.queryLimitEngine");
+    await runCommands(scope, core.setQueryLimitCommands(scope.target, seconds));
 }
 
 /**

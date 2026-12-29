@@ -21,6 +21,7 @@ import { I18nContext } from "@polaris/ui/i18n";
 import { AppHrefProvider } from "@polaris/ui/account-downloads/app-link";
 import { DeckCard, DeckFile } from "@polaris/ui/account-downloads/deck-card";
 import { DownloadsPage } from "@polaris/ui/account-downloads/downloads-page";
+import { IosFilesOffer } from "@polaris/ui/account-downloads/ios-files-offer";
 import {
     AndroidFilesOffer,
     DesktopFilesOffer,
@@ -80,6 +81,8 @@ export function SiteDownloads({
                     desktopFiles={<DesktopFilesOffer download={files.desktop} />}
                     // A site built before the terminal was looked up has no entry.
                     terminalFiles={<TerminalFilesOffer download={files.terminal ?? null} />}
+                    // A site built before the iPhone app was looked up has no entry.
+                    iosFiles={<IosFilesOffer download={files.ios ?? null} />}
                     mobileFiles={
                         <AndroidFilesOffer download={files.android} stores={data.androidStores} />
                     }
