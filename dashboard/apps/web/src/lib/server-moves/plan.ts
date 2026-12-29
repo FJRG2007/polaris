@@ -72,6 +72,10 @@ export type MoveRefusal =
     | "deploying"
     | "old-server-away"
     | "new-server-away"
+    /** A database of several containers, or one that starts from an archive. */
+    | "cluster"
+    /** A database inside another instance, which moves with it. */
+    | "inside"
     | "missing";
 
 export type MoveFailureCode =
@@ -85,6 +89,8 @@ export type MoveFailureCode =
     | "release"
     /** The new server and the one with what it uses could not find each other. */
     | "private-path"
+    /** The files of a database only open on the kind of processor that wrote them. */
+    | "other-processor"
     | "unexpected";
 
 export interface MoveProblem {

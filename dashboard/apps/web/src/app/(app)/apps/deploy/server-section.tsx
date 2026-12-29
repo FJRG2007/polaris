@@ -32,7 +32,7 @@ const SETTLING_MS = 30_000;
 /** Refusals somebody can go past by giving up the old copy and its files. */
 const WITHOUT_FILES: readonly MoveRefusal[] = ["swarm", "compose-file", "old-server-away"];
 
-function isWorking(move: ServerMoveView | null): boolean {
+export function isWorking(move: ServerMoveView | null): boolean {
     return move !== null && !["settling", "finished", "failed"].includes(move.state);
 }
 
@@ -42,7 +42,8 @@ export function MoveStatus({
     pending
 }: {
     move: ServerMoveView;
-    onFinish: () => void;
+    /** Absent where nothing is waited for: a database has no addresses to change. */
+    onFinish?: () => void;
     pending: boolean;
 }) {
     const t = useTranslations("deployService");
@@ -93,11 +94,13 @@ export function MoveStatus({
                         {t("server.move.replaced", { names: move.replaced.join(", ") })}
                     </p>
                 ) : null}
-                <div>
-                    <Button variant="secondary" size="sm" disabled={pending} onClick={onFinish}>
-                        {t("server.move.finishNow")}
-                    </Button>
-                </div>
+                {onFinish ? (
+                    <div>
+                        <Button variant="secondary" size="sm" disabled={pending} onClick={onFinish}>
+                            {t("server.move.finishNow")}
+                        </Button>
+                    </div>
+                ) : null}
             </div>
         );
     }

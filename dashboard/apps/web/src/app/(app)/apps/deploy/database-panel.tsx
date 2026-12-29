@@ -40,6 +40,7 @@ import { CrashCallout } from "./crash-callout";
 import { DatabaseWorkspace } from "./database-workspace";
 import { ProcessesSection, UsersSection, hasAccountTabs } from "./database-accounts-panel";
 import { TuningSection } from "./database-tuning-panel";
+import { DatabaseServerSection } from "./database-server-section";
 import {
     Badge,
     Button,
@@ -328,6 +329,14 @@ export function DatabaseManageDialog({
                                 {overview.topology ? <ClusterSection overview={overview} /> : null}
                                 <LimitsSection overview={overview} manage={manage} ask={ask} />
                                 <SettingsSection overview={overview} manage={manage} ask={ask} />
+                                {overview.server ? (
+                                    <DatabaseServerSection
+                                        databaseId={overview.id}
+                                        server={overview.server}
+                                        manage={manage && deployManage}
+                                        onMoved={load}
+                                    />
+                                ) : null}
                             </div>
                         ) : current === "users" ? (
                             <UsersSection databaseId={database.id} manage={manage} ask={ask} />

@@ -266,10 +266,16 @@ export class HostdPorts implements RuntimePorts {
         return result.created;
     }
 
-    public async container(ref: string, action: "restart" | "stop" | "start"): Promise<void> {
+    public async container(
+        ref: string,
+        action: "restart" | "stop" | "start",
+        graceSeconds?: number
+    ): Promise<void> {
+        const grace =
+            action === "stop" && graceSeconds ? `?t=${Math.trunc(graceSeconds)}` : "";
         const response = await this.client.dockerRequest(
             "POST",
-            `/containers/${encodeURIComponent(ref)}/${action}`
+            `/containers/${encodeURIComponent(ref)}/${action}${grace}`
         );
         // 204 = done, 304 = already in that state (start/stop a no-op) - both fine.
         if (response.status !== 204 && response.status !== 304) {

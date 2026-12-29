@@ -537,8 +537,14 @@ export class SshPorts implements RuntimePorts {
         return "gone";
     }
 
-    public async container(ref: string, action: "restart" | "stop" | "start"): Promise<void> {
-        await this.run(`docker ${action} ${quoteArg(ref)}`);
+    public async container(
+        ref: string,
+        action: "restart" | "stop" | "start",
+        graceSeconds?: number
+    ): Promise<void> {
+        const grace =
+            action === "stop" && graceSeconds ? `-t ${Math.trunc(graceSeconds)} ` : "";
+        await this.run(`docker ${action} ${grace}${quoteArg(ref)}`);
     }
 
     public async ensureMount(spec: MountTarget): Promise<boolean> {

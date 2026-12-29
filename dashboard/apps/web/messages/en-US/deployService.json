@@ -406,6 +406,9 @@
         "hint": "Move the service to another connected server while it keeps running. Its files are copied first, and it only stops for the last changes. Connect more servers under Servers.",
         "moveTo": "Move to {server}",
         "fallback": "server",
+        "databaseHint": "Its data is copied while it answers. Whoever connects at the change waits a moment; open transactions start over.",
+        "databaseKept": "After the move it can no longer go back to version {version}.",
+        "databasePort": "Programs outside Polaris reach it on port {port} of {from}. After the move they have to use {to}.",
         "move": {
             "thisServer": "this server",
             "busyDeploy": "This service is being moved to another server. Deploy again once it is there.",
@@ -432,6 +435,8 @@
             "withoutConfirm": "Start without files",
             "problem": {
                 "same-server": "It already runs on that server.",
+                "cluster": "It runs as several containers, or was recovered from an archive on its server. Copy its data into a new database there instead.",
+                "inside": "It lives inside another database and moves with it.",
                 "swarm": "Services on a server cluster cannot be moved while running.",
                 "compose-file": "A service with its own compose file cannot be moved while running.",
                 "neighbors": "It talks to {detail} in a way that only works on one server: a database cluster, or a service with its own compose file.",
@@ -448,6 +453,7 @@
                 "volume-missing": "The volume {detail} is not attached to the running service. Deploy it once and try again.",
                 "still-running": "It did not stop for the last copy.",
                 "release": "It did not start there: {detail}",
+                "other-processor": "The chosen server has another kind of processor, which cannot open these files. Copy the data into a new database there instead.",
                 "unexpected": "Something went wrong. Try again."
             }
         }

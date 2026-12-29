@@ -50,3 +50,29 @@ it("keeps trying to bring the old copy back for a day", () => {
     expect(givesUpUndoing(switched, after(23 * HOUR))).toBe(false);
     expect(givesUpUndoing(switched, after(25 * HOUR))).toBe(true);
 });
+
+it("fills the very volume a database mounts when it starts on the new server", async () => {
+    const { dbComposeSpec } = await import("@polaris/deploy");
+    const project = "polaris-db-0123abcd";
+    const { helperSpec } = await import("@/lib/server-moves/plan");
+    const copied = helperSpec({
+        moveId: "0190a000-0000-7000-8000-000000000001",
+        side: "to",
+        project,
+        volumes: [{ kind: "volume", source: "postgres-data-0123abcd" }]
+    });
+    const started = dbComposeSpec(
+        {
+            ref: { name: "shop-orders", project },
+            image: "postgres:17",
+            env: {},
+            volumeName: "postgres-data-0123abcd",
+            dataPath: "/var/lib/postgresql/data"
+        } as never,
+        "polaris-proxy"
+    );
+    // A volume is named after its project, so both have to agree for it to be one.
+    expect(copied.project).toBe(started.project);
+    expect(copied.volumes).toEqual(started.volumes);
+    expect(copied.externalVolumes).toBeUndefined();
+});
