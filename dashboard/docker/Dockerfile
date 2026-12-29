@@ -393,7 +393,7 @@ ARG POLARIS_OS_REFRESH=""
 RUN echo "packages as of ${POLARIS_OS_REFRESH:-this build}" \
     && apt-get update \
     && apt-get upgrade -y \
-    && apt-get install -y --no-install-recommends openssl ca-certificates smbclient git tar \
+    && apt-get install -y --no-install-recommends openssl ca-certificates smbclient git tar iputils-ping \
     && dpkg --purge --force-depends git-man liberror-perl perl libperl5.40 perl-modules-5.40 \
     && git --version \
     && rm -rf /var/lib/apt/lists/* /usr/share/doc/* /usr/share/man/*

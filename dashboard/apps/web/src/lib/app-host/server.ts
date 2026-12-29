@@ -253,6 +253,8 @@ export const serverHost = {
         sweepOrphanGrants: later(load.accessForget, "sweepOrphanGrants"),
         grantedActions: later(load.accessGrants, "grantedActions"),
         grantedSubjects: later(load.accessGrants, "grantedSubjects"),
+        // Host API 1.32: who a subject was shared with, for what an app tells them.
+        grantHolders: later(load.accessGrants, "grantHolders"),
         linkReach: later(load.accessGrants, "linkReach"),
         linkReachPaid: later(load.accessGrants, "linkReachPaid"),
         recordGrantUse: later(load.accessGrants, "recordGrantUse"),
