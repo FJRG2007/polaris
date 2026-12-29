@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import { connect as tcpConnect } from "node:net";
 import { spawnSync } from "node:child_process";
 import { installSteps } from "../../../../virtual-machines/src/lib/install-plan";
+import { WATCHDOG_SCRIPTS } from "../../../src/lib/overload-guard/watchdog-scripts";
 import { decodeTrustToken } from "../../../../virtual-machines/src/model/catalog";
 import { IncusEngine } from "../../../../virtual-machines/src/lib/engine/incus";
 
@@ -162,6 +163,39 @@ async function shortStop(one: IncusEngine, two: IncusEngine, name: string): Prom
     step(`${name}: moved with a short stop`);
 }
 
+/** A server that freezes comes back by itself, and would again: its first process is
+ *  made to crash, which is how systemd stops for good without stopping the kernel. */
+async function frozen(one: IncusEngine): Promise<void> {
+    const name = "freezes";
+    await one.createInstance({ name, kind: "virtual-machine", source: { kind: "image", alias: "ubuntu/noble" }, cpus: 1, memoryMiB: 1024, diskGiB: 10, start: true });
+    const holds = "ls -l /proc/1/fd | grep -c /dev/watchdog || true";
+    const boot = await sh(one, name, "cat /proc/sys/kernel/random/boot_id", 120);
+    assert.match(await sh(one, name, WATCHDOG_SCRIPTS["watchdog-on"]), /POLARIS_WATCHDOG=own/);
+    assert.match(await sh(one, name, WATCHDOG_SCRIPTS["watchdog-on"]), /POLARIS_WATCHDOG=own/);
+    const at = Date.now();
+    await sh(one, name, "kill -SEGV 1", 0);
+    let now = boot;
+    while (now === boot) {
+        assert.ok(Date.now() - at < 8 * 60_000, "it came back");
+        await sleep(5000);
+        now = await one
+            .exec(name, { argv: ["cat", "/proc/sys/kernel/random/boot_id"] })
+            .then((done) => done.stdout.trim() || boot, () => boot);
+    }
+    console.log(`back ${Math.round((Date.now() - at) / 1000)} s after it froze`);
+    let held = "0";
+    for (let tries = 0; held === "0" && tries < 30; tries += 1) {
+        await sleep(2000);
+        held = await sh(one, name, holds);
+    }
+    assert.equal(held, "1", "and it is watched again after the restart");
+    assert.match(await sh(one, name, WATCHDOG_SCRIPTS["watchdog-off"]), /POLARIS_WATCHDOG=off/);
+    assert.equal(await sh(one, name, holds), "0");
+    await one.power(name, "stop", true);
+    await one.deleteInstance(name);
+    step("a frozen server restarted by itself");
+}
+
 /** The distribution's old Incus brought up to date under a machine that is on. */
 async function update(): Promise<void> {
     const old = (argv: readonly string[], input?: string) => {
@@ -192,6 +226,7 @@ async function attempt(name: string, work: () => Promise<void>): Promise<void> {
 await attempt("update", update);
 await attempt("container", () => everyday(one, "container"));
 await attempt("virtual machine", () => everyday(one, "virtual-machine"));
+await attempt("frozen", () => frozen(one));
 await attempt("live move", () => liveMove(one, two));
 await attempt("container, short stop", () => shortStop(one, two, "day-ct"));
 await attempt("virtual machine, short stop", () => shortStop(one, two, "day-vm"));

@@ -2,7 +2,7 @@ name: Virtual machines on real servers
 
 # The Virtual machines app's engine against two real Incus servers, with real
 # virtual machines (the free Linux runners have KVM): files, commands, pause,
-# copies, snapshots, and a machine moved from one server to the other while it
+# copies, snapshots, a machine that freezes, and one moved from one server to the other while it
 # is running (dashboard/apps/web/test/e2e/virtual-machines). The other tests
 # talk to a stand-in, which cannot say whether Incus agrees.
 #
@@ -15,11 +15,15 @@ on:
     branches: [main]
     paths:
       - "dashboard/apps/virtual-machines/src/lib/engine/**"
+      - "dashboard/apps/virtual-machines/src/lib/install-plan.ts"
+      - "dashboard/apps/web/src/lib/overload-guard/watchdog-scripts.ts"
       - "dashboard/apps/web/test/e2e/virtual-machines/**"
       - ".github/workflows/virtual-machines-e2e.yml"
   pull_request:
     paths:
       - "dashboard/apps/virtual-machines/src/lib/engine/**"
+      - "dashboard/apps/virtual-machines/src/lib/install-plan.ts"
+      - "dashboard/apps/web/src/lib/overload-guard/watchdog-scripts.ts"
       - "dashboard/apps/web/test/e2e/virtual-machines/**"
       - ".github/workflows/virtual-machines-e2e.yml"
   workflow_dispatch:

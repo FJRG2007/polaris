@@ -483,6 +483,14 @@
         }
     },
     "overload": {
+        "watchdog": {
+            "title": "Reiniciar si se congela",
+            "hint": "Si el servidor deja de responder tres minutos, se reinicia solo.",
+            "own": "Si deja de responder tres minutos, se reinicia solo.",
+            "other": "El servidor ya lo hace por su cuenta.",
+            "unsupported": "Este servidor no tiene forma de hacerlo.",
+            "off": "Desactivado."
+        },
         "reserve": {
             "title": "Memoria de reserva",
             "hint": "Disco que hace de memoria cuando falta, para que un pico frene el servidor en vez de pararlo.",

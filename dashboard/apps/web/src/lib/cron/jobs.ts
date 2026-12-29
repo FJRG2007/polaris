@@ -114,7 +114,8 @@ import { watchDisks } from "@/lib/deploy/disk-watch";
 import { watchDiskHealth } from "@/lib/disk-health/service";
 import { watchCrashes } from "@/lib/service-crashes/service";
 import { watchOverload } from "@/lib/overload-guard/service";
-import { sweepReserves } from "@/lib/overload-guard/reserve";
+import { reserve } from "@/lib/overload-guard/reserve";
+import { watchdog } from "@/lib/overload-guard/watchdog";
 import { ensureOwnProtection } from "@/lib/backups/own-protection";
 import { runCutoverPass } from "@/lib/deploy/dns-cutover-service";
 import { reapplyAfterClockChange, refreshServiceCategories } from "@/lib/dns-blocker/service";
@@ -1166,7 +1167,14 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // Leased: two passes would write the same file at once. Long, because it is
         // written slowly on purpose.
         leaseMs: 60 * MINUTE,
-        run: sweepReserves
+        run: () => reserve.sweep()
+    },
+    {
+        key: "server-watchdog",
+        // A server that would stay frozen is set to restart by itself.
+        everyMs: 10 * MINUTE,
+        leaseMs: 15 * MINUTE,
+        run: () => watchdog.sweep()
     },
     {
         key: "own-data-protection",

@@ -316,6 +316,7 @@ describe("the work Polaris runs on a schedule", () => {
             "server-emptying",
             // Two passes would write the same file on a server at once.
             "server-reserve",
+            "server-watchdog",
             // Two passes would each count the same silence.
             "server-standby",
             // Two passes would run the same fix on the same server at once.

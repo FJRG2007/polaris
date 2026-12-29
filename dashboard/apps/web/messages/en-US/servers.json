@@ -483,6 +483,14 @@
         }
     },
     "overload": {
+        "watchdog": {
+            "title": "Restart if it freezes",
+            "hint": "If the server stops responding for three minutes, it restarts by itself.",
+            "own": "If it stops responding for three minutes, it restarts by itself.",
+            "other": "The server already does this on its own.",
+            "unsupported": "This server has no way to do it.",
+            "off": "Off."
+        },
         "reserve": {
             "title": "Memory in reserve",
             "hint": "Disk space used as memory when it runs short, so a burst slows the server down instead of stopping it.",

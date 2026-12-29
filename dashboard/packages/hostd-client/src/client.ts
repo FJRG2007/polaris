@@ -294,7 +294,9 @@ export class HostdClient {
             | "ssh-confirm"
             | "ssh-off"
             | "reserve-on"
-            | "reserve-off",
+            | "reserve-off"
+            | "watchdog-on"
+            | "watchdog-off",
         target: { package?: string; version?: string; apply?: string; ports?: string[] } = {}
     ): Promise<{ exitCode: number; output: string } | "busy" | "timeout" | null> {
         const response = await this.call(
