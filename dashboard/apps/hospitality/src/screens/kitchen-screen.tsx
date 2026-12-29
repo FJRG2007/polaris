@@ -36,6 +36,7 @@
  * A part of a dish made at another station names the dish.
  */
 
+import { useLatest } from "./latest";
 import { TOUCH } from "./touch";
 import { TicketsSkeleton } from "./skeleton-shapes";
 import { Bell, BellOff, Check, Clock, StickyNote, Timer, Undo2 } from "lucide-react";
@@ -148,15 +149,16 @@ export function KitchenScreen({ manager = false }: { manager?: boolean }) {
             : null;
     const at = kind === "kitchen" || kind === "bar" ? kind : null;
 
+    const latest = useLatest();
     const load = useCallback(() => {
-        unwrap(
+        latest(unwrap(
             () =>
                 readKitchenScreenAction({
                     venueId: chosenVenue(),
                     station: station === "all" ? null : station
                 }),
             t("errors.loadFailed")
-        )
+        ))
             .then((answer) => {
                 setVenueId(answer.venueId);
                 setFailed(null);
@@ -190,7 +192,7 @@ export function KitchenScreen({ manager = false }: { manager?: boolean }) {
                     ? setFailed(caught.message)
                     : toast.show({ title: t("errors.loadFailed"), body: caught.message })
             );
-    }, [station, t, toast]);
+    }, [station, t, toast, latest]);
     useEffect(load, [load]);
     useHospitalityLive(venueId, load);
     const queue = useOfflineQueue(load, () => undefined);
@@ -212,17 +214,14 @@ export function KitchenScreen({ manager = false }: { manager?: boolean }) {
     const bump = (lineIds: string[], ready: boolean) => {
         // Gone from the screen at once; back if the server refuses.
         const before = tickets;
-        if (ready)
-            setTickets(
-                (all) =>
-                    all &&
-                    all
-                        .map((x) => ({
-                            ...x,
-                            lines: x.lines.filter((l) => !lineIds.includes(l.id))
-                        }))
-                        .filter((x) => x.lines.length)
-            );
+        if (ready && tickets) {
+            const left = tickets
+                .map((x) => ({ ...x, lines: x.lines.filter((l) => !lineIds.includes(l.id)) }))
+                .filter((x) => x.lines.length);
+            setTickets(left);
+            // Kept too, so a reload with the server away does not bring a cooked dish back.
+            writeCache(`kitchen:${station}`, left);
+        }
         setUndo(ready ? lineIds : null);
         // Through the device's queue: with the server away the mark waits here and goes out once it is back.
         queue
@@ -237,6 +236,7 @@ export function KitchenScreen({ manager = false }: { manager?: boolean }) {
                 if (result.refused.length > 0) {
                     setTickets(before);
                     toast.show({ title: t("errors.saveFailed"), body: result.refused[0] });
+                    load();
                 } else if (result.left === 0 && !ready) load();
             })
             .catch((caught: Error) => {
@@ -308,6 +308,8 @@ export function KitchenScreen({ manager = false }: { manager?: boolean }) {
                                 known.current = null;
                                 setStation(s);
                                 writeCache("station", s);
+                                // Never the other station's tickets under this one's name, with or without a server.
+                                setTickets(readCache<KitchenTicket[]>(`kitchen:${s}`));
                             }}
                             options={[
                                 { value: "all", label: t("kitchen.all") },

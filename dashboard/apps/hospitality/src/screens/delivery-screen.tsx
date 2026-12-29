@@ -14,6 +14,7 @@
  * replay or a second screen never moves a delivery twice.
  */
 
+import { useLatest } from "./latest";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BoardSkeleton } from "./skeleton-shapes";
 import { ArrowLeft, Ban, Bike, Check, ChefHat, Clock, MapPin, PackageCheck, Phone, Printer, TriangleAlert } from "lucide-react";
@@ -59,8 +60,9 @@ export function DeliveryScreen({ manager }: { manager: boolean }) {
     const voidReasons = useReasons(board, "void");
     const cancelAsksPin = canceling !== null && voidAsksPin({ voidApproval: board?.voidApproval, fired: canceling.fired ?? canceling.status !== "received", manager });
 
+    const latest = useLatest();
     const load = useCallback(() => {
-        unwrap(() => readDeliveryBoardAction({ venueId: chosenVenue() }), t("errors.loadFailed"))
+        latest(unwrap(() => readDeliveryBoardAction({ venueId: chosenVenue() }), t("errors.loadFailed")))
             .then((answer) => {
                 setVenueId(answer.venueId);
                 setFailed(null);
@@ -70,7 +72,7 @@ export function DeliveryScreen({ manager }: { manager: boolean }) {
                 writeCache("delivery:currency", answer.currency);
             })
             .catch((caught: Error) => (shown.current === null ? setFailed(caught.message) : toast.show({ title: t("errors.loadFailed"), body: caught.message })));
-    }, [t, toast]);
+    }, [t, toast, latest]);
     useEffect(load, [load]);
     useHospitalityLive(venueId, load);
     // A wanted time passing makes a card late with nothing else changing: look again now and then.
