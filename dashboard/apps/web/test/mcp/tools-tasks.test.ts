@@ -90,7 +90,11 @@ function task(number: number, name: string) {
 
 beforeEach(() => {
     vi.clearAllMocks();
-    mocks.visibleScope.mockResolvedValue({ listIds: null });
+    mocks.visibleScope.mockResolvedValue({
+        spaceIds: ["space-1", "space-2"],
+        partialSpaceIds: [],
+        listIds: []
+    });
     mocks.scopeSpaceIds.mockReturnValue(["space-1"]);
     mocks.listTasks.mockResolvedValue([
         task(1, "Arreglar la factura de octubre"),
@@ -131,6 +135,28 @@ describe("tasks_list", () => {
             'No space called "Marketing" that this key can reach. It can reach: Engineering, Diseño.'
         );
         expect(mocks.listTasks).not.toHaveBeenCalled();
+    });
+
+    it("lists only the shared folders of a space held in part", async () => {
+        mocks.visibleScope.mockResolvedValue({
+            spaceIds: ["space-1"],
+            partialSpaceIds: ["space-2"],
+            listIds: ["list-shared"]
+        });
+        mocks.scopeSpaceIds.mockReturnValue(["space-1", "space-2"]);
+        await call({});
+        expect(mocks.listTasks).toHaveBeenLastCalledWith(
+            { spaceIds: ["space-1"], listIds: ["list-shared"] },
+            expect.anything()
+        );
+
+        mocks.findFirst.mockResolvedValue({ id: "space-2" });
+        mocks.listFindMany.mockResolvedValue([{ id: "list-shared" }]);
+        await call({ space: "space-2" });
+        expect(mocks.listTasks).toHaveBeenLastCalledWith(
+            { spaceIds: [], listIds: ["list-shared"] },
+            expect.anything()
+        );
     });
 
     it("finds a space whatever the accents", async () => {
