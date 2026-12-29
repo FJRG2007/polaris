@@ -12,7 +12,6 @@
 
 import { prisma } from "@polaris/db";
 import type { CloneIdentity } from "@/lib/github-access";
-import { noteConnectionRefused } from "@/lib/connections/health";
 import { listConnections, readCredential } from "@/lib/connections/store";
 import { ForgeError, listRepos, readRepo, searchRepos, type Forge, type ForgeRepo } from "./client";
 import {
@@ -185,10 +184,14 @@ export async function forgeRepoReach(
         if (!(error instanceof ForgeError) || error.status !== 401) return null;
         refused = true;
     }
-    if (refused && userId && repository.connectionId)
+    if (refused && userId && repository.connectionId) {
+        // Loaded when a link is refused: every screen of Deploy reads this module,
+        // and that one brings each provider's sign-in with it.
+        const { noteConnectionRefused } = await import("@/lib/connections/health");
         await noteConnectionRefused(userId, forge.kind, repository.connectionId).catch(
             () => undefined
         );
+    }
     // A public repository needs no account, whatever this one's is worth.
     if (login && (await isOpen(repository))) return null;
     if (refused && login)
