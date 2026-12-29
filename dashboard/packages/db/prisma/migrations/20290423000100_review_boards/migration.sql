@@ -80,11 +80,3 @@ ALTER TABLE "ReviewBoardEvent" ADD CONSTRAINT "ReviewBoardEvent_boardId_fkey" FO
 ALTER TABLE "ReviewBoardView" ADD CONSTRAINT "ReviewBoardView_boardId_fkey" FOREIGN KEY ("boardId") REFERENCES "ReviewBoard"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "ReviewBoardView" ADD CONSTRAINT "ReviewBoardView_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "ReviewBoardPreference" ADD CONSTRAINT "ReviewBoardPreference_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- A board deleted by cascade (its owner gone) leaves no grant behind.
-DELETE FROM "AccessGrant" g
- WHERE g."subjectType" = 'polar.board'
-   AND NOT EXISTS (SELECT 1 FROM "ReviewBoard" b WHERE b."id"::text = g."subjectId"::text);
-DELETE FROM "GrantUse" g
- WHERE g."subjectType" = 'polar.board'
-   AND NOT EXISTS (SELECT 1 FROM "ReviewBoard" b WHERE b."id"::text = g."subjectId"::text);
