@@ -362,7 +362,8 @@ export function useCallActivity(
 
     const synced = usePoseSync({ call, self, session, playing, nameOf });
     const runningGame = session?.game ?? null;
-    const { joinCallParty } = api;
+    // A module mock or an older host may not carry it, and reading an absent export can throw.
+    const joinCallParty = "joinCallParty" in api ? api.joinCallParty : undefined;
     const host = useMemo(
         () =>
             synced && runningGame && joinCallParty
