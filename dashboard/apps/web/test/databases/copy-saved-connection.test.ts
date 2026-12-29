@@ -21,6 +21,8 @@ const mocks = vi.hoisted(() => ({
     runIn: vi.fn(),
     inspect: vi.fn(),
     restoreDumpInto: vi.fn(),
+    dumpSaved: vi.fn(),
+    cleanup: vi.fn(),
     succeed: vi.fn(),
     fail: vi.fn(),
     started: vi.fn(),
@@ -47,6 +49,7 @@ vi.mock("@/lib/data/tunnel", () => ({
     openTunnel: mocks.openTunnel,
     TunnelError: class TunnelError extends Error {}
 }));
+vi.mock("@/lib/database-ops/saved", () => ({ dumpSaved: mocks.dumpSaved }));
 vi.mock("@/lib/database-ops/restore", () => ({ restoreDumpInto: mocks.restoreDumpInto }));
 vi.mock("@/lib/backups/sources/databases", () => ({
     dumpInContainer: vi.fn(),
@@ -125,6 +128,7 @@ beforeEach(() => {
         close: mocks.closeTunnel
     });
     mocks.runIn.mockResolvedValue({ code: 0, output: "" });
+    mocks.dumpSaved.mockResolvedValue({ path: "/tmp/copy", cleanup: mocks.cleanup });
 });
 
 afterEach(() => {
@@ -170,14 +174,20 @@ describe("a copy from a saved connection behind SSH", () => {
         expect(mocks.fail).toHaveBeenCalled();
     });
 
-    it("is refused, before anything starts, into a database on another server", async () => {
+    it("goes through Polaris into a database on another server", async () => {
         mocks.target.kind = "ssh";
         mocks.addressOf.mockResolvedValue(address(TUNNEL));
-        await expect(
-            copyInto("db-into", "owner-1", "user-1", { fromConnectionId: CONNECTION })
-        ).rejects.toThrow(/runs on another server/);
-        expect(mocks.started).not.toHaveBeenCalled();
+        await copyInto("db-into", "owner-1", "user-1", { fromConnectionId: CONNECTION });
+        await settled();
+        expect(mocks.dumpSaved).toHaveBeenCalledWith("user-1", CONNECTION, expect.anything());
+        expect(mocks.restoreDumpInto).toHaveBeenCalledWith(
+            expect.anything(),
+            { local: "/tmp/copy" },
+            expect.objectContaining({ sourceDatabase: "shop" })
+        );
         expect(mocks.openTunnel).not.toHaveBeenCalled();
+        expect(mocks.cleanup).toHaveBeenCalledTimes(1);
+        expect(mocks.succeed).toHaveBeenCalled();
     });
 
     it("says a tunnel refusal as itself and hides anything else", async () => {
@@ -222,18 +232,19 @@ describe("a copy from a saved connection reached directly", () => {
         ["verify-full", null],
         ["require", "-----BEGIN CERTIFICATE-----"]
     ])(
-        "is refused, before anything starts, when it checks certificates (%s)",
+        "goes through Polaris, which checks the certificate, when the connection does (%s)",
         async (mode, clientCert) => {
             mocks.addressOf.mockResolvedValue({
                 ...address(null),
                 host: "db.example.test",
                 tls: { mode, ca: null, clientCert, clientKey: null, name: "db.example.test" }
             });
-            await expect(
-                copyInto("db-into", "owner-1", "user-1", { fromConnectionId: CONNECTION })
-            ).rejects.toThrow(/certificate/);
-            expect(mocks.started).not.toHaveBeenCalled();
+            await copyInto("db-into", "owner-1", "user-1", { fromConnectionId: CONNECTION });
+            await settled();
+            expect(mocks.dumpSaved).toHaveBeenCalledTimes(1);
+            // Never from the destination's container, which would check nothing.
             expect(mocks.runIn).not.toHaveBeenCalled();
+            expect(mocks.succeed).toHaveBeenCalled();
         }
     );
 
