@@ -16,7 +16,15 @@ const HEX = /^#[0-9a-f]{6}$/;
 
 export const titleBarColorsSchema = z.object({
     background: z.string().check(z.regex(HEX)),
-    symbol: z.string().check(z.regex(HEX))
+    symbol: z.string().check(z.regex(HEX)),
+    /** Where, in page pixels, the color was read: the main process reads the
+     *  drawn pixel there too. Optional, so an older page still works. */
+    at: z.optional(
+        z.object({
+            x: z.number().check(z.gte(0), z.lte(100_000)),
+            y: z.number().check(z.gte(0), z.lte(100_000))
+        })
+    )
 });
 
 export type TitleBarColors = z.infer<typeof titleBarColorsSchema>;
@@ -106,6 +114,16 @@ export function hexOf(css: string): string | null {
     return `#${channels.map((value) => value.toString(16).padStart(2, "0")).join("")}`;
 }
 
+/**
+ * The first pixel of a captured bitmap as hex. Electron hands bitmaps over as
+ * BGRA on every platform it draws the overlay on. Null for an empty capture.
+ */
+export function hexOfBgra(bitmap: Uint8Array): string | null {
+    if (bitmap.length < 4) return null;
+    const [b, g, r] = [bitmap[0]!, bitmap[1]!, bitmap[2]!];
+    return `#${[r, g, b].map((value) => value.toString(16).padStart(2, "0")).join("")}`;
+}
+
 /** Light symbols on a dark ground, dark ones on a light ground. */
 export function symbolFor(background: string): string {
     const [r, g, b] = [1, 3, 5].map((at) => parseInt(background.slice(at, at + 2), 16) / 255) as [number, number, number];
@@ -167,6 +185,15 @@ export function composite(layers: readonly Rgba[]): string | null {
     return `#${hex(sum.r)}${hex(sum.g)}${hex(sum.b)}`;
 }
 
+/** The page's own ground: the root's, else the body's, else the dark default. */
+function pageGround(): string {
+    for (const node of [document.documentElement, document.body]) {
+        const colour = node ? rgbaOf(getComputedStyle(node).backgroundColor) : null;
+        if (colour && colour.a > 0) return composite([{ ...colour, a: 1 }])!;
+    }
+    return defaultTitleBarColors(true).background;
+}
+
 /** The color the eye sees at a point: every layer drawn there, top first,
  *  with its own opacity and its ancestors' folded in. */
 function backgroundAt(x: number, y: number): string | null {
@@ -198,11 +225,14 @@ export function followTitleBarColors(report: (colors: TitleBarColors) => void): 
             .windowControlsOverlay;
         const area = overlay?.getTitlebarAreaRect();
         const x = area && area.width > 0 ? Math.max(0, area.x + area.width - 2) : window.innerWidth - 160;
-        const background = backgroundAt(x, 8);
-        const key = background ? `${background}@${window.devicePixelRatio}` : "";
-        if (!background || key === last) return;
+        // A gradient, an image or a theme's artwork has no background color to
+        // read, so the page's own ground stands in and the main process reads
+        // the pixel actually drawn there (`at`).
+        const background = backgroundAt(x, 8) ?? pageGround();
+        const key = `${background}@${window.devicePixelRatio}@${Math.round(x)}`;
+        if (key === last) return;
         last = key;
-        report({ background, symbol: symbolFor(background) });
+        report({ background, symbol: symbolFor(background), at: { x, y: 8 } });
     };
     const soon = () => {
         if (queued) return;
@@ -217,7 +247,15 @@ export function followTitleBarColors(report: (colors: TitleBarColors) => void): 
             attributes: true,
             attributeFilter: ["class", "style", "data-theme"]
         });
-        new MutationObserver(soon).observe(document.body, { childList: true });
+        // A panel, a menu or a full-window viewer is often put inside a
+        // portal rather than straight on the body, and opens without a
+        // transition: anything added or opened anywhere is a reason to look.
+        new MutationObserver(soon).observe(document.body, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ["data-state", "open", "class", "style"]
+        });
     });
     window.addEventListener("load", soon);
     // A dialog's backdrop fades in: read again once it has, or the buttons keep
