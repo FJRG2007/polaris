@@ -14,7 +14,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs};
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -221,6 +221,9 @@ struct Conn {
 struct Listener {
     port: u16,
     target: String,
+    wait: Option<Duration>,
+    /// The target took a connection at some point.
+    answered: Arc<AtomicBool>,
     sockets: Vec<SocketHandle>,
 }
 
@@ -278,6 +281,8 @@ const SERVICE_ROUNDS: usize = 4;
 /// How long a local stream may take to accept the last bytes of a connection
 /// the engine has already finished with.
 const DRAIN_GRACE: Duration = Duration::from_secs(60);
+/// Between two tries at a target that has not answered yet.
+const REACH_EVERY: Duration = Duration::from_millis(100);
 
 impl Drop for Flow {
     fn drop(&mut self) {
@@ -579,6 +584,8 @@ pub async fn start(config: Config, limits: Limits) -> io::Result<Handle> {
         engine.listeners.push(Listener {
             port: server.listen_port,
             target: server.target.clone(),
+            wait: server.wait,
+            answered: Arc::new(AtomicBool::new(false)),
             sockets: Vec::new(),
         });
     }
@@ -1491,13 +1498,16 @@ impl Engine {
                 let target = self.listeners[index].target.clone();
                 let notify = self.notify.clone();
                 let streams = self.streams.clone();
+                let wait = self.listeners[index].wait;
+                let answered = self.listeners[index].answered.clone();
                 tokio::spawn(async move {
-                    let connect = tokio::time::timeout(
-                        Duration::from_secs(10),
-                        TcpStream::connect(target.as_str()),
-                    );
-                    match connect.await {
-                        Ok(Ok(stream)) => {
+                    let reached = tokio::select! {
+                        // Whoever was waiting has gone.
+                        _ = ends.alive.closed() => None,
+                        found = reach(&target, wait, &answered) => found,
+                    };
+                    match reached {
+                        Some(stream) => {
                             let _ = stream.set_nodelay(true);
                             pump(stream, ends, notify, streams).await;
                         }
@@ -1630,6 +1640,25 @@ impl Engine {
             moved = true;
         }
         moved
+    }
+}
+
+/// Connect to a listener's target. One that has never answered is tried again for as
+/// long as `wait` allows: a service that is still starting takes the connections that
+/// arrived before it did.
+async fn reach(target: &str, wait: Option<Duration>, answered: &AtomicBool) -> Option<TcpStream> {
+    let started = Instant::now();
+    loop {
+        let connect =
+            tokio::time::timeout(Duration::from_secs(10), TcpStream::connect(target)).await;
+        if let Ok(Ok(stream)) = connect {
+            answered.store(true, Ordering::Relaxed);
+            return Some(stream);
+        }
+        if answered.load(Ordering::Relaxed) || started.elapsed() >= wait.unwrap_or_default() {
+            return None;
+        }
+        tokio::time::sleep(REACH_EVERY).await;
     }
 }
 

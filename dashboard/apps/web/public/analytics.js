@@ -52,6 +52,9 @@
  *   data-before-send="fnName"  - a global function that sees every beat first and
  *                                returns it (changed or not), or a falsy value to drop it
  *   data-prop-<name>="value"   - a property sent with every page view of this tag
+ *   data-user-id="id"          - the signed-in visitor in the site's own terms, as
+ *                                polaris.identify(id) would say it, from the first beat
+ *   data-user-name="Name"      - their name, sent with that id
  *
  * Outbound links, downloads, forms, hash routing and vitals can also be switched on
  * for the site in Polaris instead of on the tag: the script asks for them once
@@ -152,7 +155,10 @@
         return false;
     }
 
-    let distinctId = null;
+    // A site that knows who is signed in says so on the tag, so even the first
+    // page view is theirs rather than an anonymous visitor's.
+    const taggedUser = (script.getAttribute("data-user-id") || "").slice(0, 100) || null;
+    let distinctId = taggedUser;
 
     // The visitor id. `fp` is the digested fingerprint once it is read; it is only
     // ever sent while the site has the id on and, where consent is required, given.
@@ -490,6 +496,12 @@
             return consentRequired();
         }
     };
+
+    // Who the tag named, with their name, once per page load.
+    if (taggedUser) {
+        const name = (script.getAttribute("data-user-name") || "").slice(0, 120);
+        identify(taggedUser, name ? { name } : undefined);
+    }
 
     // Events declared in the markup, and links that leave the site. One listener
     // on the document, in the capture phase, so a page that stops propagation on

@@ -24,6 +24,7 @@ import { tvGames } from "@/lib/app-extensions/registry";
 import { tvTakesShows } from "@/lib/tv/version-order";
 import { connectedTvWhere } from "@/lib/tv/preferences";
 import { AccessToken, TrackSource } from "livekit-server-sdk";
+import { reachTv } from "./reach-tv";
 import { showMedia, TV_PREFIX } from "./media";
 import { mimeForName } from "@/lib/mime";
 import { readUpload, removeUpload, sweepTvUploads } from "./uploads";
@@ -237,7 +238,7 @@ export async function showUpload(input: {
 }): Promise<ShowView> {
     try {
         const tv = await ownTv(input.userId, input.keyId);
-        return put(input.userId, tv, input.title, {
+        return await put(input.userId, tv, input.title, {
             kind: "file",
             media: input.upload.media,
             source: { kind: "upload", id: input.upload.id }
@@ -281,7 +282,13 @@ export async function showGame(input: {
     });
 }
 
-function put(userId: string, tv: ShowTv, title: string, content: Show["content"]): ShowView {
+/** Puts a show up and, where the TV does not take it by itself, wakes it. */
+async function put(
+    userId: string,
+    tv: ShowTv,
+    title: string,
+    content: Show["content"]
+): Promise<ShowView> {
     const show = tvShows.create({
         userId,
         keyId: tv.keyId,
@@ -290,6 +297,7 @@ function put(userId: string, tv: ShowTv, title: string, content: Show["content"]
         content
     });
     if (!show) throw new ShowRefusal("tooMany");
+    await reachTv(tvShows, show);
     return showView(show);
 }
 
@@ -330,7 +338,7 @@ export async function shareScreen(input: {
     const tv = await ownTv(input.userId, input.keyId);
     const endpoint = await callServer();
     if (!endpoint) throw new ShowRefusal("noCallServer");
-    const session = put(input.userId, tv, input.title, { kind: "screen" });
+    const session = await put(input.userId, tv, input.title, { kind: "screen" });
     const show = tvShows.get(session.id)!;
     return { session, call: await screenTicket(endpoint, show, "sender") };
 }

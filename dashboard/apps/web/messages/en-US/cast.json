@@ -69,6 +69,8 @@
         },
         "reason": {
             "notOpened": "{device} did not open it. Go to its Home screen and try again.",
+            "notLinked": "Polaris cannot turn this TV on or open its app yet. Connect it in Places once (the TV shows a code to type), and Polaris will do both by itself. For now, turn {device} on, open the Polaris app on it and try again.",
+            "cannotWake": "{device} did not open it. Check that it has power and network, turn it on with its remote, open the Polaris app on it and try again. So it can be woken from here, turn on Network standby (Quick start) in its settings.",
             "lost": "{device} stopped responding.",
             "failed": "{device} could not show this."
         },

@@ -670,10 +670,11 @@ export async function appTvs(viewer: import("@/lib/session").SessionUser): Promi
 /** Switch on a TV `appTvs` listed. Null when no installed app can. */
 export async function powerOnAppTv(
     viewer: import("@/lib/session").SessionUser,
-    id: string
+    id: string,
+    open?: string
 ): Promise<{ readonly error?: string } | null> {
     for (const extension of await installedWith("powerOnTv")) {
-        const answer = await extension.powerOnTv!(viewer, id).catch((caught: unknown) => {
+        const answer = await extension.powerOnTv!(viewer, id, open).catch((caught: unknown) => {
             console.error(`polaris: ${extension.id} could not switch a TV on:`, caught);
             return null;
         });
