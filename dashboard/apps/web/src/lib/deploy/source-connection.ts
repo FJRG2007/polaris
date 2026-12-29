@@ -112,6 +112,8 @@ export async function disconnectSource(
             sourceConfig: JSON.stringify(kept),
             autoDeploy: false,
             deployBranch: null,
+            tagPattern: null,
+            lastTag: null,
             lastDeployedSha: null
         }
     });
@@ -149,6 +151,9 @@ export async function repointSource(
         data: {
             sourceConfig: JSON.stringify(next),
             deployBranch: branch ?? null,
+            // The branch was just chosen, so that is what it follows from here on.
+            tagPattern: null,
+            lastTag: null,
             lastDeployedSha: null
         }
     });

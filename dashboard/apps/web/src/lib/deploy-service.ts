@@ -130,6 +130,9 @@ import { nasBinding } from "./deploy/nas-binding";
 import * as quotas from "@/lib/orgs/quotas";
 import * as quota from "@/lib/orgs/quota-service";
 import { commitEnv } from "./deploy/commit-env";
+import { trackedBranch } from "./deploy/branches";
+import { newestTag, trackedTags } from "./deploy/tags";
+import { startingMark, taggedMessage } from "./deploy/tag-deploys";
 import { storedBuildOptions } from "./deploy/build-options-schema";
 import { refreshFileAccess, takeDownFileAccess } from "./deploy/file-access";
 import {
@@ -3163,6 +3166,7 @@ export async function duplicateApplication(
             cpuLimit: app.cpuLimit,
             memoryLimitMb: app.memoryLimitMb,
             deployBranch: app.deployBranch,
+            tagPattern: app.tagPattern,
             commitFilter: app.commitFilter,
             waitForCi: app.waitForCi,
             keepReleases: app.keepReleases,
@@ -3235,6 +3239,8 @@ async function buildAppPlan(
     plan: AppDeployPlan;
     target: TargetRow & { name: string };
     gitSource?: GitSource;
+    /** The tags it is deployed from instead of a branch. */
+    followsTags?: string | null;
     /** The kept archive of an uploaded folder, for a service built from one. */
     uploadArchive?: string;
     /** The one directory of the source the build is given. */
@@ -3692,10 +3698,9 @@ async function buildAppPlan(
     if (typeof source.repoUrl === "string" && source.repoUrl) {
         gitSource = {
             repoUrl: source.repoUrl,
-            // A branch environment builds every service in it from its branch.
-            branch:
-                app.environment.branch ??
-                (typeof source.branch === "string" ? source.branch : undefined),
+            // The same answer auto-deploy watches: a branch environment builds every
+            // service in it from its branch.
+            branch: trackedBranch(app, app.environment) || undefined,
             ...(ownFolder ? { onlyDirectory: ownFolder } : {})
         };
         // Cloned with the project owner's own account, so their private repositories
@@ -3741,6 +3746,7 @@ async function buildAppPlan(
         plan: finalPlan,
         target: app.target,
         gitSource,
+        followsTags: gitSource ? trackedTags(app, app.environment) : null,
         uploadArchive,
         ...(ownFolder ? { onlyDirectory: ownFolder } : {}),
         buildConfig: app.buildConfig,
@@ -4122,15 +4128,35 @@ export async function deployApplication(
     let commitSha = (rollback ? rollback.commitSha : meta?.commitSha) || null;
     let authorName = rollback ? rollback.authorName : (meta?.authorName ?? null);
     let authorAvatarUrl = rollback ? rollback.authorAvatarUrl : (meta?.authorAvatarUrl ?? null);
-    if (gitSource && !authorAvatarUrl) {
+    const wantsTag = Boolean(gitSource && built.followsTags && !commitSha);
+    if (gitSource && (!authorAvatarUrl || wantsTag)) {
         const repository = await sourceRepository(ownerId, gitSource.repoUrl).catch(() => null);
+        // Deployed by hand, a service that follows tags gets the newest of them, not
+        // whatever its branch holds between two.
+        let tag: string | null = null;
+        if (wantsTag && built.followsTags) {
+            const tags = (await repository?.tags()) ?? null;
+            if (!tags)
+                throw new Error("This repository's tags could not be read. Try again in a moment.");
+            const newest = newestTag(tags, built.followsTags);
+            if (!newest)
+                throw new Error(
+                    `No tag in ${repository?.name} matches ${built.followsTags} yet. Push one, or follow a branch instead in this service's settings.`
+                );
+            tag = newest.name;
+            commitSha = newest.sha;
+        }
         if (repository) {
             const commit = await repository
                 .latestCommit(commitSha ?? gitSource.branch ?? "HEAD")
                 .catch(() => null);
             if (commit) {
                 commitSha = commitSha ?? commit.sha;
-                commitMessage = commitMessage ?? (commit.message.split("\n")[0]?.trim() || null);
+                commitMessage =
+                    commitMessage ??
+                    (tag
+                        ? taggedMessage(tag, commit.message)
+                        : commit.message.split("\n")[0]?.trim() || null);
                 authorName = authorName ?? commit.authorName;
                 authorAvatarUrl = commit.authorAvatarUrl;
             }
@@ -4227,7 +4253,10 @@ export async function deployApplication(
     // are given would start again: it gives them what its release was given.
     const about =
         !scaled || scaled.commitVars
-            ? commitEnv({ commitSha, branch: built.gitSource?.branch })
+            ? commitEnv({
+                  commitSha,
+                  branch: built.followsTags ? null : built.gitSource?.branch
+              })
             : {};
     planned = {
         ...planned,
@@ -5189,15 +5218,31 @@ export async function updateAutoDeploy(
         keepReleases?: boolean;
         /** Left out keeps what is stored, for a caller that does not show it. */
         waitForCi?: boolean;
+        /** Follow these tags instead of the branch; null follows the branch. Left
+         *  out keeps what is stored. */
+        tagPattern?: string | null;
     }
 ): Promise<void> {
     const app = await prisma.application.findFirst({
         where: { id: applicationId, environment: { project: { ownerId } } }
     });
     if (!app) throw new Error("Application not found");
+    const tagPattern = settings.tagPattern === undefined ? app.tagPattern : settings.tagPattern;
+    // Where the tags stand when somebody starts following them, or turns this back
+    // on: what came before is not new.
+    const looksAgain =
+        tagPattern !== app.tagPattern || (settings.autoDeploy && !app.autoDeploy);
+    const lastTag =
+        looksAgain && tagPattern
+            ? await startingMark(ownerId, app.sourceConfig, tagPattern)
+            : null;
     await prisma.application.update({
         where: { id: applicationId },
         data: {
+            tagPattern,
+            ...(looksAgain ? { lastTag } : {}),
+            // Back to a branch: its next push deploys, not where it stands today.
+            ...(app.tagPattern && !tagPattern ? { lastDeployedSha: null } : {}),
             autoDeploy: settings.autoDeploy,
             deployBranch: settings.deployBranch?.trim() || null,
             commitFilter: settings.commitFilter?.trim() || null,

@@ -304,6 +304,9 @@ export async function copyApplicationInto(
             cpuLimit: application.cpuLimit,
             memoryLimitMb: application.memoryLimitMb,
             commitFilter: application.commitFilter,
+            // Nothing to follow in a branch's own environment, which is also gone
+            // before a tag would matter to it.
+            tagPattern: into.branch ? null : application.tagPattern,
             watchPaths: application.watchPaths,
             waitForCi: application.waitForCi,
             // The edge settings and whether the port is open come over too:

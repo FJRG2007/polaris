@@ -308,6 +308,26 @@ export async function latestCommit(
     }
 }
 
+/** A repository's tags with the commit each points at, newest first as both
+ *  servers list them, or null when it would not say. */
+export async function listTags(
+    forge: Forge,
+    path: string
+): Promise<{ name: string; sha: string }[] | null> {
+    try {
+        if (forge.kind === "gitlab") {
+            const row = z.object({ name: z.string(), commit: z.object({ id: z.string() }) });
+            const rows = await pages(forge, `${project(path)}/repository/tags`, row, ROW_PAGES);
+            return rows.map((tag) => ({ name: tag.name, sha: tag.commit.id }));
+        }
+        const row = z.object({ name: z.string(), commit: z.object({ sha: z.string() }) });
+        const rows = await pages(forge, `${repo(path)}/tags`, row, ROW_PAGES);
+        return rows.map((tag) => ({ name: tag.name, sha: tag.commit.sha }));
+    } catch {
+        return null;
+    }
+}
+
 interface Comparison {
     readonly aheadBy: number;
     /** Null when the list is not known to be whole. */

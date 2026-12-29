@@ -1911,6 +1911,38 @@ export async function listRepoBranches(
     }
 }
 
+/** Most pages of a repository's tags read: a thousand, highest names first. */
+const TAG_PAGES = 10;
+
+/** A repository's tags with the commit each points at, or null when GitHub would
+ *  not say. */
+export async function listRepoTags(
+    owner: string,
+    repo: string,
+    token: string | null
+): Promise<{ name: string; sha: string }[] | null> {
+    const tags: { name: string; sha: string }[] = [];
+    try {
+        for (let page = 1; page <= TAG_PAGES; page += 1) {
+            const res = await fetch(`${repoPath(owner, repo)}/tags?per_page=100&page=${page}`, {
+                headers: optionalAuthHeaders(token),
+                cache: "no-store"
+            });
+            if (!res.ok) return null;
+            const data = (await res.json()) as Array<{ name?: unknown; commit?: { sha?: unknown } }>;
+            if (!Array.isArray(data)) return null;
+            for (const tag of data) {
+                if (typeof tag.name === "string" && typeof tag.commit?.sha === "string")
+                    tags.push({ name: tag.name, sha: tag.commit.sha });
+            }
+            if (data.length < 100) break;
+        }
+        return tags;
+    } catch {
+        return null;
+    }
+}
+
 /** An open issue as a picker lists it. */
 export interface RepoIssue {
     readonly number: number;

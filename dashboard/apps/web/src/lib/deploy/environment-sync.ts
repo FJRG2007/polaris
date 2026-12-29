@@ -134,7 +134,11 @@ function settingsOf(application: SyncedApplication): Record<core.SyncSettingFiel
         ),
         build: field(canonical(application.buildConfig)),
         healthcheck: field(canonical(application.healthcheck)),
-        deployBranch: field(application.deployBranch),
+        // Either a branch or tags: one setting, so a sync cannot take half of it.
+        deployBranch: field(
+            application.tagPattern ? `tags ${application.tagPattern}` : application.deployBranch,
+            application.tagPattern ?? application.deployBranch
+        ),
         autoDeploy: onOff(application.autoDeploy),
         waitForCi: onOff(application.waitForCi),
         commitFilter: field(application.commitFilter),
@@ -351,7 +355,11 @@ async function applySetting(
         source: { sourceType: from.sourceType, sourceConfig: from.sourceConfig },
         build: { buildConfig: from.buildConfig },
         healthcheck: { healthcheck: from.healthcheck },
-        deployBranch: { deployBranch: from.deployBranch },
+        deployBranch: {
+            deployBranch: from.deployBranch,
+            tagPattern: from.tagPattern,
+            lastTag: null
+        },
         autoDeploy: { autoDeploy: from.autoDeploy },
         waitForCi: { waitForCi: from.waitForCi },
         commitFilter: { commitFilter: from.commitFilter },

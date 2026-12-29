@@ -170,6 +170,8 @@ export interface ProjectSummary {
             /** A push deploys only once every GitHub check on it has passed. */
             waitForCi: boolean;
             deployBranch: string | null;
+            /** Tags it deploys instead of pushes to a branch, such as `v*`. */
+            tagPattern: string | null;
             commitFilter: string | null;
             /** Globs a push must touch to redeploy this one, for a shared repository. */
             watchPaths: string | null;
@@ -1925,6 +1927,13 @@ function AutoDeployDialog({
                             aria-label={t("view.autoDeployDialog.onPush")}
                         />
                     </div>
+                    {app.tagPattern && (
+                        <p className="text-sm text-muted-foreground">
+                            {t("view.autoDeployDialog.followsTags", { tags: app.tagPattern })}
+                        </p>
+                    )}
+                    {!app.tagPattern && (
+                        <>
                     <Field
                         label={t("view.github.branch")}
                         hint={t("view.autoDeployDialog.branchHint")}
@@ -1962,6 +1971,8 @@ function AutoDeployDialog({
                             spellCheck={false}
                         />
                     </Field>
+                        </>
+                    )}
                     {error && <p className="text-sm text-danger">{error}</p>}
                     <div className="flex flex-wrap justify-end gap-2">
                         <Button variant="ghost" onClick={() => onOpenChange(false)}>

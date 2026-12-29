@@ -60,7 +60,8 @@ describe("what the stored source says", () => {
             provider: "github",
             name: "acme/shop",
             url: "https://github.com/acme/shop",
-            branch: "main"
+            branch: "main",
+            tags: null
         });
     });
 
@@ -75,7 +76,8 @@ describe("what the stored source says", () => {
             provider: "git",
             name: "git.example.test/team/app",
             url: "https://git.example.test/team/app",
-            branch: "release"
+            branch: "release",
+            tags: null
         });
         expect(JSON.stringify(source)).not.toContain("secret-token");
     });

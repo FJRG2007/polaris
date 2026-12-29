@@ -6131,6 +6131,12 @@ model Application {
     waitForCi           Boolean   @default(false)
     // Branch that triggers auto-deploy (falls back to the source branch).
     deployBranch        String?
+    // Deploy new tags matching this instead of pushes to a branch: `v*`, several
+    // with a space between them, `!` to leave some out. Null follows the branch.
+    tagPattern          String?
+    // The last tag seen, as "<name> <commit>"; "" when none matched yet, null
+    // when nobody has looked (lib/deploy/tag-deploys.ts).
+    lastTag             String?
     // Only auto-deploy when the head commit message matches this (substring, or
     // "regex:<pattern>"); empty = any commit. e.g. "build:".
     commitFilter        String?

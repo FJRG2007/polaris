@@ -110,9 +110,9 @@ export function SourceRepositoryView({
                     <CopyButton value={source.name} className="shrink-0" />
                 </div>
                 <dl className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                    <Fact label={t("sourceCard.branch")}>
-                        <span className="font-mono" title={source.branch || undefined}>
-                            {source.branch || t("sourceCard.defaultBranch")}
+                    <Fact label={t(source.tags ? "settings.tagPattern" : "sourceCard.branch")}>
+                        <span className="font-mono" title={source.tags || source.branch || undefined}>
+                            {source.tags || source.branch || t("sourceCard.defaultBranch")}
                         </span>
                     </Fact>
                     <Fact label={t("sourceCard.root")}>

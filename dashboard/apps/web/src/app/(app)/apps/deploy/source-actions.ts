@@ -110,6 +110,7 @@ export async function serviceSourceAction(
                 sourceType: true,
                 sourceConfig: true,
                 deployBranch: true,
+                tagPattern: true,
                 environment: { select: { branch: true } }
             }
         });
@@ -119,6 +120,7 @@ export async function serviceSourceAction(
                 sourceType: app.sourceType,
                 sourceConfig: app.sourceConfig,
                 deployBranch: app.deployBranch,
+                tagPattern: app.tagPattern,
                 environmentBranch: app.environment.branch
             })
         };

@@ -18,6 +18,8 @@ import { sourceRepository, type SourceRepository } from "./source-repository";
 import { parseWatchPaths, shouldDeployForPaths } from "@polaris/deploy";
 import { commitPassesFilter } from "./push-deploys";
 import { deployOrHold, pollCiWaits } from "./ci-wait";
+import { trackedTags, type RepoTag } from "./tags";
+import { deployNewTag } from "./tag-deploys";
 import { internetOffline } from "@/lib/offline/outbound-lookup";
 
 const INTERVAL_MS = Number(process.env.POLARIS_AUTODEPLOY_POLL_MS) || 60_000;
@@ -34,6 +36,7 @@ export async function pollAutoDeploys(): Promise<void> {
     });
     const repositories = new Map<string, Promise<SourceRepository | null>>();
     const commitCache = new Map<string, CommitInfo | null>();
+    const tagCache = new Map<string, Promise<RepoTag[] | null>>();
 
     for (const app of apps) {
         let source: Record<string, unknown>;
@@ -44,7 +47,8 @@ export async function pollAutoDeploys(): Promise<void> {
         }
         const repoUrl = typeof source.repoUrl === "string" ? source.repoUrl : "";
         const branch = repoUrl ? trackedBranch(app, app.environment) : "";
-        if (!branch) continue;
+        const followsTags = repoUrl !== "" && trackedTags(app, app.environment) !== null;
+        if (!branch && !followsTags) continue;
 
         // Keyed by who is asking as well as what is asked: a repository one
         // project owner reaches and another does not must not answer from a cache
@@ -55,6 +59,16 @@ export async function pollAutoDeploys(): Promise<void> {
         repositories.set(at, found);
         const repository = await found;
         if (!repository) continue;
+        if (followsTags) {
+            const tags = tagCache.get(at) ?? repository.tags();
+            tagCache.set(at, tags);
+            try {
+                await deployNewTag(app, ownerId, repository, await tags);
+            } catch {
+                // Not remembered, so the next tick tries that tag again.
+            }
+            continue;
+        }
         const key = `${ownerId}:${repository.name.toLowerCase()}@${branch}`;
         let latest = commitCache.get(key);
         if (latest === undefined) {

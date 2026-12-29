@@ -8,6 +8,7 @@
 
 import * as forges from "../forges/client";
 import * as github from "../github-service";
+import type { RepoTag } from "./tags";
 import { forgeRepository } from "../forges/access";
 import { parseGithubRepo } from "../repo-reference";
 import { githubTokenForOwner } from "../github-access";
@@ -22,6 +23,8 @@ export interface SourceRepository {
     compare(base: string, head: string): Promise<github.CommitDistance | null>;
     openPulls(): Promise<github.OpenPullRequest[] | null>;
     pullIsOpen(number: number): Promise<boolean | null>;
+    /** Null when nobody would say, which is not the same as having none. */
+    tags(): Promise<RepoTag[] | null>;
 }
 
 /** Null for a repository on a server Polaris can only clone from. */
@@ -39,7 +42,8 @@ export async function sourceRepository(
             changedFiles: (base, head) => github.getChangedFiles(owner, repo, base, head, token),
             compare: (base, head) => github.compareCommits(owner, repo, base, head, token),
             openPulls: () => github.listOpenPullRequests(owner, repo, token),
-            pullIsOpen: (number) => github.pullRequestIsOpen(owner, repo, number, token)
+            pullIsOpen: (number) => github.pullRequestIsOpen(owner, repo, number, token),
+            tags: () => github.listRepoTags(owner, repo, token)
         };
     }
     const found = await forgeRepository(ownerId, repoUrl);
@@ -51,6 +55,7 @@ export async function sourceRepository(
         changedFiles: (base, head) => forges.changedFiles(forge, path, base, head),
         compare: (base, head) => forges.compareCommits(forge, path, base, head),
         openPulls: () => forges.openPulls(forge, path),
-        pullIsOpen: (number) => forges.pullIsOpen(forge, path, number)
+        pullIsOpen: (number) => forges.pullIsOpen(forge, path, number),
+        tags: () => forges.listTags(forge, path)
     };
 }

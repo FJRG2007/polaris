@@ -40,6 +40,7 @@
         "serverNotFound": "No se encontró el servidor elegido",
         "createFailed": "No se pudo crear la aplicación",
         "settingsFailed": "No se guardaron los ajustes",
+        "tagPattern": "Escribe los tags a seguir, como v*",
         "gone": "Ese servicio ya no existe",
         "setupFailed": "Falló la configuración",
         "changeFailed": "No se pudo cambiar",

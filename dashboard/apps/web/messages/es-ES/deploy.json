@@ -430,6 +430,7 @@
             "onPushHint": "Recompila y despliega automáticamente cuando se hace push de un commit que coincide. Necesita que los webhooks de la GitHub App lleguen a esta instancia (dominio público).",
             "branchHint": "Solo esta rama lanza un despliegue. En blanco se usa la rama de la app.",
             "commitFilter": "Filtro de commits",
+            "followsTags": "Sigue los tags {tags}. Cámbialo en los ajustes de este servicio, en Autodespliegue.",
             "commitFilterHint": "Desplegar solo cuando el mensaje del commit contenga esto (p. ej., \"build:\"), o \"{pattern}\". En blanco = cualquier commit.",
             "watchPaths": "Vigilar rutas",
             "watchPathsHint": "Un patrón glob por línea. Solo se despliega si el push tocó alguno, para que un repositorio con varios servicios recompile solo los que cambiaron. Empieza con ! para excluir. En blanco = cualquier cambio."

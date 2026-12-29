@@ -11,6 +11,7 @@ import { z } from "zod";
 import { domainPrivateInputSchema } from "@/lib/deploy/private-domain";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
+import { tagPatternSchema } from "@/lib/deploy/tags";
 import * as follow from "@/lib/follow/follow";
 import { listHosts } from "@/lib/host-service";
 import { failure, firstIssue, reply } from "./reply";
@@ -642,6 +643,8 @@ export async function setAutoDeployAction(input: {
     watchPaths?: string;
     keepReleases?: boolean;
     waitForCi?: boolean;
+    /** Tags to follow instead of the branch; null for the branch. */
+    tagPattern?: string | null;
 }): Promise<{ error?: string }> {
     const user = await requirePermission("deploy.manage");
     try {
@@ -650,7 +653,10 @@ export async function setAutoDeployAction(input: {
             user.id,
             "service.configure"
         );
+        const tags = input.tagPattern ? tagPatternSchema.safeParse(input.tagPattern) : null;
+        if (tags && !tags.success) return { error: await reply("service.tagPattern") };
         await deployService.updateAutoDeploy(input.applicationId, access.ownerId, {
+            ...(input.tagPattern === undefined ? {} : { tagPattern: tags?.data ?? null }),
             autoDeploy: input.autoDeploy,
             deployBranch: input.deployBranch,
             commitFilter: input.commitFilter,

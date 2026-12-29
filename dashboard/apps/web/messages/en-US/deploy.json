@@ -430,6 +430,7 @@
             "onPushHint": "Rebuild and deploy automatically when a matching commit is pushed. Needs GitHub App webhooks reaching this instance (public domain).",
             "branchHint": "Only this branch triggers a deploy. Blank uses the app's branch.",
             "commitFilter": "Commit filter",
+            "followsTags": "Follows the tags {tags}. Change that in this service's settings, under Auto-deploy.",
             "commitFilterHint": "Deploy only when the commit message contains this (e.g. \"build:\"), or \"{pattern}\". Blank = any commit.",
             "watchPaths": "Watch paths",
             "watchPathsHint": "One glob per line. Deploy only when the push touched one of them, so a repository holding several services rebuilds just the ones that changed. Prefix with ! to exclude. Blank = any change."

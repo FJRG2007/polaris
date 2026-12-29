@@ -53,7 +53,13 @@ export async function triggerAutoDeploysForPush(input: {
     changedPaths?: readonly string[];
 }): Promise<number> {
     const apps = await prisma.application.findMany({
-        where: { autoDeploy: true, sourceType: { in: ["dockerfile", "nixpacks"] } },
+        // A service that follows tags has nothing to do with a push to a branch,
+        // except in an environment made for one.
+        where: {
+            autoDeploy: true,
+            sourceType: { in: ["dockerfile", "nixpacks"] },
+            OR: [{ tagPattern: null }, { environment: { branch: { not: null } } }]
+        },
         include: { environment: { include: { project: true } } }
     });
     const wanted = input.repoFullName.toLowerCase();

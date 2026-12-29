@@ -156,6 +156,7 @@ export default async function DeployProjectPage({
                 autoDeploy: app.autoDeploy,
                 waitForCi: app.waitForCi,
                 deployBranch: app.deployBranch,
+                tagPattern: app.tagPattern,
                 commitFilter: app.commitFilter,
                 watchPaths: app.watchPaths,
                 keepReleases: app.keepReleases,

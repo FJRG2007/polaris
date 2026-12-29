@@ -7,6 +7,7 @@
  * credentials that were typed into it, and is linked only when it is a web page.
  */
 
+import { trackedTags } from "./tags";
 import { trackedBranch } from "./branches";
 import { uploadedSourceOf } from "./source-upload";
 import { parseGithubRepo } from "@/lib/repo-reference";
@@ -22,6 +23,8 @@ export type ServiceSourceView =
           readonly url: string | null;
           /** The branch it follows; "" when it follows the repository's default. */
           readonly branch: string;
+          /** The tags it follows instead of a branch, as typed. */
+          readonly tags: string | null;
       }
     | { readonly kind: "upload"; readonly uploaded: boolean }
     | { readonly kind: "image"; readonly image: string }
@@ -45,6 +48,7 @@ export function describeServiceSource(app: {
     sourceConfig: string;
     deployBranch: string | null;
     environmentBranch: string | null;
+    tagPattern?: string | null;
 }): ServiceSourceView {
     let source: Record<string, unknown>;
     try {
@@ -58,6 +62,10 @@ export function describeServiceSource(app: {
             { deployBranch: app.deployBranch, sourceConfig: app.sourceConfig },
             { branch: app.environmentBranch }
         );
+        const tags = trackedTags(
+            { tagPattern: app.tagPattern ?? null },
+            { branch: app.environmentBranch }
+        );
         const github =
             source.provider === "github" || /(^|[@/.])github\.com[:/]/i.test(repoUrl)
                 ? parseGithubRepo(repoUrl)
@@ -69,14 +77,15 @@ export function describeServiceSource(app: {
                 provider: "github",
                 name,
                 url: `https://github.com/${name}`,
-                branch
+                branch,
+                tags
             };
         }
         const name = withoutCredentials(repoUrl);
         const scheme = /^(https?):\/\//i.exec(repoUrl)?.[1]?.toLowerCase();
         const url = scheme ? `${scheme}://${name}` : null;
         const known = PUBLIC_FORGES.find((forge) => repositoryOn(forge, repoUrl));
-        return { kind: "repository", provider: known?.kind ?? "git", name, url, branch };
+        return { kind: "repository", provider: known?.kind ?? "git", name, url, branch, tags };
     }
     if (app.sourceType === "image") {
         const image = typeof source.imageRef === "string" ? source.imageRef.trim() : "";
