@@ -7,11 +7,12 @@
  * others - and the last choice remembered where storage allows it.
  */
 
+import "../../../arcade/game/new-york/engine/setup.js";
 import { resolve } from "node:path";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as start from "../../../arcade/game/shared/start-screen.js";
-import { t } from "../../../arcade/game/new-york/engine/i18n.js";
+import { t } from "../../../arcade/engine/shooter/i18n.js";
 
 const page = readFileSync(resolve(__dirname, "../../../arcade/game/new-york/index.html"), "utf8");
 const markup = page.match(/<dialog id="start-screen"[\s\S]*?<\/dialog>/)![0];

@@ -4,11 +4,15 @@
  * only while playing, keys can be rebound, held actions can be switches, and an empty gun loads itself.
  */
 
+import "../../../arcade/game/new-york/engine/setup.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { CameraSystem } from "../../../arcade/game/new-york/engine/cameras.js";
-import { bindings, canonical, nextState } from "../../../arcade/game/new-york/engine/keybindings.js";
-import { createWeaponState, finishReload, isReloading, pullTrigger } from "../../../arcade/game/new-york/engine/weapons.js";
+import { CameraSystem } from "../../../arcade/engine/shooter/camera/cameras.js";
+import { bindings, canonical, nextState } from "../../../arcade/engine/shooter/input/keybindings.js";
+import { createWeaponState, finishReload, isReloading, pullTrigger } from "../../../arcade/engine/shooter/combat/weapons.js";
+import { NEW_YORK_THEME } from "../../../arcade/game/new-york/engine/theme.js";
+
+const WEAPONS = NEW_YORK_THEME.weapons;
 
 vi.mock("../../../arcade/game/new-york/engine/landmarks.js", () => ({ bryantParkLawn: () => 0 }));
 
@@ -99,7 +103,7 @@ describe("bindings", () => {
 
 describe("reload", () => {
     it("starts by itself once the magazine is empty", () => {
-        const state = createWeaponState("pistol", { magazine: 1, reserve: 5 });
+        const state = createWeaponState(WEAPONS.pistol, { magazine: 1, reserve: 5 });
         expect(pullTrigger(state, 1, { down: true })?.empty).toBe(false);
         expect(isReloading(state, 1.5)).toBe(true);
         finishReload(state, 10);
@@ -107,10 +111,10 @@ describe("reload", () => {
     });
 
     it("starts again after it was given up, and clicks once when there is nothing left", () => {
-        const state = createWeaponState("pistol", { magazine: 0, reserve: 3 });
+        const state = createWeaponState(WEAPONS.pistol, { magazine: 0, reserve: 3 });
         pullTrigger(state, 1, { down: false });
         expect(isReloading(state, 1)).toBe(true);
-        const dry = createWeaponState("pistol", { magazine: 0, reserve: 0 });
+        const dry = createWeaponState(WEAPONS.pistol, { magazine: 0, reserve: 0 });
         expect(pullTrigger(dry, 1, { down: true })?.empty).toBe(true);
         expect(pullTrigger(dry, 1.1, { down: true })).toBeNull();
     });

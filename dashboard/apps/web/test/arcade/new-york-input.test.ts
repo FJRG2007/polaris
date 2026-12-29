@@ -7,13 +7,14 @@
  * and a mode switch starts the new body where the player is.
  */
 
+import "../../../arcade/game/new-york/engine/setup.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import * as rules from "../../../arcade/game/new-york/engine/player-rules.js";
+import * as rules from "../../../arcade/engine/shooter/player/player-rules.js";
 import * as guards from "../../../arcade/game/new-york/engine/browser-defaults.js";
-import * as gamepad from "../../../arcade/game/new-york/engine/gamepad-controls.js";
-import * as placement from "../../../arcade/game/new-york/engine/arrival-placement.js";
-import * as embed from "../../../arcade/game/new-york/engine/embed.js";
+import * as gamepad from "../../../arcade/engine/shooter/input/gamepad-controls.js";
+import * as placement from "../../../arcade/engine/shooter/world/arrival-placement.js";
+import * as embed from "../../../arcade/engine/shooter/embed.js";
 import * as quality from "../../../arcade/game/new-york/engine/quality.js";
 
 // The gamepad module reads only the field check from the city config, which otherwise needs the city data

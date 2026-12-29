@@ -1,5 +1,6 @@
 // New York keeps the instanced building detail near the camera by diffing which blocks entered or left the radius,
 // so a move writes and uploads only those blocks' instances instead of every instance within 560 m.
+import "../../../arcade/game/new-york/engine/setup.js";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error - plain browser module without types
 import * as slots from "../../../arcade/game/new-york/engine/instance-slots.js";
