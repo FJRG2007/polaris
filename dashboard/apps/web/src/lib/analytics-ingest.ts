@@ -95,7 +95,8 @@ export async function ingestEdgeVisits(now = Date.now()): Promise<{ recorded: nu
                 // the compose file). Without them a session is Unknown until the
                 // tracker's own beat names it.
                 acceptLanguage: entry.acceptLanguage ?? null,
-                clientHints: entry.clientHints ?? null
+                clientHints: entry.clientHints ?? null,
+                fromEdgeLog: true
             });
             recorded += 1;
         } catch (error) {
