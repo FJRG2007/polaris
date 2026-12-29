@@ -108,6 +108,7 @@ import { sweepHostSpace, sweepServerSpace } from "@/lib/deploy/host-housekeeping
 import { sweepReleaseImages } from "@/lib/deploy/release-retention";
 import { watchDisks } from "@/lib/deploy/disk-watch";
 import { watchDiskHealth } from "@/lib/disk-health/service";
+import { watchOverload } from "@/lib/overload-guard/service";
 import { ensureOwnProtection } from "@/lib/backups/own-protection";
 import { runCutoverPass } from "@/lib/deploy/dns-cutover-service";
 import { reapplyAfterClockChange, refreshServiceCategories } from "@/lib/dns-blocker/service";
@@ -349,6 +350,16 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // DNS server and both announce the move.
         leaseMs: 5 * MINUTE,
         run: async () => (await import("@/lib/lan-address-follow")).followLanAddress()
+    },
+    {
+        key: "dns-blocker-devices",
+        // Every five minutes, and first at boot: sends each managed router's
+        // devices to the filter once it answers, so an install from before this
+        // is covered too. A pass with every router done reads a few rows.
+        everyMs: 5 * MINUTE,
+        // Leased: two runners would write the same router's rules at once.
+        leaseMs: 10 * MINUTE,
+        run: async () => (await import("@/lib/dns-blocker/auto-send")).sendDevicesToFilter()
     },
     {
         key: "dns-blocker-clock",
@@ -1083,6 +1094,17 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         everyMs: Number(process.env.POLARIS_DISK_HEALTH_MS) || 10 * MINUTE,
         leaseMs: 20 * MINUTE,
         run: async () => (await watchDiskHealth()).filter((one) => one.level !== null).length
+    },
+    {
+        key: "overload-guard",
+        // Every minute. The guard acts by itself, on the machine; this is what
+        // installs it on a server that has none, hands it the policy, and says
+        // what it had to do while it is still news.
+        everyMs: Number(process.env.POLARIS_OVERLOAD_GUARD_MS) || MINUTE,
+        // Leased: two passes would each tell the same event, and race to start
+        // the same container on a server. Long, for a first image on a slow line.
+        leaseMs: 15 * MINUTE,
+        run: watchOverload
     },
     {
         key: "own-data-protection",

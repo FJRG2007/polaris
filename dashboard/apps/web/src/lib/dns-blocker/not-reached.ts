@@ -61,20 +61,42 @@ export interface FilterNetwork {
     readonly supported: boolean;
 }
 
+/** Why a router's devices could not be sent to the filter. */
+export const SEND_FAILURES = ["needsUpdate", "unreachable", "refused"] as const;
+export type SendFailure = (typeof SEND_FAILURES)[number];
+
+/** The last time Polaris sent one router's devices to the filter. */
+export interface SendRecord {
+    readonly at: string;
+    /** The filter address they were sent to. */
+    readonly address: string;
+    readonly failure: SendFailure | null;
+}
+
+/** How long devices get to renew their lease before lookups that still come
+ *  only from the router are worth saying. */
+export const MOVE_WINDOW_MS = 24 * 60 * 60 * 1000;
+
 /** Every lookup comes from the router, so no rule can tell devices apart. */
 export interface RouterOnly {
     readonly address: string;
-    /** The routers the button sets up. Empty once devices were given the filter:
-     *  they pick it up as they reconnect. */
-    readonly routerIds: readonly string[];
+    /** Null while devices are still moving over; "stale" once they have had
+     *  their time and none did. */
+    readonly problem: SendFailure | "stale" | null;
 }
 
 export function routerOnly(
     seen: readonly { readonly address: string }[],
-    networks: readonly FilterNetwork[]
+    networks: readonly FilterNetwork[],
+    sends: Readonly<Record<string, SendRecord>>,
+    now: number
 ): RouterOnly | null {
     const address = seen.length === 1 ? seen[0]!.address : null;
-    if (!address || !networks.some((one) => one.gateway === address && one.supported)) return null;
-    const pending = networks.filter((one) => one.supported && !(one.filtered && one.handedOut));
-    return { address, routerIds: [...new Set(pending.map((one) => one.routerId))] };
+    if (!address) return null;
+    const own = networks.filter((one) => one.gateway === address);
+    if (own.length === 0) return null;
+    const records = own.flatMap((one) => sends[one.routerId] ?? []);
+    const failed = records.find((one) => one.failure)?.failure;
+    const overdue = records.some((one) => now - Date.parse(one.at) >= MOVE_WINDOW_MS);
+    return { address, problem: failed ?? (overdue ? "stale" : null) };
 }

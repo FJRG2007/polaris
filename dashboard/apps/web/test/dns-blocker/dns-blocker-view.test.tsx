@@ -16,6 +16,7 @@ let answer: { error: string } | { status: DnsBlockerStatus };
 const turnOnDnsBlockerAction = vi.fn(async () => ({}));
 const dnsInsightsAction = vi.fn(async (..._args: unknown[]): Promise<unknown> => insights());
 
+const dnsSendDevicesAction = vi.fn(async () => ({}));
 const forceDnsAction = vi.fn(async (_input: unknown) => ({}));
 let networks: FilterNetwork[] = [];
 let onlyRouter: RouterOnly | null = null;
@@ -31,6 +32,7 @@ vi.mock("../../src/app/(app)/router/filter/actions", () => ({
     saveDnsSettingsAction: async () => ({}),
     turnOffDnsBlockerAction: async () => ({}),
     turnOnDnsBlockerAction,
+    dnsSendDevicesAction,
     dnsInsightsAction,
     dnsClientsAction: async () => ({ clients: [], logOff: false }),
     dnsHistoryAction: async () => ({
@@ -541,22 +543,24 @@ describe("Network filter sections", () => {
 });
 
 describe("DnsBlockerView device groups", () => {
-    it("sets the router up when every lookup comes from it", async () => {
+    it("only says devices are moving while they reconnect", async () => {
         standing("blocking");
-        onlyRouter = { address: "192.0.2.1", routerIds: ["r1"] };
+        onlyRouter = { address: "192.0.2.1", problem: null };
         await shown();
-        fireEvent.click(
-            await screen.findByRole("button", { name: "Send devices to the filter" })
+        expect(await screen.findByRole("status")).toHaveProperty(
+            "textContent",
+            "Devices move over to the filter as they reconnect."
         );
-        fireEvent.click(await screen.findByRole("button", { name: "Force the filter" }));
-        await waitFor(() =>
-            expect(forceDnsAction).toHaveBeenCalledWith({
-                routerId: "r1",
-                target: "filter",
-                enabled: true,
-                networkIds: []
-            })
-        );
+        expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    });
+
+    it("says why devices could not be sent, with a retry", async () => {
+        standing("blocking");
+        onlyRouter = { address: "192.0.2.1", problem: "refused" };
+        await shown();
+        expect(await screen.findByText(/the router refused the change/)).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+        await waitFor(() => expect(dnsSendDevicesAction).toHaveBeenCalled());
     });
 
     it("adds a rule for a network, starting from what everybody blocks", async () => {

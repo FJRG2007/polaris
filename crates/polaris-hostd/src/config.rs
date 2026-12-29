@@ -15,6 +15,8 @@ const DEFAULT_MOUNT_ROOT: &str = "/mnt/polaris";
 const DEFAULT_DOCKER_SOCKET: &str = "/var/run/docker.sock";
 const DEFAULT_DEPLOY_ROOT: &str = "/var/lib/polaris/deploy";
 const DEFAULT_VOLUME_ROOT: &str = "/var/lib/polaris/volumes";
+/// On the daemon's own volume, which every install already mounts.
+const DEFAULT_GUARD_DIR: &str = "/var/cache/polaris-hostd/guard";
 
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -38,6 +40,8 @@ pub struct Config {
     pub deploy_root: PathBuf,
     /// Root for named/bind volume data of deployed services.
     pub volume_root: PathBuf,
+    /// Where the overload guard keeps its policy and what it did (`guard.rs`).
+    pub guard_dir: PathBuf,
     /// Whether the host reports the auto-update capability.
     pub auto_update: bool,
     /// Shell command run (detached) to update and redeploy Polaris on the host,
@@ -81,6 +85,9 @@ impl Config {
             volume_root: env("POLARIS_HOSTD_VOLUME_DIR")
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from(DEFAULT_VOLUME_ROOT)),
+            guard_dir: env("POLARIS_HOSTD_GUARD_DIR")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from(DEFAULT_GUARD_DIR)),
             // Auto-update is on unless explicitly disabled. Anything other than
             // a literal "false" leaves it enabled (fail-safe toward the default).
             auto_update: env("POLARIS_HOSTD_AUTOUPDATE")

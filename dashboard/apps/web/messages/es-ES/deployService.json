@@ -938,6 +938,20 @@
             "always": "Se reinicia siempre que se detiene, salvo si lo paraste tú."
         }
     },
+    "overload": {
+        "title": "Si el servidor se queda sin memoria",
+        "saveFailed": "No se pudo guardar este ajuste",
+        "option": {
+            "normal": "Si hace falta",
+            "first": "Este primero",
+            "never": "Nunca"
+        },
+        "hint": {
+            "normal": "Solo se reinicia si es el servicio más pesado del servidor.",
+            "first": "Se reinicia antes que cualquier otro servicio del servidor.",
+            "never": "Se reinician otros servicios en lugar de este."
+        }
+    },
     "buildOptions": {
         "title": "Argumentos de build",
         "description": "Valores que el Dockerfile lee con ARG y la etapa en la que se detiene el build. Quedan en el historial de la imagen: los secretos van en Variables.",

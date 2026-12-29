@@ -635,6 +635,19 @@
             "readOnly": "{disk} pasó a solo lectura por errores del disco, así que no se puede guardar nada."
         }
     },
+    "overload": {
+        "thisServer": "Este servidor",
+        "unknownService": "Un contenedor",
+        "heldTitle": "{server} estuvo cerca de su límite",
+        "criticalTitle": "{server} estuvo a punto de caer",
+        "memoryBody": "{service} no dejaba de usar más memoria ({used}), así que Polaris lo limita a {limit}. Si necesita más, se reinicia solo.",
+        "cpuBody": "{service} usaba el {used}% del procesador, así que Polaris lo limita al {limit}%.",
+        "restartedBody": "{service} usaba {used} y el servidor estaba a punto de no responder, así que Polaris lo reinició.",
+        "helplessBody": "Se agotó la memoria y no queda nada que se pueda reiniciar. Para algo o mueve un servicio a otro servidor.",
+        "wentDownTitle": "{server} se cayó y ya está de vuelta",
+        "wentDownBody": "Se quedó sin memoria. Lo que más usaba era {service}: {used}.",
+        "queryBody": "Una consulta en {service} llegó a {used} de memoria y Polaris la canceló. La lanzó {who}."
+    },
     "ownBackup": {
         "createdTitle": "Polaris ahora se copia a sí mismo cada día",
         "createdBody": "Ha encontrado {nas} y copia allí sus propios datos a diario, guardando las 14 últimas. Puedes cambiarlo en Copias.",

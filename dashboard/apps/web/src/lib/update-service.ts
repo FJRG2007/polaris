@@ -102,6 +102,13 @@ export interface UpdateStatus {
  *  enough to be free and fresh enough that the card is right after a release. */
 const CACHE_TTL_MS = 10 * 60 * 1000;
 
+/** How often a cached answer is held up against the published tag between two
+ *  full checks. The registry answers "has the tag moved" with one manifest read
+ *  (`readPublishedImage` keeps what a digest already told it) and no GitHub call,
+ *  so a release shows on an open Settings page within a minute or two instead of
+ *  waiting out the ten-minute cache. */
+const PROBE_TTL_MS = 45_000;
+
 /** Paths whose change rebuilds the web image (mirrors dashboard-publish.yml's `web`
  *  path filter). Used only to tell "a build is pending" from "a commit landed that
  *  never produces a new image" - a daemon-only or docs commit is not an update.
@@ -483,10 +490,37 @@ export async function getUpdateStatus(force = false): Promise<UpdateStatus> {
         if (!cache && trustKept) cache = await keptStatus();
         if (cache) {
             if (now - cache.at >= CACHE_TTL_MS && inflight.size === 0) void check();
+            else if (now - probedAt >= PROBE_TTL_MS && inflight.size === 0) probe(cache.status);
             return withRunning(cache.status);
         }
     }
     return withRunning(await check());
+}
+
+/** When the published tag was last compared with the cached answer, and the
+ *  build a probe last started a full check for - so a check that keeps failing
+ *  (GitHub unreachable, rate-limited) is not started again every minute. */
+let probedAt = 0;
+let probedFor: string | null = null;
+
+/**
+ * Compare the cached answer with what the tag points at now, behind the answer
+ * already given, and run the full check only when it moved. A deployment that
+ * builds its own image has no tag to read: its branch is a GitHub call, which the
+ * unauthenticated rate limit cannot afford every minute, so it keeps the cache.
+ */
+function probe(status: UpdateStatus): void {
+    if (status.source === "build") return;
+    probedAt = Date.now();
+    const env = loadEnv();
+    void readPublishedImage(env.POLARIS_WEB_IMAGE, env.POLARIS_IMAGE_TAG)
+        .then((published) => {
+            const latest = published.buildSha ? short(published.buildSha) : null;
+            if (latest === status.latest || latest === probedFor || inflight.size > 0) return;
+            probedFor = latest;
+            void check();
+        })
+        .catch(() => undefined);
 }
 
 /** The answer with the running build's dates, which a failure to read leaves out

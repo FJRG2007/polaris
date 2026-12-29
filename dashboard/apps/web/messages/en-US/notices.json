@@ -635,6 +635,19 @@
             "readOnly": "{disk} switched to read-only because of disk errors, so nothing can be saved there."
         }
     },
+    "overload": {
+        "thisServer": "This server",
+        "unknownService": "A container",
+        "heldTitle": "{server} was close to its limit",
+        "criticalTitle": "{server} nearly went down",
+        "memoryBody": "{service} kept using more memory ({used}), so Polaris holds it to {limit}. If it needs more, it restarts by itself.",
+        "cpuBody": "{service} was taking {used}% of the processor, so Polaris holds it to {limit}%.",
+        "restartedBody": "{service} was using {used} and the server was about to stop answering, so Polaris restarted it.",
+        "helplessBody": "Memory ran out and nothing left may be restarted. Stop something, or move a service to another server.",
+        "wentDownTitle": "{server} went down and is back",
+        "wentDownBody": "It ran out of memory. {service} was using the most: {used}.",
+        "queryBody": "A query on {service} reached {used} of memory, so Polaris canceled it. It ran as {who}."
+    },
     "ownBackup": {
         "createdTitle": "Polaris now backs itself up every day",
         "createdBody": "It found {nas} and copies its own data there daily, keeping the last 14. You can change this in Backups.",

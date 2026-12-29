@@ -414,9 +414,12 @@ export const DEVICE_CONNECTIONS: readonly DeviceConnection[] = [
                 maxLength: 60
             }
         ],
-        kinds: ["switch", "light", "lock"],
+        kinds: ["switch", "light", "lock", "sensor", "equipment"],
         search: [
             "mqtt",
+            "sensor",
+            "smoke",
+            "thermometer",
             "zigbee",
             "zigbee2mqtt",
             "tasmota",
@@ -1080,9 +1083,12 @@ export const DEVICE_CONNECTIONS: readonly DeviceConnection[] = [
                 maxLength: 200
             }
         ],
-        kinds: ["light", "outlet", "switch", "remote"],
+        kinds: ["light", "outlet", "switch", "remote", "sensor"],
         search: [
             "matter",
+            "sensor",
+            "smoke",
+            "aqara",
             "thread",
             "light",
             "lamp",

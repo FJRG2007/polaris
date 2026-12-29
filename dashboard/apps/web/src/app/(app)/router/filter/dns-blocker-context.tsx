@@ -66,6 +66,7 @@ export interface DnsForm {
     cacheMaxText: string;
     reputation: dns.DnsReputation;
     encryptedDns: boolean;
+    keepNetworkDns: boolean;
 }
 
 export function formFrom(settings: dns.DnsSettings): DnsForm {
@@ -94,7 +95,8 @@ export function formFrom(settings: dns.DnsSettings): DnsForm {
         cacheMinText: String(settings.engine.cacheMinMinutes),
         cacheMaxText: String(settings.engine.cacheMaxMinutes),
         reputation: settings.reputation,
-        encryptedDns: settings.encryptedDns
+        encryptedDns: settings.encryptedDns,
+        keepNetworkDns: settings.keepNetworkDns
     };
 }
 
@@ -306,7 +308,8 @@ export function DnsBlockerProvider({
                 cacheMaxMinutes: Number(form.cacheMaxText)
             },
             reputation: form.reputation,
-            encryptedDns: form.encryptedDns
+            encryptedDns: form.encryptedDns,
+            keepNetworkDns: form.keepNetworkDns
         }),
         [form, saved.serviceDomains, saved.serviceCategoryDomains, saved.timeZone]
     );
