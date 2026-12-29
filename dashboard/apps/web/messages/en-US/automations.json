@@ -129,7 +129,13 @@
         "sceneUnpublished": "The tile appears once this is published and switched on.",
         "sceneIcon": "Scene icon",
         "sceneColor": "Scene color",
-        "sceneColors": {"primary": "Theme color", "green": "Green", "amber": "Amber", "red": "Red", "neutral": "Neutral"},
+        "sceneColors": {
+            "primary": "Theme color",
+            "green": "Green",
+            "amber": "Amber",
+            "red": "Red",
+            "neutral": "Neutral"
+        },
         "sceneIcons": {
             "sparkles": "Sparkles",
             "film": "Movie",
@@ -840,7 +846,7 @@
         "waitCondition": "Pause until a condition is true, or time runs out.",
         "set": "Work values out once. Later steps pick them from this step's values.",
         "message": "Post in a space channel through its webhook, as a bot.",
-        "threshold": "Starts when a server, service or UPS reading stays past a value.",
+        "threshold": "Starts when a server, service, domain or UPS reading stays past a value.",
         "connectivity": "Starts when the line drops, returns, changes address or stops being reachable.",
         "redeploy": "Deploy a service again, as Redeploy on its page does.",
         "code": "Change items with JavaScript and pass them on.",
@@ -1023,7 +1029,8 @@
         "kinds": {
             "host": "Server",
             "app": "Service",
-            "ups": "UPS"
+            "ups": "UPS",
+            "domain": "Domain"
         },
         "subject": "Which one",
         "reading": "Reading",
@@ -1066,8 +1073,15 @@
             "ups_input_voltage": "Mains voltage",
             "ups_output_voltage": "Output voltage",
             "ups_battery_voltage": "Battery voltage",
-            "ups_power": "Power draw"
-        }
+            "ups_power": "Power draw",
+            "app_up": "Up or down",
+            "domain_up": "Up or down",
+            "domain_cert_days": "Certificate days left"
+        },
+        "repeat": "Remind every (minutes)",
+        "repeatNever": "Only once",
+        "invalidRepeat": "A whole number from 5 to 10080.",
+        "whenDown": "Fires when it is down."
     },
     "episode": {
         "title": "Alarm",
@@ -1647,5 +1661,26 @@
             "newerVersion": "Made by a newer Polaris. Update first.",
             "invalid": "The file is damaged."
         }
+    },
+    "alert": {
+        "new": "New alert",
+        "newHint": "Be told when a server, service or domain goes wrong.",
+        "title": "New alert",
+        "name": "Name",
+        "for": "For (minutes)",
+        "severity": "Severity",
+        "severities": {
+            "none": "Not an alert",
+            "info": "Info",
+            "warning": "Warning",
+            "critical": "Critical"
+        },
+        "criticalHint": "A critical alert also arrives during your quiet hours.",
+        "message": "Message",
+        "messageHint": "{value} is replaced with what was read.",
+        "tellRecovery": "Tell me when it recovers",
+        "create": "Create alert",
+        "back": "Back",
+        "recovered": "Recovered: {name}"
     }
 }

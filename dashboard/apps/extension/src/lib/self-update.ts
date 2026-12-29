@@ -30,6 +30,13 @@
 
 import { isNewer } from "@/lib/update";
 
+/**
+ * The port the toolbar popup holds open while it is on screen. Its closing is
+ * the moment a waiting version can start, so the worker tries then instead of
+ * at its next once-a-minute look.
+ */
+export const POPUP_PORT = "polaris-popup";
+
 /** The file the updater writes into the folder it keeps current. */
 export const UPDATER_MARKER = "polaris-updater.json";
 

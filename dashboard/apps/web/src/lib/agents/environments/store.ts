@@ -28,6 +28,10 @@ export interface EnvironmentActor {
      *  makes: an organization's, or null for the personal one. Absent sees every
      *  shelf's (the API and the MCP tools). */
     readonly orgId?: string | null;
+    /** Read here for an actor with no shelf: the organizations it is in, and
+     *  those whose environments its role there lets it change. */
+    readonly memberOf?: readonly string[];
+    readonly managerOf?: readonly string[];
 }
 
 /** One environment as a screen or an API answer shows it. Never a secret's value. */
@@ -78,21 +82,52 @@ const VIEW_SELECT = {
     networkSecrets: true,
     setupScript: true,
     repositories: true,
-    updatedAt: true
+    updatedAt: true,
+    orgId: true
 } as const;
 
 type ViewRow = Prisma.AgentEnvironmentGetPayload<{ select: typeof VIEW_SELECT }>;
 
-/** The organization environments of one workspace shelf, or of every shelf
- *  when none is named. */
-function sharedOn(orgId: string | null | undefined): Prisma.AgentEnvironmentWhereInput {
-    return orgId === undefined ? { scope: "organization", ownerId: null } : { scope: "organization", ownerId: null, orgId };
+/** The organization environments of one workspace shelf, or, when none is
+ *  named, those of no organization and of the ones the person is in. */
+function sharedOn(orgId: string | null | undefined, memberOf: readonly string[] = []): Prisma.AgentEnvironmentWhereInput {
+    return orgId === undefined
+        ? { scope: "organization", ownerId: null, OR: [{ orgId: null }, { orgId: { in: [...memberOf] } }] }
+        : { scope: "organization", ownerId: null, orgId };
+}
+
+async function organizationsOf(userId: string): Promise<string[]> {
+    const rows = await prisma.organization.findMany({
+        where: { OR: [{ ownerId: userId }, { members: { some: { userId, restricted: false } } }] },
+        select: { id: true }
+    });
+    return rows.map((row) => row.id);
+}
+
+/** An actor with no shelf (a key, a tool call) with its organizations read. */
+async function placed(actor: EnvironmentActor): Promise<EnvironmentActor> {
+    if (actor.orgId !== undefined || actor.memberOf) return actor;
+    const memberOf = await organizationsOf(actor.userId);
+    if (!actor.manageOrganization || memberOf.length === 0) return { ...actor, memberOf, managerOf: [] };
+    const [{ orgAccess }, { hasOrgPermission }, user] = await Promise.all([
+        import("@/lib/workspace-host"),
+        import("@polaris/core"),
+        prisma.user.findUnique({ where: { id: actor.userId }, select: { isAdmin: true } })
+    ]);
+    const roles = await Promise.all(
+        memberOf.map((orgId) => orgAccess({ id: actor.userId, isAdmin: user?.isAdmin ?? false }, orgId))
+    );
+    const managerOf = memberOf.filter((_, at) => {
+        const role = roles[at];
+        return role ? hasOrgPermission(role.permissions, "agents.manage") : false;
+    });
+    return { ...actor, memberOf, managerOf };
 }
 
 /** The rows a person may use: their own, on every shelf, and the organization's
  *  of the shelf they are on. */
-function visibleTo(userId: string, orgId?: string | null): Prisma.AgentEnvironmentWhereInput {
-    return { OR: [{ ownerId: userId }, sharedOn(orgId)] };
+function visibleTo(userId: string, orgId?: string | null, memberOf?: readonly string[]): Prisma.AgentEnvironmentWhereInput {
+    return { OR: [{ ownerId: userId }, sharedOn(orgId, memberOf)] };
 }
 
 function scopeOf(value: string): schema.EnvironmentScope {
@@ -125,8 +160,10 @@ export function networkMetaOf(value: unknown): schema.NetworkSecretMeta[] {
     });
 }
 
-function canEdit(actor: EnvironmentActor, row: { ownerId: string | null; scope: string }): boolean {
-    return row.scope === "organization" ? row.ownerId === null && actor.manageOrganization : row.ownerId === actor.userId;
+function canEdit(actor: EnvironmentActor, row: { ownerId: string | null; scope: string; orgId: string | null }): boolean {
+    if (row.scope !== "organization") return row.ownerId === actor.userId;
+    if (row.ownerId !== null || !actor.manageOrganization) return false;
+    return actor.orgId !== undefined || !row.orgId || (actor.managerOf ?? []).includes(row.orgId);
 }
 
 function viewOf(actor: EnvironmentActor, row: ViewRow, defaultId: string | null): EnvironmentView {
@@ -227,10 +264,11 @@ export function openSecrets(row: {
 const MOST_LISTED = schema.PERSONAL_MOST + schema.ORGANIZATION_MOST;
 
 /** The environments a person may use, theirs first, then the organization's, by name. */
-export async function listEnvironments(actor: EnvironmentActor): Promise<EnvironmentView[]> {
+export async function listEnvironments(given: EnvironmentActor): Promise<EnvironmentView[]> {
+    const actor = await placed(given);
     const [rows, defaultId] = await Promise.all([
         prisma.agentEnvironment.findMany({
-            where: visibleTo(actor.userId, actor.orgId),
+            where: visibleTo(actor.userId, actor.orgId, actor.memberOf),
             select: VIEW_SELECT,
             orderBy: [{ scope: "desc" }, { name: "asc" }],
             take: MOST_LISTED
@@ -241,9 +279,10 @@ export async function listEnvironments(actor: EnvironmentActor): Promise<Environ
 }
 
 /** One environment the person may use, or null - the same for missing and not theirs. */
-export async function getEnvironment(actor: EnvironmentActor, id: string): Promise<EnvironmentView | null> {
+export async function getEnvironment(given: EnvironmentActor, id: string): Promise<EnvironmentView | null> {
+    const actor = await placed(given);
     const [row, defaultId] = await Promise.all([
-        prisma.agentEnvironment.findFirst({ where: { id, ...visibleTo(actor.userId, actor.orgId) }, select: VIEW_SELECT }),
+        prisma.agentEnvironment.findFirst({ where: { id, ...visibleTo(actor.userId, actor.orgId, actor.memberOf) }, select: VIEW_SELECT }),
         defaultIdOf(actor.userId)
     ]);
     return row ? viewOf(actor, row, defaultId) : null;
@@ -262,11 +301,12 @@ const SEALED_SELECT = {
 type SealedRow = Prisma.AgentEnvironmentGetPayload<{ select: typeof SEALED_SELECT }>;
 
 async function editable(
-    actor: EnvironmentActor,
+    given: EnvironmentActor,
     id: string
 ): Promise<{ row: SealedRow } | { problem: "notFound" } | { problem: "forbidden" }> {
+    const actor = await placed(given);
     const row = await prisma.agentEnvironment.findFirst({
-        where: { id, ...visibleTo(actor.userId, actor.orgId) },
+        where: { id, ...visibleTo(actor.userId, actor.orgId, actor.memberOf) },
         select: SEALED_SELECT
     });
     if (!row) return { problem: "notFound" };
@@ -284,7 +324,7 @@ async function nameTaken(
     const clash = await prisma.agentEnvironment.findFirst({
         where: {
             name: { equals: name, mode: "insensitive" },
-            ...(scope === "organization" ? sharedOn(actor.orgId) : { ownerId: actor.userId }),
+            ...(scope === "organization" ? sharedOn(actor.orgId, actor.memberOf) : { ownerId: actor.userId }),
             ...(except ? { id: { not: except } } : {})
         },
         select: { id: true }
@@ -305,9 +345,10 @@ function clashIssues(variables: Record<string, string>, secrets: Record<string, 
 
 /** Create one. An organization one only for somebody who may keep them. */
 export async function createEnvironment(
-    actor: EnvironmentActor,
+    given: EnvironmentActor,
     input: unknown
 ): Promise<{ view: EnvironmentView } | StoreRefusal> {
+    const actor = await placed(given);
     const valid = schema.validateEnvironment(input);
     if (!valid.ok) return { problem: "issues", issues: valid.issues };
     const value = valid.value;
@@ -321,7 +362,7 @@ export async function createEnvironment(
     const networkIssues = schema.networkSecretsIssues(network.meta, value);
     if (networkIssues.length > 0) return { problem: "issues", issues: networkIssues };
     const count = await prisma.agentEnvironment.count({
-        where: value.scope === "organization" ? sharedOn(actor.orgId) : { ownerId: actor.userId }
+        where: value.scope === "organization" ? sharedOn(actor.orgId, actor.memberOf) : { ownerId: actor.userId }
     });
     if (count >= (value.scope === "organization" ? schema.ORGANIZATION_MOST : schema.PERSONAL_MOST))
         return { problem: "tooMany" };
@@ -359,10 +400,11 @@ export async function createEnvironment(
  * become somebody's own by an edit, nor the other way round.
  */
 export async function updateEnvironment(
-    actor: EnvironmentActor,
+    given: EnvironmentActor,
     id: string,
     input: unknown
 ): Promise<{ view: EnvironmentView } | StoreRefusal> {
+    const actor = await placed(given);
     const valid = schema.validateEnvironment(input);
     if (!valid.ok) return { problem: "issues", issues: valid.issues };
     const found = await editable(actor, id);
@@ -462,18 +504,19 @@ export function copyName(name: string, taken: readonly string[]): string {
  * them to whoever can change that one's network.
  */
 export async function duplicateEnvironment(
-    actor: EnvironmentActor,
+    given: EnvironmentActor,
     id: string
 ): Promise<{ view: EnvironmentView } | StoreRefusal> {
+    const actor = await placed(given);
     const row = await prisma.agentEnvironment.findFirst({
-        where: { id, ...visibleTo(actor.userId, actor.orgId) },
+        where: { id, ...visibleTo(actor.userId, actor.orgId, actor.memberOf) },
         select: SEALED_SELECT
     });
     if (!row) return { problem: "notFound" };
     const scope: schema.EnvironmentScope = row.scope === "organization" && actor.manageOrganization ? "organization" : "personal";
     const mayCarrySecrets = canEdit(actor, row);
     const siblings = await prisma.agentEnvironment.findMany({
-        where: scope === "organization" ? sharedOn(actor.orgId) : { ownerId: actor.userId },
+        where: scope === "organization" ? sharedOn(actor.orgId, actor.memberOf) : { ownerId: actor.userId },
         select: { name: true },
         take: schema.ORGANIZATION_MOST + 1
     });
@@ -513,14 +556,15 @@ export async function duplicateEnvironment(
 
 /** Make one the person's default, or clear it with null. */
 export async function setDefaultEnvironment(
-    actor: EnvironmentActor,
+    given: EnvironmentActor,
     id: string | null
 ): Promise<{ ok: true } | StoreRefusal> {
+    const actor = await placed(given);
     if (id === null) {
         await prisma.agentEnvironmentDefault.deleteMany({ where: { userId: actor.userId } });
         return { ok: true };
     }
-    const row = await prisma.agentEnvironment.findFirst({ where: { id, ...visibleTo(actor.userId, actor.orgId) }, select: { id: true } });
+    const row = await prisma.agentEnvironment.findFirst({ where: { id, ...visibleTo(actor.userId, actor.orgId, actor.memberOf) }, select: { id: true } });
     if (!row) return { problem: "notFound" };
     await prisma.agentEnvironmentDefault.upsert({
         where: { userId: actor.userId },
@@ -551,8 +595,9 @@ export async function environmentForStart(
               ...(repository ? [{ repositories: { has: repository } }] : []),
               { defaults: { some: { userId } } }
           ];
+    const memberOf = orgId === undefined ? await organizationsOf(userId) : undefined;
     const rows = await prisma.agentEnvironment.findMany({
-        where: { AND: [visibleTo(userId, orgId), { OR: wanted }] },
+        where: { AND: [visibleTo(userId, orgId, memberOf), { OR: wanted }] },
         select: { id: true, ownerId: true, name: true, repositories: true, defaults: { where: { userId }, select: { userId: true } } },
         orderBy: { createdAt: "asc" },
         take: 20

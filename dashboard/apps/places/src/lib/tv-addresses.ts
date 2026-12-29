@@ -62,12 +62,22 @@ export async function tvsOnNetwork(viewer: SessionUser): Promise<AppTvs> {
     };
 }
 
-/** Switch one of those on: the same press as its power button in Places, with
- *  the same permission, record and wake-up. */
-export async function powerOnTv(viewer: SessionUser, id: string): Promise<{ error?: string } | null> {
+/** Switch one of those on, and open an app on it when one is named: the same
+ *  presses as its buttons in Places, with the same permission, record and
+ *  wake-up. */
+export async function powerOnTv(
+    viewer: SessionUser,
+    id: string,
+    open?: string
+): Promise<{ error?: string } | null> {
     const install = await homeInstall();
     if (!install) return null;
     const { operateFromBrowser } = await import("./device-operation");
-    const answer = await operateFromBrowser(viewer, install.id, id, "turn-on", undefined, null);
+    const press = (action: string, command: unknown) =>
+        operateFromBrowser(viewer, install.id, id, action, command, null);
+    let answer = await press("turn-on", undefined);
+    if (answer.error === undefined && open) {
+        answer = await press("launch", { action: "launch", app: open });
+    }
     return answer.error === undefined ? {} : { error: answer.error };
 }

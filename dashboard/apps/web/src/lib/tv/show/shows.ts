@@ -65,7 +65,14 @@ export type ShowCommand =
     | { readonly command: "layout"; readonly layout: RoomLayout };
 
 /** Why a show that did not finish by itself ended. */
-export type ShowReason = "notOpened" | "lost" | "failed";
+export type ShowReason =
+    | "notOpened"
+    /** Not opened, and Polaris has no way to switch this TV on or open the app on it. */
+    | "notLinked"
+    /** Not opened although Polaris tried to switch it on and open the app. */
+    | "cannotWake"
+    | "lost"
+    | "failed";
 
 export interface ShowReport {
     readonly phase: "loading" | "playing" | "paused" | "buffering" | "ended" | "failed";
@@ -82,7 +89,8 @@ export interface ShowReport {
 }
 
 export interface Show {
-    readonly id: string;
+    /** Replaced only by `renew`, before the sender has been told it. */
+    id: string;
     readonly userId: string;
     readonly keyId: string;
     readonly tvName: string;
@@ -92,6 +100,9 @@ export interface Show {
     readonly until: number;
     state: CastState;
     reason: ShowReason | null;
+    /** When a show no TV page has taken is given up on, and what is said then. */
+    openBy: number;
+    missed: "notOpened" | "notLinked" | "cannotWake";
     page: number | null;
     pages: number | null;
     layout: RoomLayout;
@@ -153,6 +164,8 @@ export class ShowRegistry {
             until: now + SHOW_MS,
             state: initialCastState(),
             reason: null,
+            openBy: now + OPEN_WITHIN_MS,
+            missed: "notOpened",
             page: null,
             pages: null,
             layout: "auto",
@@ -175,6 +188,20 @@ export class ShowRegistry {
         }
         this.waiters.get(input.keyId)?.();
         return show;
+    }
+
+    /**
+     * Offers a show its TV collected and did not open under a new id: the TV
+     * ignores the same one for a minute.
+     */
+    renew(show: Show): void {
+        if (show.claimedAt !== null || isOver(show.state) || show.offers === 0) return;
+        this.shows.delete(show.id);
+        show.id = randomUUID();
+        show.offers = 0;
+        show.offeredAt = 0;
+        this.shows.set(show.id, show);
+        this.waiters.get(show.keyId)?.();
     }
 
     get(id: string, now = Date.now()): Show | null {
@@ -338,7 +365,7 @@ export class ShowRegistry {
             }
             let reason: ShowReason | null = null;
             if (show.claimedAt === null) {
-                if (now - show.createdAt > OPEN_WITHIN_MS) reason = "notOpened";
+                if (now > show.openBy) reason = show.missed;
             } else if (now - show.tvSeenAt > TV_QUIET_MS) reason = "lost";
             if (reason) {
                 show.reason = reason;

@@ -30,6 +30,7 @@ const scheduleFindMany = vi.fn(async (_args: { where: unknown }) => [] as unknow
 vi.mock("@polaris/db", () => ({
     Prisma: {},
     prisma: {
+        organization: { findMany: async () => [{ id: "00000000-0000-4000-8000-000000000001" }] },
         agentEnvironment: { findMany: environmentFindMany },
         agentEnvironmentDefault: { findUnique: async () => null },
         agentSessionSchedule: { findMany: scheduleFindMany },
@@ -129,10 +130,17 @@ describe("organization environments", () => {
         expect(await actorForUser({ ...user, viewingAs: null } as never)).toMatchObject({ manageOrganization: false });
     });
 
-    it("are all visible to the API and MCP tools, which name no shelf", async () => {
+    it("reach the API and MCP tools, which name no shelf, from the person's organizations only", async () => {
         await store.listEnvironments({ userId: "member", manageOrganization: false });
         expect(environmentFindMany.mock.calls[0]![0].where).toEqual({
-            OR: [{ ownerId: "member" }, { scope: "organization", ownerId: null }]
+            OR: [
+                { ownerId: "member" },
+                {
+                    scope: "organization",
+                    ownerId: null,
+                    OR: [{ orgId: null }, { orgId: { in: [ORG] } }]
+                }
+            ]
         });
     });
 });
