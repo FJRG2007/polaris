@@ -417,10 +417,21 @@ export interface LogEntry {
     readonly time: string;
     readonly topics: readonly string[];
     readonly message: string;
+    readonly severity: LogSeverity;
 }
 
-export const LOG_PAGE_MAX = 200;
-export const LOG_PAGE_DEFAULT = 50;
+export type LogSeverity = "critical" | "error" | "warning" | "info" | "debug";
+
+/** RouterOS writes the severity as one of a line's topics; none of these is plain information. */
+function severityOf(topics: readonly string[]): LogSeverity {
+    return (
+        (["critical", "error", "warning", "debug"] as const).find((one) => topics.includes(one)) ??
+        "info"
+    );
+}
+
+/** The newest matching lines a screen holds; its list draws only the ones in view. */
+export const LOG_PAGE_MAX = 1000;
 
 export const logQuerySchema = z.object({
     routerId: routerIdSchema,
@@ -431,7 +442,7 @@ export const logQuerySchema = z.object({
         .nullable()
         .default(null),
     search: z.string().trim().max(100).regex(NO_CONTROL).default(""),
-    limit: z.number().int().min(1).max(LOG_PAGE_MAX).default(LOG_PAGE_DEFAULT)
+    limit: z.number().int().min(1).max(LOG_PAGE_MAX).default(LOG_PAGE_MAX)
 });
 
 export type LogQuery = z.infer<typeof logQuerySchema>;
@@ -462,10 +473,16 @@ export function logPage(
         for (const topic of topics) seen.add(topic);
         if (query.topic && !topics.includes(query.topic)) continue;
         const message = one.message ?? "";
-        if (needle && !message.toLowerCase().includes(needle)) continue;
+        if (needle && !`${topics.join(",")} ${message}`.toLowerCase().includes(needle)) continue;
         matched += 1;
         if (entries.length < query.limit)
-            entries.push({ id: one[".id"] ?? String(at), time: one.time ?? "", topics, message });
+            entries.push({
+                id: one[".id"] ?? String(at),
+                time: one.time ?? "",
+                topics,
+                message,
+                severity: severityOf(topics)
+            });
     }
     return { entries, topics: [...seen].sort(), more: matched > entries.length };
 }

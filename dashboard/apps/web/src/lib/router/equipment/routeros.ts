@@ -120,7 +120,7 @@ export class RouterOs {
         if (answer.status >= 300) {
             // A write the router refused: the screen says so in one sentence, so the
             // router's own reason is kept here, where it can be read.
-            if (method !== "GET")
+            if (method !== "GET" && !(method === "DELETE" && answer.status === 404))
                 console.error(
                     `polaris: RouterOS refused ${method} ${path} (${answer.status}):`,
                     errorDetail(answer.text) || "no reason given",
@@ -175,9 +175,25 @@ export class RouterOs {
         await this.call("PATCH", `${menu}/${id}`, fields);
     }
 
-    async remove(menu: string, id: string): Promise<void> {
+    /**
+     * Removes a record; one that is already gone counts as removed, and answers
+     * false. Records go on their own (a `/system/script/job` leaves the list once
+     * its script ends, a scheduler may remove itself, a connection closes), and
+     * the REST API answers DELETE of a missing id with 404:
+     * https://manual.mikrotik.com/docs/developer-guides/rest-api/
+     */
+    async remove(menu: string, id: string): Promise<boolean> {
         if (!MENU.test(menu) || !RECORD_ID.test(id)) throw new Error(`bad record ${menu} ${id}`);
-        await this.call("DELETE", `${menu}/${id}`);
+        try {
+            await this.call("DELETE", `${menu}/${id}`);
+            return true;
+        } catch (error) {
+            const gone =
+                error instanceof RouterOsError &&
+                (error.code === "notFound" || /no such item/i.test(error.detail));
+            if (gone) return false;
+            throw error;
+        }
     }
 
     /** Runs a console command: `/execute`, `/system/script/run`. */

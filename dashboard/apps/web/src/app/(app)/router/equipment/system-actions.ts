@@ -11,6 +11,7 @@ import { recordAudit } from "@/lib/audit-service";
 import { getTranslations } from "@/lib/i18n/request";
 import { refusalFrom } from "@/lib/router/equipment/service";
 import * as service from "@/lib/router/equipment/system-service";
+import { routerActions } from "@/lib/router/equipment/action-log";
 
 type Result<T = object> = { error: string } | ({ error?: undefined } & T);
 
@@ -181,4 +182,8 @@ export async function removeBackupAction(input: unknown) {
 
 export async function readLogAction(input: unknown) {
     return read(async () => ({ page: await service.readLog(input) }));
+}
+
+export async function readRouterActionsAction(input: unknown) {
+    return read(async () => ({ actions: await routerActions(idOf(input)) }));
 }

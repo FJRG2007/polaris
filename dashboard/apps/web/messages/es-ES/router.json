@@ -816,8 +816,7 @@
                 "overview": "Resumen",
                 "users": "Usuarios",
                 "updates": "Versiones",
-                "backups": "Copias",
-                "log": "Log"
+                "backups": "Copias"
             },
             "disk": "Disco",
             "temperature": "Temperatura",
@@ -879,11 +878,6 @@
             "download": "Descargar",
             "removeBackupTitle": "¿Quitar {name}?",
             "removeBackupBody": "El archivo se borra del router.",
-            "topic": "Tema",
-            "allTopics": "Sin filtro",
-            "searchLog": "Buscar en registro",
-            "noLog": "Ninguna entrada coincide.",
-            "showMore": "Ver más",
             "problems": {
                 "badIdentity": "Usa letras, números, espacios, puntos, guiones o guion bajo, hasta 63.",
                 "badTimeZone": "Eso no es un nombre de zona horaria.",
@@ -915,7 +909,37 @@
             "networks": "Redes",
             "dns": "DNS",
             "system": "Sistema",
-            "connections": "Conexiones"
+            "connections": "Conexiones",
+            "log": "Diario"
+        },
+        "log": {
+            "source": "Origen",
+            "router": "Router",
+            "polaris": "Cambios de Polaris",
+            "topic": "Tema",
+            "allTopics": "Cada tema",
+            "search": "Buscar registro",
+            "empty": "El registro del router está vacío.",
+            "noMatch": "Ninguna línea coincide.",
+            "truncated": "Se muestran las {count} líneas más recientes.",
+            "copy": "la línea {time}",
+            "noActions": "Polaris aún no ha cambiado este router.",
+            "applied": "Aplicado",
+            "failed": "Falló",
+            "severity": {
+                "critical": "Crítico",
+                "error": "Error",
+                "warning": "Aviso",
+                "info": "Info",
+                "debug": "Traza"
+            },
+            "failures": {
+                "unconfirmed": "Sin confirmar",
+                "unreachable": "Falló: router inaccesible",
+                "rejected": "Falló: el router lo rechazó",
+                "auth": "Falló: acceso rechazado",
+                "forbidden": "Falló: sin permiso"
+            }
         }
     },
     "tryAgain": "Reintentar",

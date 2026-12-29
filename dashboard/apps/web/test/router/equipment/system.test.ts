@@ -275,7 +275,7 @@ describe("log", () => {
 
     it("refuses a page size beyond the cap", () => {
         const base = { routerId: ROUTER_ID };
-        expect(system.logQuerySchema.parse(base).limit).toBe(system.LOG_PAGE_DEFAULT);
+        expect(system.logQuerySchema.parse(base).limit).toBe(system.LOG_PAGE_MAX);
         expect(
             system.logQuerySchema.safeParse({ ...base, limit: system.LOG_PAGE_MAX + 1 }).success
         ).toBe(false);

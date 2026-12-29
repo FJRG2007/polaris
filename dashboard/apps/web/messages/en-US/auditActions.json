@@ -932,6 +932,8 @@
     "router.equipment.system.user.password": "Changed a router user's password",
     "router.equipment.system.user.remove": "Removed a router user",
     "router.equipment.wan": "Changed the internet connection",
+    "router.equipment.networks.failed": "Tried to change the router networks",
+    "router.equipment.wan.failed": "Tried to change the router internet lines",
     "router.equipment.graphing.enable": "Turned on traffic graphs on a router",
     "router.equipment.wake": "Woke a device on the network",
     "router.portal.guest-deleted": "Deleted a captive portal guest",

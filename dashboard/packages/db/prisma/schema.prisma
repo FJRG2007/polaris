@@ -4672,6 +4672,8 @@ model AuditLog {
     // The firewall asks this table what an address did, by hashing the address and
     // matching. Without the index that is a scan of every action ever taken.
     @@index([ipHash])
+    // One router's (or any target's) history, newest first.
+    @@index([targetId, at])
     // And the retention sweep asks by age, which is the other whole-table
     // question this answers on a schedule.
     @@index([at])

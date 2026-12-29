@@ -55,6 +55,11 @@ export const readUpdateAction: Ask<typeof system.readUpdateAction> = (input?: un
     read("readUpdateAction", input);
 export const listBackupsAction: Ask<typeof system.listBackupsAction> = (input?: unknown) =>
     read("listBackupsAction", input);
+export const readLogAction: Ask<typeof system.readLogAction> = (input?: unknown) =>
+    read("readLogAction", input);
+export const readRouterActionsAction: Ask<typeof system.readRouterActionsAction> = (
+    input?: unknown
+) => read("readRouterActionsAction", input);
 export const readSitesAction: Ask<typeof sites.readSitesAction> = (input?: unknown) =>
     read("readSitesAction", input);
 export const readQueuesAction: Ask<typeof queues.readQueuesAction> = (input?: unknown) =>
