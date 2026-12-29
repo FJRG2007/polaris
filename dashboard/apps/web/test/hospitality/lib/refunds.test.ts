@@ -68,6 +68,7 @@ vi.mock("@polaris/app-host", () => ({
 }));
 vi.mock("@polaris/core/link-password", () => ({ verifyLinkPassword: vi.fn(async () => false) }));
 vi.mock("@polaris-app/hospitality/src/lib/live", () => ({ publishHospitalityChange: vi.fn() }));
+vi.mock("@polaris-app/hospitality/src/lib/i18n", () => ({ hospitalityT: async () => (key: string) => key }));
 vi.mock("@polaris-app/hospitality/src/lib/manager-alerts", () => ({ tellManagers: db.tellManagers }));
 vi.mock("@polaris-app/hospitality/src/lib/printing", () => ({ printRefundQuietly: db.printRefund }));
 vi.mock("@polaris-app/hospitality/src/lib/invoices", () => ({ rectifyRefund: db.rectify }));
@@ -249,6 +250,8 @@ describe("hospitality refunds - giving back", () => {
         expect(answer).toEqual({ orderId: NEW });
         const back = db.refunds.filter((r) => r.kind === "reopen").map((r) => [r.method, r.amount]);
         expect(back).toEqual([["cash", 1000], ["card", 1500]]);
+        // The 500 already given back as an amount is not charged again.
+        expect(db.created[0]!.discount).toEqual({ kind: "amount", value: 500, reason: "refund.credit" });
         expect(db.created[0]).toMatchObject({ id: NEW, tableId: "t1", reopenedFrom: ORDER, covers: 2 });
         expect(db.lines.map((l) => [l.orderId, l.status, l.unitPrice])).toEqual([[NEW, "served", 1000], [NEW, "served", 2000]]);
         expect(db.lines.every((l) => l.id !== L1 && l.id !== L2)).toBe(true);

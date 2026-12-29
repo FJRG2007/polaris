@@ -9,6 +9,7 @@
  * Also the payment and discount dialogs the order panel opens.
  */
 
+import { queuedPayments } from "../model/offline-queue";
 import { missingForReceipt } from "../model/business-data";
 import { BusinessDataNotice } from "./business-data-notice";
 import { HINT, TOUCH, TOUCH_ROW, TOUCH_TALL } from "./touch";
@@ -912,10 +913,19 @@ function ChargeDialog(props: {
     const correctionReasons = useReasons(null, "correction");
     const taken = (props.order.payments ?? []).filter((p) => !voidedIds.has(p.id));
     const gone = (props.order.payments ?? []).filter((p) => voidedIds.has(p.id));
-    const paid = props.order.paid - gone.reduce((s, p) => s + p.amount, 0);
-    const paidLineIds = props.order.paidLineIds.filter(
-        (id) => !gone.some((p) => p.lineIds?.includes(id))
-    );
+    const stored = props.order.paid - gone.reduce((s, p) => s + p.amount, 0);
+    // Payments this device took with no network: already paid, only not sent yet.
+    const waiting = queuedPayments(props.queue.ops ?? [], props.order.id, {
+        total: props.order.totals.total,
+        paid: stored,
+        stored: new Set((props.order.payments ?? []).map((p) => p.id)),
+        cashRounding: props.cashRounding
+    });
+    const paid = stored + waiting.covered;
+    const paidLineIds = [
+        ...props.order.paidLineIds.filter((id) => !gone.some((p) => p.lineIds?.includes(id))),
+        ...waiting.lineIds
+    ];
     const left = Math.max(0, props.order.totals.total - paid);
     // A set menu's dishes are paid with its line, never as items of their own.
     const live = props.order.lines.filter((l) => l.status !== "void" && !l.setOf);
@@ -1053,7 +1063,11 @@ function ChargeDialog(props: {
         change: number
     ) => {
         // Nothing due only goes through to close a check with nothing left on it at all.
-        if (busy.current || payments.length === 0 || (due <= 0 && (left > 0 || live.length === 0)))
+        if (
+            busy.current ||
+            payments.length === 0 ||
+            (due <= 0 && (left > 0 || live.length === 0 || waiting.covered > 0))
+        )
             return;
         busy.current = true;
         setPending(true);
@@ -1235,6 +1249,11 @@ function ChargeDialog(props: {
                     >
                         {money(due)}
                     </span>
+                    {waiting.covered > 0 ? (
+                        <span className="text-xs text-muted-foreground" role="status">
+                            {t("offline.paymentWaiting", { amount: money(waiting.covered) })}
+                        </span>
+                    ) : null}
                 </div>
                 {onGift ? (
                     <div className="max-h-[75dvh] overflow-y-auto">

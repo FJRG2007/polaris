@@ -11,6 +11,7 @@
  * Server-only.
  */
 
+import { carryOver, subtotalOf } from "./carry-over";
 import { customRateBp } from "../model/custom-item";
 import { worksAt } from "../model/staff-venues";
 import { z } from "zod";
@@ -32,7 +33,8 @@ import { chooseSet, readSetMenu, SET_STATUS, type SetDish } from "../model/set-m
 import { firedLines } from "../model/void-approval";
 import { modifierGroupSchema } from "../model/schemas";
 import { effectiveRate, readRates } from "../model/tax-presets";
-import { Prisma, prisma } from "@polaris/db";
+import { Prisma } from "@polaris/db";
+import { prisma, inVenueCatalog, inOrderCatalog } from "./catalog-owner";
 import { HospitalityRefusal } from "./outcome";
 import type { HospitalityKey } from "../../messages";
 import { audit, LIVE, nextNumber, ownVenue, STANDING, touchOrder, type Actor } from "./audit";
@@ -862,10 +864,10 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
         )
     ];
     const [products, area, stored, venue, route] = await Promise.all([
-        prisma.hospitalityProduct.findMany({
+        inVenueCatalog(order.venueId, () => prisma.hospitalityProduct.findMany({
             where: { id: { in: ids } },
             include: { category: { select: { station: true, schedule: true, modifierSets: true } } }
-        }),
+        })),
         areaOfOrder(prisma, order),
         prisma.hospitalityOrderLine.findMany({
             where: { id: { in: input.lines.map((l) => l.id) } },
@@ -880,7 +882,7 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
     ]);
     const clock = clockAt(Date.now(), venueZone(venue ?? {}));
     // The shared option groups the products use, in one query.
-    const library = await sharedGroups(products.flatMap(setRefsOf));
+    const library = await inVenueCatalog(order.venueId, () => sharedGroups(products.flatMap(setRefsOf)));
     // Catalog (at today's price, model/menu-days) -> venue -> area, in one query per layer (lib/pricing).
     const items = await itemsInArea(
         prisma,
@@ -1169,10 +1171,10 @@ async function buffetOn(
     buffetId: string
 ) {
     const [product, heads] = await Promise.all([
-        db.hospitalityProduct.findUnique({
+        inOrderCatalog(orderId, () => db.hospitalityProduct.findUnique({
             where: { id: buffetId },
             select: { id: true, name: true, buffet: true, taxRateBp: true, taxClass: true }
-        }),
+        })),
         db.hospitalityOrderLine.findMany({
             where: { orderId, productId: buffetId, status: SET_STATUS },
             select: { id: true, quantity: true, createdAt: true },
@@ -1200,10 +1202,10 @@ export async function addBuffetRound(input: BuffetRoundInput, actor: Actor): Pro
     if (stored > 0) return [];
     const ids = [...new Set(input.lines.map((l) => l.productId))];
     const [products, area, venue, route] = await Promise.all([
-        prisma.hospitalityProduct.findMany({
+        inVenueCatalog(order.venueId, () => prisma.hospitalityProduct.findMany({
             where: { id: { in: ids } },
             include: { category: { select: { station: true, schedule: true, modifierSets: true } } }
-        }),
+        })),
         areaOfTable(prisma, order.tableId),
         prisma.hospitalityVenue.findUnique({
             where: { id: order.venueId },
@@ -1212,7 +1214,7 @@ export async function addBuffetRound(input: BuffetRoundInput, actor: Actor): Pro
         routerFor(prisma, order.venueId, order.tableId)
     ]);
     const items = await itemsInArea(prisma, order.venueId, area, products);
-    const library = await sharedGroups(products.flatMap(setRefsOf));
+    const library = await inVenueCatalog(order.venueId, () => sharedGroups(products.flatMap(setRefsOf)));
     const context: ChoiceContext = { soldOut: new Set(venue?.soldOutOptions ?? []), priceKeys: [] };
     const rates = readRates(venue?.taxRates);
     const byId = new Map(products.map((p) => [p.id, p]));
@@ -1399,10 +1401,10 @@ async function staggered(
     const ids = [...new Set(lines.flatMap((l) => (l.productId ? [l.productId] : [])))];
     const rows =
         ids.length > 0
-            ? await tx.hospitalityProduct.findMany({
+            ? await inVenueCatalog(venueId, () => tx.hospitalityProduct.findMany({
                   where: { id: { in: ids } },
                   select: { id: true, prepMinutes: true }
-              })
+              }))
             : [];
     const prep = new Map(rows.map((r) => [r.id, readPrepMinutes(r.prepMinutes)]));
     const own = new Map(
@@ -2158,6 +2160,34 @@ export async function moveOrder(
         await touchOrder(tx, orderId, actor, seen);
         if (target) {
             await touchOrder(tx, target.id, actor);
+            // What the joining check was given goes with it, before its lines do.
+            const given = await tx.hospitalityOrder.findUniqueOrThrow({
+                where: { id: orderId },
+                include: { lines: true }
+            });
+            await carryOver(
+                tx,
+                {
+                    discount: readDiscount(given.discount),
+                    subtotal: subtotalOf(given.lines),
+                    customerId: given.customerId,
+                    rewardKind: given.rewardKind ?? "",
+                    rewardUnits: given.rewardUnits,
+                    rewardLineId: given.rewardLineId,
+                    voucherId: given.voucherId,
+                    promoCode: given.promoCode ?? "",
+                    promoIds: given.promoIds ?? [],
+                    note: given.note ?? ""
+                },
+                target.id
+            );
+            if (given.voucherId) {
+                await tx.hospitalityGiftCardHold.deleteMany({ where: { orderId: target.id, cardId: given.voucherId } });
+                await tx.hospitalityGiftCardHold.updateMany({
+                    where: { orderId, cardId: given.voucherId },
+                    data: { orderId: target.id }
+                });
+            }
             await tx.hospitalityOrderLine.updateMany({
                 where: { orderId },
                 data: { orderId: target.id }
@@ -2180,7 +2210,7 @@ export async function moveOrder(
                 });
             await tx.hospitalityOrder.update({
                 where: { id: orderId },
-                data: { status: "void", closedAt: new Date() }
+                data: { status: "void", closedAt: new Date(), voucherId: null, rewardKind: "", rewardUnits: 0, rewardLineId: null }
             });
         } else {
             await tx.hospitalityOrder.update({
@@ -2253,6 +2283,20 @@ export async function splitOrder(input: SplitInput, actor: Actor): Promise<strin
         const paidLines = new Set(paid.flatMap((p) => p.lineIds));
         if (input.lines.some((l) => paidLines.has(l.lineId)))
             throw new HospitalityRefusal("orders.paidLine");
+        // A reward stays with its check: its free item moved away would cost no stamps,
+        // and points taken off a check left too small would be spent for nothing.
+        const rewarded = await tx.hospitalityOrder.findUniqueOrThrow({
+            where: { id: order.id },
+            include: { lines: true }
+        });
+        if (rewarded.rewardKind === "stamps" && input.lines.some((l) => l.lineId === rewarded.rewardLineId))
+            throw new HospitalityRefusal("orders.splitReward");
+        if (rewarded.rewardKind === "points") {
+            const moving = new Map(input.lines.map((l) => [l.lineId, l.quantity]));
+            const stays = rewarded.lines.map((l) => ({ ...l, quantity: l.quantity - Math.min(l.quantity, moving.get(l.id) ?? 0) }));
+            if (subtotalOf(stays) < (readDiscount(rewarded.discount)?.value ?? 0))
+                throw new HospitalityRefusal("orders.splitReward");
+        }
         if (existing) {
             await touchOrder(tx, existing.id, actor);
         } else {

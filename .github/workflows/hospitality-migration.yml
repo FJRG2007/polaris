@@ -1,0 +1,99 @@
+name: Hospitality migration on PostgreSQL
+
+# The catalog owner backfill, run on a real PostgreSQL: an install updates only
+# through a button, so a migration that fails stops it updating, and a wrong
+# backfill loses or leaks a restaurant's menu and stock. Each scenario upgrades
+# a seeded database with `prisma migrate deploy` and asserts the result
+# (dashboard/packages/db/test/migrations).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "dashboard/packages/db/prisma/migrations/**"
+      - "dashboard/packages/db/test/migrations/**"
+      - ".github/workflows/hospitality-migration.yml"
+  pull_request:
+    paths:
+      - "dashboard/packages/db/prisma/migrations/**"
+      - "dashboard/packages/db/test/migrations/**"
+      - ".github/workflows/hospitality-migration.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hospitality-migration-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    working-directory: dashboard
+
+env:
+  DO_NOT_TRACK: "1"
+  CHECKPOINT_DISABLE: "1"
+  NEXT_TELEMETRY_DISABLED: "1"
+  NPM_CONFIG_FUND: "false"
+  NPM_CONFIG_AUDIT: "false"
+  # The same downloads and install-script race dashboard-ci.yml explains.
+  PUPPETEER_SKIP_DOWNLOAD: "true"
+  ONNXRUNTIME_NODE_INSTALL: "skip"
+  NPM_CONFIG_FOREGROUND_SCRIPTS: "true"
+  NPM_CONFIG_FETCH_RETRIES: "5"
+  NPM_CONFIG_FETCH_RETRY_MINTIMEOUT: "20000"
+  NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT: "120000"
+  NPM_CONFIG_FETCH_TIMEOUT: "60000"
+  # A throwaway database server.
+  POLARIS_DB_PROVIDER: postgresql
+  PGHOST: localhost
+  PGUSER: polaris
+  PGPASSWORD: polaris
+
+jobs:
+  migrate:
+    name: backfill
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        # The image docker/docker-compose.yml runs in production.
+        image: postgres:16-alpine3.24
+        env:
+          POSTGRES_USER: polaris
+          POSTGRES_PASSWORD: polaris
+          POSTGRES_DB: polaris
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U polaris"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+
+      - run: npm ci --prefer-offline || npm ci --prefer-offline || npm ci --prefer-offline
+      - run: npm run db:generate
+
+      - name: Empty database
+        run: bash packages/db/test/migrations/hospitality-catalog-owner/run.sh empty
+
+      - name: Two organizations and venues with none
+        if: ${{ !cancelled() }}
+        run: bash packages/db/test/migrations/hospitality-catalog-owner/run.sh multi
+
+      - name: One organization
+        if: ${{ !cancelled() }}
+        run: bash packages/db/test/migrations/hospitality-catalog-owner/run.sh single
+
+      - name: No organization
+        if: ${{ !cancelled() }}
+        run: bash packages/db/test/migrations/hospitality-catalog-owner/run.sh legacy
