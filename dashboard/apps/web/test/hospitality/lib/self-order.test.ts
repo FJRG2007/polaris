@@ -43,7 +43,7 @@ const db = vi.hoisted(() => ({
     openOrder: vi.fn(),
     addLines: vi.fn(),
     fireLines: vi.fn(),
-    printKitchen: vi.fn(async () => ({ kitchen: "printed" })),
+    printKitchen: vi.fn(async (..._args: unknown[]) => ({ kitchen: "printed" })),
     messages: [] as Row[],
     seq: 0
 }));
@@ -138,6 +138,10 @@ vi.mock("@polaris-app/hospitality/src/lib/live", () => ({ publishHospitalityChan
 vi.mock("@polaris-app/hospitality/src/lib/audit", async (load) => ({ ...(await load<object>()), audit: db.audit, touchOrder: vi.fn(async () => undefined) }));
 vi.mock("@polaris-app/hospitality/src/lib/orders", () => ({ openOrder: db.openOrder, addLines: db.addLines, fireLines: db.fireLines }));
 vi.mock("@polaris-app/hospitality/src/lib/printing", () => ({ printKitchen: db.printKitchen, quietly: async (_what: string, run: () => Promise<unknown>) => run() }));
+// The outbox has its own tests (print-outbox.test): here it just prints what was fired.
+vi.mock("@polaris-app/hospitality/src/lib/print-outbox", () => ({
+    printNow: async (orderId: string) => db.printKitchen(orderId)
+}));
 vi.mock("@polaris-app/hospitality/src/lib/public-menu", () => ({ guestPicture: () => null }));
 vi.mock("@polaris-app/hospitality/src/lib/pricing", async () => {
     const { areaItem } = await import("@polaris-app/hospitality/src/model/area-menu");
@@ -245,7 +249,7 @@ describe("a round from a table's QR", () => {
         const lineIds = (db.rounds[0]!.lines as Array<{ id: string }>).map((l) => l.id);
         expect(db.addLines).toHaveBeenCalledWith({ orderId: db.orders[0]!.id, lines: [expect.objectContaining({ id: lineIds[0], productId: PULPO, quantity: 1, course: 0 })] }, expect.objectContaining({ device: true, venueId: SUN }));
         expect(db.fireLines).toHaveBeenCalledWith(db.orders[0]!.id, null, expect.anything(), false, lineIds);
-        expect(db.printKitchen).toHaveBeenCalledWith(db.orders[0]!.id, lineIds, expect.anything());
+        expect(db.printKitchen).toHaveBeenCalledWith(db.orders[0]!.id);
     });
 
     it("names a dish sold out since the menu was read, and stores nothing", async () => {
