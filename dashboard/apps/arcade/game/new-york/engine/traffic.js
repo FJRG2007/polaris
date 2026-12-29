@@ -2023,9 +2023,29 @@ async function createTrafficSystem(scene, sidewalks, obstacles, signalIntersecti
     updateSparks(dt);
   }
 
+  // Cars the player may take: not the police's, and never a bus
+  const taken = {
+    nearest(x, z, reach) {
+      let best = null, bestDistance = reach;
+      for (const v of cars) {
+        if (!v.edge || v.isPolice) continue;
+        const distance = Math.hypot(v.x - x, v.z - z);
+        if (distance < bestDistance) [best, bestDistance] = [v, distance];
+      }
+      if (!best) return null;
+      const color = new THREE.Color(best.paint[0], best.paint[1], best.paint[2]).getHex();
+      return { ref: best, x: best.x, z: best.z, heading: best.yaw, speed: best.speed, look: { body: best.bodyType, color } };
+    },
+    // Off the road; the pool puts it back somewhere out of sight
+    take(v) {
+      v.edge = null;
+    }
+  };
+
   return {
     group,
     update,
+    takeable: taken,
     setCollisionListener,
     cars,
     buses,

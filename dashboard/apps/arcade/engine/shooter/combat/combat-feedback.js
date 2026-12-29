@@ -9,6 +9,34 @@ const MARKERS = {
   kill: { color: '#ff3b30', scale: 1.6, seconds: 0.4 }
 };
 
+const SVG = 'http://www.w3.org/2000/svg';
+/** The arc's radius from the crosshair and the angle it spans, in px and degrees. */
+const ARC = { radius: 110, span: 56, size: 260 };
+
+function svg(name, attributes) {
+  const el = document.createElementNS(SVG, name);
+  for (const [key, value] of Object.entries(attributes)) el.setAttribute(key, value);
+  return el;
+}
+
+/** A thin curve above the crosshair, brightest in the middle and gone at both ends; rotated by its holder. */
+function arcShape(index) {
+  const half = (ARC.span / 2) * (Math.PI / 180);
+  const x = Math.sin(half) * ARC.radius, y = -Math.cos(half) * ARC.radius;
+  const id = `shooter-damage-${index}`;
+  const root = svg('svg', { width: ARC.size, height: ARC.size, viewBox: `${-ARC.size / 2} ${-ARC.size / 2} ${ARC.size} ${ARC.size}` });
+  root.style.cssText = `position:absolute;left:${-ARC.size / 2}px;top:${-ARC.size / 2}px;overflow:visible;`
+    + 'filter:drop-shadow(0 0 3px rgba(0,0,0,.55))';
+  const gradient = svg('linearGradient', { id, gradientUnits: 'userSpaceOnUse', x1: -x, x2: x, y1: 0, y2: 0 });
+  for (const [offset, opacity] of [[0, 0], [0.5, 1], [1, 0]]) {
+    gradient.appendChild(svg('stop', { offset, 'stop-color': '#ff3b30', 'stop-opacity': opacity }));
+  }
+  const path = `M ${-x} ${y} A ${ARC.radius} ${ARC.radius} 0 0 1 ${x} ${y}`;
+  const stroke = { d: path, fill: 'none', stroke: `url(#${id})`, 'stroke-linecap': 'round' };
+  root.append(gradient, svg('path', { ...stroke, 'stroke-width': 11, opacity: 0.3 }), svg('path', { ...stroke, 'stroke-width': 4 }));
+  return root;
+}
+
 /**
  * The angle from where the view looks to `source`, seen from `from`: 0 ahead, positive to the right, in radians.
  * `forward` is the view's direction, flattened here.
@@ -24,15 +52,12 @@ class CombatFeedback {
     this.marker = marker;
     this.markerUntil = 0;
     this.markerKind = null;
-    this.arcs = Array.from({ length: DAMAGE_ARCS }, () => {
+    this.arcs = Array.from({ length: DAMAGE_ARCS }, (_, i) => {
       const el = document.createElement('div');
       el.dataset.damage = '';
       el.setAttribute('aria-hidden', 'true');
-      el.style.cssText = 'position:absolute;left:50%;top:50%;width:0;height:0;opacity:0';
-      const wedge = document.createElement('span');
-      wedge.style.cssText = 'position:absolute;left:-90px;top:-210px;width:180px;height:60px;'
-        + 'background:radial-gradient(ellipse at 50% 100%,rgba(255,40,30,.95),rgba(255,40,30,0) 70%)';
-      el.appendChild(wedge);
+      el.style.cssText = 'position:absolute;left:50%;top:50%;width:0;height:0;opacity:0;pointer-events:none';
+      el.appendChild(arcShape(i));
       root.appendChild(el);
       return { el, source: { x: 0, z: 0 }, until: 0 };
     });

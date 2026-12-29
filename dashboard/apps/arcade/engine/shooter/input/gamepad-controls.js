@@ -229,8 +229,9 @@ class GamepadControls {
     // Start (9) is the game menu, Back (8) the map.
     const toggleMenu = edge(9), toggleMap = edge(8), closeMap = edge(back);
     const menuKeys = { up: edge(12), down: edge(13), left: edge(14), right: edge(15), accept: edge(confirm), back: edge(back) };
-    const cycleMode = Number(Boolean(edge(5))) - Number(Boolean(edge(4)));
-    const cycleCamera = edge(3), recenter = edge(11), horn = edge(2);
+    const cycleCamera = Number(Boolean(edge(5))) - Number(Boolean(edge(4)));
+    // Y gets in and out, as in most open-world games; the shoulder buttons step through the cameras
+    const use = edge(3), recenter = edge(11), horn = edge(2);
     // In a car the d-pad's sides set the indicator stalk and the left stick's click the hazard lamps
     const crouch = edge(1);
     const signalLeft = edge(14), signalRight = edge(15), hazard = edge(10);
@@ -278,9 +279,9 @@ class GamepadControls {
       if (closeMap) this.callbacks.onCloseMap?.();
       return;
     }
-    if (cycleMode) this.callbacks.onCycleMode?.(cycleMode);
+    if (use) this.callbacks.onInteract?.();
     if (revision !== this.revision) return;
-    if (cycleCamera) this.callbacks.onCycleCamera?.(1);
+    if (cycleCamera) this.callbacks.onCycleCamera?.(cycleCamera);
     if (revision !== this.revision) return;
     if (recenter) this.camera.resetOrbit();
 

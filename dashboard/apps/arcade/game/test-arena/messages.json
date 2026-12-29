@@ -7,6 +7,18 @@
         "wanted": "Alert level {level}",
         "wasted": "Down",
         "picked": "Picked up {weapon}",
-        "weapons": { "blaster": "Blaster", "scatter": "Scatter" }
+        "weapons": {
+            "blaster": "Blaster",
+            "scatter": "Scatter"
+        },
+        "vehicle": {
+            "drive": "Drive",
+            "ride": "Ride",
+            "fly": "Fly",
+            "take": "Take the car",
+            "leave": "Get out",
+            "fast": "Slow down to get out",
+            "airborne": "Land to get out"
+        }
     }
 }

@@ -561,11 +561,11 @@ describe("cast lights by graphics quality", () => {
 });
 
 describe("the helicopter on the keyboard", () => {
-    it("descends on Q and C, never Ctrl (Ctrl+W closes the tab), and climbs on Space and E", () => {
+    it("descends on Q and C, never Ctrl (Ctrl+W closes the tab), and climbs on Space, leaving E to get out", () => {
         expect(rules.KEY_BINDINGS.down).toEqual(["KeyQ", "KeyC"]);
         const codes = Object.values(rules.KEY_BINDINGS).flat();
         expect(codes.some((code) => code.startsWith("Control") || code.startsWith("Meta"))).toBe(false);
-        expect(rules.KEY_BINDINGS.up).toEqual(["Space", "KeyE"]);
+        expect(rules.KEY_BINDINGS.up).toEqual(["Space"]);
     });
 
     it("gives every key to one action only", () => {

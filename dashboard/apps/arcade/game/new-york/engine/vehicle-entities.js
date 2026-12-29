@@ -95,7 +95,7 @@ function createCarEntity(controller) {
   root.add(chassisPivot);
 
   const spec = BODY_SPECS.taxi;
-  const taxiLoftMat = createLoftedCarMaterial(spec, 0xffbe14);
+  const taxiLoftMat = createLoftedCarMaterial(spec, TAXI_LOOK.color, 'player');
 
   // 1. 3D Lofted Taxi Body + Curved Windscreens + Crowned Roof + Side Mirrors + Roof Sign
   const carBodyGeo = buildCarGeometry(spec, false);
@@ -115,9 +115,11 @@ function createCarEntity(controller) {
     polygonOffsetUnits: -2
   });
   const doorMid = (spec.doors[0] + spec.doors[1]) / 2;
+  const trim = [];
   for (const side of [-1, 1]) {
     const decal = new THREE.Mesh(buildCarSidePatch(spec, side, doorMid - 0.36, doorMid + 0.36, 0.53, 0.81, 0.003), doorDecalMat);
     chassisPivot.add(decal);
+    trim.push(decal);
   }
 
   // 3. High-Detail NY Empire Gold License Plates on the raked bumpers, tilted to follow the fascias
@@ -129,6 +131,7 @@ function createCarEntity(controller) {
     plate.position.set(0, y, carTipZ(spec, y, front) + (front ? 0.003 : -0.003));
     plate.rotation.x = Math.atan((carTipZ(spec, y + 0.07, front) - carTipZ(spec, y - 0.07, front)) / 0.14);
     chassisPivot.add(plate);
+    trim.push(plate);
   }
 
   // 3b. Brake, reverse & turn lights are lit by the taxi material from its carState uniform (see updateCar)
@@ -154,7 +157,7 @@ function createCarEntity(controller) {
     tire.receiveShadow = true;
     steerPivot.add(tire);
     root.add(steerPivot);
-    wheels.push({ steerPivot, tire, isFront: wc.isFront });
+    wheels.push({ steerPivot, tire, side: wc.side, isFront: wc.isFront });
   }
 
   // 5. Ground contact shadow and paired headlight spotlights
@@ -175,7 +178,7 @@ function createCarEntity(controller) {
 
   controller.scene.add(root);
 
-  return {
+  const entity = {
     type: 'car',
     mesh: root,
     chassisPivot,
@@ -199,8 +202,89 @@ function createCarEntity(controller) {
     wheelSpin: 0,
     cameraTargetOffset: new THREE.Vector3(0, 0.96, 0),
     chaseDistance: 6.9,
-    chaseHeight: 2.12
+    chaseHeight: 2.12,
+    bodyMesh: carBodyMesh,
+    trim,
+    look: TAXI_LOOK,
+    setLook(look) {
+      entity.carState = dressCar(entity, look, 'player').userData.carState;
+      entity.look = look;
+    }
   };
+  return entity;
+}
+
+// A car's look is its body kind and paint, as the traffic's cars are: the player's car takes the look of the one got into
+const TAXI_LOOK = Object.freeze({ body: 'taxi', color: 0xffbe14 });
+const _carGeometry = new Map();
+
+function carGeometry(body) {
+  let geometry = _carGeometry.get(body);
+  if (!geometry) {
+    const spec = BODY_SPECS[body];
+    _carGeometry.set(body, (geometry = {
+      spec,
+      body: buildCarGeometry(spec, false),
+      left: buildSteerableWheelGeo(spec, -1),
+      right: buildSteerableWheelGeo(spec, 1)
+    }));
+  }
+  return geometry;
+}
+
+/** Puts a look on a car built by createCarEntity or createParkedCar. */
+function dressCar(car, look, owner) {
+  const { spec, body, left, right } = carGeometry(look.body);
+  const material = createLoftedCarMaterial(spec, look.color, owner);
+  car.bodyMesh.geometry = body;
+  car.bodyMesh.material = material;
+  for (const wheel of car.wheels) {
+    wheel.steerPivot.position.set(wheel.side * spec.wheelX, spec.wheelRadius, wheel.isFront ? spec.wheelZ : -spec.wheelZ);
+    wheel.tire.geometry = wheel.side < 0 ? left : right;
+  }
+  // The medallion and the plates sit on the taxi's own panels
+  for (const trim of car.trim ?? []) trim.visible = look.body === 'taxi';
+  return material;
+}
+
+/** A car left standing: the body and its wheels, no lamps of its own. */
+function createParkedCar() {
+  const root = new THREE.Group();
+  root.name = 'ParkedCar';
+  const bodyMesh = new THREE.Mesh();
+  bodyMesh.castShadow = bodyMesh.receiveShadow = true;
+  root.add(bodyMesh);
+  const wheelMaterial = createCarWheelMaterial({ wheelRadius: BODY_SPECS.sedan.wheelRadius });
+  const wheels = [[-1, true], [1, true], [-1, false], [1, false]].map(([side, isFront]) => {
+    const steerPivot = new THREE.Group();
+    const tire = new THREE.Mesh(undefined, wheelMaterial);
+    tire.castShadow = true;
+    steerPivot.add(tire);
+    root.add(steerPivot);
+    return { steerPivot, tire, side, isFront };
+  });
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.22, 5.05).rotateX(-Math.PI * 0.5), createContactShadowMaterial());
+  shadow.position.y = 0.02;
+  shadow.renderOrder = 998;
+  root.add(shadow);
+  const car = { bodyMesh, wheels };
+  return { mesh: root, set: (look) => dressCar(car, look ?? TAXI_LOOK, 'parked') };
+}
+
+/** A bicycle left at a rack: the player's frame without the lamp, and the hoop it stands against. */
+function createParkedBike(controller) {
+  const root = new THREE.Group();
+  root.name = 'ParkedBike';
+  const frame = controller.entities.cyclist.leanPivot.clone();
+  frame.rotation.set(0, 0, 0);
+  for (const child of [...frame.children]) if (child.isLight || child.type === 'Object3D') frame.remove(child);
+  const hoop = new THREE.Mesh(
+    new THREE.TorusGeometry(0.42, 0.028, 8, 20, Math.PI).rotateY(Math.PI / 2),
+    new THREE.MeshStandardNodeMaterial({ color: 0x55606b, roughness: 0.35, metalness: 0.7 })
+  );
+  hoop.position.set(-0.14, 0.4, 0);
+  root.add(frame, hoop);
+  return { mesh: root };
 }
 
 // =========================================================================
@@ -440,4 +524,7 @@ function createHelicopterEntity(controller) {
   };
 }
 
-export { SPAWN_Z, BICYCLE_HANDLING, CAR_HANDLING, createCarEntity, createCyclistEntity, createHelicopterEntity };
+export {
+  SPAWN_Z, BICYCLE_HANDLING, CAR_HANDLING, TAXI_LOOK, createCarEntity, createCyclistEntity, createHelicopterEntity,
+  createParkedBike, createParkedCar
+};

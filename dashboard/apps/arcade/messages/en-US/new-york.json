@@ -14,8 +14,8 @@
         "tip": "Tip",
         "tips": {
             "menu": "Press Esc for the menu: graphics, controls and sound.",
-            "modes": "Press 1 to 4 to walk, drive, cycle or fly.",
-            "map": "Press M for the map, then click a street to go there.",
+            "vehicles": "Walk up to a car, bike or helicopter and press E to get in.",
+            "map": "Press M for the map to find vehicles and mark a place.",
             "camera": "Press V to switch cameras.",
             "hud": "Press H to hide everything but the city.",
             "gamepad": "With a gamepad, Start opens the menu."
@@ -23,7 +23,7 @@
         "touchTips": {
             "stick": "Drag the stick to move and steer.",
             "look": "Drag anywhere else to look around, pinch to zoom.",
-            "map": "Open the map and tap a street to go there.",
+            "map": "Open the map and tap a street to mark it.",
             "menu": "The menu button at the top has graphics and sound."
         },
         "failure": {
@@ -51,8 +51,6 @@
         "midnight": "Night"
     },
     "toolbar": {
-        "teleport": "Teleport",
-        "teleportHint": "Move the player to a landmark",
         "map": "Map",
         "mapHint": "Street map",
         "graphics": "Graphics",
@@ -62,9 +60,6 @@
         "hideHud": "Hide HUD",
         "showHud": "Show HUD",
         "menu": "Menu"
-    },
-    "teleport": {
-        "title": "Teleport to"
     },
     "quality": {
         "title": "Graphics",
@@ -82,7 +77,6 @@
         "restart": "Changing it restarts the city where you are."
     },
     "modes": {
-        "group": "Way of getting around",
         "person": "Walk",
         "car": "Drive",
         "cyclist": "Cycle",
@@ -150,9 +144,9 @@
         "zoomOut": "Zoom out",
         "center": "Center on you",
         "fit": "All of Manhattan",
-        "hint": "Click anywhere to go there · Drag to pan · Scroll to zoom",
-        "touchHint": "Tap to go there · Drag to pan · Use + and − to zoom",
-        "hover": "{place} · Click to go here",
+        "hint": "Click to mark a place · Drag to pan · Scroll to zoom",
+        "touchHint": "Tap to mark a place · Drag to pan · Use + and − to zoom",
+        "hover": "{place} · Click to mark it",
         "legend": {
             "you": "You",
             "landmark": "Landmark",
@@ -171,7 +165,8 @@
             "lock": "Look with the mouse",
             "crouch": "Crouch",
             "aim": "Aim",
-            "fire": "Fire"
+            "fire": "Fire",
+            "enter": "Get in"
         },
         "car": {
             "move": "Drive / Reverse",
@@ -182,13 +177,15 @@
             "orbit": "Look around",
             "handbrake": "Handbrake",
             "aim": "Aim",
-            "fire": "Fire"
+            "fire": "Fire",
+            "exit": "Get out"
         },
         "cyclist": {
             "move": "Pedal / Brake",
             "turn": "Turn",
             "orbit": "Look around",
-            "handbrake": "Brake hard"
+            "handbrake": "Brake hard",
+            "exit": "Get out"
         },
         "helicopter": {
             "move": "Pitch",
@@ -197,7 +194,8 @@
             "down": "Descend",
             "turbo": "Turbo",
             "lock": "Look with the mouse",
-            "orbit": "Look around"
+            "orbit": "Look around",
+            "exit": "Get out"
         },
         "drag": "Mouse",
         "click": "Click",
@@ -217,7 +215,6 @@
         "padThrottle": "Throttle and brake",
         "padJump": "Jump",
         "padCamera": "Switch camera",
-        "padModes": "Change mode",
         "padZoom": "Zoom",
         "padMap": "Street map",
         "padMenu": "Menu",
@@ -244,7 +241,8 @@
         "rightClick": "Right click",
         "weapons": "Weapons",
         "enter": "Get in",
-        "exit": "Get out"
+        "exit": "Get in or out",
+        "padUse": "Get in or out"
     },
     "menu": {
         "toolbar": "Use the toolbar",
@@ -253,7 +251,6 @@
         "graphics": "Graphics",
         "controls": "Controls",
         "sound": "Sound",
-        "mode": "Mode",
         "exit": "Exit game",
         "back": "Back",
         "on": "On",
@@ -288,7 +285,7 @@
             "fire": "Fire",
             "aim": "Aim",
             "reload": "Reload",
-            "interact": "Get in",
+            "interact": "Get in or out",
             "exit": "Get out",
             "map": "Street map",
             "menu": "Menu",
@@ -332,6 +329,15 @@
             "rifle": "Rifle",
             "shotgun": "Shotgun"
         },
-        "outOfAmmo": "Out of ammo"
+        "outOfAmmo": "Out of ammo",
+        "vehicle": {
+            "drive": "Drive",
+            "ride": "Ride",
+            "fly": "Fly",
+            "take": "Take the car",
+            "leave": "Get out",
+            "fast": "Slow down to get out",
+            "airborne": "Land to get out"
+        }
     }
 }

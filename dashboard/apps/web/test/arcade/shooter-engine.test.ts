@@ -7,8 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { startArena } from "../../../arcade/game/test-arena/main.js";
 import { GameMenu } from "../../../arcade/engine/shooter/ui/game-menu.js";
 import { CameraSystem } from "../../../arcade/engine/shooter/camera/cameras.js";
-import { enterOrExit } from "../../../arcade/engine/shooter/player/enter-exit.js";
-import { bindings, canonical } from "../../../arcade/engine/shooter/input/keybindings.js";
+import { bindings } from "../../../arcade/engine/shooter/input/keybindings.js";
 
 const APP = fileURLToPath(new FileUrl("../../../arcade/", import.meta.url));
 
@@ -105,32 +104,6 @@ describe("toggle or hold, by key events", () => {
         expect(game.controller.keys.forward).toBe(true);
         key("keyup", "KeyT");
         expect(game.controller.keys.forward).toBe(false);
-    });
-});
-
-describe("E gets in and F gets out", () => {
-    const at = (x: number) => ({ position: { x, y: 0, z: 0 } });
-    function press(code: string, activeMode: string, carAt: number, blocked = false) {
-        const select = vi.fn();
-        const used: boolean[] = [];
-        const listener = (e: KeyboardEvent) => used.push(
-            enterOrExit(canonical(e.code)!, e, { activeMode, entities: { person: at(0), car: at(carAt) } }, blocked, select));
-        window.addEventListener("keydown", listener);
-        key("keydown", code);
-        window.removeEventListener("keydown", listener);
-        return { select, used: used[0] };
-    }
-
-    it("boards the vehicle within reach, and only then", () => {
-        expect(press("KeyE", "person", 2).select).toHaveBeenCalledWith("car", true);
-        expect(press("KeyE", "person", 40).select).not.toHaveBeenCalled();
-        expect(press("KeyE", "person", 2, true).select).not.toHaveBeenCalled();
-    });
-
-    it("leaves E to the turn signal at the wheel, and gets out with F", () => {
-        expect(press("KeyE", "car", 2)).toMatchObject({ used: false });
-        expect(press("KeyF", "car", 2).select).toHaveBeenCalledWith("person");
-        expect(press("KeyF", "person", 2).select).not.toHaveBeenCalled();
     });
 });
 

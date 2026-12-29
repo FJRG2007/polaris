@@ -6,12 +6,13 @@ import { cityUniforms, createContactShadowMaterial } from './tsl-materials.js';
 import { bryantParkLawn } from './landmarks.js';
 import { streetGround } from './ground-surfaces.js';
 import {
-  BICYCLE_HANDLING, CAR_HANDLING, SPAWN_Z, createCarEntity, createCyclistEntity, createHelicopterEntity
+  BICYCLE_HANDLING, CAR_HANDLING, SPAWN_Z, createCarEntity, createCyclistEntity, createHelicopterEntity,
+  createParkedBike, createParkedCar
 } from './vehicle-entities.js';
 
 const vehicles = defineVehicles({
-  car: { kind: 'car', seats: 4, handling: CAR_HANDLING, spawnTags: ['street'], create: createCarEntity },
-  cyclist: { kind: 'bike', seats: 1, handling: BICYCLE_HANDLING, spawnTags: ['street'], create: createCyclistEntity },
+  car: { kind: 'car', seats: 4, handling: CAR_HANDLING, spawnTags: ['street'], create: createCarEntity, createParked: createParkedCar },
+  cyclist: { kind: 'bike', seats: 1, handling: BICYCLE_HANDLING, spawnTags: ['street'], create: createCyclistEntity, createParked: createParkedBike },
   helicopter: { kind: 'heli', seats: 2, handling: {}, spawnTags: ['rooftop'], create: createHelicopterEntity }
 });
 
@@ -32,7 +33,7 @@ export const NEW_YORK_WORLD = defineWorld({
   shoreAt: getIslandBoundsAtZ ?? null,
   spawns: { person: { x: -11.6, z: SPAWN_Z + 12 } },
   vehicles,
-  startMode: 'car',
+  startMode: 'person',
   shadowMaterial: createContactShadowMaterial,
   glow: () => cityUniforms?.uInteriorGlow?.value ?? 0.48,
   groundMinZ: 30,
