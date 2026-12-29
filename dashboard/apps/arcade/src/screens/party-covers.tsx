@@ -8,6 +8,7 @@
 import type { ReactElement } from "react";
 import type { GameDefinition } from "../games/types";
 import { FOUR_COLORS, THREE_COLORS } from "./kit/palette";
+import * as boards from "./party-covers-boards";
 
 type PartyId = NonNullable<GameDefinition["party"]>;
 
@@ -240,7 +241,12 @@ const COVERS: Readonly<Record<PartyId, () => ReactElement>> = {
     quiz: Quiz,
     three: ThreeInARow,
     four: FourInARow,
-    sea: SeaBattle
+    sea: SeaBattle,
+    gomoku: boards.GomokuCover,
+    reversi: boards.ReversiCover,
+    checkers: boards.CheckersCover,
+    dots: boards.DotsCover,
+    mancala: boards.MancalaCover
 };
 
 /** A party game's cover; decorative, since the card names the game under it. */

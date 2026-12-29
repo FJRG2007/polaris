@@ -12,6 +12,8 @@ import { Button, SegmentedControl } from "@polaris/ui";
 import { GridView } from "./grid-view";
 import { Avatar } from "../kit/player-header";
 import { QuizView } from "./quiz-view";
+import { BoardView } from "./board-view";
+import { isBoardKind } from "../../lib/party/boards/rules";
 import { Bot, UserMinus, Users } from "lucide-react";
 import type { Level } from "../../lib/party/ai";
 import { hostUi } from "@polaris/app-host/client";
@@ -166,7 +168,13 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
 
 export function MatchBoard({ view, send, shared, code, onTv }: MatchProps & { code?: string }) {
     if (view.phase === "lobby") return <Lobby view={view} send={send} code={code} onTv={onTv} />;
-    const Game = view.kind === "quiz" ? QuizView : view.kind === "sea" ? SeaView : GridView;
+    const Game = isBoardKind(view.kind)
+        ? BoardView
+        : view.kind === "quiz"
+          ? QuizView
+          : view.kind === "sea"
+            ? SeaView
+            : GridView;
     return (
         <>
             <Game view={view} send={send} shared={shared} />

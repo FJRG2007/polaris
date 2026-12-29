@@ -1,4 +1,5 @@
 import type { LucideIcon } from "lucide-react";
+import type { PartyKind } from "../lib/party/schema";
 
 export interface GameDefinition {
     /** Its folder, its asset directory and its key in the messages. */
@@ -11,7 +12,7 @@ export interface GameDefinition {
      * in a frame, played on a shared screen with phones, online, on one device
      * or against the computer.
      */
-    readonly party?: "quiz" | "three" | "four" | "sea";
+    readonly party?: PartyKind;
     /**
      * Rooms: opened from the game's own page and joined by a code, an invite
      * or the public list, and how many may play in one. Declaring it is all a

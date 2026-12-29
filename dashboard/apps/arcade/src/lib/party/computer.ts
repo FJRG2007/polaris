@@ -7,6 +7,8 @@
 
 import * as ai from "./ai";
 import * as engine from "./engine";
+import { isBoardKind } from "./boards/rules";
+import { boardMove } from "./boards/computer";
 import type { Action } from "./schema";
 import { randomFleet } from "./rules/sea";
 
@@ -21,6 +23,10 @@ export function computerAction(match: engine.Match, seat: 0 | 1, level: ai.Level
     if (match.phase === "placing")
         return match.fleets[seat] ? null : { type: "place", ships: randomFleet() };
     if (match.phase !== "playing" || match.turn !== seat) return null;
+    if (isBoardKind(match.kind))
+        return match.position
+            ? { type: "move", move: boardMove(match.kind, match.position, level) }
+            : null;
     if (match.kind !== "sea") {
         return { type: "move", move: ai.gridMove(match.board, engine.shapeOf(match.kind), seat, level) };
     }
