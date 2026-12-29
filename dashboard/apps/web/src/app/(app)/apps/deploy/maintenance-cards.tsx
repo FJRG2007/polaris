@@ -268,7 +268,7 @@ function MaintenanceCard({
                         placeholder={"203.0.113.7\n198.51.100.0/24"}
                         aria-label={t("maintenance.allow")}
                         aria-invalid={wrong.length > 0}
-                        className="font-mono text-xs"
+                        className="text-xs"
                     />
                     {canEdit && mine && !addressesOf(draft.allow).includes(mine) && (
                         <Button
