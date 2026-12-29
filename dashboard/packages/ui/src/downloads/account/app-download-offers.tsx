@@ -16,7 +16,7 @@
  * the half above it does nothing but await.
  */
 
-import { useContext } from "react";
+import { useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Download, ExternalLink, Loader2 } from "lucide-react";
 import { Badge, Button, Skeleton } from "../../index";
@@ -29,6 +29,7 @@ import {
     type FoundFile
 } from "./app-releases";
 import { BrowserChoice } from "./browser-choice";
+import { IosFilesOffer } from "./ios-files-offer";
 import { browserGuide } from "./browser-guide";
 import { DownloadRow, DownloadRows } from "../download-card";
 import type { AndroidStores } from "./store-listings";
@@ -669,6 +670,34 @@ export function LiveFiles({
         <Offer
             download={value?.download ?? null}
             pending={pending}
+            unreachable={pending || value?.reached ? undefined : repo}
+        />
+    );
+}
+
+/** The iPhone release, drawn at once like the others. */
+export function LiveIosFiles({
+    repo,
+    lookup,
+    sourceUrl
+}: {
+    repo: string;
+    lookup: Promise<AppLookup>;
+    /** The app source on this server's public address, once that is read. */
+    sourceUrl: Promise<string | null>;
+}) {
+    const { value, pending } = useLiveAnswer(`${repo}:ios`, lookup, LOOKUP_ANSWER);
+    const [source, setSource] = useState<string | null>(null);
+    useEffect(() => {
+        let live = true;
+        sourceUrl.then((url) => live && setSource(url)).catch(() => undefined);
+        return () => void (live = false);
+    }, [sourceUrl]);
+    return (
+        <IosFilesOffer
+            download={value?.download ?? null}
+            pending={pending}
+            sourceUrl={source}
             unreachable={pending || value?.reached ? undefined : repo}
         />
     );
