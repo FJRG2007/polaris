@@ -5,7 +5,9 @@
  * The bridge returns a node's attributes as `<endpoint>/<cluster>/<attribute>`
  * keys (the Matter server's own form), cut to the clusters read here:
  * Descriptor 0x1D, Basic Information 0x28 (root only), Power Source 0x2F,
- * On/Off 0x06, Level Control 0x08, Color Control 0x300 and Switch 0x3B. Every
+ * On/Off 0x06, Level Control 0x08, Color Control 0x300, Switch 0x3B, Bridged
+ * Device Basic Information 0x39, and the sensors' Boolean State 0x45, Smoke CO
+ * Alarm 0x5C, Temperature 0x402, Humidity 0x405 and Occupancy 0x406. Every
  * rule below is a function of those, so a light is a light because of the
  * clusters it serves and not because of a name.
  *
@@ -29,7 +31,13 @@ export const CLUSTER = {
     onOff: 0x06,
     level: 0x08,
     color: 0x300,
-    switch: 0x3b
+    switch: 0x3b,
+    bridged: 0x39,
+    boolean: 0x45,
+    smokeCo: 0x5c,
+    temperature: 0x402,
+    humidity: 0x405,
+    occupancy: 0x406
 } as const;
 
 /** What the bridge returns for one node. */
@@ -98,7 +106,7 @@ const PLUG_TYPES = new Set([0x10a, 0x10b]);
 
 /**
  * What an endpoint is in Polaris's words, or null for one that is none of them
- * (a bridge's own endpoint, a sensor Polaris does not read here).
+ * (a bridge's own endpoint, a measurement Polaris does not read here).
  *
  * The device type says which of a light and a plug it is; the clusters decide
  * the rest. A Switch cluster is a remote's button whatever else is on the
@@ -106,7 +114,9 @@ const PLUG_TYPES = new Set([0x10a, 0x10b]);
  */
 export function endpointKind(endpoint: MatterEndpoint): DeviceKind | null {
     if (endpoint.clusters.has(CLUSTER.switch)) return "remote";
-    if (!endpoint.clusters.has(CLUSTER.onOff)) return null;
+    if (!endpoint.clusters.has(CLUSTER.onOff)) {
+        return SENSOR_CLUSTERS.some((cluster) => endpoint.clusters.has(cluster)) ? "sensor" : null;
+    }
     if (endpoint.deviceTypes.some((type) => PLUG_TYPES.has(type))) return "outlet";
     if (
         endpoint.deviceTypes.some((type) => LIGHT_TYPES.has(type)) ||
@@ -121,6 +131,115 @@ export function endpointKind(endpoint: MatterEndpoint): DeviceKind | null {
 export function stateOf(attributes: MatterAttributes, endpoint: number): "on" | "off" | "unknown" {
     const on = attribute(attributes, endpoint, CLUSTER.onOff, 0);
     return on === true ? "on" : on === false ? "off" : "unknown";
+}
+
+// --- sensors ----------------------------------------------------------------
+
+/** The clusters that make an endpoint a sensor, the one that decides first. */
+const SENSOR_CLUSTERS = [
+    CLUSTER.smokeCo,
+    CLUSTER.boolean,
+    CLUSTER.occupancy,
+    CLUSTER.temperature,
+    CLUSTER.humidity
+] as const;
+
+/** Device types that say what a Boolean State means. */
+const CONTACT_TYPE = 0x15;
+const WATER_TYPES = new Set([0x43, 0x44]);
+
+export interface MatterReading {
+    /** What the endpoint measures, for telling its rows apart by name. */
+    readonly what: string;
+    /** Null where it is not read. */
+    readonly value: string | null;
+    readonly unit: string;
+}
+
+/** What a sensor endpoint reads, in the words the rows use, or null for an
+ *  endpoint that is not a sensor. */
+export function sensorOf(
+    attributes: MatterAttributes,
+    endpoint: MatterEndpoint
+): MatterReading | null {
+    const cluster = SENSOR_CLUSTERS.find((each) => endpoint.clusters.has(each));
+    if (cluster === undefined) return null;
+    const read = (id: number) => attribute(attributes, endpoint.id, cluster, id);
+    switch (cluster) {
+        case CLUSTER.smokeCo: {
+            // Smoke and CO state: 0 normal, 1 warning, 2 critical.
+            const smoke = numberOf(read(1));
+            const co = numberOf(read(2));
+            const value = smoke
+                ? "Smoke"
+                : co
+                  ? "Carbon monoxide"
+                  : smoke === null && co === null
+                    ? null
+                    : "Clear";
+            return { what: "Smoke", value, unit: "" };
+        }
+        case CLUSTER.boolean: {
+            const state = read(0);
+            const [what, on, off] = endpoint.deviceTypes.includes(CONTACT_TYPE)
+                ? // True is the two halves touching: closed.
+                  ["Contact", "Closed", "Open"]
+                : endpoint.deviceTypes.some((type) => WATER_TYPES.has(type))
+                  ? ["Water", "Wet", "Dry"]
+                  : ["Alert", "Problem", "Fine"];
+            const value = typeof state === "boolean" ? (state ? on! : off!) : null;
+            return { what: what!, value, unit: "" };
+        }
+        case CLUSTER.occupancy: {
+            const bits = numberOf(read(0));
+            const value = bits === null ? null : bits & 1 ? "Somebody there" : "Empty";
+            return { what: "Occupancy", value, unit: "" };
+        }
+        default: {
+            // Both are sent in hundredths.
+            const raw = numberOf(read(0));
+            const value = raw === null ? null : String(Math.round(raw / 10) / 10);
+            return cluster === CLUSTER.temperature
+                ? { what: "Temperature", value, unit: "°C" }
+                : { what: "Humidity", value, unit: "%" };
+        }
+    }
+}
+
+/** What a hub says about one of the devices it brings along. */
+export function bridgedOf(
+    attributes: MatterAttributes,
+    endpoint: number
+): { name: string | null; model: string | null; reachable: boolean; bridged: boolean } {
+    const read = (id: number) => attribute(attributes, endpoint, CLUSTER.bridged, id);
+    return {
+        name: textOf(read(5)),
+        model: textOf(read(3)),
+        reachable: read(0x11) !== false,
+        bridged: read(0x11) !== undefined
+    };
+}
+
+/** A sensor's own battery: its endpoint's, else the node's where the node is
+ *  one device rather than a hub (whose battery is not the sensor's). A smoke
+ *  alarm's own warning counts as critical. */
+export function sensorBatteryOf(
+    attributes: MatterAttributes,
+    endpoint: number
+): { percent: number | null; critical: boolean } {
+    const half = numberOf(attribute(attributes, endpoint, CLUSTER.powerSource, 0x0c));
+    const level = numberOf(attribute(attributes, endpoint, CLUSTER.powerSource, 0x0e));
+    const warned = Boolean(numberOf(attribute(attributes, endpoint, CLUSTER.smokeCo, 3)));
+    if (half === null && level === null) {
+        const whole = bridgedOf(attributes, endpoint).bridged
+            ? { percent: null, critical: false }
+            : batteryOf(attributes);
+        return { percent: whole.percent, critical: whole.critical || warned };
+    }
+    return {
+        percent: half === null ? null : Math.min(100, Math.max(0, Math.round(half / 2))),
+        critical: level === 2 || warned
+    };
 }
 
 // --- lights -----------------------------------------------------------------
