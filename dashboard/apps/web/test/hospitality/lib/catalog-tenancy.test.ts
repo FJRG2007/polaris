@@ -25,7 +25,8 @@ const printer = vi.hoisted(() => ({ removePrinter: vi.fn(async () => undefined) 
 vi.mock("@polaris/app-host", () => ({
     host: {
         receiptPrinters: {
-            listPrinters: async () => [{ id: "00000000-0000-4000-9000-000000000051", name: "B kitchen", transport: "lan", address: "192.0.2.10" }],
+            listPrinters: async (owner?: { orgId: string | null }) =>
+                !owner || owner.orgId === "org-b" ? [{ id: "00000000-0000-4000-9000-000000000051", name: "B kitchen", transport: "lan", address: "192.0.2.10" }] : [],
             removePrinter: printer.removePrinter
         },
         session: { requirePermission: async () => ({ id: state.user, name: state.user, isAdmin: false }) },
@@ -175,6 +176,28 @@ describe("hospitality catalog tenancy", () => {
         expect(row("promotion", promoId)?.slots).toEqual([named]);
         // The venue staying behind keeps naming its own rows.
         expect(row("product", buffetId)?.buffet).toEqual({ productIds: [productB], categoryIds: [catB] });
+    });
+
+    it("takes a moving venue's printers along, copying one a venue staying behind also names", async () => {
+        const [own, shared] = [id(51), id(52)];
+        const printer = (key: string, name: string) => ({ id: key, name, transport: "lan", address: "192.0.2.10", holder: null, orgId: "org-b" });
+        rows("venue").push({ id: id(4), orgId: "org-b", printers: { till: shared } });
+        row("venue", venueB)!.printers = { till: own, backup: { [own]: shared } };
+        state.store.tables.printer = [printer(own, "Own"), printer(shared, "Shared")];
+        await carryCatalog(prisma as never, venueB, "org-b", "org-a");
+
+        const copy = rows("printer").find((p) => p.orgId === "org-a" && p.name === "Shared")!;
+        expect(row("printer", own)?.orgId).toBe("org-a");
+        expect(row("printer", shared)?.orgId).toBe("org-b");
+        expect(row("venue", venueB)?.printers).toEqual({ till: own, backup: { [own]: copy.id } });
+        expect(row("venue", id(4))?.printers).toEqual({ till: shared });
+    });
+
+    it("never reads another shelf's saved column match, whatever key is asked for", async () => {
+        state.store.tables.mapping = [{ key: "org-b|csv:abc", columns: { name: 1 } }, { key: "csv:abc", columns: { name: 2 } }];
+        for (const key of ["csv:abc", "org-b|csv:abc"]) expect(await catalog.readImportMappingAction({ key })).toEqual({ ok: true, columns: null });
+        state.user = "bob";
+        expect(await catalog.readImportMappingAction({ key: "csv:abc" })).toEqual({ ok: true, columns: { name: 1 } });
     });
 
     // A query on an owned table through the plain client would see every organization's rows.

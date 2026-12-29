@@ -1172,12 +1172,15 @@ export async function undoPriceChange(
     return result;
 }
 
+/** A column match is its shelf's own: the client names it, so the owner is always put in front. */
+const mappingRow = (key: string) => `${catalogOwner() ?? ""}|${key}`;
+
 /** The column match kept for spreadsheets with these headers, or null. */
 export async function readImportMapping(
     key: string
 ): Promise<Record<string, number | null> | null> {
     const row = await prisma.hospitalityImportMapping.findUnique({
-        where: { key },
+        where: { key: mappingRow(key) },
         select: { columns: true }
     });
     const parsed = z.record(z.string(), z.number().int().nullable()).safeParse(row?.columns);
@@ -1323,9 +1326,10 @@ export async function applyImport(
             });
             if (input.mapping) {
                 const columns = input.mapping.columns as Prisma.InputJsonValue;
+                const key = mappingRow(input.mapping.key);
                 await tx.hospitalityImportMapping.upsert({
-                    where: { key: input.mapping.key },
-                    create: { key: input.mapping.key, columns },
+                    where: { key },
+                    create: { key, columns },
                     update: { columns }
                 });
             }

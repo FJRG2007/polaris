@@ -34,7 +34,7 @@ import {
 } from "../model/stations";
 import { noteFor, readNoteTarget } from "../model/check-note";
 import { type Prisma } from "@polaris/db";
-import { prisma, catalogOwner, inVenueCatalog } from "./catalog-owner";
+import { prisma, catalogOwner, inVenueCatalog, venueCatalogOwner } from "./catalog-owner";
 import { ownVenue, STANDING, type Actor } from "./audit";
 import { hospitalityT, type HospitalityTranslator } from "./i18n";
 import { readDiscount, readModifiers } from "./orders";
@@ -318,52 +318,30 @@ export async function tillPrinterReady(venueId: string): Promise<boolean> {
     });
     const till = venue ? printerMap(venue.printers).till : null;
     if (!till) return false;
-    const printers = await host.receiptPrinters.listPrinters().catch(() => []);
+    const orgId = await venueCatalogOwner(venueId);
+    const printers = await host.receiptPrinters.listPrinters({ orgId }).catch(() => []);
     return printers.some((p) => p.id === till);
 }
 
-/**
- * The saved printers this shelf may see and change. A printer has no owner of
- * its own (the printer layer is the dashboard's), so the venues that send to it
- * decide: one used only by venues of other shelves is theirs. One no venue uses
- * yet stays visible to everyone, or it could never be assigned.
- */
-async function shelfPrinters(): Promise<HostPrinter[]> {
-    const printers = await host.receiptPrinters.listPrinters();
-    const owner = catalogOwner();
-    const venues = await prisma.hospitalityVenue.findMany({
-        select: { id: true, orgId: true, printers: true, cashDrawer: true },
-        take: 5000
-    });
-    const own = new Set(venues.filter((v) => (v.orgId ?? null) === owner).map((v) => v.id));
-    if (own.size === venues.length) return printers;
-    const stations = await prisma.hospitalityStation.findMany({
-        where: { printerId: { not: null } },
-        select: { venueId: true, printerId: true },
-        take: 20_000
-    });
-    const uses = venues.map((v) => ({ id: v.id, text: JSON.stringify([v.printers, v.cashDrawer]) }));
-    for (const station of stations) uses.push({ id: station.venueId, text: station.printerId! });
-    return printers.filter((p) => {
-        const users = uses.filter((use) => use.text.includes(p.id));
-        return users.length === 0 || users.some((use) => own.has(use.id));
-    });
+/** The saved printers this shelf may see and change. */
+function shelfPrinters(): Promise<HostPrinter[]> {
+    return host.receiptPrinters.listPrinters({ orgId: catalogOwner() });
 }
 
 export async function addPrinter(input: PrinterFields): Promise<PrinterView> {
-    return printerView(await host.receiptPrinters.savePrinter(saveInput(input)));
+    return printerView(await host.receiptPrinters.savePrinter(saveInput(input), { orgId: catalogOwner() }));
 }
 
 /** Changes a saved printer: its name, connection, paper or language. Its till, station and backup choices stay. */
 export async function updatePrinter(id: string, input: PrinterFields): Promise<PrinterView> {
     const known = (await shelfPrinters()).some((p) => p.id === id);
     if (!known) throw new HospitalityRefusal("print.printerGone");
-    return printerView(await host.receiptPrinters.savePrinter({ id, ...saveInput(input) }));
+    return printerView(await host.receiptPrinters.savePrinter({ id, ...saveInput(input) }, { orgId: catalogOwner() }));
 }
 
 /** Network printers answering on the venue's local network, the ones already saved left out. */
 export async function discoverPrinters(): Promise<{ address: string; model: string | null }[]> {
-    const saved = (await host.receiptPrinters.listPrinters())
+    const saved = (await shelfPrinters())
         .filter((p) => p.transport === "lan")
         .map((p) => p.address);
     const found = await host.receiptPrinters.discoverPrinters(saved);
@@ -388,7 +366,7 @@ export function settleDeviceJob(
 
 export async function removePrinter(id: string): Promise<void> {
     if (!(await shelfPrinters()).some((p) => p.id === id)) throw new HospitalityRefusal("print.printerGone");
-    await host.receiptPrinters.removePrinter(id);
+    await host.receiptPrinters.removePrinter(id, { orgId: catalogOwner() });
 }
 
 /** Chooses the till's printer (null: none). Keeps the stations' choices. */

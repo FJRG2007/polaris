@@ -522,9 +522,11 @@ async function carryPrinters(
         }),
         tx.hospitalityVenue.findMany({
             where: { id: { in: [from, to] } },
-            select: { id: true, printers: true }
+            select: { id: true, orgId: true, printers: true }
         })
     ]);
+    // Another organization's printer is never named on this one's stations.
+    if (new Set(venues.map((v) => v.orgId ?? null)).size > 1) return;
     const map = (id: string) => {
         const raw = venues.find((v) => v.id === id)?.printers;
         return raw && typeof raw === "object" && !Array.isArray(raw)

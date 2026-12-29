@@ -57,7 +57,9 @@ check
 
 # A second run (a restored or half-recorded update) changes nothing.
 sql -t -A -f "$here/dump.sql" > "$work/first"
-sql -1 -f "$db/prisma/migrations/$migration/migration.sql" > /dev/null
+for name in "$migration" 20290423000100_hospitality_printer_owner; do
+    sql -1 -f "$db/prisma/migrations/$name/migration.sql" > /dev/null
+done
 sql -t -A -f "$here/dump.sql" > "$work/second"
 if ! cmp -s "$work/first" "$work/second"; then
     diff "$work/first" "$work/second" | head -40

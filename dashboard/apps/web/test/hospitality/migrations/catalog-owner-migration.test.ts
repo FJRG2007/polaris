@@ -17,6 +17,17 @@ const body = sql.split(/\r?\n/).filter((line) => !line.trimStart().startsWith("-
 
 const TABLES = ["Category", "ModifierSet", "Product", "StockItem", "Supplier", "CatalogChange"].map((name) => `Hospitality${name}`);
 
+describe("hospitality printer owner migration", () => {
+    const printers = readFileSync(join(process.cwd(), "../../packages/db/prisma/migrations/20290423000100_hospitality_printer_owner/migration.sql"), "utf8");
+
+    it("only adds: a nullable owner and its index, and drops or deletes nothing", () => {
+        expect(printers).toContain('ALTER TABLE "ReceiptPrinter" ADD COLUMN IF NOT EXISTS "orgId" UUID;');
+        expect(printers).toContain('CREATE INDEX IF NOT EXISTS "ReceiptPrinter_orgId_idx" ON "ReceiptPrinter"("orgId");');
+        expect(printers).not.toMatch(/DROP (TABLE|COLUMN|INDEX)|RENAME|DELETE FROM|TRUNCATE/);
+        expect(schema.slice(schema.indexOf("\nmodel ReceiptPrinter {")).split("\n}")[0]).toMatch(/\n\s+orgId\s+String\?\s+@db\.Uuid/);
+    });
+});
+
 describe("hospitality catalog owner migration", () => {
     it.each(TABLES)("adds a nullable owner and its index to %s, as the schema declares", (table) => {
         expect(body).toContain(`ALTER TABLE "${table}" ADD COLUMN IF NOT EXISTS "orgId" UUID;`);

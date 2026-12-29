@@ -10,6 +10,12 @@ BEGIN
         EXECUTE format('INSERT INTO after SELECT %L, to_jsonb(x) - ''orgId'' FROM public.%I x', t, t);
     END LOOP;
 END $$;
+-- The saved column match gains its single shelf's copy, and nothing else does.
+INSERT INTO failure SELECT 'the column match is not the shelf''s own'
+    WHERE NOT EXISTS (SELECT 1 FROM "HospitalityImportMapping" m, want w WHERE m."key" = COALESCE(w.org::text, '') || '|csv:abc' AND m."columns" = '{"name": 0}'::jsonb);
+DELETE FROM after a USING want w WHERE a.tbl = 'HospitalityImportMapping' AND a.doc ->> 'key' = COALESCE(w.org::text, '') || '|csv:abc';
+INSERT INTO failure SELECT 'printers: not all four on the one shelf'
+    WHERE (SELECT count(*) FROM "ReceiptPrinter") <> 4 OR EXISTS (SELECT 1 FROM "ReceiptPrinter" p, want w WHERE p."orgId" IS DISTINCT FROM w.org);
 -- The venue keeps its orgId out of the comparison on both sides, like every other row.
 INSERT INTO failure SELECT 'changed or gone: ' || tbl || ' ' || doc::text FROM (SELECT tbl, doc FROM snap.row EXCEPT ALL SELECT tbl, doc FROM after) x;
 INSERT INTO failure SELECT 'new or changed: ' || tbl || ' ' || doc::text FROM (SELECT tbl, doc FROM after EXCEPT ALL SELECT tbl, doc FROM snap.row) x;

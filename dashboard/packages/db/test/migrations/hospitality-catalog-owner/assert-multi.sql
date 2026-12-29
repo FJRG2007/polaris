@@ -147,6 +147,42 @@ BEGIN
     END;
 END $$;
 
+-- Printers: on the shelves that use them, one nobody used on every shelf, the
+-- original kept by the first; each venue names the same ones, on its own shelf.
+INSERT INTO failure
+    SELECT format('printer %s: on shelves %s, expected %s', e.name, COALESCE(got.shelves, '-'), e.shelves)
+    FROM (VALUES ('PR_shared', 'LAB'), ('PR_a', 'A'), ('PR_b', 'B'), ('PR_unused', 'LAB')) e(name, shelves)
+    LEFT JOIN LATERAL (
+        SELECT string_agg(s.label, '' ORDER BY array_position(ARRAY['L', 'A', 'B'], s.label)) AS shelves
+        FROM "ReceiptPrinter" p JOIN shelf s ON s.org IS NOT DISTINCT FROM p."orgId" WHERE p."name" = e.name
+    ) got ON TRUE
+    WHERE got.shelves IS DISTINCT FROM e.shelves;
+INSERT INTO failure
+    SELECT format('printer %s: the original is not on shelf %s', e.name, e.keeper)
+    FROM (VALUES ('PR_shared', '0000000e-0000-4000-8000-000000000001'::uuid, 'L'), ('PR_a', '0000000e-0000-4000-8000-000000000002', 'A'),
+        ('PR_b', '0000000e-0000-4000-8000-000000000003', 'B'), ('PR_unused', '0000000e-0000-4000-8000-000000000004', 'L')) e(name, id, keeper)
+    JOIN shelf s ON s.label = e.keeper
+    WHERE NOT EXISTS (SELECT 1 FROM "ReceiptPrinter" p WHERE p."id" = e.id AND p."orgId" IS NOT DISTINCT FROM s.org);
+CREATE TEMP TABLE named AS
+    SELECT v."name" AS venue, v."orgId", 'till' AS place, v."printers" ->> 'till' AS id FROM "HospitalityVenue" v WHERE v."printers" ? 'till'
+    UNION ALL SELECT v."name", v."orgId", 'backup from', b.key FROM "HospitalityVenue" v, jsonb_each_text(v."printers" -> 'backup') b
+    UNION ALL SELECT v."name", v."orgId", 'backup to', b.value FROM "HospitalityVenue" v, jsonb_each_text(v."printers" -> 'backup') b
+    UNION ALL SELECT v."name", v."orgId", 'virtual', x ->> 'printerId' FROM "HospitalityVenue" v, jsonb_array_elements(v."printers" -> 'virtual') x
+    UNION ALL SELECT v."name", v."orgId", 'drawer', v."cashDrawer" ->> 'printerId' FROM "HospitalityVenue" v WHERE v."cashDrawer" ->> 'printerId' IS NOT NULL
+    UNION ALL SELECT v."name", v."orgId", 'station', t."printerId" FROM "HospitalityStation" t JOIN "HospitalityVenue" v ON v."id" = t."venueId" WHERE t."printerId" IS NOT NULL;
+CREATE TEMP TABLE named_want (venue TEXT, place TEXT, printer TEXT);
+INSERT INTO named_want VALUES
+    ('V_a1', 'till', 'PR_shared'), ('V_a1', 'backup from', 'PR_shared'), ('V_a1', 'backup to', 'PR_a'), ('V_a1', 'station', 'PR_a'),
+    ('V_a2', 'till', 'PR_a'),
+    ('V_b', 'till', 'PR_shared'), ('V_b', 'virtual', 'PR_shared'), ('V_b', 'drawer', 'PR_b'), ('V_b', 'station', 'PR_shared'),
+    ('V_l', 'drawer', 'PR_shared');
+CREATE TEMP VIEW named_got AS
+    SELECT n.venue, n.place, p."name" AS printer FROM named n JOIN "ReceiptPrinter" p ON p."id"::text = n.id AND p."orgId" IS NOT DISTINCT FROM n."orgId";
+INSERT INTO failure SELECT format('%s %s: no longer names %s of its own shelf', venue, place, printer) FROM (SELECT * FROM named_want EXCEPT ALL SELECT * FROM named_got) x;
+INSERT INTO failure SELECT 'a venue names a printer of another shelf or none' WHERE (SELECT count(*) FROM named) <> (SELECT count(*) FROM named_got);
+-- With several shelves, whose a saved column match was is unknown: no copy for anybody.
+INSERT INTO failure SELECT 'column match given away: ' || "key" FROM "HospitalityImportMapping" WHERE "key" <> 'csv:abc';
+
 SELECT what FROM failure ORDER BY what;
 DO $$
 BEGIN

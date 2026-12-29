@@ -1,6 +1,6 @@
 /**
- * A venue that changes organization brings its menu, stock items and suppliers
- * with it (lib/catalog-owner).
+ * A venue that changes organization brings its menu, stock items, suppliers and
+ * ticket printers with it (lib/catalog-owner).
  *
  * With no other venue left on the old shelf, every row moves and keeps its id.
  * Otherwise the venues staying behind keep their rows and the moving one gets
@@ -46,6 +46,35 @@ function twins<R extends { id: string }>(rows: readonly R[], key: (row: R) => st
     return (row: R) => by.get(key(row))?.shift();
 }
 
+/** The printers the moving venue names: its own move with it, one a venue staying behind also names is copied. */
+async function carryPrinters(tx: Tx, venueId: string, stayers: readonly string[], from: CatalogOwner, to: CatalogOwner): Promise<void> {
+    const venues = await tx.hospitalityVenue.findMany({ where: { id: { in: [venueId, ...stayers] } }, select: { id: true, printers: true, cashDrawer: true }, take: CAP });
+    const stations = await tx.hospitalityStation.findMany({ where: { venueId: { in: [venueId, ...stayers] }, printerId: { not: null } }, select: { venueId: true, printerId: true }, take: CAP });
+    const named = (mine: boolean) =>
+        JSON.stringify([venues.filter((v) => (v.id === venueId) === mine).map((v) => [v.printers, v.cashDrawer]), stations.filter((s) => (s.venueId === venueId) === mine).map((s) => s.printerId)]);
+    const here = named(true);
+    const there = named(false);
+    const key = (p: { name: string; transport: string; address: string; holder: string | null }) => JSON.stringify([p.name, p.transport, p.address, p.holder]);
+    const twin = twins(await tx.receiptPrinter.findMany({ where: { orgId: to }, take: CAP }), key);
+    const ids: Ids = new Map();
+    for (const printer of await tx.receiptPrinter.findMany({ where: { orgId: from }, take: CAP })) {
+        if (!here.includes(printer.id)) continue;
+        if (!there.includes(printer.id)) {
+            await tx.receiptPrinter.updateMany({ where: { id: printer.id }, data: { orgId: to } });
+            continue;
+        }
+        const { id, createdAt: _c, updatedAt: _u, orgId: _o, ...rest } = printer;
+        ids.set(id, twin(printer) ?? (await tx.receiptPrinter.create({ data: { ...rest, orgId: to }, select: { id: true } })).id);
+    }
+    if (ids.size === 0) return;
+    const venue = venues.find((v) => v.id === venueId);
+    await tx.hospitalityVenue.updateMany({
+        where: { id: venueId },
+        data: { ...(venue?.printers ? { printers: json(swap(venue.printers, ids)) } : {}), ...(venue?.cashDrawer ? { cashDrawer: json(swap(venue.cashDrawer, ids)) } : {}) }
+    });
+    for (const [source, target] of ids) await tx.hospitalityStation.updateMany({ where: { venueId, printerId: source }, data: { printerId: target } });
+}
+
 export async function carryCatalog(tx: Tx, venueId: string, from: CatalogOwner, to: CatalogOwner): Promise<void> {
     if (from === to) return;
     const old = <T>(work: () => T) => asCatalogOwner(from, work);
@@ -59,9 +88,12 @@ export async function carryCatalog(tx: Tx, venueId: string, from: CatalogOwner, 
         await old(() => tx.hospitalityProduct.updateMany({ where: {}, data }));
         await old(() => tx.hospitalityStockItem.updateMany({ where: {}, data }));
         await old(() => tx.hospitalitySupplier.updateMany({ where: {}, data }));
+        await tx.receiptPrinter.updateMany({ where: { orgId: from }, data });
         // The change log is append-only: its rows stay, and an undo offered before the move is not offered after.
         return;
     }
+
+    await carryPrinters(tx, venueId, stayers, from, to);
 
     const areas = (await tx.hospitalityArea.findMany({ where: { venueId }, select: { id: true }, take: CAP })).map((a) => a.id);
     const ownArea = new Set(areas);

@@ -42,6 +42,8 @@ const MODELS: Record<string, { table: string; defaults?: () => Row }> = {
     hospitalityOrder: { table: "order" },
     hospitalityLoyaltyProgram: { table: "program" },
     hospitalityStation: { table: "station" },
+    receiptPrinter: { table: "printer" },
+    hospitalityImportMapping: { table: "mapping" },
     hospitalityOrderLine: { table: "line" },
     hospitalityCatalogChange: { table: "change", defaults: () => ({ at: new Date() }) }
 };

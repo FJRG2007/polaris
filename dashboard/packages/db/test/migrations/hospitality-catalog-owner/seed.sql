@@ -115,3 +115,16 @@ INSERT INTO "HospitalityCatalogChange" ("id","kind","payload","revertsId") VALUE
 INSERT INTO "HospitalityCatalogChange" ("id","kind","payload") VALUES ('0000000d-0000-4000-8000-000000000005','prices','{"steps": [{"id": "00000004-0000-4000-8000-000000000004", "from": 1, "to": 2}]}'::jsonb);
 INSERT INTO "HospitalityCatalogChange" ("id","kind","payload") VALUES ('0000000d-0000-4000-8000-000000000006','prices','{"steps": [{"id": "00000004-0000-4000-8000-000000000002", "from": 1, "to": 2}]}'::jsonb);
 INSERT INTO "HospitalityCatalogChange" ("id","kind","payload") VALUES ('0000000d-0000-4000-8000-000000000007','edit.undo','{"count": 0}'::jsonb);
+-- Ticket printers: one every shelf uses, one only A, one only B, one nobody; and a saved column match.
+INSERT INTO "ReceiptPrinter" ("id","name","address","updatedAt") VALUES ('0000000e-0000-4000-8000-000000000001','PR_shared','192.0.2.11','2026-01-01T00:00:00Z');
+INSERT INTO "ReceiptPrinter" ("id","name","address","updatedAt") VALUES ('0000000e-0000-4000-8000-000000000002','PR_a','192.0.2.12','2026-01-01T00:00:00Z');
+INSERT INTO "ReceiptPrinter" ("id","name","address","updatedAt") VALUES ('0000000e-0000-4000-8000-000000000003','PR_b','192.0.2.13','2026-01-01T00:00:00Z');
+INSERT INTO "ReceiptPrinter" ("id","name","address","updatedAt") VALUES ('0000000e-0000-4000-8000-000000000004','PR_unused','192.0.2.14','2026-01-01T00:00:00Z');
+UPDATE "HospitalityVenue" SET "printers" = '{"till": "0000000e-0000-4000-8000-000000000001", "backup": {"0000000e-0000-4000-8000-000000000001": "0000000e-0000-4000-8000-000000000002"}}'::jsonb WHERE "id" = '00000001-0000-4000-8000-000000000001';
+UPDATE "HospitalityVenue" SET "printers" = '{"till": "0000000e-0000-4000-8000-000000000002"}'::jsonb WHERE "id" = '00000001-0000-4000-8000-000000000002';
+UPDATE "HospitalityVenue" SET "printers" = '{"till": "0000000e-0000-4000-8000-000000000001", "virtual": [{"id": "pass", "name": "Pass", "printerId": "0000000e-0000-4000-8000-000000000001", "copies": 1}]}'::jsonb WHERE "id" = '00000001-0000-4000-8000-000000000003';
+UPDATE "HospitalityVenue" SET "cashDrawer" = '{"mode": "standalone", "printerId": "0000000e-0000-4000-8000-000000000003"}'::jsonb WHERE "id" = '00000001-0000-4000-8000-000000000003';
+UPDATE "HospitalityVenue" SET "cashDrawer" = '{"mode": "standalone", "printerId": "0000000e-0000-4000-8000-000000000001"}'::jsonb WHERE "id" = '00000001-0000-4000-8000-000000000004';
+UPDATE "HospitalityStation" SET "printerId" = '0000000e-0000-4000-8000-000000000002' WHERE "id" = '0000000b-0000-4000-8000-000000000001';
+UPDATE "HospitalityStation" SET "printerId" = '0000000e-0000-4000-8000-000000000001' WHERE "id" = '0000000b-0000-4000-8000-000000000002';
+INSERT INTO "HospitalityImportMapping" ("key","columns","updatedAt") VALUES ('csv:abc','{"name": 0}'::jsonb,'2026-01-01T00:00:00Z');

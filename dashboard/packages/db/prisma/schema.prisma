@@ -23551,17 +23551,19 @@ model HospitalityLoyaltyEntry {
 
 // The column match last used for a spreadsheet with these headers, from this program.
 model HospitalityImportMapping {
-    // "<source>:<hash of the folded header row>".
+    // "<orgId, empty with none>|<source>:<hash of the folded header row>".
     key       String   @id
     columns   Json
     updatedAt DateTime @updatedAt
 }
 
 // A receipt or kitchen printer the dashboard prints to (lib/receipt-print).
-// Instance-wide, like the venue it serves. `address` is a literal LAN IPv4 for
-// transport "lan"; the sender refuses anything else.
+// `orgId` is the organization whose venues use it, null the shelf of the venues
+// with none. `address` is a literal LAN IPv4 for transport "lan"; the sender
+// refuses anything else.
 model ReceiptPrinter {
     id             String            @id @default(uuid(7)) @db.Uuid
+    orgId          String?           @db.Uuid
     name           String
     // "lan" (raw TCP, port 9100, sent by the server), or one a till device
     // sends itself: "usb", "serial", "bluetooth", "system" (the print dialog)
@@ -23593,6 +23595,7 @@ model ReceiptPrinter {
     jobs           ReceiptPrintJob[]
 
     @@index([holder])
+    @@index([orgId])
 }
 
 // One print job. `jobKey` is the caller's idempotency key: a second request
