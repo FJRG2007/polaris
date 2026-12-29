@@ -184,7 +184,8 @@ export function diff(desired: DesiredState, current: CurrentState): Op[] {
     const returns: Op[] = [];
     const removes: Op[] = [];
     for (const menu of desired.menus) {
-        const records = current.get(menu) ?? [];
+        // RouterOS makes dynamic entries itself and refuses to change or remove them.
+        const records = (current.get(menu) ?? []).filter((one) => one.dynamic !== "true");
         const ours = records.filter((one) => {
             const key = ownedKeyIn(menu, one);
             const prefix = desired.scope?.[menu];
@@ -202,7 +203,7 @@ export function diff(desired: DesiredState, current: CurrentState): Op[] {
                         ownedKeyIn(menu, ours[index]!) === one.key && !differs(ours[index]!, one.fields)
                 );
             if (same) continue;
-            const first = records.find((one) => ownedKeyIn(menu, one) === null && one.dynamic !== "true");
+            const first = records.find((one) => ownedKeyIn(menu, one) === null);
             const anchor = first?.[".id"] ? { placeBefore: first[".id"] } : {};
             for (const one of ours) removes.push({ ...removal(desired, menu, one), ...anchor });
             for (const one of wanted)
@@ -222,7 +223,7 @@ export function diff(desired: DesiredState, current: CurrentState): Op[] {
         }
         if (desired.ahead?.includes(menu)) {
             const mine = new Set(ours);
-            const first = records.findIndex((one) => !mine.has(one) && one.dynamic !== "true");
+            const first = records.findIndex((one) => !mine.has(one));
             const anchorId = records[first]?.[".id"];
             const anchor = anchorId ? { placeBefore: anchorId } : {};
             const standing = new Set(first === -1 ? records : records.slice(0, first));

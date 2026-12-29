@@ -2,6 +2,10 @@
  * One party game as a state machine: who is in it, whose turn it is, and what
  * each person may see of it. Pure, so the server runs it for people on their
  * own devices and the screen runs the same one for a game played on one device.
+ *
+ * A board game may be played on a clock: each player has a bank of time that
+ * runs only on their turn, and running out of it loses the game. The computer
+ * has no clock, and placing a fleet costs no time.
  */
 
 import * as sea from "./rules/sea";
@@ -28,6 +32,25 @@ export interface Player {
     /** Points from the question just asked. */
     gain: number;
     choice: number | null;
+}
+
+/** The last thing fired or scanned at sea, for the screens to play out. */
+export interface Strike {
+    /** Counts the strikes of a round, so two alike are told apart. */
+    readonly seq: number;
+    readonly by: grid.Seat;
+    readonly weapon: sea.Weapon;
+    readonly cell: number;
+    readonly horizontal: boolean;
+    /** What was fired at, in order; for a sonar, what was scanned. */
+    readonly cells: readonly number[];
+    readonly hit: boolean;
+    readonly sank: boolean;
+}
+
+export interface Ping {
+    readonly cell: number;
+    readonly found: boolean;
 }
 
 export interface Match {
@@ -58,6 +81,17 @@ export interface Match {
     line: number[];
     /** The last cell played or shot at. */
     last: number | null;
+    /** The specials each seat still holds. */
+    arsenals: [sea.Arsenal, sea.Arsenal];
+    /** The sonar scans each seat has made of the other. */
+    pings: [Ping[], Ping[]];
+    strike: Strike | null;
+    /** Each player's time for a game, or 0 for no clock. */
+    clockMs: number;
+    /** What each seat has left, as of the start of the running turn. */
+    banks: [number, number];
+    /** Whether the game ended because somebody's time ran out. */
+    timedOut: boolean;
 }
 
 /** Who is asking: the one running the game, one of its players, or both. */
@@ -98,7 +132,13 @@ export function createMatch(
         starter: 0,
         winner: null,
         line: [],
-        last: null
+        last: null,
+        arsenals: [sea.ARSENAL, sea.ARSENAL],
+        pings: [[], []],
+        strike: null,
+        clockMs: 0,
+        banks: [0, 0],
+        timedOut: false
     };
 }
 
@@ -108,7 +148,10 @@ function copy(match: Match): Match {
         players: match.players.map((player) => ({ ...player })),
         board: [...match.board],
         fleets: [match.fleets[0], match.fleets[1]],
-        shots: [[...match.shots[0]], [...match.shots[1]]]
+        shots: [[...match.shots[0]], [...match.shots[1]]],
+        arsenals: [match.arsenals[0], match.arsenals[1]],
+        pings: [[...match.pings[0]], [...match.pings[1]]],
+        banks: [match.banks[0], match.banks[1]]
     };
 }
 
@@ -116,7 +159,8 @@ function copy(match: Match): Match {
  *  board game starts by itself once both seats are filled. */
 export function joinMatch(
     match: Match,
-    player: { id: string; name: string; computer?: boolean }
+    player: { id: string; name: string; computer?: boolean },
+    now = Date.now()
 ): Match | null {
     if (match.players.length >= maxPlayers(match) || match.phase === "over") return null;
     if (match.kind !== "quiz" && match.phase !== "lobby") return null;
@@ -131,11 +175,32 @@ export function joinMatch(
         gain: 0,
         choice: null
     });
-    if (next.kind !== "quiz" && next.players.length === 2) beginRound(next);
+    if (next.kind !== "quiz" && next.players.length === 2) beginRound(next, now);
     return next;
 }
 
-function beginRound(match: Match) {
+/** Starts the clock of the seat now to move, where it has one. */
+function startTurn(match: Match, now: number) {
+    const timed =
+        match.clockMs > 0 && match.phase === "playing" && !match.players[match.turn]?.computer;
+    match.deadline = timed ? now + match.banks[match.turn] : null;
+}
+
+/** Banks what the seat that just moved has left. */
+function stopTurn(match: Match, now: number) {
+    if (match.deadline !== null) match.banks[match.turn] = Math.max(0, match.deadline - now);
+    match.deadline = null;
+}
+
+/** Whether the seat to move has no time left, so its move comes too late. */
+const late = (match: Match, now: number) => match.deadline !== null && now >= match.deadline;
+
+function pass(match: Match, now: number) {
+    match.turn = match.turn === 0 ? 1 : 0;
+    startTurn(match, now);
+}
+
+function beginRound(match: Match, now: number) {
     match.board = grid.emptyBoard(shapeOf(match.kind));
     match.position = isBoardKind(match.kind) ? RULES[match.kind].start(match.starter) : null;
     match.fleets = [null, null];
@@ -144,7 +209,13 @@ function beginRound(match: Match) {
     match.winner = null;
     match.line = [];
     match.last = null;
+    match.arsenals = [sea.ARSENAL, sea.ARSENAL];
+    match.pings = [[], []];
+    match.strike = null;
+    match.banks = [match.clockMs, match.clockMs];
+    match.timedOut = false;
     match.phase = match.kind === "sea" ? "placing" : "playing";
+    startTurn(match, now);
 }
 
 function ask(match: Match, index: number, now: number) {
@@ -174,11 +245,17 @@ function passTurn(match: Match, now: number) {
     if (match.answering >= match.players.length) reveal(match, now);
 }
 
-/** Closes a question whose time ran out; null where nothing is due. */
+/** Closes a question, or ends a board game, whose time ran out; null where
+ *  nothing is due. */
 export function tick(match: Match, now: number): Match | null {
-    if (match.phase !== "question" || match.deadline === null || now < match.deadline) return null;
+    if (match.deadline === null || now < match.deadline) return null;
+    if (match.phase !== "question" && match.phase !== "playing") return null;
     const next = copy(match);
-    if (next.turns) passTurn(next, now);
+    if (next.phase === "playing") {
+        stopTurn(next, now);
+        next.timedOut = true;
+        finish(next, next.turn === 0 ? 1 : 0, []);
+    } else if (next.turns) passTurn(next, now);
     else reveal(next, now);
     return next;
 }
@@ -207,60 +284,106 @@ function finish(match: Match, winner: grid.Seat | "draw", line: number[]) {
     match.phase = "over";
     match.winner = winner;
     match.line = line;
+    match.deadline = null;
     const player = winner === "draw" ? undefined : match.players[winner];
     if (player) player.score += 1;
 }
 
 /** A move of a board classic. A position is never changed in place. */
-function advance(match: Match, seat: grid.Seat, move: number): Match | null {
+function advance(match: Match, seat: grid.Seat, move: number, now: number): Match | null {
     if (!isBoardKind(match.kind) || !match.position) return null;
-    if (match.phase !== "playing" || match.turn !== seat) return null;
+    if (match.phase !== "playing" || match.turn !== seat || late(match, now)) return null;
     const position = playMove(match.kind, match.position, move);
     if (!position) return null;
     const next = copy(match);
     next.position = position;
     next.last = move;
+    // Banked before the turn moves on; the same player may be given another one
+    stopTurn(next, now);
     if (position.winner !== null) finish(next, position.winner, [...position.line]);
-    else next.turn = position.turn;
+    else {
+        next.turn = position.turn;
+        startTurn(next, now);
+    }
     return next;
 }
 
-function play(match: Match, seat: grid.Seat, move: number): Match | null {
-    if (isBoardKind(match.kind)) return advance(match, seat, move);
+function play(match: Match, seat: grid.Seat, move: number, now: number): Match | null {
+    if (isBoardKind(match.kind)) return advance(match, seat, move, now);
     if (match.kind !== "three" && match.kind !== "four") return null;
-    if (match.phase !== "playing" || match.turn !== seat) return null;
+    if (match.phase !== "playing" || match.turn !== seat || late(match, now)) return null;
     const shape = shapeOf(match.kind);
     const cell = grid.landing(match.board, shape, move);
     if (cell === null) return null;
     const next = copy(match);
     next.board[cell] = seat;
     next.last = cell;
+    stopTurn(next, now);
     const line = grid.winningLine(next.board, shape);
     if (line) finish(next, seat, line);
     else if (grid.legalMoves(next.board, shape).length === 0) finish(next, "draw", []);
-    else next.turn = seat === 0 ? 1 : 0;
+    else pass(next, now);
     return next;
 }
 
-function place(match: Match, seat: grid.Seat, ships: sea.Ship[]): Match | null {
+function place(match: Match, seat: grid.Seat, ships: sea.Ship[], now: number): Match | null {
     if (match.kind !== "sea" || match.phase !== "placing" || match.fleets[seat]) return null;
     if (!sea.validFleet(ships)) return null;
     const next = copy(match);
     next.fleets[seat] = ships;
-    if (next.fleets[0] && next.fleets[1]) next.phase = "playing";
+    if (next.fleets[0] && next.fleets[1]) {
+        next.phase = "playing";
+        startTurn(next, now);
+    }
     return next;
 }
 
-function shoot(match: Match, seat: grid.Seat, cell: number): Match | null {
+function shoot(
+    match: Match,
+    seat: grid.Seat,
+    action: Extract<Action, { type: "shoot" }>,
+    now: number,
+    random: () => number
+): Match | null {
     if (match.kind !== "sea" || match.phase !== "playing" || match.turn !== seat) return null;
     const other: grid.Seat = seat === 0 ? 1 : 0;
     const fleet = match.fleets[other];
-    if (!fleet || match.shots[seat].includes(cell)) return null;
+    if (!fleet || late(match, now)) return null;
+    const { cell, weapon = "shot", horizontal = true } = action;
+    const fired = new Set(match.shots[seat]);
+    const before = sea.seaReport(fleet, match.shots[seat]);
+    if (weapon !== "shot" && match.arsenals[seat][weapon] < 1) return null;
+    if (weapon === "bomb" && before.sunk.length < sea.BOMB_AFTER_SINKS) return null;
     const next = copy(match);
-    next.shots[seat].push(cell);
+    const strike = { seq: (match.strike?.seq ?? 0) + 1, by: seat, weapon, cell, horizontal };
+    if (weapon === "sonar") {
+        const scanned = sea.area(cell, 1);
+        const occupied = new Set(fleet.flatMap((ship) => sea.shipCells(ship) ?? []));
+        const found = scanned.some((each) => occupied.has(each) && !fired.has(each));
+        next.pings[seat].push({ cell, found });
+        next.strike = { ...strike, cells: scanned, hit: false, sank: false };
+    } else {
+        const cells = sea.volley(weapon, cell, horizontal, fleet, fired, random);
+        if (!cells.length) return null;
+        next.shots[seat].push(...cells);
+        const after = sea.seaReport(fleet, next.shots[seat]);
+        const struck = new Set(cells);
+        next.strike = {
+            ...strike,
+            cells,
+            hit: after.shots.some((each) => each.hit && struck.has(each.cell)),
+            sank: after.sunk.length > before.sunk.length
+        };
+    }
+    if (weapon !== "shot")
+        next.arsenals[seat] = {
+            ...next.arsenals[seat],
+            [weapon]: next.arsenals[seat][weapon] - 1
+        };
     next.last = cell;
+    stopTurn(next, now);
     if (sea.seaReport(fleet, next.shots[seat]).allSunk) finish(next, seat, []);
-    else next.turn = other;
+    else pass(next, now);
     return next;
 }
 
@@ -272,13 +395,21 @@ function unseat(match: Match, playerId: string, now: number): Match | null {
     if (next.kind !== "quiz") {
         next.phase = "lobby";
         next.winner = null;
+        next.deadline = null;
+        next.timedOut = false;
     } else if (next.phase === "question" && next.players.every((each) => each.choice !== null))
         reveal(next, now);
     return next;
 }
 
 /** The match after `actor` does `action`, or null where they may not. */
-export function act(match: Match, actor: Actor, action: Action, now: number): Match | null {
+export function act(
+    match: Match,
+    actor: Actor,
+    action: Action,
+    now: number,
+    random: () => number = Math.random
+): Match | null {
     const index = match.players.findIndex((player) => player.id === actor.playerId);
     const seat = index === 0 || index === 1 ? (index as grid.Seat) : null;
     switch (action.type) {
@@ -317,7 +448,7 @@ export function act(match: Match, actor: Actor, action: Action, now: number): Ma
                 ask(next, 0, now);
             } else if (next.players.length === 2) {
                 next.starter = next.starter === 0 ? 1 : 0;
-                beginRound(next);
+                beginRound(next, now);
             } else return null;
             return next;
         }
@@ -330,11 +461,23 @@ export function act(match: Match, actor: Actor, action: Action, now: number): Ma
         case "answer":
             return actor.playerId ? answer(match, actor.playerId, action.choice, now) : null;
         case "move":
-            return seat === null ? null : play(match, seat, action.move);
+            return seat === null ? null : play(match, seat, action.move, now);
         case "place":
-            return seat === null ? null : place(match, seat, action.ships);
+            return seat === null ? null : place(match, seat, action.ships, now);
         case "shoot":
-            return seat === null ? null : shoot(match, seat, action.cell);
+            return seat === null ? null : shoot(match, seat, action, now, random);
+        case "clock": {
+            // Set between games only: a running clock is never changed under anyone
+            if (!actor.host || match.kind === "quiz") return null;
+            if (match.phase !== "lobby" && match.phase !== "over") return null;
+            const next = copy(match);
+            next.clockMs = action.minutes * 60_000;
+            return next;
+        }
+        case "chat":
+        case "react":
+            // Talk is no part of the game: the server passes it on (match-store)
+            return null;
         case "computer":
             // A seat for the computer is the server's to give (match-store)
             return null;
@@ -369,6 +512,20 @@ export interface SeaSide {
     /** What the other side has fired at this one. */
     readonly shots: readonly sea.Shot[];
     readonly sunk: readonly (readonly number[])[];
+    /** Which ship of its fleet each of `sunk` is. */
+    readonly sunkIds: readonly number[];
+    /** The specials this side's player still holds. */
+    readonly arsenal: sea.Arsenal;
+    /** The sonar scans made of this side, to the one who made them. */
+    readonly pings: readonly Ping[];
+}
+
+export interface Clock {
+    /** Each player's time for the game. */
+    readonly totalMs: number;
+    readonly remainingMs: readonly [number, number];
+    /** The seat whose time is running. */
+    readonly running: grid.Seat | null;
 }
 
 export interface MatchView {
@@ -399,6 +556,10 @@ export interface MatchView {
     readonly winner: grid.Seat | "draw" | null;
     readonly line: readonly number[];
     readonly last: number | null;
+    readonly strike: Strike | null;
+    /** Null where the game has no clock. */
+    readonly clock: Clock | null;
+    readonly timedOut: boolean;
 }
 
 function questionView(match: Match, now: number): QuestionView | null {
@@ -428,12 +589,27 @@ function questionView(match: Match, now: number): QuestionView | null {
 function seaSide(match: Match, seat: grid.Seat, viewer: grid.Seat | null): SeaSide {
     const fleet = match.fleets[seat];
     const report = fleet ? sea.seaReport(fleet, match.shots[seat === 0 ? 1 : 0]) : null;
+    const attacker: grid.Seat = seat === 0 ? 1 : 0;
     return {
         ready: fleet !== null,
         ships: viewer === seat || match.phase === "over" ? fleet : null,
         shots: report?.shots ?? [],
-        sunk: report?.sunk ?? []
+        sunk: report?.sunk ?? [],
+        sunkIds: report?.sunkIds ?? [],
+        arsenal: match.arsenals[seat],
+        pings: viewer === attacker || match.phase === "over" ? match.pings[attacker] : []
     };
+}
+
+function clockView(match: Match, now: number): Clock | null {
+    if (match.kind === "quiz" || !match.clockMs) return null;
+    const running = match.phase === "playing" && match.deadline !== null ? match.turn : null;
+    const left = (seat: grid.Seat) => {
+        if (running === seat) return Math.max(0, match.deadline! - now);
+        // No round yet: everyone still has all of it
+        return match.phase === "lobby" ? match.clockMs : match.banks[seat];
+    };
+    return { totalMs: match.clockMs, remainingMs: [left(0), left(1)], running };
 }
 
 const ranked = (players: readonly Player[]) => [...players].sort((a, b) => b.score - a.score);
@@ -485,6 +661,9 @@ export function viewFor(match: Match, actor: Actor, now: number): MatchView {
         turn: match.turn,
         winner: match.winner,
         line: match.line,
-        last: match.last
+        last: match.last,
+        strike: match.strike,
+        clock: clockView(match, now),
+        timedOut: match.timedOut
     };
 }

@@ -17,7 +17,7 @@ import { isBoardKind } from "../../lib/party/boards/rules";
 import { Bot, UserMinus, Users } from "lucide-react";
 import type { Level } from "../../lib/party/ai";
 import { hostUi } from "@polaris/app-host/client";
-import type { Action } from "../../lib/party/schema";
+import { CLOCK_MINUTES, type Action } from "../../lib/party/schema";
 import type { MatchView } from "../../lib/party/engine";
 
 export interface MatchProps {
@@ -104,6 +104,42 @@ function Seats({ view, send }: MatchProps) {
     );
 }
 
+/** The time each player gets in a board game, which the host picks. */
+function ClockChoice({ view, send }: MatchProps) {
+    const t = useArcadeT();
+    const minutes = view.clock ? view.clock.totalMs / 60_000 : 0;
+    const label = (value: number) =>
+        value ? t("party.minutes", { count: value }) : t("party.clockOff");
+    if (!view.you.host)
+        return minutes ? (
+            <p className="text-sm text-muted-foreground">
+                {t("party.clockTitle")}: {label(minutes)}
+            </p>
+        ) : null;
+    return (
+        <div className="flex min-w-0 flex-col items-center gap-1">
+            <p className="text-sm text-muted-foreground">{t("party.clockTitle")}</p>
+            <div
+                role="group"
+                aria-label={t("party.clockTitle")}
+                className="flex max-w-full flex-wrap justify-center gap-1"
+            >
+                {CLOCK_MINUTES.map((value) => (
+                    <Button
+                        key={value}
+                        size="sm"
+                        variant={value === minutes ? "primary" : "outline"}
+                        aria-pressed={value === minutes}
+                        onClick={() => void send({ type: "clock", minutes: value })}
+                    >
+                        {label(value)}
+                    </Button>
+                ))}
+            </div>
+        </div>
+    );
+}
+
 /** The host fills the second seat of a board game with the computer. */
 function AddComputer({ send }: Pick<MatchProps, "send">) {
     const t = useArcadeT();
@@ -149,6 +185,7 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
             </p>
             <p className="font-medium">{t("party.players", { count: view.playerCount })}</p>
             <Roster view={view} send={send} />
+            {view.kind !== "quiz" && <ClockChoice view={view} send={send} />}
             {host &&
                 view.kind !== "quiz" &&
                 view.playerCount < 2 &&

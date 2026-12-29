@@ -3,7 +3,7 @@
 
 import { z } from "zod";
 import { BOARD_KINDS } from "./boards/types";
-import { FLEET, SEA_SIZE } from "./rules/sea";
+import { FLEET, SEA_SIZE, WEAPONS } from "./rules/sea";
 
 export const PARTY_KINDS = ["quiz", "three", "four", "sea", ...BOARD_KINDS] as const;
 export type PartyKind = (typeof PARTY_KINDS)[number];
@@ -74,6 +74,21 @@ export const codeSchema = z
     .transform(normalizeCode)
     .pipe(z.string().regex(new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`)));
 
+/** A board game's time per player, in minutes; 0 is no clock. */
+export const CLOCK_MINUTES = [0, 1, 3, 5] as const;
+
+export const REACTIONS = ["laugh", "wow", "clap", "sad", "fire", "heart"] as const;
+export type Reaction = (typeof REACTIONS)[number];
+
+export const MAX_CHAT_CHARS = 120;
+
+/** A chat line as plain text, cleaned the way a nickname is. */
+export const chatTextSchema = z
+    .string()
+    .max(MAX_CHAT_CHARS * 4)
+    .transform(normalizeNickname)
+    .pipe(z.string().min(1).max(MAX_CHAT_CHARS));
+
 const seaCell = z
     .number()
     .int()
@@ -108,7 +123,24 @@ export const actionSchema = z.discriminatedUnion("type", [
     z
         .object({ type: z.literal("place"), ships: z.array(shipSchema).length(FLEET.length) })
         .strict(),
-    z.object({ type: z.literal("shoot"), cell: seaCell }).strict(),
+    z
+        .object({
+            type: z.literal("shoot"),
+            cell: seaCell,
+            /** A plain shot where left out. */
+            weapon: z.enum(WEAPONS).optional(),
+            /** A torpedo's way: along the row, or down the column. */
+            horizontal: z.boolean().optional()
+        })
+        .strict(),
+    z
+        .object({
+            type: z.literal("clock"),
+            minutes: z.union([z.literal(0), z.literal(1), z.literal(3), z.literal(5)])
+        })
+        .strict(),
+    z.object({ type: z.literal("chat"), text: chatTextSchema }).strict(),
+    z.object({ type: z.literal("react"), reaction: z.enum(REACTIONS) }).strict(),
     /** The host fills the empty seat of a board game with the computer. */
     z
         .object({

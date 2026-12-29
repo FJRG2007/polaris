@@ -6,7 +6,7 @@
 
 import { call } from "./api";
 import type { MatchView } from "../../lib/party/engine";
-import type { PartyEvent } from "../../lib/party/match-store";
+import type { ChatMessage, PartyEvent } from "../../lib/party/match-store";
 
 /** How long to wait before the next try: doubling, up to eight seconds. */
 export function retryDelay(tries: number): number {
@@ -15,7 +15,15 @@ export function retryDelay(tries: number): number {
 
 export function followMatch(
     { code, token }: { code: string; token: string },
-    on: { view: (view: MatchView) => void; lost: () => void; closed: () => void }
+    on: {
+        view: (view: MatchView) => void;
+        /** A line or reaction just sent. */
+        chat?: (message: ChatMessage) => void;
+        /** The lines sent before this stream opened. */
+        history?: (messages: readonly ChatMessage[]) => void;
+        lost: () => void;
+        closed: () => void;
+    }
 ): () => void {
     let source: EventSource | null = null;
     let retry: ReturnType<typeof setTimeout> | null = null;
@@ -45,6 +53,8 @@ export function followMatch(
             const event = JSON.parse(message.data) as PartyEvent;
             if (event.type === "closed") return end();
             tries = 0;
+            if (event.type === "chat") return on.chat?.(event.message);
+            if (event.type === "history") return on.history?.(event.messages);
             on.view(event.view);
         };
         opened.onerror = () => {

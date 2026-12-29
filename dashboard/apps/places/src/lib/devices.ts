@@ -66,7 +66,7 @@ const HISTORY_PAGE = 200;
  *  a press from before Polaris was last listening is history, not a request. */
 const PRESS_FRESH_MS = 5 * 60 * 1000;
 
-const DEVICE_FIELDS = {
+export const DEVICE_FIELDS = {
     id: true,
     accountId: true,
     externalId: true,
@@ -247,7 +247,7 @@ function unitKey(row: { accountId: string | null; externalId?: string }): string
         .slice(0, 16);
 }
 
-function toView(row: DeviceRow): kinds.DeviceView {
+export function toView(row: DeviceRow): kinds.DeviceView {
     return {
         id: row.id,
         vendor: row.vendor,
@@ -391,6 +391,37 @@ export async function searchDevices(
         if (items.length > 0 || !next || round >= 9) return { items, next };
         cursor = next;
     }
+}
+
+/** The devices `deviceId` may take the place of: the same kind at its place,
+ *  departed first, then silent, then the rest, a page at a time. */
+export async function searchReplaceable(
+    installedAppId: string,
+    ask: { deviceId: string; query: string; cursor: string | null }
+): Promise<{ items: kinds.DeviceView[]; next: string | null }> {
+    const next = await requireDevice(installedAppId, ask.deviceId);
+    const and: Prisma.PlaceDeviceWhereInput[] = [
+        { id: { not: next.id } },
+        kindWhere([kinds.deviceKind(next.kind)])
+    ];
+    if (next.placeId) and.push({ OR: [{ placeId: next.placeId }, { placeId: null }] });
+    if (ask.query) and.push({ name: { contains: ask.query, mode: "insensitive" } });
+    const rows = await prisma.placeDevice.findMany({
+        where: { installedAppId, AND: and },
+        orderBy: [
+            { goneAt: { sort: "asc", nulls: "last" } },
+            { online: "asc" },
+            { name: "asc" },
+            { id: "asc" }
+        ],
+        select: DEVICE_FIELDS,
+        take: DEVICE_PAGE + 1,
+        ...(ask.cursor ? { cursor: { id: ask.cursor }, skip: 1 } : {})
+    });
+    return {
+        items: rows.slice(0, DEVICE_PAGE).map(toView),
+        next: rows.length > DEVICE_PAGE ? rows[DEVICE_PAGE - 1]!.id : null
+    };
 }
 
 /** How many devices a filter comes to, up to `enough`. */

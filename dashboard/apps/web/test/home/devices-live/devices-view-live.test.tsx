@@ -61,6 +61,8 @@ let syncs = 0;
 let rooms: { id: string; placeId: string; name: string; floor: string }[] = [];
 let roomsGate: Promise<void> = Promise.resolve();
 
+import { pagedDevices } from "../support/paged-devices";
+
 vi.mock("next/navigation", async (original) => ({
     ...(await original<typeof import("next/navigation")>()),
     useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined })
@@ -78,10 +80,10 @@ vi.mock("@polaris-app/places/src/screens/actions", () => ({
         history: { ...input, from: 0, to: 0, points: [], stats: null }
     }),
     listLightGroupsAction: async () => ({ groups: [] }),
-    listDevicesAction: async () => {
+    devicePageAction: async (ask: unknown) => {
         listCalls += 1;
         await gate;
-        return { devices: listed, accounts: [account()] };
+        return pagedDevices(ask, listed, [account()]);
     },
     syncDevicesAction: async () => {
         syncs += 1;

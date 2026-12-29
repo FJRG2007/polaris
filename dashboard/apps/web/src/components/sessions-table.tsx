@@ -18,6 +18,7 @@
  */
 
 import Link from "next/link";
+import { useSessionDetail } from "@/components/session-detail";
 import { Fragment, useState, type ReactNode } from "react";
 import { DeviceGroupRow, GroupRowCells } from "@/components/device-group-row";
 import {
@@ -960,6 +961,22 @@ export function MachineBadge({
  *  of row so none of them is missing it. */
 export function ActivityLink({ href, device }: { href: string; device: string }) {
     const t = useTranslations("components");
+    const open = useSessionDetail();
+    // Where the screen can show the session's history itself, it does.
+    const id = new URLSearchParams(href.split("?")[1]).get("session");
+    if (open && id) {
+        return (
+            <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => open({ id, device })}
+                title={t("sessionsTable.activity")}
+                aria-label={t("sessionsTable.activityFrom", { device })}
+            >
+                <History className="size-4" />
+            </Button>
+        );
+    }
     return (
         <Button variant="ghost" size="icon" asChild>
             <Link

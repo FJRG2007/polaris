@@ -142,3 +142,19 @@ describe("a board classic hosted by the server", () => {
         expect(view!.turn).toBe(0);
     });
 });
+
+describe("a board classic on the clock", () => {
+    it("banks the time spent, also when the same player goes again, and refuses a late move", () => {
+        let match = engine.createMatch("mancala");
+        match = engine.joinMatch(match, { id: "host", name: "Ana" }, 0)!;
+        match = engine.act(match, { playerId: "host", host: true }, { type: "clock", minutes: 1 }, 0)!;
+        match = engine.joinMatch(match, { id: "guest", name: "Ben" }, 0)!;
+        const ana = { playerId: "host", host: true };
+        // Pit 2 ends in the store, so Ana keeps the turn
+        match = engine.act(match, ana, { type: "move", move: 2 }, 1_000)!;
+        expect(match.turn).toBe(0);
+        expect(match.banks[0]).toBe(59_000);
+        expect(match.deadline).toBe(60_000);
+        expect(engine.act(match, ana, { type: "move", move: 0 }, 60_000)).toBeNull();
+    });
+});

@@ -31,7 +31,7 @@ vi.mock("@/components/use-live-resource", () => ({
 }));
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ replace: () => undefined }),
-    usePathname: () => "/watch/connectivity",
+    usePathname: () => "/router/connectivity",
     useSearchParams: () => new URLSearchParams("kind=line")
 }));
 vi.mock("@/components/display-format", () => ({
@@ -49,14 +49,14 @@ vi.mock("@/components/display-format", () => ({
 vi.mock("@/app/(app)/automations/actions", () => ({
     createAutomationAction: async () => ({ ok: true, id: "a1" })
 }));
-vi.mock("@/app/(app)/watch/connectivity/actions", () => ({
+vi.mock("@/app/(app)/router/connectivity/actions", () => ({
     checkConnectivityAction: async () => ({}),
     setMergeGapAction: async () => ({ seconds: 60 })
 }));
 
 vi.mock("@/components/access/share-dialog", () => ({ ShareDialog: () => null }));
 
-const { ConnectivityView } = await import("@/app/(app)/watch/connectivity/connectivity-view");
+const { ConnectivityView } = await import("@/app/(app)/router/connectivity/connectivity-view");
 
 const NOW = Date.now();
 const iso = (ms: number) => new Date(ms).toISOString();

@@ -104,6 +104,9 @@ describe("devices that left", () => {
         render(
             withMessages(
                 <GoneDevices
+                    total={2}
+                    loading={false}
+                    onMore={async () => undefined}
                     devices={[
                         { ...lamp, gone: "back" },
                         { ...lamp, id: "device-2", name: "Hall plug", gone: "away" }
@@ -124,6 +127,9 @@ describe("devices that left", () => {
         render(
             withMessages(
                 <GoneDevices
+                    total={1}
+                    loading={false}
+                    onMore={async () => undefined}
                     devices={[{ ...lamp, gone: "away" }]}
                     canManage={false}
                     onSettle={vi.fn()}
@@ -132,5 +138,24 @@ describe("devices that left", () => {
         );
         expect(screen.getByText("Desk lamp")).toBeTruthy();
         expect(screen.queryByRole("button")).toBeNull();
+    });
+
+    it("says how many are shown of all that left, and reads more when asked", () => {
+        const more = vi.fn(async () => undefined);
+        render(
+            withMessages(
+                <GoneDevices
+                    total={120}
+                    loading={false}
+                    onMore={more}
+                    devices={[{ ...lamp, gone: "away" }]}
+                    canManage={false}
+                    onSettle={vi.fn()}
+                />
+            )
+        );
+        expect(screen.getByText("Showing 1 of 120")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+        expect(more).toHaveBeenCalled();
     });
 });

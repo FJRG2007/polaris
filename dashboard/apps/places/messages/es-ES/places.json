@@ -2393,6 +2393,8 @@
         "goneBack": "Ha vuelto a una de tus conexiones. Recupera sus ajustes e historial, o empieza de cero.",
         "goneRestore": "Recuperar",
         "goneFresh": "Empezar de cero",
+        "goneShowing": "Mostrando {shown} de {total}",
+        "goneLoadMore": "Cargar más",
         "goneRemove": "Quitar",
         "goneRemoveTitle": "Quitar aparato",
         "goneRemoveQuestion": "¿Quitar <em>{name}</em> para siempre?",

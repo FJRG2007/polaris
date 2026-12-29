@@ -16,6 +16,9 @@ export type Sfx =
     | "hit"
     | "miss"
     | "sink"
+    | "sonar"
+    | "torpedo"
+    | "bomb"
     | "win"
     | "lose"
     | "draw"
@@ -60,6 +63,17 @@ export const SFX: Readonly<Record<Sfx, readonly Tone[]>> = {
     sink: [
         { at: 0, for: 0.5, hz: 1200, to: 60, wave: "noise", gain: 0.5 },
         { at: 0.15, for: 0.8, hz: 300, to: 45, wave: "sawtooth", gain: 0.25 }
+    ],
+    sonar: [
+        { at: 0, for: 0.5, hz: 1250, to: 1200, wave: "sine", gain: 0.35 },
+        { at: 0.45, for: 0.5, hz: 1250, to: 1200, wave: "sine", gain: 0.15 }
+    ],
+    torpedo: [{ at: 0, for: 0.65, hz: 300, to: 1800, wave: "noise", gain: 0.3 }],
+    // The falling whistle, then the blast
+    bomb: [
+        { at: 0, for: 0.5, hz: 1500, to: 250, wave: "sine", gain: 0.2 },
+        { at: 0.52, for: 0.6, hz: 700, to: 40, wave: "noise", gain: 0.6 },
+        { at: 0.52, for: 0.5, hz: 110, to: 35, wave: "sawtooth", gain: 0.35 }
     ],
     win: notes([523, 659, 784, 1047, 784, 1047], 0.11, "triangle", 0.3),
     lose: notes([392, 370, 349, 262], 0.18, "sawtooth", 0.15),

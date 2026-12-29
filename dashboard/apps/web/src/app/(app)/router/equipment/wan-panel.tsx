@@ -6,6 +6,7 @@
  * Applied like the networks, behind the router's own two-minute undo.
  */
 
+import Link from "next/link";
 import * as reads from "../reads";
 import { useMemo, useState } from "react";
 import * as ui from "@polaris/ui";
@@ -747,7 +748,12 @@ function Outages({
     if (outages.length === 0) return null;
     return (
         <div className="flex min-w-0 flex-col gap-1">
-            <h4 className="text-xs font-medium">{t("equipment.outagesTitle")}</h4>
+            <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-2">
+                <h4 className="text-xs font-medium">{t("equipment.outagesTitle")}</h4>
+                <Link href="/router/connectivity" className="text-xs underline">
+                    {t("equipment.outageHistory")}
+                </Link>
+            </div>
             <ul className="flex min-w-0 flex-col gap-0.5 text-xs text-muted-foreground">
                 {outages.map((one) => {
                     const name =

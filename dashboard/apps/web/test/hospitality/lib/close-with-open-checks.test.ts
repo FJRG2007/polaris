@@ -31,19 +31,19 @@ vi.mock("@polaris/db", () => ({
             findUnique: vi.fn(async () => db.shift)
         },
         hospitalityOrder: {
-            findMany: vi.fn(async ({ where }: { where: { status?: string } }) => (where.status === "open" ? db.open : [])),
+            findMany: vi.fn(async ({ where }: { where: { status?: { in: string[] } } }) => (where.status?.in.includes("open") ? db.open : [])),
             update: db.orderWrites,
             updateMany: db.orderWrites
         },
-        hospitalityPayment: { findMany: vi.fn(async () => []) },
-        hospitalityCashMove: { findMany: vi.fn(async () => []) },
-        hospitalityAccountSettlement: { findMany: vi.fn(async () => []) },
+        hospitalityPayment: { count: vi.fn(async () => 0), findMany: vi.fn(async () => []) },
+        hospitalityCashMove: { count: vi.fn(async () => 0), findMany: vi.fn(async () => []) },
+        hospitalityAccountSettlement: { count: vi.fn(async () => 0), findMany: vi.fn(async () => []) },
         hospitalityGiftCardMove: { groupBy: vi.fn(async () => []) },
-        hospitalityRefund: { findMany: vi.fn(async () => []) },
+        hospitalityRefund: { count: vi.fn(async () => 0), findMany: vi.fn(async () => []) },
         // The venue's own ways to pay, read for the drawer rules: none here.
         hospitalityVenue: { findUnique: vi.fn(async () => ({ tenders: null })) },
         hospitalityAuditEvent: { count: vi.fn(async () => 0), findFirst: vi.fn(async () => db.closing) },
-        $transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run({ hospitalityShift: { updateMany: db.shiftClosed }, hospitalityOrder: { update: db.orderWrites, updateMany: db.orderWrites } }))
+        $transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run({ hospitalityPayment: { count: vi.fn(async () => 0) }, hospitalityRefund: { count: vi.fn(async () => 0) }, hospitalityCashMove: { count: vi.fn(async () => 0) }, hospitalityAccountSettlement: { count: vi.fn(async () => 0) }, hospitalityShift: { updateMany: db.shiftClosed }, hospitalityOrder: { update: db.orderWrites, updateMany: db.orderWrites } }))
     }
 }));
 vi.mock("@polaris/app-host", () => ({ host: {} }));

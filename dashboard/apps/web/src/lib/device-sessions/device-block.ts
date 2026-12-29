@@ -139,7 +139,7 @@ export async function signOutDevice(
         await recordAudit({
             actorId: userId,
             action: "account.session.revoked-device",
-            metadata: { count, device: label }
+            metadata: { count, device: label, sessions: sessionIds.slice(0, 200) }
         });
         await notifySessionsClosed({ userId, count, reason: `Everything open on ${label}.` });
     }

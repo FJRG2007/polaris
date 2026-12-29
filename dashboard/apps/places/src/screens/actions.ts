@@ -49,6 +49,8 @@ import * as lightGroupKinds from "../lib/light-group-kinds";
 import { replaceDevice } from "../lib/device-replace";
 import * as automations from "../lib/automations";
 import * as devices from "../lib/devices";
+import * as devicePage from "../lib/device-page";
+import { devicePageSchema, kindHeadings } from "../lib/device-page-query";
 import * as readings from "../lib/readings";
 import * as readingKinds from "../lib/reading-kinds";
 import { operateFromBrowser, type OperateAnswer } from "../lib/device-operation";
@@ -89,7 +91,7 @@ import { REACH_TIMEOUT_MS, discoverCameras, portOpen } from "../lib/discovery";
 import { managesHome, requireHome, requireHomeInstall, requireHomeShared } from "../lib/access";
 import { LOCAL_MACHINE, needsSomewhereToRun, type Detector } from "../lib/detection";
 import type { DeviceAction, DeviceEventView, DeviceView } from "../lib/device-kinds";
-import { deviceCommandSchema } from "../lib/device-kinds";
+import { deviceCommandSchema, groupText } from "../lib/device-kinds";
 import { currentPlace, PLACE_COOKIE, PLACE_COOKIE_MAX_AGE } from "../lib/current-place";
 import { openPlaceShelf } from "../lib/shelf";
 import { onlyReachable, reachesDevice, type PlacesReach } from "../lib/sharing";
@@ -2035,29 +2037,88 @@ export async function operateDevicesAction(input: unknown): Promise<{ answers: O
     return { answers };
 }
 
-/** The devices at this place, and how the accounts they are on are doing. */
-export async function listDevicesAction(): Promise<{
-    devices?: DeviceView[];
+/**
+ * One page of the devices screen. The first page also carries what the rest of
+ * the screen is drawn from: the accounts and the counts.
+ */
+export async function devicePageAction(input: unknown): Promise<{
+    page?: devicePage.DevicePage;
+    summary?: devicePage.DeviceSummary;
     accounts?: deviceAccounts.DeviceAccountView[];
+    /** The next departed devices, when those were asked for. */
+    gone?: DeviceView[];
     error?: string;
 }> {
-    const { install, reach } = await requireHomeShared();
+    const { user, install, reach } = await requireHomeShared();
     const result = await guard(async () => {
+        const ask = devicePageSchema.parse(input);
         const { current } = await currentPlace(install.id);
+        const first = ask.cursor === null;
         // The accounts are read first: that read is what adopts a connection made
         // before they had a table of their own, and the devices it points at have
         // to be listed under it rather than under nothing.
-        const connected = await deviceAccounts.listAccounts(install.id);
-        const list = await devices.listDevices(install.id, current.id);
+        const connected = first ? await deviceAccounts.listAccounts(install.id) : undefined;
+        const translate = await placesT();
+        const [keys, order] = await Promise.all([
+            favorites.listFavorites(user.id, install.id),
+            deviceOrder.readDeviceOrder({
+                userId: user.id,
+                installedAppId: install.id,
+                placeId: current.id
+            })
+        ]);
+        const reader: devicePage.Reader = {
+            installedAppId: install.id,
+            placeId: current.id,
+            favorites: keys,
+            order,
+            visible: seenBy(reach, "devices"),
+            headings: kindHeadings((kind) => groupText(kind, translate))
+        };
+        if (ask.goneAfter)
+            return { gone: await devicePage.readGoneDevices(reader, ask.goneAfter) };
+        const [page, summary] = await Promise.all([
+            devicePage.readDevicePage(reader, ask),
+            first ? devicePage.readDeviceSummary(reader) : undefined
+        ]);
         return {
-            list: onlyReachable(list, seenBy(reach, "devices")),
+            page,
+            summary,
             // What Polaris is connected to is the house's business, not a
             // visitor's: somebody lent one door is told about that door.
-            connected: reach.everything ? connected : []
+            connected: connected && (reach.everything ? connected : [])
         };
     });
     if (result.error) return { error: result.error };
-    return { devices: result.value?.list, accounts: result.value?.connected };
+    return {
+        page: result.value?.page,
+        summary: result.value?.summary,
+        accounts: result.value?.connected,
+        gone: result.value?.gone
+    };
+}
+
+/** The devices one may take the place of, a page at a time. */
+export async function searchReplaceableAction(input: unknown): Promise<{
+    items?: DeviceView[];
+    next?: string | null;
+    error?: string;
+}> {
+    const { user, install } = await requireHome("home.manage");
+    const result = await guard(async () => {
+        const ask = zod
+            .object({
+                deviceId: zod.string().uuid(),
+                query: zod.string().trim().max(120).catch(""),
+                cursor: zod.string().uuid().nullable()
+            })
+            .parse(input);
+        const over = await overLimit(user.id, "edit", { device: ask.deviceId });
+        if (over) throw new HomeError(over);
+        return devices.searchReplaceable(install.id, ask);
+    });
+    if (result.error) return { error: result.error };
+    return { items: result.value?.items, next: result.value?.next };
 }
 
 /**
@@ -2076,10 +2137,8 @@ export async function syncDevicesAction(options: { probe?: boolean } = {}): Prom
     if (over) return { error: over };
     const result = await guard(async () => {
         const outcome = await devices.syncDevices(install.id, { probe: options.probe === true });
-        const { current } = await currentPlace(install.id);
         return {
             outcome,
-            list: await devices.listDevices(install.id, current.id),
             connected: await deviceAccounts.listAccounts(install.id)
         };
     });
@@ -2091,7 +2150,6 @@ export async function syncDevicesAction(options: { probe?: boolean } = {}): Prom
     // of the rest is current.
     const failed = result.value?.outcome.error;
     return {
-        devices: result.value?.list,
         accounts: result.value?.connected,
         // In the reader's language, as the banner beside it already is.
         error: failed ? placesRefusalText(await placesT(), failed) : undefined
@@ -2309,9 +2367,7 @@ export async function connectDeviceAccountAction(input: unknown): Promise<{
             fields
         });
         await devices.syncDevices(install.id);
-        const { current } = await currentPlace(install.id);
         return {
-            list: await devices.listDevices(install.id, current.id),
             connected: await deviceAccounts.listAccounts(install.id)
         };
     });
@@ -2323,7 +2379,7 @@ export async function connectDeviceAccountAction(input: unknown): Promise<{
         targetId: install.id,
         metadata: { connection: connection.id }
     });
-    return { devices: result.value?.list, accounts: result.value?.connected };
+    return { accounts: result.value?.connected };
 }
 
 /**
@@ -2354,9 +2410,7 @@ export async function reconnectDeviceAccountAction(
             fields
         });
         await devices.syncDevices(install.id);
-        const { current } = await currentPlace(install.id);
         return {
-            list: await devices.listDevices(install.id, current.id),
             connected: await deviceAccounts.listAccounts(install.id)
         };
     });
@@ -2368,7 +2422,7 @@ export async function reconnectDeviceAccountAction(
         targetId: install.id,
         metadata: { connection: connection.id }
     });
-    return { devices: result.value?.list, accounts: result.value?.connected };
+    return { accounts: result.value?.connected };
 }
 
 /**
@@ -2481,9 +2535,7 @@ export async function pollDevicePairingAction(input: unknown): Promise<{
             };
         }
         await devices.syncDevices(install.id);
-        const { current } = await currentPlace(install.id);
         return {
-            list: await devices.listDevices(install.id, current.id),
             connected: await deviceAccounts.listAccounts(install.id),
             unsupported: [...(answer.unsupported ?? [])],
             foundIn: answer.foundIn
@@ -2521,7 +2573,7 @@ export async function pollDevicePairingAction(input: unknown): Promise<{
         targetId: install.id,
         metadata: { connection: connection.id, paired: true }
     });
-    if (!result.value.list || !result.value.connected) {
+    if (!result.value.connected) {
         return {
             confirmed: true,
             ...(result.value.unsupported.length > 0
@@ -2531,7 +2583,6 @@ export async function pollDevicePairingAction(input: unknown): Promise<{
         };
     }
     return {
-        devices: result.value.list,
         accounts: result.value.connected,
         ...(result.value.unsupported.length > 0 ? { unsupported: result.value.unsupported } : {}),
         ...(result.value.foundIn ? { foundIn: { ...result.value.foundIn } } : {})
@@ -2553,9 +2604,7 @@ export async function finishDevicePairingAction(): Promise<{
     if (over) return { error: over };
     const result = await guard(async () => {
         await devices.syncDevices(install.id);
-        const { current } = await currentPlace(install.id);
         return {
-            list: await devices.listDevices(install.id, current.id),
             connected: await deviceAccounts.listAccounts(install.id)
         };
     });
@@ -2563,7 +2612,7 @@ export async function finishDevicePairingAction(): Promise<{
         const connected = await guard(() => deviceAccounts.listAccounts(install.id));
         return { error: result.error, accounts: connected.value };
     }
-    return { devices: result.value.list, accounts: result.value.connected };
+    return { accounts: result.value.connected };
 }
 
 /** Take one connection away, and the devices and their history with it. */
@@ -2575,14 +2624,12 @@ export async function finishDevicePairingAction(): Promise<{
 export async function settleGoneDeviceAction(
     deviceId: string,
     choice: "restore" | "forget"
-): Promise<{ devices?: DeviceView[]; error?: string }> {
+): Promise<{ error?: string }> {
     const { user, install } = await requireHome("home.manage");
     const over = await overLimit(user.id, "edit", { device: String(deviceId) });
     if (over) return { error: over };
     const result = await guard(async () => {
         await devices.settleGoneDevice(install.id, String(deviceId), String(choice));
-        const { current } = await currentPlace(install.id);
-        return devices.listDevices(install.id, current.id);
     });
     if (result.error) return { error: result.error };
     await recordAudit({
@@ -2591,7 +2638,7 @@ export async function settleGoneDeviceAction(
         targetType: "installedApp",
         targetId: install.id
     });
-    return { devices: result.value };
+    return {};
 }
 
 export async function disconnectDeviceAccountAction(accountId: string): Promise<{
@@ -2604,9 +2651,7 @@ export async function disconnectDeviceAccountAction(accountId: string): Promise<
     if (over) return { error: over };
     const result = await guard(async () => {
         await deviceAccounts.disconnectAccount(install.id, String(accountId));
-        const { current } = await currentPlace(install.id);
         return {
-            list: await devices.listDevices(install.id, current.id),
             connected: await deviceAccounts.listAccounts(install.id)
         };
     });
@@ -2617,7 +2662,7 @@ export async function disconnectDeviceAccountAction(accountId: string): Promise<
         targetType: "installedApp",
         targetId: install.id
     });
-    return { devices: result.value?.list, accounts: result.value?.connected };
+    return { accounts: result.value?.connected };
 }
 
 /** Turn one of a connected account's switches on or off, without signing in. */

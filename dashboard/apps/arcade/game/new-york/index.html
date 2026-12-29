@@ -8,6 +8,10 @@
   <meta name="geo" content="./GEO_FILE" />
   <meta name="buildings" content="./BUILDINGS_FILE" />
   <meta name="trees" content="./TREES_FILE" />
+  <!-- The city's data comes down while the code is still being read, which takes a slow device seconds -->
+  <link rel="preload" as="fetch" crossorigin="anonymous" href="./GEO_FILE" />
+  <link rel="preload" as="fetch" crossorigin="anonymous" href="./BUILDINGS_FILE" />
+  <link rel="preload" as="fetch" crossorigin="anonymous" href="./TREES_FILE" />
   <script type="module" src="./GAME_FILE"></script>
   <link rel="stylesheet" href="./STYLE_FILE" />
 </head>

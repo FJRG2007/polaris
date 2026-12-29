@@ -40,7 +40,9 @@ const NOT_FLOATING = [
     "apps/web/src/app/(app)/analytics/replay-player.tsx",
     "apps/web/src/app/(app)/drive/viewer/pptx-view.tsx",
     "apps/web/src/app/(public)/reveal.tsx",
-    "packages/ui/src/lib/sheet-swipe.ts"
+    "packages/ui/src/lib/sheet-swipe.ts",
+    // Sizes the rows drawn in a scrolled page; nothing floats.
+    "apps/places/src/screens/devices/virtual-card-grid.tsx"
 ];
 
 describe("hand-placed floating layers", () => {

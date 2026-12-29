@@ -31,7 +31,7 @@ import {
 } from "@/lib/diagnostics/speed-test";
 
 const PERMISSION: Permission = "system.manage";
-const HREF = "/watch/connectivity";
+const HREF = "/router/connectivity";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The only host a test talks to. */

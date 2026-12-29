@@ -15,12 +15,17 @@ load.
 
 ## Party games
 
-Quiz, Three in a row, Four in a row and Sea battle are the app's own screens
+Quiz, Three in a row, Four in a row, Sea battle and the board classics (Gomoku,
+Reversi, Checkers, Dots and boxes, Mancala) are the app's own screens
 (`screens/party`), not framed pages. One state machine (`lib/party/engine.ts`)
 runs them all: the server holds it for games across devices
 (`lib/party/match-store.ts`, in memory, so a restart ends the games in progress)
 and the screen runs it for pass-and-play and against the computer. Phones join at
 `/play/<code>`; the host chooses whether somebody without an account may.
+
+The board classics keep their rules and computer player in `lib/party/boards`
+and share one screen (`screens/party/board-view.tsx`). Gomoku counts five or
+more in a row as a win.
 
 Keyboard and gamepad go through `lib/party/input.ts`: a controller's own button
 mapping is another `InputMapping` passed to `useGameInput`.
@@ -96,3 +101,16 @@ other) comes from `Gamepad.id` and picks the button labels and which button
 confirms. Players remap at `/games/controllers`; the result is saved to their
 account (`/api/arcade/controllers`), cached in the browser, and sent to a game's
 page with `polaris-game:setup`.
+
+## Phone pads and a TV
+
+A game asks for a code with `polaris-game:pad-open` and says
+`polaris-game:pad-ready` once it listens, so a phone that paired while it loaded
+is told to it again. A pad is one session: a page that reloads, a TV show that
+asks again and the phone that holds it all come back to the same pad.
+
+A game opened on a television has `?screen=tv` in its address. New York then
+starts on Low, draws at most 1280 pixels wide and plays with the TV's remote
+(`engine/tv-remote.js`): the d-pad moves, OK is the pad's A, Back opens the menu
+and holding Back leaves (the TV app sends a page a `GoBack` key and leaves when
+nothing takes it).

@@ -171,7 +171,10 @@ describe("answering a question", () => {
         turn: 0,
         winner: null,
         line: [],
-        last: null
+        last: null,
+        strike: null,
+        clock: null,
+        timedOut: false
     });
 
     it("takes back a choice that never arrived", async () => {

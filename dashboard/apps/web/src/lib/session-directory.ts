@@ -146,6 +146,9 @@ export function describeOrigin(
     return where ? `${device} - ${where}` : device;
 }
 
+/** The most session ids one "ended several" entry lists. */
+const ENDED_IDS_MAX = 200;
+
 /** Every live session a user holds, newest first, as stored. */
 async function liveSessionRows(userId: string, only?: readonly string[]) {
     return prisma.session.findMany({
@@ -553,7 +556,7 @@ export async function revokeDeviceSessions(
         await recordAudit({
             actorId: userId,
             action: "account.session.revoked-device",
-            metadata: { count, device: detail.device.device }
+            metadata: { count, device: detail.device.device, sessions: ids.slice(0, ENDED_IDS_MAX) }
         });
         await notifySessionsClosed({
             userId,
@@ -596,6 +599,12 @@ export async function revokeOtherSessions(
     userId: string,
     currentSessionId: string
 ): Promise<number> {
+    // Named before they go: the entry below is the only record of which ended.
+    const others = await prisma.session.findMany({
+        where: { userId, id: { not: currentSessionId } },
+        select: { id: true },
+        take: ENDED_IDS_MAX
+    });
     const result = await prisma.session.deleteMany({
         where: { userId, id: { not: currentSessionId } }
     });
@@ -610,7 +619,7 @@ export async function revokeOtherSessions(
         await recordAudit({
             actorId: userId,
             action: "account.session.revoked-others",
-            metadata: { count }
+            metadata: { count, sessions: others.map((row) => row.id) }
         });
         await notifySessionsClosed({
             userId,

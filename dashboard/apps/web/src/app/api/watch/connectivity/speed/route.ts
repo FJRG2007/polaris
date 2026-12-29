@@ -1,5 +1,5 @@
 /**
- * The line's speed tests for Watch > Connectivity: the latest result, the
+ * The line's speed tests for Router > Connectivity: the latest result, the
  * baseline it is judged against, the history, and the month's data spent.
  *
  * Administrators only, like the rest of the screen. Node runtime for Prisma.

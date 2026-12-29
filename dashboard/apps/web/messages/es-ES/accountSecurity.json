@@ -400,6 +400,35 @@
             "olderAddresses": "{count, plural, one {# dirección anterior} other {# direcciones anteriores}} sin mostrar",
             "lookalike": "Su hardware se parece a {device} ({score}% de coincidencia). Si ambos son tuyos, no hay nada que hacer; si no, desconecta este equipo.",
             "anotherDevice": "otro de tus dispositivos"
+        },
+        "ended": {
+            "title": "Recién cerradas",
+            "intro": "Sesiones terminadas en los últimos {days} días.",
+            "empty": "No ha terminado ninguna sesión.",
+            "unknownDevice": "Equipo desconocido",
+            "span": "Inicio {start}, fin {end}",
+            "openSpan": "Inicio {start}, último uso {end}",
+            "actions": "{count, plural, one {# acción} other {# acciones}}",
+            "more": "Ver más",
+            "loadingMore": "Cargando...",
+            "moreFailed": "No se pudo cargar más. Reintenta.",
+            "how": {
+                "signedOut": "Cerrada",
+                "revoked": "Cerrada en remoto",
+                "revokedOthers": "Cerrada con las demás",
+                "revokedDevice": "Equipo cerrado",
+                "expired": "Caducada",
+                "compromised": "Parecía robada",
+                "blocked": "Bloqueada por regla",
+                "replaced": "Límite superado",
+                "newDevice": "Equipo nuevo vetado",
+                "banned": "Cuenta vetada",
+                "lockdown": "Bloqueo",
+                "denied": "Acceso denegado",
+                "stale": "Cookie antigua",
+                "disconnected": "App desconectada",
+                "unknown": "Motivo sin registrar"
+            }
         }
     },
     "stepUp": {

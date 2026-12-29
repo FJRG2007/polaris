@@ -22,7 +22,7 @@ import { orderTotals } from "../model/pricing";
 import { publishHospitalityChange } from "./live";
 import type { Approve, Approver } from "./approval";
 import type { ReopenBillInput, VoidPaymentInput } from "../model/till-schemas";
-import { audit, LIVE, ownVenue, STANDING, touchOrder, type Actor } from "./audit";
+import { audit, LIVE, ownVenue, STANDING, touchOrder, type Actor, holdShift } from "./audit";
 
 function approvedBy(a: Approver) {
     return { id: a.id, name: a.name, via: a.via };
@@ -109,6 +109,7 @@ export async function voidPayment(
             })
         )
             return false;
+        await holdShift(tx, shift.id);
         await tx.hospitalityRefund.create({
             data: {
                 id: input.id,

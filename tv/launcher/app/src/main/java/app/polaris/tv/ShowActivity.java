@@ -10,6 +10,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.ViewConfiguration;
 import android.view.WindowManager;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -23,8 +24,8 @@ import java.util.Objects;
 
 /**
  * What somebody sent this TV, full screen: the Polaris page that draws it, in a WebView that can go nowhere else.
- * The page holds its own short-lived proof; this TV's key is never given to it. Back returns to Home and tells the
- * Polaris the show is over.
+ * The page holds its own short-lived proof; this TV's key is never given to it. Back is offered to the page (a game's
+ * menu); unused, or held, it returns to Home and tells the Polaris the show is over.
  */
 public final class ShowActivity extends Activity {
 
@@ -73,6 +74,7 @@ public final class ShowActivity extends Activity {
         setIntent(intent);
         if (web != null) web.destroy();
         web = null;
+        pendingBack = null;
         failed = false;
         load();
     }
@@ -110,6 +112,8 @@ public final class ShowActivity extends Activity {
         web.setBackgroundColor(Color.BLACK);
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
+        // A game keeps its graphics level and the place it was left at
+        settings.setDomStorageEnabled(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
@@ -177,9 +181,59 @@ public final class ShowActivity extends Activity {
         }, "polaris-show-end").start();
     }
 
+    /**
+     * Offers Back to the page first, at its innermost frame, which is where a game draws its menu; a page that has
+     * nothing to do with it (or takes too long to say) is left.
+     */
+    private static final String BACK_SCRIPT = "(function(){var w=window;try{for(;;){"
+            + "var f=w.document.querySelector('iframe');if(!f||!f.contentWindow.document)break;w=f.contentWindow;}"
+            + "}catch(e){}"
+            + "return w.dispatchEvent(new w.KeyboardEvent('keydown',{key:'GoBack',bubbles:true,cancelable:true}));})()";
+    private static final long BACK_ANSWER_MS = 2_000;
+
+    /** A Back waiting for the page's answer. */
+    private Runnable pendingBack;
+    /** Set once this press of Back has already closed the show. */
+    private boolean backHeld;
+
+    /** A short press goes to the page; holding Back always leaves. */
+    private boolean back(KeyEvent event) {
+        long held = event.getEventTime() - event.getDownTime();
+        boolean longPress = held >= ViewConfiguration.getLongPressTimeout();
+        if (event.getAction() == KeyEvent.ACTION_DOWN) {
+            if (event.getRepeatCount() == 0) backHeld = false;
+            else if (longPress) {
+                backHeld = true;
+                finish();
+            }
+            return true;
+        }
+        if (backHeld || event.isCanceled()) return true;
+        if (longPress) finish();
+        else offerBack();
+        return true;
+    }
+
+    private void offerBack() {
+        if (pendingBack != null) return;
+        WebView page = web;
+        pendingBack = () -> {
+            pendingBack = null;
+            finish();
+        };
+        page.postDelayed(pendingBack, BACK_ANSWER_MS);
+        page.evaluateJavascript(BACK_SCRIPT, unhandled -> {
+            if (pendingBack == null) return;
+            page.removeCallbacks(pendingBack);
+            if ("false".equals(unhandled)) pendingBack = null;
+            else pendingBack.run();
+        });
+    }
+
     /** The remote's media keys do not reach a page by themselves: they are passed to it by name. */
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && web != null && !failed) return back(event);
         String key = mediaKey(event.getKeyCode());
         if (key == null || web == null) return super.dispatchKeyEvent(event);
         if (event.getAction() == KeyEvent.ACTION_DOWN) {

@@ -40,6 +40,7 @@ import { audit, LIVE, ownVenue, touchOrder, type Actor } from "./audit";
 import { HospitalityRefusal } from "./outcome";
 import { publishHospitalityChange } from "./live";
 import { addLines, fireLines, openOrder } from "./orders";
+import { childId } from "./child-id";
 import { areaOfTable, itemsInArea, type AreaPricing } from "./pricing";
 import * as printing from "./printing";
 import { guestPicture } from "./public-menu";
@@ -607,7 +608,8 @@ async function submitAt(
         };
 
     // The check opens now, so the floor shows the table as taken (a kiosk's gets its pickup number).
-    const fresh = randomUUID();
+    // Made from the round's id, so the same round sent twice at once opens one check.
+    const fresh = childId(round.id, "check");
     const orderId = await openOrder(
         {
             id: fresh,
@@ -687,10 +689,18 @@ export async function acceptGuestRound(
     const round = await prisma.hospitalityGuestRound.findUnique({ where: { id: roundId } });
     if (!round) throw new HospitalityRefusal("selfOrder.gone");
     ownVenue(actor, round.venueId);
-    if (round.status === "accepted") return { orderId: round.orderId ?? "", fired: [] };
-    if (round.status !== "pending") throw new HospitalityRefusal("selfOrder.decided");
+    // Accepted with none of its lines on any check: an accept cut off half way, finished now.
+    const unfinished =
+        round.status === "accepted" &&
+        (await prisma.hospitalityOrderLine.count({
+            where: { id: { in: storedLinesSchema.parse(round.lines).map((l) => l.id) } }
+        })) === 0;
+    if (round.status === "accepted" && !unfinished)
+        return { orderId: round.orderId ?? "", fired: [] };
+    if (round.status !== "pending" && !unfinished)
+        throw new HospitalityRefusal("selfOrder.decided");
     const claim = await prisma.hospitalityGuestRound.updateMany({
-        where: { id: roundId, status: "pending" },
+        where: { id: roundId, status: round.status },
         data: { status: "accepted", decidedAt: new Date(), decidedByName: actor.name }
     });
     if (claim.count === 0) {

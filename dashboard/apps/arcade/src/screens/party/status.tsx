@@ -16,13 +16,17 @@ export function BoardStatus({ view, send, shared }: MatchProps) {
     const name = (seat: number) => view.players[seat]?.name ?? "";
     const line =
         view.phase === "over"
-            ? winner === "draw"
-                ? t("party.draw")
-                : winner === null
-                  ? ""
-                  : winner === mine
-                    ? t("party.youWin")
-                    : t("party.wins", { name: name(winner) })
+            ? view.timedOut && winner !== "draw" && winner !== null
+                ? mine !== null && mine !== winner
+                    ? t("party.youTimeUp")
+                    : t("party.timeUp", { name: name(winner === 0 ? 1 : 0) })
+                : winner === "draw"
+                  ? t("party.draw")
+                  : winner === null
+                    ? ""
+                    : winner === mine
+                      ? t("party.youWin")
+                      : t("party.wins", { name: name(winner) })
             : mine === view.turn
               ? t("party.yourTurn")
               : t("party.turnOf", { name: name(view.turn) });
@@ -32,7 +36,12 @@ export function BoardStatus({ view, send, shared }: MatchProps) {
     const colors = view.kind === "quiz" ? SEAT_COLORS.quiz : SEAT_COLORS[view.kind];
     return (
         <div className="flex w-full min-w-0 shrink-0 flex-col items-center gap-2 text-center">
-            <PlayerHeader players={view.players} turn={over ? null : view.turn} colors={colors} />
+            <PlayerHeader
+                players={view.players}
+                turn={over ? null : view.turn}
+                colors={colors}
+                clock={view.clock}
+            />
             <p
                 key={line}
                 className={cn(

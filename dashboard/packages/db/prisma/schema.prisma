@@ -4667,6 +4667,8 @@ model AuditLog {
     @@index([action])
     @@index([sessionId])
     @@index([orgId])
+    // One account's recent entries: the recently ended sessions are grouped out of them.
+    @@index([actorId, at])
     // The firewall asks this table what an address did, by hashing the address and
     // matching. Without the index that is a scan of every action ever taken.
     @@index([ipHash])
@@ -7532,6 +7534,20 @@ model ConnectivityHour {
     latencyCount   Int      @default(0)
     latencyMax     Float?
     lossSum        Float    @default(0)
+}
+
+// One stretch one internet line of a router was down, from the router alerts
+// pass. Open while endedAt is null; how long it lasted is never stored. `line`
+// is the router's port, the same key the pass watches. Kept 400 days.
+model RouterLineOutage {
+    id        String    @id @default(uuid(7)) @db.Uuid
+    routerId  String
+    line      String
+    startedAt DateTime
+    endedAt   DateTime?
+
+    @@index([routerId, startedAt])
+    @@index([endedAt])
 }
 
 // Every time the public address changed, as the sampler saw it.
@@ -15025,6 +15041,9 @@ model PlaceDevice {
     /// a number: it is theirs, and the next make will not use integers.
     externalId     String
     name           String
+    /// Name, model and zone without accents or case, which the devices screen
+    /// searches. Written by a database trigger, so no write can leave it behind.
+    searchText     String  @default("")
     /// What its maker's account called it at the last sync. A rename made at
     /// the source follows into `name` while `name` still equals this (never
     /// renamed here); once `name` differs, the name set here wins. Null on a
@@ -15137,6 +15156,8 @@ model PlaceDevice {
     // moved onto it, row and id kept (`device-handover`), rather than listed twice.
     @@unique([accountId, externalId])
     @@index([installedAppId, name, id])
+    @@index([installedAppId, kind, zone, name, id])
+    @@index([installedAppId, roomId, kind, zone, name, id])
     @@index([installedAppId])
     @@index([placeId])
     @@index([accountId])

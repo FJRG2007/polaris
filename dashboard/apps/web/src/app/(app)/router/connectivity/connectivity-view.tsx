@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Watch > Connectivity: how often this deployment lost its connection, and for
+ * Router > Connectivity, Polaris's own connection: how often this deployment lost its connection, and for
  * how long.
  *
  * The chrome paints at once - title, section headings, filters, column headers -
@@ -41,7 +41,6 @@ import {
     CardHeader,
     CardTitle,
     EmptyState,
-    PageHeader,
     Skeleton
 } from "@polaris/ui";
 
@@ -129,46 +128,44 @@ export function ConnectivityView({ admin }: { admin: boolean }) {
 
     return (
         <>
-            <PageHeader
-                title={t("connectivity.title")}
-                description={t("connectivity.description")}
-                actions={
-                    admin ? (
-                        <div className="flex items-center gap-2">
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => setSharing(true)}
-                                title={t("connectivity.share")}
-                                aria-label={t("connectivity.share")}
-                            >
-                                <Share2 aria-hidden="true" />
-                                <span className="hidden sm:inline">{t("connectivity.share")}</span>
-                            </Button>
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={checkNow}
-                                aria-disabled={checking}
-                                title={t("connectivity.checkNow")}
-                                aria-label={t("connectivity.checkNow")}
-                            >
-                                <RefreshCw
-                                    className={checking ? "animate-spin" : undefined}
-                                    aria-hidden="true"
-                                />
-                                <span className="hidden sm:inline">
-                                    {checking
-                                        ? t("connectivity.checking")
-                                        : t("connectivity.checkNow")}
-                                </span>
-                            </Button>
-                        </div>
-                    ) : (
-                        <Badge variant="neutral">{t("connectivity.sharedWithYou")}</Badge>
-                    )
-                }
-            />
+            <div className="mb-3 flex min-w-0 flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                    <h2 className="text-lg font-semibold">{t("connectivity.title")}</h2>
+                    <p className="text-sm text-muted-foreground">{t("connectivity.description")}</p>
+                </div>
+                {admin ? (
+                    <div className="flex items-center gap-2">
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setSharing(true)}
+                            title={t("connectivity.share")}
+                            aria-label={t("connectivity.share")}
+                        >
+                            <Share2 aria-hidden="true" />
+                            <span className="hidden sm:inline">{t("connectivity.share")}</span>
+                        </Button>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={checkNow}
+                            aria-disabled={checking}
+                            title={t("connectivity.checkNow")}
+                            aria-label={t("connectivity.checkNow")}
+                        >
+                            <RefreshCw
+                                className={checking ? "animate-spin" : undefined}
+                                aria-hidden="true"
+                            />
+                            <span className="hidden sm:inline">
+                                {checking ? t("connectivity.checking") : t("connectivity.checkNow")}
+                            </span>
+                        </Button>
+                    </div>
+                ) : (
+                    <Badge variant="neutral">{t("connectivity.sharedWithYou")}</Badge>
+                )}
+            </div>
             {admin ? (
                 <ShareDialog
                     open={sharing}
@@ -539,9 +536,7 @@ function OlderMonths({
                             <th className="px-4 py-2 text-end">
                                 {t("connectivity.periods.outages")}
                             </th>
-                            <th className="px-4 py-2 text-end">
-                                {t("connectivity.periods.down")}
-                            </th>
+                            <th className="px-4 py-2 text-end">{t("connectivity.periods.down")}</th>
                             <th className="px-4 py-2 text-end">
                                 {t("connectivity.periods.longest")}
                             </th>

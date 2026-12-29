@@ -232,13 +232,20 @@ async function timedFetch(
         () => controller.abort(new DOMException("timed out", "TimeoutError")),
         timeoutMs
     );
-    const signal = init.signal
-        ? AbortSignal.any([init.signal, controller.signal])
-        : controller.signal;
+    // The caller's signal stops the timer's controller too: written out, not
+    // with AbortSignal.any, which older WebViews lack and this file stays free
+    // of imports for the clients that bundle it on its own.
+    const outer = init.signal;
+    const follow = () => controller.abort(outer?.reason);
+    if (outer?.aborted) follow();
+    else outer?.addEventListener("abort", follow, { once: true });
+    const signal = controller.signal;
     try {
         return await fetchImpl(url, { ...init, signal });
     } finally {
         clearTimeout(timer);
+        // The caller's signal keeps reaching the body after the headers: a
+        // caller bounds a body that stalls with it.
     }
 }
 

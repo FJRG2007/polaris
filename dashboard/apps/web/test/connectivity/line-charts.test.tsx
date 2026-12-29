@@ -39,7 +39,7 @@ vi.mock("@/app/(app)/automations/actions", () => ({
     createAutomationAction: async () => ({ ok: true, id: "a1" })
 }));
 
-const { LineCharts } = await import("@/app/(app)/watch/connectivity/line-charts");
+const { LineCharts } = await import("@/app/(app)/router/connectivity/line-charts");
 const { sharedLineReport } = rules;
 
 const NOW = Date.UTC(2026, 9, 23, 12, 0, 0);
