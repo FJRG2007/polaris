@@ -11,6 +11,7 @@
  * prices every line and computes every total.
  */
 
+import { useLatest } from "./latest";
 import { customRateBp, customRates, defaultCustomClass, type CustomItem } from "../model/custom-item";
 import { ReceiptQrButton, useReceiptQrOffer } from "./receipt-qr";
 import {
@@ -238,8 +239,9 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
     const guestTables = useMemo(() => waitingTables(guestQueue), [guestQueue]);
 
     // One request for everything this screen draws; the cached copy shows meanwhile.
+    const latest = useLatest();
     const load = useCallback(() => {
-        unwrap(() => readServiceScreenAction({ venueId: chosenVenue() }), t("errors.loadFailed"))
+        latest(unwrap(() => readServiceScreenAction({ venueId: chosenVenue() }), t("errors.loadFailed")))
             .then((answer) => {
                 setMenu(answer.menu);
                 setFailed(null);
@@ -251,7 +253,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                 writeCache("service", answer.service);
             })
             .catch((caught: Error) => setFailed(caught.message));
-    }, [t]);
+    }, [t, latest]);
     useEffect(load, [load]);
     useHospitalityLive(venueId, load);
 

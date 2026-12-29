@@ -3262,6 +3262,7 @@
         }
     },
     "selfOrder": {
+        "notPrinted": "Order from {place} did not print. Open the check and print it again.",
         "title": "Ordering from the table",
         "hint": "Each table gets its own QR. Guests add dishes on their phone, send the round and pay at the till.",
         "enable": "Guests order from the table",

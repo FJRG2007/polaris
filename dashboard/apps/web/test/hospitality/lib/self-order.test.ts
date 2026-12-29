@@ -43,7 +43,8 @@ const db = vi.hoisted(() => ({
     openOrder: vi.fn(),
     addLines: vi.fn(),
     fireLines: vi.fn(),
-    printKitchen: vi.fn(async () => ({ printed: 1 })),
+    printKitchen: vi.fn(async () => ({ kitchen: "printed" })),
+    messages: [] as Row[],
     seq: 0
 }));
 
@@ -98,6 +99,11 @@ function table(rows: () => Row[]) {
                 count += 1;
             }
             return { count };
+        }),
+        deleteMany: vi.fn(async ({ where }: { where: Row }) => {
+            const hit = rows().filter((r) => matches(r, where));
+            for (const r of hit) rows().splice(rows().indexOf(r), 1);
+            return { count: hit.length };
         })
     };
 }
@@ -120,12 +126,14 @@ vi.mock("@polaris/db", () => {
         hospitalityGuestCall: table(() => db.calls),
         hospitalityOrder: table(() => db.orders),
         hospitalityOrderLine: table(() => db.lines),
-        hospitalityPayment: { count: vi.fn(async () => 0) }
+        hospitalityPayment: { count: vi.fn(async () => 0) },
+        hospitalityStationMessage: table(() => db.messages)
     };
     prisma.$transaction = vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run(prisma));
     return { prisma, Prisma: {} };
 });
 vi.mock("@polaris/app-host", () => ({ host: { domainService: { appBaseUrl: vi.fn(async () => "https://polaris.example.test") } } }));
+vi.mock("@polaris-app/hospitality/src/lib/i18n", () => ({ hospitalityT: async () => (key: string, values?: { place?: string }) => `${key} ${values?.place ?? ""}` }));
 vi.mock("@polaris-app/hospitality/src/lib/live", () => ({ publishHospitalityChange: db.publish }));
 vi.mock("@polaris-app/hospitality/src/lib/audit", async (load) => ({ ...(await load<object>()), audit: db.audit, touchOrder: vi.fn(async () => undefined) }));
 vi.mock("@polaris-app/hospitality/src/lib/orders", () => ({ openOrder: db.openOrder, addLines: db.addLines, fireLines: db.fireLines }));
@@ -135,6 +143,7 @@ vi.mock("@polaris-app/hospitality/src/lib/pricing", async () => {
     const { areaItem } = await import("@polaris-app/hospitality/src/model/area-menu");
     return {
         areaOfTable: vi.fn(async () => null),
+        repriceOrder: vi.fn(async () => undefined),
         itemsInArea: vi.fn(async (_db: unknown, venueId: string, area: null, products: Array<{ id: string; price: number; available: boolean; areaId: string | null }>) => {
             const own = new Map(db.overrides.filter((o) => o.venueId === venueId).map((o) => [o.productId as string, o]));
             return new Map(products.map((p) => [p.id, areaItem(p, area, (own.get(p.id) as { price: number | null; available: boolean } | undefined) ?? null, null)]));
@@ -189,6 +198,7 @@ beforeEach(() => {
     db.overrides = [];
     db.rounds = [];
     db.calls = [];
+    db.messages = [];
     db.orders = [];
     db.lines = [];
     db.seq = 0;
@@ -397,5 +407,42 @@ describe("the kiosk", () => {
         expect((await lib.readKioskRounds(kiosk, [R1])).map((r) => r.id)).toEqual([R1]);
         expect(await lib.readKioskRounds({ ...kiosk, id: "0196f1d2-0000-7000-8000-0000000000d8" }, [R1])).toEqual([]);
         expect((await lib.readGuestQueue(SUN)).rounds[0]).toMatchObject({ tableId: null, pickupNo: 7 });
+    });
+});
+
+describe("a round cut off or printed for nobody", () => {
+    it("is finished when the guest's phone asks again for one accepted with nothing on the check", async () => {
+        db.venues[0]!.selfOrderApproval = false;
+        await lib.submitTableRound(TOKEN1, PHONE, round(R1, [{ productId: PULPO }]));
+        db.lines = [];
+        db.addLines.mockClear();
+        await lib.submitTableRound(TOKEN1, PHONE, round(R1, [{ productId: PULPO }]));
+        expect(db.addLines).toHaveBeenCalledTimes(1);
+        expect(db.lines.map((l) => l.status)).toEqual(["sent"]);
+    });
+
+    it("takes the lines an accept left unsent with it when rejected", async () => {
+        await lib.submitTableRound(TOKEN1, PHONE, round(R1, [{ productId: PULPO }]));
+        db.fireLines.mockImplementationOnce(async () => {
+            throw new Error("cut off");
+        });
+        await expect(lib.acceptGuestRound(R1, waiter)).rejects.toThrow("cut off");
+        await lib.rejectGuestRound(R1, "Kitchen closed", waiter);
+        expect(db.lines).toEqual([]);
+        expect(db.orders[0]).toMatchObject({ status: "void" });
+    });
+
+    it("tells the floor when a round with no waiter has no paper", async () => {
+        db.venues[0]!.selfOrderApproval = false;
+        db.printKitchen.mockResolvedValueOnce({ kitchen: "noPrinter" });
+        await lib.submitTableRound(TOKEN1, PHONE, round(R1, [{ productId: PULPO }]));
+        expect(db.messages).toEqual([expect.objectContaining({ venueId: SUN, toStation: "floor", body: "selfOrder.notPrinted 4" })]);
+    });
+});
+
+describe("a busy counter's kiosk", () => {
+    it("takes the next guest's order while earlier ones still wait for an OK", async () => {
+        const kiosk = { id: "dev1", name: "Kiosk", device: true, venueId: SUN };
+        for (const id of [R1, R2, R3, "0196f1d2-0000-7000-8000-0000000000e4"]) expect(await lib.submitKioskRound(kiosk, round(id, [{ productId: BRAVAS }]))).toMatchObject({ ok: true });
     });
 });

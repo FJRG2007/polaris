@@ -21,6 +21,8 @@
  * Server-only.
  */
 
+import { hospitalityT } from "./i18n";
+import { MESSAGE_MAX } from "../model/kitchen-schemas";
 import { readBuffet, tierGroup } from "../model/buffet";
 import { sharedGroups } from "./modifier-sets";
 import {
@@ -41,7 +43,7 @@ import { HospitalityRefusal } from "./outcome";
 import { publishHospitalityChange } from "./live";
 import { addLines, fireLines, openOrder } from "./orders";
 import { childId } from "./child-id";
-import { areaOfTable, itemsInArea, type AreaPricing } from "./pricing";
+import { areaOfTable, itemsInArea, repriceOrder, type AreaPricing } from "./pricing";
 import * as printing from "./printing";
 import { guestPicture } from "./public-menu";
 import { projectMenu, type PublicMenu } from "../model/public-menu";
@@ -481,7 +483,8 @@ export interface GuestRoundView {
     readonly createdAt: string;
     /** A kiosk round's number, called when it is ready; null at a table. */
     readonly pickupNo: number | null;
-    readonly lines: Array<{ name: string; quantity: number; modifiers: string[]; note: string }>;
+    /** The ids say which of the phone's basket this is. */
+    readonly lines: Array<{ productId: string; modifierIds: string[]; name: string; quantity: number; modifiers: string[]; note: string }>;
 }
 
 export type SubmitAnswer =
@@ -536,6 +539,8 @@ async function roundViews(rows: readonly RoundRow[]): Promise<GuestRoundView[]> 
         createdAt: row.createdAt.toISOString(),
         pickupNo: row.orderId ? (pickup.get(row.orderId) ?? null) : null,
         lines: lines.map((l) => ({
+            productId: l.productId,
+            modifierIds: l.modifierIds,
             name: l.name,
             quantity: l.quantity,
             modifiers: l.modifiers.map((m) => m.name),
@@ -582,13 +587,12 @@ async function submitAt(
             existing.phoneId !== phoneId
         )
             return { ok: false, error: "gone" };
+        // Accepted with nothing on the check (cut off half way): the guest asking again finishes it.
+        if (existing.status === "accepted") await acceptGuestRound(round.id, opener);
         return { ok: true, round: (await roundViews([existing]))[0]! };
     }
-    const waiting = await prisma.hospitalityGuestRound.count({
-        where: place.table
-            ? { tableId: place.table.id, status: "pending" }
-            : { venueId: place.venue.id, phoneId, status: "pending" }
-    });
+    // The cap holds back a table's phones; the kiosk is the venue's own screen, one guest after another.
+    const waiting = place.table ? await prisma.hospitalityGuestRound.count({ where: { tableId: place.table.id, status: "pending" } }) : 0;
     if (waiting >= MAX_PENDING_ROUNDS) return { ok: false, error: "busy" };
     const check = checkRound(
         round.lines,
@@ -654,7 +658,12 @@ async function submitAt(
         }
         return created.count > 0;
     });
-    if (made && !place.venue.selfOrderApproval) await acceptGuestRound(round.id, opener);
+    if (made && !place.venue.selfOrderApproval) {
+        const accepted = await acceptGuestRound(round.id, opener);
+        // Nobody stands at the till for this one: the floor is told when its paper did not come out.
+        if (accepted.fired.length > 0 && (!accepted.printed || Object.values(accepted.printed).some((o) => o !== "printed" && o !== "backup")))
+            await tellNotPrinted(place, round, accepted.orderId);
+    }
     publishHospitalityChange({ venueId: place.venue.id, actorId: opener.id, topic: "orders" });
     const stored = await prisma.hospitalityGuestRound.findUnique({
         where: { id: round.id },
@@ -663,6 +672,18 @@ async function submitAt(
     return stored
         ? { ok: true, round: (await roundViews([stored]))[0]! }
         : { ok: false, error: "gone" };
+}
+
+/** A message on the floor's screens: an order sent with no waiter has no paper. */
+async function tellNotPrinted(place: Place, round: GuestRoundInput, orderId: string): Promise<void> {
+    const t = await hospitalityT();
+    const order = place.table ? null : await prisma.hospitalityOrder.findUnique({ where: { id: orderId }, select: { pickupNo: true } });
+    const where = place.table?.name ?? `#${order?.pickupNo ?? ""} ${round.name}`.trim();
+    await prisma.hospitalityStationMessage.createMany({
+        data: [{ id: childId(round.id, "unprinted"), venueId: place.venue.id, toStation: "floor", fromStation: "kitchen", body: t("selfOrder.notPrinted", { place: where }).slice(0, MESSAGE_MAX), fromName: "QR" }],
+        skipDuplicates: true
+    });
+    publishHospitalityChange({ venueId: place.venue.id, actorId: round.id, topic: "kitchen" });
 }
 
 /** A round from a table's QR; `gone` for a link that takes no orders. */
@@ -822,6 +843,11 @@ export async function rejectGuestRound(
             }
         });
         if (claim.count === 0) return false;
+        // Lines an accept cut off half way left unsent go with the rejection, never onto the bill.
+        const dropped = await tx.hospitalityOrderLine.deleteMany({
+            where: { id: { in: storedLinesSchema.parse(round.lines).map((l) => l.id) }, status: "pending" }
+        });
+        if (dropped.count > 0 && round.orderId) await repriceOrder(tx, round.orderId);
         await audit(tx, actor, {
             venueId: round.venueId,
             orderId: round.orderId,

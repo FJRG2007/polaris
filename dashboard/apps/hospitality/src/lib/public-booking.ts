@@ -106,14 +106,29 @@ export async function submitBooking(input: BookingRequest, now: number = Date.no
     if (!venue) return { ok: false, error: "gone" };
     const at = zonedInstant(input.day, input.time, venueZone(venue));
     if (at === null) return { ok: false, error: "invalid" };
-    const already = await prisma.hospitalityReservation.findUnique({ where: { id: input.id }, select: { venueId: true, at: true, source: true } });
-    if (already) {
-        // A retry of this page's own send; an id from anywhere else books nothing.
-        return already.venueId === venue.id && already.source === "online" && already.at ? { ok: true, at: already.at.toISOString() } : { ok: false, error: "invalid" };
-    }
+    const already = await prisma.hospitalityReservation.findUnique({ where: { id: input.id }, select: { venueId: true, at: true, source: true, status: true, name: true, phone: true, partySize: true, note: true } });
+    // An id from anywhere else books nothing.
+    if (already && (already.venueId !== venue.id || already.source !== "online" || !already.at)) return { ok: false, error: "invalid" };
+    // A retry of this page's own send.
+    const same = already && already.at!.getTime() === at && already.partySize === input.partySize && already.name === input.name && already.phone === input.phone && already.note === input.note;
+    if (same) return { ok: true, at: already.at!.toISOString() };
     const refused = bookingRefusal(at, input.partySize, venue.bookingMaxParty, now);
     if (refused) return { ok: false, error: refused };
     const actor: Actor = { id: input.id, name: `${input.name} (online)`, device: true, venueId: venue.id };
+    // Sent again changed, after an answer that never came: the guest's correction, never "booked" at the old time.
+    if (already) {
+        const changed = await prisma.$transaction(async (tx) => {
+            const done = await tx.hospitalityReservation.updateMany({
+                where: { id: input.id, status: "booked" },
+                data: { name: input.name, phone: input.phone, partySize: input.partySize, note: input.note, at: new Date(at) }
+            });
+            if (done.count > 0) await audit(tx, actor, { venueId: venue.id, subjectId: input.id, kind: "reservation.online", payload: { partySize: input.partySize, at: new Date(at).toISOString(), changed: true } });
+            return done.count > 0;
+        });
+        if (!changed) return { ok: false, error: "invalid" };
+        publishHospitalityChange({ venueId: venue.id, actorId: actor.id, topic: "floor" });
+        return { ok: true, at: new Date(at).toISOString() };
+    }
     const made = await prisma.$transaction(async (tx) => {
         const created = await tx.hospitalityReservation.createMany({
             data: [{ id: input.id, venueId: venue.id, kind: "booking", status: "booked", source: "online", name: input.name, phone: input.phone, partySize: input.partySize, note: input.note, at: new Date(at), byName: "" }],

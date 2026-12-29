@@ -1712,7 +1712,7 @@
     },
     {
         "id": "hospitality",
-        "version": "0.1.1",
+        "version": "0.1.2",
         "name": {
             "en-US": "Hospitality",
             "es-ES": "Hostelería"

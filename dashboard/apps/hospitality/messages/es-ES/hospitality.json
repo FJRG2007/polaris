@@ -3262,6 +3262,7 @@
         }
     },
     "selfOrder": {
+        "notPrinted": "La comanda de {place} no se ha impreso. Abre la cuenta y vuelve a imprimirla.",
         "title": "Pedidos desde la mesa",
         "hint": "Cada mesa tiene su propio QR. Los clientes piden desde el móvil, envían la ronda y pagan en caja.",
         "enable": "Pedir desde la mesa",

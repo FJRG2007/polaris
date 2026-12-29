@@ -9,6 +9,7 @@
  * Also the payment and discount dialogs the order panel opens.
  */
 
+import { useLatest } from "./latest";
 import { queuedPayments } from "../model/offline-queue";
 import { missingForReceipt } from "../model/business-data";
 import { BusinessDataNotice } from "./business-data-notice";
@@ -146,8 +147,9 @@ export function TillScreen({ manager, device = false }: { manager: boolean; devi
     // One id per cash movement being typed, so a retry is the same movement.
     const moveId = useRef(crypto.randomUUID());
 
+    const latest = useLatest();
     const load = useCallback(() => {
-        unwrap(() => readTillScreenAction({ venueId: chosenVenue() }), t("errors.loadFailed"))
+        latest(unwrap(() => readTillScreenAction({ venueId: chosenVenue() }), t("errors.loadFailed")))
             .then((answer) => {
                 setFailed(null);
                 if (answer.venue) setVenue(answer.venue);
@@ -155,7 +157,7 @@ export function TillScreen({ manager, device = false }: { manager: boolean; devi
                 setChecks(answer.checks);
             })
             .catch((caught: Error) => setFailed(caught.message));
-    }, [t]);
+    }, [t, latest]);
     useEffect(load, [load]);
     const queue = useOfflineQueue(
         load,

@@ -11,6 +11,7 @@
  * Server-only.
  */
 
+import { randomUUID } from "node:crypto";
 import { carryOver, subtotalOf } from "./carry-over";
 import { customRateBp } from "../model/custom-item";
 import { worksAt } from "../model/staff-venues";
@@ -855,6 +856,9 @@ const asJson = (value: readonly object[]) => value as unknown as Prisma.InputJso
  * gone is refused by name, so the waiter can tell the table. Adding never
  * needs the version the device saw: two waiters adding to one table both land.
  */
+/** The longest a round waits offline and still counts as taken when it was. */
+const OFFLINE_ROUND_MS = 12 * 60 * 60 * 1000;
+
 export async function addLines(input: AddLinesInput, actor: Actor): Promise<void> {
     const order = await liveOrder(input.orderId, actor);
     // The dishes chosen in set menus are read with the products: their names, stations and sold-out marks.
@@ -880,7 +884,11 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
         // The product's route (kitchen, bar, served directly) made a station for the room the table is in (model/stations).
         routerFor(prisma, order.venueId, order.tableId)
     ]);
-    const clock = clockAt(Date.now(), venueZone(venue ?? {}));
+    // A round that waited offline is priced, offered and timed as of when it was taken.
+    // The device's clock is not believed ahead of the server's, nor further back than a shift.
+    const now = Date.now();
+    const takenAt = new Date(Math.min(now, Math.max(input.offlineAt ?? now, now - OFFLINE_ROUND_MS)));
+    const clock = clockAt(takenAt, venueZone(venue ?? {}));
     // The shared option groups the products use, in one query.
     const library = await inVenueCatalog(order.venueId, () => sharedGroups(products.flatMap(setRefsOf)));
     // Catalog (at today's price, model/menu-days) -> venue -> area, in one query per layer (lib/pricing).
@@ -1140,7 +1148,7 @@ export async function addLines(input: AddLinesInput, actor: Actor): Promise<void
     }
     const added = await prisma.$transaction(async (tx) => {
         await touchOrder(tx, order.id, actor);
-        const made = await tx.hospitalityOrderLine.createMany({ data: rows, skipDuplicates: true });
+        const made = await tx.hospitalityOrderLine.createMany({ data: rows.map((row) => ({ ...row, createdAt: takenAt })), skipDuplicates: true });
         if (made.count > 0) {
             await repriceOrder(tx, order.id);
             await audit(tx, actor, {
@@ -1823,7 +1831,8 @@ export async function removeLine(
     return {
         orderId: order.id,
         reason: reason.trim(),
-        key: `line:${lineId}`,
+        // Each removal its own paper: removed, undone and removed again tells the kitchen twice.
+        key: `line:${lineId}:${randomUUID()}`,
         lines: [line, ...dishes]
             .filter((l) => l.status !== "pending" && l.status !== SET_STATUS)
             .map(voidedLine)
@@ -1879,14 +1888,24 @@ const removedLine = z
         setName: z.string().optional(),
         status: z.string(),
         discount: z.unknown(),
-        byName: z.string()
+        byName: z.string(),
+        // What the line was charged and when it was taken; absent on a removal recorded before these.
+        promoOff: z.number().int().optional(),
+        promoName: z.string().optional(),
+        held: z.boolean().optional(),
+        round: z.number().int().optional(),
+        createdAt: z.coerce.date().optional()
     })
     .passthrough();
 
 const removedLineSchema = z.object({ line: removedLine, set: z.array(removedLine).optional() });
 
-/** Undo of a removal: the line comes back as it was, from the audit trail, once. */
-export async function restoreLine(lineId: string, actor: Actor): Promise<void> {
+/**
+ * Undo of a removal: the line comes back as it was, from the audit trail, once.
+ * Answers the lines a station had, whose order the caller prints again: the
+ * kitchen was told they were off.
+ */
+export async function restoreLine(lineId: string, actor: Actor): Promise<{ orderId: string; fired: string[] } | null> {
     const event = await prisma.hospitalityAuditEvent.findFirst({
         where: {
             subjectId: lineId,
@@ -1918,8 +1937,12 @@ export async function restoreLine(lineId: string, actor: Actor): Promise<void> {
         });
         return true;
     });
-    if (restored)
-        publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
+    if (!restored) return null;
+    publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
+    const fired = [was, ...(parsed.data.set ?? [])].filter((l) => l.status !== "pending" && l.status !== SET_STATUS).map((l) => l.id);
+    if (fired.length === 0) return null;
+    publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "kitchen" });
+    return { orderId: order.id, fired };
 }
 
 /** One removed line as it was: its status back when it was voided, the row again when it was deleted. */
@@ -1960,7 +1983,12 @@ async function putBack(
             discount:
                 was.discount == null ? Prisma.DbNull : (was.discount as Prisma.InputJsonValue),
             byName: was.byName,
-            surcharge: was.surcharge ?? 0
+            surcharge: was.surcharge ?? 0,
+            promoOff: was.promoOff ?? 0,
+            promoName: was.promoName ?? "",
+            held: was.held ?? false,
+            round: was.round ?? 0,
+            ...(was.createdAt ? { createdAt: was.createdAt } : {})
         }
     });
 }
@@ -2357,7 +2385,7 @@ export async function splitOrder(input: SplitInput, actor: Actor): Promise<strin
             // Part of a set menu's line would leave its dishes behind: set menus move whole.
             if (line.status === SET_STATUS)
                 throw new HospitalityRefusal("setMenu.refused.splitWhole", { name: line.name });
-            const { id: _id, orderId: _orderId, createdAt: _createdAt, ...rest } = line;
+            const { id: _id, orderId: _orderId, ...rest } = line;
             // The surcharge goes with the units, to the cent.
             const [stays = 0, goes = 0] = allocate(line.surcharge, [
                 line.quantity - quantity,
