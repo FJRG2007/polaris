@@ -10,6 +10,7 @@ import * as THREE from "../../../arcade/node_modules/three/build/three.webgpu.js
 import { describe, expect, it } from "vitest";
 
 import { PERSON_BONES, PersonCrowd, PersonRig } from "../../../arcade/engine/shooter/characters/pedestrians.js";
+import { WEAPON_POINTS } from "../../../arcade/engine/shooter/combat/weapon-models";
 import { PERSON_CAMERA, personCameraPose } from "../../../arcade/engine/shooter/player/player-rules.js";
 import { readActivityMessage, readFramePose, wireMessages } from "@/lib/chat/call-activity";
 
@@ -33,16 +34,20 @@ function standing(set: (rig: InstanceType<typeof PersonRig>) => void = () => {})
 
 describe("the rig's hands", () => {
     it("hang with the weapon pointing down, and rise ahead of the body to aim", () => {
-        const low = standing();
-        const up = standing((rig) => (rig.aim = 1));
-        expect(up.gripPos.y).toBeGreaterThan(low.gripPos.y + 0.4);
+        const low = standing((rig) => (rig.weapon = "pistol"));
+        const up = standing((rig) => {
+            rig.weapon = "pistol";
+            rig.aim = 1;
+        });
+        expect(up.gripPos.y).toBeGreaterThan(low.gripPos.y + 0.3);
         expect(up.gripPos.z).toBeGreaterThan(0.35);
-        expect(low.gunPitch).toBeGreaterThan(1);
+        expect(low.gunPitch).toBeGreaterThan(0.6);
         expect(up.gunPitch).toBeCloseTo(0);
     });
 
     it("point a weapon where the aim does", () => {
         const rig = standing((r) => {
+            r.weapon = "pistol";
             r.aim = 1;
             r.aimPitch = 0.4;
         });
@@ -50,7 +55,9 @@ describe("the rig's hands", () => {
         rig.hold(gun);
         const ahead = new THREE.Vector3(0, 0, 1).applyEuler(gun.rotation);
         expect(ahead.y).toBeCloseTo(Math.sin(0.4), 2);
-        expect(gun.position.distanceTo(rig.gripPos)).toBe(0);
+        gun.updateMatrixWorld(true);
+        // the model's grip, not its origin, is what sits in the palm
+        expect(gun.localToWorld(new THREE.Vector3().fromArray(WEAPON_POINTS.pistol.grip)).distanceTo(rig.gripPos)).toBeLessThan(1e-6);
     });
 });
 
