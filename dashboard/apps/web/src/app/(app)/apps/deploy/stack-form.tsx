@@ -11,12 +11,13 @@ import { ServerField, useDeployServers } from "./service-form";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { ForgeKind } from "@/lib/forges/address";
 import { repoAddress } from "@/lib/repo-picker-accounts";
+import { CodeEditor } from "@/components/json-view";
 import { RepoHostMark, RepoPicker } from "@/components/repo-picker";
 import { repositoriesAction, searchRepositoriesAction } from "./repository-actions";
 import { LoginOnCreate, type LoginOnCreateValue } from "./service-login";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { FileText, HardDrive, Loader2, TriangleAlert } from "lucide-react";
-import { Button, Checkbox, Input, Select, Skeleton, Switch, Textarea } from "@polaris/ui";
+import { Button, Checkbox, Input, Select, Skeleton, Switch } from "@polaris/ui";
 import {
     createStackAction,
     readStackAction,
@@ -51,6 +52,11 @@ export function NewStackForm({
 }) {
     const t = useTranslations("deploy");
     const [pasting, setPasting] = useState(false);
+    const fileId = useId();
+    // Asked to paste it: the next key goes into the box.
+    useEffect(() => {
+        if (pasting) document.getElementById(fileId)?.focus();
+    }, [pasting, fileId]);
     const [repository, setRepository] = useState<StackRepository | null>(initial);
     const [path, setPath] = useState<string | undefined>();
     const [text, setText] = useState("");
@@ -155,14 +161,15 @@ export function NewStackForm({
         <div className="flex min-w-0 flex-col gap-3">
             {pasting ? (
                 <Field label={t("view.stack.file")} hint={t("view.stack.pasteHint")}>
-                    <Textarea
+                    <CodeEditor
+                        id={fileId}
                         value={text}
-                        onChange={(event) => setText(event.target.value)}
+                        onChange={setText}
+                        language="yaml"
+                        label={t("view.stack.file")}
                         // i18n-ignore: the start of a Compose file
                         placeholder={"services:\n  web:\n    image: nginx"}
-                        className="h-40 resize-y font-mono text-xs"
-                        spellCheck={false}
-                        autoFocus
+                        className="h-40 resize-y"
                     />
                 </Field>
             ) : repository ? (
