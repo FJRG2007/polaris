@@ -19,6 +19,8 @@ const world = vi.hoisted(() => ({
     answered: "",
     /** No way between the two servers to hold visitors on. */
     noFront: false,
+    /** Servers whose edge did not take its routes. */
+    unreached: [] as string[],
     /** The way there broke before it was needed. */
     frontBroke: false,
     /** Its domains. */
@@ -180,6 +182,7 @@ vi.mock("@/lib/deploy-service", () => ({
     syncAppRoutes: async () => {
         if (world.move?.front === "on") world.log.push("visitors to new");
         else if (world.move?.state === "rolling-back") world.log.push("visitors back to old");
+        return { unreachedHosts: new Set(world.unreached) };
     }
 }));
 vi.mock("@/lib/server-moves/copy", async (load) => ({
@@ -291,6 +294,7 @@ beforeEach(() => {
     world.noPath = "";
     world.noFront = true;
     world.frontBroke = false;
+    world.unreached = [];
     world.domains = [];
     world.edges = [];
     world.callerAway = false;
@@ -456,6 +460,15 @@ describe("visitors of a service with files", () => {
         expect(world.log).not.toContain("stop shop on old");
         expect(running.get("shop")).toBe(true);
         expect((await service.serverMoveView(APP, "owner"))?.problem?.code).toBe("private-path");
+    }, 30_000);
+
+    it("keep the old copy when its server's edge did not take the new route", async () => {
+        world.unreached = ["old-host"];
+        await start();
+        await reaches("failed");
+        expect(world.log).not.toContain("stop shop on old");
+        expect(running.get("shop")).toBe(true);
+        expect((await service.serverMoveView(APP, "owner"))?.problem?.code).toBe("old-server-away");
     }, 30_000);
 
     it("are handed over by Polaris's edge too when it serves its addresses", async () => {

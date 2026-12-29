@@ -473,7 +473,10 @@ async function handOver(row: hooks.MoveRow): Promise<void> {
         });
     }
     await prisma.serverMove.update({ where: { id: row.id }, data: { front: "on" } });
-    await deployService.syncAppRoutes();
+    const { hostId } = await targetRow(row.fromTargetId);
+    const { unreachedHosts } = await deployService.syncAppRoutes();
+    // Its edge goes on leading to the old copy, which has to stay up then.
+    if (hostId && unreachedHosts.has(hostId)) throw new MoveFailed({ code: "old-server-away" });
     await sleep(EDGE_READS_MS);
 }
 
