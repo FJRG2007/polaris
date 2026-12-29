@@ -756,9 +756,12 @@ export class SshPorts implements RuntimePorts {
                 });
                 const web = new ReadableStream<Uint8Array>({
                     start(controller) {
-                        channel.on("data", (chunk: Buffer) =>
-                            controller.enqueue(new Uint8Array(chunk))
-                        );
+                        // Read no faster than whoever asked: a volume sent on to a
+                        // slower machine would otherwise pile up in memory here.
+                        channel.on("data", (chunk: Buffer) => {
+                            controller.enqueue(new Uint8Array(chunk));
+                            if ((controller.desiredSize ?? 1) <= 0) channel.pause();
+                        });
                         channel.on("close", (code: number) => {
                             if (code === 0) {
                                 controller.close();
@@ -774,7 +777,12 @@ export class SshPorts implements RuntimePorts {
                             controller.error(channelError)
                         );
                     },
+                    pull() {
+                        channel.resume();
+                    },
                     cancel() {
+                        // Paused, it would never read as far as its own close.
+                        channel.resume();
                         channel.close();
                     }
                 });

@@ -35,6 +35,7 @@ import { ownVenue } from "../lib/audit";
 import { venueOnly } from "../model/order-schemas";
 import * as printSchemas from "../model/print-schemas";
 import { invalid, outcome, type Outcome } from "../lib/outcome";
+import { scoped } from "../lib/reach";
 import type { RecentTicket } from "../model/recent-bumps";
 import * as tillSchemas from "../model/till-schemas";
 
@@ -92,8 +93,7 @@ export async function readKitchenScreenAction(raw: unknown): Promise<
         "hospitality.orders.read",
         async (user) => {
             const venue = await resolveVenue(
-                user.device ? (user.venueId ?? null) : input.data.venueId
-            );
+                user.device ? (user.venueId ?? null) : input.data.venueId, user);
             if (!venue)
                 return {
                     venueId: null,
@@ -157,7 +157,7 @@ export async function markLinesAction(raw: unknown): Promise<Outcome<object>> {
     if (!input.success) return invalid();
     return outcome(
         "hospitality.orders.write",
-        async (user) => (await till.markLines(input.data.lineIds, input.data.ready, user), {}),
+        scoped(input.data, async (user) => (await till.markLines(input.data.lineIds, input.data.ready, user), {})),
         "kitchen"
     );
 }
@@ -267,8 +267,7 @@ export async function readTillScreenAction(raw: unknown): Promise<
         "hospitality.cash.read",
         async (user) => {
             const venue = await resolveVenue(
-                user.device ? (user.venueId ?? null) : input.data.venueId
-            );
+                user.device ? (user.venueId ?? null) : input.data.venueId, user);
             if (!venue) return { venue, till: null, checks: [] };
             const [report, checks] = await Promise.all([
                 till.xReport(venue.id),
@@ -349,7 +348,7 @@ export async function reprintZAction(
     if (!input.success) return invalid();
     return outcome(
         "hospitality.cash.write",
-        async (user) => ({ printed: await till.reprintZ(input.data.shiftId, user) }),
+        scoped(input.data, async (user) => ({ printed: await till.reprintZ(input.data.shiftId, user) })),
         "till"
     );
 }
@@ -404,17 +403,17 @@ export async function readAccountsAction(
 export async function saveAccountAction(raw: unknown): Promise<Outcome<{ id: string }>> {
     const input = tillSchemas.accountInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.cash.write", async (user) => ({
+    return outcome("hospitality.cash.write", scoped(input.data, async (user) => ({
         id: await accounts.saveAccount(input.data, user)
-    }));
+    }), { accountId: input.data.id }));
 }
 
 export async function settleAccountAction(raw: unknown): Promise<Outcome<{ owed: number }>> {
     const input = tillSchemas.settleInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.cash.write", async (user) => ({
+    return outcome("hospitality.cash.write", scoped(input.data, async (user) => ({
         owed: await accounts.settleAccount(input.data, user)
-    }));
+    })));
 }
 
 const paidChecksQuery = z.object({
@@ -502,8 +501,8 @@ export async function walkOutAction(raw: unknown): Promise<Outcome<{ lost: numbe
 export async function readPrintingAction(raw: unknown): Promise<Outcome<printing.VenuePrinting>> {
     const input = venueOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.settings.read", () =>
-        printing.readVenuePrinting(input.data.venueId)
+    return outcome("hospitality.settings.read", scoped(input.data, () =>
+        printing.readVenuePrinting(input.data.venueId))
     );
 }
 
@@ -534,9 +533,9 @@ export async function discoverPrintersAction(
 ): Promise<Outcome<{ found: { address: string; model: string | null }[] }>> {
     const input = venueOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.settings.write", async () => ({
+    return outcome("hospitality.settings.write", scoped(input.data, async () => ({
         found: await printing.discoverPrinters()
-    }));
+    })));
 }
 
 /**
@@ -579,7 +578,7 @@ export async function removePrinterAction(raw: unknown): Promise<Outcome<{ remov
     if (!input.success) return invalid();
     return outcome(
         "hospitality.settings.write",
-        async () => (await printing.removePrinter(input.data.printerId), { removed: true as const })
+        scoped(input.data, async () => (await printing.removePrinter(input.data.printerId), { removed: true as const }))
     );
 }
 
@@ -590,10 +589,10 @@ export async function setTillPrinterAction(
     if (!input.success) return invalid();
     return outcome(
         "hospitality.settings.write",
-        async () => (
+        scoped(input.data, async () => (
             await printing.setTillPrinter(input.data.venueId, input.data.printerId),
             { till: input.data.printerId }
-        )
+        ))
     );
 }
 
@@ -605,7 +604,7 @@ export async function printRefundAction(
     if (!input.success) return invalid();
     return outcome(
         "hospitality.refunds",
-        async (user) => ({ printed: await printing.printRefund(input.data.refundId, user, true) }),
+        scoped(input.data, async (user) => ({ printed: await printing.printRefund(input.data.refundId, user, true) })),
         "checks"
     );
 }
@@ -616,14 +615,14 @@ export async function setStationPrinterAction(
 ): Promise<Outcome<{ station: string; printerId: string | null }>> {
     const input = printSchemas.stationPrinterInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.settings.write", async () => {
+    return outcome("hospitality.settings.write", scoped(input.data, async () => {
         await printing.setStationPrinter(
             input.data.venueId,
             input.data.station,
             input.data.printerId
         );
         return { station: input.data.station, printerId: input.data.printerId };
-    });
+    }));
 }
 
 /** The printer that takes another's papers when that one cannot print, or none. */
@@ -632,14 +631,14 @@ export async function setBackupPrinterAction(
 ): Promise<Outcome<{ printerId: string; backupId: string | null }>> {
     const input = printSchemas.backupPrinterInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.settings.write", async () => {
+    return outcome("hospitality.settings.write", scoped(input.data, async () => {
         await printing.setBackupPrinter(
             input.data.venueId,
             input.data.printerId,
             input.data.backupId
         );
         return { printerId: input.data.printerId, backupId: input.data.backupId };
-    });
+    }));
 }
 
 /** A test page naming the printer, to see the right one answers. */
@@ -648,9 +647,9 @@ export async function printTestPageAction(
 ): Promise<Outcome<{ printed: printing.PrintOutcome }>> {
     const input = printSchemas.printerOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.settings.write", async () => ({
+    return outcome("hospitality.settings.write", scoped(input.data, async () => ({
         printed: await printing.printTestPage(input.data.printerId)
-    }));
+    })));
 }
 
 /** A virtual printer ("Grill", "Pastry") made or changed. */
@@ -658,9 +657,9 @@ export async function saveVirtualPrinterAction(raw: unknown): Promise<Outcome<{ 
     const input = printSchemas.virtualPrinterInput.safeParse(raw);
     if (!input.success) return invalid();
     const { venueId, ...fields } = input.data;
-    return outcome("hospitality.settings.write", async () => ({
+    return outcome("hospitality.settings.write", scoped(input.data, async () => ({
         id: await printing.saveVirtualPrinter(venueId, fields)
-    }));
+    })));
 }
 
 export async function removeVirtualPrinterAction(
@@ -670,10 +669,10 @@ export async function removeVirtualPrinterAction(
     if (!input.success) return invalid();
     return outcome(
         "hospitality.settings.write",
-        async () => (
+        scoped(input.data, async () => (
             await printing.removeVirtualPrinter(input.data.venueId, input.data.virtualId),
             { removed: true as const }
-        )
+        ))
     );
 }
 
@@ -681,8 +680,8 @@ export async function removeVirtualPrinterAction(
 export async function reassignPrinterAction(raw: unknown): Promise<Outcome<{ moved: number }>> {
     const input = printSchemas.reassignInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.settings.write", async () =>
-        printing.reassignPrinter(input.data.venueId, input.data.from, input.data.to)
+    return outcome("hospitality.settings.write", scoped(input.data, async () =>
+        printing.reassignPrinter(input.data.venueId, input.data.from, input.data.to))
     );
 }
 
@@ -692,9 +691,9 @@ export async function printVirtualTestPageAction(
 ): Promise<Outcome<{ printed: printing.PrintOutcome }>> {
     const input = printSchemas.virtualOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.settings.write", async () => ({
+    return outcome("hospitality.settings.write", scoped(input.data, async () => ({
         printed: await printing.printVirtualTestPage(input.data.venueId, input.data.virtualId)
-    }));
+    })));
 }
 
 /** Another copy of a paid check's receipt (never opens the drawer). */
@@ -705,7 +704,7 @@ export async function printReceiptAction(
     if (!input.success) return invalid();
     return outcome(
         "hospitality.payments.write",
-        async (user) => ({ printed: await printing.printReceipt(input.data.orderId, user, true) }),
+        scoped(input.data, async (user) => ({ printed: await printing.printReceipt(input.data.orderId, user, true) })),
         "pay"
     );
 }
@@ -716,7 +715,7 @@ export async function receiptLinkAction(raw: unknown): Promise<Outcome<{ link: s
     if (!input.success) return invalid();
     return outcome(
         "hospitality.payments.write",
-        async (user) => ({ link: await printing.receiptLinkFor(input.data.orderId, user) }),
+        scoped(input.data, async (user) => ({ link: await printing.receiptLinkFor(input.data.orderId, user) })),
         "pay"
     );
 }
@@ -729,7 +728,7 @@ export async function printBillAction(
     if (!input.success) return invalid();
     return outcome(
         "hospitality.payments.write",
-        async (user) => ({ printed: await printing.printBill(input.data.orderId, user, true) }),
+        scoped(input.data, async (user) => ({ printed: await printing.printBill(input.data.orderId, user, true) })),
         "pay"
     );
 }

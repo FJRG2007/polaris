@@ -103,7 +103,7 @@ export const deployVolumeSource: BackupSource = {
                 "sh",
                 "-c",
                 `tar -czf ${shellQuote(inContainer)} -C ${shellQuote(runtime.volume.mountPath)} .`
-            ]);
+            ], { long: true });
             if (tarred.code !== 0) {
                 throw new SourceUnavailableError(
                     `Archiving ${runtime.volume.mountPath} failed: ${tarred.output.trim().slice(0, 400) || `exit ${tarred.code}`}`
@@ -147,7 +147,7 @@ export const deployVolumeSource: BackupSource = {
                 "sh",
                 "-c",
                 `tar -xzf ${shellQuote(inContainer)} -C ${shellQuote(runtime.volume.mountPath)}`
-            ]);
+            ], { long: true });
             if (unpacked.code !== 0) {
                 throw new SourceUnavailableError(
                     `Unpacking into ${runtime.volume.mountPath} failed: ${unpacked.output.trim().slice(0, 400)}`

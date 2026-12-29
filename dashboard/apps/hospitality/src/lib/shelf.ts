@@ -13,6 +13,7 @@
  */
 
 import type { Actor } from "./audit";
+import { adoptVenueCatalog } from "./catalog-owner";
 import { host } from "@polaris/app-host";
 import { HospitalityRefusal } from "./outcome";
 import { hasOrgPermission } from "@polaris/core";
@@ -95,6 +96,7 @@ export async function venueIsOnShelf(shelf: VenueShelf | null, venueId: string):
 export async function venueOnShelf(actor: Actor, venueId: string): Promise<void> {
     if (actor.device) return;
     if (!(await venueIsOnShelf(await openVenueShelf(actor), venueId))) throw new HospitalityRefusal("orders.gone");
+    await adoptVenueCatalog(venueId);
 }
 
 /** The most venues one shelf's id list carries into a filter. */

@@ -665,6 +665,11 @@ vi.mock("@/app/(app)/apps/databases/databases-polls", () => ({
         () => import("@/app/(app)/apps/databases/actions"),
         "listTunnelServersAction",
         0
+    ),
+    transferList: forward(
+        () => import("@/app/(app)/apps/databases/data-actions"),
+        "listTransfersAction",
+        0
     )
 }));
 

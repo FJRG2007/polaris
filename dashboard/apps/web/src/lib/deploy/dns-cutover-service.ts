@@ -188,7 +188,7 @@ export async function cutoverTargets(
 
 /** The Cloudflare token and zone that hold this hostname's record, when Polaris has
  *  one: the token of a domain the project's owner proved, else the instance's own. */
-async function zoneFor(
+export async function zoneFor(
     hostname: string,
     owner: { ownerId: string; orgId: string | null }
 ): Promise<{ token: string; zoneId: string } | null> {
@@ -222,7 +222,7 @@ async function zoneFor(
 }
 
 /** What the public resolvers answer for the name today, and the longest TTL left. */
-async function publicAnswer(hostname: string): Promise<{ values: string[]; ttl: number | null }> {
+export async function publicAnswer(hostname: string): Promise<{ values: string[]; ttl: number | null }> {
     try {
         const answers = await publicResolver().resolve4(hostname, { ttl: true });
         return {

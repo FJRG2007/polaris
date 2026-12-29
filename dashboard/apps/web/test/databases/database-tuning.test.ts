@@ -55,14 +55,16 @@ describe("tuningView", () => {
     it("sizes for the memory limit when one is set, without asking the container", async () => {
         state.findUnique.mockResolvedValue({ memoryLimitMb: 2048 });
         state.runIn.mockResolvedValueOnce({ code: 0, output: "shared_buffers|128MB\n" });
+        state.runIn.mockResolvedValueOnce({ code: 0, output: "60000\n" });
         const view = await tuning.tuningView(DB, "owner");
         expect(view.ramSource).toBe("limit");
+        expect(view.queryLimit).toBe(60);
         expect(view.settings.find((entry) => entry.name === "shared_buffers")).toEqual({
             name: "shared_buffers",
             current: "128MB",
             suggested: "512MB"
         });
-        expect(state.runIn).toHaveBeenCalledTimes(1);
+        expect(state.runIn.mock.calls.flatMap(([, argv]) => argv)).not.toContain("/proc/meminfo");
         expect(view.applyRefusal).toBeNull();
     });
 

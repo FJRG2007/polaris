@@ -78,7 +78,11 @@ vi.mock("@polaris/db", () => ({
         $transaction: async (operations: Promise<unknown>[]) => Promise.all(operations)
     }
 }));
-vi.mock("@polaris/ssh", () => ({ execCommand: vi.fn(), openSshClient: vi.fn() }));
+vi.mock("@polaris/ssh", async (original) => ({
+    ...(await original<typeof import("@polaris/ssh")>()),
+    execCommand: vi.fn(),
+    openSshClient: vi.fn()
+}));
 vi.mock("@/lib/host-service", () => ({ deleteHost, getHostConnection }));
 vi.mock("@/lib/deploy-target-service", () => ({
     getOrCreateLocalTarget: async () => ({ id: NEW_TARGET }),

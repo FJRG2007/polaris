@@ -692,7 +692,8 @@
             "root": "Root directory",
             "dockerfile": "Dockerfile",
             "health": "Health check",
-            "copies": "Copies"
+            "copies": "Copies",
+            "preDeploy": "Run before the deploy"
         },
         "title": "Settings from the repository",
         "hint": "Read from its own deploy files. Anything typed above still wins.",

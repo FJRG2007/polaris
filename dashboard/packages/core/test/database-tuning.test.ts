@@ -100,3 +100,26 @@ describe("applyTuningCommands", () => {
         ).toThrow();
     });
 });
+
+describe("how long a query may run", () => {
+    it("reads what PostgreSQL answers, in seconds", () => {
+        expect(tuning.parseQueryLimit("0\n")).toBe(0);
+        expect(tuning.parseQueryLimit("60000\n")).toBe(60);
+        expect(tuning.parseQueryLimit("1500")).toBe(2);
+        expect(tuning.parseQueryLimit("psql: error")).toBeNull();
+    });
+
+    it("saves it and has the running server read it, without a restart", () => {
+        const said = tuning.setQueryLimitCommands(pg, 60).map((command) => command.argv.at(-1));
+        expect(said).toEqual([
+            "ALTER SYSTEM SET statement_timeout = '60s'",
+            "SELECT pg_reload_conf()"
+        ]);
+    });
+
+    it("refuses an engine whose backups it would cut off, and a value not offered", () => {
+        expect(() => tuning.setQueryLimitCommands(my, 60)).toThrow();
+        expect(() => tuning.setQueryLimitCommands(maria, 60)).toThrow();
+        expect(() => tuning.setQueryLimitCommands(pg, 61 as never)).toThrow();
+    });
+});

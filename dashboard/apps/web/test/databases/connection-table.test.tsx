@@ -65,6 +65,21 @@ vi.mock("@/app/(app)/apps/databases/actions", () => ({
     testConnectionAction: (id: string) => testConnectionAction(id),
     deleteConnectionAction: (id: string) => deleteConnectionAction(id)
 }));
+const backUpDatabaseAction = vi.fn(async (_id: string) => ({ resourceId: "resource-1" }));
+const startTransferAction = vi.fn(async (_input: unknown) => ({ id: "t1" }));
+vi.mock("@/app/(app)/apps/databases/data-actions", () => ({
+    backUpDatabaseAction: (id: string) => backUpDatabaseAction(id),
+    startTransferAction: (input: unknown) => startTransferAction(input),
+    transferPlacesAction: async () => ({ items: [], next: null }),
+    databaseBackupsAction: async () => ({
+        backups: { resourceId: null, planId: null, lastBackupAt: null, lastStatus: null, plans: [] }
+    }),
+    scheduleDatabaseBackupsAction: async () => ({ resourceId: "resource-1" })
+}));
+vi.mock("@/components/paged-picker", () => ({ PagedPicker: () => null }));
+vi.mock("@/app/(app)/apps/databases/databases-polls", () => ({
+    transferList: async () => ({ transfers: [] })
+}));
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ push, replace: () => undefined }),
     useSearchParams: () => new URLSearchParams()
@@ -97,8 +112,23 @@ function rowOf(name: string): HTMLElement {
     return row;
 }
 
-async function renderLoaded() {
-    const view = render(<DatabasesView />, { wrapper: MessagesWrapper });
+/** The options in a row's menu, opened from its three dots. */
+async function openMenu(name: string): Promise<HTMLElement> {
+    await userEvent.click(screen.getByRole("button", { name: `Actions for ${name}` }));
+    return screen.findByRole("menu");
+}
+
+const optionsIn = (menu: HTMLElement) =>
+    within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent);
+
+async function choose(name: string, option: string): Promise<void> {
+    await userEvent.click(within(await openMenu(name)).getByRole("menuitem", { name: option }));
+}
+
+async function renderLoaded(may: { canBackUp?: boolean; canMove?: boolean } = {}) {
+    const view = render(<DatabasesView {...may} />, { wrapper: MessagesWrapper });
     await screen.findByRole("button", { name: "Shop" });
     return view;
 }
@@ -147,9 +177,18 @@ describe("what each row says", () => {
     it("only offers to edit or remove what was saved here", async () => {
         await renderLoaded();
 
-        expect(screen.queryByRole("button", { name: "Remove Cache" })).toBeNull();
-        expect(screen.getByRole("button", { name: "Save Cache as a connection" })).not.toBeNull();
-        expect(screen.getByRole("button", { name: "Remove Shop" })).not.toBeNull();
+        expect(optionsIn(await openMenu("Cache"))).toEqual([
+            "Open",
+            "Test the connection",
+            "Save it as a connection"
+        ]);
+        await userEvent.keyboard("{Escape}");
+        expect(optionsIn(await openMenu("Shop"))).toEqual([
+            "Open",
+            "Test the connection",
+            "Edit",
+            "Remove"
+        ]);
     });
 });
 
@@ -217,7 +256,7 @@ describe("removing one", () => {
         const user = userEvent.setup();
         await renderLoaded();
 
-        await user.click(screen.getByRole("button", { name: "Remove Shop" }));
+        await choose("Shop", "Remove");
         const dialog = await screen.findByRole("dialog");
         expect(within(dialog).getByText("Shop")).not.toBeNull();
         await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -231,7 +270,7 @@ describe("removing one", () => {
         const user = userEvent.setup();
         await renderLoaded();
 
-        await user.click(screen.getByRole("button", { name: "Remove Shop" }));
+        await choose("Shop", "Remove");
         const dialog = await screen.findByRole("dialog");
         await user.click(within(dialog).getByRole("button", { name: "Remove" }));
 
@@ -244,12 +283,55 @@ describe("removing one", () => {
         const user = userEvent.setup();
         await renderLoaded();
 
-        await user.click(screen.getByRole("button", { name: "Remove Shop" }));
+        await choose("Shop", "Remove");
         const dialog = await screen.findByRole("dialog");
         await user.click(within(dialog).getByRole("button", { name: "Remove" }));
 
         const alert = await screen.findByRole("alert");
         expect(alert.textContent).toBe("That connection is not yours.");
         expect(screen.getByRole("button", { name: "Shop" })).not.toBeNull();
+    });
+});
+
+describe("what can be done with one", () => {
+    const EVERYTHING = { canBackUp: true, canMove: true };
+
+    it("offers the same on a right-click as behind the three dots", async () => {
+        await renderLoaded(EVERYTHING);
+        const dots = optionsIn(await openMenu("Shop"));
+        await userEvent.keyboard("{Escape}");
+        await userEvent.pointer({ keys: "[MouseRight]", target: rowOf("Shop") });
+        expect(optionsIn(await screen.findByRole("menu"))).toEqual(dots);
+        expect(dots).toEqual([
+            "Open",
+            "Test the connection",
+            "Back up now",
+            "Backups...",
+            "Copy data to...",
+            "Edit",
+            "Remove"
+        ]);
+        expect(push).not.toHaveBeenCalled();
+    });
+
+    it("backs one up and says where to follow it", async () => {
+        await renderLoaded(EVERYTHING);
+        await choose("Shop", "Back up now");
+        expect(backUpDatabaseAction).toHaveBeenCalledWith("conn-shop");
+        const link = await screen.findByRole("link", { name: "See progress" });
+        expect(link.getAttribute("href")).toBe("/apps/backups/resource-1");
+        expect(push).not.toHaveBeenCalled();
+    });
+
+    it("does not start a copy into a new database until it knows where", async () => {
+        await renderLoaded(EVERYTHING);
+        await choose("Shop", "Copy data to...");
+        const dialog = await screen.findByRole("dialog");
+        const start = within(dialog).getByRole("button", { name: "Start copying" });
+        expect((start as HTMLButtonElement).disabled).toBe(true);
+        // Nothing here runs the same engine, and it says so.
+        await userEvent.click(within(dialog).getByRole("radio", { name: /A database in the list/ }));
+        expect(within(dialog).getByText(/No other database here/)).not.toBeNull();
+        expect(startTransferAction).not.toHaveBeenCalled();
     });
 });

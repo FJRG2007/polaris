@@ -635,6 +635,12 @@
             "readOnly": "{disk} switched to read-only because of disk errors, so nothing can be saved there."
         }
     },
+    "failover": {
+        "title": "{service} now runs on {to}",
+        "body": "{from} stopped answering, so Polaris started it on its standby server.",
+        "failedTitle": "{service} is down",
+        "failedBody": "{from} stopped answering, and it did not start on {to}. Polaris keeps trying."
+    },
     "overload": {
         "thisServer": "This server",
         "unknownService": "A container",

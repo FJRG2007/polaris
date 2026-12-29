@@ -81,7 +81,7 @@ export function MovementsSection({ venueId }: { venueId: string | null }) {
                         <li key={m.id} className="flex min-w-0 items-center gap-2 px-3 py-2">
                             <div className="min-w-0 flex-1">
                                 <p className="flex min-w-0 items-center gap-2">
-                                    <span className="truncate font-medium" title={m.itemName}>{m.itemName}</span>
+                                    <span className="truncate font-medium" title={m.itemName}>{m.itemName || "-"}</span>
                                     <Badge variant={kindTone(m.kind)} className="shrink-0">{t(`stock.kinds.${knownKind(m.kind)}`)}</Badge>
                                 </p>
                                 <p className={cn(settingType.small, "truncate text-muted-foreground")}>{[format.dateTime(m.at), m.byName, m.reason].filter(Boolean).join(" - ")}</p>
@@ -216,7 +216,7 @@ function RowList({ title, rows, money, reasons }: { title: string; rows: Readonl
                 <ul className="flex min-w-0 flex-col divide-y rounded-lg border">
                     {shown.map((r, i) => (
                         <li key={`${r.itemId}:${r.reason ?? ""}:${i}`} className="flex min-w-0 items-center gap-2 px-3 py-2 text-sm">
-                            <span className="min-w-0 flex-1 truncate" title={r.name}>{r.name}{reasons && r.reason ? <span className="text-muted-foreground"> - {r.reason}</span> : null}</span>
+                            <span className="min-w-0 flex-1 truncate" title={r.name}>{r.name || "-"}{reasons && r.reason ? <span className="text-muted-foreground"> - {r.reason}</span> : null}</span>
                             <span className="shrink-0 tabular-nums text-muted-foreground">{qty(r.quantity, r.unit)}</span>
                             <span className={cn("w-24 shrink-0 text-end tabular-nums", r.value < 0 && "text-danger-ink")}>{money(r.value)}</span>
                         </li>

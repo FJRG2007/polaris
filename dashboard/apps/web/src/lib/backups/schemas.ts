@@ -81,6 +81,7 @@ const appKindSchema = z
 const coreTargetSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("polaris-database") }),
     z.object({ kind: z.literal("managed-database"), databaseId: z.string().uuid() }),
+    z.object({ kind: z.literal("external-database"), connectionId: z.string().uuid() }),
     z.object({ kind: z.literal("deploy-volume"), volumeId: z.string().uuid() }),
     z.object({ kind: z.literal("mail-server"), serverId: z.string().uuid() }),
     z.object({
@@ -106,6 +107,8 @@ export function targetSelector(target: ProtectTarget): string {
             return buildSelector("polaris-database");
         case "managed-database":
             return buildSelector("managed-database", [target.databaseId]);
+        case "external-database":
+            return buildSelector("external-database", [target.connectionId]);
         case "deploy-volume":
             return buildSelector("deploy-volume", [target.volumeId]);
         case "mail-server":

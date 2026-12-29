@@ -16,7 +16,8 @@
 
 import { z } from "zod";
 import type { Actor } from "./audit";
-import { Prisma, prisma } from "@polaris/db";
+import { Prisma } from "@polaris/db";
+import { prisma } from "./catalog-owner";
 import { HospitalityRefusal } from "./outcome";
 import { refuseOfferedDishes } from "./catalog";
 import { publishHospitalityChange } from "./live";

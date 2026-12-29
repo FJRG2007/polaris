@@ -10,7 +10,7 @@
  * Server-only.
  */
 
-import { prisma } from "@polaris/db";
+import { prisma, inVenueCatalog } from "./catalog-owner";
 import { reportVenue, salesReport } from "./reports";
 import type { AppHostTypes } from "@polaris/app-host";
 import { shelfForUser, venueIsOnShelf, venueShelfWhere, type VenueShelf } from "./shelf";
@@ -61,11 +61,11 @@ async function month(shelf: VenueShelf, venueId: string, period: string, now: Da
     ]);
     const shown = orders.slice(0, PURCHASES_CAP);
     const [suppliers, items] = await Promise.all([
-        prisma.hospitalitySupplier.findMany({ where: { id: { in: [...new Set(shown.map((order) => order.supplierId))] } }, select: { id: true, name: true, taxId: true } }),
-        prisma.hospitalityStockItem.findMany({
+        inVenueCatalog(venueId, () => prisma.hospitalitySupplier.findMany({ where: { id: { in: [...new Set(shown.map((order) => order.supplierId))] } }, select: { id: true, name: true, taxId: true } })),
+        inVenueCatalog(venueId, () => prisma.hospitalityStockItem.findMany({
             where: { id: { in: [...new Set(shown.flatMap((order) => order.lines.map((line) => line.itemId)))] } },
             select: { id: true, name: true, unit: true, category: true, sku: true }
-        })
+        }))
     ]);
     const supplierOf = new Map(suppliers.map((one) => [one.id, one]));
     const itemOf = new Map(items.map((one) => [one.id, one]));

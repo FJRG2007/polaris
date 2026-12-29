@@ -6,15 +6,17 @@
  * Server-only.
  */
 
-import { prisma } from "@polaris/db";
+import { stampOrg, shelfForUser } from "./shelf";
+import { prisma, asCatalogOwner } from "./catalog-owner";
 import type { AppHostTypes } from "@polaris/app-host";
 
 type AppMcpSearchHandler = AppHostTypes["AppMcpSearchHandler"];
 
 /** Products whose name, code or description has the query, menu order first; each one's availability next. */
-const products: AppMcpSearchHandler = async (query, _caller, limit) => {
+const products: AppMcpSearchHandler = async (query, caller, limit) => {
+    const owner = stampOrg(await shelfForUser(caller.userId));
     const words = query.trim().slice(0, 100);
-    const rows = await prisma.hospitalityProduct.findMany({
+    const rows = await asCatalogOwner(owner, async () => await prisma.hospitalityProduct.findMany({
         where: words
             ? {
                   OR: [
@@ -27,7 +29,7 @@ const products: AppMcpSearchHandler = async (query, _caller, limit) => {
         orderBy: { position: "asc" },
         take: limit,
         select: { id: true, name: true, sku: true, available: true }
-    });
+    }));
     return rows.map((row) => ({
         id: row.id,
         name: row.name,

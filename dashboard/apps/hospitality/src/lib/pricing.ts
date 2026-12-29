@@ -9,7 +9,8 @@
 
 import { z } from "zod";
 import { readModifiers } from "./orders";
-import { Prisma, prisma } from "@polaris/db";
+import { Prisma } from "@polaris/db";
+import { prisma, inVenueCatalog } from "./catalog-owner";
 import { STANDING } from "./audit";
 import { areaItem, type AreaItem } from "../model/area-menu";
 import { channelOf, clockAt, readSchedule, venueZone, type Schedule } from "../model/availability";
@@ -220,10 +221,10 @@ export async function repriceOrder(tx: Prisma.TransactionClient, orderId: string
             where: { id: order.venueId },
             select: { promoStacking: true, timeZone: true, country: true }
         }),
-        tx.hospitalityProduct.findMany({
+        inVenueCatalog(order.venueId, () => tx.hospitalityProduct.findMany({
             where: { id: { in: order.lines.flatMap((l) => (l.productId ? [l.productId] : [])) } },
             select: { id: true, categoryId: true }
-        })
+        }))
     ]);
     const category = new Map(products.map((p) => [p.id, p.categoryId]));
     // A delivery's fee is a line of the check but no dish: no offer takes anything off it.
@@ -343,7 +344,7 @@ export async function previewReprice(
         (l) => l.status !== "void" && !open.includes(l) && !free.includes(l)
     ).length;
     if (open.length === 0) return { changes: [], difference: 0, keptSent: sent };
-    const products = await db.hospitalityProduct.findMany({
+    const products = await inVenueCatalog(venueId, () => db.hospitalityProduct.findMany({
         where: { id: { in: [...new Set(open.map((l) => l.productId as string))] } },
         select: {
             id: true,
@@ -356,7 +357,7 @@ export async function previewReprice(
             category: { select: { modifierSets: true } },
             dayPrices: true
         }
-    });
+    }));
     // Today's price where a product has prices by day, as the line was charged (model/menu-days).
     const venue = await Promise.resolve()
         .then(() =>
@@ -374,7 +375,7 @@ export async function previewReprice(
         products.map((p) => ({ ...p, price: priceAt(p.price, readDayPrices(p.dayPrices), clock) }))
     );
     // Options with a price of their own in the new area (or the venue) are repriced with the dish.
-    const library = await sharedGroups(products.flatMap(setRefsOf));
+    const library = await inVenueCatalog(venueId, () => sharedGroups(products.flatMap(setRefsOf)));
     const groupsOf = new Map(
         products.map((p) => [p.id, withShared(readGroups(p.modifiers), setRefsOf(p), library)])
     );
