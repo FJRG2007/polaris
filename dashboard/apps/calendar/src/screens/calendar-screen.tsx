@@ -704,6 +704,13 @@ export function CalendarScreen({ path }: { path: string[] }) {
         else setPopover({ kind: "event", occurrence, anchor: anchorRect });
     };
 
+    /** Straight to the editor, past the summary card: a double click. An event
+     *  only shown as busy has nothing of its own to edit, so it keeps its card. */
+    const editItem = (item: GridItem) => {
+        if (item.kind === "task") openTask(item.task);
+        else if (!item.occurrence.busyOnly) openEditor(item.occurrence);
+    };
+
     /** A task's own editor: the calendar's form for a calendar's task, Tasks for
      *  a Tasks task. */
     const openTask = (task: TaskItemView) => {
@@ -2040,6 +2047,17 @@ export function CalendarScreen({ path }: { path: string[] }) {
                                             onItemClick={(item, id, anchorRect) =>
                                                 openItem(item, id, anchorRect)
                                             }
+                                            onItemOpen={(id) => {
+                                                const found = events.find(
+                                                    (event) => event.id === id
+                                                );
+                                                const item = (
+                                                    found?.extendedProps as
+                                                        | { item?: GridItem }
+                                                        | undefined
+                                                )?.item;
+                                                if (item) editItem(item);
+                                            }}
                                             onTaskToggle={(task) => void toggleTask(task)}
                                             onItemFocus={(id) => {
                                                 const found = events.find(
