@@ -18,7 +18,8 @@
     "attention": {
         "deployFailed": "El último despliegue falló",
         "domainDown": "Una dirección falla",
-        "cronFailing": "Una tarea programada falla"
+        "cronFailing": "Una tarea programada falla",
+        "crashing": "Se cae una y otra vez"
     },
     "panel": {
         "removalPending": "Borrado pendiente",
@@ -115,6 +116,14 @@
         "started": "{who} lo inició",
         "stopped": "{who} lo detuvo",
         "stoppedUnasked": "{who} lo detuvo: estaba en marcha aunque figuraba como detenido",
+        "crashed": {
+            "memory": "Se quedó sin memoria y se paró",
+            "error": "Se paró con un error",
+            "killed": "Se cerró a la fuerza",
+            "stopped": "Algo en el servidor lo paró",
+            "finished": "El programa terminó por sí solo",
+            "unknown": "Se paró sin avisar"
+        },
         "resumed": "{who} lo puso en marcha de nuevo: se detuvo por no arrancar y ya está en pie",
         "tornDown": "{who} retiró el despliegue en ejecución",
         "duplicated": "{who} lo duplicó",
@@ -537,6 +546,21 @@
         "compare": "Comparar",
         "deployLatest": "Desplegar último",
         "newerImage": "Hay una imagen más nueva"
+    },
+    "crash": {
+        "restarted": "{count, plural, one {Se paró y volvió a arrancar} other {Se paró # veces y ya funciona}}",
+        "looping": "Se cae sin parar: {count, plural, one {una vez} other {# veces}} seguidas",
+        "down": "Se paró y no volvió a arrancar",
+        "last": "Última vez, {when}.",
+        "memoryLimit": "Cambiar memoria",
+        "reasons": {
+            "memory": "Se quedó sin memoria. Dale más o busca qué la llena.",
+            "error": "El programa terminó con un error (código {code}).",
+            "killed": "Algo lo cerró a la fuerza: suele ser que el servidor va justo de memoria o que tardó demasiado en parar.",
+            "stopped": "Algo en el servidor le pidió que parase.",
+            "finished": "El programa terminó por sí solo. Un servicio tiene que seguir en marcha.",
+            "unknown": "No quedó registrado el motivo. Quizá lo digan sus logs."
+        }
     },
     "failure": {
         "failedTitle": "Por qué falló",

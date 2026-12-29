@@ -5,6 +5,7 @@
  * browser, the same way Tasks keeps its own describer in `conversation.ts`.
  */
 
+import { CRASH_REASONS } from "@/lib/service-crashes/judge";
 import type { ActivityLine } from "@/lib/activity/activity";
 import { isUnexpectedFailure } from "@/lib/unexpected-failure";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
@@ -71,6 +72,11 @@ export function describeServiceEvent(line: ActivityLine, t: ServiceT): string {
         // (`deploy/desired-state.ts`), with nobody as the author.
         case "stopped-unasked":
             return t("history.stoppedUnasked", { who });
+        // Written by the watch over services that go down (`lib/service-crashes`).
+        case "crashed": {
+            const reason = CRASH_REASONS.find((one) => one === line.toValue) ?? "unknown";
+            return t(`history.crashed.${reason}`);
+        }
         case "resumed":
             return t("history.resumed", { who });
         case "torn down":

@@ -200,6 +200,24 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: false, email: false }
     },
     {
+        id: "service.crashing",
+        group: "deploy",
+        label: "A service keeps stopping",
+        description: "A service or database went down several times in a row, or did not start again.",
+        level: "danger",
+        target: "/apps/deploy/[projectId]",
+        defaults: { inapp: true, email: true }
+    },
+    {
+        id: "service.steady",
+        group: "deploy",
+        label: "A service holds again",
+        description: "A service or database that kept stopping has stayed up for ten minutes.",
+        level: "success",
+        target: "/apps/deploy/[projectId]",
+        defaults: { inapp: true, email: false }
+    },
+    {
         id: "cron.failed",
         group: "deploy",
         label: "A scheduled job failed",

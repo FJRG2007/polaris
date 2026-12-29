@@ -55,7 +55,10 @@ describe("Deploy in Spanish", () => {
         expect(describeServiceEvent(line({ authorName: null, action: "autoscaled-cpu", fromValue: "3", toValue: "1" }), t)).toBe(
             "Polaris lo escaló de 3 a 1 copia: CPU baja"
         );
-        expect(tabAttention({ deployFailed: true, domainDown: false, cronFailing: true }, t)).toEqual({
+        expect(tabAttention(
+                { deployFailed: true, domainDown: false, cronFailing: true, crashing: false },
+                t
+            )).toEqual({
             Deployments: "El último despliegue falló",
             Cron: "Una tarea programada falla"
         });

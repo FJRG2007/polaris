@@ -20,6 +20,7 @@ import { SettingsSection } from "./settings-kit";
 import { TerminalPanel } from "./terminal-panel";
 import { useProjectCan, useProjectMayExport } from "./access-context";
 import { relativeTime } from "@/lib/relative-time";
+import { CrashCallout } from "./crash-callout";
 import { DeployCallouts } from "./deploy-callouts";
 import { LogViewer } from "@/components/log-viewer";
 import type { HttpLogEntry } from "@polaris/deploy";
@@ -337,7 +338,11 @@ export function ServiceDetail({
                     {tab !== "Settings" && (
                         <TabFrame tab={tab} id={app.id}>
                             {tab === "Deployments" && (
-                                <DeploymentsTab app={app} onChanged={onChanged} />
+                                <DeploymentsTab
+                                    app={app}
+                                    onChanged={onChanged}
+                                    onSettings={() => selectTab("Settings")}
+                                />
                             )}
                             {tab === "Variables" && <VariablesTab app={app} />}
                             {tab === "Metrics" && <MetricsTab applicationId={app.id} />}
@@ -797,7 +802,15 @@ function DeploymentMenu({
     );
 }
 
-function DeploymentsTab({ app, onChanged }: { app: ProjectApp; onChanged: () => void }) {
+function DeploymentsTab({
+    app,
+    onChanged,
+    onSettings
+}: {
+    app: ProjectApp;
+    onChanged: () => void;
+    onSettings: () => void;
+}) {
     const t = useTranslations("deployService");
     const can = useProjectCan();
     const format = useDisplayFormat();
@@ -930,6 +943,12 @@ function DeploymentsTab({ app, onChanged }: { app: ProjectApp; onChanged: () => 
                     </Button>
                 )}
             </div>
+
+            <CrashCallout
+                kind="application"
+                id={app.id}
+                {...(can("service.configure") ? { onMemory: onSettings } : {})}
+            />
 
             {items === null ? (
                 <Loading />

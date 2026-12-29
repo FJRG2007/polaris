@@ -16,6 +16,7 @@ const actions = vi.hoisted(() => {
         "projectGlanceAction",
         "deployFreshnessAction",
         "imageUpdateAction",
+        "crashAction",
         "listDeploymentsAction",
         "listPromotionsAction",
         "serverEdgeAction",
@@ -199,7 +200,8 @@ vi.mock("@/app/(app)/apps/deploy/external-actions", () => ({
 vi.mock("@/app/(app)/apps/deploy/glance-actions", () => ({
     projectGlanceAction: actions.projectGlanceAction,
     deployFreshnessAction: actions.deployFreshnessAction,
-    imageUpdateAction: actions.imageUpdateAction
+    imageUpdateAction: actions.imageUpdateAction,
+    crashAction: actions.crashAction
 }));
 vi.mock("@/app/(app)/apps/deploy/actions", () => ({
     listDeploymentsAction: actions.listDeploymentsAction,
@@ -512,6 +514,7 @@ const ROUTES: Record<string, () => Promise<{ GET?: Handler; POST?: Handler }>> =
         import("@/app/api/deploy/external-services/status/route"),
     "/api/deploy/projects/glance": () => import("@/app/api/deploy/projects/glance/route"),
     "/api/deploy/freshness": () => import("@/app/api/deploy/freshness/route"),
+    "/api/deploy/crash": () => import("@/app/api/deploy/crash/route"),
     "/api/deploy/image-update": () => import("@/app/api/deploy/image-update/route"),
     "/api/deploy/deployments": () => import("@/app/api/deploy/deployments/route"),
     "/api/deploy/promotions": () => import("@/app/api/deploy/promotions/route"),
@@ -767,6 +770,13 @@ const CASES: Case[] = [
         ask: async () => (await deploy()).deployFreshness("app-1"),
         action: "deployFreshnessAction",
         args: ["app-1"]
+    },
+    {
+        name: "whether a service keeps going down",
+        path: "/api/deploy/crash",
+        ask: async () => (await deploy()).crash("application", "app-1"),
+        action: "crashAction",
+        args: ["application", "app-1"]
     },
     {
         name: "a service's newer image",
