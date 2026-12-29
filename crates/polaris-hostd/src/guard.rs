@@ -1579,7 +1579,8 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn the_connection_holding_the_most_memory_is_the_one_stopped() {
-        let root = std::env::temp_dir().join(format!("polaris-guard-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("polaris-guard-processes-{}", std::process::id()));
         let process = |pid: u32, title: &str, kb: u64| {
             let dir = root.join(pid.to_string());
             fs::create_dir_all(&dir).unwrap();
