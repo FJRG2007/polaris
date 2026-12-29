@@ -24,7 +24,11 @@ export type Sfx =
     | "draw"
     | "tick"
     | "button"
-    | "join";
+    | "join"
+    | "flip"
+    | "capture"
+    | "box"
+    | "sow";
 
 export type Mood = "lobby" | "quiz" | "board" | "sea";
 
@@ -76,7 +80,15 @@ export const SFX: Readonly<Record<Sfx, readonly Tone[]>> = {
     draw: notes([440, 440, 349], 0.16, "triangle", 0.25),
     tick: [{ at: 0, for: 0.05, hz: 1400, wave: "square", gain: 0.12 }],
     button: [{ at: 0, for: 0.05, hz: 700, to: 500, wave: "sine", gain: 0.15 }],
-    join: notes([659, 988], 0.09, "sine", 0.3)
+    join: notes([659, 988], 0.09, "sine", 0.3),
+    flip: notes([330, 415, 494], 0.07, "triangle", 0.22),
+    capture: [
+        { at: 0, for: 0.14, hz: 1800, to: 300, wave: "noise", gain: 0.3 },
+        { at: 0.1, for: 0.16, hz: 220, to: 90, wave: "triangle", gain: 0.4 }
+    ],
+    box: notes([587, 880, 1175], 0.07, "sine", 0.28),
+    // A handful of stones, one into each pit
+    sow: notes([760, 690, 800, 720], 0.08, "triangle", 0.18)
 };
 
 interface Loop {

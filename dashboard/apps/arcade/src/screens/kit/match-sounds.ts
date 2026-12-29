@@ -30,6 +30,9 @@ export function soundsFor(prev: MatchView, next: MatchView, shared = false): Sfx
     const sounds: Sfx[] = [];
     if (next.playerCount > prev.playerCount) sounds.push("join");
     if (taken(next) > taken(prev)) sounds.push(next.kind === "four" ? "drop" : "place");
+    const made = next.position;
+    if (made?.event && prev.position && made.ply > prev.position.ply)
+        sounds.push(made.event === "move" ? "place" : made.event);
     sounds.push(...strike(prev, next));
     if (next.sides?.some((side, seat) => side.ready && !prev.sides?.[seat]?.ready))
         sounds.push("place");

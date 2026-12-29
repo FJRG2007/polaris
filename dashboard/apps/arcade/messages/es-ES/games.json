@@ -30,6 +30,26 @@
         "sea-battle": {
             "name": "Batalla naval",
             "summary": "Esconde tu flota y encuentra la otra."
+        },
+        "gomoku": {
+            "name": "Gomoku",
+            "summary": "Cinco piedras en raya en un tablero amplio."
+        },
+        "reversi": {
+            "name": "Reversi",
+            "summary": "Encierra fichas y ponlas de tu color."
+        },
+        "checkers": {
+            "name": "Damas",
+            "summary": "Salta, captura y corona tus fichas."
+        },
+        "dots-and-boxes": {
+            "name": "Puntos y cajas",
+            "summary": "Traza líneas y cierra más cajas."
+        },
+        "mancala": {
+            "name": "Mancala",
+            "summary": "Siembra piedras y llena tu granero."
         }
     },
     "invite": "Invitar a jugar",
@@ -236,6 +256,23 @@
             "failed": "No ha funcionado. Inténtalo de nuevo."
         },
         "addComputer": "Añadir máquina",
+        "howTo": "Cómo se juega",
+        "count": "{name} tiene {count}",
+        "noMoves": "{name} no puede mover y pasa turno",
+        "keepJumping": "Salta otra vez con la misma ficha",
+        "mustCapture": "Tienes que capturar",
+        "playsAgain": "{name} juega otra vez",
+        "king": "dama de {name}",
+        "lineAcross": "Línea tumbada, fila {row}, columna {column}: {content}",
+        "lineDown": "Línea en pie, fila {row}, columna {column}: {content}",
+        "pit": "{name}, hoyo {number}: {count} piedras",
+        "rules": {
+            "gomoku": "Por turnos, coloca una piedra en un cruce libre. Gana quien primero alinee cinco o más seguidas, en cualquier dirección.",
+            "reversi": "Coloca una ficha que encierre una línea del otro color contra las tuyas; las encerradas se voltean. Sin jugada posible, pasas. Gana quien tenga más fichas al final.",
+            "checkers": "Las fichas avanzan en diagonal por las casillas oscuras. Si puedes saltar, debes hacerlo y seguir saltando. La ficha que llega al fondo es dama y mueve en ambos sentidos. Quien no puede mover pierde.",
+            "dots": "Por turnos, traza una línea entre dos puntos. Cierra el cuarto lado de una caja para quedártela y jugar otra vez. Gana quien tenga más cajas.",
+            "mancala": "Elige uno de tus hoyos y sus piedras se siembran una a una alrededor. Si acabas en tu granero, repites. Si acabas en un hoyo tuyo vacío, capturas las de enfrente. Gana quien guarde más."
+        },
         "noTouch": "Los barcos no pueden tocarse, ni en las esquinas.",
         "shipName": "Barco de {length} casillas",
         "attackTitle": "Ataca a tu rival",

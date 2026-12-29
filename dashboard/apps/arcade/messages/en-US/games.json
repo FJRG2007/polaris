@@ -30,6 +30,26 @@
         "sea-battle": {
             "name": "Sea battle",
             "summary": "Hide your fleet and find the other one."
+        },
+        "gomoku": {
+            "name": "Gomoku",
+            "summary": "Five stones in a row on a wide board."
+        },
+        "reversi": {
+            "name": "Reversi",
+            "summary": "Trap discs and turn them your color."
+        },
+        "checkers": {
+            "name": "Checkers",
+            "summary": "Jump, capture and crown your pieces."
+        },
+        "dots-and-boxes": {
+            "name": "Dots and boxes",
+            "summary": "Draw lines and close the most boxes."
+        },
+        "mancala": {
+            "name": "Mancala",
+            "summary": "Sow stones and fill your store."
         }
     },
     "invite": "Invite to play",
@@ -236,6 +256,23 @@
             "failed": "It did not work. Try again."
         },
         "addComputer": "Add the computer",
+        "howTo": "How to play",
+        "count": "{name} has {count}",
+        "noMoves": "{name} has no move and is skipped",
+        "keepJumping": "Jump again with the same piece",
+        "mustCapture": "You must capture",
+        "playsAgain": "{name} plays again",
+        "king": "king of {name}",
+        "lineAcross": "Flat line, row {row}, column {column}: {content}",
+        "lineDown": "Upright line, row {row}, column {column}: {content}",
+        "pit": "{name}, pit {number}: {count} stones",
+        "rules": {
+            "gomoku": "Take turns placing a stone on any free crossing. The first to line up five or more in a row, in any direction, wins.",
+            "reversi": "Place a disc so that it traps a line of the other color against yours; the trapped discs turn over. With no such move you are skipped. Most discs at the end wins.",
+            "checkers": "Pieces move diagonally forward on dark squares. If you can jump, you must, and go on jumping while you can. A piece reaching the far side becomes a king and moves both ways. Whoever cannot move loses.",
+            "dots": "Take turns drawing one line between two dots. Close the fourth side of a box to claim it and play again. Most boxes wins.",
+            "mancala": "Pick one of your pits and its stones are sown one by one around the board. End in your store to play again. End in your own empty pit to capture the stones across. Most stones in the store wins."
+        },
         "noTouch": "Ships cannot touch, not even at the corners.",
         "shipName": "Ship of {length} cells",
         "attackTitle": "Attack your opponent",

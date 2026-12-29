@@ -9,6 +9,8 @@
  */
 
 import * as sea from "./rules/sea";
+import type { Position } from "./boards/types";
+import { isBoardKind, playMove, RULES } from "./boards/rules";
 import * as grid from "./rules/grid";
 import { quizPoints } from "./rules/quiz";
 import type { Action, PartyKind, Quiz } from "./schema";
@@ -68,6 +70,8 @@ export interface Match {
     answering: number;
     // Board games: seats are the first two players
     board: grid.Cell[];
+    /** The board classics, whose rules live in `boards`. */
+    position: Position | null;
     fleets: [sea.Ship[] | null, sea.Ship[] | null];
     /** The shots each seat has fired at the other. */
     shots: [number[], number[]];
@@ -121,6 +125,7 @@ export function createMatch(
         steppedAt: 0,
         answering: 0,
         board: grid.emptyBoard(shapeOf(kind)),
+        position: null,
         fleets: [null, null],
         shots: [[], []],
         turn: 0,
@@ -197,6 +202,7 @@ function pass(match: Match, now: number) {
 
 function beginRound(match: Match, now: number) {
     match.board = grid.emptyBoard(shapeOf(match.kind));
+    match.position = isBoardKind(match.kind) ? RULES[match.kind].start(match.starter) : null;
     match.fleets = [null, null];
     match.shots = [[], []];
     match.turn = match.starter;
@@ -283,7 +289,27 @@ function finish(match: Match, winner: grid.Seat | "draw", line: number[]) {
     if (player) player.score += 1;
 }
 
+/** A move of a board classic. A position is never changed in place. */
+function advance(match: Match, seat: grid.Seat, move: number, now: number): Match | null {
+    if (!isBoardKind(match.kind) || !match.position) return null;
+    if (match.phase !== "playing" || match.turn !== seat || late(match, now)) return null;
+    const position = playMove(match.kind, match.position, move);
+    if (!position) return null;
+    const next = copy(match);
+    next.position = position;
+    next.last = move;
+    // Banked before the turn moves on; the same player may be given another one
+    stopTurn(next, now);
+    if (position.winner !== null) finish(next, position.winner, [...position.line]);
+    else {
+        next.turn = position.turn;
+        startTurn(next, now);
+    }
+    return next;
+}
+
 function play(match: Match, seat: grid.Seat, move: number, now: number): Match | null {
+    if (isBoardKind(match.kind)) return advance(match, seat, move, now);
     if (match.kind !== "three" && match.kind !== "four") return null;
     if (match.phase !== "playing" || match.turn !== seat || late(match, now)) return null;
     const shape = shapeOf(match.kind);
@@ -524,6 +550,7 @@ export interface MatchView {
     readonly question: QuestionView | null;
     readonly answering: number;
     readonly board: readonly grid.Cell[];
+    readonly position: Position | null;
     readonly sides: readonly [SeaSide, SeaSide] | null;
     readonly turn: grid.Seat;
     readonly winner: grid.Seat | "draw" | null;
@@ -629,6 +656,7 @@ export function viewFor(match: Match, actor: Actor, now: number): MatchView {
         question: questionView(match, now),
         answering: match.answering,
         board: match.board,
+        position: match.position,
         sides: match.kind === "sea" ? [seaSide(match, 0, seat), seaSide(match, 1, seat)] : null,
         turn: match.turn,
         winner: match.winner,

@@ -16,11 +16,48 @@ export const THREE_COLORS = {
     line: "#fde047"
 } as const;
 
+export const GOMOKU_COLORS = {
+    seats: ["#a78bfa", "#fefce8"],
+    wood: ["#d9a066", "#a9713d"],
+    line: "#4a2c12"
+} as const;
+
+export const REVERSI_COLORS = {
+    seats: ["#fbbf24", "#e0f2fe"],
+    felt: "#166534",
+    line: "#052e16"
+} as const;
+
+export const CHECKERS_COLORS = {
+    seats: ["#f87171", "#fef3c7"],
+    ridge: ["#7f1d1d", "#92400e"],
+    light: "#e7d3b0",
+    dark: "#475569"
+} as const;
+
+export const DOTS_COLORS = {
+    seats: ["#38bdf8", "#fb923c"],
+    paper: "#1e293b",
+    dot: "#f8fafc"
+} as const;
+
+export const MANCALA_COLORS = {
+    seats: ["#2dd4bf", "#f472b6"],
+    wood: ["#a16207", "#713f12"],
+    pit: "#3f2107",
+    stones: ["#38bdf8", "#4ade80", "#f472b6", "#facc15", "#c084fc"]
+} as const;
+
 export const SEAT_COLORS = {
     quiz: ["#a78bfa", "#fbbf24"],
     three: THREE_COLORS.seats,
     four: FOUR_COLORS.seats,
-    sea: ["#7dd3fc", "#fb923c"]
+    sea: ["#7dd3fc", "#fb923c"],
+    gomoku: GOMOKU_COLORS.seats,
+    reversi: REVERSI_COLORS.seats,
+    checkers: CHECKERS_COLORS.seats,
+    dots: DOTS_COLORS.seats,
+    mancala: MANCALA_COLORS.seats
 } as const;
 
 /** One color a ship of the fleet, in the order of `FLEET`. */
@@ -31,7 +68,12 @@ export const ACCENTS = {
     quiz: "#7c3aed",
     three: "#0f766e",
     four: "#2563eb",
-    sea: "#0369a1"
+    sea: "#0369a1",
+    gomoku: "#a16207",
+    reversi: "#15803d",
+    checkers: "#b91c1c",
+    dots: "#0e7490",
+    mancala: "#c2410c"
 } as const;
 
 const AVATARS = [

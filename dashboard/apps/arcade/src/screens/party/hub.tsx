@@ -15,6 +15,8 @@ import { SoundControls } from "../kit/sound-controls";
 import { QuizLibrary } from "./quiz-library";
 import type { Level } from "../../lib/party/ai";
 import { useGameInput } from "./use-game-input";
+import { isBoardKind } from "../../lib/party/boards/rules";
+import { PARTY_GAMES } from "../../games/party/definitions";
 import { hostUi } from "@polaris/app-host/client";
 import { PlayOnTv, useHasTv } from "../play-on-tv";
 import { useGuestPolicy } from "../use-guest-policy";
@@ -28,13 +30,6 @@ export type Mode = "screen" | "online" | "local" | "computer";
 
 const ICONS = { screen: Tv, online: MonitorSmartphone, local: Users, computer: Bot };
 const seatKey = (code: string) => `polaris.arcade.host.${code}`;
-const GAME_IDS = {
-    quiz: "quiz",
-    three: "three-in-a-row",
-    four: "four-in-a-row",
-    sea: "sea-battle"
-} as const;
-
 export function PartyHub({
     kind,
     together,
@@ -59,7 +54,7 @@ export function PartyHub({
     /** The quiz editor or the player names are open: leaving goes through their
      *  own Cancel, which asks before unsaved work is lost. */
     const [inside, setInside] = useState(false);
-    const game = GAME_IDS[kind];
+    const game = PARTY_GAMES.find((each) => each.party === kind)!.id;
     const hasTv = useHasTv();
     // The menu has its own tune; a match brings its own with its stage
     useGameAudio(remote || local ? null : "lobby");
@@ -141,7 +136,7 @@ export function PartyHub({
             {confirmNode}
             {playing ? (
                 <GameStage
-                    title={t(`games.${game}.name`)}
+                    title={t(`games.${game}.name` as never)}
                     accent={ACCENTS[kind]}
                     mood={kind === "quiz" ? "quiz" : kind === "sea" ? "sea" : "board"}
                     exit={
@@ -169,7 +164,7 @@ export function PartyHub({
                             </Button>
                         )}
                         <h1 className="min-w-0 flex-[1_1_12rem] truncate text-2xl font-bold">
-                            {t(`games.${game}.name`)}
+                            {t(`games.${game}.name` as never)}
                         </h1>
                         <SoundControls />
                         {!inside && (
@@ -182,6 +177,11 @@ export function PartyHub({
                         <div className="kit-pop mx-auto w-full max-w-md overflow-hidden rounded-2xl shadow-lg">
                             <PartyCover party={kind} />
                         </div>
+                    )}
+                    {!inside && isBoardKind(kind) && (
+                        <p className="mx-auto max-w-xl text-center text-sm text-muted-foreground">
+                            {t(`party.rules.${kind}`)}
+                        </p>
                     )}
                     <p role="alert" className="text-sm text-danger">
                         {error && t(`party.errors.${error}`)}
