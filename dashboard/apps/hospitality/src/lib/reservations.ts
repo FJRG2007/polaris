@@ -214,8 +214,6 @@ export async function saveReservation(input: rules.ReservationInput, actor: Acto
         });
         if (!stored || stored.venueId !== input.venueId || stored.kind !== input.kind)
             throw new HospitalityRefusal("reservations.gone");
-        if (!rules.isOpenReservation(stored.status))
-            throw new HospitalityRefusal("reservations.closed");
         const same =
             stored.name === fields.name &&
             stored.phone === fields.phone &&
@@ -225,7 +223,10 @@ export async function saveReservation(input: rules.ReservationInput, actor: Acto
             stored.tableId === fields.tableId &&
             (stored.roomId ?? null) === fields.roomId &&
             stored.quotedMinutes === fields.quotedMinutes;
+        // Sent again unchanged changes nothing, even once the party has sat down.
         if (same) return false;
+        if (!rules.isOpenReservation(stored.status))
+            throw new HospitalityRefusal("reservations.closed");
         const done = await tx.hospitalityReservation.updateMany({
             where: { id: input.id, status: { in: ["booked", "waiting"] } },
             data: fields
