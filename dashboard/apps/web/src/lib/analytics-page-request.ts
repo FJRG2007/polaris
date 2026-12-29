@@ -71,9 +71,9 @@ export function isPageView(request: PageRequest): boolean {
  * where the same address asked the same host with exactly that agent marked.
  */
 export function appAgentResolver(
-    entries: readonly { readonly host: string; readonly ip: string; readonly userAgent: string | null }[]
-): (entry: { readonly host: string; readonly ip: string; readonly userAgent: string | null }) => string | null {
-    const key = (host: string, ip: string, agent: string) => `${host.toLowerCase()}|${ip}|${agent}`;
+    entries: readonly { readonly host: string | null; readonly ip: string; readonly userAgent: string | null }[]
+): (entry: { readonly host: string | null; readonly ip: string; readonly userAgent: string | null }) => string | null {
+    const key = (host: string | null, ip: string, agent: string) => `${host?.toLowerCase() ?? ""}|${ip}|${agent}`;
     const marked = new Map<string, string>();
     for (const { host, ip, userAgent } of entries) {
         if (!userAgent) continue;
