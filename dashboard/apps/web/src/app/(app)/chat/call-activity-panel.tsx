@@ -528,7 +528,7 @@ function usePoseSync({
                 aimSent.current
             );
             lampsLit.current = wire.lit;
-            aimSent.current = wire.aiming;
+            aimSent.current = wire.aiming === true;
             for (const message of wire.messages) sendActivity(others, message);
         },
         [sendActivity]

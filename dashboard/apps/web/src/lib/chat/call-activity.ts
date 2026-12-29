@@ -206,13 +206,13 @@ export function wireMessages(
     pose: Pose,
     wasLit: boolean,
     wasAiming = false
-): { messages: ActivityMessage[]; lit: boolean; aiming: boolean } {
+): { messages: ActivityMessage[]; lit: boolean; aiming?: true } {
     const { lamps, aim, ...position } = pose;
     const messages: ActivityMessage[] = [{ kind: "pose", game, pose: position }];
     if (lamps) messages.push({ kind: "lamps", game, lamps });
     else if (wasLit) messages.push({ kind: "lamps", game, lamps: LAMPS_OFF });
     if (aim || wasAiming) messages.push({ kind: "aim", game, aiming: aim === true });
-    return { messages, lit: lamps !== undefined, aiming: aim === true };
+    return { messages, lit: lamps !== undefined, ...(aim && { aiming: aim }) };
 }
 
 /** How long lit lamps last with nothing heard about them. Lit lamps go out
