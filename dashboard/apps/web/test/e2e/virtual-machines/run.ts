@@ -1,0 +1,180 @@
+/**
+ * The Virtual machines engine against two real Incus servers (servers.sh):
+ * everything a machine's page offers, and a machine that writes its clock to
+ * disk ten times a second while it is moved from one to the other.
+ *
+ * Usage: node run.mjs <the directory servers.sh wrote>
+ */
+
+import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+import { connect as tcpConnect } from "node:net";
+import { decodeTrustToken } from "../../../../virtual-machines/src/model/catalog";
+import { IncusEngine } from "../../../../virtual-machines/src/lib/engine/incus";
+
+const dir = process.argv[2]!;
+const read = (name: string) => readFileSync(join(dir, name), "utf8").trim();
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+let last = Date.now();
+function step(name: string): void {
+    const now = Date.now();
+    console.log(`ok ${name} (${((now - last) / 1000).toFixed(1)}s)`);
+    last = now;
+}
+
+async function server(name: string): Promise<IncusEngine> {
+    const token = read(`${name}.token`).split("\n").pop()!.trim();
+    const address = read(`${name}.address`);
+    const made = new IncusEngine({
+        connect: () =>
+            new Promise((resolve, reject) => {
+                const socket = tcpConnect({ host: address, port: 8443 });
+                socket.once("connect", () => resolve(socket));
+                socket.once("error", reject);
+            }),
+        identity: { certificatePem: read("client.crt"), keyPem: read("client.key"), serverFingerprint: decodeTrustToken(token)!.fingerprint },
+        project: "default",
+        pool: "default"
+    });
+    await made.trustWithToken(token, "polaris");
+    const probe = await made.probe();
+    assert.equal(probe.trusted, true);
+    console.log(`${name}: Incus ${probe.version}`);
+    return made;
+}
+
+async function status(engine: IncusEngine, name: string): Promise<string | null> {
+    return (await engine.listInstances()).find((one) => one.name === name)?.status ?? null;
+}
+
+/** Run a line in the machine once its agent answers. */
+async function sh(engine: IncusEngine, name: string, line: string, tries = 60): Promise<string> {
+    for (let left = tries; ; left -= 1) {
+        try {
+            const result = await engine.exec(name, { argv: ["sh", "-c", line] });
+            assert.equal(result.exitCode, 0, `${line}: ${result.stderr}`);
+            return result.stdout.trim();
+        } catch (caught) {
+            if (left <= 0 || caught instanceof assert.AssertionError) throw caught;
+            await sleep(2000);
+        }
+    }
+}
+
+/** Everything a machine's page offers, on one server. */
+async function everyday(one: IncusEngine, kind: "container" | "virtual-machine"): Promise<void> {
+    const name = `day-${kind === "container" ? "ct" : "vm"}`;
+    await one.createInstance({ name, kind, source: { kind: "image", alias: "debian/13" }, cpus: 1, memoryMiB: 512, diskGiB: 8, start: true });
+    await sh(one, name, "true");
+    step(`${kind}: created and answering`);
+
+    await one.writeFile(name, "/root/note.txt", Buffer.from("hello"));
+    const file = await one.readPath(name, "/root/note.txt");
+    assert.equal(file.kind === "file" && Buffer.from(file.content).toString("utf8"), "hello");
+    const folder = await one.readPath(name, "/root");
+    assert.ok(folder.kind === "directory" && folder.entries.includes("note.txt"));
+    step(`${kind}: files`);
+
+    const cut = await one.exec(name, { argv: ["timeout", "-k", "5", "1", "sh", "-c", "echo out; echo err >&2; sleep 30"] });
+    assert.deepEqual([cut.exitCode, cut.stdout.trim(), cut.stderr.trim()], [124, "out", "err"]);
+    step(`${kind}: a command, its output and its time limit`);
+
+    const usage = await one.usage(name);
+    assert.ok(usage.cpuSeconds !== null && usage.networkBytes !== null && usage.addresses.length > 0, JSON.stringify(usage));
+    await one.power(name, "pause", false);
+    assert.equal(await status(one, name), "Frozen");
+    await one.power(name, "resume", false);
+    assert.equal(await status(one, name), "Running");
+    step(`${kind}: usage, pause, resume`);
+
+    await one.createSnapshot(name, "before", new Date(Date.now() + 86_400_000));
+    await one.copyInstance({ from: name, snapshot: "before", to: `${name}-copy`, start: true });
+    assert.equal(await sh(one, `${name}-copy`, "cat /root/note.txt"), "hello");
+    await one.power(`${name}-copy`, "stop", true);
+    await one.deleteInstance(`${name}-copy`);
+    step(`${kind}: copied while it runs`);
+
+    await one.setSchedule(name, { every: "daily", keepDays: 7 });
+    assert.deepEqual((await one.listInstances()).find((row) => row.name === name)?.schedule, { every: "daily", keepDays: 7 });
+    await one.resize(name, { cpus: 2, memoryMiB: 640, diskGiB: null }).then(
+        () => step(`${kind}: resized while it runs`),
+        (caught: { detail?: string }) => console.log(`note ${kind}: not resized while it runs: ${caught.detail}`)
+    );
+    await one.deleteFile(name, "/root/note.txt");
+    await one.power(name, "stop", true);
+    await one.restoreSnapshot(name, "before");
+    await one.power(name, "start", false);
+    assert.equal(await sh(one, name, "cat /root/note.txt"), "hello");
+    await one.deleteSnapshot(name, "before");
+    step(`${kind}: snapshot restored`);
+}
+
+const CLOCK = "nohup sh -c 'while :; do date +%s%3N >> /root/clock; sync /root/clock; sleep 0.1; done' >/dev/null 2>&1 &";
+
+async function liveMove(one: IncusEngine, two: IncusEngine): Promise<void> {
+    const name = "moving";
+    await one.createInstance({ name, kind: "virtual-machine", source: { kind: "image", alias: "debian/13" }, cpus: 1, memoryMiB: 512, diskGiB: 8, start: false });
+    await one.allowLiveMoves(name);
+    await one.power(name, "start", false);
+    await sh(one, name, "true");
+    const boot = await sh(one, name, "cat /proc/sys/kernel/random/boot_id");
+    await sh(one, name, CLOCK);
+    await sleep(5000);
+    step("live move: a machine writing its clock");
+
+    let bytes = 0;
+    await one.moveTo(two, name, { live: true, whileRunning: false, refresh: false }, (count) => (bytes += count));
+    step(`live move: moved, ${(bytes / 1024 / 1024).toFixed(0)} MiB`);
+    assert.equal(await status(two, name), "Running");
+    const left = await status(one, name);
+    console.log(`the original is ${left}`);
+    assert.notEqual(left, "Running", "it must never run in both");
+
+    await sleep(5000);
+    assert.equal(await sh(two, name, "cat /proc/sys/kernel/random/boot_id"), boot, "it was not restarted");
+    const clock = (await sh(two, name, "cat /root/clock")).split("\n").map(Number);
+    let longest = 0;
+    for (let at = 1; at < clock.length; at += 1) longest = Math.max(longest, clock[at]! - clock[at - 1]!);
+    console.log(`${clock.length} ticks, the longest wait between two of them ${longest} ms`);
+    assert.ok(clock.length > 80 && longest < 10_000);
+    await one.power(name, "stop", true).catch(() => {});
+    await one.deleteInstance(name);
+    assert.equal(await status(two, name), "Running");
+    step("live move: the original removed, the machine still running");
+}
+
+/** One that cannot move while it runs: copied running, then the rest while it is off. */
+async function shortStop(one: IncusEngine, two: IncusEngine, name: string): Promise<void> {
+    await sh(one, name, "echo first > /root/kept; sync");
+    await one.moveTo(two, name, { live: false, whileRunning: true, refresh: false }, () => {});
+    step(`${name}: copied while it runs`);
+    await sh(one, name, "echo second > /root/kept; sync");
+    const off = Date.now();
+    await one.power(name, "stop", false);
+    await one.moveTo(two, name, { live: false, whileRunning: false, refresh: true }, () => {});
+    await two.power(name, "start", false);
+    console.log(`${name}: off for ${((Date.now() - off) / 1000).toFixed(1)}s`);
+    assert.equal(await sh(two, name, "cat /root/kept"), "second");
+    step(`${name}: moved with a short stop`);
+}
+
+const one = await server("one");
+const two = await server("two");
+const problems: string[] = [];
+async function attempt(name: string, work: () => Promise<void>): Promise<void> {
+    try {
+        await work();
+    } catch (caught) {
+        problems.push(name);
+        console.error(`FAILED ${name}:`, caught, (caught as { detail?: string }).detail ?? "");
+    }
+}
+await attempt("container", () => everyday(one, "container"));
+await attempt("virtual machine", () => everyday(one, "virtual-machine"));
+await attempt("live move", () => liveMove(one, two));
+await attempt("container, short stop", () => shortStop(one, two, "day-ct"));
+await attempt("virtual machine, short stop", () => shortStop(one, two, "day-vm"));
+if (problems.length > 0) console.error(`failed: ${problems.join(", ")}`);
+process.exit(problems.length > 0 ? 1 : 0);

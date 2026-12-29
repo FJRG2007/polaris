@@ -497,6 +497,7 @@
         "@polaris/ssh": "0.1.0",
         "@polaris/ui": "0.1.0",
         "lucide-react": "0.469.0",
+        "ws": "8.23.0",
         "zod": "3.25.76"
     },
     "peerDependencies": {

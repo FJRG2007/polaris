@@ -13,6 +13,7 @@
  */
 
 import { z } from "zod";
+import { operationSocket, relay } from "./incus-relay";
 import { incusRequest, type Connect, type IncusReply, type TransportIdentity } from "./incus-transport";
 import {
     EngineError,
@@ -181,6 +182,49 @@ export interface IncusOptions {
     readonly waitSeconds?: number;
 }
 
+const OPERATION_ID = /^[0-9a-f-]{8,64}$/;
+
+/** A transfer under way: its operation, and the secret of each of its sockets. */
+interface Started {
+    readonly id: string;
+    readonly secrets: Readonly<Record<string, string>>;
+}
+
+export interface MoveHow {
+    readonly live: boolean;
+    /** Copy a machine that is on, knowing its disk changes meanwhile. */
+    readonly whileRunning: boolean;
+    /** Bring an earlier copy up to date instead of making a new one. */
+    readonly refresh: boolean;
+}
+
+const configSchema = z.record(z.string(), z.unknown()).catch({});
+const devicesSchema = z.record(z.string(), z.record(z.string(), z.unknown())).catch({});
+
+const definitionSchema = z.object({
+    name: z.string(),
+    type: z.enum(["container", "virtual-machine"]),
+    status: z.string(),
+    architecture: z.string().catch(""),
+    description: z.string().catch(""),
+    ephemeral: z.boolean().catch(false),
+    profiles: z.array(z.string()).catch([]),
+    config: configSchema,
+    expanded_config: configSchema,
+    devices: devicesSchema,
+    expanded_devices: devicesSchema
+});
+
+export type InstanceDefinition = z.infer<typeof definitionSchema>;
+
+function parseJson(body: Buffer): unknown {
+    try {
+        return JSON.parse(body.toString("utf8"));
+    } catch {
+        return null;
+    }
+}
+
 export class IncusEngine implements VmEngine {
     constructor(private readonly options: IncusOptions) {}
 
@@ -245,9 +289,7 @@ export class IncusEngine implements VmEngine {
 
     /** The storage pools' names. */
     async storagePools(): Promise<string[]> {
-        const rows = z.array(z.string()).safeParse(await this.call("GET", "/1.0/storage-pools"));
-        if (!rows.success) throw new EngineError("refused", "unreadable pools");
-        return rows.data.map((path) => decodeURIComponent(path.split("/").pop() ?? "")).filter(Boolean);
+        return this.names("/1.0/storage-pools");
     }
 
     async listInstances(): Promise<InstanceSummary[]> {
@@ -315,6 +357,155 @@ export class IncusEngine implements VmEngine {
                 "snapshots.expiry": schedule?.keepDays ? `${schedule.keepDays}d` : "",
             }
         });
+    }
+
+    /** What this server can do, by the names Incus gives them. */
+    async server(): Promise<{ version: string | null; extensions: ReadonlySet<string> }> {
+        const server = z
+            .object({ api_extensions: z.array(z.string()).catch([]), environment: z.object({ server_version: z.string().optional() }).optional() })
+            .safeParse(await this.call("GET", "/1.0"));
+        if (!server.success) throw new EngineError("refused", "unreadable server");
+        return { version: server.data.environment?.server_version ?? null, extensions: new Set(server.data.api_extensions) };
+    }
+
+    /** One machine as Incus keeps it, to be made again on another server. */
+    async definition(name: string): Promise<InstanceDefinition> {
+        const row = definitionSchema.safeParse(await this.call("GET", this.instance(name)));
+        if (!row.success) throw new EngineError("refused", "unreadable instance");
+        return row.data;
+    }
+
+    async profiles(): Promise<string[]> {
+        return this.names("/1.0/profiles");
+    }
+
+    /** A network's kind and its own address, or null where this server has none by that name. */
+    async network(name: string): Promise<{ type: string; managed: boolean; address: string | null } | null> {
+        try {
+            const row = z
+                .object({ type: z.string(), managed: z.boolean().catch(false), config: z.record(z.string(), z.unknown()).catch({}) })
+                .safeParse(await this.call("GET", `/1.0/networks/${encodeURIComponent(name)}`));
+            if (!row.success) throw new EngineError("refused", "unreadable network");
+            const address = row.data.config["ipv4.address"];
+            return { type: row.data.type, managed: row.data.managed, address: typeof address === "string" && address !== "none" ? address : null };
+        } catch (caught) {
+            if (caught instanceof EngineError && caught.code === "notFound") return null;
+            throw caught;
+        }
+    }
+
+    /** Let a virtual machine be moved while it is on, counted from its next start. */
+    async allowLiveMoves(name: string): Promise<void> {
+        await this.call("PATCH", this.instance(name), { config: { "migration.stateful": "true" } });
+    }
+
+    /**
+     * Send a machine to another server, everything carried through Polaris.
+     *
+     * `live`: it keeps running until the other server has it, and is then left
+     * paused here, so it never runs in both. Otherwise the machine is off, or
+     * is copied `whileRunning` to be brought up to date with `refresh` later.
+     */
+    async moveTo(target: IncusEngine, name: string, how: MoveHow, onBytes: (count: number) => void): Promise<void> {
+        const machine = await this.definition(name);
+        const source = await this.begin(this.instance(name), {
+            migration: true,
+            live: how.live,
+            instance_only: false,
+            allow_inconsistent: how.whileRunning,
+            ...(how.live && { keep_paused: true })
+        });
+        let destination: Started;
+        try {
+            const image = machine.config["volatile.base_image"];
+            destination = await target.begin("/1.0/instances", {
+                name,
+                type: machine.type,
+                architecture: machine.architecture,
+                description: machine.description,
+                config: machine.config,
+                devices: { ...machine.devices, ...target.rootFor(machine) },
+                profiles: machine.profiles,
+                ephemeral: machine.ephemeral,
+                source: {
+                    type: "migration",
+                    mode: "push",
+                    live: how.live,
+                    refresh: how.refresh,
+                    allow_inconsistent: how.whileRunning,
+                    ...(typeof image === "string" && { "base-image": image })
+                }
+            });
+        } catch (caught) {
+            await this.cancel(source.id);
+            throw caught;
+        }
+        const open: { terminate(): void }[] = [];
+        const join = async (stream: string) => {
+            const near = await this.stream(source, stream);
+            open.push(near);
+            const far = await target.stream(destination, stream);
+            open.push(far);
+            void relay(near, far, onBytes);
+        };
+        try {
+            // Once the first is open, each side waits only seconds for the rest.
+            await join("control");
+            await Promise.all(Object.keys(source.secrets).filter((stream) => stream !== "control" && destination.secrets[stream]).map(join));
+            // The receiving side is the one that knows whether it has the machine.
+            await target.finished(destination.id);
+            await this.finished(source.id);
+        } catch (caught) {
+            for (const socket of open) socket.terminate();
+            await Promise.all([this.cancel(source.id), target.cancel(destination.id)]);
+            throw caught;
+        }
+    }
+
+    /** The machine's root disk, on this server's pool. */
+    private rootFor(machine: InstanceDefinition): Record<string, Record<string, unknown>> {
+        const found = Object.entries({ ...machine.expanded_devices, ...machine.devices }).find(([, device]) => device.type === "disk" && device.path === "/");
+        return found ? { [found[0]]: { ...found[1], pool: this.options.pool } } : {};
+    }
+
+    /** Start a transfer, which runs over sockets of its own, without waiting for it. */
+    private async begin(path: string, body: unknown): Promise<Started> {
+        const reply = await incusRequest(this.options.connect, this.options.identity, "POST", this.path(path), { json: body });
+        const parsed = envelope.safeParse(parseJson(reply.body));
+        if (!parsed.success) throw new EngineError("refused", `unreadable reply (${reply.status})`);
+        if (parsed.data.type === "error" || reply.status >= 400) throw errorFor(parsed.data.error_code ?? reply.status, parsed.data.error ?? "");
+        const started = z.object({ id: z.string().regex(OPERATION_ID), metadata: z.record(z.string(), z.unknown()).nullable() }).safeParse(parsed.data.metadata);
+        if (!started.success) throw new EngineError("refused", "async reply without an operation");
+        const secrets = Object.fromEntries(Object.entries(started.data.metadata ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+        if (!secrets.control) throw new EngineError("refused", "a transfer without its control socket");
+        return { id: started.data.id, secrets };
+    }
+
+    private stream(started: Started, name: string) {
+        return operationSocket(this.options.connect, this.options.identity, this.path(`/1.0/operations/${started.id}/websocket`, { secret: started.secrets[name]! }));
+    }
+
+    /** Wait for an operation however long it takes: a large disk takes hours. */
+    private async finished(id: string): Promise<void> {
+        for (;;) {
+            const reply = await incusRequest(this.options.connect, this.options.identity, "GET", this.path(`/1.0/operations/${id}/wait`, { timeout: "60" }), undefined, 90_000);
+            const outer = envelope.safeParse(parseJson(reply.body));
+            // An operation that ended is forgotten seconds later: the machine itself is then what answers.
+            const operation = operationSchema.safeParse(outer.success ? outer.data.metadata : null);
+            if (!operation.success) throw new EngineError("refused", (outer.success && outer.data.error) || "unreadable operation");
+            if (operation.data.status_code === 200) return;
+            if (operation.data.status_code >= 400) throw new EngineError("refused", operation.data.err);
+        }
+    }
+
+    private async cancel(id: string): Promise<void> {
+        await this.call("DELETE", `/1.0/operations/${id}`).catch(() => {});
+    }
+
+    private async names(path: string): Promise<string[]> {
+        const rows = z.array(z.string()).safeParse(await this.call("GET", path));
+        if (!rows.success) throw new EngineError("refused", "unreadable list");
+        return rows.data.map((one) => decodeURIComponent(one.split("?")[0]!.split("/").pop() ?? "")).filter(Boolean);
     }
 
     /** Run a program in the machine and read what it said once it ends. */
