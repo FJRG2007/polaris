@@ -901,7 +901,9 @@ export async function deleteServiceCommentAction(input: {
 }
 
 export async function deployApplicationAction(
-    applicationId: string
+    applicationId: string,
+    /** Build every step again instead of reusing what earlier builds left. */
+    noCache?: boolean
 ): Promise<{ error?: string; deploymentId?: string }> {
     const user = await requirePermission("deploy.manage");
     try {
@@ -918,7 +920,8 @@ export async function deployApplicationAction(
         const deploymentId = await deployService.deployApplication(
             applicationId,
             access.ownerId,
-            user.id
+            user.id,
+            noCache === true ? { noCache: true } : undefined
         );
         // The audit entry is the deploy's own; only the service's history is ours.
         await activity.record({

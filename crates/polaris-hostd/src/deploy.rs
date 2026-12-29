@@ -1369,6 +1369,8 @@ pub fn stack_down(project: &str) -> io::Result<Box<dyn Read + Send>> {
 pub struct BuildOptions {
     pub target: Option<String>,
     pub args: Vec<(String, String)>,
+    /// Build every step again and fetch the base images anew.
+    pub no_cache: bool,
 }
 
 /// The most build arguments one build takes, and the longest value.
@@ -1417,6 +1419,7 @@ pub fn parse_build_options(target: &str, args: &str) -> Result<BuildOptions, Str
     Ok(BuildOptions {
         target: (!target.is_empty()).then(|| target.to_string()),
         args: parsed,
+        no_cache: false,
     })
 }
 
@@ -1432,6 +1435,10 @@ pub fn build_args(tag: &str, dockerfile: &str, options: &BuildOptions) -> Vec<St
     if let Some(target) = &options.target {
         argv.push("--target".into());
         argv.push(target.clone());
+    }
+    if options.no_cache {
+        argv.push("--no-cache".into());
+        argv.push("--pull".into());
     }
     for (key, value) in &options.args {
         argv.push("--build-arg".into());
@@ -1610,6 +1617,7 @@ pub fn build_nixpacks(
     tag: &str,
     context_dir: &std::path::Path,
     root: &str,
+    no_cache: bool,
 ) -> io::Result<Box<dyn Read + Send>> {
     let source = if root.is_empty() {
         context_dir.to_path_buf()
@@ -1618,11 +1626,13 @@ pub fn build_nixpacks(
     };
     let mut cmd = Command::new("sh");
     cmd.arg("-c")
-        .arg("nixpacks build \"$1\" --name \"$2\" 2>&1; code=$?; rm -rf \"$3\"; exit $code")
+        .arg("nixpacks build \"$1\" --name \"$2\" $4 2>&1; code=$?; rm -rf \"$3\"; exit $code")
         .arg("sh")
         .arg(&source)
         .arg(tag)
         .arg(context_dir)
+        // Unquoted in the script on purpose: empty is no argument at all.
+        .arg(if no_cache { "--no-cache" } else { "" })
         .stdin(Stdio::null());
     stream_command(cmd)
 }
@@ -1882,6 +1892,23 @@ mod tests {
         assert_eq!(
             build_args("app:1", "Dockerfile", &BuildOptions::default()),
             vec!["build", "-t", "app:1", "-f", "Dockerfile", "-"]
+        );
+        let fresh = BuildOptions {
+            no_cache: true,
+            ..BuildOptions::default()
+        };
+        assert_eq!(
+            build_args("app:1", "Dockerfile", &fresh),
+            vec![
+                "build",
+                "-t",
+                "app:1",
+                "-f",
+                "Dockerfile",
+                "--no-cache",
+                "--pull",
+                "-"
+            ]
         );
         for bad in ["-x", "a b", "a;b", "--target"] {
             assert!(parse_build_options(bad, "").is_err(), "{bad}");
