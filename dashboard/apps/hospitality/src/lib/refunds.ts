@@ -670,6 +670,8 @@ async function reopenPaid(
                         surcharge: l.surcharge,
                         promoOff: l.promoOff,
                         promoName: l.promoName,
+                        // When it was ordered, so a later change to this check keeps its happy hour.
+                        createdAt: l.createdAt,
                         held: l.held,
                         round: l.round,
                         remakeOf: l.remakeOf ? (fresh.get(l.remakeOf) ?? l.remakeOf) : null,
