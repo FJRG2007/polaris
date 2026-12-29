@@ -42,7 +42,7 @@ export function DiffSettingsDialog({ onClose, onSaved }: { onClose: () => void; 
 
     return (
         <Dialog open onOpenChange={(open) => (open ? null : onClose())}>
-            <DialogContent className="max-h-[85dvh] overflow-y-auto">
+            <DialogContent className="max-h-[85dvh] overflow-y-auto overscroll-contain">
                 <DialogTitle>{t("reviews.settings.title")}</DialogTitle>
                 {!settings ? (
                     <Skeleton className="h-48" />
@@ -133,7 +133,7 @@ export function DiffSettingsDialog({ onClose, onSaved }: { onClose: () => void; 
                             </div>
                         ) : null}
                         {note ? <p className="whitespace-pre-wrap text-xs text-muted-foreground">{note}</p> : null}
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button variant="ghost" onClick={onClose}>
                                 {t("reviews.cancel")}
                             </Button>

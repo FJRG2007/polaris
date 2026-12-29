@@ -230,7 +230,7 @@ export function BoardBlock({ block, outline }: { block: Block; outline: readonly
                 <>
                     <Body block={block} />
                     {block.type === "divider" || guest ? null : (
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             {headings[0] ? <HeadingLink item={headings[0]} /> : null}
                             <button
                                 type="button"

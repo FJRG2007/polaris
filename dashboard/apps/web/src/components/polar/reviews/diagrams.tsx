@@ -118,7 +118,7 @@ export function FlowDiagram({ block }: { block: BlockOf<"flow_diagram"> }) {
     return (
         <div className="space-y-2">
             {block.description ? <p className="text-sm text-muted-foreground">{block.description}</p> : null}
-            <div className="overflow-auto">
+            <div className="overflow-auto overscroll-contain">
                 <div className="relative" style={{ width, height }}>
                     <svg className="absolute inset-0 text-foreground-subtle" width={width} height={height} aria-hidden>
                         {block.edges.map((edge) => {

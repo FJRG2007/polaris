@@ -156,7 +156,7 @@ export function BoardScreen({ initial, guest = null }: { initial: BoardView; gue
         <BoardContext.Provider value={context}>
             <div className="flex flex-col gap-3">
                 <header className="flex flex-wrap items-center gap-2">
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-[1_1_16rem]">
                         <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
                             {guest ? null : (
                                 <Link href="/polar/reviews" prefetch={false} className="underline">
@@ -276,7 +276,7 @@ export function BoardScreen({ initial, guest = null }: { initial: BoardView; gue
                                 placeholder={t("reviews.search")}
                             />
                             {outline.length ? (
-                                <nav aria-label={t("reviews.outline")} className="max-h-[50dvh] overflow-y-auto text-xs">
+                                <nav aria-label={t("reviews.outline")} className="max-h-[50dvh] overflow-y-auto overscroll-contain text-xs">
                                     {outline.map((item) => (
                                         <a
                                             key={item.anchor}
@@ -390,7 +390,7 @@ export function BoardScreen({ initial, guest = null }: { initial: BoardView; gue
                     {source || name ? (
                         <aside
                             aria-label={t("reviews.code.title")}
-                            className="fixed inset-x-0 bottom-0 z-30 max-h-[65dvh] overflow-auto border-t border-border bg-background p-2 lg:sticky lg:inset-auto lg:top-16 lg:z-auto lg:max-h-[80dvh] lg:w-[40%] lg:shrink-0 lg:border-t-0"
+                            className="fixed inset-x-0 bottom-0 z-30 max-h-[65dvh] overflow-auto overscroll-contain border-t border-border bg-background p-2 lg:sticky lg:inset-auto lg:top-16 lg:z-auto lg:max-h-[80dvh] lg:w-[40%] lg:shrink-0 lg:border-t-0"
                         >
                             <div className="flex items-center justify-between gap-2">
                                 <p className="min-w-0 truncate text-xs text-muted-foreground">{t("reviews.code.hint")}</p>
@@ -484,7 +484,7 @@ export function BoardScreen({ initial, guest = null }: { initial: BoardView; gue
                                     maxLength={200}
                                 />
                             )}
-                            <div className="flex justify-end gap-2">
+                            <div className="flex flex-wrap justify-end gap-2">
                                 <Button type="button" variant="ghost" onClick={() => setDialog(null)}>
                                     {t("reviews.cancel")}
                                 </Button>
