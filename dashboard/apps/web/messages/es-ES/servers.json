@@ -458,6 +458,16 @@
         "saveFailed": "No se pudo guardar este ajuste"
     },
     "overload": {
+        "reserve": {
+            "title": "Memoria de reserva",
+            "hint": "Disco que hace de memoria cuando falta, para que un pico frene el servidor en vez de pararlo.",
+            "own": "{size} de disco cubren cuando falta memoria.",
+            "other": "El servidor ya tiene la suya: {size}.",
+            "no-room": "No hay disco libre suficiente. Polaris lo intenta cada semana.",
+            "unsupported": "El disco de este servidor no lo permite.",
+            "in-use": "Se está usando, así que sigue hasta que se libere memoria.",
+            "off": "Desactivada."
+        },
         "title": "Evitar saturación",
         "hint": "Un servicio que pierde memoria o acapara los núcleos se frena antes de que tumbe el servidor.",
         "unavailable": "Actualiza Polaris para proteger este servidor de la saturación.",

@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 
 /**
- * The table is the marketplace's only view: there is no layout to pick, a
- * layout kept by an older version ("cards") is ignored, and a header's sort
- * always reaches the server's order.
+ * The catalog is cards or a table, the choice kept in the browser; a table
+ * header's sort always reaches the server's order.
  */
 
 import { MessagesWrapper } from "../../setup/i18n";
@@ -94,12 +93,12 @@ function lastSort() {
     return (input as { sort: unknown }).sort;
 }
 
-describe("the table is the only view", () => {
-    it("draws the table at once, with no layout toggle, even with a stored cards preference", async () => {
-        // What an older version kept for a browser that picked the cards.
+describe("the catalog's layout and sort", () => {
+    it("draws cards first, ignores what an older version kept, and keeps the table once picked", async () => {
+        const kept = new Map([["polaris.market.view", "table"]]);
         vi.stubGlobal("localStorage", {
-            getItem: (key: string) => (key === "polaris.market.view" ? "cards" : null),
-            setItem: () => undefined,
+            getItem: (key: string) => kept.get(key) ?? null,
+            setItem: (key: string, value: string) => kept.set(key, value),
             removeItem: () => undefined
         });
         searchMarketAction.mockResolvedValue({ items: ITEMS, nextCursor: null });
@@ -107,11 +106,11 @@ describe("the table is the only view", () => {
 
         render(<MarketSection scopes="instance" />, { wrapper: MessagesWrapper });
 
+        expect(await screen.findByRole("button", { name: "Open Model A" })).toBeTruthy();
+        expect(screen.queryByRole("table", { name: "Models" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Table" }));
         expect(await screen.findByRole("table", { name: "Models" })).toBeTruthy();
-        expect(await screen.findByRole("row", { name: "Open Model A" })).toBeTruthy();
-        expect(screen.queryByRole("button", { name: "Cards" })).toBeNull();
-        expect(screen.queryByRole("button", { name: "Table" })).toBeNull();
-        expect(screen.queryByRole("group", { name: "Layout" })).toBeNull();
+        expect(kept.get("polaris.catalog.view")).toBe("table");
     });
 
     it("sends the sort a header picks, and drops it on the third press", async () => {
@@ -123,6 +122,7 @@ describe("the table is the only view", () => {
         await waitFor(() => expect(searchMarketAction).toHaveBeenCalled());
         expect(lastSort()).toBeNull();
 
+        fireEvent.click(screen.getByRole("button", { name: "Table" }));
         const priceHeader = await screen.findByRole("button", { name: "Input $/M" });
         fireEvent.click(priceHeader);
         await waitFor(() => expect(lastSort()).toEqual({ by: "priceIn", dir: "asc" }));

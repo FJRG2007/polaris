@@ -12,7 +12,8 @@
  * Server-only.
  */
 
-import { prisma, type Prisma } from "@polaris/db";
+import { type Prisma } from "@polaris/db";
+import { prisma } from "./catalog-owner";
 import { openVenueShelf, venueShelfWhere } from "./shelf";
 import { HospitalityRefusal } from "./outcome";
 import { audit, nextNumber, type Actor } from "./audit";

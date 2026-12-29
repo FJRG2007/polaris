@@ -518,6 +518,21 @@ export function forSwarm(spec: ComposeSpec): ComposeSpec {
     };
 }
 
+/**
+ * How much of its output a container may keep on the server's disk: 100 MB, the
+ * oldest going first. Without a limit one service that repeats an error fills the
+ * disk, and everything else on the server stops with it. The driver is named
+ * because its options are refused under another one. The host daemon renders the
+ * same lines (`crates/polaris-hostd/src/deploy.rs`).
+ */
+export const LOGGING_LINES: readonly string[] = [
+    "    logging:",
+    '      driver: "json-file"',
+    "      options:",
+    '        max-size: "20m"',
+    '        max-file: "5"'
+];
+
 /** Longest container name DNS (and docker) will take. */
 const MAX_NAME = 63;
 
@@ -921,6 +936,7 @@ export function renderComposeYaml(
         if (service.networkMode) lines.push(`    network_mode: ${yamlQuote(service.networkMode)}`);
         if (service.pullPolicy) lines.push(`    pull_policy: ${yamlQuote(service.pullPolicy)}`);
         if (service.restart) lines.push(`    restart: ${yamlQuote(service.restart)}`);
+        lines.push(...LOGGING_LINES);
         if (Object.keys(service.env).length > 0) {
             lines.push("    environment:");
             for (const [key, value] of Object.entries(service.env)) {

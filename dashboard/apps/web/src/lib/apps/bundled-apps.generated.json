@@ -1,7 +1,7 @@
 [
     {
         "id": "arcade",
-        "version": "0.1.0",
+        "version": "0.1.1",
         "name": {
             "en-US": "Games",
             "es-ES": "Juegos"
@@ -2520,7 +2520,7 @@
     },
     {
         "id": "status-pages",
-        "version": "0.1.0",
+        "version": "0.2.0",
         "name": {
             "en-US": "Status pages",
             "es-ES": "Estado público"
@@ -2530,8 +2530,8 @@
             "es-ES": "Páginas públicas que muestran si tus servicios funcionan."
         },
         "description": {
-            "en-US": "Publish a page that shows whether your services are up, with 90 days of uptime from HTTP, TCP, DNS and latency checks Polaris runs itself. Post incidents as they unfold and schedule maintenance ahead. Point checks at your own deployed apps or any address. Uninstalling stops the checks and keeps every page.",
-            "es-ES": "Publica una página que muestra si tus servicios funcionan, con 90 días de disponibilidad a partir de pruebas HTTP, TCP, DNS y de latencia que hace el propio Polaris. Publica incidencias según avanzan y programa mantenimientos con antelación. Apunta las pruebas a tus apps desplegadas o a cualquier dirección. Al desinstalarla se detienen las pruebas y se conservan todas las páginas."
+            "en-US": "Publish a page that shows whether your services are up, with 90 days of uptime from website, server, port, DNS, certificate and heartbeat monitors Polaris runs itself. Post incidents as they unfold and schedule maintenance ahead. Point checks at your own deployed apps or any address. Uninstalling stops the checks and keeps every page.",
+            "es-ES": "Publica una página que muestra si tus servicios funcionan, con 90 días de disponibilidad a partir de monitores de webs, servidores, puertos, DNS, certificados y latidos del propio Polaris. Publica incidencias según avanzan y programa mantenimientos con antelación. Apunta las pruebas a tus apps desplegadas o a cualquier dirección. Al desinstalarla se detienen las pruebas y se conservan todas las páginas."
         },
         "category": "Productivity",
         "keywords": [],

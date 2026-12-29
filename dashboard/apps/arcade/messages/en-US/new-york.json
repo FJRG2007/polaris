@@ -294,7 +294,7 @@
     "shooter": {
         "hint": "Right mouse to aim, left mouse to fire, R to reload, wheel or G to switch weapon",
         "reloading": "Reloading",
-        "lookHint": "Click to look around",
+        "lookHint": "Click to look with the mouse, Esc releases it",
         "wasted": "Wasted",
         "picked": "{weapon} picked up",
         "wanted": "Wanted level {level} of 5",

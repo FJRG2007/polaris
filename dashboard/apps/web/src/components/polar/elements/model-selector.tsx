@@ -20,6 +20,7 @@
 
 import Fuse, { type FuseResult } from "fuse.js";
 import Link from "next/link";
+import { MARKETPLACE_PATH } from "@/lib/marketplace/address";
 import { ArrowDownUp, Check, History, Shuffle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { IntegrationLogo } from "@/components/logos";
@@ -808,6 +809,9 @@ export function ModelSelector({
                                 {t("picker.order")}
                             </DropdownMenuItem>
                         ) : null}
+                        <DropdownMenuItem asChild>
+                            <Link href={MARKETPLACE_PATH}>{t("picker.browse")}</Link>
+                        </DropdownMenuItem>
                         <DropdownMenuItem asChild>
                             <Link href="/polar/settings/providers">{t("picker.manage")}</Link>
                         </DropdownMenuItem>

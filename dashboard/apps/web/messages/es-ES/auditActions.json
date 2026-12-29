@@ -325,6 +325,8 @@
     "deploy.app.registry": "Cambió el registro de una aplicación",
     "deploy.app.restart": "Reinició una aplicación",
     "deploy.app.overloadPriority": "Cambió si una aplicación puede reiniciarse por saturación",
+    "deploy.app.standby": "Cambió el servidor de relevo de una aplicación",
+    "deploy.app.releaseSteps": "Cambió lo que una aplicación ejecuta en cada despliegue",
     "deploy.app.restartPolicy": "Cambió la política de reinicio de una aplicación",
     "deploy.app.scaling": "Cambió el escalado de una aplicación",
     "deploy.app.setup": "Configuró una aplicación",

@@ -16,10 +16,12 @@ const HEARTBEAT_MS = 25_000;
 
 export async function GET(request: Request): Promise<Response> {
     let userId: string;
+    let barred: ReadonlySet<string> | undefined;
     let venueId = new URL(request.url).searchParams.get("venue");
     try {
         const actor = await actorFor("hospitality.orders.read");
         userId = actor.id;
+        barred = actor.barred;
         // A linked device hears its own venue, whatever it asks for.
         if (actor.device) venueId = actor.venueId ?? null;
     } catch {
@@ -57,6 +59,7 @@ export async function GET(request: Request): Promise<Response> {
                 // device list, which the same admin may have open in another tab.
                 if (closed || (change.actorId === userId && change.topic !== "display" && change.topic !== "devices")) return;
                 if (change.venueId && venueId && change.venueId !== venueId) return;
+                if (change.venueId && barred?.has(change.venueId)) return;
                 topics.add(change.topic);
                 if (pending) return;
                 pending = setTimeout(() => {

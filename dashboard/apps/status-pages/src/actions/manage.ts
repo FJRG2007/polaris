@@ -9,7 +9,9 @@
 
 import { z } from "zod";
 import * as manage from "../lib/manage";
-import { invalid, outcome, settle, type Outcome } from "../lib/outcome";
+import { runCheckNow } from "../lib/runner";
+import { monitorHistory, type MonitorHistory } from "../lib/monitors";
+import { StatusRefusal, invalid, outcome, settle, type Outcome } from "../lib/outcome";
 import { host } from "@polaris/app-host";
 import { editablePageIds, isStatusManager, pageOutcome } from "../lib/page-access";
 import { publicStatusPage, type PublicStatusPage } from "../lib/public";
@@ -48,9 +50,10 @@ export async function pageDetailAction(
 ): Promise<Outcome<{ page: manage.PageDetail }>> {
     const parsed = idInput.safeParse(input);
     if (!parsed.success) return invalid();
-    return pageOutcome([{ page: parsed.data.id }], async () => ({
-        page: await manage.pageDetail(parsed.data.id)
-    }));
+    return pageOutcome([{ page: parsed.data.id }], async () => {
+        const manager = await isStatusManager(await host.session.requireUser());
+        return { page: await manage.pageDetail(parsed.data.id, manager) };
+    });
 }
 
 export async function previewAction(
@@ -114,13 +117,43 @@ export async function saveCheckAction(input: unknown): Promise<Outcome<{ id: str
     const check = checkInput.safeParse(input);
     if (!id.success || !check.success) return invalid();
     const checkId = id.data.id;
+    const { componentId, pageId } = check.data;
+    if (!componentId && !pageId) return invalid();
     const targets = [
-        { components: [check.data.componentId] },
+        componentId ? { components: [componentId] } : { page: pageId! },
         ...(checkId ? [{ check: checkId }] : [])
     ];
-    return pageOutcome(targets, () => manage.saveCheck(checkId, check.data));
+    return pageOutcome(targets, async () => {
+        // Writing to an address - another method, headers or a body - from inside
+        // the network stays with whoever runs status pages.
+        const advanced =
+            (check.data.kind === "http" && manage.isAdvanced(check.data)) ||
+            (checkId !== null && (await manage.storedAdvanced(checkId)));
+        if (advanced && !(await isStatusManager(await host.session.requireUser()))) {
+            throw new StatusRefusal("errors.advancedManagerOnly");
+        }
+        return manage.saveCheck(checkId, check.data);
+    });
 }
 
+export async function checkNowAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = idInput.safeParse(input);
+    if (!parsed.success) return invalid();
+    return pageOutcome([{ check: parsed.data.id }], async () => {
+        await runCheckNow(parsed.data.id);
+        return {};
+    });
+}
+
+export async function monitorHistoryAction(
+    input: unknown
+): Promise<Outcome<{ history: MonitorHistory }>> {
+    const parsed = idInput.safeParse(input);
+    if (!parsed.success) return invalid();
+    return pageOutcome([{ check: parsed.data.id }], async () => ({
+        history: await monitorHistory(parsed.data.id)
+    }));
+}
 export async function deleteCheckAction(input: unknown): Promise<Outcome<object>> {
     const parsed = idInput.safeParse(input);
     if (!parsed.success) return invalid();

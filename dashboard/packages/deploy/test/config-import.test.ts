@@ -169,3 +169,19 @@ describe("folding several files", () => {
         expect(config.variables).toEqual({ API_URL: "https://x.example" });
     });
 });
+
+describe("the command before a deploy", () => {
+    it("is read from Railway, Render and a Procfile", () => {
+        const railway = JSON.stringify({ deploy: { preDeployCommand: ["npm run migrate", "npm run seed"] } });
+        const render = "services:\n  - type: web\n    preDeployCommand: rake db:migrate\n";
+        expect(picked(importDeployConfig({ "railway.json": railway }), "preDeployCommand")).toBe(
+            "npm run migrate && npm run seed <- railway.json"
+        );
+        expect(picked(importDeployConfig({ "render.yaml": render }), "preDeployCommand")).toBe(
+            "rake db:migrate <- render.yaml"
+        );
+        const procfile = importDeployConfig({ Procfile: "release: ./migrate.sh\nweb: ./serve" });
+        expect(picked(procfile, "preDeployCommand")).toBe("./migrate.sh <- Procfile");
+        expect(picked(procfile, "startCommand")).toBe("./serve <- Procfile");
+    });
+});

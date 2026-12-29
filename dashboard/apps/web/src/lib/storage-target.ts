@@ -184,8 +184,14 @@ export async function openForWriting(
             fellBackFrom: null
         };
         FAILED.delete(target.id);
-        if (DOWN.delete(target.id)) {
-            void announce((alert) => alert.storageAnswered(target.id));
+        const wasDown = DOWN.delete(target.id);
+        // Took the file: an unreachable notice about it is over, and when it had
+        // been down, the next time it goes away is news.
+        void announce(async (alert) => {
+            if (wasDown) alert.storageAnswered(target.id);
+            await alert.storageReachable({ id: target.id, name: target.name });
+        });
+        if (wasDown) {
             // Back: what was kept here while it was away can go home now.
             void import("@/lib/storage-returns")
                 .then((returns) => returns.returnFallbackFiles({ only: target.id }))

@@ -6,14 +6,14 @@
  * Server-only.
  */
 
-import { prisma } from "@polaris/db";
+import { prisma, inVenueCatalog } from "./catalog-owner";
 import { tillPrinterReady } from "./printing";
 import { missingForReceipt, needsBusinessData } from "../model/business-data";
 import type { SetupFacts } from "../model/getting-started";
 
 export async function readSetupFacts(venueId: string): Promise<SetupFacts> {
     const [products, staff, devices, tables, venue, printer] = await Promise.all([
-        prisma.hospitalityProduct.count({ take: 1 }),
+        inVenueCatalog(venueId, () => prisma.hospitalityProduct.count({ take: 1 })),
         prisma.hospitalityStaff.count({ where: { venueId, active: true }, take: 1 }),
         prisma.hospitalityDevice.count({ where: { venueId, revokedAt: null }, take: 1 }),
         prisma.hospitalityTable.count({ where: { room: { venueId } }, take: 1 }),

@@ -29,6 +29,7 @@ export const SYNC_SETTING_FIELDS = [
     "replicas",
     "resources",
     "restart",
+    "releaseSteps",
     "privateNetwork",
     "variableGroups"
 ] as const;

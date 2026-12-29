@@ -1144,30 +1144,6 @@ export async function setAppSourcePathsAction(input: {
     }
 }
 
-export async function setAppServerAction(
-    applicationId: string,
-    serverId: string
-): Promise<{ error?: string }> {
-    const user = await requirePermission("deploy.manage");
-    try {
-        const access = await requireApplicationAccess(applicationId, user.id, "service.configure");
-        await deployService.setApplicationServer(applicationId, access.ownerId, serverId);
-        await recordDeployAudit({
-            actorId: user.id,
-            action: "deploy.app.move",
-            targetType: "application",
-            targetId: applicationId,
-            metadata: { serverId }
-        });
-        revalidatePath(DEPLOY_PATH);
-        return {};
-    } catch (caught) {
-        return {
-            error: caught instanceof Error ? caught.message : await reply("service.serverFailed")
-        };
-    }
-}
-
 export async function restartApplicationAction(applicationId: string): Promise<{ error?: string }> {
     const user = await requirePermission("deploy.manage");
     try {

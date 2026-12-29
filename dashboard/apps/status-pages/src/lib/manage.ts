@@ -8,9 +8,11 @@
 
 import "./share-subjects";
 import { prisma } from "@polaris/db";
+import { randomBytes } from "node:crypto";
 import { host } from "@polaris/app-host";
 import { StatusRefusal } from "./outcome";
 import { trySyncStatusEdge } from "./edge";
+import { SAFE_METHODS } from "../model/checks";
 import type { CheckInput, PageInput } from "../model/schemas";
 import { transition, type IncidentState } from "../model/incidents";
 
@@ -65,6 +67,23 @@ export interface CheckView {
     readonly lastLatencyMs: number | null;
     readonly lastError: string | null;
     readonly lastCheckedAt: string | null;
+    readonly method: string;
+    /** Empty for somebody who does not run status pages: they often hold a key. */
+    readonly headers: string;
+    readonly requestBody: string;
+    readonly followRedirects: boolean;
+    readonly keywordAbsent: boolean;
+    readonly jsonPath: string;
+    readonly jsonExpect: string;
+    readonly maxLatencyMs: number | null;
+    readonly certWarnDays: number | null;
+    readonly certExpiresAt: string | null;
+    readonly pushToken: string | null;
+    readonly graceSec: number;
+    readonly lastBeatAt: string | null;
+    readonly failAfter: number;
+    /** Sends more than a read, so only whoever runs status pages changes it. */
+    readonly advanced: boolean;
 }
 
 export interface PageDetail {
@@ -105,7 +124,7 @@ export interface PageDetail {
     }[];
 }
 
-export async function pageDetail(id: string): Promise<PageDetail> {
+export async function pageDetail(id: string, manager = false): Promise<PageDetail> {
     const page = await prisma.statusPage.findUnique({
         where: { id },
         select: {
@@ -176,7 +195,22 @@ export async function pageDetail(id: string): Promise<PageDetail> {
                 lastStatus: check.lastStatus,
                 lastLatencyMs: check.lastLatencyMs,
                 lastError: check.lastError,
-                lastCheckedAt: check.lastCheckedAt?.toISOString() ?? null
+                lastCheckedAt: check.lastCheckedAt?.toISOString() ?? null,
+                method: check.method,
+                headers: manager ? check.headers : "",
+                requestBody: manager ? check.requestBody : "",
+                followRedirects: check.followRedirects,
+                keywordAbsent: check.keywordAbsent,
+                jsonPath: check.jsonPath,
+                jsonExpect: check.jsonExpect,
+                maxLatencyMs: check.maxLatencyMs,
+                certWarnDays: check.certWarnDays,
+                certExpiresAt: check.certExpiresAt?.toISOString() ?? null,
+                pushToken: check.pushToken,
+                graceSec: check.graceSec,
+                lastBeatAt: check.lastBeatAt?.toISOString() ?? null,
+                failAfter: check.failAfter,
+                advanced: isAdvanced(check)
             }))
         })),
         incidents: page.incidents.map((incident) => ({
@@ -325,45 +359,157 @@ export async function deleteComponent(id: string) {
     await prisma.statusComponent.deleteMany({ where: { id } });
 }
 
+/** Whether a check sends more than a read: another method, headers or a body. */
+export function isAdvanced(check: {
+    method?: string;
+    headers?: string;
+    requestBody?: string;
+}): boolean {
+    return (
+        !SAFE_METHODS.includes(check.method ?? "GET") ||
+        Boolean(check.headers) ||
+        Boolean(check.requestBody)
+    );
+}
+
 /** The stored row for a check, every field the kind does not use cleared. */
 export function checkRow(input: CheckInput) {
     const base = {
-        componentId: input.componentId,
-        kind: input.kind,
-        target: input.target,
+        kind: input.kind as string,
+        target: "",
         intervalSec: input.intervalSec,
         timeoutMs: input.timeoutMs,
         enabled: input.enabled,
+        failAfter: input.failAfter,
         port: null as number | null,
         expectStatus: null as number | null,
         keyword: "",
+        keywordAbsent: false,
+        jsonPath: "",
+        jsonExpect: "",
+        method: "GET" as string,
+        headers: "",
+        requestBody: "",
+        followRedirects: false,
+        maxLatencyMs: null as number | null,
+        certWarnDays: null as number | null,
         dnsType: null as string | null,
-        dnsExpect: ""
+        dnsExpect: "",
+        graceSec: 60
     };
     switch (input.kind) {
         case "http":
-            return { ...base, expectStatus: input.expectStatus, keyword: input.keyword };
+            return {
+                ...base,
+                target: input.target as string,
+                expectStatus: input.expectStatus,
+                keyword: input.keyword,
+                keywordAbsent: input.keywordAbsent,
+                jsonPath: input.jsonPath,
+                jsonExpect: input.jsonExpect,
+                method: input.method,
+                headers: input.headers,
+                requestBody: ["GET", "HEAD"].includes(input.method) ? "" : input.requestBody,
+                followRedirects: input.followRedirects,
+                maxLatencyMs: input.maxLatencyMs,
+                certWarnDays: input.certWarnDays
+            };
         case "tcp":
         case "ping":
-            return { ...base, port: input.port };
+            return {
+                ...base,
+                target: input.target,
+                port: input.port,
+                maxLatencyMs: input.maxLatencyMs
+            };
+        case "icmp":
+            return { ...base, target: input.target, maxLatencyMs: input.maxLatencyMs };
+        case "tls":
+            return {
+                ...base,
+                target: input.target,
+                port: input.port,
+                certWarnDays: input.certWarnDays
+            };
         case "dns":
-            return { ...base, dnsType: input.dnsType, dnsExpect: input.dnsExpect };
+            return {
+                ...base,
+                target: input.target,
+                dnsType: input.dnsType,
+                dnsExpect: input.dnsExpect
+            };
+        case "push":
+            return { ...base, graceSec: input.graceSec };
     }
 }
 
+/** The host a target names, for a service made from it. */
+function targetName(target: string): string {
+    try {
+        return new URL(target).hostname;
+    } catch {
+        return target;
+    }
+}
+
+/** The service a new monitor goes in: the one named, or the page's service of
+ *  that name, made when there is none. */
+async function componentFor(input: CheckInput): Promise<string> {
+    if (input.componentId) return input.componentId;
+    if (!input.pageId) throw new StatusRefusal("errors.checkInput");
+    const name = input.componentName || targetName("target" in input ? String(input.target) : "");
+    if (!name) throw new StatusRefusal("errors.checkInput");
+    const existing = await prisma.statusComponent.findFirst({
+        where: { pageId: input.pageId, name },
+        select: { id: true }
+    });
+    if (existing) return existing.id;
+    return (await addComponent({ pageId: input.pageId, name, description: "" })).id;
+}
+
 export async function saveCheck(id: string | null, input: CheckInput) {
-    const data = { ...checkRow(input), nextRunAt: new Date() };
+    const row = checkRow(input);
+    const now = new Date();
+    const data = { ...row, componentId: await componentFor(input), nextRunAt: now, failStreak: 0 };
+    const stored = id
+        ? await prisma.statusCheck.findUnique({
+              where: { id },
+              select: { kind: true, target: true, enabled: true, pushToken: true }
+          })
+        : null;
+    if (id && !stored) throw new StatusRefusal("errors.monitorGone");
+    const pushToken =
+        input.kind === "push" ? (stored?.pushToken ?? randomBytes(32).toString("base64url")) : null;
+    // Another thing watched: what was known about the old one does not apply.
+    const changed = !stored || stored.kind !== row.kind || stored.target !== row.target;
+    const rearmed = changed || (row.enabled && !stored.enabled);
+    const reset = {
+        ...(rearmed ? { armedAt: now } : {}),
+        ...(changed
+            ? { certExpiresAt: null, certWarnedFor: null, lastStatus: null, lastError: null }
+            : {}),
+        // A paused monitor is nobody's outage.
+        ...(changed || !row.enabled ? { alertedDownAt: null } : {})
+    };
     if (id) {
-        await prisma.statusCheck.update({ where: { id }, data });
+        await prisma.statusCheck.update({ where: { id }, data: { ...data, ...reset, pushToken } });
         return { id };
     }
-    return prisma.statusCheck.create({ data, select: { id: true } });
+    return prisma.statusCheck.create({ data: { ...data, pushToken }, select: { id: true } });
+}
+
+/** Whether the stored check is one only a status manager may change. */
+export async function storedAdvanced(id: string): Promise<boolean> {
+    const stored = await prisma.statusCheck.findUnique({
+        where: { id },
+        select: { method: true, headers: true, requestBody: true }
+    });
+    return stored ? isAdvanced(stored) : false;
 }
 
 export async function deleteCheck(id: string) {
     await prisma.statusCheck.deleteMany({ where: { id } });
 }
-
 export async function openIncident(input: {
     pageId: string;
     title: string;

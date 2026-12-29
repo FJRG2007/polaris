@@ -70,6 +70,9 @@ export interface PosCommitOptions {
     readonly mappings?: pos.PosMappings;
 }
 
+/** A commit or undo with no progress for this long was cut off (a restart, a crash). */
+const STALE_MS = 10 * 60_000;
+
 const runSelect = {
     id: true,
     venueId: true,
@@ -94,7 +97,25 @@ async function runOrRefuse(runId: string, actor: Actor) {
     const run = await prisma.hospitalityImportRun.findUnique({ where: { id: runId }, select: { ...runSelect, parts: true, menuChangeId: true, created: true } });
     if (!run) throw new HospitalityRefusal("posImport.gone");
     ownVenue(actor, run.venueId);
-    return run;
+    // Also refuses another organization's run, and moves the work to that venue's catalog.
+    await venueOnShelf(actor, run.venueId);
+    return release(run);
+}
+
+/**
+ * A run cut off half way goes back to where it can be run again: a commit to
+ * uploading (its file is still there), an undo to committed. While a run works,
+ * `committedAt` (or `undoneAt`) holds the last time it moved on.
+ */
+async function release<T extends { id: string; status: string; committedAt: Date | null; undoneAt: Date | null }>(run: T): Promise<T> {
+    if (run.status !== "committing" && run.status !== "undoing") return run;
+    const field = run.status === "committing" ? "committedAt" : "undoneAt";
+    const beat = run[field];
+    if (beat && Date.now() - beat.getTime() < STALE_MS) return run;
+    const back = { status: run.status === "committing" ? "uploading" : "committed", [field]: null };
+    // Only the state that was read is moved: a run that beat in between stays.
+    const moved = await prisma.hospitalityImportRun.updateMany({ where: { id: run.id, status: run.status, [field]: beat }, data: back });
+    return moved.count === 0 ? run : { ...run, ...back };
 }
 
 /** A stable id for a code that was never imported: the same file on the same venue always lands on the same row. */
@@ -134,8 +155,24 @@ export async function createRun(venueId: string, source: pos.PosSource, chunkCou
     if (!venue) throw new HospitalityRefusal("posImport.gone");
     await venueOnShelf(actor, venueId);
     if (!Number.isInteger(chunkCount) || chunkCount < 1 || chunkCount > POS_IMPORT_MAX_CHUNKS) throw new HospitalityRefusal("posImport.file");
+    // What a commit that never finished had already made is taken over, so this run's Undo covers it.
+    const unfinished = await prisma.hospitalityImportRun.findFirst({
+        where: { venueId, source, status: { in: ["uploading", "committing"] } },
+        orderBy: { at: "desc" },
+        select: { id: true, status: true, committedAt: true, undoneAt: true, created: true, menuChangeId: true }
+    });
+    const left = unfinished ? await release(unfinished) : null;
+    const taken = left?.status === "uploading" ? left : null;
     const row = await prisma.hospitalityImportRun.create({
-        data: { venueId, source, total: chunkCount, actorId: actor.device ? null : actor.id, actorName: actor.name, created: NOTHING_CREATED },
+        data: {
+            venueId,
+            source,
+            total: chunkCount,
+            actorId: actor.device ? null : actor.id,
+            actorName: actor.name,
+            created: (taken?.created ?? NOTHING_CREATED) as Prisma.InputJsonValue,
+            menuChangeId: taken?.menuChangeId ?? null
+        },
         select: runSelect
     });
     return toRun(row);
@@ -173,7 +210,7 @@ export async function latestRun(venueId: string, actor: Actor): Promise<PosImpor
         orderBy: { at: "desc" },
         select: runSelect
     });
-    return row ? toRun(row) : null;
+    return row ? toRun(await release(row)) : null;
 }
 
 async function readyRun(runId: string, actor: Actor) {
@@ -240,19 +277,19 @@ export async function commitRun(runId: string, options: PosCommitOptions, actor:
     const done = toRun(await runOrRefuse(runId, actor));
     if (done.status === "committed" && done.summary) return done.summary;
     const { run, read } = await readyRun(runId, actor);
-    const claimed = await prisma.hospitalityImportRun.updateMany({ where: { id: runId, status: "uploading" }, data: { status: "committing" } });
+    const claimed = await prisma.hospitalityImportRun.updateMany({ where: { id: runId, status: "uploading" }, data: { status: "committing", committedAt: new Date() } });
     if (claimed.count === 0) throw new HospitalityRefusal("posImport.done");
     try {
         const summary = await commitClaimed(run, read.bundle, options, actor);
         return summary;
     } catch (error) {
-        await prisma.hospitalityImportRun.updateMany({ where: { id: runId, status: "committing" }, data: { status: "uploading" } });
+        await prisma.hospitalityImportRun.updateMany({ where: { id: runId, status: "committing" }, data: { status: "uploading", committedAt: null } });
         throw error;
     }
 }
 
 async function commitClaimed(
-    run: { id: string; venueId: string; source: string },
+    run: { id: string; venueId: string; source: string; created: unknown; menuChangeId: string | null },
     bundle: pos.PosImport,
     options: PosCommitOptions,
     actor: Actor
@@ -261,7 +298,16 @@ async function commitClaimed(
     const { venueId, source } = run;
     const known = await keyTable(venueId, source);
     const keyOf: pos.KeyOf = (entity, code) => known.get(`${entity}|${code}`) ?? derivedId(source, venueId, entity, code);
-    const created: Created = { room: [], table: [], station: [], staff: [], customer: [] };
+    // An earlier attempt at this commit keeps its place in what was created.
+    const earlier = createdSchema.parse(run.created);
+    const created: Created = { room: [], table: [], station: [...earlier.station], staff: [...earlier.staff], customer: [] };
+    /** Saved as it goes: a commit cut off here still knows what it made, and that it is alive. */
+    const beat = async (menuChangeId?: string | null) => {
+        await prisma.hospitalityImportRun.update({
+            where: { id: run.id },
+            data: { committedAt: new Date(), created: created as unknown as Prisma.InputJsonValue, ...(menuChangeId ? { menuChangeId } : {}) }
+        });
+    };
 
     // Stations first: the menu's products name the station they print at.
     const existing = new Set((await loadStations(prisma, venueId)).map((s) => s.id));
@@ -272,21 +318,22 @@ async function commitClaimed(
         if (!existing.has(id)) {
             await saveStation({ venueId, id, name: s.name, kind: s.kind, roomIds: [] }, actor);
             created.station.push(id);
+            await beat();
         }
         stationKeys.push([s.code, id]);
     }
     await remember(venueId, source, run.id, "station", stationKeys);
 
-    const staffKeys: [string, string][] = [];
     for (const s of bundle.staff) {
         if (known.has(`staff|${s.code}`)) continue;
         const withPin = staffInput.safeParse({ venueId, name: s.name, role: s.role, pin: s.pin ?? undefined });
         const input = withPin.success ? withPin.data : staffInput.parse({ venueId, name: s.name, role: s.role });
         const id = await addServer(input, actor);
         created.staff.push(id);
-        staffKeys.push([s.code, id]);
+        // Remembered one by one: this is the only thing that stops a second attempt adding the person again.
+        await remember(venueId, source, run.id, "staff", [[s.code, id]]);
+        await beat();
     }
-    await remember(venueId, source, run.id, "staff", staffKeys);
 
     const newCustomers = bundle.customers.filter((c) => !known.has(`customer|${c.code}`));
     const customerRows = newCustomers.map((c) => ({
@@ -303,6 +350,9 @@ async function commitClaimed(
 
     const { menu } = await menuFor(run, bundle, mappings);
     const outcome = await transfer.applyMenuImport(menu, { venueId, areaId: options.areaId }, options.signature, options.choices, actor);
+    // A second attempt adds nothing new: the change that did stays the one Undo takes back.
+    const menuChangeId = outcome.added > 0 || outcome.repriced > 0 || !run.menuChangeId ? outcome.changeId : run.menuChangeId;
+    await beat(menuChangeId);
     const byKey = (entity: pos.PosEntity, codes: readonly string[], ids: Record<string, string> | undefined) =>
         codes.flatMap((code) => {
             const target = ids?.[keyOf(entity, code)];
@@ -327,7 +377,7 @@ async function commitClaimed(
                 status: "committed",
                 parts: [],
                 committedAt: new Date(),
-                menuChangeId: outcome.changeId,
+                menuChangeId,
                 created: created as unknown as Prisma.InputJsonValue,
                 summary: summary as unknown as Prisma.InputJsonValue
             }
@@ -348,7 +398,7 @@ const createdSchema = z.object({ station: z.array(z.string()).default([]), staff
 export async function undoRun(runId: string, actor: Actor): Promise<{ removed: number; kept: number }> {
     const run = await runOrRefuse(runId, actor);
     if (run.status !== "committed") throw new HospitalityRefusal(run.status === "uploading" ? "posImport.notReady" : "posImport.done");
-    const claimed = await prisma.hospitalityImportRun.updateMany({ where: { id: runId, status: "committed" }, data: { status: "undoing" } });
+    const claimed = await prisma.hospitalityImportRun.updateMany({ where: { id: runId, status: "committed" }, data: { status: "undoing", undoneAt: new Date() } });
     if (claimed.count === 0) throw new HospitalityRefusal("posImport.done");
     let removed = 0;
     let kept = 0;
@@ -373,7 +423,7 @@ export async function undoRun(runId: string, actor: Actor): Promise<{ removed: n
             removed += 1;
         }
     } catch (error) {
-        await prisma.hospitalityImportRun.updateMany({ where: { id: runId, status: "undoing" }, data: { status: "committed" } });
+        await prisma.hospitalityImportRun.updateMany({ where: { id: runId, status: "undoing" }, data: { status: "committed", undoneAt: null } });
         throw error;
     }
     await prisma.$transaction(async (tx) => {

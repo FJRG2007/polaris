@@ -26,6 +26,7 @@
  * Pure: amounts in cents, rates in basis points, words passed in translated.
  */
 
+import { clockAt, venueZone } from "./availability";
 import { allocate, lineTotal, orderTotals, taxInside, unitWithModifiers, type Discount, type PricedLine, type TaxShare } from "./pricing";
 import type { TicketDocumentInput } from "./print-contract";
 import { addDays, dayStart, localDay } from "./report-ranges";
@@ -98,6 +99,11 @@ export function taxIdKind(raw: string, country: string): TaxIdKind | null {
     if (EU_VAT.test(id) && !id.startsWith("ES")) return "vat";
     if (country.toUpperCase() === "ES") return null;
     return /^[A-Z0-9]{3,20}$/.test(id) ? "other" : null;
+}
+
+/** The year a series counts in: the one on the venue's own clock, not the server's. */
+export function seriesYear(venue: { readonly timeZone?: string | null; readonly country?: string | null }, at: number = Date.now()): number {
+    return Number(clockAt(at, venueZone(venue, Intl.DateTimeFormat().resolvedOptions().timeZone)).date.slice(0, 4));
 }
 
 /** "F2026-000001": the series' prefix, its year, the number in six digits. */
