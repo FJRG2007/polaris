@@ -16,7 +16,7 @@ import * as deployService from "@/lib/deploy-service";
 import { recordDeployAudit } from "@/lib/deploy-audit";
 import type { MoveRefusal } from "@/lib/server-moves/plan";
 import type { StandbyProblem } from "@/lib/server-moves/standby-plan";
-import { requireApplicationAccess } from "@/lib/deploy-project-access";
+import { requireApplicationAccess, requireDatabaseAccess } from "@/lib/deploy-project-access";
 
 const DEPLOY_PATH = "/apps/deploy";
 
@@ -126,6 +126,48 @@ export async function setStandbyAction(
         return refused ? { refused } : {};
     } catch (caught) {
         console.error("polaris: a backup server could not be set:", caught);
+        return { error: await reply("service.serverFailed") };
+    }
+}
+
+async function databaseAccess(databaseId: string) {
+    const user = await requirePermission("deploy.manage");
+    const { ownerId } = await requireDatabaseAccess(databaseId, user.id, "databases.manage");
+    return { userId: user.id, ownerId };
+}
+
+/** A database's latest move to another server. */
+export async function databaseMoveAction(
+    databaseId: string
+): Promise<{ move: moves.ServerMoveView | null; error?: string }> {
+    const parsed = z.string().uuid().safeParse(databaseId);
+    if (!parsed.success) return { move: null, error: await reply("service.serverFailed") };
+    try {
+        const { ownerId } = await databaseAccess(parsed.data);
+        return { move: await moves.serverMoveView(parsed.data, ownerId) };
+    } catch {
+        return { move: null, error: await reply("service.serverFailed") };
+    }
+}
+
+/** Move a database to another server while whoever connects waits. */
+export async function startDatabaseMoveAction(
+    databaseId: string,
+    serverId: string
+): Promise<MoveReply> {
+    const parsed = z
+        .object({ databaseId: z.string().uuid(), serverId: moveSchema.shape.serverId })
+        .safeParse({ databaseId, serverId });
+    if (!parsed.success) return { error: await reply("service.serverFailed") };
+    try {
+        const { userId, ownerId } = await databaseAccess(parsed.data.databaseId);
+        const { startDatabaseMove } = await import("@/lib/server-moves/database");
+        const result = await startDatabaseMove({ ...parsed.data, ownerId, actorId: userId });
+        if ("refused" in result) return { refused: result.refused, detail: result.detail };
+        revalidatePath(DEPLOY_PATH);
+        return {};
+    } catch (caught) {
+        console.error("polaris: a database could not be moved:", caught);
         return { error: await reply("service.serverFailed") };
     }
 }

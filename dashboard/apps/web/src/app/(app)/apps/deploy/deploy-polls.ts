@@ -54,6 +54,13 @@ export const serverMove = (applicationId: string, signal?: AbortSignal) =>
         signal
     );
 
+export const databaseMove = (databaseId: string, signal?: AbortSignal) =>
+    readPoll<Answer<typeof serverMoves.databaseMoveAction>>(
+        "/api/deploy/database-move",
+        { databaseId },
+        signal
+    );
+
 export const externalServiceStatus = (projectId: string, id: string, signal?: AbortSignal) =>
     readPoll<Answer<typeof external.refreshExternalServiceAction>>(
         "/api/deploy/external-services/status",

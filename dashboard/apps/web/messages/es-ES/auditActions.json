@@ -367,6 +367,7 @@
     "deploy.db.extension.install": "Instaló una extensión de base de datos",
     "deploy.db.extension.remove": "Quitó una extensión de base de datos",
     "deploy.db.limits": "Cambió los límites de una base de datos",
+    "deploy.db.move": "Movió una base de datos a otro servidor",
     "deploy.db.password.regenerate": "Renovó la contraseña de una base de datos",
     "deploy.db.pitr": "Cambió la recuperación a un momento dado",
     "deploy.db.process.kill": "Detuvo un proceso de base de datos",

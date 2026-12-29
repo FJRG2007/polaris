@@ -18344,6 +18344,8 @@ model CrmWorkflowRun {
 // described in apps/web/src/lib/server-moves/plan.ts.
 model ServerMove {
     id               String    @id @default(uuid(7)) @db.Uuid
+    // application | database: what `applicationId` is the id of.
+    kind             String    @default("application")
     applicationId    String    @db.Uuid
     // The application's id while the move is open, so only one can be.
     openKey          String?   @unique @db.Uuid

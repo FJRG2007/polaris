@@ -711,6 +711,8 @@ export interface DeployDatabaseOptions {
     /** Members of a replica set already moved to another image by a rolling
      *  upgrade, by container name; every other member runs the stored image. */
     readonly memberImages?: Readonly<Record<string, string>>;
+    /** Its move to another server is what starts it. Any other deploy waits for that. */
+    readonly moving?: boolean;
 }
 
 /**
@@ -751,6 +753,10 @@ export async function deployDatabase(
     if (!db) throw new Error("Database not found");
     if (db.provider)
         throw new Error("This instance runs in a cloud, so there is nothing to deploy");
+    if (!options.moving) {
+        const { refuseWhileMoving } = await import("@/lib/server-moves/hooks");
+        await refuseWhileMoving(db.parentId ?? db.id);
+    }
 
     // A database inside another instance has no container to bring up; it is
     // provisioned by statements, which is fast enough to do inline instead of

@@ -167,11 +167,6 @@ export function EmptyingPanel({ server, isLocal }: { server: string; isLocal: bo
                     ))}
                 </ul>
             ) : null}
-            {view && view.databases.length > 0 && (active || view.left > 0) ? (
-                <p className="break-words text-xs text-muted-foreground">
-                    {t("emptying.databases", { names: view.databases.join(", ") })}
-                </p>
-            ) : null}
 
             {failed ? <p className="text-sm text-danger">{failed}</p> : null}
             {confirmDialog}

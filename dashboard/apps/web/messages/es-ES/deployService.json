@@ -396,6 +396,9 @@
         "hint": "Mueve el servicio a otro servidor conectado mientras sigue funcionando. Primero se copian sus archivos y solo se para para los últimos cambios. Conecta más en Servidores.",
         "moveTo": "Mover a {server}",
         "fallback": "servidor",
+        "databaseHint": "Sus datos se copian mientras responde. Quien se conecte en el cambio espera un momento; lo que esté a medias se repite.",
+        "databaseKept": "Después de moverla ya no podrá volver a la versión {version}.",
+        "databasePort": "Los programas de fuera de Polaris entran por el puerto {port} de {from}. Después tendrán que usar {to}.",
         "move": {
             "thisServer": "este servidor",
             "busyDeploy": "Este servicio se está moviendo a otro servidor. Despliega de nuevo cuando esté allí.",
@@ -422,6 +425,8 @@
             "withoutConfirm": "Arrancar sin archivos",
             "problem": {
                 "same-server": "Ya funciona en ese servidor.",
+                "cluster": "Son varios contenedores, o se recuperó de un archivo de su servidor. Copia sus datos a una base de datos nueva allí.",
+                "inside": "Está dentro de otra base de datos y se mueve con ella.",
                 "swarm": "Los servicios de un clúster no se pueden mover en marcha.",
                 "compose-file": "Un servicio con su propio archivo compose no se puede mover en marcha.",
                 "neighbors": "Habla con {detail} de una forma que solo funciona en un servidor: un clúster de bases de datos o un servicio con su archivo compose.",
@@ -438,6 +443,7 @@
                 "volume-missing": "El volumen {detail} no está unido al servicio en marcha. Despliégalo una vez y prueba otra vez.",
                 "still-running": "No se paró para la última copia.",
                 "release": "No arrancó allí: {detail}",
+                "other-processor": "El servidor elegido tiene otro tipo de procesador y no puede abrir estos archivos. Copia los datos a una base de datos nueva allí.",
                 "unexpected": "Algo salió mal. Inténtalo de nuevo."
             }
         }
