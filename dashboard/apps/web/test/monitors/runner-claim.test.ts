@@ -11,14 +11,20 @@ const prisma = vi.hoisted(() => ({
     statusCheck: { findMany: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
     statusSample: { create: vi.fn() },
     statusDay: { upsert: vi.fn() },
+    monitorOutage: { create: vi.fn(), updateMany: vi.fn() },
     $transaction: vi.fn()
 }));
 vi.mock("@polaris/db", () => ({ prisma }));
-vi.mock("@polaris-app/status-pages/src/lib/probe", () => ({
-    probe: vi.fn(async () => ({ ok: true, latencyMs: 5, status: 200, body: "" }))
+vi.mock("../../src/lib/monitors/alerts", () => ({
+    tellMonitor: vi.fn(),
+    tellCertExpiring: vi.fn()
+}));
+vi.mock("../../src/lib/monitors/probe", () => ({
+    probe: vi.fn(async () => ({ kind: "http", ok: true, latencyMs: 5, status: 200, body: "" }))
 }));
 
-import { runDueChecks } from "@polaris-app/status-pages/src/lib/runner";
+import { runDueChecks } from "../../src/lib/monitors/runner";
+import { tellMonitor } from "../../src/lib/monitors/alerts";
 
 const row = {
     id: "c1",
@@ -62,5 +68,43 @@ describe("runDueChecks", () => {
         await runDueChecks(due);
 
         expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+});
+
+describe("the downtime record", () => {
+    it("opens an outage at the threshold, dated from the first failure", async () => {
+        const since = new Date(due.getTime() - 60_000);
+        prisma.statusCheck.findMany.mockResolvedValue([
+            { ...row, expectStatus: 500, failAfter: 2, failStreak: 1, failingSince: since }
+        ]);
+
+        await runDueChecks(due);
+
+        expect(prisma.monitorOutage.create).toHaveBeenCalledWith({
+            data: { checkId: "c1", startedAt: since, error: "status" }
+        });
+        expect(tellMonitor).toHaveBeenCalledWith(expect.anything(), "down", "status");
+    });
+
+    it("says nothing about one blip", async () => {
+        prisma.statusCheck.findMany.mockResolvedValue([{ ...row, expectStatus: 500 }]);
+
+        await runDueChecks(due);
+
+        expect(prisma.monitorOutage.create).not.toHaveBeenCalled();
+        expect(tellMonitor).not.toHaveBeenCalled();
+    });
+
+    it("closes it and says so on the next good run", async () => {
+        prisma.statusCheck.findMany.mockResolvedValue([
+            { ...row, failStreak: 3, alertedDownAt: due, outages: [{ id: "o1" }] }
+        ]);
+
+        await runDueChecks(due);
+
+        expect(prisma.monitorOutage.updateMany).toHaveBeenCalledWith(
+            expect.objectContaining({ where: { checkId: "c1", endedAt: null } })
+        );
+        expect(tellMonitor).toHaveBeenCalledWith(expect.anything(), "up", null);
     });
 });

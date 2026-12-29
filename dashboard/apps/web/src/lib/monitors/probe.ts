@@ -27,12 +27,12 @@ import {
     type CheckError,
     type CheckSpec,
     type ProbeResult
-} from "../model/checks";
+} from "./checks";
 
 /** How much of a body is read to look for a keyword. */
 const BODY_CEILING = 256 * 1024;
 
-const USER_AGENT = "Polaris-StatusCheck/1";
+const USER_AGENT = "Polaris-Monitor/1";
 
 class Refused extends Error {
     constructor(readonly code: CheckError) {
@@ -182,8 +182,21 @@ function probeHttp(spec: CheckSpec, timeoutMs: number, started: number): Promise
                         return next ? send(next) : failed("redirects");
                     }
                     const certExpiresAt = certExpiry(response.socket);
+                    const redirectedTo =
+                        sent.hops > 0
+                            ? sent.url.href
+                            : location && REDIRECTS.has(status)
+                              ? (redirected(sent, status, location)?.url.href ?? null)
+                              : null;
                     const answer = (body: string) =>
-                        finish({ kind: "http", status, body, latencyMs, certExpiresAt });
+                        finish({
+                            kind: "http",
+                            status,
+                            body,
+                            latencyMs,
+                            certExpiresAt,
+                            redirectedTo
+                        });
                     if (!spec.keyword && !spec.jsonPath) {
                         answer("");
                         response.destroy();

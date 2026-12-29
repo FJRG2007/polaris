@@ -7,11 +7,11 @@
 import * as http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type * as Checks from "@polaris-app/status-pages/src/model/checks";
-import { probe, probeIcmp } from "@polaris-app/status-pages/src/lib/probe";
-import { evaluate, type CheckSpec } from "@polaris-app/status-pages/src/model/checks";
+import type * as Checks from "../../src/lib/monitors/checks";
+import { probe, probeIcmp } from "../../src/lib/monitors/probe";
+import { evaluate, type CheckSpec } from "../../src/lib/monitors/checks";
 
-vi.mock("@polaris-app/status-pages/src/model/checks", async (original) => ({
+vi.mock("../../src/lib/monitors/checks", async (original) => ({
     ...(await original<typeof Checks>()),
     addressAllowed: (address: string) => address === "127.0.0.1"
 }));

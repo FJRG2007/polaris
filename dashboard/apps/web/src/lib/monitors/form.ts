@@ -4,8 +4,8 @@
  * "paste an address, save" is asserted in a test.
  */
 
-import type { CheckView } from "../lib/manage";
-import { DEFAULT_CERT_WARN_DAYS, DEFAULT_FAIL_AFTER, type CheckKind } from "../model/checks";
+import type { MonitorView } from "./views";
+import { DEFAULT_CERT_WARN_DAYS, DEFAULT_FAIL_AFTER, type CheckKind } from "./checks";
 
 export const SUBJECTS = [
     "website",
@@ -31,7 +31,12 @@ export const SUBJECT_KIND: Record<Subject, CheckKind> = {
 export interface MonitorValues {
     kind: CheckKind;
     componentId: string;
-    componentName: string;
+    name: string;
+    /** Comma separated, as typed. */
+    tags: string;
+    /** `datetime-local` values; empty for no window. */
+    maintenanceStartsAt: string;
+    maintenanceEndsAt: string;
     target: string;
     port: string;
     expectStatus: string;
@@ -55,7 +60,7 @@ export interface MonitorValues {
 }
 
 export function monitorValues(
-    check: CheckView | null,
+    check: MonitorView | null,
     componentId: string,
     kind: CheckKind = "http"
 ): MonitorValues {
@@ -63,7 +68,10 @@ export function monitorValues(
     return {
         kind: held,
         componentId,
-        componentName: "",
+        name: check?.name ?? "",
+        tags: check?.tags.join(", ") ?? "",
+        maintenanceStartsAt: localMoment(check?.maintenanceStartsAt ?? null),
+        maintenanceEndsAt: localMoment(check?.maintenanceEndsAt ?? null),
         target: check?.target ?? "",
         port: check?.port?.toString() ?? "",
         expectStatus: check?.expectStatus?.toString() ?? "",
@@ -89,19 +97,31 @@ export function monitorValues(
     };
 }
 
+/** An instant as a `datetime-local` input holds it, in the reader's zone. */
+function localMoment(at: string | null): string {
+    if (!at) return "";
+    const date = new Date(at);
+    const shifted = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+    return shifted.toISOString().slice(0, 16);
+}
+
+/** Back to an instant; the browser reads a zoneless value as local time. */
+const instant = (value: string) => (value ? new Date(value).toISOString() : null);
+
 const optional = (text: string) => (text.trim() === "" ? null : text.trim());
 
 /** The values as the schema reads them, only the fields this kind uses. */
 export function monitorPayload(
-    pageId: string,
     id: string | null,
     values: MonitorValues
 ): Record<string, unknown> {
     const base = {
         id,
-        pageId,
         componentId: values.componentId || null,
-        componentName: values.componentName,
+        name: values.name,
+        tags: values.tags.split(",").filter((tag) => tag.trim() !== ""),
+        maintenanceStartsAt: instant(values.maintenanceStartsAt),
+        maintenanceEndsAt: instant(values.maintenanceEndsAt),
         kind: values.kind,
         intervalSec: values.intervalSec.trim(),
         timeoutMs:

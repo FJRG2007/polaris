@@ -12,9 +12,12 @@ vi.mock("@polaris/db", () => ({
     prisma: { domain: { findMany: (args: Record<string, unknown>) => findMany(args) } }
 }));
 
-vi.mock("@polaris/app-host", () => ({ host: {} }));
+vi.mock("../../src/lib/monitors/runner", () => ({}));
+vi.mock("../../src/lib/monitors/alerts", () => ({}));
+vi.mock("../../src/lib/monitors/access", () => ({}));
+vi.mock("@/lib/notification-service", () => ({}));
 
-const { deployedTargets } = await import("@polaris-app/status-pages/src/lib/manage");
+const { deployedTargets } = await import("../../src/lib/monitors/service");
 
 function domain(hostname: string, https = true) {
     return { hostname, https, application: { name: "Shop" } };

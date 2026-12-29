@@ -1266,6 +1266,23 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: async () => (await import("@/lib/server-templates/service")).runTemplateSweep()
     },
     {
+        key: "monitors",
+        // The shortest interval a monitor may ask for. A pass with nothing due
+        // is one indexed query that returns no rows.
+        everyMs: 30_000,
+        // Leased: two passes would run the same monitors twice and count each
+        // run twice in the day's uptime. A full pass is 100 monitors, 8 at
+        // once, 15 seconds each at worst: a little over three minutes.
+        leaseMs: 6 * MINUTE,
+        run: async () => (await import("@/lib/monitors/runner")).runDueChecks()
+    },
+    {
+        key: "monitors-prune",
+        everyMs: 60 * MINUTE,
+        leaseMs: 10 * MINUTE,
+        run: async () => (await import("@/lib/monitors/runner")).pruneMonitorHistory()
+    },
+    {
         key: "alarms",
         everyMs: Number(process.env.POLARIS_ALARM_POLL_MS) || MINUTE,
         // The one that was actually broken. An alarm crossing its threshold is

@@ -4,7 +4,7 @@
  * rollups, whose unit is a whole UTC day.
  */
 
-import { dayKey, dayStart, uptimePercent } from "./uptime";
+import { dayKey, dayStart, uptimePercent } from "@polaris/core";
 
 export const UPTIME_WINDOWS = ["24h", "7d", "30d", "90d"] as const;
 export type UptimeWindow = (typeof UPTIME_WINDOWS)[number];

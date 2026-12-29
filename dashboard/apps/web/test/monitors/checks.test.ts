@@ -10,7 +10,7 @@ import {
     nextRunAt,
     statusMatches,
     type CheckSpec
-} from "@polaris-app/status-pages/src/model/checks";
+} from "../../src/lib/monitors/checks";
 
 const spec = (patch: Partial<CheckSpec> = {}): CheckSpec => ({
     kind: "http",
