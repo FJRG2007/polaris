@@ -12,6 +12,7 @@ import { randomBytes } from "node:crypto";
 import { normalizeRoot } from "@polaris/deploy";
 import { edgeBalancingSchema, parseAppEdgeConfig } from "@polaris/core";
 import { setEnvVar, setEnvVars } from "@/lib/env-var-service";
+import { preDeployCommandSchema } from "./release-steps-schema";
 import type { ImportedConfig, PickedSetting } from "@polaris/deploy";
 
 /** The most copies a config file can ask a new service for. */
@@ -63,7 +64,8 @@ export function importedCreate(
 }
 
 /**
- * The after-creation half: variables, generated secrets and the health path.
+ * The after-creation half: variables, generated secrets, the command
+ * before a deploy and the health path.
  * Answers the variables still waiting for a value, for the creator to be told.
  */
 export async function applyImportedAfterCreate(
@@ -81,6 +83,13 @@ export async function applyImportedAfterCreate(
             value: randomBytes(32).toString("base64url"),
             isSecret: true
         }).catch(() => undefined);
+    }
+    const before = preDeployCommandSchema.safeParse(setting(imported, "preDeployCommand"));
+    if (before.success && before.data) {
+        await prisma.application.update({
+            where: { id: applicationId },
+            data: { preDeployCommand: before.data }
+        });
     }
     const healthPath = setting(imported, "healthPath");
     if (healthPath) {

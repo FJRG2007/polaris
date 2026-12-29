@@ -223,7 +223,9 @@ export async function createInstallCopy(
                 privateNetwork: source.privateNetwork,
                 externalNetworks: source.externalNetworks,
                 edgeConfig: source.edgeConfig,
-                overlapVolumes: source.overlapVolumes
+                overlapVolumes: source.overlapVolumes,
+                preDeployCommand: source.preDeployCommand,
+                drainSeconds: source.drainSeconds
             }
         });
         if (input.env.length > 0)

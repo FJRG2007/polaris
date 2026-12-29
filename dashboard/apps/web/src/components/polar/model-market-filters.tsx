@@ -9,16 +9,20 @@
  */
 
 import { useState } from "react";
+import { IntegrationLogo } from "@/components/logos";
+import { marketLogoSlug } from "@/components/polar/model-market-card";
 import { useWide } from "@/components/polar/use-wide";
 import type { MarketFacets } from "@/lib/marketplace/facets";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Check, ChevronDown, SlidersHorizontal, X } from "lucide-react";
 import {
+    MARKET_CAPABILITIES,
     MARKET_HOSTS,
     MARKET_KINDS,
     MARKET_RUNS_ON,
     MARKET_SIZES,
     MARKET_SPEEDS,
+    type MarketCapability,
     type MarketSize
 } from "@/lib/marketplace/search";
 import {
@@ -40,6 +44,7 @@ import {
     DropdownMenuTrigger,
     Input,
     SheetContent,
+    Skeleton,
     settingType
 } from "@polaris/ui";
 
@@ -53,6 +58,9 @@ export type Filters = {
     size: MarketSize[];
     speed: (typeof MARKET_SPEEDS)[number][];
     license: string[];
+    capability: MarketCapability[];
+    maker: string[];
+    free: boolean;
     maxPriceIn: number | null;
     minContext: number | null;
     openWeights: boolean;
@@ -67,6 +75,9 @@ export const EMPTY_FILTERS: Filters = {
     size: [],
     speed: [],
     license: [],
+    capability: [],
+    maker: [],
+    free: false,
     maxPriceIn: null,
     minContext: null,
     openWeights: false,
@@ -82,6 +93,9 @@ export function activeCount(filters: Filters): number {
         filters.size.length +
         filters.speed.length +
         filters.license.length +
+        filters.capability.length +
+        filters.maker.length +
+        (filters.free ? 1 : 0) +
         (filters.maxPriceIn === null ? 0 : 1) +
         (filters.minContext === null ? 0 : 1) +
         (filters.openWeights ? 1 : 0) +
@@ -191,6 +205,85 @@ function Flag({
 }
 
 /** The menus and flags, in the bar and in the phone sheet alike. */
+/** Rows a list shows before "Show all". */
+const LISTED = 8;
+
+/** One titled group of ticks with the catalog's count of each; skeletons until the counts arrive. */
+function CheckList({
+    title,
+    options,
+    values,
+    onChange,
+    logos = false
+}: {
+    title: string;
+    options: { value: string; label: string; count: number }[] | null;
+    values: readonly string[];
+    onChange: (values: string[]) => void;
+    logos?: boolean;
+}) {
+    const t = useTranslations("modelMarket");
+    const [all, setAll] = useState(false);
+    if (options && options.length === 0) return null;
+    // A ticked one is never hidden behind "Show all".
+    const shown = options?.filter(
+        (option, at) => all || at < LISTED || values.includes(option.value)
+    );
+    return (
+        <fieldset className="flex min-w-0 flex-col gap-1">
+            <legend className={cn(settingType.small, "mb-1 text-muted-foreground")}>{title}</legend>
+            {shown ? (
+                shown.map((option) => (
+                    <label
+                        key={option.value}
+                        className={cn(settingType.body, "flex min-w-0 cursor-pointer items-center gap-2")}
+                    >
+                        <input
+                            type="checkbox"
+                            className="size-4 shrink-0 accent-primary"
+                            checked={values.includes(option.value)}
+                            onChange={(event) =>
+                                onChange(
+                                    event.target.checked
+                                        ? [...values, option.value]
+                                        : values.filter((value) => value !== option.value)
+                                )
+                            }
+                        />
+                        {logos ? (
+                            <IntegrationLogo
+                                slug={marketLogoSlug(
+                                    { id: "", source: "", maker: option.label },
+                                    option.label
+                                )}
+                                name={option.label}
+                                className="size-4 shrink-0"
+                            />
+                        ) : null}
+                        <span className="min-w-0 flex-1 truncate" title={option.label}>
+                            {option.label}
+                        </span>
+                        <span className={cn(settingType.hint, "shrink-0 tabular-nums")}>
+                            {option.count.toLocaleString()}
+                        </span>
+                    </label>
+                ))
+            ) : (
+                <>
+                    <Skeleton className="h-4 w-full" />
+                    <Skeleton className="h-4 w-3/4" />
+                    <Skeleton className="h-4 w-5/6" />
+                </>
+            )}
+            {options && options.length > LISTED ? (
+                <Button size="xs" variant="ghost" className="w-fit" onClick={() => setAll(!all)}>
+                    {t(all ? "filter.less" : "filter.more")}
+                </Button>
+            ) : null}
+        </fieldset>
+    );
+}
+
 function Controls({
     filters,
     facets,
@@ -204,11 +297,6 @@ function Controls({
 }) {
     const t = useTranslations("modelMarket");
     const cls = stacked ? "w-full" : undefined;
-    const kinds = MARKET_KINDS.map((value) => ({
-        value,
-        label: t(`kind.${value}`),
-        count: facets?.kinds[value]
-    }));
     const hosts = MARKET_HOSTS.map((value) => ({
         value,
         label: t(`host.${value}`),
@@ -217,12 +305,9 @@ function Controls({
     const places = MARKET_RUNS_ON.map((value) => ({ value, label: t(`runsOn.${value}`) }));
     const sizes = SIZE_NAMES.map((value) => ({ value, label: t(`size.${value}`) }));
     const speeds = MARKET_SPEEDS.map((value) => ({ value, label: t(`speed.${value}`) }));
-    const prices = PRICE_STEPS.map((value) => ({
+    const prices = PRICE_STEPS.filter((value) => value > 0).map((value) => ({
         value: String(value),
-        label:
-            value === 0
-                ? t("filter.priceFree")
-                : t("filter.priceUpTo", { price: shortPrice(value) })
+        label: t("filter.priceUpTo", { price: shortPrice(value) })
     }));
     const contexts = CONTEXT_STEPS.map((value) => ({
         value: String(value),
@@ -235,13 +320,44 @@ function Controls({
     }));
     return (
         <>
-            <FilterMenu
-                multiple
-                label={t("filter.kind")}
-                options={kinds}
-                values={filters.kind}
-                onChange={(kind) => onChange({ kind: kind as Filters["kind"] })}
-                className={cls}
+            {facets?.free ? (
+                <Flag
+                    label={`${t("filter.free")} (${facets.free.toLocaleString()})`}
+                    on={filters.free}
+                    onChange={(free) => onChange({ free })}
+                    className={cls}
+                />
+            ) : null}
+            <CheckList
+                title={t("filter.capabilities")}
+                options={
+                    facets &&
+                    MARKET_CAPABILITIES.filter((value) => facets.capabilities?.[value]).map(
+                        (value) => ({
+                            value,
+                            label: t(`capability.${value}`),
+                            count: facets.capabilities[value]
+                        })
+                    )
+                }
+                values={filters.capability}
+                onChange={(capability) =>
+                    onChange({ capability: capability as Filters["capability"] })
+                }
+            />
+            <CheckList
+                title={t("filter.provider")}
+                options={
+                    facets &&
+                    (facets.makers ?? []).map((entry) => ({
+                        value: entry.name,
+                        label: entry.name,
+                        count: entry.count
+                    }))
+                }
+                values={filters.maker}
+                onChange={(maker) => onChange({ maker })}
+                logos
             />
             <FilterMenu
                 multiple
@@ -362,6 +478,25 @@ function ActiveChips({
             remove: () => onChange({ license: filters.license.filter((one) => one !== value) })
         }))
     ];
+    chips.push(
+        ...filters.capability.map((value) => ({
+            key: `capability:${value}`,
+            label: t(`capability.${value}`),
+            remove: () =>
+                onChange({ capability: filters.capability.filter((one) => one !== value) })
+        })),
+        ...filters.maker.map((value) => ({
+            key: `maker:${value}`,
+            label: `${t("filter.provider")}: ${value}`,
+            remove: () => onChange({ maker: filters.maker.filter((one) => one !== value) })
+        }))
+    );
+    if (filters.free)
+        chips.push({
+            key: "free",
+            label: t("filter.free"),
+            remove: () => onChange({ free: false })
+        });
     if (filters.maxPriceIn !== null) {
         const price =
             filters.maxPriceIn === 0
@@ -456,16 +591,6 @@ export function FilterBar({
                     </Button>
                 )}
             </div>
-            {wide ? (
-                <div className="flex flex-wrap items-center gap-2">
-                    <Controls
-                        filters={filters}
-                        facets={facets}
-                        onChange={onChange}
-                        stacked={false}
-                    />
-                </div>
-            ) : null}
             <ActiveChips filters={filters} onChange={onChange} />
             {wide ? null : (
                 <Dialog open={sheet} onOpenChange={setSheet}>
@@ -499,5 +624,24 @@ export function FilterBar({
                 </Dialog>
             )}
         </div>
+    );
+}
+
+/** The filters beside the list on a wide screen; on a phone they are in `FilterBar`'s sheet. */
+export function FilterRail({
+    filters,
+    facets,
+    onChange
+}: {
+    filters: Filters;
+    facets: MarketFacets | null;
+    onChange: (patch: Partial<Filters>) => void;
+}) {
+    const t = useTranslations("modelMarket");
+    if (!useWide()) return null;
+    return (
+        <aside className="flex w-56 shrink-0 flex-col gap-3" aria-label={t("filter.title")}>
+            <Controls filters={filters} facets={facets} onChange={onChange} stacked />
+        </aside>
     );
 }

@@ -11,13 +11,13 @@
  *
  *   railway.json / railway.toml  build.buildCommand, build.builder,
  *                                build.dockerfilePath, deploy.startCommand,
- *                                deploy.healthcheckPath
+ *                                deploy.healthcheckPath, deploy.preDeployCommand
  *   render.yaml                  the first web service: rootDir, buildCommand,
- *                                startCommand, healthCheckPath, dockerfilePath,
- *                                numInstances, envVars (value / sync / generateValue)
+ *                                startCommand, preDeployCommand, healthCheckPath,
+ *                                dockerfilePath, numInstances, envVars (value / sync / generateValue)
  *   netlify.toml                 [build] base, publish, command; [build.environment]
  *   vercel.json                  installCommand, buildCommand, outputDirectory
- *   Procfile                     the web: process
+ *   Procfile                     the web: and release: processes
  *   app.json                     env (value / required / generator), formation.web.quantity
  *
  * Pure and dependency-free: the parsers read the narrow shapes those files take in
@@ -50,6 +50,7 @@ export interface PickedSetting {
         | "rootDirectory"
         | "dockerfilePath"
         | "healthPath"
+        | "preDeployCommand"
         | "replicas";
     readonly value: string;
     readonly from: ConfigFile;
@@ -167,6 +168,11 @@ function fromRailway(build: Record<string, unknown>, deploy: Record<string, unkn
     else if (buildCommand) settings.buildCommand = buildCommand;
     const start = text(deploy.startCommand);
     if (start) settings.startCommand = start;
+    // Railway takes one command or a list of them, run in order.
+    const before = Array.isArray(deploy.preDeployCommand)
+        ? deploy.preDeployCommand.map(text).filter(Boolean).join(" && ")
+        : text(deploy.preDeployCommand);
+    if (before) settings.preDeployCommand = before;
     const health = text(deploy.healthcheckPath);
     if (health?.startsWith("/")) settings.healthPath = health;
     if (text(build.builder)?.toUpperCase() === "DOCKERFILE") {
@@ -263,6 +269,7 @@ function parseRender(raw: string): Parsed | null {
                 // Render's build step is often only the install; that is not a build.
                 if (!/^(npm|yarn|pnpm|bun)\s+(install|i|ci)\s*$/.test(value)) settings.buildCommand = value;
             } else if (key === "startCommand") settings.startCommand = value;
+            else if (key === "preDeployCommand") settings.preDeployCommand = value;
             else if (key === "healthCheckPath" && value.startsWith("/")) settings.healthPath = value;
             else if (key === "dockerfilePath") settings.dockerfilePath = value;
             else if (key === "numInstances" && /^\d+$/.test(value)) settings.replicas = value;
@@ -380,7 +387,14 @@ const PARSERS: ReadonlyArray<readonly [ConfigFile, (raw: string) => Parsed | nul
     ["render.yaml", parseRender],
     ["Procfile", (raw) => {
         const web = procfileWeb(raw);
-        return web ? { settings: { startCommand: web } } : null;
+        const before = /^release\s*:\s*(\S.*)$/m.exec(raw)?.[1]?.trim();
+        if (!web && !before) return null;
+        return {
+            settings: {
+                ...(web ? { startCommand: web } : {}),
+                ...(before ? { preDeployCommand: before } : {})
+            }
+        };
     }],
     ["app.json", parseAppJson]
 ];

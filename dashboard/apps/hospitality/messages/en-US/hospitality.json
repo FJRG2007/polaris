@@ -619,6 +619,9 @@
         "undo": "Put back",
         "lastChange": "Last change: {name}",
         "paidLine": "That item is already paid. Void its payment before moving it.",
+        "mergeRewards": "These checks hold a loyalty reward the other cannot take. Take a reward or discount off first.",
+        "mergeVouchers": "Each check holds its own voucher. Take one off first.",
+        "splitReward": "The loyalty reward stays on this check. Take it off before moving those items.",
         "belowPaid": "The check would total less than what was paid. Void a payment first.",
         "voidPaid": "Part of this check is paid. Refund it before closing the check.",
         "voidReason": "Say why: the kitchen already has part of this order.",
@@ -847,6 +850,7 @@
     },
     "offline": {
         "queued": "No network: saved on this device, it will be sent",
+        "paymentWaiting": "{amount} taken on this device is waiting to be sent",
         "paymentQueued": "No network: the payment is saved on this device and will be sent",
         "waiting": "Offline: {count} waiting",
         "waitingHint": "Saved on this device; sent as soon as the network is back",
@@ -1048,6 +1052,7 @@
         "pinTaken": "Someone here already has that PIN. Pick another."
     },
     "refund": {
+        "credit": "Already given back",
         "title": "Refund",
         "reopen": "Reopen",
         "reopenTitle": "Reopen check {ticket}",
@@ -3803,6 +3808,7 @@
             "vouchersLive": "Live vouchers"
         },
         "moves": {
+            "unuse": "Use given back",
             "issue": "Sold",
             "topUp": "Topped up",
             "redeem": "Spent",

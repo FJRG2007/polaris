@@ -103,15 +103,87 @@ registerThresholdKind({
     kind: "app",
     subjects: (actor, request) => alarmTargetOptions(actor.id, "application", request),
     mayRead: (actor, id) => owns(actor, "application", id),
-    sources: SAMPLED.map((metric) => ({
-        id: `app.${metric}`,
-        unit: metric === "disk" ? "GB" : metric.startsWith("network") ? "MB/s" : "%",
-        read: (id, now) =>
-            metric === "disk"
-                ? serviceDiskGb(id, now)
-                : latestMetricValue({ type: "app", id }, metric, now)
-    }))
+    sources: [
+        ...SAMPLED.map(
+            (metric): ThresholdSource => ({
+                id: `app.${metric}`,
+                unit: metric === "disk" ? "GB" : metric.startsWith("network") ? "MB/s" : "%",
+                read: (id, now) =>
+                    metric === "disk"
+                        ? serviceDiskGb(id, now)
+                        : latestMetricValue({ type: "app", id }, metric, now)
+            })
+        ),
+        { id: "app.up", unit: "", read: appUpReading }
+    ]
 });
+
+registerThresholdKind({
+    kind: "domain",
+    subjects: (actor, request) => alarmTargetOptions(actor.id, "domain", request),
+    mayRead: (actor, id) => owns(actor, "domain", id),
+    sources: [
+        { id: "domain.up", unit: "", read: domainUpReading },
+        { id: "domain.cert_days", unit: "d", read: domainCertReading }
+    ]
+});
+
+/** Whether a service that should be running has reported lately: the same test
+ *  Watch's "Service up" alarm makes. */
+async function appUpReading(appId: string, now: number): Promise<MetricReading> {
+    const app = await prisma.application.findUnique({
+        where: { id: appId },
+        select: { desiredState: true, asleepSince: true }
+    });
+    if (!app) return "subject not available";
+    const at = new Date(now);
+    // Stopped on purpose, or asleep until the next visit, is not down.
+    if (app.desiredState !== "running" || app.asleepSince) return { value: 1, at };
+    const sample = await prisma.metricSample.findFirst({
+        where: { subjectType: "app", subjectId: appId },
+        orderBy: { ts: "desc" },
+        select: { ts: true }
+    });
+    return { value: sample && now - sample.ts.getTime() < RECENT_SAMPLE_MS ? 1 : 0, at };
+}
+
+/** A health probe older than this says nothing about the domain now. */
+const PROBE_FRESH_MS = 15 * 60_000;
+
+async function domainUpReading(domainId: string, now: number): Promise<MetricReading> {
+    const domain = await prisma.domain.findUnique({
+        where: { id: domainId },
+        select: { healthStatus: true, healthCheckedAt: true }
+    });
+    const fresh =
+        domain?.healthCheckedAt && now - domain.healthCheckedAt.getTime() < PROBE_FRESH_MS;
+    if (!fresh || (domain.healthStatus !== "up" && domain.healthStatus !== "down"))
+        return "not checked yet";
+    return { value: domain.healthStatus === "up" ? 1 : 0, at: new Date(now) };
+}
+
+/** A certificate's expiry moves in days, so its host is asked once an hour. */
+const CERT_KEEP_MS = 60 * 60_000;
+const CERT_KEPT_HOSTS = 500;
+const certificates = new Map<string, { readAt: number; validTo: Date }>();
+
+async function domainCertReading(domainId: string, now: number): Promise<MetricReading> {
+    const domain = await prisma.domain.findUnique({
+        where: { id: domainId },
+        select: { hostname: true }
+    });
+    if (!domain) return "subject not available";
+    let kept = certificates.get(domain.hostname);
+    if (!kept || now - kept.readAt >= CERT_KEEP_MS) {
+        const { peerCertificate } = await import("@/lib/diagnostics/checks");
+        const peer = await peerCertificate(domain.hostname).catch(() => null);
+        if (!peer?.validTo) return "certificate unavailable";
+        kept = { readAt: now, validTo: peer.validTo };
+        if (certificates.size >= CERT_KEPT_HOSTS) certificates.clear();
+        certificates.set(domain.hostname, kept);
+    }
+    return { value: Math.floor((kept.validTo.getTime() - now) / 86_400_000), at: new Date(now) };
+}
 
 type UpsColumn = "charge" | "runtimeS" | "load" | "inputV" | "outputV" | "batteryV" | "powerW";
 

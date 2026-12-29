@@ -46,10 +46,10 @@ of it, the gap is named; **missing** = nothing on screen. Paths are relative to
 | Watch paths | present | autoDeploy card, `watchPaths` |
 | Dockerfile build args / target stage | partial | builders take them, no field on screen |
 | Custom start command | present | buildCommands card |
-| Pre-deploy command | missing | run in the new release before it takes traffic, failure keeps the old one |
-| Teardown: overlap and draining seconds | partial | `deploy-behaviour-section.tsx`: overlap on/off; no overlap or draining time |
+| Pre-deploy command | present | `release-steps-card.tsx`; runs once in the new release's image without its volumes, failure starts nothing |
+| Teardown: overlap and draining seconds | partial | `release-steps-card.tsx`: seconds the replaced release goes on answering (10-600); no longer stop signal grace for a worker |
 | Cron schedule for the whole service | partial | `cron-panel.tsx` runs commands inside the service; no "this service runs on a schedule and exits" mode |
-| Healthcheck path + timeout gating a deploy | partial | `scaling-section.tsx` health path feeds the balancer only with 2+ copies; the deploy gate (`packages/deploy/src/runtime/readiness.ts`) never probes a path |
+| Healthcheck path + timeout gating a deploy | present | `waitUntilAnswering` asks it through the edge before a change-over; fixed 3 minute limit. A service that restarts in place is not gated |
 | Restart policy (never / on failure / always) + max retries | partial | `restart-policy-card.tsx`, `lib/deploy/restart-policy.ts`; on this machine the daemon takes `on-failure` without a count, so retries are unlimited there |
 | Config-as-code file path | partial | `lib/deploy/repo-import.ts` reads `railway.json`/`railway.toml` once, when the service is created; no path setting, not re-read on deploy |
 | Service feature flags | partial | project-level flags only (`settings/feature-flags-section.tsx`) |
@@ -117,7 +117,7 @@ Counts on 2026-11-23: present 27, partial 10, missing 7.
 | Settings from railway/render/netlify/vercel/Procfile/app.json | done    | P2   | read when a service is created from GitHub                                                                                                                                                                  |
 | Deploy an uploaded folder                                     | done    | P1   | folder or zip, built like a repository                                                                                                                                                                      |
 | One-click templates                                           | done    | P1   | 19 apps: plain images, plus a managed database (Ghost, Umami), a companion service (Kafka) or setup run inside once serving (Gitea, FreshRSS, MinIO); ClickHouse, Convex, PostHog and Supabase are left out |
-| Pre-deploy / release command (migrations)                     | todo    | P1   |                                                                                                                                                                                                             |
+| Pre-deploy / release command (migrations)                     | done    | P1   |                                                                                                                                                                                                             |
 
 ## 3. Networking, domains & proxy
 
@@ -183,6 +183,8 @@ Counts on 2026-11-23: present 27, partial 10, missing 7.
 | Connection string surfaced                                  | done    | P0   | Connect tab: private `${{name.DATABASE_URL}}` reference plus host/port/url, a masked public URL once a port is published, and the matching client command                                                      |
 | Scheduled backups                                           | done    | P0   | encrypted before they leave                                                                                                                                                                                    |
 | Restore from backup                                         | done    | P1   | safety copy first                                                                                                                                                                                              |
+| Databases Polaris does not run                              | done    | P1   | `lib/database-ops/saved.ts`: a connection saved in Databases, direct or over SSH, is backed up on a plan or by hand and restored after a safety copy; Redis is backup only |
+| Copy data between databases                                 | done    | P1   | `lib/database-ops/transfer.ts`: into a new database or a listed one of the same engine, whichever side runs it; the destination is backed up first; writes made after the copy starts are not carried |
 | Upgrades with a way back, PostgreSQL point-in-time recovery | done    | P1   |                                                                                                                                                                                                                |
 | MongoDB replica sets (3 or 5 members)                       | done    | P1   | one server; keyfile auth; backups from a secondary; rolling upgrades                                                                                                                                           |
 | MongoDB sharded clusters                                    | partial | P2   | config set of 3, 2-4 shards of 3, a router; backups and upgrades refused, not yet offered                                                                                                                      |
@@ -213,6 +215,10 @@ Counts on 2026-11-23: present 27, partial 10, missing 7.
 | Server resource dashboard                | done   | P2   |                                                                                                                                                                                          |
 | Auto-install Docker on a fresh server    | done   | P2   | a Linux server enrolled with root sets itself up right after enrollment - Docker, the builder and its own edge - unless it already runs one; other servers still need Set this server up |
 | Move a whole instance to another machine | done   | P2   | sealed export and import                                                                                                                                                                 |
+| Backup server for a service | done | P1 | `lib/server-moves/standby.ts`: the running release is kept ready on a second server and started there after a minute of silence, with DNS following; services with files, compose files or swarm, and those on Polaris's own server, are refused |
+| Private names across servers | done | P1 | `lib/private-paths/`: a service calls another by name when they run on different servers, through an encrypted connection per pair; TCP only, one UDP port from 52000 to 52999 open on one of the two servers; clusters, compose files and swarm are not carried |
+| Visitors held while files move | done | P1 | a service with files is stopped for its last changes; its old server's edge sends visitors through a private path to the new one, where they wait until it answers (`openFront` in `lib/private-paths/service.ts`). Without a way between the servers it is down for that moment, and the screen says so |
+| Empty a server | partial | P1 | `lib/server-moves/empty.ts`: moves every service to another server one at a time; databases stay until they can be moved too |
 | Disk health detection                    | done   | P1   | NVMe health log, kernel I/O errors and ext4 error counts (this host through hostd, a server over SSH; smartctl used when present); a banner and a notification, and Polaris's own database copied off a failing local disk at once |
 
 ## 10. Extras
@@ -332,7 +338,7 @@ incremental log reader would only re-read the whole log more often).
 ## Suggested order
 
 1. Zero-downtime for services with a published port.
-2. Pre-deploy command, then build cache reuse.
+2. Build cache reuse.
 3. Deploy from a Compose file in the repository.
 4. Target stage / build args fields, `.env` export, restart policy.
 5. GitLab and Gitea sources.

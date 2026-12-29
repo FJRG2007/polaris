@@ -595,7 +595,9 @@ export interface AppExtension {
      */
     readonly powerOnTv?: (
         viewer: import("@/lib/session").SessionUser,
-        id: string
+        id: string,
+        /** An app to open once it is on, by name; ignored by an older app. */
+        open?: string
     ) => Promise<{ readonly error?: string } | null>;
 
     /**

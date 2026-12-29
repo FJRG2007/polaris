@@ -218,6 +218,13 @@ export const SERVICE_SETTINGS_INDEX = {
             es: ["servidor", "maquina", "equipo", "region"]
         }
     },
+    standby: {
+        section: "scale",
+        keywords: {
+            en: ["backup server", "failover", "standby", "server down", "high availability"],
+            es: ["servidor de reserva", "respaldo", "servidor caido", "alta disponibilidad"]
+        }
+    },
     builder: {
         section: "build",
         keywords: {
@@ -251,6 +258,13 @@ export const SERVICE_SETTINGS_INDEX = {
         keywords: {
             en: ["zero downtime", "restart", "overlap", "volumes", "strategy"],
             es: ["sin cortes", "reinicio", "solapar", "volumenes", "estrategia"]
+        }
+    },
+    releaseSteps: {
+        section: "deploy",
+        keywords: {
+            en: ["pre-deploy", "release command", "migration", "drain", "overlap", "before"],
+            es: ["comando previo", "migracion", "drenaje", "antes de desplegar", "solape"]
         }
     },
     restartPolicy: {

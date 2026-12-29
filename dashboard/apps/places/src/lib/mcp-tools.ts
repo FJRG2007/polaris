@@ -665,10 +665,15 @@ const lightGroupControlTool = () =>
         scope: "places.control",
         readOnly: false,
         async target(input, caller) {
-            const { install } = await contextFor(caller);
+            const { user, install } = await contextFor(caller);
             const group = await attempt(() =>
                 lightGroups.findLightGroup(install.id, groupRef(input.group))
             );
+            const members = onlyReachable(
+                await devices.listDevices(install.id),
+                seenBy(await placesReach(user), "devices")
+            );
+            if (!members.some((device) => group.memberIds.includes(device.id))) return null;
             return { id: group.id, name: group.name, action: input.action };
         },
         async run(input, caller) {
@@ -736,8 +741,11 @@ const devicesSwitchTool = () =>
         scope: "places.control",
         readOnly: false,
         async target(input, caller) {
-            const { install } = await contextFor(caller);
-            const named = await devices.getDevices(install.id, input.deviceIds);
+            const { user, install } = await contextFor(caller);
+            const named = onlyReachable(
+                await devices.getDevices(install.id, input.deviceIds),
+                seenBy(await placesReach(user), "devices")
+            );
             return {
                 id: input.deviceIds[0]!,
                 name: named.map((device) => device.name).join(", "),
@@ -747,9 +755,11 @@ const devicesSwitchTool = () =>
         async run(input, caller) {
             const { user, install } = await contextFor(caller);
             const ids = [...new Set(input.deviceIds)];
-            const known = new Map(
-                (await devices.getDevices(install.id, ids)).map((device) => [device.id, device])
+            const seen = onlyReachable(
+                await devices.getDevices(install.id, ids),
+                seenBy(await placesReach(user), "devices")
             );
+            const known = new Map(seen.map((device) => [device.id, device]));
             // Together: a room should not light up one lamp at a time.
             const results = await Promise.allSettled(
                 ids.map((id) => operateDevice(user, install.id, id, input.action, undefined))

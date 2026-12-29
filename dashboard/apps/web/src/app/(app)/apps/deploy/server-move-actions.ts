@@ -1,0 +1,144 @@
+"use server";
+
+/**
+ * Moving a service to another server. Every action asks for `service.configure` on
+ * the service, the same as the rest of its settings; lib/server-moves does the work.
+ */
+
+import { z } from "zod";
+import { reply } from "./reply";
+import { revalidatePath } from "next/cache";
+import { requirePermission } from "@/lib/session";
+import * as moves from "@/lib/server-moves/service";
+import * as standbys from "@/lib/server-moves/standby";
+import { refuseWhileMoving } from "@/lib/server-moves/hooks";
+import * as deployService from "@/lib/deploy-service";
+import { recordDeployAudit } from "@/lib/deploy-audit";
+import type { MoveRefusal } from "@/lib/server-moves/plan";
+import type { StandbyProblem } from "@/lib/server-moves/standby-plan";
+import { requireApplicationAccess } from "@/lib/deploy-project-access";
+
+const DEPLOY_PATH = "/apps/deploy";
+
+const applicationSchema = z.string().uuid();
+const moveSchema = z.object({
+    applicationId: z.string().uuid(),
+    serverId: z.union([z.literal("local"), z.string().uuid()])
+});
+
+export type MoveReply = { refused?: MoveRefusal; detail?: string; error?: string };
+
+async function access(applicationId: string) {
+    const user = await requirePermission("deploy.manage");
+    const { ownerId } = await requireApplicationAccess(applicationId, user.id, "service.configure");
+    return { userId: user.id, ownerId };
+}
+
+/** What the service's server cards show: its latest move and its backup server. */
+export async function serverMoveAction(
+    applicationId: string
+): Promise<{
+    move: moves.ServerMoveView | null;
+    standby?: standbys.StandbyView | null;
+    error?: string;
+}> {
+    const parsed = applicationSchema.safeParse(applicationId);
+    if (!parsed.success) return { move: null, error: await reply("service.serverFailed") };
+    try {
+        const { ownerId } = await access(parsed.data);
+        const [move, standby] = await Promise.all([
+            moves.serverMoveView(parsed.data, ownerId),
+            standbys.standbyView(parsed.data, ownerId)
+        ]);
+        return { move, standby };
+    } catch {
+        return { move: null, error: await reply("service.serverFailed") };
+    }
+}
+
+/** Start moving the service while it keeps running. */
+export async function startServerMoveAction(
+    applicationId: string,
+    serverId: string
+): Promise<MoveReply> {
+    const parsed = moveSchema.safeParse({ applicationId, serverId: serverId || "local" });
+    if (!parsed.success) return { error: await reply("service.serverFailed") };
+    try {
+        const { userId, ownerId } = await access(parsed.data.applicationId);
+        const result = await moves.startServerMove({ ...parsed.data, ownerId, actorId: userId });
+        if ("refused" in result) return { refused: result.refused, detail: result.detail };
+        revalidatePath(DEPLOY_PATH);
+        return {};
+    } catch (caught) {
+        console.error("polaris: a service could not be moved:", caught);
+        return { error: await reply("service.serverFailed") };
+    }
+}
+
+/**
+ * Stop the service where it is and start it on the other server, without its files:
+ * what is left when the old server is gone, or when it cannot be moved running.
+ */
+export async function startOnServerAction(
+    applicationId: string,
+    serverId: string
+): Promise<MoveReply> {
+    const parsed = moveSchema.safeParse({ applicationId, serverId: serverId || "local" });
+    if (!parsed.success) return { error: await reply("service.serverFailed") };
+    try {
+        const input = parsed.data;
+        const { userId, ownerId } = await access(input.applicationId);
+        await refuseWhileMoving(input.applicationId);
+        await deployService.setApplicationServer(input.applicationId, ownerId, input.serverId);
+        await recordDeployAudit({
+            actorId: userId,
+            action: "deploy.app.move",
+            targetType: "application",
+            targetId: input.applicationId,
+            metadata: { serverId: input.serverId, files: false }
+        });
+        await deployService.deployApplication(input.applicationId, ownerId, userId);
+        revalidatePath(DEPLOY_PATH);
+        return {};
+    } catch (caught) {
+        return {
+            error: caught instanceof Error ? caught.message : await reply("service.serverFailed")
+        };
+    }
+}
+
+const standbySchema = z.object({
+    applicationId: z.string().uuid(),
+    serverId: z.union([z.literal("local"), z.string().uuid()]).nullable()
+});
+
+/** Choose the server that takes over when the service's own goes down, or none. */
+export async function setStandbyAction(
+    applicationId: string,
+    serverId: string | null
+): Promise<{ refused?: StandbyProblem; error?: string }> {
+    const parsed = standbySchema.safeParse({ applicationId, serverId });
+    if (!parsed.success) return { error: await reply("service.serverFailed") };
+    try {
+        const { userId, ownerId } = await access(parsed.data.applicationId);
+        const refused = await standbys.setStandby({ ...parsed.data, ownerId, actorId: userId });
+        if (refused === "missing") return { error: await reply("service.serverFailed") };
+        return refused ? { refused } : {};
+    } catch (caught) {
+        console.error("polaris: a backup server could not be set:", caught);
+        return { error: await reply("service.serverFailed") };
+    }
+}
+
+/** Take the copy on the old server down now, without waiting for DNS. */
+export async function finishServerMoveAction(applicationId: string): Promise<MoveReply> {
+    const parsed = applicationSchema.safeParse(applicationId);
+    if (!parsed.success) return { error: await reply("service.serverFailed") };
+    try {
+        const { ownerId } = await access(parsed.data);
+        await moves.finishServerMove(parsed.data, ownerId);
+        return {};
+    } catch {
+        return { error: await reply("service.serverFailed") };
+    }
+}

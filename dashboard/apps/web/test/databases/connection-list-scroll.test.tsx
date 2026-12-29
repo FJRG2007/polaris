@@ -49,6 +49,8 @@ vi.mock("@/app/(app)/apps/databases/actions", () => ({
     testConnectionAction: async () => ({ version: "17" }),
     deleteConnectionAction: async () => ({})
 }));
+vi.mock("@/app/(app)/apps/databases/data-actions", () => ({}));
+vi.mock("@/components/paged-picker", () => ({ PagedPicker: () => null }));
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ push: () => undefined, replace: () => undefined }),
     useSearchParams: () => new URLSearchParams()
