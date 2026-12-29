@@ -5,7 +5,7 @@ import { PageHeader } from "@polaris/ui";
 import { grantedSubjects } from "@/lib/access/grants";
 import { getTranslations } from "@/lib/i18n/request";
 import { homePathForUser, requireUser, sessionCan } from "@/lib/session";
-import { placeChoices } from "@/lib/ups/ups-service";
+import { placeChoices } from "@/lib/places/place-filing";
 import { UpsListView } from "./ups-list-view";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 export default async function UpsPage() {
     const user = await requireUser();
     if (await sessionCan(user, "system.manage")) {
-        return <UpsListView places={await placeChoices()} />;
+        return <UpsListView places={await placeChoices(user)} />;
     }
     const lent = [...(await grantedSubjects(user.id, "place.ups")).keys()];
     if (lent.length === 0) redirect(`${await homePathForUser(user)}?denied=1`);

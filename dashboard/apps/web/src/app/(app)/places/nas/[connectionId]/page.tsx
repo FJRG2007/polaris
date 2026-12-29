@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { homePathForUser, requireUser } from "@/lib/session";
 import { nasStanding } from "@/lib/nas/nas-access";
 import { nasRow } from "@/lib/nas/nas-service";
-import { placeChoices } from "@/lib/ups/ups-service";
+import { placeChoices } from "@/lib/places/place-filing";
 import { NasDetailView } from "./nas-detail-view";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +25,7 @@ export default async function NasDetailPage({
         <NasDetailView
             nas={{ id: row.id, name: row.name, placeId: row.placeId }}
             standing={{ manage: standing.manage, fan: standing.fan, backup: standing.backup }}
-            places={standing.manage ? await placeChoices() : []}
+            places={standing.manage ? await placeChoices(user) : []}
         />
     );
 }
