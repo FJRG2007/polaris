@@ -11,6 +11,7 @@
  * Server-only.
  */
 
+import { randomUUID } from "node:crypto";
 import { carryOver, subtotalOf } from "./carry-over";
 import { customRateBp } from "../model/custom-item";
 import { worksAt } from "../model/staff-venues";
@@ -1830,7 +1831,8 @@ export async function removeLine(
     return {
         orderId: order.id,
         reason: reason.trim(),
-        key: `line:${lineId}`,
+        // Each removal its own paper: removed, undone and removed again tells the kitchen twice.
+        key: `line:${lineId}:${randomUUID()}`,
         lines: [line, ...dishes]
             .filter((l) => l.status !== "pending" && l.status !== SET_STATUS)
             .map(voidedLine)
@@ -1898,8 +1900,12 @@ const removedLine = z
 
 const removedLineSchema = z.object({ line: removedLine, set: z.array(removedLine).optional() });
 
-/** Undo of a removal: the line comes back as it was, from the audit trail, once. */
-export async function restoreLine(lineId: string, actor: Actor): Promise<void> {
+/**
+ * Undo of a removal: the line comes back as it was, from the audit trail, once.
+ * Answers the lines a station had, whose order the caller prints again: the
+ * kitchen was told they were off.
+ */
+export async function restoreLine(lineId: string, actor: Actor): Promise<{ orderId: string; fired: string[] } | null> {
     const event = await prisma.hospitalityAuditEvent.findFirst({
         where: {
             subjectId: lineId,
@@ -1931,8 +1937,12 @@ export async function restoreLine(lineId: string, actor: Actor): Promise<void> {
         });
         return true;
     });
-    if (restored)
-        publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
+    if (!restored) return null;
+    publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
+    const fired = [was, ...(parsed.data.set ?? [])].filter((l) => l.status !== "pending" && l.status !== SET_STATUS).map((l) => l.id);
+    if (fired.length === 0) return null;
+    publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "kitchen" });
+    return { orderId: order.id, fired };
 }
 
 /** One removed line as it was: its status back when it was voided, the row again when it was deleted. */

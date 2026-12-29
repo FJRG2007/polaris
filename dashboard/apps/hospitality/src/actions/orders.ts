@@ -153,7 +153,12 @@ export async function removeLineAction(raw: unknown): Promise<Outcome<object>> {
 export async function restoreLineAction(raw: unknown): Promise<Outcome<object>> {
     const input = lineOnly.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.orders.write", async (user) => (await orders.restoreLine(input.data.lineId, user), {}), "service");
+    return outcome("hospitality.orders.write", async (user) => {
+        const back = await orders.restoreLine(input.data.lineId, user);
+        // The station had a VOID paper: the order goes out again, as a fresh copy.
+        if (back) await printing.quietly("restored line", () => printing.printKitchen(back.orderId, back.fired, user, true));
+        return {};
+    }, "service");
 }
 
 export async function moveOrderAction(raw: unknown): Promise<Outcome<{ id: string }>> {
