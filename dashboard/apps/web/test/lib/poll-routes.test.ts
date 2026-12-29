@@ -129,6 +129,7 @@ const actions = vi.hoisted(() => {
         "githubKeysAction",
         "leftoverAutoRemoveAction",
         "sharedHostAction",
+        "overloadAction",
         "agentHandoffChoicesAction",
         "getTaskDetailAction",
         "getTaskShareAction",
@@ -225,6 +226,9 @@ vi.mock("@/app/(app)/apps/servers/actions", () => ({
     serverFollowStateAction: actions.serverFollowStateAction,
     leftoverAutoRemoveAction: actions.leftoverAutoRemoveAction,
     sharedHostAction: actions.sharedHostAction
+}));
+vi.mock("@/app/(app)/apps/servers/overload-actions", () => ({
+    overloadAction: actions.overloadAction
 }));
 vi.mock("@/components/agents/sessions/actions", () => ({
     sessionScreenAction: actions.sessionScreenAction,
@@ -631,6 +635,7 @@ const ROUTES: Record<string, () => Promise<{ GET?: Handler; POST?: Handler }>> =
     "/api/servers/github-keys": () => import("@/app/api/servers/github-keys/route"),
     "/api/servers/leftover-auto-remove": () =>
         import("@/app/api/servers/leftover-auto-remove/route"),
+    "/api/servers/overload": () => import("@/app/api/servers/overload/route"),
     "/api/servers/shared-host": () => import("@/app/api/servers/shared-host/route"),
     "/api/tasks/agent-handoff": () => import("@/app/api/tasks/agent-handoff/route"),
     "/api/tasks/detail": () => import("@/app/api/tasks/detail/route"),
@@ -2127,6 +2132,18 @@ const CASES: Case[] = [
             ).leftoverAutoRemove(),
         action: "leftoverAutoRemoveAction",
         args: []
+    },
+    {
+        name: "how a server's overload guard is doing",
+        path: "/api/servers/overload",
+        ask: async () =>
+            (
+                await actual<typeof import("@/app/(app)/apps/servers/servers-polls")>(
+                    "@/app/(app)/apps/servers/servers-polls"
+                )
+            ).serverOverload("server-1"),
+        action: "overloadAction",
+        args: ["server-1"]
     },
     {
         name: "whether a server is shared with containers Polaris did not start",

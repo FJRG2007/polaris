@@ -18,6 +18,7 @@ use crate::deploy::{self, DeploySpec};
 use crate::disk_health;
 use crate::docker;
 use crate::gpu;
+use crate::guard;
 use crate::host_security;
 use crate::http::{Request, Response};
 use crate::networks;
@@ -106,6 +107,10 @@ fn capabilities(config: &Config) -> serde_json::Value {
         // I/O errors and each filesystem's error count. A dashboard newer than
         // this daemon has no reading of this machine's disks until it updates.
         "diskHealth": true,
+        // Watches this machine for a container about to take it down and holds
+        // it back (`/v1/host/guard`). A dashboard newer than this daemon says an
+        // update adds it.
+        "guard": config.docker_socket.exists(),
     })
 }
 
@@ -300,6 +305,8 @@ pub fn dispatch<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Respo
         ("POST", "/v1/host/security") => host_security_run(req, body),
         ("GET", "/v1/host/gpu") => host_gpu(),
         ("GET", "/v1/host/disk-health") => host_disk_health(),
+        ("GET", "/v1/host/guard") => host_guard_read(state),
+        ("POST", "/v1/host/guard") => host_guard_set(state, req, body),
         ("GET", "/v1/host/addresses") => host_addresses(),
         ("GET", "/v1/host/legs") => host_legs_read(),
         ("POST", "/v1/host/legs") => host_legs_apply(state, req, body),
@@ -1565,6 +1572,35 @@ fn host_disk_health() -> Response {
             &serde_json::json!({ "available": true, "report": report }),
         ),
         Err(_) => Response::text(504, "Gateway Timeout", "the disk reading took too long"),
+    }
+}
+
+/// What the overload guard last saw and did. `status` is null until it has read
+/// the machine once.
+fn host_guard_read(state: &AppState) -> Response {
+    Response::json(
+        200,
+        "OK",
+        &serde_json::json!({ "status": guard::read_status(&state.config.guard_dir) }),
+    )
+}
+
+/// Replace the overload guard's policy. It is read again on its next turn.
+fn host_guard_set<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Response {
+    let raw = match read_control_body(req, body) {
+        Ok(raw) => raw,
+        Err(response) => return response,
+    };
+    let policy = match guard::parse_policy(&raw) {
+        Ok(policy) => policy,
+        Err(reason) => return Response::bad_request(reason),
+    };
+    match guard::write_policy(&state.config.guard_dir, &policy) {
+        Ok(()) => Response::json(200, "OK", &serde_json::json!({ "policy": policy })),
+        Err(e) => {
+            eprintln!("polaris-hostd: could not keep the guard policy: {e}");
+            Response::server_error()
+        }
     }
 }
 

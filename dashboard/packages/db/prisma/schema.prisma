@@ -6172,6 +6172,9 @@ model Application {
     // what every service ran with before the setting existed.
     restartPolicy       String    @default("always")
     restartMaxRetries   Int       @default(10)
+    // Whether it may be restarted to keep its server from going down when memory
+    // runs out: "normal" | "first" (before any other) | "never".
+    overloadPriority    String    @default("normal")
     // JSON [{ name, aliases[] }]: networks of the operator's own that the service
     // joins on every deploy, beside its own, with the names it answers to there.
     // Never created or removed by Polaris - they are declared external.

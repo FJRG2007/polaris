@@ -8,6 +8,7 @@
  * refusal comes back as a sentence in the reader's language rather than a throw.
  */
 
+import { forgetSends, readSends, sendDevicesToFilter } from "@/lib/dns-blocker/auto-send";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { findApp } from "@/lib/apps/catalog";
@@ -124,6 +125,8 @@ export async function turnOnDnsBlockerAction(): Promise<Result> {
     const user = await requireAdmin();
     try {
         await blocker.turnOn(user.id);
+        // Turning it on sends devices to it again once it answers.
+        await forgetSends();
         await reputation.republishReputation();
         await recordAudit({
             actorId: user.id,
@@ -200,7 +203,26 @@ export async function dnsRouterOnlyAction(): Promise<Result<{ found: RouterOnly 
         const { devices } = await insights.seenDevices("24h");
         // Routers are asked only when there is a single source to explain.
         if (devices.length !== 1) return { found: null };
-        return { found: routerOnly(devices, await readFilterNetworks()) };
+        if ((await blocker.readSettings()).keepNetworkDns) return { found: null };
+        const [networks, sends] = await Promise.all([readFilterNetworks(), readSends()]);
+        return { found: routerOnly(devices, networks, sends, Date.now()) };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+/** The notice's Retry: send every router's devices to the filter now. */
+export async function dnsSendDevicesAction(): Promise<Result> {
+    const user = await requireAdmin();
+    try {
+        await sendDevicesToFilter({ retry: true });
+        await recordAudit({
+            actorId: user.id,
+            action: "dnsBlocker.sendDevices",
+            targetType: "installedApp",
+            targetId: DNS_BLOCKER_APP
+        });
+        return {};
     } catch (error) {
         return failed(error);
     }

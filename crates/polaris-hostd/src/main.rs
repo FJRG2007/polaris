@@ -18,6 +18,7 @@ mod deploy_dirs;
 mod disk_health;
 mod docker;
 mod gpu;
+mod guard;
 mod handlers;
 mod host_security;
 mod http;
@@ -28,6 +29,7 @@ mod security;
 mod server;
 mod ups;
 
+use std::io::Read;
 use std::sync::Arc;
 
 use crate::config::Config;
@@ -35,6 +37,12 @@ use crate::handlers::AppState;
 
 fn main() {
     let config = Config::from_env();
+
+    // On a server that is not Polaris's own only the overload guard runs, from
+    // this same image: no socket is opened and nothing listens.
+    if let Some(command) = std::env::args().nth(1) {
+        std::process::exit(run_command(&command, &config));
+    }
 
     // A fresh 256-bit bearer token per run: written to the token file for the
     // dashboard to read, required on every request. Rotating on start means a
@@ -78,9 +86,52 @@ fn main() {
     let legs_file = config.legs_file();
     std::thread::spawn(move || legs::restore(&legs_file));
 
+    let (guard_dir, engine) = (config.guard_dir.clone(), config.docker_socket.clone());
+    std::thread::spawn(move || guard::run(&guard_dir, &engine));
+
     let state = Arc::new(AppState::new(config, token));
     if let Err(e) = server::run(state) {
         eprintln!("polaris-hostd failed to start: {e}");
         std::process::exit(1);
+    }
+}
+
+/// `guard` watches the machine until stopped; `guard-status` prints what it last
+/// saw and did; `guard-policy` replaces its policy with the one on stdin.
+fn run_command(command: &str, config: &Config) -> i32 {
+    match command {
+        "guard" => {
+            guard::run(&config.guard_dir, &config.docker_socket);
+            1
+        }
+        "guard-status" => match guard::read_status(&config.guard_dir) {
+            Some(status) => {
+                println!("{status}");
+                0
+            }
+            None => 1,
+        },
+        "guard-policy" => {
+            let mut raw = Vec::new();
+            // Far more than the longest policy accepted.
+            let read = std::io::stdin().take(1024 * 1024).read_to_end(&mut raw);
+            let kept = read
+                .map_err(|e| e.to_string())
+                .and_then(|_| guard::parse_policy(&raw).map_err(ToString::to_string))
+                .and_then(|policy| {
+                    guard::write_policy(&config.guard_dir, &policy).map_err(|e| e.to_string())
+                });
+            match kept {
+                Ok(()) => 0,
+                Err(reason) => {
+                    eprintln!("polaris-hostd: {reason}");
+                    1
+                }
+            }
+        }
+        _ => {
+            eprintln!("polaris-hostd: unknown command");
+            2
+        }
     }
 }

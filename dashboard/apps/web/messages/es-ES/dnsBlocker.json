@@ -353,9 +353,13 @@
         "unsent": "Aún sin usar el filtro: {names}"
     },
     "routerOnly": {
-        "body": "Todas las consultas llegan del router ({address}): las reglas por dispositivo o red no se aplican.",
-        "waiting": "Las consultas aún llegan del router ({address}). Los dispositivos cambian al reconectar.",
-        "fix": "Enviar dispositivos al filtro"
+        "moving": "Los dispositivos pasan al filtro a medida que se reconectan.",
+        "needsUpdate": "No se pueden enviar los dispositivos al filtro: el sistema del router es demasiado antiguo. Actualiza el router a RouterOS 7.16 o posterior.",
+        "unreachable": "No se pudieron enviar los dispositivos al filtro: el router no respondió.",
+        "refused": "No se pudieron enviar los dispositivos al filtro: el router rechazó el cambio.",
+        "stale": "Las consultas siguen llegando solo desde el router ({address}), así que las reglas por dispositivo y por red no se pueden aplicar.",
+        "retry": "Reintentar",
+        "fix": "Enviar los dispositivos al filtro"
     },
     "history": {
         "title": "Historial de un año",
@@ -604,6 +608,11 @@
         "allowed": "Permitido",
         "allow": "Permitir siempre {domain}",
         "recheck": "Volver a comprobar {domain}"
+    },
+    "networkDns": {
+        "title": "DNS de red",
+        "intro": "Polaris envía por su cuenta al filtro los dispositivos de un router gestionado.",
+        "keep": "Dejar el DNS de cada red como está"
     },
     "encrypted": {
         "title": "DNS cifrado para dispositivos",

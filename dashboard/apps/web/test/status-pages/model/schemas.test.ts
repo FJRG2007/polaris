@@ -34,6 +34,15 @@ describe("pageInput", () => {
 });
 
 describe("checkInput", () => {
+    it("answers an empty or half-typed address with an issue, never a throw", () => {
+        // The Add check dialog validates as soon as it opens, with no address yet.
+        const base = { componentId, kind: "http" };
+        for (const target of ["", "https", "not a url"]) {
+            expect(() => checkInput.safeParse({ ...base, target })).not.toThrow();
+            expect(checkInput.safeParse({ ...base, target }).success).toBe(false);
+        }
+    });
+
     it("takes an HTTP check and defaults its timing", () => {
         const parsed = checkInput.parse({
             componentId,

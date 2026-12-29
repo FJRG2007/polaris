@@ -1093,10 +1093,7 @@ const ADMIN_AREAS: AppSubapp[] = [
                     "tailscale",
                     "relay",
                     "cgnat",
-                    "backup access",
-                    "polaris cloud",
-                    "onpolaris",
-                    "free domain"
+                    "backup access"
                 ]
             },
             {
@@ -2592,6 +2589,16 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
     ],
     admin: [
         { label: "Overview", href: "/admin", adminOnly: true, icon: LayoutDashboard }, // i18n-ignore
+        {
+            // Its own entry rather than a card under Platform > Remote access:
+            // the free address is the first thing a new server needs from
+            // outside, and Polaris Cloud will offer more than the address.
+            label: "Polaris Cloud", // i18n-ignore
+            href: "/admin/cloud",
+            adminOnly: true,
+            icon: Cloud,
+            keywords: ["onpolaris", "free domain", "free address", "dymo account", "link", "https"]
+        },
         {
             label: "Activity", // i18n-ignore
             href: "/admin/activity",

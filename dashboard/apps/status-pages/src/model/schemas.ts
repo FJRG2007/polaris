@@ -68,7 +68,11 @@ const httpUrl = z
     .trim()
     .max(2048)
     .url()
+    // Zod runs this even when .url() has already failed, so a half-typed or
+    // empty address reaches it: it must answer false, never throw. A throw here
+    // took down the whole "Add check" dialog the moment it opened.
     .refine((value) => {
+        if (!URL.canParse(value)) return false;
         const url = new URL(value);
         return (
             (url.protocol === "http:" || url.protocol === "https:") &&

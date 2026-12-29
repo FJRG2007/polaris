@@ -8,6 +8,7 @@
 import { readPoll } from "@/lib/poll-fetch";
 import type * as sshKeyActionsModule from "@/app/(app)/apps/servers/ssh-key-actions";
 import type * as actions from "./actions";
+import type { overloadAction } from "./overload-actions";
 
 type Answer<F extends (...args: never[]) => Promise<unknown>> = Awaited<ReturnType<F>>;
 
@@ -51,6 +52,9 @@ export const leftoverAutoRemove = (signal?: AbortSignal) =>
         {},
         signal
     );
+
+export const serverOverload = (server: string, signal?: AbortSignal) =>
+    readPoll<Answer<typeof overloadAction>>("/api/servers/overload", { server }, signal);
 
 export const sharedHost = (hostId: string, signal?: AbortSignal) =>
     readPoll<Answer<typeof actions.sharedHostAction>>(

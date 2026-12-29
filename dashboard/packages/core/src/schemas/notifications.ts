@@ -532,6 +532,19 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         critical: true,
         defaults: { inapp: true, email: true }
     },
+    // Declared here and not by Places' manifest: an app's kind is never critical,
+    // and a smoke alarm at night must not wait for quiet hours to end.
+    {
+        id: "security.hazardAlarm",
+        group: "security",
+        label: "A safety sensor went off",
+        description:
+            "Smoke, carbon monoxide, gas or a water leak. Reaches you during quiet hours.",
+        level: "danger",
+        target: "/places/devices",
+        critical: true,
+        defaults: { inapp: true, email: true }
+    },
     {
         id: "org.member.deviceLost",
         group: "security",
@@ -768,6 +781,18 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         target: "/apps/servers/[serverId]",
         // On, by email too: a disk that is failing is the notice that has to
         // arrive before the machine stops, and nobody is looking at the screen.
+        defaults: { inapp: true, email: true }
+    },
+    {
+        id: "server.overload",
+        group: "deploy",
+        label: "A service nearly took a server down",
+        description:
+            "Polaris held back or restarted a service that was using up a server's memory or processor.",
+        level: "warning",
+        target: "/apps/servers/[serverId]",
+        // On: the server is still up because of it, but the service has a leak or
+        // a runaway query that will come back until somebody looks.
         defaults: { inapp: true, email: true }
     },
     {
