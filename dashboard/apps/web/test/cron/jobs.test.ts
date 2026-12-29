@@ -169,6 +169,8 @@ describe("the work Polaris runs on a schedule", () => {
             "disk-health",
             // Two passes would each sweep the same low disk at once.
             "disk-watch",
+            // Two runners would announce the same switch to the fallback twice.
+            "dns-blocker-bypass",
             // Two passes would each redeploy the network filter's DNS server after a
             // daylight-saving change.
             "dns-blocker-clock",
