@@ -1056,6 +1056,8 @@
         "description": "Values the Dockerfile reads with ARG, and the stage the build stops at. They stay in the image's history, so keep secrets in Variables.",
         "target": "Target stage",
         "targetPlaceholder": "Last stage",
+        "ownFolder": "Build from its own folder only",
+        "ownFolderHint": "The Dockerfile sees the root directory instead of the whole repository.",
         "name": "Name",
         "value": "Value",
         "add": "Add argument",

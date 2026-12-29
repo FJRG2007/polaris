@@ -3199,6 +3199,8 @@ async function buildAppPlan(
     gitSource?: GitSource;
     /** The kept archive of an uploaded folder, for a service built from one. */
     uploadArchive?: string;
+    /** The one directory of the source the build is given. */
+    onlyDirectory?: string;
     /** The stored build settings, for the machine it builds on. */
     buildConfig: string;
     buildCommands?: BuildCommands;
@@ -3452,6 +3454,14 @@ async function buildAppPlan(
               })
             : null;
 
+    // A Dockerfile that was written to see its own directory and nothing above it.
+    const ownFolder =
+        app.sourceType === "dockerfile" && build.ownFolder === true
+            ? normalizeRoot(
+                  typeof source.rootDirectory === "string" ? source.rootDirectory : undefined
+              )
+            : undefined;
+
     const plan: AppDeployPlan = {
         ref,
         mounts,
@@ -3484,13 +3494,17 @@ async function buildAppPlan(
             // context that stays the whole repository (the lockfile and the shared
             // packages it needs are above it), with the builder pointed at its own
             // directory inside that context.
-            dockerfilePath: resolveDockerfilePath(
-                typeof source.rootDirectory === "string" ? source.rootDirectory : undefined,
-                typeof source.dockerfilePath === "string" ? source.dockerfilePath : undefined
-            ),
-            rootDirectory: normalizeRoot(
-                typeof source.rootDirectory === "string" ? source.rootDirectory : undefined
-            ),
+            dockerfilePath: ownFolder
+                ? insideFolder(ownFolder, source.dockerfilePath)
+                : resolveDockerfilePath(
+                      typeof source.rootDirectory === "string" ? source.rootDirectory : undefined,
+                      typeof source.dockerfilePath === "string" ? source.dockerfilePath : undefined
+                  ),
+            rootDirectory: ownFolder
+                ? undefined
+                : normalizeRoot(
+                      typeof source.rootDirectory === "string" ? source.rootDirectory : undefined
+                  ),
             contextPath: ".",
             composeYaml: typeof source.composeYaml === "string" ? source.composeYaml : undefined,
             // Read whole through the same parser the settings card uses, so a
@@ -3572,6 +3586,11 @@ async function buildAppPlan(
         source.command.length > 0 &&
         source.command.every((part): part is string => typeof part === "string")
             ? { command: source.command }
+            : {}),
+        ...(Array.isArray(source.entrypoint) &&
+        source.entrypoint.length > 0 &&
+        source.entrypoint.every((part): part is string => typeof part === "string")
+            ? { entrypoint: source.entrypoint }
             : {})
     };
     // Which networks it joins: the proxy network alone in a shared environment,
@@ -3638,7 +3657,8 @@ async function buildAppPlan(
             // A branch environment builds every service in it from its branch.
             branch:
                 app.environment.branch ??
-                (typeof source.branch === "string" ? source.branch : undefined)
+                (typeof source.branch === "string" ? source.branch : undefined),
+            ...(ownFolder ? { onlyDirectory: ownFolder } : {})
         };
         // GitHub-sourced repos clone with the project owner's own account so their
         // private repositories build, falling back to the App installation an
@@ -3693,6 +3713,7 @@ async function buildAppPlan(
         target: app.target,
         gitSource,
         uploadArchive,
+        ...(ownFolder ? { onlyDirectory: ownFolder } : {}),
         buildConfig: app.buildConfig,
         buildCommands,
         keepsHistory: deployReleases.keepsReleases(app),
@@ -3757,6 +3778,12 @@ export function limitsOf(row: {
         ...(row.memoryLimitMb !== null ? { memoryMb: row.memoryLimitMb } : {}),
         ...(row.useGpu ? { gpus: "all" as const } : {})
     };
+}
+
+/** The Dockerfile's path as seen from the only folder the build is given. */
+function insideFolder(folder: string, stored: unknown): string {
+    const path = (typeof stored === "string" ? stored : "").trim().replace(/^(\.?\/)+/, "");
+    return (path.startsWith(`${folder}/`) ? path.slice(folder.length + 1) : path) || "Dockerfile";
 }
 
 /** A stored setting as a command, or null when it was never set. Blank is not an
@@ -4207,7 +4234,10 @@ export async function deployApplication(
             planned,
             target,
             ownerId,
-            pinnedSource ?? (uploadArchive ? { archive: uploadArchive } : undefined),
+            pinnedSource ??
+                (uploadArchive
+                    ? { archive: uploadArchive, onlyDirectory: built.onlyDirectory }
+                    : undefined),
             buildCommands,
             builder ?? undefined,
             scaled ? { releaseId: scaled.id, inPlace: scaled.cutover } : undefined
@@ -5403,7 +5433,9 @@ async function settleScaleInPlace(deploymentId: string, releaseId: string): Prom
 
 /** Where a build from source comes from: a repository, or an uploaded folder's
  *  kept archive. */
-export type BuildSource = GitSource | { readonly archive: string };
+export type BuildSource =
+    | GitSource
+    | { readonly archive: string; readonly onlyDirectory?: string };
 
 /**
  * Keep the container port a deploy read from the image.
@@ -5763,7 +5795,12 @@ export async function executeDeployment(
         const driver = getDriver(target);
         const buildContext = buildSource
             ? "archive" in buildSource
-                ? sourceUpload.uploadedBuildContext(buildSource.archive, log, buildCommands)
+                ? sourceUpload.uploadedBuildContext(
+                      buildSource.archive,
+                      log,
+                      buildCommands,
+                      buildSource.onlyDirectory
+                  )
                 : gitBuildContext(buildSource, log, buildCommands, (dir) =>
                       queuedRow.deployableType === "application"
                           ? queueDependencyScan(deploymentId, dir)

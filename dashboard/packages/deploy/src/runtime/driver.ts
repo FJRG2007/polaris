@@ -206,6 +206,8 @@ export interface AppDeployPlan {
     /** Arguments that replace the image's own command, handed over as they are
      *  rather than through a shell. Absent runs what the image says. */
     readonly command?: readonly string[];
+    /** Replaces the image's own entrypoint, for a service that says which. */
+    readonly entrypoint?: readonly string[];
 }
 
 /** Railway's restart policy: never start an exited container again, start it

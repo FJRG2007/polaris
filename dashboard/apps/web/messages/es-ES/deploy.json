@@ -52,6 +52,7 @@
         "types": {
             "github": "Repositorio de GitHub",
             "docker": "Imagen Docker",
+            "stack": "Archivo Compose",
             "folder": "Subir una carpeta",
             "template": "Plantilla",
             "fromTemplate": "Desde una plantilla",
@@ -450,7 +451,42 @@
         "metricCpu": "{percent} % cpu",
         "metricMem": "{percent} % mem",
         "production": "producción",
-        "elsewhereStatus": "{provider} en su proveedor: {status}"
+        "elsewhereStatus": "{provider} en su proveedor: {status}",
+        "stack": {
+            "file": "Archivo Compose",
+            "pasteHint": "Solo imágenes. Para construir desde código, elige el repositorio.",
+            "paste": "Pegar un archivo",
+            "fromRepository": "Elegir un repositorio",
+            "values": "Valores que pide el archivo",
+            "fillIn": "{count, plural, one {Falta # valor} other {Faltan # valores}}",
+            "deploy": "{count, plural, one {Crear # servicio} other {Crear # servicios}}",
+            "unreachable": "Polaris no ha respondido. Prueba otra vez.",
+            "found": "Este repositorio tiene un archivo Compose. Puedes crear sus servicios juntos.",
+            "useIt": "Usarlo",
+            "builds": "Se construye de {folder}",
+            "address": "Dirección pública",
+            "addressPort": "Dirección, puerto {port}",
+            "addressFor": "Dar a {name} una dirección pública",
+            "taken": "Este entorno ya tiene algo con este nombre.",
+            "leftOut": "Quedan fuera, pero otro servicio arranca después: {names}",
+            "problem": {
+                "noSource": "No indica ninguna imagen ni nada que construir.",
+                "context": "Se construye desde fuera del repositorio.",
+                "name": "Su nombre no sirve como dirección.",
+                "command": "Su comando ocupa varias líneas. Pásalo a un script de la imagen.",
+                "needsRepository": "Se construye desde código, así que elige el repositorio."
+            },
+            "note": {
+                "ignored": "No se aplica: {fields}",
+                "hostPath": "{path} del servidor no se monta.",
+                "folder": "{path} no se copia. {target} empieza como un volumen vacío.",
+                "sharedVolume": "El archivo comparte el volumen {volume}. Aquí cada servicio tiene el suyo.",
+                "fileMissing": "No se ha encontrado {path}, así que queda fuera.",
+                "ports": "No se abren a internet: {ports}",
+                "renamed": "Los demás servicios lo encuentran como {name}.",
+                "runsOnce": "Se ejecuta una vez y termina. Encaja mejor como comando previo al despliegue."
+            }
+        }
     },
     "move": {
         "variables": {

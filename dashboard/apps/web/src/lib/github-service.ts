@@ -12,6 +12,7 @@
  *    This is the path the future build/webhook system builds on.
  */
 
+import { readStack, STACK_FILE_NAMES, type StackInput } from "@/lib/deploy/stack-file";
 import { createHmac, createSign, timingSafeEqual } from "node:crypto";
 import * as scoping from "@/lib/github-installation-scope";
 import {
@@ -1305,6 +1306,8 @@ export interface RepoInspection {
     /** What the repository's own deploy files set, for the form to show before
      *  anything is created. Null when it has none. */
     imported: ImportedConfig | null;
+    /** Its Compose files, the one closest to the top first. */
+    stackFiles?: string[];
 }
 
 /** The most of one file read from a repository for detection. */
@@ -1478,8 +1481,55 @@ export async function inspectGithubRepo(
         dockerfile,
         framework: setup?.framework ?? null,
         builder: dockerfile ? "dockerfile" : "nixpacks",
-        imported: setup && importedAnything(setup.imported) ? setup.imported : null
+        imported: setup && importedAnything(setup.imported) ? setup.imported : null,
+        stackFiles: stackFilesIn(paths)
     };
+}
+
+/** The Compose files of a repository: the closest to the top first, and in one
+ *  folder the name the tools prefer. */
+export function stackFilesIn(paths: readonly string[]): string[] {
+    const rank = (path: string) =>
+        (STACK_FILE_NAMES as readonly string[]).indexOf(path.split("/").pop() ?? "");
+    const depth = (path: string) => path.split("/").length;
+    return paths
+        .filter((path) => rank(path) >= 0 && !path.includes("node_modules/"))
+        .sort((a, b) => depth(a) - depth(b) || rank(a) - rank(b) || a.localeCompare(b))
+        .slice(0, 50);
+}
+
+/** The most files a Compose file may name beside it. */
+const MAX_STACK_READS = 60;
+
+/**
+ * A repository's Compose file and the files it names - env files, configuration
+ * it mounts - read as whoever asked. `path` picks one when there are several; a
+ * path the repository does not hold falls back to the first. Null when it has none.
+ */
+export async function readGithubStack(
+    owner: string,
+    repo: string,
+    branch: string,
+    path: string | undefined,
+    token: string | null
+): Promise<{ input: StackInput; path: string; candidates: string[] } | null> {
+    const headers = optionalAuthHeaders(token);
+    const tree = await repoTree(owner, repo, branch, headers);
+    const blobs = [...tree].filter(([, type]) => type === "blob").map(([name]) => name);
+    const candidates = stackFilesIn(blobs);
+    const chosen = path && candidates.includes(path) ? path : candidates[0];
+    const text = chosen ? await repoText(owner, repo, branch, chosen, headers) : undefined;
+    if (!chosen || text === undefined) return null;
+    const directory = chosen.split("/").slice(0, -1).join("/");
+    const wanted = readStack({ text, directory }).reads.filter((name) => tree.get(name) === "blob");
+    const files = new Map<string, string>();
+    await Promise.all(
+        wanted.slice(0, MAX_STACK_READS).map(async (name) => {
+            const content = await repoText(owner, repo, branch, name, headers);
+            if (content !== undefined) files.set(name, content);
+        })
+    );
+    return { input: { text, directory, files }, path: chosen, candidates };
 }
 
 /**

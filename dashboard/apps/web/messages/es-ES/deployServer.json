@@ -407,5 +407,23 @@
         "nothingChosen": "Elige al menos un entorno",
         "failed": "No se pudieron cerrar esos entornos. Inténtalo de nuevo en un momento.",
         "alreadyDone": "Esto ya tenía respuesta, así que nada cambió. Recarga la página para ver cómo está."
+    },
+    "stack": {
+        "readFailed": "No se ha podido leer el archivo.",
+        "createFailed": "No se han podido crear los servicios.",
+        "none": "Elige al menos un servicio.",
+        "onlyGithub": "Elige un repositorio de GitHub o pega el archivo.",
+        "noFile": "No hay ningún archivo Compose en esa rama.",
+        "changed": "El archivo ha cambiado. Revisa los servicios otra vez.",
+        "broken": "{name} no se puede crear tal como está.",
+        "taken": "{name} ya existe en este entorno.",
+        "loginNotSaved": "No se ha podido guardar el acceso, así que no se ha creado nada.",
+        "file": {
+            "yaml": "No es un archivo Compose legible.",
+            "empty": "El archivo no tiene servicios.",
+            "large": "El archivo es demasiado grande.",
+            "many": "Hasta {max} servicios a la vez.",
+            "other": "El archivo no tiene la sección services."
+        }
     }
 }

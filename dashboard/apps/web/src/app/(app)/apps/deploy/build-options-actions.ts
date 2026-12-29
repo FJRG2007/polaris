@@ -25,8 +25,11 @@ export async function buildOptionsAction(
     const user = await requirePermission("deploy.read");
     try {
         const access = await requireApplicationAccess(applicationId, user.id, "project.read");
-        const { targetStage, args } = await readBuildOptions(applicationId, access.ownerId);
-        return { options: { targetStage, args } };
+        const { targetStage, ownFolder, args } = await readBuildOptions(
+            applicationId,
+            access.ownerId
+        );
+        return { options: { targetStage, ownFolder, args } };
     } catch (caught) {
         console.error("polaris: reading build options failed:", caught);
         return { error: await reply("behaviour.loadFailed") };
@@ -47,7 +50,7 @@ export async function setBuildOptionsAction(applicationId: string, value: unknow
             targetType: "application",
             targetId: applicationId,
             // Names only: a value can be anything the operator typed.
-            metadata: { targetStage: parsed.data.targetStage, args: parsed.data.args.map((row) => row.key) }
+            metadata: { targetStage: parsed.data.targetStage, ownFolder: parsed.data.ownFolder, args: parsed.data.args.map((row) => row.key) }
         });
         revalidatePath("/apps/deploy");
         return {};

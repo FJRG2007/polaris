@@ -52,6 +52,7 @@
         "types": {
             "github": "GitHub Repository",
             "docker": "Docker Image",
+            "stack": "Compose file",
             "folder": "Upload a folder",
             "template": "Template",
             "fromTemplate": "From a template",
@@ -450,7 +451,42 @@
         "metricCpu": "{percent}% cpu",
         "metricMem": "{percent}% mem",
         "production": "production",
-        "elsewhereStatus": "{provider} on its provider: {status}"
+        "elsewhereStatus": "{provider} on its provider: {status}",
+        "stack": {
+            "file": "Compose file",
+            "pasteHint": "Images only. To build from source, pick the repository instead.",
+            "paste": "Paste a file instead",
+            "fromRepository": "Pick a repository instead",
+            "values": "Values the file expects",
+            "fillIn": "{count, plural, one {# value left} other {# values left}}",
+            "deploy": "{count, plural, one {Create # service} other {Create # services}}",
+            "unreachable": "Polaris did not answer. Try again.",
+            "found": "This repository has a Compose file. Its services can be created together.",
+            "useIt": "Use it",
+            "builds": "Built from {folder}",
+            "address": "Public address",
+            "addressPort": "Address, port {port}",
+            "addressFor": "Give {name} a public address",
+            "taken": "This environment already has something with this name.",
+            "leftOut": "Left out, but another service starts after it: {names}",
+            "problem": {
+                "noSource": "It names no image and nothing to build.",
+                "context": "It builds from outside the repository.",
+                "name": "Its name cannot be used as an address.",
+                "command": "Its command spans several lines. Move it to a script in the image.",
+                "needsRepository": "It is built from source, so pick the repository instead."
+            },
+            "note": {
+                "ignored": "Not carried over: {fields}",
+                "hostPath": "{path} on the server is not mounted.",
+                "folder": "{path} is not copied. {target} starts as an empty volume.",
+                "sharedVolume": "Volume {volume} is shared in the file. Here each service gets its own.",
+                "fileMissing": "{path} was not found, so it is left out.",
+                "ports": "Not opened to the internet: {ports}",
+                "renamed": "Other services reach it as {name}.",
+                "runsOnce": "It runs once and stops. It suits the command before a deploy better."
+            }
+        }
     },
     "move": {
         "variables": {

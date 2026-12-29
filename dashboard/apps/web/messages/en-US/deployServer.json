@@ -407,5 +407,23 @@
         "nothingChosen": "Choose at least one environment",
         "failed": "Could not close those environments. Try again in a moment.",
         "alreadyDone": "This was already answered, so nothing changed. Reload the page to see where things stand."
+    },
+    "stack": {
+        "readFailed": "The file could not be read.",
+        "createFailed": "The services could not be created.",
+        "none": "Choose at least one service.",
+        "onlyGithub": "Pick a GitHub repository, or paste the file.",
+        "noFile": "There is no Compose file on that branch.",
+        "changed": "The file changed. Check the services again.",
+        "broken": "{name} cannot be created as it is.",
+        "taken": "{name} already exists in this environment.",
+        "loginNotSaved": "The login could not be saved, so nothing was created.",
+        "file": {
+            "yaml": "This is not a readable Compose file.",
+            "empty": "The file has no services.",
+            "large": "The file is too large.",
+            "many": "Up to {max} services at a time.",
+            "other": "The file has no services section."
+        }
     }
 }

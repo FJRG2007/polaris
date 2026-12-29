@@ -31,6 +31,7 @@ import { CloudProviderIcon, DbEngineIcon } from "@/components/db-engine-icon";
 import { dbEngineOptions } from "@/components/db-engine-select";
 import { CloudDatabaseForm } from "./cloud-database-form";
 import { Field } from "./form-field";
+import { NewStackForm, type StackRepository } from "./stack-form";
 import { databaseFormAccess, offeredServiceTypes } from "./service-type-access";
 import { isLocalDomain, isTunnelEntry, primaryDomain } from "./domain-rank";
 import { stageDatabaseDeleteAction } from "./project-actions";
@@ -83,6 +84,7 @@ import {
 import {
     ArrowLeft,
     CheckCircle2,
+    Layers,
     LayoutTemplate,
     ChevronRight,
     Copy,
@@ -912,16 +914,25 @@ export function CopyRow({
 export const SERVICE_TYPES = [
     { id: "github", label: "view.types.github", icon: <GitHubMark className="size-5" /> },
     { id: "docker", label: "view.types.docker", icon: <DockerMark className="size-5" /> },
+    { id: "stack", label: "view.types.stack", icon: <Layers className="size-5" /> },
     { id: "folder", label: "view.types.folder", icon: <FolderUp className="size-5" /> },
     { id: "template", label: "view.types.template", icon: <LayoutTemplate className="size-5" /> },
     { id: "database", label: "view.types.database", icon: <Database className="size-5" /> }
 ] as const;
 
-export type ServiceView = "list" | "github" | "docker" | "folder" | "template" | "database";
+export type ServiceView =
+    | "list"
+    | "github"
+    | "docker"
+    | "stack"
+    | "folder"
+    | "template"
+    | "database";
 
 const SERVICE_TITLES = {
     github: "view.types.github",
     docker: "view.types.docker",
+    stack: "view.types.stack",
     folder: "view.types.folder",
     template: "view.types.fromTemplate",
     database: "view.types.database"
@@ -945,6 +956,11 @@ export function NewServiceDialog({
     onChanged: () => void;
 }) {
     const t = useTranslations("deploy");
+    // A repository picked for one service that turned out to describe several.
+    const [stackFrom, setStackFrom] = useState<StackRepository | null>(null);
+    useEffect(() => {
+        if (!open || view === "list") setStackFrom(null);
+    }, [open, view]);
 
     function done() {
         onOpenChange(false);
@@ -953,7 +969,7 @@ export function NewServiceDialog({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-md">
+            <DialogContent className={view === "stack" ? "max-w-xl" : "max-w-md"}>
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
                         {view !== "list" && (
@@ -975,7 +991,16 @@ export function NewServiceDialog({
                 ) : view === "database" ? (
                     <NewDatabaseForm environmentId={environmentId} onDone={done} />
                 ) : view === "github" ? (
-                    <NewGithubForm environmentId={environmentId} onDone={done} />
+                    <NewGithubForm
+                        environmentId={environmentId}
+                        onDone={done}
+                        onStack={(repository) => {
+                            setStackFrom(repository);
+                            onViewChange("stack");
+                        }}
+                    />
+                ) : view === "stack" ? (
+                    <NewStackForm environmentId={environmentId} initial={stackFrom} onDone={done} />
                 ) : view === "folder" ? (
                     <NewUploadForm environmentId={environmentId} onDone={done} />
                 ) : view === "template" ? (
@@ -1159,7 +1184,16 @@ function nameFromUrl(url: string): string {
  * The repository field is the shared picker; everything below it is what only a
  * deploy asks for - the name, the branch, the builder and where it runs.
  */
-function NewGithubForm({ environmentId, onDone }: { environmentId: string; onDone: () => void }) {
+function NewGithubForm({
+    environmentId,
+    onDone,
+    onStack
+}: {
+    environmentId: string;
+    onDone: () => void;
+    /** Create every service its Compose file describes instead. */
+    onStack: (repository: StackRepository) => void;
+}) {
     // Null until the picker's first read answers, so the "not connected" notice
     // does not flash before anybody has been asked.
     const t = useTranslations("deploy");
@@ -1175,6 +1209,7 @@ function NewGithubForm({ environmentId, onDone }: { environmentId: string; onDon
     const [imported, setImported] = useState<ImportedConfig | null>(null);
     const [useRepoConfig, setUseRepoConfig] = useState(true);
     const [inspecting, setInspecting] = useState(false);
+    const [hasStack, setHasStack] = useState(false);
     const { servers, serverId, setServerId } = useDeployServers(environmentId);
     const [error, setError] = useState<string | null>(null);
     const [login, setLogin] = useState<LoginOnCreateValue>(null);
@@ -1200,6 +1235,7 @@ function NewGithubForm({ environmentId, onDone }: { environmentId: string; onDon
         setFramework(null);
         setImported(null);
         setUseRepoConfig(true);
+        setHasStack(false);
         setInspecting(true);
         const [owner, repoName] = repo.fullName.split("/");
         void deployActions
@@ -1213,6 +1249,7 @@ function NewGithubForm({ environmentId, onDone }: { environmentId: string; onDon
                 setDockerfilePath(inspection.dockerfile ?? "Dockerfile");
                 setFramework(inspection.framework);
                 setImported(inspection.imported);
+                setHasStack((inspection.stackFiles?.length ?? 0) > 0);
             })
             .catch(() => undefined)
             .finally(() => setInspecting(false));
@@ -1230,6 +1267,7 @@ function NewGithubForm({ environmentId, onDone }: { environmentId: string; onDon
 
     function clearChoice() {
         setChoice(null);
+        setHasStack(false);
         setName("");
         setBranch("");
     }
@@ -1307,6 +1345,26 @@ function NewGithubForm({ environmentId, onDone }: { environmentId: string; onDon
                 />
             )}
 
+            {choice?.fullName && hasStack && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/60 bg-surface/40 px-3 py-2">
+                    <p className="min-w-0 flex-1 basis-48 text-xs text-muted-foreground">
+                        {t("view.stack.found")}
+                    </p>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                            onStack({
+                                fullName: choice.fullName ?? "",
+                                branch: branch.trim() || choice.defaultBranch
+                            })
+                        }
+                    >
+                        {t("view.stack.useIt")}
+                    </Button>
+                </div>
+            )}
             {choice && (
                 <>
                     <div className="grid grid-cols-2 gap-3">

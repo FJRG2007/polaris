@@ -1056,6 +1056,8 @@
         "description": "Valores que el Dockerfile lee con ARG y la etapa en la que se detiene el build. Quedan en el historial de la imagen: los secretos van en Variables.",
         "target": "Etapa objetivo",
         "targetPlaceholder": "Última etapa",
+        "ownFolder": "Construir solo con su carpeta",
+        "ownFolderHint": "El Dockerfile ve el directorio raíz en vez de todo el repositorio.",
         "name": "Nombre",
         "value": "Valor",
         "add": "Nuevo argumento",

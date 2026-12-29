@@ -434,6 +434,9 @@ export function appComposeSpec(
                 })),
                 ...(plan.files && plan.files.length > 0 ? { files: composeFiles(plan.files) } : {}),
                 labels,
+                ...(plan.entrypoint && plan.entrypoint.length > 0
+                    ? { entrypoint: [...plan.entrypoint] }
+                    : {}),
                 ...(plan.command && plan.command.length > 0 ? { command: [...plan.command] } : {}),
                 networks,
                 ...(plan.alias && plan.alias !== plan.ref.name ? { aliases: [plan.alias] } : {}),
