@@ -38,10 +38,16 @@ vi.mock("@polaris/db", () => ({
             update,
             updateMany: async () => ({ count: 1 })
         },
-        place: { findUnique: async () => null }
+        place: {
+            findUnique: async () => ({ id: NAS, orgId: "org-elsewhere" })
+        }
     }
 }));
-vi.mock("@/lib/session", () => ({ requireUser: async () => user }));
+vi.mock("@/lib/session", () => ({
+    requireUser: async () => user,
+    sessionCan: async () => true
+}));
+vi.mock("@/lib/workspace-host", () => ({ orgAccess: async () => null }));
 vi.mock("@/lib/api-session", () => ({ apiUser: async () => user }));
 vi.mock("@/lib/i18n/reader-words", () => ({ readerWords: async () => (key: string) => key }));
 vi.mock("@/lib/access/grants", () => ({
@@ -207,6 +213,14 @@ describe("the NAS actions", () => {
             ok: false,
             error: "notFound"
         });
+    });
+});
+
+describe("filing a NAS under a place", () => {
+    it("refuses a place of a workspace the owner cannot reach", async () => {
+        expect(
+            await actions.setNasPlaceAction(NAS, "22222222-2222-4222-8222-222222222222")
+        ).toEqual({ ok: false, error: "notFound" });
     });
 });
 

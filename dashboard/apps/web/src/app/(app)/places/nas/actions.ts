@@ -10,6 +10,7 @@ import { z } from "zod";
 import type { LanDetails } from "@polaris/core";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/session";
+import { mayFileUnderPlace } from "@/lib/places/place-filing";
 import { spendGrant, type LiveGrant } from "@/lib/access/grants";
 import { recordAudit } from "@/lib/audit-service";
 import { nasStanding, type NasAct } from "@/lib/nas/nas-access";
@@ -103,6 +104,8 @@ export async function setNasPlaceAction(id: unknown, placeId: unknown): Promise<
         const at = await reached(id, "manage");
         if (!at) return { ok: false, error: "notFound" };
         const place = idSchema.nullable().parse(placeId ?? null);
+        if (place && !(await mayFileUnderPlace(at.user, place)))
+            return { ok: false, error: "notFound" };
         if (!(await nasService.setNasPlace(at.row.id, place)))
             return { ok: false, error: "notFound" };
         await recordAudit({
