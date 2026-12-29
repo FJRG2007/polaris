@@ -1,11 +1,13 @@
 -- The menu, stock items and suppliers get an owner: "orgId" is the organization
 -- whose venues use the row, NULL the shelf of the venues with no organization.
 --
--- Only adds: a nullable column and its index per table, then a backfill from the
--- venues that use each row. A row used on two shelves stays with one and is
--- copied for the other, whose venues are pointed at the copy. That includes
--- paid checks and the stock ledger, where only the id of the row named changes:
--- left as it was, one organization's history would keep naming another's rows.
+-- Only adds: a nullable column and its index per table, then a backfill. Every
+-- venue could sell the whole menu, so every shelf with venues ends with every
+-- row: the first shelf using it keeps the row, the others get a copy and their
+-- venues are pointed at it. Only an area's own dish stays with its venue's shelf
+-- alone. That includes paid checks and the stock ledger, where only the id of
+-- the row named changes: left as it was, one organization's history would keep
+-- naming another's rows.
 -- A second run does nothing.
 
 ALTER TABLE "HospitalityCategory" ADD COLUMN IF NOT EXISTS "orgId" UUID;
@@ -61,7 +63,8 @@ BEGIN
     END IF;
 
     CREATE TEMP TABLE _venue ON COMMIT DROP AS SELECT "id", COALESCE("orgId", legacy) AS s FROM "HospitalityVenue";
-    CREATE TEMP TABLE _use (kind TEXT, id UUID, s UUID, PRIMARY KEY (kind, id, s)) ON COMMIT DROP;
+    -- "used" says the shelf's venues reach the row; it decides who keeps the original.
+    CREATE TEMP TABLE _use (kind TEXT, id UUID, s UUID, used BOOLEAN NOT NULL DEFAULT TRUE, PRIMARY KEY (kind, id, s)) ON COMMIT DROP;
 
     -- Who uses what. An area's own product belongs to its venue alone.
     INSERT INTO _use SELECT 'product', p."id", v.s FROM "HospitalityProduct" p
@@ -186,10 +189,6 @@ BEGIN
         JOIN "HospitalityStockItem" i ON u.kind = 'item' AND i."id" = u.id
         WHERE i."supplierId" IS NOT NULL
         ON CONFLICT DO NOTHING;
-    INSERT INTO _use SELECT 'supplier', p."id", s.s FROM "HospitalitySupplier" p
-        CROSS JOIN (SELECT DISTINCT s FROM _venue) s
-        WHERE NOT EXISTS (SELECT 1 FROM _use x WHERE x.kind = 'supplier' AND x.id = p."id")
-        ON CONFLICT DO NOTHING;
 
     -- Shared option groups go where the categories and products using them are.
     INSERT INTO _use SELECT 'set', g."id", u.s FROM _use u
@@ -200,19 +199,29 @@ BEGIN
         JOIN "HospitalityCategory" c ON u.kind = 'category' AND c."id" = u.id
         JOIN "HospitalityModifierSet" g ON g."id"::text = ANY (c."modifierSets")
         ON CONFLICT DO NOTHING;
-    INSERT INTO _use SELECT 'set', g."id", s.s FROM "HospitalityModifierSet" g
-        CROSS JOIN (SELECT DISTINCT s FROM _venue) s
-        WHERE NOT EXISTS (SELECT 1 FROM _use x WHERE x.kind = 'set' AND x.id = g."id")
+
+    -- Then every shelf gets every row it did not reach, except an area's own dish.
+    INSERT INTO _use (kind, id, s, used)
+        SELECT r.kind, r.id, v.s, FALSE
+        FROM (
+            SELECT 'product' AS kind, "id" FROM "HospitalityProduct" WHERE "areaId" IS NULL
+            UNION ALL SELECT 'category', "id" FROM "HospitalityCategory"
+            UNION ALL SELECT 'set', "id" FROM "HospitalityModifierSet"
+            UNION ALL SELECT 'item', "id" FROM "HospitalityStockItem"
+            UNION ALL SELECT 'supplier', "id" FROM "HospitalitySupplier"
+        ) r
+        CROSS JOIN (SELECT DISTINCT s FROM _venue) v
         ON CONFLICT DO NOTHING;
 
-    -- The first shelf (the one with no organization, when it uses the row) keeps the row's id; the others get a copy.
+    -- The first shelf using the row (the one with no organization, when it does) keeps its id; the others get a copy.
     CREATE TEMP TABLE _map ON COMMIT DROP AS
         SELECT kind, id AS old, s,
-            CASE WHEN s = first_value(s) OVER (PARTITION BY kind, id ORDER BY s) THEN id
+            CASE WHEN s = first_value(s) OVER (PARTITION BY kind, id ORDER BY used DESC, s) THEN id
                  ELSE md5(id::text || ':' || s::text)::uuid END AS new
         FROM _use;
-    CREATE INDEX ON _map (kind, old, s);
+    CREATE INDEX ON _map (old, s);
     CREATE INDEX ON _map (kind, new);
+    ANALYZE _map;
 
     INSERT INTO "HospitalityModifierSet" SELECT r.* FROM "HospitalityModifierSet" t
         JOIN _map k ON k.kind = 'set' AND k.old = t."id" AND k.new <> k.old
@@ -354,7 +363,7 @@ BEGIN
         SELECT x."id", COALESCE(
             (SELECT v.s FROM _venue v WHERE v."id"::text = COALESCE(x."payload" ->> 'venueId', x."payload" ->> 'targetId')),
             (SELECT k.s FROM regexp_matches(x."payload"::text, '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', 'g') AS found(id)
-                JOIN _map k ON k.kind = 'product' AND k.old = found.id[1]::uuid ORDER BY k.s LIMIT 1),
+                JOIN _map k ON k.kind = 'product' AND k.old = found.id[1]::uuid ORDER BY k.new <> k.old, k.s LIMIT 1),
             legacy) AS s
         FROM "HospitalityCatalogChange" x;
     -- An undo sits with the change it undid.

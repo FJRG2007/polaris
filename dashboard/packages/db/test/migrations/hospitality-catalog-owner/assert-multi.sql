@@ -25,18 +25,32 @@ INSERT INTO failure
     WHERE NOT EXISTS (SELECT 1 FROM expected e WHERE e.kind = o.kind AND e.name = o."name");
 -- The original keeps its id, on the first shelf that uses it.
 INSERT INTO failure
-    SELECT format('%s %s: the original id is not on shelf %s', e.kind, e.name, left(e.shelves, 1))
-    FROM expected e JOIN shelf s ON s.label = left(e.shelves, 1)
+    SELECT format('%s %s: the original id is not on shelf %s', e.kind, e.name, e.keeper)
+    FROM expected e JOIN shelf s ON s.label = e.keeper
     WHERE NOT EXISTS (SELECT 1 FROM owned o WHERE o.kind = e.kind AND o."id" = e.original AND o."orgId" IS NOT DISTINCT FROM s.org);
 
--- A copy says the same as its original, apart from the ids it points at.
-CREATE TEMP VIEW content AS
-    SELECT 'Product' AS kind, "name", to_jsonb(p) - ARRAY['id', 'orgId', 'categoryId', 'upsellId', 'modifierSets', 'setMenu', 'buffet'] AS doc FROM "HospitalityProduct" p
-    UNION ALL SELECT 'Category', "name", to_jsonb(c) - ARRAY['id', 'orgId', 'modifierSets'] FROM "HospitalityCategory" c
-    UNION ALL SELECT 'ModifierSet', "name", to_jsonb(m) - ARRAY['id', 'orgId'] FROM "HospitalityModifierSet" m
-    UNION ALL SELECT 'StockItem', "name", to_jsonb(i) - ARRAY['id', 'orgId', 'productId', 'supplierId'] FROM "HospitalityStockItem" i
-    UNION ALL SELECT 'Supplier', "name", to_jsonb(u) - ARRAY['id', 'orgId'] FROM "HospitalitySupplier" u;
-INSERT INTO failure SELECT format('%s %s: its copies differ', kind, "name") FROM content GROUP BY kind, "name" HAVING count(DISTINCT doc) > 1;
+-- Every shelf holds, by content, exactly the menu, stock and suppliers there were
+-- before: apart from ids and what they point at. An area's own dish is its
+-- venue's alone (the expected shelves above say where it goes).
+CREATE TEMP VIEW now_row AS
+    SELECT 'HospitalityProduct' AS tbl, "orgId", to_jsonb(x) AS doc FROM "HospitalityProduct" x
+    UNION ALL SELECT 'HospitalityCategory', "orgId", to_jsonb(x) FROM "HospitalityCategory" x
+    UNION ALL SELECT 'HospitalityModifierSet', "orgId", to_jsonb(x) FROM "HospitalityModifierSet" x
+    UNION ALL SELECT 'HospitalityStockItem', "orgId", to_jsonb(x) FROM "HospitalityStockItem" x
+    UNION ALL SELECT 'HospitalitySupplier', "orgId", to_jsonb(x) FROM "HospitalitySupplier" x;
+CREATE TEMP VIEW pointers AS SELECT ARRAY['id', 'orgId', 'categoryId', 'upsellId', 'modifierSets', 'setMenu', 'buffet', 'productId', 'supplierId'] AS keys;
+CREATE TEMP VIEW was AS
+    SELECT b.tbl, b.doc - p.keys AS doc FROM snap.row b, pointers p
+    WHERE b.tbl IN (SELECT tbl FROM now_row) AND b.doc ->> 'areaId' IS NULL;
+CREATE TEMP VIEW held AS
+    SELECT s.label, n.tbl, n.doc - p.keys AS doc FROM shelf s JOIN now_row n ON n."orgId" IS NOT DISTINCT FROM s.org, pointers p
+    WHERE n.doc ->> 'areaId' IS NULL;
+INSERT INTO failure
+    SELECT format('shelf %s is missing %s %s', s.label, x.tbl, x.doc ->> 'name') FROM shelf s
+    CROSS JOIN LATERAL (SELECT tbl, doc FROM was EXCEPT ALL SELECT tbl, doc FROM held h WHERE h.label = s.label) x;
+INSERT INTO failure
+    SELECT format('shelf %s has an extra or changed %s %s', s.label, x.tbl, x.doc ->> 'name') FROM shelf s
+    CROSS JOIN LATERAL (SELECT tbl, doc FROM held h WHERE h.label = s.label EXCEPT ALL SELECT tbl, doc FROM was) x;
 
 -- Every reference: who points (and the shelf it is on), and the row it names.
 -- Closed checks and the stock ledger included.
