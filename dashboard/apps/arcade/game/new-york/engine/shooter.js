@@ -48,6 +48,8 @@ function crewMaterial(color, emissive = 0x000000) {
 const MAX_CREW_DRAWN = 24;
 // The prone pose of the dive (pedestrians.js) is how somebody taken down lies
 const DOWN_POSE_SECONDS = 0.9;
+// Metres from the lens within which a crew's marker stops growing on screen
+const MARKER_FULL_AT = 9;
 const crewGround = (shooter, x, z) => shooter.groundAt(x, z);
 
 class Shooter {
@@ -96,12 +98,15 @@ class Shooter {
 
     this.materials = {
       marker: new THREE.MeshBasicNodeMaterial({ color: 0xff4438 }),
-      pickup: crewMaterial(0x203040, 0x2aa8ff)
+      pickup: crewMaterial(0x203040, 0x2aa8ff),
+      // Added onto the street, so it glows at any hour
+      glow: new THREE.MeshBasicNodeMaterial({ color: 0x3fb8ff, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
     };
     this.geometry = {
       // Over a crew member's head, so they are told apart from the crowd at a distance
       marker: new THREE.ConeGeometry(0.08, 0.15, 4).rotateX(Math.PI),
-      pickup: new THREE.CylinderGeometry(0.4, 0.4, 0.03, 16)
+      pickup: new THREE.CylinderGeometry(0.4, 0.4, 0.03, 16),
+      glow: new THREE.CylinderGeometry(0.5, 0.45, 0.16, 24, 1, true)
     };
 
     // In the player's right hand, seen from behind, and on the screen in first person: one model per weapon each
@@ -400,8 +405,10 @@ class Shooter {
       m.rig.longGun = m.weapon !== 'pistol';
       m.rig.update(dt, m.x, m.z, m.heading, crewGround, this, 0, true, down);
       if (m.alive) m.rig.hold(m.gun);
-      // Up close the marker is only in the way
-      m.marker.visible = m.alive && dist > 5;
+      // The same size on screen however near, shrinking away once it would only be in the way
+      const near = this.cameraSystem.camera.position.distanceTo(m.group.position);
+      m.marker.scale.setScalar(Math.min(1, near / MARKER_FULL_AT) * Math.min(1, Math.max(0, (near - 4) / 2)));
+      m.marker.visible = m.alive && near > 4;
       this.crewCrowd.add(m.rig, Math.hypot(m.x - player.x, m.z - player.z));
     }
     this.crewCrowd.end();
@@ -522,16 +529,19 @@ class Shooter {
     model.scale.setScalar(1.6);
     const ring = new THREE.Mesh(this.geometry.pickup, this.materials.pickup);
     ring.position.y = -0.38;
-    mesh.add(model, ring);
+    const glow = new THREE.Mesh(this.geometry.glow, this.materials.glow);
+    glow.position.y = -0.3;
+    mesh.add(model, ring, glow);
     mesh.position.set(x, y + 0.4, z);
     this.root.add(mesh);
-    this.pickups.push({ x, z, weapon, mesh });
+    this.pickups.push({ x, z, y: mesh.position.y, weapon, mesh });
   }
 
   collectPickups(player) {
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const p = this.pickups[i];
       p.mesh.rotation.y += 0.04;
+      p.mesh.position.y = p.y + 0.08 * Math.sin(this.time * 2.4 + p.x);
       if (Math.hypot(p.x - player.x, p.z - player.z) > 1.6 || this.controllerManager.activeMode !== 'person') continue;
       if (this.inventory[p.weapon]) addAmmo(this.inventory[p.weapon], WEAPONS[p.weapon].magazine * 2);
       else this.inventory[p.weapon] = createWeaponState(p.weapon);

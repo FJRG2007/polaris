@@ -202,6 +202,10 @@ const PERSON_CAMERA = {
   aimShoulder: 0.66,   // aiming: further over the shoulder...
   aimDistance: 1.9,    // ...and closer in behind it
   aimRate: 12,         // 1/s the camera closes on the aiming view and leaves it
+  tightWiden: 38,      // ...and seen through a lens this many degrees wider, or the body would not fit in the view
+  tightArm: 1.3,       // m of arm under which the lens starts to rise over the head...
+  tightLift: 0.8,     // ...this far at the shortest arm, in metres...
+  tightTip: 0.46,      // ...tipped down by this much, in radians
   minArm: 0.35,        // the arm never gets shorter than this, however close the wall
   probe: 0.25,         // m kept between the lens and anything it would otherwise touch
   eyeHeight: 1.66,     // first person: the eyes of the same body, over its centre so the 0.48 m collider keeps walls off
@@ -219,6 +223,9 @@ const PERSON_CAMERA = {
   drag: 0.0055,        // rad per pixel of a drag or a touch swipe
   pad: { yaw: 3.4, pitch: 2.1, curve: 2 } // rad/s at full stick, and the response exponent past the deadzone
 };
+
+// m ahead of the shoulder that have to be clear before the other shoulder is looked at
+const SIGHT = 3;
 
 const PERSON_MOVE = {
   run: 5.8,          // m/s at full stick or with a key held
@@ -501,7 +508,26 @@ function springArm(colliders, pose) {
   const shoulder = { x: pose.pivot.x + pose.side.x * side, y: pose.pivot.y, z: pose.pivot.z + pose.side.z * side };
   const back = { x: shoulder.x - pose.dir.x * pose.arm, y: shoulder.y - pose.dir.y * pose.arm, z: shoulder.z - pose.dir.z * pose.arm };
   const arm = Math.max(Math.min(PERSON_CAMERA.minArm, pose.arm), clearLength(colliders, shoulder, back));
-  return { side, arm };
+  // A wall just past this shoulder would fill the view while the other side sees the street: change shoulders
+  const view = (at) => clearLength(colliders, at, { x: at.x + pose.dir.x * SIGHT, y: at.y + pose.dir.y * SIGHT, z: at.z + pose.dir.z * SIGHT });
+  const ahead = view(shoulder);
+  if (ahead >= SIGHT / 2) return { side, arm };
+  const otherTo = { x: pose.pivot.x - pose.side.x * reach, y: pose.pivot.y, z: pose.pivot.z - pose.side.z * reach };
+  const other = clearLength(colliders, pose.pivot, otherTo);
+  const there = { x: pose.pivot.x - pose.side.x * other, y: pose.pivot.y, z: pose.pivot.z - pose.side.z * other };
+  if (view(there) <= ahead + 1) return { side, arm };
+  const behind = { x: there.x - pose.dir.x * pose.arm, y: there.y - pose.dir.y * pose.arm, z: there.z - pose.dir.z * pose.arm };
+  return { side: -other, arm: Math.max(Math.min(PERSON_CAMERA.minArm, pose.arm), clearLength(colliders, there, behind)) };
+}
+
+/**
+ * With a wall at its back the arm is too short to see past the body from the shoulder: the lens comes in over the head
+ * tips down and widens, so the player stays on screen. Returns the share of the shoulder offset kept, the lift in
+ * metres, the downward tip in radians and the extra field of view in degrees. Aiming keeps the lens nearly level.
+ */
+function tightView(arm, aim = 0) {
+  const t = Math.min(1, Math.max(0, (PERSON_CAMERA.tightArm - arm) / (PERSON_CAMERA.tightArm - PERSON_CAMERA.minArm)));
+  return { side: 1 - 0.4 * t, lift: PERSON_CAMERA.tightLift * t * (1 - 0.6 * aim), tip: PERSON_CAMERA.tightTip * t * (1 - 0.7 * aim), widen: PERSON_CAMERA.tightWiden * t };
 }
 
 /** The arm's length this frame: in at once to clear a wall, back out gently once the wall is passed. */
@@ -525,6 +551,6 @@ export {
   BODY_MOTION, KEY_BINDINGS, BRAKE_LAMP, HELI_CRUISE_SPEED, LAMP_GLOW, HELI_TURBO, LOOK_SENSITIVITY, PERSON_CAMERA, PERSON_MOVE, TURN_SIGNAL, VEHICLE_CAMERA,
   approachVelocity, armDistance, clampOrbitPitch, stepRecenter, arrivalFor, bodyIsFinite, brakeLamp, cameraRelativeMove, clampSensitivity, clearLength,
   createJumpState, createTurnSignal, heliTopSpeed, hudReadout, lookCurve, lookDirection, personCameraPose,
-  playerBrakeLamp, rayEntersCollider, settleBody, signalTurn, slideVelocity, springArm, stepArm, stepJump, stepTurbo,
+  playerBrakeLamp, rayEntersCollider, settleBody, signalTurn, slideVelocity, springArm, stepArm, tightView, stepJump, stepTurbo,
   stepTurnSignal, toggleHazard, turnLamps, turnLook, turnToward, wrapAngle
 };
