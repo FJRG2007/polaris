@@ -351,6 +351,16 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: async () => (await import("@/lib/lan-address-follow")).followLanAddress()
     },
     {
+        key: "dns-blocker-devices",
+        // Every five minutes, and first at boot: sends each managed router's
+        // devices to the filter once it answers, so an install from before this
+        // is covered too. A pass with every router done reads a few rows.
+        everyMs: 5 * MINUTE,
+        // Leased: two runners would write the same router's rules at once.
+        leaseMs: 10 * MINUTE,
+        run: async () => (await import("@/lib/dns-blocker/auto-send")).sendDevicesToFilter()
+    },
+    {
         key: "dns-blocker-clock",
         // Every fifteen minutes, so a daylight-saving change has moved the ad
         // blocker's schedules within minutes of the clock moving. A pass that
