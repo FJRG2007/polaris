@@ -942,9 +942,9 @@
         "title": "Si el servidor se queda sin memoria",
         "saveFailed": "No se pudo guardar este ajuste",
         "option": {
-            "normal": "Reiniciar si hace falta",
-            "first": "Reiniciar este antes",
-            "never": "No reiniciar nunca"
+            "normal": "Si hace falta",
+            "first": "Este primero",
+            "never": "Nunca"
         },
         "hint": {
             "normal": "Solo se reinicia si es el servicio más pesado del servidor.",

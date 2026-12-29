@@ -484,7 +484,7 @@
             "released": "{service} is no longer held back",
             "restarted": "{service} was restarted while using {used}",
             "helpless": "Memory ran out with nothing left that may be restarted",
-            "query-stopped": "A query on {service} using {used} was cancelled ({who})",
+            "query-stopped": "A query on {service} using {used} was canceled ({who})",
             "went-down": "The server ran out of memory and restarted; {service} was using {used}"
         }
     },

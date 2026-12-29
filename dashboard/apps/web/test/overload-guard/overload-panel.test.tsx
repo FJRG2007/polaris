@@ -49,7 +49,7 @@ it("shows what is held and what was done", () => {
     expect(text).toContain("Shop is being held back");
     expect(text).toContain("Jobs took 96% of the processor and was held to 70%");
     expect(text).toMatch(/Shop was restarted while using 1(\.0+)? Gi?B/);
-    expect(text).toMatch(/A query on Orders using 5(\.0+)? Gi?B was cancelled \(app orders\)/);
+    expect(text).toMatch(/A query on Orders using 5(\.0+)? Gi?B was canceled \(app orders\)/);
     expect(text).not.toContain("overload.");
 });
 

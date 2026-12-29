@@ -646,7 +646,7 @@
         "helplessBody": "Memory ran out and nothing left may be restarted. Stop something, or move a service to another server.",
         "wentDownTitle": "{server} went down and is back",
         "wentDownBody": "It ran out of memory. {service} was using the most: {used}.",
-        "queryBody": "A query on {service} reached {used} of memory, so Polaris cancelled it. It ran as {who}."
+        "queryBody": "A query on {service} reached {used} of memory, so Polaris canceled it. It ran as {who}."
     },
     "ownBackup": {
         "createdTitle": "Polaris now backs itself up every day",

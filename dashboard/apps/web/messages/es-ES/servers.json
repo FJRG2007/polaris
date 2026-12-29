@@ -458,7 +458,7 @@
         "saveFailed": "No se pudo guardar este ajuste"
     },
     "overload": {
-        "title": "Protección contra saturación",
+        "title": "Evitar saturación",
         "hint": "Un servicio que pierde memoria o acapara los núcleos se frena antes de que tumbe el servidor.",
         "unavailable": "Actualiza Polaris para proteger este servidor de la saturación.",
         "restart": "Reiniciar como último recurso",

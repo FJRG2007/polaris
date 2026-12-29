@@ -19,9 +19,9 @@ From what nobody notices to what somebody does:
 2. When memory runs short, the container that is growing is held to what it uses
    plus half of what is left. If it goes on growing, the kernel ends a process
    inside that container instead of picking one on the machine.
-3. When that container is PostgreSQL, the query using the most memory is cancelled
+3. When that container is PostgreSQL, the query using the most memory is canceled
    first, and its connection ended if it is still there four seconds later. A
-   process killed inside PostgreSQL drops every other connection; a cancelled
+   process killed inside PostgreSQL drops every other connection; a canceled
    query does not.
 4. A container that saturates the processor for a minute is held to 70% of it.
 5. About to stop answering, the largest container that is not protected is
@@ -40,7 +40,7 @@ server's page; whether a service may be restarted is on the service's Settings.
 
 ## Limits
 
-- Only PostgreSQL has its query cancelled. MySQL, MariaDB, MongoDB and Redis are
+- Only PostgreSQL has its query canceled. MySQL, MariaDB, MongoDB and Redis are
   held like any other container.
 - Image builds run inside the engine, in no container the guard can see.
 - A program installed on the server outside a container is not held back.

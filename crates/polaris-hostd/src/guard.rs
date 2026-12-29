@@ -13,7 +13,7 @@
 //! 2. when memory runs short, the container that is growing is held to what it
 //!    uses plus part of what is left. If it goes on growing, the kernel ends a
 //!    process inside that container instead of picking one on the machine. When
-//!    it is PostgreSQL, the query behind it is cancelled first: a process killed
+//!    it is PostgreSQL, the query behind it is canceled first: a process killed
 //!    there takes every other connection with it;
 //! 3. when the processor is saturated by one container, that container is held
 //!    to most of the machine rather than all of it;
@@ -77,7 +77,7 @@ const MAX_EVENTS: usize = 200;
 const MAX_TRAIL: usize = 90;
 /// The containers named in each of them.
 const TRAIL_TOP: usize = 3;
-/// Seconds a query has to end after being cancelled before it is asked again.
+/// Seconds a query has to end after being canceled before it is asked again.
 const QUERY_GRACE_S: u64 = 4;
 const MAX_POLICY_NAMES: usize = 2000;
 
@@ -183,11 +183,11 @@ pub enum Action {
         id: String,
     },
     /// Cancel the query using the most memory in a PostgreSQL container, or end
-    /// its connection when it is the one that was already cancelled.
+    /// its connection when it is the one that was already canceled.
     StopQuery {
         id: String,
         least_kb: u64,
-        cancelled: Option<u32>,
+        canceled: Option<u32>,
     },
 }
 
@@ -221,7 +221,7 @@ pub enum EventKind {
     CpuHeld,
     Released,
     Restarted,
-    /// A query was cancelled, or its connection ended.
+    /// A query was canceled, or its connection ended.
     QueryStopped,
     /// The machine restarted having run short of memory; `container` is what
     /// was using the most.
@@ -557,18 +557,18 @@ impl Guard {
         let Some((_, one)) = runaway else {
             return Vec::new();
         };
-        let cancelled = self.asked.get(&one.id).and_then(|asked| asked.process);
+        let canceled = self.asked.get(&one.id).and_then(|asked| asked.process);
         self.asked.insert(
             one.id.clone(),
             Asked {
                 at: now,
-                process: cancelled,
+                process: canceled,
             },
         );
         vec![Action::StopQuery {
             id: one.id.clone(),
             least_kb: least / 2 / 1024,
-            cancelled,
+            canceled,
         }]
     }
 
@@ -607,7 +607,7 @@ impl Guard {
         let grower = readings
             .iter()
             .filter(|one| !one.core && !self.state.memory_holds.contains_key(&one.id))
-            // Its query has just been cancelled: held now, the kernel would end a
+            // Its query has just been canceled: held now, the kernel would end a
             // process of the database before it had a chance to let go.
             .filter(|one| is_critical(machine) || !self.asked_lately(&one.id, now))
             .map(|one| (self.growth(&one.id, one.memory), one))
@@ -989,7 +989,7 @@ fn is_postgres(row: &serde_json::Value) -> bool {
 /// Never one of the database's own processes, and never SIGKILL, which would take
 /// every connection down.
 ///
-/// `$1` the least memory worth stopping in kB, `$2` the process cancelled last,
+/// `$1` the least memory worth stopping in kB, `$2` the process canceled last,
 /// `$3` where processes are listed (for the test).
 #[cfg_attr(not(unix), allow(dead_code))]
 const STOP_QUERY: &str = r#"
@@ -1240,7 +1240,7 @@ mod run {
         socket: &Path,
         id: &str,
         least_kb: u64,
-        cancelled: Option<u32>,
+        canceled: Option<u32>,
     ) -> Option<Stopped> {
         ["", "postgres"].iter().find_map(|user| {
             let create = serde_json::json!({
@@ -1250,7 +1250,7 @@ mod run {
                 "Cmd": [
                     "sh", "-c", STOP_QUERY, "stop-query",
                     least_kb.to_string(),
-                    cancelled.map_or_else(String::new, |pid| pid.to_string()),
+                    canceled.map_or_else(String::new, |pid| pid.to_string()),
                 ],
             })
             .to_string();
@@ -1354,15 +1354,13 @@ mod run {
                     .find(|one| one.id == *id)
                     .map(|one| one.name.as_str());
                 if let Action::StopQuery {
-                    least_kb,
-                    cancelled,
-                    ..
+                    least_kb, canceled, ..
                 } = action
                 {
                     if let Some(one) = readings.iter().find(|one| one.id == *id).cloned() {
                         let (socket, tx) = (socket.to_path_buf(), tx.clone());
                         std::thread::spawn(move || {
-                            if let Some(query) = stop_query(&socket, &one.id, least_kb, cancelled) {
+                            if let Some(query) = stop_query(&socket, &one.id, least_kb, canceled) {
                                 let _ = tx.send((one, query));
                             }
                         });
@@ -1443,7 +1441,7 @@ mod tests {
         actions
             .iter()
             .filter_map(|action| match action {
-                Action::StopQuery { cancelled, .. } => Some(*cancelled),
+                Action::StopQuery { canceled, .. } => Some(*canceled),
                 _ => None,
             })
             .collect()
@@ -1479,7 +1477,7 @@ mod tests {
     }
 
     #[test]
-    fn a_query_that_ignores_being_cancelled_loses_its_connection() {
+    fn a_query_that_ignores_being_canceled_loses_its_connection() {
         let mut guard = Guard::default();
         let policy = Policy::default();
         let low = machine(GIB);
@@ -1593,9 +1591,9 @@ mod tests {
         process(41, "postgres: app orders 10.0.0.3(5000) SELECT", 700_000);
         process(42, "postgres: parallel worker for PID 41 ", 800_000);
         process(43, "postgres: app orders 10.0.0.3(5001) idle", 9_000);
-        let run = |least: &str, cancelled: &str| {
+        let run = |least: &str, canceled: &str| {
             let noted = format!("kill() {{ echo \"signal $1 $2\"; }}\n{STOP_QUERY}");
-            let args = ["-c", &noted, "x", least, cancelled, root.to_str().unwrap()];
+            let args = ["-c", &noted, "x", least, canceled, root.to_str().unwrap()];
             let output = std::process::Command::new("sh")
                 .args(args)
                 .output()
