@@ -570,3 +570,31 @@ helper, end). A Polaris without it answers 404, which the app says in words.
   uses, chosen by the helped person in the prompt (view is the default).
   Ctrl+Alt+End ends the session. Elevated windows and the secure desktop stay out
   of reach (P8). macOS and Linux are view only: no input helper ships for them.
+
+## 14. Implementation notes (P8, unattended access)
+
+- **Approval.** Polaris desktop (Get help, Allow unattended access) asks to be
+  approved and shows an eight-character code, valid ten minutes. Its owner
+  enters it in Remote desktops, Unattended access, with a fresh proof of
+  identity. The computer is then known by a random token the instance keeps
+  only a keyed hash of; it opens no port and asks every five seconds.
+- **End to end.** Instead of the device signing keys sketched in section 6, the
+  computer draws a twelve-character access key and shows it locally. Whoever
+  connects types it, and it is the PAKE password of the same handshake attended
+  help uses, so the instance cannot read or steer a session, nor start one that
+  the computer accepts. Ten connections without the key in an hour and the
+  computer refuses more for the rest of it.
+- **Policy, on the server.** Owner plus up to twenty named accounts, days and
+  hours in the owner's time zone, longest session, and a proof of identity
+  spent by each connection (`remote-unattended` step-up). `SupportSession.endsAt`
+  closes a session at the relay's next check.
+- **On the computer.** The indicator is up for the whole session and Stop ends
+  it. "Turn off remote access" works offline. Allowing it turns on start at
+  login.
+- **Not built.** Windows alone can be controlled; macOS and X11 are view only,
+  Wayland is refused. A locked screen, the sign-in screen, UAC prompts and a
+  sleeping computer are out of reach (needs the privileged Windows helper).
+  No "ask each time" policy, sharing through `AccessGrant` or organization
+  roles, notification on connect, Wake-on-LAN, clipboard, files, audio,
+  terminal or process list.
+

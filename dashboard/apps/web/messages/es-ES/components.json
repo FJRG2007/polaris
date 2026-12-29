@@ -1958,6 +1958,10 @@
             "routerWifi": {
                 "title": "Confirma que eres tú",
                 "description": "Esto muestra o comparte una contraseña de Wi-Fi, así que necesita una prueba reciente. Vale hasta dos minutos."
+            },
+            "remoteUnattended": {
+                "title": "Confirma que eres tú",
+                "description": "El acceso desatendido permite usar el equipo como si fueras tú."
             }
         },
         "usePasskey": "Usar llave",

@@ -17,6 +17,7 @@ import { ActivityScreen } from "../../../screens/activity-screen";
 import { NetworksScreen } from "../../../screens/networks-screen";
 import { ComputersScreen } from "../../../screens/computers-screen";
 import { supportEnabled } from "../../../lib/support";
+import { UnattendedScreen } from "../../../screens/unattended-screen";
 import { HelpScreen, HelpUnavailable } from "../../../screens/help-screen";
 
 export const dynamic = "force-dynamic";
@@ -52,6 +53,7 @@ export default async function RemoteDesktopsPage({
         const access = await helpAccess(user);
         return access === "ok" ? <HelpScreen /> : <HelpUnavailable reason={access} />;
     }
+    if (path.length === 1 && path[0] === "unattended") return <UnattendedScreen />;
     if (path.length === 1 && path[0] === "networks") return <NetworksScreen />;
     if (path.length === 1 && path[0] === "activity") {
         // The log of the open workspace, for those who manage its computers.

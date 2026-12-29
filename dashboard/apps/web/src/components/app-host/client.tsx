@@ -19,6 +19,7 @@
  * docs/i18n.md.
  */
 
+import { useStepUpGate } from "@/components/use-step-up-gate";
 import { useAppUrl } from "@/components/app-url";
 import dynamic from "next/dynamic";
 import type { ComponentProps } from "react";
@@ -447,6 +448,7 @@ export const clientHost = {
     shortcuts: { ShortcutSettings, ShortcutsDialog },
     liveRead: { useKeptSnapshot, useLiveRead },
     snapshotCache: { dropSnapshots, readSnapshot, writeSnapshot },
+    stepUp: { useStepUpGate },
     structuralMerge: { mergeUnchanged },
     toolbarSwitch: { ToolbarSwitch },
     tvShow: { PlaceTvShow, PlaceTvOpen }

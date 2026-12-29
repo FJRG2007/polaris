@@ -31,7 +31,8 @@ type GatePurpose =
     | "ownership-transfer"
     | "lower-security"
     | "account-profile"
-    | "router-wifi";
+    | "router-wifi"
+    | "remote-unattended";
 
 const COPY_KEY: Record<
     GatePurpose,
@@ -41,13 +42,15 @@ const COPY_KEY: Record<
     | "lowerSecurity"
     | "accountProfile"
     | "routerWifi"
+    | "remoteUnattended"
 > = {
     "device-security": "deviceSecurity",
     "breach-response": "breachResponse",
     "ownership-transfer": "ownershipTransfer",
     "lower-security": "lowerSecurity",
     "account-profile": "accountProfile",
-    "router-wifi": "routerWifi"
+    "router-wifi": "routerWifi",
+    "remote-unattended": "remoteUnattended"
 };
 
 interface Waiting {

@@ -1958,6 +1958,10 @@
             "routerWifi": {
                 "title": "Confirm it is you",
                 "description": "This shows or shares a Wi-Fi password, so it needs a fresh proof. It holds for up to two minutes."
+            },
+            "remoteUnattended": {
+                "title": "Confirm it is you",
+                "description": "Unattended access lets whoever connects use the computer as you."
             }
         },
         "usePasskey": "Use passkey",
