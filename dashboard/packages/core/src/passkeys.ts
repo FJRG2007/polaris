@@ -25,6 +25,19 @@ export function passkeyNameKey(name: string): string {
     return name.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
+/**
+ * `base` as a name none of `takenKeys` (`passkeyNameKey`) holds, numbered
+ * " (2)", " (3)"... when it is, and cut so the whole stays within the limit.
+ * For a name Polaris chose: one a person typed is refused instead.
+ */
+export function numberedPasskeyName(base: string, takenKeys: ReadonlySet<string>): string {
+    for (let number = 1; ; number += 1) {
+        const suffix = number === 1 ? "" : ` (${number})`;
+        const name = base.trim().slice(0, PASSKEY_NAME_MAX - suffix.length).trimEnd() + suffix;
+        if (!takenKeys.has(passkeyNameKey(name))) return name;
+    }
+}
+
 /** An address that is only a number is not a domain, and no browser accepts one
  *  as a relying party. */
 const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;

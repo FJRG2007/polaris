@@ -80,6 +80,11 @@ const requestAuth = createRequestAuth({
     // Same reason, and the same per-send resolution: which methods an account
     // accepts, and whether any of them can deliver, is decided at the moment a
     // code is asked for rather than fixed when the server started.
+    // Lazily imported too: it reads the request's language from the database.
+    namePasskey: async (input) => {
+        const { namePasskey } = await import("./passkey-naming");
+        return namePasskey(input);
+    },
     sendTwoFactorCode: async (input) => {
         const { sendTwoFactorCode } = await import("./two-factor-delivery");
         return sendTwoFactorCode(input);
