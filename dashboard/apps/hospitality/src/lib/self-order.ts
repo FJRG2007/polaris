@@ -591,11 +591,8 @@ async function submitAt(
         if (existing.status === "accepted") await acceptGuestRound(round.id, opener);
         return { ok: true, round: (await roundViews([existing]))[0]! };
     }
-    const waiting = await prisma.hospitalityGuestRound.count({
-        where: place.table
-            ? { tableId: place.table.id, status: "pending" }
-            : { venueId: place.venue.id, phoneId, status: "pending" }
-    });
+    // The cap holds back a table's phones; the kiosk is the venue's own screen, one guest after another.
+    const waiting = place.table ? await prisma.hospitalityGuestRound.count({ where: { tableId: place.table.id, status: "pending" } }) : 0;
     if (waiting >= MAX_PENDING_ROUNDS) return { ok: false, error: "busy" };
     const check = checkRound(
         round.lines,

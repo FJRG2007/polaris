@@ -439,3 +439,10 @@ describe("a round cut off or printed for nobody", () => {
         expect(db.messages).toEqual([expect.objectContaining({ venueId: SUN, toStation: "floor", body: "selfOrder.notPrinted 4" })]);
     });
 });
+
+describe("a busy counter's kiosk", () => {
+    it("takes the next guest's order while earlier ones still wait for an OK", async () => {
+        const kiosk = { id: "dev1", name: "Kiosk", device: true, venueId: SUN };
+        for (const id of [R1, R2, R3, "0196f1d2-0000-7000-8000-0000000000e4"]) expect(await lib.submitKioskRound(kiosk, round(id, [{ productId: BRAVAS }]))).toMatchObject({ ok: true });
+    });
+});

@@ -153,6 +153,8 @@ export function Ordering(props: {
     /** Ask the guest's name (a table; the kiosk calls a number instead). */
     askName: boolean;
     top?: ReactNode;
+    /** A shared screen: a basket nobody touched for this long is the last guest's, and goes. */
+    idleClearMs?: number;
 }) {
     const { words } = props;
     const [menu, setMenu] = useState<Menu>(props.initial);
@@ -176,6 +178,31 @@ export function Ordering(props: {
         setBasket(next);
         store(`${props.storageKey}:basket`, next);
     };
+
+    const idleClearMs = props.idleClearMs;
+    useEffect(() => {
+        if (!idleClearMs || basket.length === 0 || sending) return;
+        let timer: ReturnType<typeof setTimeout>;
+        const rearm = () => {
+            clearTimeout(timer);
+            timer = setTimeout(() => {
+                change([]);
+                // Their round's id goes too: the next guest's order is never taken for it.
+                roundId.current = newId();
+                store(`${props.storageKey}:round`, roundId.current);
+                setOpen(false);
+                setPicking(null);
+                setNotice(null);
+            }, idleClearMs);
+        };
+        rearm();
+        const events = ["pointerdown", "keydown", "scroll"] as const;
+        for (const event of events) window.addEventListener(event, rearm, true);
+        return () => {
+            clearTimeout(timer);
+            for (const event of events) window.removeEventListener(event, rearm, true);
+        };
+    }, [idleClearMs, basket, sending, props.storageKey]);
 
     const products = useMemo(() => new Map(menu.products.map((p) => [p.id, p])), [menu]);
     const money = useMemo(() => {
