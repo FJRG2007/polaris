@@ -26,6 +26,14 @@ export interface AutomationNotice {
     readonly metadata: Record<string, unknown>;
     /** Left out: the bell, plus whatever the account's rule for the event adds. */
     readonly delivery?: core.NoticeDelivery;
+    /** Set on an alert a threshold raised: one open notice until it recovers. */
+    readonly alert?: AutomationAlert;
+}
+
+export interface AutomationAlert {
+    readonly condition: string;
+    readonly recovered: boolean;
+    readonly tellRecovery: boolean;
 }
 
 export type NoticeChannel =
@@ -64,7 +72,33 @@ const loadDispatch = () => (dispatchModule ??= import("@/lib/notifications/dispa
  * Deliver one automation message. Throws `StepError("noticeNotDelivered")`,
  * carrying what was missed, when no channel took it.
  */
-export async function deliverAutomationNotice(notice: AutomationNotice): Promise<NoticeResult> {
+export async function deliverAutomationNotice(given: AutomationNotice): Promise<NoticeResult> {
+    let notice = given;
+    let closed = 0;
+    const alert = given.alert;
+    if (alert?.recovered) {
+        if (alert.tellRecovery) {
+            const { wordsFor } = await import("@/lib/notifications/notice-words");
+            const t = await wordsFor(given.userId, "automations");
+            notice = { ...given, title: t("alert.recovered", { name: given.title }) };
+        }
+        // The open notice says the good news itself, rather than a second row.
+        const { resolveCondition } = await import("@/lib/notification-service");
+        closed = await resolveCondition(alert.condition, {
+            userIds: [given.userId],
+            ...(alert.tellRecovery
+                ? {
+                      recovery: {
+                          title: notice.title,
+                          body: notice.body,
+                          href: notice.href,
+                          level: "success" as const
+                      }
+                  }
+                : {})
+        });
+        if (!alert.tellRecovery) return { sent: true, delivered: [], missed: [] };
+    }
     const dispatch = await loadDispatch();
     const delivery = notice.delivery ?? core.DEFAULT_NOTICE_DELIVERY;
     const input = {
@@ -79,12 +113,22 @@ export async function deliverAutomationNotice(notice: AutomationNotice): Promise
         dedupKey: null,
         // A step that names its channels gets exactly those; one saved before
         // there was a choice keeps the account's rule for the event.
-        bellOnly: notice.delivery !== undefined
+        bellOnly: notice.delivery !== undefined,
+        ...(alert && !alert.recovered
+            ? {
+                  condition: alert.condition,
+                  // A reminder comes back unread and goes out again.
+                  resurface: true,
+                  remind: true,
+                  push: { tag: alert.condition }
+              }
+            : {})
     };
     const delivered: NoticeChannel[] = [];
     const missed: NoticeMiss[] = [];
 
-    if (delivery.bell) {
+    if (delivery.bell && closed > 0) delivered.push("bell");
+    else if (delivery.bell) {
         const report = await dispatch.notify(input);
         // A repeat folded into the alert already on the bell is on the bell.
         if (report.inapp === "sent" || report.inapp === "collapsed") delivered.push("bell");

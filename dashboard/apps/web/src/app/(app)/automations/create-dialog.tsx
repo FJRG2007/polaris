@@ -11,8 +11,9 @@ import { SavedTemplates } from "./transfer-dialogs";
 import { filterGallery, galleryCards } from "./gallery";
 import { useState, useTransition, type ReactNode } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { AlertRuleDialog } from "./alert-rule-dialog";
 import { createAutomationAction, creatableShelvesAction } from "./actions";
-import { Plus, Puzzle, Rocket, Siren, Wifi, type LucideIcon } from "lucide-react";
+import { BellRing, Plus, Puzzle, Rocket, Siren, Wifi, type LucideIcon } from "lucide-react";
 import {
     Button,
     Dialog,
@@ -74,6 +75,7 @@ export function CreateDialog({
         linked: loaded?.linkedTemplates ?? []
     });
     const [term, setTerm] = useState("");
+    const [alerting, setAlerting] = useState(false);
     const shown = filterGallery(cards, term, (app) => findApp(app)?.name);
 
     const create = (template?: core.AutomationTemplate) =>
@@ -97,6 +99,15 @@ export function CreateDialog({
         { value: "personal", label: t("create.personal") },
         ...(loaded?.orgs ?? []).map((org) => ({ value: org.id, label: org.name }))
     ];
+
+    if (alerting)
+        return (
+            <AlertRuleDialog
+                orgId={orgId === "personal" ? null : orgId}
+                onClose={onClose}
+                onBack={() => setAlerting(false)}
+            />
+        );
 
     return (
         <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
@@ -123,6 +134,13 @@ export function CreateDialog({
                         description={t("create.blankHint")}
                         disabled={pending}
                         onPick={() => create()}
+                    />
+                    <StartOption
+                        icon={<BellRing aria-hidden="true" />}
+                        label={t("alert.new")}
+                        description={t("alert.newHint")}
+                        disabled={pending}
+                        onPick={() => setAlerting(true)}
                     />
                 </ul>
                 <PolarAssist
