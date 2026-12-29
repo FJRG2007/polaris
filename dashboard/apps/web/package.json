@@ -19,6 +19,7 @@
         "i18n:coverage": "node scripts/i18n-coverage.mjs"
     },
     "dependencies": {
+        "asn1js": "3.0.10",
         "@agentclientprotocol/sdk": "2.2.0",
         "@ai-sdk/amazon-bedrock": "5.0.118",
         "@ai-sdk/anthropic": "4.0.82",
