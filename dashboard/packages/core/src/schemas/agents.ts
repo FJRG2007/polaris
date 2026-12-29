@@ -273,7 +273,9 @@ export const gatewayKeyConfigSchema = z.object({
         .trim()
         .url("Not a URL")
         .max(500)
+        // Runs even after .url() failed: answers false for what does not parse.
         .refine((value) => {
+            if (!URL.canParse(value)) return false;
             const url = new URL(value);
             return (url.protocol === "http:" || url.protocol === "https:") && !url.username && !url.password;
         }, "Use an http or https address"),
