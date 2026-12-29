@@ -37,6 +37,7 @@ import { effectiveRate, readRates } from "../model/tax-presets";
 import { Prisma } from "@polaris/db";
 import { prisma, inVenueCatalog, inOrderCatalog } from "./catalog-owner";
 import { HospitalityRefusal } from "./outcome";
+import { enqueuePrint, ticketLanguage } from "./print-outbox";
 import type { HospitalityKey } from "../../messages";
 import { audit, LIVE, nextNumber, ownVenue, STANDING, touchOrder, type Actor } from "./audit";
 import { pickupKey, pickupLabel } from "../model/pickup";
@@ -249,6 +250,8 @@ export interface PaidPickup {
 }
 
 export interface ServiceView {
+    /** The venue's time zone, the clock its floor reads bookings on. Absent on a cached copy from before. */
+    readonly zone?: string;
     readonly rooms: RoomView[];
     readonly orders: OrderView[];
     /** Paid takeaways still waiting to be collected (the last twelve hours), oldest number first. */
@@ -607,6 +610,7 @@ export async function readService(venueId: string): Promise<ServiceView> {
             ticketNo: o.ticketNo,
             total: o.total
         })),
+        zone: venueZone(terms ?? {}),
         tillOpen: shift !== null,
         deliveryTerms: terms ? termsOf(terms) : undefined
     };
@@ -1451,6 +1455,7 @@ export async function fireLines(
 ): Promise<string[]> {
     const order = await liveOrder(orderId, actor);
     const sentAt = new Date();
+    const language = await ticketLanguage();
     const fired = await prisma.$transaction(async (tx) => {
         await touchOrder(tx, orderId, actor);
         // Read under the order's lock, so a second till firing at once finds them sent.
@@ -1524,6 +1529,14 @@ export async function fireLines(
                 where: { id: { in: sets }, orderId, sentAt: null },
                 data: { sentAt }
             });
+        // The stations' paper is owed from here: written with the send, so it outlives a crash.
+        await enqueuePrint(tx, {
+            venueId: order.venueId,
+            orderId,
+            lineIds: ids.filter((id) => !direct.includes(id)),
+            actor,
+            language
+        });
         await audit(tx, actor, {
             venueId: order.venueId,
             orderId,
@@ -1562,6 +1575,7 @@ export async function remakeLine(
     // At a station that only prints, the remake is its ticket and nothing waits on a screen.
     const sentAt = new Date();
     const printOnly = (await prepModesFor(prisma, order.venueId))(line.station) === "print";
+    const language = await ticketLanguage();
     const made = await prisma.$transaction(async (tx) => {
         await touchOrder(tx, order.id, actor);
         const created = await tx.hospitalityOrderLine.createMany({
@@ -1595,6 +1609,8 @@ export async function remakeLine(
             skipDuplicates: true
         });
         if (created.count === 0) return false;
+        if (line.station !== DIRECT)
+            await enqueuePrint(tx, { venueId: order.venueId, orderId: order.id, lineIds: [input.id], actor, language });
         await audit(tx, actor, {
             venueId: order.venueId,
             orderId: order.id,
@@ -1918,6 +1934,10 @@ export async function restoreLine(lineId: string, actor: Actor): Promise<{ order
     if (!event || !parsed.success) throw new HospitalityRefusal("orders.undoExpired");
     const was = parsed.data.line;
     const order = await liveOrder(was.orderId, actor);
+    // What the station had goes to it again; what was still pending waits for its send.
+    const back = [was, ...(parsed.data.set ?? [])].filter((l) => l.status !== "pending" && l.status !== SET_STATUS);
+    const fired = back.map((l) => l.id);
+    const language = await ticketLanguage();
     const restored = await prisma.$transaction(async (tx) => {
         await touchOrder(tx, order.id, actor);
         const now = await tx.hospitalityOrderLine.findUnique({
@@ -1928,6 +1948,13 @@ export async function restoreLine(lineId: string, actor: Actor): Promise<{ order
         // A set menu comes back with the dishes it took off with it.
         for (const line of [was, ...(parsed.data.set ?? [])]) await putBack(tx, line);
         await repriceOrder(tx, order.id);
+        await enqueuePrint(tx, {
+            venueId: order.venueId,
+            orderId: order.id,
+            lineIds: back.filter((l) => l.station !== DIRECT).map((l) => l.id),
+            actor,
+            language
+        });
         await audit(tx, actor, {
             venueId: order.venueId,
             orderId: order.id,
@@ -1939,7 +1966,6 @@ export async function restoreLine(lineId: string, actor: Actor): Promise<{ order
     });
     if (!restored) return null;
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
-    const fired = [was, ...(parsed.data.set ?? [])].filter((l) => l.status !== "pending" && l.status !== SET_STATUS).map((l) => l.id);
     if (fired.length === 0) return null;
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "kitchen" });
     return { orderId: order.id, fired };
@@ -2184,8 +2210,26 @@ export async function moveOrder(
     // Moving only the unpaid items is the way forward, and the sentence says so.
     if (target && (await paidInClosedShift(orderId)))
         throw new HospitalityRefusal("orders.paidBeforeClose");
+    const language = await ticketLanguage();
     await prisma.$transaction(async (tx) => {
         await touchOrder(tx, orderId, actor, seen);
+        // The stations cooking for this check are told where it went; read before its lines leave.
+        if (order.tableId !== tableId) {
+            const told = await cooking(tx, order.venueId, await tx.hospitalityOrderLine.findMany({ where: { orderId } }));
+            if (told.length > 0)
+                await enqueuePrint(tx, {
+                    venueId: order.venueId,
+                    orderId: target?.id ?? orderId,
+                    lineIds: told.map((l) => l.id),
+                    actor,
+                    language,
+                    notice: {
+                        from: await placeName(tx, orderId),
+                        to: await tableName(tx, tableId),
+                        lines: told.map((l) => ({ station: l.station, name: l.name, quantity: l.quantity }))
+                    }
+                });
+        }
         if (target) {
             await touchOrder(tx, target.id, actor);
             // What the joining check was given goes with it, before its lines do.
@@ -2268,6 +2312,39 @@ export async function moveOrder(
     return target?.id ?? orderId;
 }
 
+/** The lines a station has been given and is still on: what a move must tell it about. */
+async function cooking<T extends { station: string; status: string; sentAt: Date | null }>(
+    tx: Prisma.TransactionClient,
+    venueId: string,
+    lines: readonly T[]
+): Promise<T[]> {
+    const given = lines.filter((l) => l.station !== DIRECT && l.sentAt != null);
+    if (given.length === 0) return given;
+    const modeOf = await prepModesFor(tx, venueId);
+    return given.filter(
+        (l) =>
+            (l.status === "sent" ||
+                l.status === "ready" ||
+                // At a station that only prints, "served" is all a ticket ever gets.
+                (l.status === "served" && modeOf(l.station) === "print"))
+    );
+}
+
+async function tableName(tx: Prisma.TransactionClient, tableId: string): Promise<string> {
+    const table = await tx.hospitalityTable.findUnique({ where: { id: tableId }, select: { name: true } });
+    return table?.name ?? "";
+}
+
+/** Where a check is as its ticket named it: the table, else its label or number. */
+async function placeName(tx: Prisma.TransactionClient, orderId: string): Promise<string> {
+    const order = await tx.hospitalityOrder.findUnique({
+        where: { id: orderId },
+        select: { tableId: true, label: true, pickupNo: true }
+    });
+    if (order?.tableId) return tableName(tx, order.tableId);
+    return order?.label || (order?.pickupNo ? `#${order.pickupNo}` : "");
+}
+
 /**
  * Splits a table: the chosen quantities of the chosen lines go to another
  * table - onto the order already there, or a new one with the id the device
@@ -2292,6 +2369,7 @@ export async function splitOrder(input: SplitInput, actor: Actor): Promise<strin
         select: { id: true }
     });
     const targetId = existing?.id ?? input.targetOrderId;
+    const language = await ticketLanguage();
     await prisma.$transaction(async (tx) => {
         await touchOrder(tx, order.id, actor, input.version);
         // Read under the lock, so the quantities split are the ones stored now.
@@ -2362,6 +2440,31 @@ export async function splitOrder(input: SplitInput, actor: Actor): Promise<strin
                 await tx.hospitalityOrder.update({
                     where: { id: existing.id },
                     data: { allergies: allergenList([...(to?.allergies ?? []), ...from.allergies]) }
+                });
+        }
+        // What moves and a station already has is told to it, in the quantities that leave.
+        if (order.tableId !== input.tableId) {
+            const leaving = new Map(input.lines.map((l) => [l.lineId, l]));
+            const all = await tx.hospitalityOrderLine.findMany({ where: { orderId: order.id } });
+            const moving = all.flatMap((l) => {
+                const own = leaving.get(l.id);
+                if (own && !(l.setOf && !l.remakeOf))
+                    return [{ ...l, id: own.quantity < l.quantity ? own.newLineId : l.id, quantity: Math.min(own.quantity, l.quantity) }];
+                return l.setOf && leaving.has(l.setOf) ? [l] : [];
+            });
+            const told = await cooking(tx, order.venueId, moving);
+            if (told.length > 0)
+                await enqueuePrint(tx, {
+                    venueId: order.venueId,
+                    orderId: targetId,
+                    lineIds: told.map((l) => l.id),
+                    actor,
+                    language,
+                    notice: {
+                        from: await placeName(tx, order.id),
+                        to: await tableName(tx, input.tableId),
+                        lines: told.map((l) => ({ station: l.station, name: l.name, quantity: l.quantity }))
+                    }
                 });
         }
         for (const move of input.lines) {

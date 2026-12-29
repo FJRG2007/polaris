@@ -36,7 +36,7 @@ import { noteFor, readNoteTarget } from "../model/check-note";
 import { type Prisma } from "@polaris/db";
 import { prisma, catalogOwner, inVenueCatalog, venueCatalogOwner } from "./catalog-owner";
 import { ownVenue, STANDING, type Actor } from "./audit";
-import { hospitalityT, type HospitalityTranslator } from "./i18n";
+import { hospitalityT, readerLanguage, type HospitalityTranslator } from "./i18n";
 import { readDiscount, readModifiers } from "./orders";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { host } from "@polaris/app-host";
@@ -72,6 +72,7 @@ import {
     type ReceiptChoice
 } from "../model/cash-drawer";
 import { voidTicket } from "../model/void-ticket";
+import { movedTicket, type MovedNotice } from "../model/moved-ticket";
 import { kitchenPapers } from "../model/kitchen-papers";
 import {
     readVirtualPrinters,
@@ -501,7 +502,8 @@ async function deliver(
     backups: Record<string, string>,
     document: TicketDocumentInput,
     labels: Labels,
-    key: string
+    key: string,
+    queued?: (jobId: string) => void
 ): Promise<PrintOutcome> {
     void sweepRoutes(Date.now());
     const printers = await host.receiptPrinters.listPrinters();
@@ -517,7 +519,10 @@ async function deliver(
             : printerId;
     const held = await claimRoute(key, first);
     const result = await host.receiptPrinters.printTicket(held, document, labels, key);
-    if (result.ok) return held === printerId ? "printed" : "backup";
+    if (result.ok) {
+        queued?.(result.jobId);
+        return held === printerId ? "printed" : "backup";
+    }
     const other = held === printerId ? backup : held === backup ? printerId : null;
     if (other && !(other === printerId && printerDown(problems.get(printerId)))) {
         // Moves the key only if it still sits where this request put it, so two retries never split it.
@@ -527,7 +532,10 @@ async function deliver(
         });
         if (moved.count === 1) {
             const second = await host.receiptPrinters.printTicket(other, document, labels, key);
-            if (second.ok) return other === printerId ? "printed" : "backup";
+            if (second.ok) {
+                queued?.(second.jobId);
+                return other === printerId ? "printed" : "backup";
+            }
             await prisma.hospitalityPrintRoute.deleteMany({
                 where: { jobKey: key, printerId: other }
             });
@@ -701,7 +709,7 @@ const VENUE_HEADER = {
 
 /** The locale a venue's papers are printed with: the words in the language of whoever pressed Print, the numbers of the venue's country (`venueLocale`), never the region of whoever reprints it. */
 export async function ticketLocale(country: string | null | undefined): Promise<string> {
-    const language = await host.i18nRequest.getLocale();
+    const language = await readerLanguage();
     return venueLocale(language, country);
 }
 
@@ -867,7 +875,8 @@ function sendVirtual(
     target: string,
     document: TicketDocumentInput,
     t: HospitalityTranslator,
-    key: string
+    key: string,
+    queued?: (jobId: string) => void
 ): Promise<PrintOutcome> {
     return send(
         venuePrinters,
@@ -877,7 +886,8 @@ function sendVirtual(
             virtual.find((v) => v.id === target)
         ),
         t,
-        key
+        key,
+        queued
     );
 }
 
@@ -887,9 +897,10 @@ function send(
     printerId: string,
     document: TicketDocumentInput,
     t: HospitalityTranslator,
-    key: string
+    key: string,
+    queued?: (jobId: string) => void
 ): Promise<PrintOutcome> {
-    return deliver(printerId, backupMap(printerMap(venuePrinters)), document, ticketLabels(t), key);
+    return deliver(printerId, backupMap(printerMap(venuePrinters)), document, ticketLabels(t), key, queued);
 }
 
 /**
@@ -1206,12 +1217,23 @@ export type KitchenPrint = Record<string, KitchenOutcome>;
  * is told the paper never came out. `again` prints a fresh copy (the waiter's
  * "Print again"), only for the stations in `only` when given.
  */
+/** What a queued job (lib/print-outbox) adds to a station order. */
+export interface KitchenJob {
+    /** Its idempotency key: the same job prints a station's paper once. */
+    readonly key?: string;
+    /** Marks the paper as a copy of one that may already be out. */
+    readonly reprint?: boolean;
+    /** Told each job the printer layer took. */
+    readonly queued?: (jobId: string, stations: readonly string[]) => void;
+}
+
 export async function printKitchen(
     orderId: string,
     lineIds: readonly string[],
     actor: Actor,
     again = false,
-    only?: readonly string[]
+    only?: readonly string[],
+    job: KitchenJob = {}
 ): Promise<KitchenPrint> {
     if (lineIds.length === 0) return {};
     const { venue, print, order } = await orderForPrint(orderId, actor);
@@ -1265,7 +1287,9 @@ export async function printKitchen(
             venue,
             "kitchen",
             kitchenTicket({
-                stationName: paper.stations.map(label).join(" + "),
+                stationName:
+                    paper.stations.map(label).join(" + ") +
+                    (job.reprint ? ` - ${t("print.reprintMark")}` : ""),
                 order: { ...print, note },
                 lines,
                 locale,
@@ -1282,14 +1306,18 @@ export async function printKitchen(
         const alone =
             paper.stations.length === 1 && stations[paper.stations[0]!] === paper.printerId;
         const scope = alone ? paper.stations[0] : `${paper.stations.join("+")}@${paper.printerId}`;
-        const key = `kitchen:${scope}:${createHash("sha256").update(ids).digest("hex").slice(0, 40)}${again ? `:${randomUUID()}` : ""}`;
+        // A queued job names its own paper, so a line voided between two tries never prints the rest twice.
+        const key = job.key
+            ? `kitchen:${scope}:${job.key}`
+            : `kitchen:${scope}:${createHash("sha256").update(ids).digest("hex").slice(0, 40)}${again ? `:${randomUUID()}` : ""}`;
         const outcome = await sendVirtual(
             venue.printers,
             virtual,
             paper.printerId,
             document,
             t,
-            key
+            key,
+            job.queued && ((jobId) => job.queued!(jobId, paper.stations))
         );
         // A station reads as printed only when every paper it is on came out.
         for (const station of paper.stations) outcomes[station] = worse(outcomes[station], outcome);
@@ -1464,6 +1492,73 @@ export async function printVoid(
     return outcomes;
 }
 
+/** The notice to each station that already has a ticket of a check now at another table. */
+export async function printMoved(
+    orderId: string,
+    notice: MovedNotice,
+    actor: Actor,
+    only?: readonly string[],
+    job: KitchenJob = {}
+): Promise<KitchenPrint> {
+    const { venue, print, order } = await orderForPrint(orderId, actor);
+    const stations = stationMap(printerMap(venue.printers));
+    const byStation = new Map<string, MovedNotice["lines"][number][]>();
+    for (const line of notice.lines)
+        if (!only || only.includes(line.station))
+            byStation.set(line.station, [...(byStation.get(line.station) ?? []), line]);
+    const [own, steps] = await Promise.all([
+        loadStations(prisma, order.venueId),
+        prisma.hospitalityVenue.findUnique({
+            where: { id: order.venueId },
+            select: { prepStep: true, prepMode: true }
+        })
+    ]);
+    const outcomes: KitchenPrint = {};
+    for (const station of byStation.keys())
+        if (!stations[station] && stationPrepMode(station, own, stepsOf(steps).prepMode) === "print")
+            outcomes[station] = "unset";
+    const printed = [...byStation.keys()].filter((station) => stations[station]);
+    if (printed.length === 0) return outcomes;
+    const [t, locale] = await Promise.all([hospitalityT(), ticketLocale(venue.country)]);
+    const words = ticketWords(t, readTenders(venue.tenders));
+    const virtual = storedVirtualPrinters(venue.printers);
+    for (const paper of kitchenPapers(
+        printed,
+        stations,
+        copiesMap(venue.printers),
+        combinesStations(venue.printers)
+    )) {
+        const document = applyTemplate(
+            movedTicket({
+                stationName:
+                    paper.stations
+                        .map((station) => stationLabel(station, own, (kind) => t(`stations.${kind}`)))
+                        .join(" + ") + (job.reprint ? ` - ${t("print.reprintMark")}` : ""),
+                title: t("print.moved"),
+                from: notice.from,
+                to: notice.to,
+                by: actor.name || print.waiterName,
+                lines: paper.stations.flatMap((station) => byStation.get(station) ?? []),
+                locale,
+                at: new Date(),
+                words: { date: words.date, by: t("voids.by") }
+            }),
+            readTemplates(venue.ticketTemplates).kitchen
+        );
+        const outcome = await sendVirtual(
+            venue.printers,
+            virtual,
+            paper.printerId,
+            document,
+            t,
+            `moved:${paper.stations.join("+")}:${paper.printerId}:${job.key ?? randomUUID()}`,
+            job.queued && ((jobId) => job.queued!(jobId, paper.stations))
+        );
+        for (const station of paper.stations) outcomes[station] = worse(outcomes[station], outcome);
+    }
+    return outcomes;
+}
+
 /** A test page on one printer, naming it, so the one on the counter is sure to be the one chosen. */
 export async function printTestPage(printerId: string): Promise<PrintOutcome> {
     const printer = (await shelfPrinters()).find((p) => p.id === printerId);
@@ -1484,7 +1579,7 @@ async function testDocument(
     printer: HostPrinter,
     t: HospitalityTranslator
 ): Promise<TicketDocumentInput> {
-    const locale = await host.i18nRequest.getLocale();
+    const locale = await readerLanguage();
     return testPage({
         printer: {
             name: printer.name,

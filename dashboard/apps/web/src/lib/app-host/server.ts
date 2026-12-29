@@ -240,6 +240,8 @@ export const serverHost = {
         removePrinter: later(load.receiptPrinters, "removePrinter"),
         printTicket: later(load.receiptPrinters, "printTicket"),
         openDrawer: later(load.receiptPrinters, "openDrawer"),
+        // Host API 1.33: whether a queued paper came out.
+        jobStates: later(load.receiptPrinters, "jobStates"),
         claimDeviceJobs: later(load.receiptDeviceJobs, "claimDeviceJobs"),
         settleDeviceJob: later(load.receiptDeviceJobs, "settleDeviceJob"),
         discoverPrinters: later(load.receiptDiscover, "discoverPrinters")

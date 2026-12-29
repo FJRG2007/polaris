@@ -56,6 +56,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { readKitchenScreenAction } from "../actions/till";
 import { useOfflineQueue } from "./offline";
 import { useHospitalityLive, useHospitalityMode } from "./live-client";
+import { PrintJobs } from "./print-jobs";
 import { readCache, unwrap, useHospitalityT, writeCache } from "./i18n";
 import { chosenVenue } from "./venue-choice";
 import { LoadFailed, StepNote } from "./states";
@@ -275,6 +276,7 @@ export function KitchenScreen({ manager = false }: { manager?: boolean }) {
     return (
         // The heading and station picker stay put; only the tickets scroll, so a cook never loses the station.
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <PrintJobs venueId={venueId} />
             <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-3 px-4 pb-3 pt-4 sm:px-6 sm:pt-6">
                 <h1 className="min-w-0 flex-[1_1_16rem] truncate text-lg font-semibold 2xl:text-2xl">
                     {t("tabs.kitchen")}

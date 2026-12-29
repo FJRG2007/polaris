@@ -45,6 +45,7 @@ import { addLines, fireLines, openOrder } from "./orders";
 import { childId } from "./child-id";
 import { areaOfTable, itemsInArea, repriceOrder, type AreaPricing } from "./pricing";
 import * as printing from "./printing";
+import { printNow } from "./print-outbox";
 import { guestPicture } from "./public-menu";
 import { projectMenu, type PublicMenu } from "../model/public-menu";
 import { clockAt, onSaleNow, readSchedule, venueZone, type Channel } from "../model/availability";
@@ -780,7 +781,7 @@ export async function acceptGuestRound(
     const printed =
         fired.length > 0
             ? await printing.quietly("guest round", () =>
-                  printing.printKitchen(orderId, fired, actor)
+                  printNow(orderId)
               )
             : {};
     publishHospitalityChange({ venueId: round.venueId, actorId: actor.id, topic: "orders" });

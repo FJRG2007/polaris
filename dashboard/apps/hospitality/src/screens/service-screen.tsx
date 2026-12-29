@@ -80,6 +80,7 @@ import {
 } from "../actions/till";
 import type { KitchenPrint } from "../lib/printing";
 import { useKitchenPrintNotice, usePaidNotice, usePrintNotice } from "./print-notice";
+import { PrintJobs } from "./print-jobs";
 import { useInvoiceOffer } from "./invoice-dialog";
 import { lineGross, lineTotal, orderTotals } from "../model/pricing";
 import type { MenuView, ProductView } from "../lib/catalog";
@@ -443,6 +444,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                     table || paidPickup ? "hidden" : "flex"
                 )}
             >
+                <PrintJobs venueId={venueId} />
                 {manager && !editing ? (
                     <GettingStarted venueId={venueId} onEditFloor={() => setEditing(true)} />
                 ) : null}
@@ -728,6 +730,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                     />
                 ) : (
                     <FloorPlan
+                        zone={service?.zone}
                         currency={menu.venues.find((v) => v.id === venueId)?.currency ?? "EUR"}
                         room={room}
                         byTable={byTable}

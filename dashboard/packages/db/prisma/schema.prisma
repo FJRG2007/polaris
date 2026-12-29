@@ -22756,6 +22756,42 @@ model HospitalityPrintRoute {
     @@index([createdAt])
 }
 
+// Kitchen paper owed to a station, written in the same transaction as the step
+// that owes it, so a server that dies before printing still prints it
+// (lib/print-outbox in the Hospitality app).
+model HospitalityPrintJob {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    venueId   String   @db.Uuid
+    orderId   String   @db.Uuid
+    // "kitchen": the lines of a round. "moved": a check that changed table after its ticket.
+    kind      String   @default("kitchen")
+    lineIds   String[] @db.Uuid
+    notice    Json?
+    // The stations still owed paper; empty means every station of the lines.
+    stations  String[]
+    // The printer layer's jobs that took the paper, watched until it is out.
+    hostJobs  Json     @default("[]")
+    // pending, printing, queued (with the printer), done, failed, dismissed.
+    state     String   @default("pending")
+    problem   String   @default("")
+    attempts  Int      @default(0)
+    // Raised when the printer lost a paper, so the next try is a new one.
+    round     Int      @default(0)
+    reprint   Boolean  @default(false)
+    language  String
+    actorId   String
+    actorName String   @default("")
+    nextAt    DateTime @default(now())
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    venue HospitalityVenue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+
+    @@index([state, nextAt])
+    @@index([venueId, state])
+    @@index([orderId])
+}
+
 // A venue (a bar, a restaurant, a terrace of its own): what is printed on its
 // tickets, its currency and how a shared device picks who is serving.
 model HospitalityVenue {
@@ -22891,6 +22927,7 @@ model HospitalityVenue {
     areas     HospitalityArea[]
     overrides HospitalityPriceOverride[]
     reservations HospitalityReservation[]
+    printJobs    HospitalityPrintJob[]
     displays     HospitalityDisplay[]
 
     @@index([orgId])

@@ -11,6 +11,7 @@ import { ownVenue } from "../lib/audit";
 import { openVenueShelf } from "../lib/shelf";
 import * as orders from "../lib/orders";
 import * as printing from "../lib/printing";
+import * as outbox from "../lib/print-outbox";
 import * as load from "../lib/service-load";
 import * as staff from "../lib/staff";
 import * as pickup from "../lib/pickup";
@@ -80,7 +81,7 @@ export async function sendLinesAction(raw: unknown): Promise<Outcome<{ sent: num
     return outcome("hospitality.orders.write", async (user) => {
         const fired = await orders.fireLines(input.data.orderId, input.data.course, user, input.data.hold);
         // The station orders print after the lines are sent; a printer problem never unsends them.
-        const printed = await printing.quietly("kitchen order", () => printing.printKitchen(input.data.orderId, fired, user));
+        const printed = fired.length ? await printing.quietly("kitchen order", () => outbox.printNow(input.data.orderId)) : {};
         return { sent: fired.length, fired, printed };
     }, "service");
 }
@@ -91,7 +92,7 @@ export async function remakeLineAction(raw: unknown): Promise<Outcome<{ fired: s
     if (!input.success) return invalid();
     return outcome("hospitality.orders.write", async (user) => {
         const { orderId, fired } = await orders.remakeLine(input.data, user);
-        const printed = fired.length ? await printing.quietly("remake", () => printing.printKitchen(orderId, fired, user)) : {};
+        const printed = fired.length ? await printing.quietly("remake", () => outbox.printNow(orderId)) : {};
         return { fired, orderId, printed };
     }, "service");
 }
@@ -130,7 +131,16 @@ export async function setAllergiesAction(raw: unknown): Promise<Outcome<object>>
 export async function printKitchenAction(raw: unknown): Promise<Outcome<{ printed: printing.KitchenPrint }>> {
     const input = printKitchenInput.safeParse(raw);
     if (!input.success) return invalid();
-    return outcome("hospitality.orders.write", scoped(input.data, async (user) => ({ printed: await printing.printKitchen(input.data.orderId, input.data.lineIds, user, true, input.data.stations) })), "service");
+    return outcome(
+        "hospitality.orders.write",
+        scoped(input.data, async (user) => ({
+            // A paper still owed is that job tried again; only one that came out is a copy, and says so.
+            printed:
+                (await outbox.retryOwed(input.data.orderId, input.data.lineIds)) ??
+                (await printing.printKitchen(input.data.orderId, input.data.lineIds, user, true, input.data.stations, { reprint: true }))
+        })),
+        "service"
+    );
 }
 
 /** A pending line just goes; one the kitchen has needs a reason and a manager (account or PIN). */
@@ -156,7 +166,7 @@ export async function restoreLineAction(raw: unknown): Promise<Outcome<object>> 
     return outcome("hospitality.orders.write", async (user) => {
         const back = await orders.restoreLine(input.data.lineId, user);
         // The station had a VOID paper: the order goes out again, as a fresh copy.
-        if (back) await printing.quietly("restored line", () => printing.printKitchen(back.orderId, back.fired, user, true));
+        if (back) await printing.quietly("restored line", () => outbox.printNow(back.orderId));
         return {};
     }, "service");
 }
@@ -318,7 +328,7 @@ export async function buffetRoundAction(raw: unknown): Promise<Outcome<{ fired: 
     if (!input.success) return invalid();
     return outcome("hospitality.orders.write", async (user) => {
         const fired = await orders.addBuffetRound(input.data, user);
-        const printed = fired.length ? await printing.quietly("buffet round", () => printing.printKitchen(input.data.orderId, fired, user)) : {};
+        const printed = fired.length ? await printing.quietly("buffet round", () => outbox.printNow(input.data.orderId)) : {};
         return { fired, printed };
     }, "service");
 }

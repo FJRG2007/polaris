@@ -6,7 +6,7 @@
         "saveFailed": "No se pudo guardar"
     },
     "actions": {
-        "retry": "Reintentar",
+        "retry": "Repetir",
         "cancel": "Cancelar",
         "save": "Guardar",
         "close": "Cerrar"
@@ -885,7 +885,7 @@
         "webHint": "Escribe al menos dos letras para buscar también en la web.",
         "webNone": "No se ha encontrado nada en la web.",
         "webFailed": "La búsqueda web no responde ahora mismo.",
-        "retry": "Reintentar",
+        "retry": "Repetir",
         "untitled": "Imagen sin título",
         "fetchFailed": "No se ha podido cargar esa imagen. Elige otra.",
         "credit": "Foto: {author}, {license}"
@@ -972,7 +972,7 @@
         "hint": "En la pestaña Dispositivos de Hostelería, escribe este código. La pantalla se abre en cuanto quede vinculado.",
         "code": "Código",
         "failed": "No se pudo pedir un código al servidor.",
-        "retry": "Reintentar",
+        "retry": "Repetir",
         "moving": "Pasando a la dirección local",
         "movingHint": "Este dispositivo sigue vinculado y desde aquí funciona sin internet.",
         "expires": "El código cambia cada 10 minutos hasta que se usa.",
@@ -1373,7 +1373,7 @@
             "failed": "{name} no imprimió: {reason}",
             "uncertain": "Un ticket en {name} se cortó a medias. Revisa el papel y vuelve a imprimirlo si salió incompleto.",
             "reconnect": "Reconectar {name}",
-            "retry": "Reintentar",
+            "retry": "Repetir",
             "reasons": {
                 "not-found": "no está conectada o está apagada.",
                 "denied": "{surface, select, app {la app no tiene acceso a ella.} other {el navegador no tiene acceso a ella.}}",
@@ -1418,6 +1418,18 @@
             "movedNone": "Nada imprime en {name}",
             "tooMany": "Un local puede tener hasta {max} impresoras virtuales.",
             "reassignSelf": "Elige dos impresoras distintas."
+        },
+        "reprintMark": "COPIA",
+        "moved": "CAMBIO",
+        "jobs": {
+            "title": "Comandas sin imprimir",
+            "order": "Comanda sin imprimir - {place}",
+            "moved": "Cambio sin imprimir - {place}",
+            "failed": "falta reintentar",
+            "retrying": "reintentando",
+            "waiting": "esperando a la impresora",
+            "retry": "Repetir",
+            "dismiss": "Ya avisado"
         }
     },
     "seats": {
@@ -3885,7 +3897,8 @@
             "gone": "El local ya no acepta reservas en este enlace.",
             "invalid": "Revisa los campos y vuelve a probar.",
             "slow": "Demasiados intentos. Espera un minuto y vuelve a probar.",
-            "offline": "Sin conexión. Vuelve a probar cuando tengas red."
+            "offline": "Sin conexión. Vuelve a probar cuando tengas red.",
+            "full": "No quedan mesas para ese grupo a esa hora. Prueba otra hora o llámanos."
         },
         "privacy": "Tu nombre y teléfono van solo a {venue}, para esta reserva."
     },
@@ -4119,7 +4132,7 @@
         "chunk": "La parte {index} del archivo llegó fuera de orden. Envía las partes en orden, desde la parte {expected}.",
         "file": "Este archivo no se puede leer como una exportación de otro TPV. Expórtalo de nuevo o guárdalo como hoja de cálculo.",
         "last": "Última importación",
-        "retry": "Reintentar",
+        "retry": "Repetir",
         "none": "Aún no has importado nada",
         "noneHint": "Trae la carta, las mesas, el personal y los clientes desde el TPV que usabas antes.",
         "new": "Importar",
