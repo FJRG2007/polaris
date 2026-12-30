@@ -241,11 +241,14 @@ async function frozen(one: IncusEngine): Promise<void> {
     await sh(one, name, "for f in /sys/fs/ext4/*/trigger_fs_error; do echo test > $f; done; sync; sleep 6");
     assert.notEqual(await sh(one, name, damage), "0");
     const before = await sh(one, name, "cat /proc/sys/kernel/random/boot_id");
+    // This image, as many, says its disk is never to be checked.
+    const table = await sh(one, name, "cat /etc/fstab");
     const said = await sh(one, name, DISK_REPAIR_SCRIPT);
     console.log(`with a damaged disk: ${said}`);
     assert.match(said, /POLARIS_DISK_REPAIR=scheduled/);
     console.log(`back ${await restarted(one, name, before)} s after it was asked to`);
     assert.match(await sh(one, name, "cat /proc/cmdline"), /fsck.repair=yes/);
+    console.log(await sh(one, name, "cat /proc/cmdline /etc/fstab; journalctl -b --no-pager | grep -i fsck | head -20"));
     assert.equal(await sh(one, name, damage), "0", "the disk is mended");
     let left = "1";
     for (let tries = 0; left !== "0" && tries < 60; tries += 1) {
@@ -253,6 +256,7 @@ async function frozen(one: IncusEngine): Promise<void> {
         left = await sh(one, name, "ls /etc/default/grub.d/*polaris* /etc/systemd/system/polaris-disk* 2>/dev/null | wc -l; ! grep -q fsck.repair /boot/grub/grub.cfg || echo 1");
     }
     assert.equal(left, "0", "and the next restart is an ordinary one");
+    assert.equal(await sh(one, name, "cat /etc/fstab"), table);
     await one.power(name, "stop", true);
     await one.deleteInstance(name);
     step("a damaged disk was mended");
