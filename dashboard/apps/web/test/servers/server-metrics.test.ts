@@ -15,8 +15,8 @@ const LINUX = [
     "kernel=6.8.0-51-generic",
     "cpus=8",
     "load=1.75",
-    "mem_total=16777216000",
-    "mem_available=8388608000",
+    "mem_MemTotal=16777216000",
+    "mem_MemAvailable=8388608000",
     "disk_total=105086976000",
     "disk_used=59797504000",
     "net_rx=903000000",
@@ -88,7 +88,7 @@ describe("parseProbe", () => {
     });
 
     it("never turns unreadable output into NaN", () => {
-        const metrics = parseProbe("cpus=\nload=n/a\nmem_total=oops\ncontainer=\t\t\n");
+        const metrics = parseProbe("cpus=\nload=n/a\nmem_MemTotal=oops\ncontainer=\t\t\n");
         expect(metrics.cpuCount).toBeNull();
         expect(metrics.loadAverage).toBeNull();
         expect(metrics.memoryTotalBytes).toBeNull();

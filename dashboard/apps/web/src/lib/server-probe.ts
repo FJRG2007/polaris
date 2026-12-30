@@ -12,6 +12,7 @@
  * says "unknown" for one value beats one that says nothing for all of them.
  */
 
+import { MEMINFO_KEYS, memoryBreakdown, memoryUsed, type MemoryBreakdown, type MemoryFigures } from "@/lib/memory-breakdown";
 import { GPU_SCRIPT, parseGpuReport, type GpuReport } from "./gpu/nvidia";
 import { DRM_SCRIPT, parseDrmReport, type DrmReport } from "./gpu/drm";
 
@@ -57,6 +58,9 @@ export interface ServerMetrics {
      * the machine's traffic, and on a busy box it dwarfs what actually crossed the
      * network.
      */
+    /** What holds the memory. Null off Linux, absent from a reading taken before
+     *  it was read. */
+    readonly memory?: MemoryBreakdown | null;
     readonly netRxBytes: number | null;
     readonly netTxBytes: number | null;
     /** The same counters per interface, for a reader that follows each one on its
@@ -113,12 +117,19 @@ fi
 
 if [ -r /proc/meminfo ]; then
     # Available, not free: free counts the page cache as gone, which reports a
-    # healthy machine as nearly out of memory.
-    emit mem_total "$(awk '/^MemTotal:/ { print \$2 * 1024; exit }' /proc/meminfo)"
-    emit mem_available "$(awk '/^MemAvailable:/ { print \$2 * 1024; exit }' /proc/meminfo)"
+    # healthy machine as nearly out of memory. The other lines say what holds the
+    # rest (lib/memory-breakdown).
+    awk '/^(MemTotal|MemAvailable|MemFree|Buffers|Cached|SReclaimable|SUnreclaim|Shmem|AnonPages|KernelStack|PageTables|HugePages_Total|Hugepagesize):/ {
+        sub(":", "", \$1)
+        printf "mem_%s=%.0f\\n", \$1, (\$1 == "HugePages_Total" ? \$2 : \$2 * 1024) }' /proc/meminfo
+    # ZFS keeps its cache outside the page cache, and MemAvailable does not
+    # count what of it would be given back.
+    awk '\$1 == "size" || \$1 == "c_min" { printf "arc_%s=%.0f\\n", \$1, \$3 }' /proc/spl/kstat/zfs/arcstats 2>/dev/null
+    ps -e -o rss=,comm= 2>/dev/null \\
+        | awk '\$2 ~ /^(qemu|kvm$|VBoxHeadless|firecracker|cloud-hyperv)/ { sum += \$1 } END { if (sum) printf "vm_rss=%.0f\\n", sum * 1024 }'
 elif command -v sysctl >/dev/null 2>&1; then
-    emit mem_total "$(sysctl -n hw.memsize 2>/dev/null)"
-    emit mem_available "$(vm_stat 2>/dev/null | awk '
+    emit mem_MemTotal "$(sysctl -n hw.memsize 2>/dev/null)"
+    emit mem_MemAvailable "$(vm_stat 2>/dev/null | awk '
         /page size of/ { size = \$8 }
         /Pages free/ { free = \$3 }
         /Pages inactive/ { inactive = \$3 }
@@ -206,16 +217,20 @@ export function parseProbe(output: string): ServerMetrics {
         fields.set(key, value);
     }
 
-    const memoryTotal = numberOf(fields.get("mem_total"));
-    const memoryAvailable = numberOf(fields.get("mem_available"));
+    const memory: MemoryFigures = {
+        ...Object.fromEntries(MEMINFO_KEYS.map((key) => [key, numberOf(fields.get(`mem_${key}`))])),
+        arcSize: numberOf(fields.get("arc_size")),
+        arcMin: numberOf(fields.get("arc_c_min")),
+        vmRss: numberOf(fields.get("vm_rss"))
+    };
     return {
         os: fields.get("os") ?? null,
         kernel: fields.get("kernel") ?? null,
         cpuCount: numberOf(fields.get("cpus")),
         loadAverage: numberOf(fields.get("load")),
-        memoryTotalBytes: memoryTotal,
-        memoryUsedBytes:
-            memoryTotal !== null && memoryAvailable !== null ? memoryTotal - memoryAvailable : null,
+        memoryTotalBytes: memory.MemTotal ?? null,
+        memoryUsedBytes: memoryUsed(memory),
+        memory: memoryBreakdown(memory),
         diskTotalBytes: numberOf(fields.get("disk_total")),
         diskUsedBytes: numberOf(fields.get("disk_used")),
         netRxBytes: numberOf(fields.get("net_rx")),

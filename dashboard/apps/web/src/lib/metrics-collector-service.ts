@@ -11,6 +11,7 @@
  * never stops the others or the loop.
  */
 
+import { memoryUsed } from "@/lib/memory-breakdown";
 import { PERSONAL_KIND } from "@polaris/core";
 import { prisma, type Prisma } from "@polaris/db";
 import { rebuildBloatedIndexes } from "./db-index-bloat";
@@ -241,9 +242,10 @@ function numberOf(value: string | undefined): number | null {
  * on it.
  */
 async function localMachine(): Promise<MachineReading | null> {
-    const [loadavg, meminfo, disk] = await Promise.all([
+    const [loadavg, meminfo, arcstats, disk] = await Promise.all([
         readProc("/proc/loadavg"),
         readProc("/proc/meminfo"),
+        readProc("/proc/spl/kstat/zfs/arcstats"),
         localDisk()
     ]);
     if (loadavg === null && meminfo === null && disk === null) return null;
@@ -252,11 +254,19 @@ async function localMachine(): Promise<MachineReading | null> {
     // page cache as gone, which reports a healthy machine as nearly out of memory.
     const total = numberOf(/^MemTotal:\s+(\d+)/m.exec(meminfo ?? "")?.[1]);
     const available = numberOf(/^MemAvailable:\s+(\d+)/m.exec(meminfo ?? "")?.[1]);
+    const arc = (name: string): number | null =>
+        numberOf(new RegExp(`^${name}\\s+\\d+\\s+(\\d+)`, "m").exec(arcstats ?? "")?.[1]);
+    const used = memoryUsed({
+        MemTotal: total === null ? null : total * 1024,
+        MemAvailable: available === null ? null : available * 1024,
+        arcSize: arc("size"),
+        arcMin: arc("c_min")
+    });
     const { cpus } = await import("node:os");
     const cores = cpus().length || null;
     return {
         cpuPercent: loadPercent(numberOf(loadavg?.trim().split(/\s+/)[0]), cores),
-        memUsedBytes: total !== null && available !== null ? (total - available) * 1024 : null,
+        memUsedBytes: used,
         memTotalBytes: total === null ? null : total * 1024,
         disk,
         cores,
