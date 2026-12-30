@@ -157,7 +157,7 @@ export function FilesTab({ target, onError }: { target: Target; onError: OnError
     const [search, setSearch] = useState("");
     const [shown, setShown] = useState(SHOWN);
     const [working, setWorking] = useState(false);
-    const picker = useRef<HTMLInputElement>(null);
+    const [chooseFiles, chooser] = hostUi.filePicker.useChooseFiles();
     const asked = useRef(0);
 
     const go = useCallback(
@@ -252,23 +252,12 @@ export function FilesTab({ target, onError }: { target: Target; onError: OnError
                         </Button>
                     </>
                 ) : (
-                    <Button size="sm" variant="outline" disabled={working || !open} onClick={() => picker.current?.click()}>
+                    <Button size="sm" variant="outline" disabled={working || !open} onClick={() => void chooseFiles({ onFailed: onError }).then(([file]) => (file ? upload(file) : undefined))}>
                         <Upload className="size-4 shrink-0" />
                         {t(working ? "files.working" : "files.upload")}
                     </Button>
                 )}
-                <input
-                    ref={picker}
-                    type="file"
-                    className="hidden"
-                    aria-hidden
-                    tabIndex={-1}
-                    onChange={(event) => {
-                        const file = event.target.files?.[0];
-                        event.target.value = "";
-                        if (file) void upload(file);
-                    }}
-                />
+                {chooser}
             </div>
             {open === null || wanted !== open.path ? (
                 <div className="h-40 animate-pulse rounded-md bg-muted" />

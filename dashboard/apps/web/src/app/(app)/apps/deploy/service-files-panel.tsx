@@ -8,7 +8,7 @@
  * asks to see them, and saving without having asked leaves them as they were.
  */
 
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
 import { FileCog, FileLock2, FileUp, Pencil, Plus, RotateCw, Trash2 } from "lucide-react";
 import {
     Badge,
@@ -28,6 +28,7 @@ import { redeployEnvScopeAction } from "./variable-actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { RestoreHistoryButton } from "@/components/restore-history";
 import { FileDropOverlay, useFileDrop } from "@/components/file-drop";
+import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 import {
     fileContentProblem,
     filePathProblem,
@@ -256,7 +257,7 @@ function FileDialog({
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
     const [pending, startTransition] = useTransition();
-    const picker = useRef<HTMLInputElement>(null);
+    const [chooseFiles, chooser] = useChooseFiles();
 
     const fileId = file?.id;
     const read = useCallback(() => {
@@ -357,20 +358,16 @@ function FileDialog({
                                     type="button"
                                     size="sm"
                                     variant="ghost"
-                                    onClick={() => picker.current?.click()}
+                                    onClick={() =>
+                                        void chooseFiles({ onFailed: setError }).then(([picked]) =>
+                                            take(picked)
+                                        )
+                                    }
                                 >
                                     <FileUp className="size-4" /> {t("files.upload")}
                                 </Button>
                             )}
-                            <input
-                                ref={picker}
-                                type="file"
-                                className="hidden"
-                                onChange={(event) => {
-                                    void take(event.target.files?.[0]);
-                                    event.target.value = "";
-                                }}
-                            />
+                            {chooser}
                         </div>
                         <div className="flex h-72 min-w-0 flex-col overflow-hidden rounded-md border border-border">
                             {content === null ? (
