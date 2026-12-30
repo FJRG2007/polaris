@@ -35,6 +35,7 @@ const planOf = (...lines: object[]): WanPlan => wanPlanSchema.parse({ mode: "fai
 function routerWith(client: Record<string, string>, routes: Record<string, string>[] = []) {
     const transport = fx.replay(
         fx.on("POST", "/rest/execute", { body: { ret: "*2F" } }),
+        fx.on("GET", "/rest/system/script/job", { body: [{ ".id": "*2F" }] }),
         fx.on("GET", "/rest/system/resource", { body: fx.ROS_RESOURCE }),
         fx.on("GET", "/rest/ip/dhcp-client", {
             body: [{ ".id": "*1", interface: "ether2", ...client }]

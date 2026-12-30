@@ -2,7 +2,7 @@
 
 /**
  * A MikroTik router's System area: its health, name and clock, the people who can
- * sign in to it, its software, its backups and its log. Each part is read when its
+ * sign in to it, its software, its backups. Each part is read when its
  * tab opens, and every change is an administrator's.
  */
 
@@ -11,7 +11,6 @@ import * as actions from "./system-actions";
 import { useState } from "react";
 import * as ui from "@polaris/ui";
 import { Field } from "../router-field";
-import { SystemLog } from "./system-log";
 import { formatBytes } from "@polaris/core";
 import { SystemUsers } from "./system-users";
 import { ReadFailure } from "../read-failure";
@@ -27,7 +26,7 @@ import {
     type SystemHealth
 } from "@/lib/router/equipment/system";
 
-const TABS = ["overview", "users", "updates", "backups", "log"] as const;
+const TABS = ["overview", "users", "updates", "backups"] as const;
 type Tab = (typeof TABS)[number];
 
 export function SystemPanel({ routerId }: { routerId: string }) {
@@ -53,7 +52,6 @@ export function SystemPanel({ routerId }: { routerId: string }) {
                 {tab === "users" ? <SystemUsers routerId={routerId} /> : null}
                 {tab === "updates" ? <SystemUpdates routerId={routerId} /> : null}
                 {tab === "backups" ? <SystemBackups routerId={routerId} /> : null}
-                {tab === "log" ? <SystemLog routerId={routerId} /> : null}
             </div>
         </section>
     );

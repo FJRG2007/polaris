@@ -95,7 +95,7 @@
         "web/src/app/(app)/router/equipment/network-discovery.tsx",
         "web/src/app/(app)/router/equipment/system-actions.ts",
         "web/src/app/(app)/router/equipment/system-backups.tsx",
-        "web/src/app/(app)/router/equipment/system-log.tsx",
+        "web/src/app/(app)/router/equipment/log-panel.tsx",
         "web/src/app/(app)/router/equipment/system-notice.tsx",
         "web/src/app/(app)/router/equipment/system-panel.tsx",
         "web/src/app/(app)/router/equipment/system-updates.tsx",

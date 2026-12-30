@@ -75,6 +75,7 @@ function router() {
         fx.on("PUT", "/rest/ip/firewall/raw", { body: {} }),
         fx.on("PUT", "/rest/system/scheduler", { body: {} }),
         fx.on("POST", "/rest/execute", { body: { ret: "*5" } }),
+        fx.on("GET", "/rest/system/script/job", { body: [{ ".id": "*5" }] }),
         fx.on("GET", "/rest/system/resource", { body: { version: "7.16" } }),
         fx.on("DELETE", "/rest/system/script/job/*5", { body: {} })
     );

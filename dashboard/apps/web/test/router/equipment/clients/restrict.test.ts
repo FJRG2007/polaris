@@ -79,6 +79,7 @@ function router(
         fx.on("GET", "/rest/system/scheduler", { body: [] }),
         fx.on("PUT", "/rest/ip/firewall/address-list", { body: {} }),
         fx.on("POST", "/rest/execute", { body: { ret: "*5" } }),
+        fx.on("GET", "/rest/system/script/job", { body: [{ ".id": "*5" }] }),
         fx.on("PUT", "/rest/ip/firewall/raw", { body: {} }),
         fx.on("PUT", "/rest/queue/simple", { body: {} }),
         fx.on("DELETE", "/rest/ip/firewall/raw/*A", { body: {} }),
@@ -589,6 +590,7 @@ function keeping(leases: typeof LEASES = LEASES) {
         if ([...down].some((one) => `${request.method} ${path}`.startsWith(one)))
             return { status: 500, body: { error: 500 } };
         if (path === "/execute") return { body: { ret: "*5" } };
+        if (path === "/system/script/job") return { body: [{ ".id": "*5" }] };
         if (path === "/system/resource") return { body: { version: "7.16" } };
         if (path === "/ip/dhcp-server/lease") return { body: leases };
         if (path === "/ip/arp" || path === "/interface/bridge/host") return { body: [] };

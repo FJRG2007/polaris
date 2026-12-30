@@ -257,8 +257,21 @@ export async function readBackupText(
 
 /* --------------------------------------------------------------------- log */
 
+/** How long one read of the log answers every screen watching it. */
+const LOG_HELD_MS = 3_000;
+const heldLogs = new Map<string, { at: number; read: Promise<RosRecord[]> }>();
+
 export async function readLog(input: unknown, transport?: Transport): Promise<system.LogPage> {
     const query = system.logQuerySchema.parse(input);
     const { router } = await open(query.routerId, transport);
-    return system.logPage(await router.list("/log", [".id", "time", "topics", "message"]), query);
+    const now = Date.now();
+    for (const [one, entry] of heldLogs) if (now - entry.at >= LOG_HELD_MS) heldLogs.delete(one);
+    let held = heldLogs.get(query.routerId);
+    if (!held) {
+        held = { at: now, read: router.list("/log", [".id", "time", "topics", "message"]) };
+        heldLogs.set(query.routerId, held);
+        // A failure is not an answer to keep.
+        held.read.catch(() => heldLogs.delete(query.routerId));
+    }
+    return system.logPage(await held.read, query);
 }

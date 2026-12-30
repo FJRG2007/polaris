@@ -37,6 +37,7 @@ function routerWith(extra: fx.Route[] = []) {
     const transport = fx.replay(
         ...extra,
         fx.on("POST", "/rest/execute", { body: { ret: "*2F" } }),
+        fx.on("GET", "/rest/system/script/job", { body: [{ ".id": "*2F" }] }),
         fx.on("DELETE", "/rest/system/script/job/*2F", { status: 204 }),
         fx.on("GET", "/rest/system/resource", { body: fx.ROS_RESOURCE }),
         fx.on("GET", "/rest/interface/list", { body: [{ ".id": "*2000010", name: "LAN" }] }),

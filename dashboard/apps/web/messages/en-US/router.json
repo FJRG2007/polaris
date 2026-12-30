@@ -816,8 +816,7 @@
                 "overview": "Overview",
                 "users": "Users",
                 "updates": "Updates",
-                "backups": "Backups",
-                "log": "Log"
+                "backups": "Backups"
             },
             "disk": "Disk",
             "temperature": "Temperature",
@@ -879,11 +878,6 @@
             "download": "Download",
             "removeBackupTitle": "Remove {name}?",
             "removeBackupBody": "The file is deleted from the router.",
-            "topic": "Topic",
-            "allTopics": "All topics",
-            "searchLog": "Search the log",
-            "noLog": "No log entries match.",
-            "showMore": "Show more",
             "problems": {
                 "badIdentity": "Use letters, numbers, spaces, dots, dashes or underscores, up to 63.",
                 "badTimeZone": "That is not a time zone name.",
@@ -915,7 +909,37 @@
             "networks": "Networks",
             "dns": "DNS",
             "system": "System",
-            "connections": "Connections"
+            "connections": "Connections",
+            "log": "Log"
+        },
+        "log": {
+            "source": "Log source",
+            "router": "Router",
+            "polaris": "Polaris changes",
+            "topic": "Topic",
+            "allTopics": "All topics",
+            "search": "Search the log",
+            "empty": "The router's log is empty.",
+            "noMatch": "No log lines match.",
+            "truncated": "Showing the newest {count} lines.",
+            "copy": "line {time}",
+            "noActions": "Polaris has not changed this router yet.",
+            "applied": "Applied",
+            "failed": "Failed",
+            "severity": {
+                "critical": "Critical",
+                "error": "Error",
+                "warning": "Warning",
+                "info": "Info",
+                "debug": "Debug"
+            },
+            "failures": {
+                "unconfirmed": "Not confirmed",
+                "unreachable": "Failed: router unreachable",
+                "rejected": "Failed: the router refused it",
+                "auth": "Failed: sign-in refused",
+                "forbidden": "Failed: not permitted"
+            }
         }
     },
     "tryAgain": "Try again",

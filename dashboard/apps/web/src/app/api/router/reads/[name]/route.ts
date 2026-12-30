@@ -38,6 +38,8 @@ const READS: Readonly<Record<string, (input: unknown) => Promise<unknown>>> = {
     readUsersAction: system.readUsersAction,
     readUpdateAction: system.readUpdateAction,
     listBackupsAction: system.listBackupsAction,
+    readLogAction: system.readLogAction,
+    readRouterActionsAction: system.readRouterActionsAction,
     readSitesAction: sites.readSitesAction,
     readQueuesAction: queues.readQueuesAction,
     readWireguardAction: wireguard.readWireguardAction,

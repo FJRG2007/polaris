@@ -230,15 +230,17 @@ async function readCurrent(
     return new Map(menus.map((menu, index) => [menu, lists[index]!]));
 }
 
-async function applyOp(router: RouterOs, op: Op): Promise<void> {
+/** Makes one change; false when there was nothing left to remove. */
+async function applyOp(router: RouterOs, op: Op): Promise<boolean> {
+    if (op.kind === "remove") return router.remove(op.menu, op.id);
     if (op.kind === "add")
         await router.add(
             op.menu,
             op.placeBefore ? { ...op.fields, "place-before": op.placeBefore } : op.fields
         );
-    else if (op.kind === "remove") await router.remove(op.menu, op.id);
     else if (op.id === "") await router.command(`${op.menu}/set`, op.fields);
     else await router.set(op.menu, op.id, op.fields);
+    return true;
 }
 
 /** How long writing under one undo window may take: past it the router would undo the rest as it is made. */
@@ -412,24 +414,34 @@ async function applyOps(
     ops: readonly Op[],
     reconnect: () => RouterOs
 ): Promise<void> {
+    // Taken before the job starts, so it is never younger than this says.
+    const started = Date.now();
     const job = jobIdOf(await router.command("/execute", { script: rollbackJob(ops) }));
     // Without the job nothing could put the router back: the change is not made.
     if (!job) throw new EquipmentRefusal("rejected", "no rollback job");
     const done: Op[] = [];
-    const started = Date.now();
     try {
+        // RouterOS parses a whole script before running it: one it cannot parse
+        // still hands back an id, leaves no job, and nothing would undo the change.
+        const jobs = await router.list("/system/script/job", [".id"]);
+        if (!jobs.some((one) => one[".id"] === job))
+            throw new EquipmentRefusal("rejected", "the rollback job did not start");
         for (const op of ops) {
             if (Date.now() - started > WRITE_BUDGET_MS)
                 throw new EquipmentRefusal("unreachable", "the change took too long");
-            await applyOp(router, op);
-            done.push(op);
+            // What was already gone is not put back by the undo below.
+            if (await applyOp(router, op)) done.push(op);
         }
     } catch (error) {
         // Still connected: undo now rather than in two minutes, and stop the job.
-        await router
-            .command("/execute", { script: inverseScript(done), "as-string": "" })
-            .catch(() => undefined);
-        await router.remove("/system/script/job", job).catch(() => undefined);
+        if (done.length > 0)
+            await router
+                .command("/execute", { script: inverseScript(done), "as-string": "" })
+                .catch(() => undefined);
+        // A job left running would undo whatever is changed next: the router stays held.
+        await router.remove("/system/script/job", job).catch(() => {
+            throw new EquipmentRefusal("unconfirmed");
+        });
         throw error;
     }
     try {
@@ -440,6 +452,9 @@ async function applyOps(
     await router.remove("/system/script/job", job).catch(() => {
         throw new EquipmentRefusal("unconfirmed");
     });
+    // Gone before its delay ran out, the job never undid anything. Any later and
+    // it may have, whether or not it was still there to cancel.
+    if (Date.now() - started >= ROLLBACK_SECONDS * 1000) throw new EquipmentRefusal("unconfirmed");
 }
 
 /* ------------------------------------------------------------------ Wi-Fi */

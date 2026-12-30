@@ -46,11 +46,24 @@ async function failed(
 }
 
 /** A router's refusal of a change, told to the people who run it as well as shown here. */
-async function refused(error: unknown, routerId: unknown): Promise<void> {
+async function refused(
+    actorId: string,
+    failed: "router.equipment.networks.failed" | "router.equipment.wan.failed",
+    error: unknown,
+    routerId: unknown
+): Promise<void> {
     const id = z.string().uuid().safeParse(routerId);
     if (!id.success) return;
     try {
-        await reportApplyFailure(id.data, service.refusalFrom(error).code);
+        const { code } = service.refusalFrom(error);
+        await recordAudit({
+            actorId,
+            action: failed,
+            targetType: "network-equipment",
+            targetId: id.data,
+            metadata: { code }
+        });
+        await reportApplyFailure(id.data, code);
     } catch {
         // Not a refusal from a router: nothing to announce.
     }
@@ -191,7 +204,7 @@ export async function applyNetworkPlanAction(
             );
         return { result };
     } catch (error) {
-        await refused(error, (input as { routerId?: unknown } | null)?.routerId);
+        await refused(user.id, "router.equipment.networks.failed", error, (input as { routerId?: unknown } | null)?.routerId);
         return failed(error);
     }
 }
@@ -253,7 +266,7 @@ export async function applyWanPlanAction(input: unknown): Promise<Result> {
         });
         return {};
     } catch (error) {
-        await refused(error, (input as { routerId?: unknown } | null)?.routerId);
+        await refused(user.id, "router.equipment.wan.failed", error, (input as { routerId?: unknown } | null)?.routerId);
         return failed(error);
     }
 }

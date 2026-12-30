@@ -80,7 +80,8 @@ describe("RouterShell", () => {
             "Networks",
             "DNS",
             "System",
-            "Connections"
+            "Connections",
+            "Log"
         ]);
         expect(links.find((one) => one.getAttribute("aria-current") === "page")?.textContent).toBe(
             "DNS"

@@ -19,6 +19,7 @@ import { NetworksPanel } from "./networks-panel";
 import { InternetPanel } from "./internet-panel";
 import { DnsPanel } from "./dns-panel";
 import { SystemPanel } from "./system-panel";
+import { LogPanel } from "./log-panel";
 import { ConnectionsPanel } from "./connections-panel";
 import { CutNote } from "../port-filter";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -112,4 +113,9 @@ export function SystemSection() {
 
 export function ConnectionsSection() {
     return <ConnectionsPanel routerId={useRouterDevice().routerId} />;
+}
+
+export function LogSection() {
+    const { routerId } = useRouterDevice();
+    return <LogPanel routerId={routerId} />;
 }

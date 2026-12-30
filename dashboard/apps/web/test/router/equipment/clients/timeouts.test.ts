@@ -72,6 +72,7 @@ function network() {
         }
         const path = url.pathname.replace("/rest", "");
         if (path === "/execute") return { body: { ret: "*5" } };
+        if (path === "/system/script/job") return { body: [{ ".id": "*5" }] };
         if (path === "/system/resource") return { body: { version: "7.16" } };
         if (path === "/system/clock")
             return clock ? { body: clock } : { status: 500, body: { error: 500 } };

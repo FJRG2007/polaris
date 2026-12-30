@@ -88,6 +88,7 @@ function unconfirmedTransport() {
             body: [{ ".id": "*21", interface: "ether5", bridge: "bridge" }]
         }),
         fx.on("GET", "/rest/ip/dns", { body: { "allow-remote-requests": "true" } }),
+        fx.on("GET", "/rest/system/script/job", { body: [{ ".id": "*2F" }] }),
         (request) => (request.method === "GET" ? { body: [] } : undefined),
         fx.on("POST", "/rest/execute", { body: { ret: "*2F" } }),
         (request) =>
@@ -108,6 +109,7 @@ function confirmedTransport() {
             body: [{ ".id": "*21", interface: "ether5", bridge: "bridge" }]
         }),
         fx.on("GET", "/rest/ip/dns", { body: { "allow-remote-requests": "true" } }),
+        fx.on("GET", "/rest/system/script/job", { body: [{ ".id": "*2F" }] }),
         (request) => (request.method === "GET" ? { body: [] } : undefined),
         fx.on("POST", "/rest/execute", { body: { ret: "*2F" } }),
         fx.on("DELETE", "/rest/system/script/job/*2F", { status: 204 }),

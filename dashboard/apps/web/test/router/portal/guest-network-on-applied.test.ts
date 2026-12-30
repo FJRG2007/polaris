@@ -106,6 +106,7 @@ function strictRouter(store = recordStore()) {
     const files: Record<string, string>[] = [];
     const transport = fx.replay(
         fx.on("POST", "/rest/execute", { body: { ret: "*2F" } }),
+        fx.on("GET", "/rest/system/script/job", { body: [{ ".id": "*2F" }] }),
         fx.on("DELETE", "/rest/system/script/job/*2F", { status: 204 }),
         fx.on("GET", "/rest/system/resource", { body: fx.ROS_RESOURCE }),
         (request) => {

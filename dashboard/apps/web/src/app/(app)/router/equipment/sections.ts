@@ -12,7 +12,8 @@ export const ROUTER_SECTIONS = [
     { id: "networks", segment: "networks" },
     { id: "dns", segment: "dns" },
     { id: "system", segment: "system" },
-    { id: "connections", segment: "connections" }
+    { id: "connections", segment: "connections" },
+    { id: "log", segment: "log" }
 ] as const;
 
 export type RouterSectionId = (typeof ROUTER_SECTIONS)[number]["id"];

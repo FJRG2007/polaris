@@ -105,6 +105,7 @@ export const SCREEN_RECORDS: readonly ScreenRecord[] = [
     { route: "/router/equipment/[id]/networks", kind: "router equipment", id: "id" },
     { route: "/router/equipment/[id]/dns", kind: "router equipment", id: "id" },
     { route: "/router/equipment/[id]/system", kind: "router equipment", id: "id" },
+    { route: "/router/equipment/[id]/log", kind: "router equipment", id: "id" },
     { route: "/router/equipment/[id]/connections", kind: "router equipment", id: "id" },
     { route: "/automations/runs/[runId]", kind: "automation run", id: "runId" },
     { route: "/automations/[id]", kind: "automation", id: "id" },
