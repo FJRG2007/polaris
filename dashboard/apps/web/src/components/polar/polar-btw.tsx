@@ -23,6 +23,7 @@ const ERROR_CODES = [
     "no_key",
     "unknown_model",
     "unsupported_kind",
+    "group_limit",
     "usage_limit",
     "rate_limited",
     "invalid"

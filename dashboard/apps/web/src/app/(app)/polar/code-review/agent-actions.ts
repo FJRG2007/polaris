@@ -26,6 +26,11 @@ import {
     type GithubInstallGap
 } from "@/lib/github-app-reach";
 import { providersFor } from "@/lib/agents/model-keys";
+import { polarAccessFor } from "@/lib/polar/access";
+import { polarModelOptions } from "@/lib/polar/models";
+import { instanceModelSlug } from "@/lib/agents/repo-model";
+import { MODEL_GROUP_PROVIDER } from "@/lib/polar/groups/shared";
+import { groupOption, listModelGroups } from "@/lib/polar/groups/store";
 import { dispatchRun } from "@/lib/agents/agent-dispatch";
 import { pauseAgentRuns, resumeAgentRuns } from "@/lib/agents/agent-pause";
 import type { PickerModel } from "@/components/model-picker";
@@ -133,20 +138,41 @@ async function mayUsePool(
  */
 export async function agentModelChoices(): Promise<PickerModel[]> {
     const user = await requirePermission("agents.manage");
-    const providers = await providersFor(user.id);
+    const [providers, groups] = await Promise.all([providersFor(user.id), modelGroupChoices(user.id)]);
     const prefixes = modelProviders()
         .filter((provider) => providers.includes(provider.slug))
         .map((provider) => provider.modelPrefix);
-    if (prefixes.length === 0) return [];
+    if (prefixes.length === 0) return groups;
     const models = await listCatalogModels(prefixes);
-    return models.map((model) => ({
+    return [...groups, ...models.map((model) => ({
         slug: model.slug,
         provider: model.provider,
         name: model.name,
         contextTokens: model.contextTokens,
         reasoning: model.reasoning,
         costInput: model.costInput
-    }));
+    }))];
+}
+
+/** The person's model groups as the picker's rows, stored as a model this
+ *  instance serves; none without Polar, which serves it. */
+async function modelGroupChoices(userId: string): Promise<PickerModel[]> {
+    if (!(await polarAccessFor(userId)).use) return [];
+    const [groups, options] = await Promise.all([listModelGroups(userId), polarModelOptions(userId)]);
+    const polarWords = await getTranslations("polar");
+    return groups.flatMap((group) => {
+        const slug = instanceModelSlug(MODEL_GROUP_PROVIDER, group.id);
+        if (!slug) return [];
+        const option = groupOption(group, options, polarWords("modelGroups.title"));
+        return {
+            slug,
+            provider: option.providerName,
+            name: option.name,
+            contextTokens: option.contextTokens,
+            reasoning: option.reasoning,
+            costInput: null
+        };
+    });
 }
 
 /**

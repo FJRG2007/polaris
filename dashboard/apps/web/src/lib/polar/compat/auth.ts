@@ -187,6 +187,45 @@ async function runCaller(token: string, request: Request, cache: CacheHint): Pro
     };
 }
 
+/**
+ * A Code session started on a model group: its key calls the chat endpoints,
+ * on that group and nothing else, while the session is live.
+ */
+async function groupSessionCaller(
+    token: string,
+    request: Request,
+    cache: CacheHint
+): Promise<CompatCaller | CompatError> {
+    const refused = compatError("authentication_error", "Invalid or missing Polaris API key.");
+    if (request.method !== "POST" || !RUN_KEY_PATH.test(new URL(request.url).pathname)) return refused;
+    const { sessionForGroupToken } = await import("@/lib/agents/session-group-key");
+    const holder = await sessionForGroupToken(token).catch((error: unknown) => {
+        console.error("[polar] group session key lookup failed", error instanceof Error ? error.message : error);
+        return null;
+    });
+    if (!holder) return refused;
+    const access = await polarAccessFor(holder.userId);
+    if (!access.use) return compatError("permission_error", "This account is not allowed to use Polar.");
+    return {
+        userId: holder.userId,
+        keyId: null,
+        sessionId: holder.sessionId,
+        access: { ...access, actingOrg: null },
+        profile: {
+            id: `session:${holder.sessionId}`,
+            name: "Code session",
+            systemPrompt: "",
+            model: holder.model,
+            monthlyTokens: null,
+            monthlyRequests: null
+        },
+        urlTokenId: null,
+        cache,
+        orgId: null,
+        scope: scopesFor(holder.userId, null)
+    };
+}
+
 export async function compatCaller(
     request: Request,
     options: CallerOptions = {}
@@ -227,6 +266,7 @@ export async function compatCaller(
     if (!principal) {
         const bearer = bearerOf(authorized);
         if (bearer.startsWith("rn.")) return runCaller(bearer, request, cache);
+        if (bearer.startsWith("sg.")) return groupSessionCaller(bearer, request, cache);
         const session = await nativeOrReviewSession(bearer).catch(
             (error: unknown) => {
                 console.error("[polar] native session token lookup failed", error);

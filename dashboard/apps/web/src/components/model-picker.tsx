@@ -47,6 +47,11 @@ const MODEL_FIELDS: readonly SearchField<PickerModel>[] = [
  *  reopened while deciding should not go back for it. */
 let cached: PickerModel[] | null = null;
 
+/** Read again next time: a model group was made, renamed or removed. */
+export function forgetPickerModels(): void {
+    cached = null;
+}
+
 /** Compact token counts, because "131072" is not a size anybody reads. */
 export function formatContext(tokens: number): string {
     if (tokens <= 0) return "unknown";

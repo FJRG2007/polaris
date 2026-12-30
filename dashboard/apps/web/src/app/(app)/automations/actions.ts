@@ -1159,7 +1159,8 @@ export async function polarModelOptionsAction(
         if (!parsed.success) return { items: [], next: null };
         const { query, cursor, limit, ids } = parsed.data;
         const { polarModelOptions } = await import("@/lib/polar/models");
-        const all = (await polarModelOptions(who.id)).flatMap((provider) =>
+        const { withModelGroups } = await import("@/lib/polar/groups/store");
+        const all = (await withModelGroups(who.id, await polarModelOptions(who.id))).flatMap((provider) =>
             provider.models.map((model) => ({
                 id: `${provider.provider}::${model.model}`,
                 name: `${model.name} (${provider.name})`

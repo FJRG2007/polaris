@@ -1001,6 +1001,7 @@ const ADMIN_AREAS: AppSubapp[] = [
                     "usage limits",
                     "spend",
                     "routing",
+                    "model groups",
                     "code sessions",
                     "agent defaults"
                 ]

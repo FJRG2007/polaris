@@ -35,7 +35,8 @@ import {
     Cpu,
     Container,
     Cable,
-    Store
+    Store,
+    Layers
 } from "lucide-react";
 import { SettingsBack } from "./settings-back";
 import { useWide } from "@/components/polar/use-wide";
@@ -57,6 +58,7 @@ const ICONS: Record<PolarSettingsSection, ComponentType<{ className?: string }>>
     extras: Sparkles,
     writing: PenLine,
     providers: KeyRound,
+    "model-groups": Layers,
     marketplace: Store,
     routing: Shuffle,
     quality: Combine,
@@ -87,7 +89,7 @@ const GROUPS: readonly { id: GroupId; sections: readonly PolarSettingsSection[] 
     },
     {
         id: "models",
-        sections: ["providers", "marketplace", "routing", "quality", "local-models", "api", "usage"]
+        sections: ["providers", "model-groups", "marketplace", "routing", "quality", "local-models", "api", "usage"]
     },
     { id: "privacy", sections: ["permissions", "data"] }
 ];
@@ -120,6 +122,7 @@ function SettingsNav({
         "coding-tools": t("settings.nav.codingTools"),
         environments: t("environments.nav"),
         providers: t("settings.nav.providers"),
+        "model-groups": t("modelGroups.title"),
         marketplace: t("settings.nav.marketplace"),
         usage: t("settings.nav.usage"),
         data: t("settings.data.title")

@@ -34,7 +34,8 @@ export async function GET(): Promise<Response> {
                 local: t("localModels.label"),
                 servers: t("serverModels.label"),
                 plan: t("chatgptPlan.label"),
-                planNote: t("chatgptPlan.note")
+                planNote: t("chatgptPlan.note"),
+                groups: t("modelGroups.title")
             },
             { waitForWindows: true }
         ),
