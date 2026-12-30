@@ -155,13 +155,19 @@ function Sky({
         <button
             type="button"
             title={t("newYear.tapHint")}
-            onClick={(event) => {
+            onPointerDown={(event) => {
+                // On the press, not the release, so the rocket answers at once.
+                if (event.button !== 0) return;
                 const box = event.currentTarget.getBoundingClientRect();
-                // A keyboard press has no place of its own: the middle.
                 launch(
-                    event.detail ? (event.clientX - box.left) / Math.max(1, box.width) : 0.5,
-                    event.detail ? (event.clientY - box.top) / Math.max(1, box.height) : 0.3
+                    (event.clientX - box.left) / Math.max(1, box.width),
+                    (event.clientY - box.top) / Math.max(1, box.height)
                 );
+            }}
+            onClick={(event) => {
+                // A keyboard press has no place of its own: the middle. A pointer
+                // already launched on its press.
+                if (!event.detail) launch(0.5, 0.3);
             }}
             className="new-year-sky relative flex flex-col items-center gap-2 overflow-hidden rounded-lg p-4 text-center text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
