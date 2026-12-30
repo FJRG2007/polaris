@@ -11,7 +11,7 @@ Status: **done** (in the named PR, with a test), **has** (Polaris already did
 it), **gap** (not built), **n/a** (does not apply, with the reason).
 
 PRs: S #2186, C #2187, I #2188, P #2189, A #2190, M #2191, X the monitoring PR
-stacked on #2191, U subscriber lists and MCP stacked on X, R code and imports on U, U subscriber lists and MCP stacked on X.
+stacked on #2191, U subscriber lists and MCP stacked on X, R code and imports on U, K Slack and analytics on R, U subscriber lists and MCP stacked on X.
 
 ## Subscriptions (PR S)
 
@@ -25,7 +25,7 @@ stacked on #2191, U subscriber lists and MCP stacked on X, R code and imports on
 | Webhook subscription | - | yes | - | - | none | done S |
 | Slack / Discord subscription | - | yes (incoming webhook or app) | - | - | none | done S (incoming webhooks) |
 | Telegram subscription | - | - | - | - | none | n/a: no source offers it to visitors |
-| Slack `/subscribe` command | - | yes | - | - | none | gap (needs a Slack app of the operator's) |
+| Slack `/subscribe` command | - | yes | - | - | none | done K (the page's own Slack app, secrets sealed; test `slack.test.ts`) |
 | Follow from inside Polaris | - | - | - | - | none | done S (notification `status-pages.update`) |
 | RSS and Atom feeds | yes (RSS, Atom) | yes (+ JSON) | RSS | Atom | none | done S (`SP/routes/api/status-pages/feed`) |
 | JSON feed | - | yes | - | yes (`/status/api`) | none | done P (`/api/status-pages/json/<slug>`) |
@@ -102,7 +102,7 @@ stacked on #2191, U subscriber lists and MCP stacked on X, R code and imports on
 | Embeddable widget / iframe | - | yes | yes | - | none | done P (script widget; framing stays refused, so no iframe) |
 | Live refresh | yes | - | yes | stream | on reload | done P (every minute while the tab is visible) |
 | SEO and social preview | yes | yes | yes | - | title, kind preview | has |
-| Analytics integrations | - | - | yes | - | none | gap |
+| Analytics integrations | - | - | yes | - | none | done K (the public page loads a Polaris Analytics project's tracker) |
 
 ## API, webhooks, access
 

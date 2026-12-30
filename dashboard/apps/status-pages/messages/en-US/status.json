@@ -296,6 +296,7 @@
         "channels": {
             "email": "Email",
             "webhook": "Webhook",
+            "slackapp": "Slack app",
             "slack": "Slack",
             "discord": "Discord",
             "user": "Polaris"
@@ -315,6 +316,19 @@
         "unread": "This is not JSON from a page Polaris reads.",
         "action": "Import {components} components, {incidents} incidents",
         "done": "{components} components and {incidents} incidents added"
+    },
+    "slack": {
+        "heading": "Slack app",
+        "hint": "Set this as your app's /subscribe request URL, with chat:write.",
+        "signingSecret": "Signing secret",
+        "botToken": "Bot token",
+        "connect": "Connect",
+        "disconnect": "Disconnect",
+        "analytics": "Measure visits",
+        "notMeasured": "Off",
+        "followed": "This channel now follows {page}. /subscribe off stops it.",
+        "stopped": "This channel no longer follows {page}.",
+        "stop": "/subscribe off stops these."
     },
     "subscribers": {
         "import": "Import a list",

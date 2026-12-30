@@ -105,6 +105,9 @@ export interface PageDetail {
     readonly autoIncidents: boolean;
     readonly access: string;
     readonly hasPassword: boolean;
+    /** A Slack app is connected; its secrets are never read back. */
+    readonly slack: boolean;
+    readonly analyticsKey: string;
     readonly allowList: readonly string[];
     readonly logo: string;
     readonly favicon: string;
@@ -195,6 +198,8 @@ export async function pageDetail(id: string): Promise<PageDetail> {
             customCss: true,
             headerText: true,
             footerText: true,
+            slackBotToken: true,
+            analyticsKey: true,
             remindHours: true,
             templates: {
                 orderBy: { createdAt: "asc" },
@@ -261,11 +266,12 @@ export async function pageDetail(id: string): Promise<PageDetail> {
         }
     });
     if (!page) throw new StatusRefusal("errors.pageGone");
-    const { passwordHash, ...shown } = page;
+    const { passwordHash, slackBotToken, ...shown } = page;
     return {
         ...shown,
         // The hash never leaves the server.
         hasPassword: Boolean(passwordHash),
+        slack: Boolean(slackBotToken),
         components: page.components.map(({ monitors, ...component }) => ({
             ...component,
             checks: monitors.map(({ check }) => ({

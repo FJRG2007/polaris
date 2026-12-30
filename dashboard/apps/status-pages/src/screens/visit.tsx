@@ -36,6 +36,8 @@ export interface Look {
     readonly customCss: string;
     readonly headerText: string;
     readonly footerText: string;
+    /** The Analytics project measuring the page, or empty. */
+    readonly analyticsKey: string;
 }
 
 /** Null when there is no published page at this address. */
@@ -54,6 +56,7 @@ export async function visit(slug: unknown): Promise<Visit | null> {
                 timezone: true,
                 customCss: true,
                 headerText: true,
+                analyticsKey: true,
                 footerText: true
             }
         })

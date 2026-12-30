@@ -18638,6 +18638,11 @@ model StatusPage {
     locale       String   @default("")
     timezone     String   @default("")
     customCss    String   @default("")
+    // The page's own Slack app, sealed; empty without one.
+    slackSigningSecret String @default("")
+    slackBotToken      String @default("")
+    // The Analytics project that measures the public page's visits.
+    analyticsKey       String @default("")
     headerText   String   @default("")
     footerText   String   @default("")
     createdAt   DateTime @default(now())
