@@ -490,3 +490,25 @@ export async function mayCreateProjectIn(actor: OrgActor, orgId: string | null):
         () => false
     );
 }
+
+const PROJECTS_PAGE = 50;
+
+/** The projects a user can open, by name, a page at a time: what a picker lists. */
+export async function visibleProjectPage(
+    userId: string,
+    query: string,
+    cursor: string | null
+): Promise<{ items: { id: string; name: string }[]; next: string | null }> {
+    const rows = await prisma.project.findMany({
+        where: {
+            id: { in: await visibleProjectIds(userId) },
+            ...(query ? { name: { contains: query, mode: "insensitive" as const } } : {})
+        },
+        select: { id: true, name: true },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+        take: PROJECTS_PAGE + 1,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {})
+    });
+    const items = rows.slice(0, PROJECTS_PAGE);
+    return { items, next: rows.length > PROJECTS_PAGE ? (items.at(-1)?.id ?? null) : null };
+}

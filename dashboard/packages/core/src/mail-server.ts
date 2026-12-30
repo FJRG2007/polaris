@@ -39,6 +39,10 @@ export const MAIL_SENDER_NAME = "polaris";
  *  server (an alias for each), which Polaris reads and files. */
 export const MAIL_REPORTS_NAME = "dmarc-reports";
 
+/** The mailbox applications' mail is handed over with, on the first domain. What
+ *  comes back about a message (a bounce) is addressed to it, with the message's id. */
+export const MAIL_APPS_NAME = "polaris-apps";
+
 /** The ports a mail server answers on, published on the machine as themselves:
  *  a mail client and another mail server expect these numbers and no others. */
 export const MAIL_SERVER_PORTS = [
@@ -366,7 +370,8 @@ export function wildcardMatches(pattern: string, value: string): boolean {
 
 /** Addresses no rule ever fires on: the server's own, whose mail about mail is
  *  how a notice about a notice becomes a loop. */
-const LOOPING_SENDERS = /^(?:mailer-daemon|postmaster|polaris|noreply|no-reply|dmarc|abuse)@/;
+const LOOPING_SENDERS =
+    /^(?:mailer-daemon|postmaster|polaris|polaris-apps(?:\+[^@]*)?|noreply|no-reply|dmarc|abuse)@/;
 
 /**
  * Whether a rule fires for one message.

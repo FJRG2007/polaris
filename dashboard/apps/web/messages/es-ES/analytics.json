@@ -36,6 +36,10 @@
         "durationHint": "Media, de las visitas lo bastante largas para medirse.",
         "durationOff": "Solo se puede medir con el rastreador activado. Sin él, una visita es una línea de registro sin final."
     },
+    "askPolar": {
+        "label": "Usar Polar",
+        "question": "¿Qué ha cambiado en este tráfico, a qué puede deberse y qué miro primero?"
+    },
     "breakdowns": {
         "notKept": "No se guarda en los totales diarios de los que sale este periodo. Elige un periodo más corto para verlo.",
         "pages": "Páginas",
@@ -297,6 +301,46 @@
         "cohort": "1.ª visita",
         "people": "Visitas",
         "day": "Día {n}"
+    },
+    "payments": {
+        "title": "Cobros de Stripe",
+        "intro": "Muestra en Ingresos lo que has cobrado y tus suscripciones.",
+        "connected": "Conectado con la clave que acaba en {tail}",
+        "testMode": "Pruebas",
+        "lastRead": "Leído",
+        "firstRead": "Leyendo los primeros cobros.",
+        "reading": "aún llegan cobros antiguos",
+        "readingNote": "Aún llegan cobros antiguos.",
+        "connect": "Conectar",
+        "connecting": "Conectando",
+        "changeKey": "Otra clave",
+        "disconnect": "Quitar",
+        "disconnectTitle": "¿Quitar Stripe?",
+        "disconnectBody": "Se borran los cobros copiados aquí. En Stripe no cambia nada.",
+        "failed": "No se ha podido hacer. Prueba otra vez.",
+        "connectTitle": "Conectar Stripe",
+        "connectBody": "Con una clave que solo puede leer. Los cobros llegan cada hora.",
+        "stepOpen": "Abre tus claves de API en Stripe",
+        "stepRead": "Crea una clave restringida que pueda leer cobros (charges) y suscripciones (subscriptions), y nada más.",
+        "stepPaste": "Pégala aquí.",
+        "key": "Clave restringida",
+        "reportTitle": "Stripe",
+        "received": "Cobrado en {currency}",
+        "count": "{count, plural, one {# cobro} other {# cobros}}",
+        "refunded": "{amount} devueltos",
+        "monthly": "Cada mes en {currency}",
+        "subscribers": "{count, plural, one {# suscripción} other {# suscripciones}}",
+        "monthlyHint": "Sin descuentos ni impuestos. El cobro por uso no cuenta.",
+        "unfiltered": "Los filtros de arriba no se aplican a los cobros.",
+        "problems": {
+            "shape": "Pega una clave restringida, de las que empiezan por rk_live_ o rk_test_.",
+            "key": "Stripe no acepta esta clave. Crea otra.",
+            "permission": "La clave tiene que poder leer cobros (charges) y suscripciones (subscriptions).",
+            "busy": "Stripe ha pedido ir más despacio. Polaris lo intenta de nuevo en menos de una hora.",
+            "unreachable": "Stripe no ha respondido. Polaris lo intenta de nuevo en menos de una hora.",
+            "tooMany": "Esta cuenta tiene más de lo que se puede leer de una vez, así que las cifras están incompletas.",
+            "sealed": "La clave guardada ya no se puede abrir. Pégala otra vez."
+        }
     },
     "revenue": {
         "title": "Ingresos",
@@ -725,6 +769,8 @@
         "recordingNote": "Los mapas de calor solo guardan recuentos. La repetición no es sin cookies: guarda un id en la pestaña de la visita, así que tu sitio puede necesitar consentimiento antes."
     },
     "annotations": {
+        "deployed": "Versión nueva ({version})",
+        "deployedImage": "Versión nueva",
         "title": "Notas en el gráfico",
         "new": "Añadir nota",
         "when": "Cuándo",
@@ -823,6 +869,10 @@
         "removeTrait": "Quitar {name}",
         "devices": "Equipos",
         "events": "Actividad reciente",
+        "spent": "Gastado",
+        "errors": "Errores que ha tenido",
+        "noErrors": "Ninguno.",
+        "fixed": "Resuelto",
         "noEvents": "No hay actividad guardada.",
         "none": "Nada todavía.",
         "merge": "Unir",
@@ -964,6 +1014,7 @@
         "site": "Cómo se mide este sitio y quién puede verlo."
     },
     "groups": {
+        "payments": "Cobros",
         "traffic": "Tráfico",
         "content": "Contenido y orígenes",
         "audience": "Audiencia",
@@ -981,5 +1032,22 @@
         "collection": "Recogida de datos",
         "alerts": "Alertas y accesos",
         "data": "Datos y código"
+    },
+    "crawlers": {
+        "title": "Robots de IA",
+        "who": "Robots",
+        "none": "Ningún robot de IA ha leído este sitio en este periodo.",
+        "overTime": "{count, plural, one {# lectura} other {# lecturas}} en el periodo",
+        "byHowMany": "{count, plural, one {# robot} other {# robots}}",
+        "blocked": "{count} rechazadas",
+        "kinds": {
+            "training": "Entrena modelos",
+            "search": "Para búsquedas",
+            "assistant": "Lo pidió alguien",
+            "agent": "Actúa por alguien"
+        },
+        "someBlocked": "Algunos fueron rechazados.",
+        "allRead": "Todos pudieron leerlo.",
+        "choose": "Elegir cuáles pueden leer"
     }
 }

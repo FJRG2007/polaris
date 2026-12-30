@@ -89,6 +89,7 @@ export type CheckError =
     | "redirects"
     | "pingUnavailable"
     | "noBeat"
+    | "noFinish"
     | "reportedDown"
     | "dnsMismatch"
     | "dnsEmpty";
@@ -208,32 +209,6 @@ function judge(spec: CheckSpec, result: ProbeResult): CheckError | null {
 export function evaluate(spec: CheckSpec, result: ProbeResult): CheckOutcome {
     const error = judge(spec, result);
     return { ok: error === null, latencyMs: result.latencyMs, error };
-}
-
-/**
- * How a heartbeat check stands: null while its first beat is still due, down
- * once nothing has arrived for the interval and its grace, or when the last
- * beat said it failed.
- */
-export function heartbeatOutcome(
-    state: {
-        readonly lastBeatAt: Date | null;
-        readonly beatDown: boolean;
-        /** When the check started waiting: made, or switched on again. */
-        readonly armedAt: Date;
-        readonly intervalSec: number;
-        readonly graceSec: number;
-    },
-    now: Date
-): CheckOutcome | null {
-    const beat = state.lastBeatAt && state.lastBeatAt >= state.armedAt ? state.lastBeatAt : null;
-    const since = now.getTime() - (beat ?? state.armedAt).getTime();
-    if (since > (state.intervalSec + state.graceSec) * 1000) {
-        return { ok: false, latencyMs: null, error: "noBeat" };
-    }
-    if (!beat) return null;
-    if (state.beatDown) return { ok: false, latencyMs: null, error: "reportedDown" };
-    return { ok: true, latencyMs: null, error: null };
 }
 
 /**

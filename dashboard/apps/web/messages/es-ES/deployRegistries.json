@@ -24,7 +24,9 @@
     "status": {
         "untested": "Sin probar",
         "ok": "Conectado",
-        "failed": "Falló"
+        "failed": "Falló",
+        "expires": "{days, plural, =0 {Caduca hoy} one {Queda # día} other {Quedan # días}}",
+        "expired": "Caducado"
     },
     "test": {
         "button": "Probar conexión",
@@ -84,7 +86,10 @@
         "usernameInvalid": "Un usuario no lleva espacios ni dos puntos.",
         "secretRequired": "Escribe la contraseña o el token.",
         "secretTooLong": "Ese token es demasiado largo.",
-        "secretRequiredOnMove": "Vuelve a escribir la contraseña al cambiar el host o el usuario."
+        "secretRequiredOnMove": "Vuelve a escribir la contraseña al cambiar el host o el usuario.",
+        "expires": "El token caduca el",
+        "expiresHint": "Opcional. Te avisamos dos semanas antes.",
+        "expiresInvalid": "Escribe una fecha real."
     },
     "errors": {
         "cannotManage": "Solo un admin de la organización puede cambiar estos accesos.",

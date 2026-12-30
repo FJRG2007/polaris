@@ -7,7 +7,7 @@
 import { MESSAGING_MARKS } from "@/components/messaging-logos";
 import { cn } from "@polaris/ui";
 import { initialsInk, tintFor } from "@polaris/core";
-import { AudioLines, Blocks, Mails, Satellite, Server } from "lucide-react";
+import { AudioLines, Blocks, Globe, Mails, Satellite, Server } from "lucide-react";
 import { DymoMark } from "./dymo-mark";
 import * as brand from "./brand-icons";
 import { AppleMark } from "@polaris/ui/account-downloads/client-marks";
@@ -223,6 +223,8 @@ const SERVICE_MARKS: Record<string, ComponentType<{ className?: string }>> = {
     matter: brand.MatterMark,
     // Not a brand: the imagery may come from several providers, so a plain satellite.
     "satellite-imagery": Satellite,
+    // Several DNS hosts behind one card, each drawn with its own mark inside.
+    "dns-accounts": Globe,
     // MyInstants publishes no brand kit, so a plain sound mark rather than a made-up logo.
     myinstants: AudioLines,
     petkit: PetkitMark,
@@ -259,6 +261,8 @@ const SERVICE_IMAGES: Record<string, string> = {
     gitlab: "/logos/gitlab.svg",
     // Simple Icons 13.21.0 `gitea.svg` (CC0), in Gitea's own green.
     gitea: "/logos/gitea.svg",
+    // Simple Icons 13.21.0 `porkbun.svg` (CC0), in Porkbun's own pink.
+    porkbun: "/logos/porkbun.svg",
     // Tuya publish no vector mark anywhere that is theirs to take one from, so
     // this is their own icon file. One flat brand orange on nothing, which is why
     // it reads on both surfaces without being touched.

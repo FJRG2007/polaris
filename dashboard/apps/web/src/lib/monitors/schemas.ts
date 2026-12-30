@@ -4,6 +4,8 @@
  */
 
 import { z } from "zod";
+import { MAX_VANTAGES } from "./vantage";
+import { AUTOMATIC_TIME_ZONE, cronExpression, isTimeZone } from "@polaris/core";
 import {
     DEFAULT_CERT_WARN_DAYS,
     DEFAULT_FAIL_AFTER,
@@ -82,6 +84,9 @@ const checkBase = {
 
 const port = z.coerce.number().int().min(1).max(65_535);
 
+/** The other servers it is also checked from. */
+const fromServers = z.array(id).max(MAX_VANTAGES).default([]);
+
 /** A response slower than this counts as down; null accepts any. */
 const maxLatencyMs = z.coerce.number().int().min(1).max(MAX_TIMEOUT_MS).nullable().default(null);
 
@@ -120,15 +125,24 @@ const byKind = z.discriminatedUnion("kind", [
         requestBody: z.string().max(8000).default(""),
         followRedirects: z.boolean().default(true),
         maxLatencyMs,
-        certWarnDays
+        certWarnDays,
+        fromServers
     }),
-    z.object({ ...checkBase, kind: z.literal("tcp"), target: host, port, maxLatencyMs }),
+    z.object({
+        ...checkBase,
+        kind: z.literal("tcp"),
+        target: host,
+        port,
+        maxLatencyMs,
+        fromServers
+    }),
     z.object({
         ...checkBase,
         kind: z.literal("ping"),
         target: host,
         port: port.default(443),
-        maxLatencyMs
+        maxLatencyMs,
+        fromServers
     }),
     z.object({ ...checkBase, kind: z.literal("icmp"), target: host, maxLatencyMs }),
     z.object({
@@ -136,7 +150,8 @@ const byKind = z.discriminatedUnion("kind", [
         kind: z.literal("tls"),
         target: host,
         port: port.default(443),
-        certWarnDays
+        certWarnDays,
+        fromServers
     }),
     z.object({
         ...checkBase,
@@ -154,7 +169,12 @@ const byKind = z.discriminatedUnion("kind", [
             .min(MIN_INTERVAL_SEC)
             .max(MAX_PUSH_INTERVAL_SEC)
             .default(300),
-        graceSec: z.coerce.number().int().min(0).max(86_400).default(60)
+        graceSec: z.coerce.number().int().min(0).max(86_400).default(60),
+        /** Empty: expected every `intervalSec`. Otherwise on this schedule. */
+        cron: z.union([z.literal(""), cronExpression]).default(""),
+        timeZone: trimmed(64)
+            .default("UTC")
+            .refine((value) => value !== AUTOMATIC_TIME_ZONE && isTimeZone(value))
     })
 ]);
 /** A monitor as saved: a maintenance window has both ends, in order, or none. */

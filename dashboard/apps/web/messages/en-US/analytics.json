@@ -36,6 +36,10 @@
         "durationHint": "Average, over the visits long enough to measure.",
         "durationOff": "Only measurable with the tracker on. Without it, a visit is one line in a log with no end."
     },
+    "askPolar": {
+        "label": "Ask Polar",
+        "question": "What changed in this traffic, why might it be, and what should I look at first?"
+    },
     "breakdowns": {
         "notKept": "Not kept in the daily totals this range is drawn from. Choose a shorter range to see it.",
         "pages": "Pages",
@@ -297,6 +301,46 @@
         "cohort": "First visit",
         "people": "Visitors",
         "day": "Day {n}"
+    },
+    "payments": {
+        "title": "Stripe payments",
+        "intro": "Shows what you took in and your subscriptions in Revenue.",
+        "connected": "Connected with the key ending in {tail}",
+        "testMode": "Test mode",
+        "lastRead": "Last read",
+        "firstRead": "Reading the first payments.",
+        "reading": "older payments still arriving",
+        "readingNote": "Older payments are still arriving.",
+        "connect": "Connect",
+        "connecting": "Connecting",
+        "changeKey": "Change key",
+        "disconnect": "Disconnect",
+        "disconnectTitle": "Disconnect Stripe?",
+        "disconnectBody": "The payments copied here are deleted. Nothing changes in Stripe.",
+        "failed": "That could not be done. Try again.",
+        "connectTitle": "Connect Stripe",
+        "connectBody": "With a key that can only read. Payments arrive every hour.",
+        "stepOpen": "Open your API keys in Stripe",
+        "stepRead": "Create a restricted key that can read charges and subscriptions, and nothing else.",
+        "stepPaste": "Paste it here.",
+        "key": "Restricted key",
+        "reportTitle": "Stripe",
+        "received": "Received in {currency}",
+        "count": "{count, plural, one {# payment} other {# payments}}",
+        "refunded": "{amount} refunded",
+        "monthly": "Each month in {currency}",
+        "subscribers": "{count, plural, one {# subscription} other {# subscriptions}}",
+        "monthlyHint": "Before discounts and taxes. Billing by use is not counted.",
+        "unfiltered": "The filters above do not apply to payments.",
+        "problems": {
+            "shape": "Paste a restricted key, one that starts with rk_live_ or rk_test_.",
+            "key": "Stripe does not accept this key. Create another one.",
+            "permission": "The key has to be able to read charges and subscriptions.",
+            "busy": "Stripe asked to slow down. Polaris tries again within the hour.",
+            "unreachable": "Stripe did not answer. Polaris tries again within the hour.",
+            "tooMany": "This account has more than can be read at once, so the figures are incomplete.",
+            "sealed": "The saved key can no longer be opened. Paste it again."
+        }
     },
     "revenue": {
         "title": "Revenue",
@@ -725,6 +769,8 @@
         "recordingNote": "Heatmaps keep counts only. Replay is not cookieless: it keeps an id in the visitor's tab, so your site may need consent first."
     },
     "annotations": {
+        "deployed": "New release ({version})",
+        "deployedImage": "New release",
         "title": "Notes on the chart",
         "new": "Add a note",
         "when": "When",
@@ -823,6 +869,10 @@
         "removeTrait": "Remove {name}",
         "devices": "Devices",
         "events": "Recent activity",
+        "spent": "Spent",
+        "errors": "Errors they ran into",
+        "noErrors": "None found.",
+        "fixed": "Resolved",
         "noEvents": "No activity kept.",
         "none": "Nothing yet.",
         "merge": "Merge",
@@ -964,6 +1014,7 @@
         "site": "How this site is measured and who can see it."
     },
     "groups": {
+        "payments": "Payments",
         "traffic": "Traffic",
         "content": "Content and sources",
         "audience": "Audience",
@@ -981,5 +1032,22 @@
         "collection": "Data collection",
         "alerts": "Alerts and sharing",
         "data": "Data and code"
+    },
+    "crawlers": {
+        "title": "AI crawlers",
+        "who": "Crawlers",
+        "none": "No AI crawler has read this site in this period.",
+        "overTime": "{count, plural, one {# read} other {# reads}} over the period",
+        "byHowMany": "{count, plural, one {# crawler} other {# crawlers}}",
+        "blocked": "{count} turned away",
+        "kinds": {
+            "training": "Trains models",
+            "search": "Answers searches",
+            "assistant": "Asked by a person",
+            "agent": "Acts for a person"
+        },
+        "someBlocked": "Some were turned away.",
+        "allRead": "All of them could read it.",
+        "choose": "Choose which ones may read"
     }
 }

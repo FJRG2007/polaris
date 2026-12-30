@@ -2,7 +2,8 @@
     "project": {
         "nameRequired": "A project name is required",
         "createFailed": "Could not create the project",
-        "deleteFailed": "Could not delete the project"
+        "deleteFailed": "Could not delete the project",
+        "sampleName": "Sample app"
     },
     "environment": {
         "checkDetails": "Check the environment's details",
@@ -81,7 +82,8 @@
         "revealAllFailed": "Could not show the values",
         "sealFailed": "Could not seal the variable",
         "generatorInvalid": "That generator cannot be read",
-        "generatorFailed": "Could not save the generator"
+        "generatorFailed": "Could not save the generator",
+        "checkFailed": "The variable could not be checked. Try again in a minute."
     },
     "notes": {
         "invalid": "That note cannot be posted",
@@ -330,7 +332,8 @@
     },
     "behaviour": {
         "loadFailed": "Could not read how this service deploys",
-        "saveFailed": "Could not save how this service deploys"
+        "saveFailed": "Could not save how this service deploys",
+        "imageVersions": "Enter the versions to follow, such as 17.*"
     },
     "publicNet": {
         "notFound": "That service or domain is not there any more.",
@@ -442,5 +445,22 @@
         "loadFailed": "Could not read the password settings",
         "saveFailed": "Could not save it. Try again.",
         "invalid": "Check the password and the paths"
+    },
+    "appFlags": {
+        "loadFailed": "Could not read the feature flags",
+        "saveFailed": "Could not save it",
+        "removeFailed": "Could not remove it",
+        "checkDetails": "Check what you typed",
+        "notFound": "That is not in this project anymore, or you cannot change it.",
+        "limit": "A project can have at most {limit} flags.",
+        "taken": "This project already has a flag with that name.",
+        "changed": "Somebody else changed it meanwhile. Open it again."
+    },
+    "appStore": {
+        "loadFailed": "Could not read what is stored",
+        "saveFailed": "Could not save it",
+        "removeFailed": "Could not delete it",
+        "checkDetails": "Check what you typed",
+        "notFound": "That is not here anymore, or you cannot change it."
     }
 }

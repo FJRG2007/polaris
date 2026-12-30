@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
     revealEnvScopeAction: vi.fn(),
     promoteEnvVarAction: vi.fn(),
     sealEnvVarAction: vi.fn(),
+    checkEnvVarAction: vi.fn(),
     setEnvVarGeneratorAction: vi.fn(),
     saveEnvVarChangesAction: vi.fn(),
     writeText: vi.fn()
@@ -48,6 +49,7 @@ vi.mock("@/app/(app)/apps/deploy/variable-actions", () => ({
     revealEnvScopeAction: mocks.revealEnvScopeAction,
     promoteEnvVarAction: mocks.promoteEnvVarAction,
     sealEnvVarAction: mocks.sealEnvVarAction,
+    checkEnvVarAction: mocks.checkEnvVarAction,
     setEnvVarGeneratorAction: mocks.setEnvVarGeneratorAction
 }));
 
@@ -189,6 +191,26 @@ describe("a variable's row", () => {
         expect(mocks.sealEnvVarAction).not.toHaveBeenCalled();
         await userEvent.click(within(dialog).getByRole("button", { name: "Seal variable" }));
         await waitFor(() => expect(mocks.sealEnvVarAction).toHaveBeenCalledWith({ id: "v2" }));
+    });
+
+    it("says under a value whether its issuer still accepts it, and until when", async () => {
+        mocks.checkEnvVarAction.mockResolvedValueOnce({
+            check: { status: "works", issuer: "GitHub", expires: "2026-08-01" }
+        });
+        open();
+        const row = (await screen.findByText("GOOGLE_CLIENT_ID")).closest("li")!;
+        const check = async () => {
+            await userEvent.click(within(row).getByRole("button", { name: /Actions for/ }));
+            await userEvent.click(await screen.findByRole("menuitem", { name: "Check it works" }));
+        };
+        await check();
+        expect(mocks.checkEnvVarAction).toHaveBeenCalledWith({ id: "v3" });
+        expect((await within(row).findByText(/GitHub accepts this/)).textContent).toMatch(
+            /Expires on .*2026/
+        );
+        mocks.checkEnvVarAction.mockRejectedValueOnce(new Error("offline"));
+        await check();
+        expect(await within(row).findByText(/could not be checked/)).toBeTruthy();
     });
 
     it("never offers to show, copy or unseal a sealed value", async () => {

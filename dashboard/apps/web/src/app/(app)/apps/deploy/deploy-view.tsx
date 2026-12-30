@@ -2296,7 +2296,7 @@ export function DeploymentLogs({
 
     return (
         <div className="flex flex-col gap-2">
-            <DeployFailureNote status={status} error={error} />
+            <DeployFailureNote status={status} error={error} log={log} />
             <LogViewer
                 log={log}
                 name={deploymentId}

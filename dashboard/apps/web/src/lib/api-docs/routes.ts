@@ -23,6 +23,10 @@ import * as gateway from "@/lib/polar/compat/gateway-schemas";
 import { geminiRequestSchema } from "@/lib/polar/compat/gemini-request";
 import * as ollama from "@/lib/polar/compat/ollama-wire";
 import { environmentInputSchema } from "@/lib/agents/environments/schema";
+import { checkEmailSchema } from "@/lib/mail-server/app-mail/check";
+import * as store from "@/lib/deploy/app-store/schema";
+import { sendEmailSchema } from "@/lib/mail-server/app-mail/compose";
+import { MESSAGE_STATUSES, RECIPIENT_STATUSES } from "@/lib/mail-server/app-mail/records";
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "DELETE";
 
@@ -40,7 +44,7 @@ export interface DocumentedRoute {
     path: string;
     /** The route file, relative to src/app. */
     file: string;
-    tag: "Account" | "Deploy" | "MCP" | "Polar" | "Alerts" | "Analytics";
+    tag: "Account" | "Deploy" | "MCP" | "Polar" | "Alerts" | "Analytics" | "Email";
     /** Authenticated by an alert address's secret rather than an API key. */
     topicSecret?: true;
     summary: string;
@@ -96,6 +100,7 @@ const formatQuery = z.object({
 const redeployQuery = formatQuery.merge(schemas.redeployQuerySchema);
 const redeployed = z.boolean().describe("Whether the change is being redeployed");
 const sessionParam = { id: z.string().uuid().describe("A session id") };
+const execParam = { ...sessionParam, exec: z.string().describe("A command's id") };
 
 const variableRoutes = (
     prefix: string,
@@ -939,6 +944,248 @@ export const DOCUMENTED_ROUTES: readonly DocumentedRoute[] = [
         changes: true,
         params: sessionParam,
         responses: { 200: ok(sdk.stoppedSchema, false) }
+    },
+    {
+        method: "POST",
+        path: "/api/v1/sessions/{id}/exec",
+        file: "api/v1/sessions/[id]/exec/route.ts",
+        tag: "Polar",
+        summary: "Run a command on a session's machine",
+        description:
+            "Answers when it ends or after waitSeconds, whichever is first; one still running goes on and is read by its id. Needs agents.manage.",
+        changes: true,
+        params: sessionParam,
+        body: sdk.execBody,
+        responses: { 201: { description: "Created", schema: sdk.execResultSchema } }
+    },
+    {
+        method: "GET",
+        path: "/api/v1/sessions/{id}/exec/{exec}",
+        file: "api/v1/sessions/[id]/exec/[exec]/route.ts",
+        tag: "Polar",
+        summary: "Read a running command",
+        description:
+            "stdout and stderr are where to read from: pass the offsets of the last answer. Up to 1 MB of each at a time.",
+        changes: false,
+        params: execParam,
+        query: sdk.execQuery,
+        responses: { 200: ok(sdk.execResultSchema, false) }
+    },
+    {
+        method: "DELETE",
+        path: "/api/v1/sessions/{id}/exec/{exec}",
+        file: "api/v1/sessions/[id]/exec/[exec]/route.ts",
+        tag: "Polar",
+        summary: "End a running command",
+        description:
+            "Everything it started ends with it.",
+        changes: true,
+        params: execParam,
+        responses: { 200: ok(sdk.endedSchema, false) }
+    },
+    {
+        method: "GET",
+        path: "/api/v1/sessions/{id}/files",
+        file: "api/v1/sessions/[id]/files/route.ts",
+        tag: "Polar",
+        summary: "List a folder on a session's machine",
+        description:
+            "A full path, or one from the checkout. 10,000 entries at most.",
+        changes: false,
+        params: sessionParam,
+        query: sdk.folderQuery,
+        responses: { 200: ok(sdk.fileListSchema, false) }
+    },
+    {
+        method: "DELETE",
+        path: "/api/v1/sessions/{id}/files",
+        file: "api/v1/sessions/[id]/files/route.ts",
+        tag: "Polar",
+        summary: "Remove a file or folder",
+        description:
+            "A folder goes with everything in it.",
+        changes: true,
+        params: sessionParam,
+        query: sdk.fileQuery,
+        responses: { 200: ok(sdk.removedFileSchema, false) }
+    },
+    {
+        method: "GET",
+        path: "/api/v1/sessions/{id}/files/content",
+        file: "api/v1/sessions/[id]/files/content/route.ts",
+        tag: "Polar",
+        summary: "Read a file",
+        description:
+            "Answers the file's bytes.",
+        changes: false,
+        params: sessionParam,
+        query: sdk.fileQuery,
+        responses: { 200: { description: "The file" } }
+    },
+    {
+        method: "PUT",
+        path: "/api/v1/sessions/{id}/files/content",
+        file: "api/v1/sessions/[id]/files/content/route.ts",
+        tag: "Polar",
+        summary: "Write a file",
+        description:
+            "The body is the file as it is, 512 MB at most. Folders on the way are made, and a file already there is replaced once all of it arrived.",
+        changes: true,
+        params: sessionParam,
+        query: sdk.fileQuery,
+        binaryBody: { contentType: "application/octet-stream", headers: {} },
+        responses: { 200: ok(sdk.writtenFileSchema, false) }
+    },
+    {
+        method: "POST",
+        path: "/api/v1/store/values",
+        file: "api/v1/store/values/route.ts",
+        tag: "Deploy",
+        summary: "Read and write values",
+        description:
+            "Values an environment's apps keep by name: get, set, delete, increment, expire and list. Send one operation, or up to 100 to run in order. A value is any JSON up to 1 MB. Uses the environment's own key, from Project > Settings > Storage for your apps.",
+        changes: true,
+        body: store.operationsSchema,
+        responses: { 200: ok(store.operationsAnswer, false) }
+    },
+    {
+        method: "GET",
+        path: "/api/v1/store/files",
+        file: "api/v1/store/files/route.ts",
+        tag: "Deploy",
+        summary: "List stored files",
+        description:
+            "By name. next is the after of the following page. Uses the environment's own key.",
+        changes: false,
+        query: store.fileListQuery,
+        responses: { 200: ok(store.fileListAnswer, false) }
+    },
+    {
+        method: "POST",
+        path: "/api/v1/store/files",
+        file: "api/v1/store/files/route.ts",
+        tag: "Deploy",
+        summary: "Copy, publish or link a file",
+        description:
+            "copy makes another with the same bytes, visibility decides whether anybody with its address may read it, and link makes an address that stops working. Uses the environment's own key.",
+        changes: true,
+        body: store.fileActionSchema,
+        responses: { 200: ok(store.fileActionAnswer, false) }
+    },
+    {
+        method: "DELETE",
+        path: "/api/v1/store/files",
+        file: "api/v1/store/files/route.ts",
+        tag: "Deploy",
+        summary: "Remove a stored file",
+        description:
+            "removed is false when there was none. Uses the environment's own key.",
+        changes: true,
+        query: store.fileQuery,
+        responses: { 200: ok(store.fileRemoved, false) }
+    },
+    {
+        method: "GET",
+        path: "/api/v1/store/files/content",
+        file: "api/v1/store/files/content/route.ts",
+        tag: "Deploy",
+        summary: "Read a stored file",
+        description:
+            "Answers its bytes, or the range asked for. Uses the environment's own key.",
+        changes: false,
+        query: store.fileQuery,
+        responses: { 200: { description: "The file" } }
+    },
+    {
+        method: "PUT",
+        path: "/api/v1/store/files/content",
+        file: "api/v1/store/files/content/route.ts",
+        tag: "Deploy",
+        summary: "Write a stored file",
+        description:
+            "The body is the file as it is, and Content-Type is kept with it. One already there is replaced once all of the new one has arrived. Uses the environment's own key.",
+        changes: true,
+        query: store.fileWriteQuery,
+        binaryBody: { contentType: "application/octet-stream", headers: {} },
+        responses: { 201: { description: "Created", schema: store.storedFile } }
+    },
+    {
+        method: "POST",
+        path: "/api/v1/email",
+        file: "api/v1/email/route.ts",
+        tag: "Email",
+        summary: "Send an email",
+        description:
+            "Through a mail server Polaris runs, as an address at one of its domains. Send an Idempotency-Key header to be able to repeat the request safely. An address that bounced or complained before is skipped and listed. Needs mailserver.send, or the project's own key.",
+        changes: true,
+        body: sendEmailSchema,
+        responses: {
+            202: {
+                description: "Accepted",
+                schema: z.object({
+                    id: z.string().uuid(),
+                    status: z.enum(MESSAGE_STATUSES),
+                    skipped: z.array(z.string())
+                })
+            }
+        }
+    },
+    {
+        method: "GET",
+        path: "/api/v1/email/{id}",
+        file: "api/v1/email/[id]/route.ts",
+        tag: "Email",
+        summary: "Read what became of an email",
+        description: "Kept for 90 days. Needs mailserver.send, or the project's own key.",
+        changes: false,
+        params: { id: z.string().uuid().describe("The id sending it answered") },
+        responses: {
+            200: ok(
+                z.object({
+                    id: z.string().uuid(),
+                    from: z.string(),
+                    subject: z.string(),
+                    status: z.enum(MESSAGE_STATUSES),
+                    error: z.string().nullable(),
+                    project: z.string().nullable(),
+                    opens: z.number().int(),
+                    openedAt: z.string().nullable(),
+                    clicks: z.number().int(),
+                    clickedAt: z.string().nullable(),
+                    createdAt: z.string(),
+                    recipients: z.array(
+                        z.object({
+                            address: z.string(),
+                            kind: z.enum(["to", "cc", "bcc"]),
+                            status: z.enum(RECIPIENT_STATUSES),
+                            detail: z.string().nullable()
+                        })
+                    )
+                }),
+                false
+            )
+        }
+    },
+    {
+        method: "POST",
+        path: "/api/v1/email/check",
+        file: "api/v1/email/check/route.ts",
+        tag: "Email",
+        summary: "Check an email address",
+        description:
+            "Whether it is written correctly, its domain takes mail and it has not bounced or complained before. Nothing is sent to it; deliverable is null when its domain could not be looked up. Needs mailserver.send, or the project's own key.",
+        changes: false,
+        body: checkEmailSchema,
+        responses: {
+            200: ok(
+                z.object({
+                    address: z.string(),
+                    deliverable: z.boolean().nullable(),
+                    problem: z.enum(["address", "domain", "suppressed"]).nullable()
+                }),
+                false
+            )
+        }
     },
     {
         method: "GET",

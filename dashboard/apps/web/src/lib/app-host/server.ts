@@ -118,6 +118,9 @@ function once<M>(load: () => Promise<M>): () => Promise<M> {
 
 const load = {
     accessGrants: once(() => import("@/lib/access/grants")),
+    pageHooks: once(() => import("@/lib/notifications/outbound-hooks")),
+    publicMail: once(() => import("@/lib/app-host/public-mail")),
+    publicGate: once(() => import("@/lib/app-host/public-gate")),
     resourceScopes: once(() => import("@/lib/access/resource-scopes")),
     orgResources: once(() => import("@/lib/access/org-resources")),
     accessHolders: once(() => import("@/lib/access/holders")),
@@ -773,6 +776,26 @@ export const serverHost = {
         rateLimit: later(load.rateLimitService, "rateLimit"),
         resetRateLimit: later(load.rateLimitService, "resetRateLimit")
     },
+    // Host API 1.36: what a public page of an app needs - mail to strangers, a
+    // password in front of it, and webhooks of its own.
+    publicMail: {
+        available: later(load.publicMail, "available"),
+        send: later(load.publicMail, "send")
+    },
+    publicGate: {
+        sign: later(load.publicGate, "sign"),
+        verify: later(load.publicGate, "verify")
+    },
+    pageHooks: {
+        list: later(load.pageHooks, "listSubjectHooks"),
+        create: later(load.pageHooks, "createSubjectHook"),
+        setEnabled: later(load.pageHooks, "setSubjectHookEnabled"),
+        remove: later(load.pageHooks, "deleteSubjectHook"),
+        removeAll: later(load.pageHooks, "dropSubjectHooks"),
+        deliveries: later(load.pageHooks, "listSubjectDeliveries"),
+        test: later(load.pageHooks, "testSubjectHook"),
+        queue: later(load.pageHooks, "queueSubjectEvent")
+    },
     // Host API 1.28: a public route's body, read no further than its own limit.
     requestBody: {
         readCappedBody: later(load.requestBody, "readCappedBody")
@@ -951,6 +974,7 @@ declare module "@polaris/app-host" {
         RelayedChannelMessage: RelayedChannelMessage;
         SealedSecret: SealedSecret;
         SessionUser: SessionUser;
+        AppPageHooks: ServerHost["pageHooks"];
         SourceResource: SourceResource;
         StagedArtifact: StagedArtifact;
         StorageChoice: StorageChoice;

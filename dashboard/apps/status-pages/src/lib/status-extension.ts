@@ -1,5 +1,5 @@
 /**
- * Status pages as the dashboard sees it: a scheduled job, and the routes for
+ * Status pages as the dashboard sees it: its scheduled jobs, and the routes for
  * pages served at a custom domain, written again at boot.
  * Its screens live under `/status-pages` and its public pages under `/status`,
  * served from its routes.
@@ -14,7 +14,8 @@ import type { AppHostTypes } from "@polaris/app-host";
 
 type AppExtension = AppHostTypes["AppExtension"];
 
-const MINUTE = 60 * 1000;
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
 
 export const statusExtension: AppExtension = {
     id: "status-pages",
@@ -25,12 +26,22 @@ export const statusExtension: AppExtension = {
 
     jobs: () => [
         {
+            // Mail is also sent the moment it is queued; this carries retries.
+            key: "status-mail",
+            everyMs: 30 * SECOND,
+            leaseMs: 6 * MINUTE,
+            run: async () => (await import("./subscribers")).sendDueMail()
+        },
+        {
             key: "status-prune",
             everyMs: 60 * MINUTE,
             leaseMs: 10 * MINUTE,
-            // Writes the custom-domain routes again, so a file emptied or lost
-            // by anything else is back within the hour.
-            run: async () => (await import("./edge")).trySyncStatusEdge()
+            // Also writes the custom-domain routes again, so a file emptied or
+            // lost by anything else is back within the hour.
+            run: async () => {
+                await (await import("./subscribers")).pruneSubscribers();
+                await (await import("./edge")).trySyncStatusEdge();
+            }
         }
     ],
 

@@ -9,11 +9,16 @@
  * Server-only.
  */
 
-import { probe } from "./probe";
+import * as vantage from "./vantage";
+import { addressOf, probe } from "./probe";
 import { prisma, type Prisma } from "@polaris/db";
 import * as checks from "./checks";
+import { tellPages } from "./page-hooks";
+import { askServers } from "@/lib/outside-probe";
 import { tellCertExpiring, tellMonitor } from "./alerts";
 import { DAY_RETENTION_DAYS, SAMPLE_RETENTION_MS, dayStart } from "@polaris/core";
+import { pruneRuns, recordMissed, recordUnfinished } from "./checkin-runs";
+import { checkinOutcome, missedSlots, type CheckinState } from "./checkins";
 
 const BATCH = 100;
 const CONCURRENCY = 8;
@@ -43,10 +48,15 @@ const DUE_SELECT = {
     graceSec: true,
     lastBeatAt: true,
     beatDown: true,
+    cron: true,
+    timeZone: true,
+    runStartedAt: true,
+    missedFor: true,
     armedAt: true,
     failAfter: true,
     failStreak: true,
     alertedDownAt: true,
+    vantageIds: true,
     name: true,
     createdById: true,
     failingSince: true,
@@ -82,10 +92,15 @@ export interface DueCheck {
     graceSec?: number;
     lastBeatAt?: Date | null;
     beatDown?: boolean;
+    cron?: string;
+    timeZone?: string;
+    runStartedAt?: Date | null;
+    missedFor?: Date | null;
     armedAt?: Date;
     failAfter?: number;
     failStreak?: number;
     alertedDownAt?: Date | null;
+    vantageIds?: readonly string[];
     name?: string;
     createdById?: string | null;
     failingSince?: Date | null;
@@ -116,9 +131,26 @@ export function specOf(row: DueCheck): checks.CheckSpec {
     };
 }
 
+export function checkinState(row: DueCheck): CheckinState {
+    return {
+        cron: row.cron ?? "",
+        timeZone: row.timeZone ?? "UTC",
+        intervalSec: row.intervalSec,
+        graceSec: row.graceSec ?? 0,
+        armedAt: row.armedAt ?? new Date(0),
+        lastBeatAt: row.lastBeatAt ?? null,
+        beatDown: row.beatDown ?? false,
+        runStartedAt: row.runStartedAt ?? null
+    };
+}
+
 /** A heartbeat is looked at every minute, however far apart its beats are. */
 function intervalOf(row: DueCheck): number {
-    return row.kind === "push" ? Math.min(checks.PUSH_EVALUATE_SEC, row.intervalSec) : row.intervalSec;
+    if (row.kind !== "push") return row.intervalSec;
+    // A cron schedule does not use the interval, so it is looked at every minute.
+    return row.cron
+        ? checks.PUSH_EVALUATE_SEC
+        : Math.min(checks.PUSH_EVALUATE_SEC, row.intervalSec);
 }
 
 /**
@@ -155,6 +187,29 @@ async function inMaintenance(row: DueCheck, at: Date): Promise<boolean> {
     return covering > 0;
 }
 
+/** What the other servers this check is made from say, or nothing. */
+async function askPlaces(row: DueCheck): Promise<vantage.PlaceResult[]> {
+    if (!row.vantageIds?.length || !vantage.asksElsewhere(row.kind)) return [];
+    const spec = specOf(row);
+    try {
+        const web = row.kind === "http";
+        const address = await addressOf(web ? new URL(row.target).hostname : row.target);
+        if (!address) return [];
+        const timeoutMs = checks.clampTimeout(row.timeoutMs);
+        const port = row.port ?? checks.defaultPort(spec.kind) ?? 443;
+        const said = await askServers(row.vantageIds, {
+            address,
+            timeoutMs,
+            ...(web ? { url: row.target } : { port })
+        });
+        return said.map((place) => vantage.judgePlace(spec, place));
+    } catch (caught) {
+        // Asking elsewhere is a second opinion: without it, the check from here stands.
+        console.warn(`[monitors] check ${row.id} not made from other servers:`, caught);
+        return [];
+    }
+}
+
 /**
  * The downtime record: an outage opens once the failures reach the monitor's
  * threshold, dated from the first of them, and closes on the next good run.
@@ -189,24 +244,24 @@ function outageWrites(
 async function runOne(row: DueCheck): Promise<void> {
     if (!(await claim(row))) return;
     let outcome: checks.CheckOutcome;
+    let places: vantage.PlaceResult[] = [];
     let certExpiresAt: Date | null = null;
     if (row.kind === "push") {
-        const beat = checks.heartbeatOutcome(
-            {
-                lastBeatAt: row.lastBeatAt ?? null,
-                beatDown: row.beatDown ?? false,
-                armedAt: row.armedAt ?? new Date(0),
-                intervalSec: row.intervalSec,
-                graceSec: row.graceSec ?? 0
-            },
-            new Date()
-        );
-        // Still waiting for the first beat: nothing to record either way.
+        const state = checkinState(row);
+        const now = new Date();
+        const beat = checkinOutcome(state, now);
+        const missed = missedSlots(state, row.missedFor ?? null, now);
+        if (missed.length > 0) await recordMissed(row.id, missed);
+        if (beat?.error === "noFinish") await recordUnfinished(row.id);
+        // Still waiting for the first report, or for a run to finish.
         if (!beat) return;
         outcome = beat;
     } else {
-        const result = await probe(specOf(row));
-        outcome = checks.evaluate(specOf(row), result);
+        const [result, asked] = await Promise.all([probe(specOf(row)), askPlaces(row)]);
+        const here = checks.evaluate(specOf(row), result);
+        places = asked;
+        outcome = vantage.together(here, places);
+        if (places.length > 0) places = [{ id: "", name: "", ...here }, ...places];
         if (result.kind === "http" || result.kind === "tcp") {
             certExpiresAt = result.certExpiresAt ?? null;
         }
@@ -240,6 +295,7 @@ async function runOne(row: DueCheck): Promise<void> {
                 lastCheckedAt: at,
                 failStreak: alert.failStreak,
                 alertedDownAt: alert.alertedDownAt,
+                vantageResults: places.length > 0 ? JSON.stringify(places) : null,
                 failingSince: outcome.ok ? null : (row.failingSince ?? at),
                 ...(certExpiresAt ? { certExpiresAt } : {}),
                 ...(certDue ? { certWarnedFor: certExpiresAt } : {})
@@ -272,7 +328,10 @@ async function runOne(row: DueCheck): Promise<void> {
         ...outageWrites(row, outcome, alert.failStreak, at)
     ]);
     // Told after it is recorded: a send that fails never costs the run.
-    if (alert.notify) await tellMonitor(row, alert.notify, outcome.error);
+    if (alert.notify) {
+        await tellMonitor(row, alert.notify, outcome.error);
+        await tellPages(row.links ?? [], row.id, alert.notify, at);
+    }
     if (certDue && certExpiresAt) await tellCertExpiring(row, certExpiresAt, at);
 }
 
@@ -324,4 +383,5 @@ export async function pruneMonitorHistory(now = new Date()): Promise<void> {
     await prisma.monitorOutage.deleteMany({
         where: { endedAt: { lt: new Date(now.getTime() - DAY_RETENTION_DAYS * 86_400_000) } }
     });
+    await pruneRuns(now);
 }

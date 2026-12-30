@@ -683,7 +683,10 @@
         "newTitle": "Nuevo proyecto",
         "name": "Nombre",
         "cancel": "Cancelar",
-        "create": "Crear"
+        "create": "Crear",
+        "sample": "Desplegar una de prueba",
+        "sampleHint": "Una página de pequeñas utilidades, lista en un minuto. Bórrala cuando quieras.",
+        "sampleFailed": "No se pudo iniciar la app de prueba. Inténtalo de nuevo."
     },
     "observability": {
         "requests": "Peticiones",

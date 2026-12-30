@@ -11,6 +11,7 @@ import { prisma } from "@polaris/db";
 import { host } from "@polaris/app-host";
 import { StatusRefusal } from "./outcome";
 import { trySyncStatusEdge } from "./edge";
+import { announceIncident, announceMaintenance, hookSubject } from "./publish";
 import type { PageInput } from "../model/schemas";
 import { transition, type IncidentState } from "../model/incidents";
 
@@ -226,6 +227,7 @@ export async function savePage(
 
 export async function deletePage(id: string): Promise<void> {
     await prisma.statusPage.deleteMany({ where: { id } });
+    await host.pageHooks.removeAll(hookSubject(id));
     // Nobody keeps a page that no longer exists.
     await host.accessGrants.dropGrantsFor("status.page", id);
     await trySyncStatusEdge();
@@ -428,7 +430,7 @@ export async function openIncident(input: {
     componentIds: string[];
 }) {
     const now = new Date();
-    return prisma.statusIncident.create({
+    const incident = await prisma.statusIncident.create({
         data: {
             pageId: input.pageId,
             title: input.title,
@@ -441,6 +443,8 @@ export async function openIncident(input: {
         },
         select: { id: true }
     });
+    await announceIncident(incident.id, true);
+    return incident;
 }
 
 export async function postIncidentUpdate(input: {
@@ -467,6 +471,7 @@ export async function postIncidentUpdate(input: {
             updates: { create: { state: input.state, body: input.body } }
         }
     });
+    await announceIncident(input.incidentId, false);
 }
 
 export async function deleteIncident(id: string) {
@@ -481,7 +486,9 @@ export async function saveMaintenance(input: {
     startsAt: Date;
     endsAt: Date;
 }) {
-    return prisma.statusMaintenance.create({ data: input, select: { id: true } });
+    const window = await prisma.statusMaintenance.create({ data: input, select: { id: true } });
+    await announceMaintenance(window.id);
+    return window;
 }
 
 export async function deleteMaintenance(id: string) {

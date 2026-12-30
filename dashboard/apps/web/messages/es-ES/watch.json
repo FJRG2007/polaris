@@ -488,7 +488,8 @@
             "gone": "Ese monitor ya no existe.",
             "advanced": "Métodos, cabeceras y cuerpos propios requieren gestionar monitores.",
             "tooMany": "Demasiadas pruebas. Espera un minuto.",
-            "invalid": "Revisa los campos y repite."
+            "invalid": "Revisa los campos y repite.",
+            "serverGone": "Uno de estos servidores no es tuyo."
         },
         "list": {
             "title": "Monitores",
@@ -550,7 +551,10 @@
             "edit": "Editar prueba",
             "delete": "Borrar prueba",
             "waiting": "Esperando la primera ejecución",
-            "icmpHint": "Algunos cortafuegos bloquean el ping; usa un puerto."
+            "icmpHint": "Algunos cortafuegos bloquean el ping; usa un puerto.",
+            "running": "En marcha: {at}",
+            "late": "Tarde, era {at}",
+            "nextAt": "Se espera {at}"
         },
         "checkError": {
             "timeout": "sin respuesta a tiempo",
@@ -569,8 +573,9 @@
             "slow": "respuesta lenta",
             "redirects": "redirige demasiado",
             "pingUnavailable": "ping no disponible; comprueba un puerto",
-            "noBeat": "sin informe a tiempo",
-            "reportedDown": "la tarea informó de un fallo"
+            "noBeat": "no informó",
+            "reportedDown": "la tarea informó de un fallo",
+            "noFinish": "una ejecución empezó y no terminó"
         },
         "monitor": {
             "newTitle": "¿Qué quieres vigilar?",
@@ -618,8 +623,20 @@
             "beatEvery": "Se espera cada (segundos)",
             "beatEveryHint": "Cada cuánto informa tu tarea.",
             "grace": "Margen (segundos)",
-            "graceHint": "Espera extra antes de caído.",
-            "pushAfterSave": "Guárdalo para obtener la dirección que llama tu tarea."
+            "graceHint": "Margen o duración máxima.",
+            "pushAfterSave": "Guárdalo para obtener la dirección que llama tu tarea.",
+            "schedule": "Se espera",
+            "scheduleInterval": "Cada cierto tiempo",
+            "scheduleCron": "Con horario",
+            "cron": "Horario cron",
+            "cronHint": "Cinco campos, como 0 3 * * *",
+            "cronNext": "Sigue: {at}",
+            "timeZone": "Zona horaria",
+            "fromServers": "Comprobar desde",
+            "fromServersHint": "Cuenta como caído cuando no se llega desde la mayoría de sitios, incluido este Polaris. Solo direcciones públicas.",
+            "fromServersNone": "Solo este Polaris",
+            "searchServers": "Buscar servidores",
+            "noServers": "No hay servidores"
         },
         "detail": {
             "checkNow": "Probar ya",
@@ -650,7 +667,37 @@
             "outages": "Caídas",
             "noOutages": "Sin caídas registradas.",
             "ongoing": "en curso",
-            "noData": "Sin datos"
+            "noData": "Sin datos",
+            "pushTimed": "Para medir cada ejecución y ver si se cuelga:",
+            "schedule": "Horario: {cron} ({zone}).",
+            "runs": "Ejecuciones",
+            "run": {
+                "ok": "Correcta",
+                "failed": "Fallida",
+                "missed": "Perdida",
+                "unfinished": "Sin terminar",
+                "running": "En marcha",
+                "late": "Tarde"
+            },
+            "service": "Servicio: {name}",
+            "serviceHint": "Según Despliegues.",
+            "address": "Dirección pública",
+            "answering": "Responde",
+            "notAnswering": "No responde",
+            "fromServer": "Comprobada desde este servidor.",
+            "fromServerLocal": "Dirección local, comprobada desde este servidor.",
+            "runState": {
+                "never": "Sin desplegar",
+                "deploying": "Desplegando",
+                "running": "En marcha",
+                "stopped": "Parado",
+                "sleeping": "Dormido",
+                "crashed": "Caído",
+                "failed": "Falló"
+            },
+            "places": "Desde dónde responde",
+            "here": "Este Polaris",
+            "placeUnknown": "Sin comprobar"
         },
         "notify": {
             "downTitle": "{name} ha caído",

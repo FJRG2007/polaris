@@ -194,7 +194,7 @@ export async function ensureWildcardCertificate(): Promise<WildcardCertState> {
     // resolving the zone below is the real gate, and a base this token cannot reach
     // falls out there with a reason worth reading.
     const token = await loadCloudflareToken();
-    if (!token) return { base: null, expiresAt: null, reason: "no Cloudflare token is connected" };
+    if (!token) return { base: null, expiresAt: null, reason: "no DNS account is connected" };
 
     const stored = await readStoredCert();
     const issuedFor = await getSetting(ISSUED_FOR_SETTING);

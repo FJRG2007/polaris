@@ -683,7 +683,10 @@
         "newTitle": "New project",
         "name": "Project name",
         "cancel": "Cancel",
-        "create": "Create"
+        "create": "Create",
+        "sample": "Deploy a sample app",
+        "sampleHint": "A page of small tools, running in about a minute. Delete it whenever you like.",
+        "sampleFailed": "The sample app could not be started. Try again."
     },
     "observability": {
         "requests": "Requests",

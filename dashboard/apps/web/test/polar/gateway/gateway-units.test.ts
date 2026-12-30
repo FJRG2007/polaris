@@ -20,14 +20,14 @@ vi.mock("@polaris/db", () => {
                 count: record("count", 2),
                 groupBy: record("groupBy", (args: { by: string[]; where: { cached?: boolean } }) => {
                     if (args.by[0] === "provider") return [{ provider: "openai", _count: { _all: 7 }, _sum: { inputTokens: 100, outputTokens: 50 } }];
-                    if (args.by[0] === "profileId") return [{ profileId: "p1", _count: { _all: 9 }, _sum: { inputTokens: 300, outputTokens: 0 } }];
+                    if (args.by[0] === "profileId") return [{ profileId: "p1", _count: { _all: 9 }, _sum: { inputTokens: 300, outputTokens: 0, costUsd: 3.9 } }];
                     if (args.where.cached) return [{ apiKeyId: "k1", urlTokenId: null, _count: { _all: 2 } }];
-                    return [{ apiKeyId: "k1", urlTokenId: null, _count: { _all: 7 }, _sum: { inputTokens: 100, outputTokens: 50 } }];
+                    return [{ apiKeyId: "k1", urlTokenId: null, _count: { _all: 7 }, _sum: { inputTokens: 100, outputTokens: 50, costUsd: 1.25 } }];
                 })
             },
             apiKey: { findMany: record("apiKey", [{ id: "k1", name: "CI", prefix: "plk_a" }]) },
             polarGatewayKey: {
-                findMany: record("binding", [{ apiKeyId: "k1", profile: { id: "p1", name: "Support", monthlyTokens: 1000, monthlyRequests: 10 } }])
+                findMany: record("binding", [{ apiKeyId: "k1", profile: { id: "p1", name: "Support", monthlyTokens: 1000, monthlyRequests: 10, monthlyUsd: 5 } }])
             },
             polarGatewayToken: { findMany: record("token", []) }
         }
@@ -133,7 +133,7 @@ describe("admission", () => {
     });
 
     it("pins the model and puts the prompt first, with nothing for a caller without a profile", () => {
-        const profile = { id: "p", name: "P", systemPrompt: " Rules ", model: "a/b", monthlyTokens: null, monthlyRequests: null };
+        const profile = { id: "p", name: "P", systemPrompt: " Rules ", model: "a/b", monthlyTokens: null, monthlyRequests: null, monthlyUsd: null };
         expect(profileModel({ profile }, "asked")).toBe("a/b");
         expect(profileModel({ profile: null }, "asked")).toBe("asked");
         expect(withProfilePrompt(profile, [{ role: "user", content: "hi" }])).toEqual([
@@ -167,9 +167,10 @@ describe("the usage report", () => {
             requests: 7,
             cachedRequests: 2,
             tokens: { input: 100, output: 50, total: 150 },
-            caps: { monthlyTokens: 1000, monthlyRequests: 10 },
+            costUsd: 1.25,
+            caps: { monthlyTokens: 1000, monthlyRequests: 10, monthlyUsd: 5 },
             // The ceiling is the profile's: what is left counts its whole spend.
-            remaining: { tokens: 700, requests: 1 }
+            remaining: { tokens: 700, requests: 1, usd: 1.1 }
         });
     });
 

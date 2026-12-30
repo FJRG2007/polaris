@@ -197,7 +197,7 @@ async function issue(row: {
                 status: row.certPem ? "issued" : "pending",
                 lastAttemptAt: now,
                 nextAttemptAt: new Date(now.getTime() + retryDelayMs(1)),
-                detail: `Add a Cloudflare API token that can edit the DNS of ${row.domain} to get a wildcard certificate.`
+                detail: `Connect the account that manages the DNS of ${row.domain} to get a wildcard certificate.`
             }
         });
         return false;

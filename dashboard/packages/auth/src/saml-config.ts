@@ -12,6 +12,9 @@ import * as core from "@polaris/core";
 import { IdentityProvider } from "samlify";
 import { X509Certificate } from "node:crypto";
 
+/** The name the groups somebody is in travel under, from the assertion to Polaris. */
+export const SSO_GROUPS_FIELD = "ssoGroups";
+
 /** What sign-in needs from an identity provider. */
 export interface IdpDetails {
     entityId: string;
@@ -117,7 +120,15 @@ export function samlPluginConfig(input: {
             email: input.mapping.email,
             name: input.mapping.name,
             ...(input.mapping.firstName ? { firstName: input.mapping.firstName } : {}),
-            ...(input.mapping.lastName ? { lastName: input.mapping.lastName } : {})
+            ...(input.mapping.lastName ? { lastName: input.mapping.lastName } : {}),
+            // Read back by the admin screen from `groups`; handed over at sign-in
+            // under the plugin's own way to carry an attribute through.
+            ...(input.mapping.groups
+                ? {
+                      groups: input.mapping.groups,
+                      extraFields: { [SSO_GROUPS_FIELD]: input.mapping.groups }
+                  }
+                : {})
         }
     });
 }

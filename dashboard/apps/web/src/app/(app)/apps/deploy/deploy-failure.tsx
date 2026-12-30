@@ -9,7 +9,9 @@
 
 import { Button, cn } from "@polaris/ui";
 import { CircleAlert, Loader2, RotateCw } from "lucide-react";
+import { logTail } from "@/lib/polar/excerpt";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { AskPolarButton } from "@/components/polar/ask-polar-button";
 import { deployFailureReason, type DeployFailureReason } from "@/lib/deploy/failure-reason";
 
 type Words = ReturnType<typeof useTranslations>;
@@ -71,11 +73,14 @@ export function DeployFailureLine({
 export function DeployFailureNote({
     status,
     error,
+    log = "",
     onRedeploy,
     redeploying = false
 }: {
     status: string;
     error: string | null;
+    /** Its build log, for Polar to read the end of. */
+    log?: string;
     onRedeploy?: () => void;
     redeploying?: boolean;
 }) {
@@ -113,11 +118,18 @@ export function DeployFailureNote({
                     {reasonText(reason, t)}
                 </p>
             </div>
+            <div className="ms-auto flex shrink-0 flex-wrap items-center gap-2">
+            {!calm && (
+                <AskPolarButton
+                    label={t("failure.askPolar")}
+                    question={t("failure.polarQuestion")}
+                    quote={() => [reasonText(reason, t), logTail(log, 3000)].filter(Boolean).join("\n\n")}
+                />
+            )}
             {onRedeploy && (
                 <Button
                     size="sm"
                     variant="outline"
-                    className="ms-auto shrink-0"
                     disabled={redeploying}
                     onClick={onRedeploy}
                 >
@@ -129,6 +141,7 @@ export function DeployFailureNote({
                     {t("callouts.redeploy")}
                 </Button>
             )}
+            </div>
         </div>
     );
 }

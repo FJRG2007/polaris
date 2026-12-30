@@ -346,10 +346,16 @@ export async function setOutboundHookEnabled(
 
 /** Replace the signing secret. The new one is returned here and never again. */
 export async function rotateOutboundHookSecret(userId: string, id: string): Promise<string | null> {
+    return replaceSecret({ id, userId });
+}
+
+async function replaceSecret(
+    where: { id: string; userId: string } | { id: string; subject: string }
+): Promise<string | null> {
     const secret = newSigningSecret();
     const sealed = seal(secret);
     const result = await prisma.outboundWebhook.updateMany({
-        where: { id, userId },
+        where,
         data: {
             encryptedSecret: sealed.ciphertext,
             secretNonce: sealed.nonce,
@@ -522,7 +528,10 @@ export async function queueAppEventHooks(
             ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
             select: { id: true, user: { select: { id: true, isAdmin: true } } }
         });
-        const allowed = await Promise.all(page.map((hook) => mayBeSent(hook.user)));
+        // The filter on `user` already leaves out hooks that belong to no person.
+        const allowed = await Promise.all(
+            page.map((hook) => (hook.user ? mayBeSent(hook.user) : false))
+        );
         const rows = page.filter((_, index) => allowed[index]);
         if (rows.length > 0) {
             const now = new Date();
@@ -637,6 +646,7 @@ export async function attemptDelivery(
                 select: {
                     id: true,
                     userId: true,
+                    subject: true,
                     name: true,
                     enabled: true,
                     encryptedUrl: true,
@@ -749,7 +759,7 @@ export async function attemptDelivery(
             durationMs
         }
     });
-    if (!options.final) await countFailure(hook.id, hook.userId, hook.name);
+    if (!options.final) await countFailure(hook);
     return "failed";
 }
 
@@ -758,8 +768,38 @@ export function disabledWebhookHref(hookId: string): string {
     return `/automations/webhooks?webhook=${encodeURIComponent(hookId)}`;
 }
 
+const PROJECT_SUBJECT = "deploy.project:";
+
+/** The `subject` of a project's own endpoints. */
+export function projectSubject(projectId: string): string {
+    return `${PROJECT_SUBJECT}${projectId}`;
+}
+
+function projectOfSubject(subject: string | null): string | null {
+    return subject?.startsWith(PROJECT_SUBJECT) ? subject.slice(PROJECT_SUBJECT.length) : null;
+}
+
+/** Turns the project's own row off with it, and answers who to tell. */
+async function switchOffForProject(projectId: string, hookId: string): Promise<string | null> {
+    await prisma.projectWebhook.updateMany({
+        where: { id: hookId, projectId },
+        data: { enabled: false }
+    });
+    const project = await prisma.project.findUnique({
+        where: { id: projectId },
+        select: { ownerId: true }
+    });
+    return project?.ownerId ?? null;
+}
+
 /** One more delivery ran out of attempts. The fifth in a row switches it off. */
-async function countFailure(hookId: string, userId: string, name: string): Promise<void> {
+async function countFailure(hook: {
+    id: string;
+    userId: string | null;
+    subject: string | null;
+    name: string;
+}): Promise<void> {
+    const { id: hookId, name } = hook;
     const updated = await prisma.outboundWebhook.update({
         where: { id: hookId },
         data: { consecutiveFailures: { increment: 1 } },
@@ -773,6 +813,11 @@ async function countFailure(hookId: string, userId: string, name: string): Promi
     });
     if (switched.count !== 1) return;
     try {
+        // A project's endpoint is its owner's to hear about. A page's own belongs to
+        // nobody: its screen shows it switched off.
+        const projectId = projectOfSubject(hook.subject);
+        const userId = projectId ? await switchOffForProject(projectId, hookId) : hook.userId;
+        if (!userId) return;
         // Loaded here: dispatch queues these hooks, so a static import is a cycle.
         const [{ notify }, { wordsFor }] = await Promise.all([
             import("./dispatch"),
@@ -785,7 +830,9 @@ async function countFailure(hookId: string, userId: string, name: string): Promi
             title: t("webhooks.disabledTitle", { name }),
             body: t("webhooks.disabledBody"),
             // The list with this hook marked: its switch and delivery log are on its row.
-            href: disabledWebhookHref(hookId),
+            href: projectId
+                ? `/apps/deploy/${projectId}/settings/webhooks`
+                : disabledWebhookHref(hookId),
             metadata: { webhookId: hookId }
         });
     } catch (error) {
@@ -863,4 +910,261 @@ export async function runOutboundHooks(
         where: { createdAt: { lt: new Date(now.getTime() - LOG_RETENTION_MS) } }
     });
     return { attempted: due.length, pruned: pruned.count };
+}
+
+/*
+ * The same hooks for a thing rather than a person ("status.page:<id>"): signed,
+ * retried and logged exactly as a person's are. Whoever calls these has already
+ * decided the caller may manage that thing.
+ */
+
+export async function listSubjectHooks(subject: string): Promise<OutboundHookView[]> {
+    const rows = await prisma.outboundWebhook.findMany({
+        where: { subject },
+        orderBy: { createdAt: "asc" },
+        take: MAX_OUTBOUND_WEBHOOKS,
+        select: HOOK_FIELDS
+    });
+    return rows.map(toView);
+}
+
+export async function createSubjectHook(
+    subject: string,
+    actorId: string,
+    input: { name: string; url: string }
+): Promise<{ hook: OutboundHookView; secret: string } | { error: HookRefusal }> {
+    if (!(await allowed(actorId, "create"))) return { error: "rateLimited" };
+    const count = await prisma.outboundWebhook.count({ where: { subject } });
+    if (count >= MAX_OUTBOUND_WEBHOOKS) return { error: "limit" };
+    if (!(await addressAllowed(input.url))) return { error: "unreachable" };
+    const secret = newSigningSecret();
+    const url = seal(input.url);
+    const sealed = seal(secret);
+    const row = await prisma.outboundWebhook.create({
+        data: {
+            subject,
+            name: input.name,
+            urlHint: maskWebhookUrl(input.url),
+            encryptedUrl: url.ciphertext,
+            urlNonce: url.nonce,
+            urlKeyId: url.keyId,
+            encryptedSecret: sealed.ciphertext,
+            secretNonce: sealed.nonce,
+            secretKeyId: sealed.keyId,
+            events: []
+        },
+        select: HOOK_FIELDS
+    });
+    return { hook: toView(row), secret };
+}
+
+/**
+ * Gives a hook kept elsewhere (a project's raw JSON endpoint) its signed half,
+ * under the same id. Safe to repeat: one already there is left as it is, and the
+ * secret is only answered by the call that made it.
+ */
+export async function adoptSubjectHook(
+    subject: string,
+    hook: { id: string; name: string; url: string; enabled: boolean }
+): Promise<string | null> {
+    const secret = newSigningSecret();
+    const url = seal(hook.url);
+    const sealed = seal(secret);
+    const made = await prisma.outboundWebhook.createMany({
+        data: [
+            {
+                id: hook.id,
+                subject,
+                name: hook.name,
+                urlHint: maskWebhookUrl(hook.url),
+                encryptedUrl: url.ciphertext,
+                urlNonce: url.nonce,
+                urlKeyId: url.keyId,
+                encryptedSecret: sealed.ciphertext,
+                secretNonce: sealed.nonce,
+                secretKeyId: sealed.keyId,
+                events: [],
+                enabled: hook.enabled
+            }
+        ],
+        skipDuplicates: true
+    });
+    return made.count === 1 ? secret : null;
+}
+
+/** A new signing secret for a thing's hook, answered here and never again. */
+export async function rotateSubjectHookSecret(subject: string, id: string): Promise<string | null> {
+    return replaceSecret({ id, subject });
+}
+
+/** Send one of a thing's logged deliveries again, as a new row with the same body. */
+export async function redeliverSubject(
+    subject: string,
+    actorId: string,
+    deliveryId: string
+): Promise<{ status: "sent" | "failed"; delivery: OutboundDeliveryView } | { error: HookRefusal }> {
+    if (!(await allowed(actorId, "redeliver"))) return { error: "rateLimited" };
+    const original = await prisma.outboundWebhookDelivery.findFirst({
+        where: { id: deliveryId, webhook: { subject } },
+        select: { webhookId: true, event: true, payload: true }
+    });
+    if (!original) return { error: "notFound" };
+    return sendOnce(original.webhookId, original.event, original.payload);
+}
+
+/**
+ * Sends one body to one hook of a thing. With a `key`, the same thing reported
+ * twice is one delivery. `once` is a test: no retries, not counted against it.
+ */
+export async function sendToSubjectHook(
+    subject: string,
+    id: string,
+    event: string,
+    body: unknown,
+    options: { key?: string; once?: boolean } = {}
+): Promise<Pick<OutboundDeliveryView, "status" | "error" | "responseStatus"> | null> {
+    const hook = await prisma.outboundWebhook.findFirst({
+        where: { id, subject },
+        select: { id: true }
+    });
+    if (!hook) return null;
+    const payload = JSON.stringify(body);
+    if (options.once) return (await sendOnce(hook.id, event, payload)).delivery;
+    const [row] = await prisma.outboundWebhookDelivery.createManyAndReturn({
+        data: [
+            {
+                webhookId: hook.id,
+                event,
+                payload,
+                nextAttemptAt: new Date(),
+                dedupeKey: options.key ?? null
+            }
+        ],
+        skipDuplicates: true,
+        select: { id: true }
+    });
+    if (!row) return { status: "sent", error: null, responseStatus: null };
+    await attemptDelivery(row.id);
+    return toDeliveryView(
+        await prisma.outboundWebhookDelivery.findUniqueOrThrow({
+            where: { id: row.id },
+            select: DELIVERY_FIELDS
+        })
+    );
+}
+
+export interface SubjectHookState {
+    enabled: boolean;
+    /** Off because Polaris gave up on it, rather than because somebody said so. */
+    switchedOff: boolean;
+    last: OutboundDeliveryView | null;
+}
+
+/** Whether each of a thing's hooks is on, and how its last delivery went. */
+export async function subjectHookStates(subject: string): Promise<Map<string, SubjectHookState>> {
+    const rows = await prisma.outboundWebhook.findMany({
+        where: { subject },
+        select: {
+            id: true,
+            enabled: true,
+            disabledReason: true,
+            deliveries: { orderBy: { id: "desc" }, take: 1, select: DELIVERY_FIELDS }
+        }
+    });
+    return new Map(
+        rows.map((row) => [
+            row.id,
+            {
+                enabled: row.enabled,
+                switchedOff: !row.enabled && row.disabledReason !== null,
+                last: row.deliveries[0] ? toDeliveryView(row.deliveries[0]) : null
+            }
+        ])
+    );
+}
+
+export async function setSubjectHookEnabled(
+    subject: string,
+    id: string,
+    enabled: boolean
+): Promise<boolean> {
+    const result = await prisma.outboundWebhook.updateMany({
+        where: { id, subject },
+        data: enabled ? { enabled, consecutiveFailures: 0, disabledReason: null } : { enabled }
+    });
+    return result.count > 0;
+}
+
+export async function deleteSubjectHook(subject: string, id: string): Promise<boolean> {
+    const result = await prisma.outboundWebhook.deleteMany({ where: { id, subject } });
+    return result.count > 0;
+}
+
+/** Every hook of a thing that no longer exists. */
+export async function dropSubjectHooks(subject: string): Promise<void> {
+    await prisma.outboundWebhook.deleteMany({ where: { subject } });
+}
+
+export async function listSubjectDeliveries(
+    subject: string,
+    webhookId: string,
+    cursor: string | null,
+    limit = 20
+): Promise<DeliveryPage> {
+    const take = Math.min(Math.max(limit, 1), 50);
+    const rows = await prisma.outboundWebhookDelivery.findMany({
+        where: { webhookId, webhook: { subject } },
+        orderBy: { id: "desc" },
+        take: take + 1,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+        select: DELIVERY_FIELDS
+    });
+    const more = rows.length > take;
+    const items = (more ? rows.slice(0, take) : rows).map(toDeliveryView);
+    return { items, nextCursor: more ? (items[items.length - 1]?.id ?? null) : null };
+}
+
+export async function testSubjectHook(
+    subject: string,
+    actorId: string,
+    id: string
+): Promise<{ status: "sent" | "failed" } | { error: HookRefusal }> {
+    if (!(await allowed(actorId, "test"))) return { error: "rateLimited" };
+    const hook = await prisma.outboundWebhook.findFirst({
+        where: { id, subject },
+        select: { id: true }
+    });
+    if (!hook) return { error: "notFound" };
+    const body = JSON.stringify({ event: "test", at: new Date().toISOString(), data: {} });
+    const sent = await sendOnce(hook.id, "test", body);
+    return { status: sent.status };
+}
+
+/** Queues one event for every hook of a thing, once per `key`, and sends it. */
+export async function queueSubjectEvent(
+    subject: string,
+    event: string,
+    key: string,
+    data: Record<string, unknown>
+): Promise<number> {
+    const hooks = await prisma.outboundWebhook.findMany({
+        where: { subject, enabled: true },
+        take: MAX_OUTBOUND_WEBHOOKS,
+        select: { id: true }
+    });
+    if (hooks.length === 0) return 0;
+    const now = new Date();
+    const made = await prisma.outboundWebhookDelivery.createManyAndReturn({
+        data: hooks.map((hook) => ({
+            webhookId: hook.id,
+            event,
+            payload: JSON.stringify({ event, at: now.toISOString(), data }),
+            nextAttemptAt: now,
+            dedupeKey: key
+        })),
+        skipDuplicates: true,
+        select: { id: true }
+    });
+    void sendAll(made.map((row) => row.id));
+    return made.length;
 }

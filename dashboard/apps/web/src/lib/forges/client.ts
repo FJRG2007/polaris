@@ -75,7 +75,7 @@ function headersOf(forge: Forge): Record<string, string> {
         : { Authorization: `token ${forge.token}` };
 }
 
-async function call(forge: Forge, path: string): Promise<Response> {
+async function call(forge: Forge, path: string, sent?: unknown): Promise<Response> {
     let address = `${forge.base}${forge.kind === "gitlab" ? "/api/v4" : "/api/v1"}${path}`;
     // A renamed project answers with a redirect to its new place. Followed on
     // the same server only: the token goes with it.
@@ -85,7 +85,12 @@ async function call(forge: Forge, path: string): Promise<Response> {
             response = await configuredRequest(
                 address,
                 {
-                    headers: { Accept: "application/json", ...headersOf(forge) },
+                    ...(sent === undefined ? {} : { method: "POST", body: JSON.stringify(sent) }),
+                    headers: {
+                        Accept: "application/json",
+                        ...(sent === undefined ? {} : { "Content-Type": "application/json" }),
+                        ...headersOf(forge)
+                    },
                     timeoutMs: TIMEOUT_MS
                 },
                 { allowPrivate: forge.allowPrivate }
@@ -95,7 +100,7 @@ async function call(forge: Forge, path: string): Promise<Response> {
             throw new ForgeError(`${hostOf(forge)} could not be reached.`, null, refused);
         }
         const location =
-            response.status >= 300 && response.status < 400
+            sent === undefined && response.status >= 300 && response.status < 400
                 ? response.headers.get("location")
                 : null;
         if (!location && response.ok) return response;
@@ -112,9 +117,10 @@ async function call(forge: Forge, path: string): Promise<Response> {
 async function read<S extends z.ZodType>(
     forge: Forge,
     path: string,
-    schema: S
+    schema: S,
+    sent?: unknown
 ): Promise<{ data: z.output<S>; headers: Headers }> {
-    const response = await call(forge, path);
+    const response = await call(forge, path, sent);
     const bytes = await readCapped(response as never, JSON_MOST);
     let body: unknown;
     try {
@@ -595,4 +601,20 @@ export function forgeReader(forge: Forge, path: string, branch: string): RepoRea
             }
         }
     };
+}
+
+const createdIssue = z.object({ html_url: z.string().url().optional(), web_url: z.string().url().optional() });
+
+/** File an issue on a GitLab or Gitea repository and return its address. */
+export async function createForgeIssue(forge: Forge, path: string, title: string, body: string): Promise<string> {
+    const gitlab = forge.kind === "gitlab";
+    const { data } = await read(
+        forge,
+        `${gitlab ? project(path) : repo(path)}/issues`,
+        createdIssue,
+        gitlab ? { title, description: body } : { title, body }
+    );
+    const url = data.web_url ?? data.html_url;
+    if (!url) throw unreadable(forge, 201);
+    return url;
 }

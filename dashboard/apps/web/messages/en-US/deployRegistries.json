@@ -24,7 +24,9 @@
     "status": {
         "untested": "Not tested",
         "ok": "Signed in",
-        "failed": "Failed"
+        "failed": "Failed",
+        "expires": "{days, plural, =0 {Expires today} one {# day left} other {# days left}}",
+        "expired": "Expired"
     },
     "test": {
         "button": "Test connection",
@@ -84,7 +86,10 @@
         "usernameInvalid": "A username has no spaces or colons.",
         "secretRequired": "Enter the password or token.",
         "secretTooLong": "That token is too long.",
-        "secretRequiredOnMove": "Enter the password again when you change the host or user."
+        "secretRequiredOnMove": "Enter the password again when you change the host or user.",
+        "expires": "Token expires on",
+        "expiresHint": "Optional. You are told two weeks before.",
+        "expiresInvalid": "Enter a real date."
     },
     "errors": {
         "cannotManage": "Only an organization admin can change these logins.",

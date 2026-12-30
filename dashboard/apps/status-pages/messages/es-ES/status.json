@@ -24,7 +24,12 @@
         "hostname": "Escribe un nombre público completo, como status.example.com. Sin comodines ni direcciones IP.",
         "edgeWrite": "El dominio se ha guardado, pero no se ha podido escribir su ruta. Polaris lo reintenta en menos de una hora.",
         "pageNotDeleted": "No se pudo eliminar {title}",
-        "monitorGone": "Este monitor ya no existe."
+        "monitorGone": "Este monitor ya no existe.",
+        "headers": "Una cabecera por línea, como Nombre: valor.",
+        "hookLimit": "Esta página ya tiene todos los webhooks que admite. Quita uno.",
+        "tooMany": "Demasiados intentos. Espera unos minutos.",
+        "hookUnreachable": "No se puede llegar a esa dirección. Usa una http o https pública.",
+        "hookGone": "Este webhook ya no existe."
     },
     "list": {
         "title": "Estado público",
@@ -81,7 +86,24 @@
         "uptime": "{percent}% de disponibilidad",
         "today": "Hoy",
         "pastIncidents": "Historial",
-        "noPastIncidents": "Sin incidencias en los últimos 14 días."
+        "noPastIncidents": "Sin incidencias en los últimos 14 días.",
+        "subscribeTitle": "Recibe avisos por correo",
+        "email": "Correo",
+        "subscribe": "Suscribirme",
+        "noticeCheck": "Revisa tu correo para confirmar.",
+        "noticeEmail": "Eso no es un correo.",
+        "noticeLimited": "Demasiados intentos. Espera unos minutos.",
+        "noticeConfirmed": "Suscrito. Te avisaremos de incidencias y mantenimientos.",
+        "noticeUnsubscribed": "Baja hecha. No llegarán más mensajes.",
+        "noticeGone": "Ese enlace ya no funciona.",
+        "noticeWrong": "Clave incorrecta.",
+        "confirmAsk": "¿Enviar avisos a tu correo?",
+        "confirm": "Confirmar",
+        "unsubscribeAsk": "¿Dejar de recibir avisos de esta página?",
+        "unsubscribe": "Darme de baja",
+        "lockedTitle": "Esta página es privada",
+        "password": "Clave",
+        "unlock": "Abrir"
     },
     "state": {
         "operational": "Funciona",
@@ -144,8 +166,9 @@
         "slow": "respuesta lenta",
         "redirects": "redirige demasiado",
         "pingUnavailable": "ping no disponible; comprueba un puerto",
-        "noBeat": "sin informe a tiempo",
-        "reportedDown": "la tarea informó de un fallo"
+        "noBeat": "no informó",
+        "reportedDown": "la tarea informó de un fallo",
+        "noFinish": "una ejecución empezó y no terminó"
     },
     "incident": {
         "heading": "Incidencias",
@@ -181,7 +204,8 @@
         "component": "servicio",
         "check": "prueba",
         "incident": "incidencia",
-        "maintenance": "mantenimiento"
+        "maintenance": "mantenimiento",
+        "hook": "webhook"
     },
     "domain": {
         "heading": "Dominio propio",
@@ -235,5 +259,71 @@
     },
     "detail": {
         "up": "OK"
+    },
+    "mail": {
+        "confirmSubject": "Confirma tu suscripción a {page}",
+        "confirmBody": "Alguien, esperamos que tú, pidió recibir novedades de {page} en esta dirección.",
+        "confirmLink": "Confirma aquí:",
+        "ignore": "Si no fuiste tú, ignora este mensaje.",
+        "incidentSubject": "{page}: {state} - {title}",
+        "maintenanceSubject": "{page}: mantenimiento - {title}",
+        "viewPage": "Ver la página:",
+        "unsubscribe": "Dejar de recibir estos mensajes:"
+    },
+    "outreach": {
+        "password": "Contraseña",
+        "passwordOn": "Para leer la página hay que escribir una clave.",
+        "passwordOff": "Cualquiera con la dirección puede leerla.",
+        "passwordSet": "Poner clave",
+        "passwordChange": "Cambiar clave",
+        "passwordRemove": "Quitar",
+        "passwordRemoveBody": "Cualquiera con la dirección podrá leer la página.",
+        "passwordHint": "Mínimo {min} caracteres. Los suscritos siguen recibiendo correo.",
+        "subscribers": "Suscritos por correo",
+        "subscriberCount": "{count} confirmados. Reciben incidencias y mantenimientos.",
+        "subscriberList": "Gestionar",
+        "noEmail": "Polaris aún no puede enviar correo: la página no ofrece suscripción.",
+        "emailSettings": "Configurar",
+        "search": "Buscar correos",
+        "noMatch": "Ningún suscrito coincide.",
+        "more": "Ver más",
+        "remove": "Quitar",
+        "hooks": "Webhooks",
+        "hooksHint": "Avisos firmados de incidencias, mantenimientos y servicios que caen o vuelven.",
+        "hookAdd": "Añadir webhook",
+        "hookUrl": "URL",
+        "hookName": "Nombre",
+        "hookOff": "Apagado tras fallar varias veces.",
+        "hookResume": "Encender",
+        "hookLog": "Envíos",
+        "hookTest": "Probar",
+        "testSent": "Prueba entregada",
+        "testFailed": "La prueba no se aceptó",
+        "secretTitle": "Secreto de firma",
+        "secretHint": "Cópialo ahora; no se vuelve a mostrar. X-Polaris-Signature es HMAC-SHA256 de la hora, un punto y el cuerpo.",
+        "logTitle": "Envíos a {name}",
+        "logEmpty": "Aún no se ha enviado nada.",
+        "delivery": {
+            "sent": "Entregado",
+            "failed": "Fallido",
+            "pending": "Reintento"
+        },
+        "export": "Exportar",
+        "exportHint": "Incidencias y disponibilidad diaria, en archivos.",
+        "format": {
+            "incidents": "Incidencias",
+            "uptime": "Uptime CSV",
+            "json": "JSON"
+        },
+        "event": {
+            "test": "Prueba",
+            "opened": "Nueva incidencia",
+            "updated": "Novedad",
+            "resolved": "Incidencia resuelta",
+            "maintenance": "Mantenimiento",
+            "down": "Servicio caído",
+            "up": "Servicio vuelve",
+            "other": "Evento"
+        }
     }
 }

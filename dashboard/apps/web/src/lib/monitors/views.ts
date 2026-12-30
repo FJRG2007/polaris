@@ -2,6 +2,9 @@
  * A monitor as the screens read it. Types only, safe for the browser.
  */
 
+import type { PlaceResult } from "./vantage";
+import type { DeployedState } from "./deployed-state";
+
 export interface MonitorView {
     readonly id: string;
     readonly name: string;
@@ -34,10 +37,24 @@ export interface MonitorView {
     readonly pushToken: string | null;
     readonly graceSec: number;
     readonly lastBeatAt: string | null;
+    /** A watched job's schedule; empty when it reports every `intervalSec`. */
+    readonly cron: string;
+    readonly timeZone: string;
+    readonly runStartedAt: string | null;
+    /** When a watched job is next expected, and whether the last time went by. */
+    readonly nextExpectedAt: string | null;
+    readonly overdue: "late" | "missed" | null;
     readonly failAfter: number;
     readonly maintenanceStartsAt: string | null;
     readonly maintenanceEndsAt: string | null;
     readonly canEdit: boolean;
+    /** The three below are read for one monitor's own screen, by whoever runs
+     *  monitors: the other servers it is checked from, what each place said last
+     *  (this Polaris first, with no id), and the service deployed here behind
+     *  its address. */
+    readonly fromServers: readonly { readonly id: string; readonly name: string }[];
+    readonly places: readonly PlaceResult[];
+    readonly deployed: DeployedState | null;
 }
 
 export interface Beat {

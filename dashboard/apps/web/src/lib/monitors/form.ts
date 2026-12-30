@@ -55,7 +55,11 @@ export interface MonitorValues {
     intervalSec: string;
     timeoutSec: string;
     graceSec: string;
+    schedule: "interval" | "cron";
+    cron: string;
+    timeZone: string;
     failAfter: string;
+    fromServers: readonly string[];
     enabled: boolean;
 }
 
@@ -92,7 +96,13 @@ export function monitorValues(
         intervalSec: (check?.intervalSec ?? (held === "push" ? 300 : 60)).toString(),
         timeoutSec: ((check?.timeoutMs ?? 10_000) / 1000).toString(),
         graceSec: (check?.graceSec ?? 60).toString(),
-        failAfter: (check?.failAfter ?? DEFAULT_FAIL_AFTER).toString(),
+        schedule: check?.cron ? "cron" : "interval",
+        cron: check?.cron ?? "",
+        // "" is the zone of whoever is writing the schedule; the picker fills it in.
+        timeZone: check?.cron ? check.timeZone : "",
+        // A job that did not report is told at once.
+        failAfter: (check?.failAfter ?? (held === "push" ? 1 : DEFAULT_FAIL_AFTER)).toString(),
+        fromServers: check?.fromServers.map((server) => server.id) ?? [],
         enabled: check?.enabled ?? true
     };
 }
@@ -132,6 +142,7 @@ export function monitorPayload(
     const target = values.target.trim();
     const maxLatencyMs = optional(values.maxLatencyMs);
     const certWarnDays = optional(values.certWarnDays);
+    const { fromServers } = values;
     switch (values.kind) {
         case "http":
             return {
@@ -147,19 +158,42 @@ export function monitorPayload(
                 requestBody: values.requestBody,
                 followRedirects: values.followRedirects,
                 maxLatencyMs,
-                certWarnDays
+                certWarnDays,
+                fromServers
             };
         case "tcp":
-            return { ...base, target, port: values.port.trim(), maxLatencyMs };
+            return { ...base, target, port: values.port.trim(), maxLatencyMs, fromServers };
         case "ping":
-            return { ...base, target, port: values.port.trim() || 443, maxLatencyMs };
+            return {
+                ...base,
+                target,
+                port: values.port.trim() || 443,
+                maxLatencyMs,
+                fromServers
+            };
         case "icmp":
             return { ...base, target, maxLatencyMs };
         case "tls":
-            return { ...base, target, port: values.port.trim() || 443, certWarnDays };
+            return {
+                ...base,
+                target,
+                port: values.port.trim() || 443,
+                certWarnDays,
+                fromServers
+            };
         case "dns":
             return { ...base, target, dnsType: values.dnsType, dnsExpect: values.dnsExpect };
         case "push":
-            return { ...base, graceSec: values.graceSec.trim() };
+            return values.schedule === "cron"
+                ? {
+                      ...base,
+                      // Not used with a schedule; valid, so it is not held against it.
+                      intervalSec: 300,
+                      graceSec: values.graceSec.trim(),
+                      // Blank would read as an interval: the dialog holds Save then.
+                      cron: values.cron.trim(),
+                      timeZone: values.timeZone || "UTC"
+                  }
+                : { ...base, graceSec: values.graceSec.trim(), cron: "" };
     }
 }

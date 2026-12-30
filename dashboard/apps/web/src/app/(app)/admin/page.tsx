@@ -51,7 +51,8 @@ const GROUPS = [
         key: "audit",
         sections: [
             { key: "activity", href: "/admin/activity", icon: Activity },
-            { key: "evidence", href: "/admin/evidence", icon: ClipboardCheck }
+            { key: "evidence", href: "/admin/evidence", icon: ClipboardCheck },
+            { key: "outbound", href: "/admin/outbound", icon: Globe }
         ]
     },
     {

@@ -2,7 +2,8 @@
     "project": {
         "nameRequired": "El proyecto necesita un nombre",
         "createFailed": "No se pudo crear el proyecto",
-        "deleteFailed": "No se pudo eliminar el proyecto"
+        "deleteFailed": "No se pudo eliminar el proyecto",
+        "sampleName": "App de prueba"
     },
     "environment": {
         "checkDetails": "Revisa los datos del entorno",
@@ -81,7 +82,8 @@
         "revealAllFailed": "No se mostraron los valores",
         "sealFailed": "No se pudo sellar la variable",
         "generatorInvalid": "Ese generador no es válido",
-        "generatorFailed": "No se guardó el generador"
+        "generatorFailed": "No se guardó el generador",
+        "checkFailed": "No se pudo comprobar la variable. Prueba en un minuto."
     },
     "notes": {
         "invalid": "No se puede publicar esa nota",
@@ -330,7 +332,8 @@
     },
     "behaviour": {
         "loadFailed": "No se pudo leer cómo se despliega este servicio",
-        "saveFailed": "No se pudo guardar cómo se despliega este servicio"
+        "saveFailed": "No se pudo guardar cómo se despliega este servicio",
+        "imageVersions": "Escribe las versiones a seguir, como 17.*"
     },
     "publicNet": {
         "notFound": "Ese servicio o dominio ya no existe.",
@@ -442,5 +445,22 @@
         "loadFailed": "No se han podido leer los ajustes de la contraseña",
         "saveFailed": "No se ha podido guardar. Vuelve a probar.",
         "invalid": "Revisa la contraseña y las rutas"
+    },
+    "appFlags": {
+        "loadFailed": "No se pudieron leer las feature flags",
+        "saveFailed": "No se pudo guardar",
+        "removeFailed": "No se pudo quitar",
+        "checkDetails": "Revisa lo que has escrito",
+        "notFound": "Ya no está en este proyecto, o no puedes cambiarlo.",
+        "limit": "Un proyecto puede tener {limit} flags como máximo.",
+        "taken": "Este proyecto ya tiene una flag con ese nombre.",
+        "changed": "Otra persona la cambió mientras tanto. Vuelve a abrirla."
+    },
+    "appStore": {
+        "loadFailed": "No se pudo leer lo guardado",
+        "saveFailed": "No se pudo guardar",
+        "removeFailed": "No se pudo eliminar",
+        "checkDetails": "Revisa lo que has escrito",
+        "notFound": "Eso ya no está aquí, o no puedes cambiarlo."
     }
 }

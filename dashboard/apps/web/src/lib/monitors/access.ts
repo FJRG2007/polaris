@@ -25,7 +25,9 @@ export interface MonitorAccess {
 
 /** Said to the reader: `key` is a `watch.monitors.errors.*` message. */
 export class MonitorRefusal extends Error {
-    constructor(readonly key: "gone" | "notAllowed" | "advanced" | "tooMany" | "invalid") {
+    constructor(
+        readonly key: "gone" | "notAllowed" | "advanced" | "tooMany" | "invalid" | "serverGone"
+    ) {
         super(key);
     }
 }

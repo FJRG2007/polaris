@@ -27,6 +27,7 @@ import { forgetDestination } from "./preferences";
 import { LISTED_SCAN_LIMIT, listEntryKey } from "@/lib/list-entry";
 import { wordsFor } from "./notice-words";
 import { deliveryText } from "./delivery-words";
+import { visibleProjectIds, visibleProjectPage } from "@/lib/deploy-project-access";
 
 /** A destination as the UI sees it. Never carries the target itself. */
 export interface DestinationView {
@@ -36,6 +37,9 @@ export interface DestinationView {
     format: WebhookFormat | null;
     /** The lowest severity sent here. */
     minLevel: AlertMinLevel;
+    /** The Deploy projects it is sent alerts about; none is all of them. The name
+     *  is null for one that is gone or that this account can no longer open. */
+    projects: { id: string; name: string | null }[];
     /** Masked URL or number, safe to render. */
     targetHint: string;
     enabled: boolean;
@@ -53,6 +57,7 @@ export interface ResolvedDestination {
     name: string;
     format: WebhookFormat | null;
     minLevel: AlertMinLevel;
+    projectIds: readonly string[];
     targetHint: string;
     target: string;
 }
@@ -63,6 +68,7 @@ const ROW_FIELDS = {
     name: true,
     format: true,
     minLevel: true,
+    projectIds: true,
     targetHint: true,
     enabled: true,
     status: true,
@@ -76,6 +82,7 @@ function toView(row: {
     name: string;
     format: string | null;
     minLevel: string;
+    projectIds: string[];
     targetHint: string;
     enabled: boolean;
     status: string;
@@ -88,12 +95,57 @@ function toView(row: {
         name: row.name,
         format: (row.format as WebhookFormat | null) ?? null,
         minLevel: readMinLevel(row.minLevel),
+        projects: row.projectIds.map((id) => ({ id, name: null })),
         targetHint: row.targetHint,
         enabled: row.enabled,
         status: row.status,
         lastError: row.lastError,
         lastUsedAt: row.lastUsedAt?.toISOString() ?? null
     };
+}
+
+/** The names of these projects, of the ones this account can open. */
+async function projectNames(
+    userId: string,
+    ids: readonly string[]
+): Promise<ReadonlyMap<string, string>> {
+    if (ids.length === 0) return new Map();
+    const open = new Set(await visibleProjectIds(userId));
+    const rows = await prisma.project.findMany({
+        where: { id: { in: ids.filter((id) => open.has(id)) } },
+        select: { id: true, name: true }
+    });
+    return new Map(rows.map((row) => [row.id, row.name]));
+}
+
+/** The projects an account can keep a destination to, a page at a time. */
+export const alertProjects: typeof visibleProjectPage = (...asked) => visibleProjectPage(...asked);
+
+/**
+ * Send a destination alerts about these projects only, or about all of them when
+ * there are none. One it already had stays even when it can no longer be opened;
+ * a new one has to be the account's to open. False when one is not.
+ */
+export async function setDestinationProjects(
+    userId: string,
+    id: string,
+    projectIds: readonly string[]
+): Promise<boolean> {
+    const row = await prisma.notificationDestination.findFirst({
+        where: { id, userId },
+        select: { projectIds: true }
+    });
+    if (!row) return false;
+    const added = projectIds.filter((one) => !row.projectIds.includes(one));
+    if (added.length > 0) {
+        const open = new Set(await visibleProjectIds(userId));
+        if (added.some((one) => !open.has(one))) return false;
+    }
+    await prisma.notificationDestination.updateMany({
+        where: { id, userId },
+        data: { projectIds: [...projectIds] }
+    });
+    return true;
 }
 
 export async function listDestinations(userId: string): Promise<DestinationView[]> {
@@ -103,9 +155,16 @@ export async function listDestinations(userId: string): Promise<DestinationView[
         select: ROW_FIELDS
     });
     // The stored reason is the sender's English; the owner reads it in theirs.
-    const t = await wordsFor(userId, "components");
+    const [t, names] = await Promise.all([
+        wordsFor(userId, "components"),
+        projectNames(userId, [...new Set(rows.flatMap((row) => row.projectIds))])
+    ]);
     return rows.map((row) => {
-        const view = toView(row);
+        const stored = toView(row);
+        const view = {
+            ...stored,
+            projects: stored.projects.map(({ id }) => ({ id, name: names.get(id) ?? null }))
+        };
         return view.lastError ? { ...view, lastError: deliveryText(t, view.lastError) } : view;
     });
 }
@@ -165,6 +224,7 @@ export async function resolveDestination(
         name: row.name,
         format: (row.format as WebhookFormat | null) ?? null,
         minLevel: readMinLevel(row.minLevel),
+        projectIds: row.projectIds,
         targetHint: row.targetHint,
         target
     };

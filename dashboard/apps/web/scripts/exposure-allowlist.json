@@ -1,4 +1,5 @@
 {
+    "dashboard/apps/status-pages/src/routes/api/status-page/[action]/route.ts": "what a public page's visitors send: page password, subscribe, confirm (256-bit token), unsubscribe; strict schemas, limited per address and page",
     "dashboard/apps/web/src/app/api/status-push/[token]/route.ts": "heartbeat a watched job calls: unguessable 256-bit token, records only that it beat, limited per address",
     "dashboard/apps/arcade/src/routes/api/arcade/live/[code]/input/route.ts": "a player's moves in a live arena or maze: needs the seat's random 128-bit token, strict schema, 40 inputs a second a seat",
     "dashboard/apps/arcade/src/routes/api/arcade/live/[code]/stream/route.ts": "a player's frames of a live arena or maze: needs the seat's random 128-bit token, skipped when it falls behind",

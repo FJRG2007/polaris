@@ -11,9 +11,11 @@ import { PagedPicker } from "@/components/paged-picker";
 import { checkInput } from "@/lib/monitors/schemas";
 import { MonitorForm, Field } from "./monitor-fields";
 import type { MonitorView } from "@/lib/monitors/views";
-import { useTranslations } from "@/components/i18n/i18n-provider";
+import { expectation } from "@/lib/monitors/checkins";
+import { MAX_VANTAGES, asksElsewhere } from "@/lib/monitors/vantage";
+import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import type { DeployedTarget } from "@/lib/monitors/service";
-import { monitorTargetsAction, saveMonitorAction } from "./actions";
+import { monitorServersAction, monitorTargetsAction, saveMonitorAction } from "./actions";
 import {
     Activity,
     AppWindow,
@@ -41,6 +43,7 @@ import {
     type Subject
 } from "@/lib/monitors/form";
 import {
+    AsyncMultiSelect,
     Button,
     DateInput,
     Dialog,
@@ -50,7 +53,8 @@ import {
     Input,
     Select,
     Switch,
-    Textarea
+    Textarea,
+    TimeZoneSelect
 } from "@polaris/ui";
 
 const SUBJECT_ICON: Record<Subject, typeof Globe> = {
@@ -62,6 +66,35 @@ const SUBJECT_ICON: Record<Subject, typeof Globe> = {
     certificate: ShieldCheck,
     job: CalendarClock
 };
+
+async function loadServers(input: { query: string; cursor: string | null }) {
+    const answer = await monitorServersAction(input);
+    if ("error" in answer) throw new Error(answer.error);
+    return answer;
+}
+
+/** Under the schedule field: when it would next expect a report. */
+function nextRunHint(values: MonitorValues, t: ReturnType<typeof useTranslations<"watch">>, locale: string): string {
+    const now = new Date();
+    const { nextAt } = expectation(
+        {
+            cron: values.cron.trim() || "?",
+            timeZone: values.timeZone,
+            intervalSec: 0,
+            graceSec: 0,
+            armedAt: now,
+            lastBeatAt: null,
+            beatDown: false,
+            runStartedAt: null
+        },
+        now
+    );
+    return nextAt
+        ? t("monitors.monitor.cronNext", {
+              at: nextAt.toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })
+          })
+        : t("monitors.monitor.cronHint");
+}
 
 export function MonitorDialog({
     manager,
@@ -79,6 +112,7 @@ export function MonitorDialog({
     onSaved: (id: string) => void;
 }) {
     const t = useTranslations("watch");
+    const locale = useLocale();
     const [subject, setSubject] = useState<Subject | null>(null);
     const [values, setValues] = useState(() => monitorValues(check, componentId));
     /** Whether Polaris has any deployed address to offer - a one-row read. */
@@ -213,6 +247,7 @@ export function MonitorDialog({
             title={check ? t("monitors.monitor.editTitle") : t(`monitors.monitor.subject.${subject!}`)}
             schema={checkInput}
             values={payload}
+            blocked={push && values.schedule === "cron" && !values.cron.trim()}
             submitLabel={check ? t("monitors.actions.save") : t("monitors.actions.add")}
             saved={check ? monitorPayload(id, monitorValues(check, componentId)) : undefined}
             onSubmit={async () => {
@@ -307,21 +342,53 @@ export function MonitorDialog({
                         </div>
                     ) : null}
                     {push ? (
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                            {text("intervalSec", t("monitors.monitor.beatEvery"), {
-                                required: true,
-                                error: errors.intervalSec,
-                                hint: t("monitors.monitor.beatEveryHint"),
-                                inputMode: "numeric",
-                                max: MAX_PUSH_INTERVAL_SEC.toString().length
-                            })}
-                            {text("graceSec", t("monitors.monitor.grace"), {
-                                error: errors.graceSec,
-                                hint: t("monitors.monitor.graceHint"),
-                                inputMode: "numeric",
-                                max: 5
-                            })}
-                        </div>
+                        <>
+                            {choose(
+                                t("monitors.monitor.schedule"),
+                                values.schedule,
+                                [
+                                    { value: "interval", label: t("monitors.monitor.scheduleInterval") },
+                                    { value: "cron", label: t("monitors.monitor.scheduleCron") }
+                                ],
+                                (next) => set({ schedule: next as MonitorValues["schedule"] })
+                            )}
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                {values.schedule === "cron" ? (
+                                    <>
+                                        {text("cron", t("monitors.monitor.cron"), {
+                                            required: true,
+                                            error: errors.cron,
+                                            hint: nextRunHint(values, t, locale),
+                                            placeholder: "0 3 * * *",
+                                            max: 120
+                                        })}
+                                        <Field label={t("monitors.monitor.timeZone")}>
+                                            {(fieldId) => (
+                                                <TimeZoneSelect
+                                                    id={fieldId}
+                                                    value={values.timeZone}
+                                                    onValueChange={(timeZone) => set({ timeZone })}
+                                                />
+                                            )}
+                                        </Field>
+                                    </>
+                                ) : (
+                                    text("intervalSec", t("monitors.monitor.beatEvery"), {
+                                        required: true,
+                                        error: errors.intervalSec,
+                                        hint: t("monitors.monitor.beatEveryHint"),
+                                        inputMode: "numeric",
+                                        max: MAX_PUSH_INTERVAL_SEC.toString().length
+                                    })
+                                )}
+                                {text("graceSec", t("monitors.monitor.grace"), {
+                                    error: errors.graceSec,
+                                    hint: t("monitors.monitor.graceHint"),
+                                    inputMode: "numeric",
+                                    max: 5
+                                })}
+                            </div>
+                        </>
                     ) : null}
                     {push ? null : <UrlTest payload={payload} />}
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -458,6 +525,33 @@ export function MonitorDialog({
                                 max: 2
                             })}
                         </div>
+                        {manager && asksElsewhere(kind) ? (
+                            <Field
+                                label={t("monitors.monitor.fromServers")}
+                                hint={t("monitors.monitor.fromServersHint")}
+                                error={errors.fromServers}
+                            >
+                                {(fieldId) => (
+                                    <AsyncMultiSelect<{ id: string; name: string }>
+                                        id={fieldId}
+                                        values={[...values.fromServers]}
+                                        onValuesChange={(next) =>
+                                            set({ fromServers: next.slice(0, MAX_VANTAGES) })
+                                        }
+                                        selectedLabels={Object.fromEntries(
+                                            (check?.fromServers ?? []).map((one) => [one.id, one.name])
+                                        )}
+                                        load={loadServers}
+                                        cacheKey="watch:monitor-servers"
+                                        itemValue={(server) => server.id}
+                                        itemLabel={(server) => server.name}
+                                        placeholder={t("monitors.monitor.fromServersNone")}
+                                        searchPlaceholder={t("monitors.monitor.searchServers")}
+                                        emptyText={t("monitors.monitor.noServers")}
+                                    />
+                                )}
+                            </Field>
+                        ) : null}
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             {(["maintenanceStartsAt", "maintenanceEndsAt"] as const).map((key) => (
                                 <Field

@@ -10,10 +10,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 let installed: boolean;
 const sweep = vi.fn(async () => ({ checked: 2, changed: 1 }));
 const collect = vi.fn(async () => ({ servers: 2, filed: 3 }));
+const repair = vi.fn(async () => 0);
+const apps = vi.fn(async () => undefined);
 
 vi.mock("@/lib/mail-server/app-install", () => ({ mailServerAppInstalled: async () => installed }));
 vi.mock("@/lib/mail-server/health", () => ({ sweepMailServers: sweep }));
 vi.mock("@/lib/mail-server/dmarc-report", () => ({ collectAllReports: collect }));
+vi.mock("@/lib/mail-server/engine-settings", () => ({ repairMailServers: repair }));
+vi.mock("@/lib/mail-server/app-mail/upkeep", () => ({ tidyAppMail: apps }));
 
 const { runMailServerPass } = await import("@/lib/mail-server/scheduled");
 
@@ -21,6 +25,7 @@ beforeEach(() => {
     installed = false;
     sweep.mockClear();
     collect.mockClear();
+    repair.mockClear();
 });
 
 describe("the scheduled mail server pass", () => {
@@ -35,6 +40,8 @@ describe("the scheduled mail server pass", () => {
         expect(await runMailServerPass()).toEqual({ checked: 2, changed: 1, filed: 3 });
         expect(sweep).toHaveBeenCalledOnce();
         expect(collect).toHaveBeenCalledOnce();
+        expect(repair).toHaveBeenCalledOnce();
+        expect(apps).toHaveBeenCalledOnce();
     });
 
     it("is what the scheduler runs for the mail-server job", () => {
