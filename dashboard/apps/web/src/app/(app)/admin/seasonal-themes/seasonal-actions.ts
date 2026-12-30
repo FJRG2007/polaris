@@ -15,6 +15,7 @@ import { requireAdmin } from "@/lib/session";
 import {
     saveNewYearDesign,
     saveSeasonRule,
+    setNewYearChipAllowed,
     setSeasonsAllowed
 } from "@/lib/seasonal-service";
 
@@ -27,6 +28,22 @@ export async function setSeasonsAllowedAction(allowed: unknown): Promise<{ error
         await setSeasonsAllowed(parsed.data);
     } catch (caught) {
         console.error("[seasonal] switch failed", caught);
+        return { error: t("settings.seasonal.notSaved") };
+    }
+    revalidatePath("/", "layout");
+    return {};
+}
+
+/** Whether the New Year countdown shows all season long. */
+export async function setNewYearChipAction(allowed: unknown): Promise<{ error?: string }> {
+    await requireAdmin();
+    const parsed = z.boolean().safeParse(allowed);
+    const t = await getTranslations("admin");
+    if (!parsed.success) return { error: t("settings.seasonal.notSaved") };
+    try {
+        await setNewYearChipAllowed(parsed.data);
+    } catch (caught) {
+        console.error("[seasonal] countdown switch failed", caught);
         return { error: t("settings.seasonal.notSaved") };
     }
     revalidatePath("/", "layout");

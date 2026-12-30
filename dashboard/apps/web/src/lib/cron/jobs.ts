@@ -80,6 +80,8 @@ import { pruneMoveHistory, sweepLeftCopies, sweepStorageMoves } from "@/lib/stor
 import { sweepAppStorage } from "@/lib/storage-moves/app-storage";
 import { sweepServerMoves } from "@/lib/server-moves/service";
 import { sweepStandbys } from "@/lib/server-moves/standby";
+import { sweepEmptying } from "@/lib/server-moves/empty";
+import { sweepPrivatePaths } from "@/lib/private-paths/service";
 import { liftExpiredSuspensions } from "@/lib/user-admin-service";
 import { sweepBadgeUnlocks } from "@/lib/badges/badge-service";
 import { sweepSilentSessions, sweepStalledStarts } from "@/lib/agents/session-runtime";
@@ -556,6 +558,25 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // are carried outside it.
         leaseMs: 2 * MINUTE,
         run: sweepStandbys
+    },
+    {
+        key: "server-emptying",
+        // Every minute: the next service leaves soon after the one before arrived.
+        everyMs: MINUTE,
+        // Leased: two passes would each start a service moving, and only one goes at
+        // a time.
+        leaseMs: 10 * MINUTE,
+        run: sweepEmptying
+    },
+    {
+        key: "private-paths",
+        // The connections that let services on different servers call each other by
+        // name: brought up where they are needed, taken away where nothing needs them.
+        everyMs: 2 * MINUTE,
+        // Leased: two passes would start the same ends twice. Long enough for several
+        // servers that do not answer.
+        leaseMs: 15 * MINUTE,
+        run: () => sweepPrivatePaths()
     },
     {
         key: "storage-move-leftovers",

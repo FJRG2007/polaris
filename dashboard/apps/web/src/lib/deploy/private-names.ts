@@ -722,6 +722,13 @@ export interface PrivateNetworkPeer {
     readonly serverName: string;
 }
 
+/** A caller on another server that cannot reach it. */
+export interface CutOffPeer extends PrivateNetworkPeer {
+    /** The server whose ports for private paths did not answer; null where no path can
+     *  carry the call at all. */
+    readonly closedOn: string | null;
+}
+
 export interface CrossLinkView {
     readonly id: string;
     /** "in": the other project's service calls this one. "out": this one calls it. */
@@ -730,7 +737,8 @@ export interface CrossLinkView {
     readonly projectName: string;
     /** The name the caller uses: `<name>.<project>.polaris.internal`. */
     readonly domain: string;
-    readonly sameServer: boolean;
+    /** Whether the two can reach each other from where they run. */
+    readonly reaches: boolean;
 }
 
 export interface PrivateNetworkView {
@@ -754,10 +762,11 @@ export interface PrivateNetworkView {
     readonly sharedEnvironment: boolean;
     /** Only the services linked to it on the canvas can reach it. */
     readonly linksMode: boolean;
-    /** Services that can call it by name: same environment, same server. */
+    /** Services that can call it by name: those of its environment, on this server and,
+     *  over a private path, on the others. */
     readonly reach: PrivateNetworkPeer[];
     /** Services of its environment on other servers, which cannot. */
-    readonly unreachable: PrivateNetworkPeer[];
+    readonly unreachable: CutOffPeer[];
     readonly crossLinks: CrossLinkView[];
     /** Whether its server carries links between projects at all. */
     readonly crossLinksOffered: boolean;
@@ -890,8 +899,8 @@ export async function privateNetworkView(
     ]);
 
     // Who can call it by name: in `links` mode the services linking to it, else
-    // every service of the environment - on the same server only, since names are
-    // a property of one machine's networks.
+    // every service of the environment. From another server they go over a private
+    // path, made as soon as one of them names it.
     const linking = new Set(
         linksOfLayout(service.environment.layout)
             .filter((link) => link.target === service.id)
@@ -905,6 +914,21 @@ export async function privateNetworkView(
         name: peer.name,
         serverName: targetLabel(peer.target, machine)
     });
+
+    // Cycle: finding who calls whom reads the names from here.
+    const [{ pathService }, { pathsTo }] = await Promise.all([
+        import("@/lib/private-paths/find"),
+        import("@/lib/private-paths/service")
+    ]);
+    const [facts, paths] = await Promise.all([pathService(kind, id), pathsTo(id)]);
+    const carried = facts !== null && !facts.fixed && facts.ports.length > 0;
+    const closed = new Map(
+        paths.flatMap((path) =>
+            path.state === "down" ? [[path.targetId, path.server ?? ""] as const] : []
+        )
+    );
+    const reaches = (serverId: string) =>
+        serverId === service.target.id || (carried && !closed.has(serverId));
 
     const port =
         "sourceType" in service ? containerPortOf(service) : defaultDbPort(service.image) || null;
@@ -927,11 +951,17 @@ export async function privateNetworkView(
             port !== null,
         sharedEnvironment: mode === "shared",
         linksMode: mode === "links",
-        reach: callers.filter((peer) => peer.target.id === service.target.id).map(asPeer),
-        unreachable: callers.filter((peer) => peer.target.id !== service.target.id).map(asPeer),
+        reach: callers.filter((peer) => reaches(peer.target.id)).map(asPeer),
+        unreachable: callers
+            .filter((peer) => !reaches(peer.target.id))
+            .map((peer) => ({
+                ...asPeer(peer),
+                closedOn: carried ? closed.get(peer.target.id) || asPeer(peer).serverName : null
+            })),
         crossLinks: links.map(({ serverId, ...link }) => ({
             ...link,
-            sameServer: serverId === service.target.id
+            // The path of a link is the called service's: from here only its own is known.
+            reaches: link.direction === "out" || reaches(serverId)
         })),
         crossLinksOffered: crossLinksOn(service.target)
     };
@@ -951,7 +981,7 @@ function linksOf(kind: PrivateKind, id: string) {
 async function crossLinksOf(
     kind: PrivateKind,
     id: string
-): Promise<(Omit<CrossLinkView, "sameServer"> & { serverId: string })[]> {
+): Promise<(Omit<CrossLinkView, "reaches"> & { serverId: string })[]> {
     const links = await prisma.privateLink.findMany({
         where: linksOf(kind, id),
         orderBy: { createdAt: "asc" },
@@ -1008,9 +1038,9 @@ export interface CrossLinkCandidate {
 }
 
 /**
- * The applications of the owner's other projects, on the same server, that the
- * user may configure - the ones that can be given a way through to this service.
- * A service on another server is left out: names do not cross machines.
+ * The applications of the owner's other projects that the user may configure - the
+ * ones that can be given a way through to this service. One on another server is only
+ * offered where a private path can carry its calls.
  */
 export async function crossLinkCandidates(
     kind: PrivateKind,
@@ -1026,10 +1056,14 @@ export async function crossLinkCandidates(
             ? await prisma.application.findUnique({ where: { id }, select })
             : await prisma.managedDatabase.findUnique({ where: { id }, select });
     if (!service) return [];
+    const { pathService } = await import("@/lib/private-paths/find");
+    const facts = await pathService(kind, id);
     const [apps, linked] = await Promise.all([
         prisma.application.findMany({
             where: {
-                targetId: service.targetId,
+                ...(facts && !facts.fixed
+                    ? { target: { runtime: { not: "swarm" } } }
+                    : { targetId: service.targetId }),
                 environment: {
                     projectId: { not: service.environment.projectId },
                     project: { ownerId: service.environment.project.ownerId }
@@ -1102,8 +1136,13 @@ export async function addCrossLink(
     if (!target || !source) throw new PrivateLinkRefusal("missing");
     if (target.environment.projectId === source.environment.projectId)
         throw new PrivateLinkRefusal("sameProject");
-    if (target.targetId !== source.targetId) throw new PrivateLinkRefusal("otherServer");
-    if (!crossLinksOn(target.target)) throw new PrivateLinkRefusal("unsupported");
+    if (![target.target, source.target].every(crossLinksOn))
+        throw new PrivateLinkRefusal("unsupported");
+    if (target.targetId !== source.targetId) {
+        const { pathService } = await import("@/lib/private-paths/find");
+        const facts = await pathService(kind, id);
+        if (!facts || facts.fixed) throw new PrivateLinkRefusal("otherServer");
+    }
     const key = { targetKind: kind, targetId: id, sourceId };
     if (!(await prisma.privateLink.findUnique({ where: { targetKind_targetId_sourceId: key } }))) {
         const counts = await Promise.all([
@@ -1128,7 +1167,7 @@ export async function crossLinkOf(linkId: string) {
 /**
  * Close a link between two projects, taking effect at once from either side.
  *
- * Every container is taken off the link's network on the server both services
+ * Every container is taken off the link's network on the servers the two services
  * run on before the row goes, and the row only goes once that worked. Waiting
  * for a redeploy would leave access open - a database is never restarted for a
  * name - and deleting the row first would say it is closed while it is not. If
@@ -1138,6 +1177,7 @@ export async function revokeCrossLink(link: {
     readonly id: string;
     readonly targetKind: string;
     readonly targetId: string;
+    readonly sourceId: string;
 }): Promise<void> {
     const select = {
         target: {
@@ -1149,10 +1189,15 @@ export async function revokeCrossLink(link: {
         link.targetKind === "database"
             ? await prisma.managedDatabase.findUnique({ where: { id: link.targetId }, select })
             : await prisma.application.findUnique({ where: { id: link.targetId }, select });
-    // A target that is gone has no container left on the link to take off.
-    if (service && crossLinksOn(service.target)) {
+    const source = await prisma.application.findUnique({ where: { id: link.sourceId }, select });
+    // A service that is gone has no container left on the link to take off. Where the two
+    // run apart, what answers for one beside the other is on the link's network too.
+    const ends = [service, source].filter((one) => one !== null);
+    const servers = new Map(ends.map((one) => [one.target.id, one]));
+    for (const { target, environment } of servers.values()) {
+        if (!crossLinksOn(target)) continue;
         const { getPorts } = await import("./runtime");
-        const ports = await getPorts(service.target, service.environment.project.ownerId);
+        const ports = await getPorts(target, environment.project.ownerId);
         try {
             await ports.cutNetwork(crossLinkNetwork(link.id));
         } catch (error) {
