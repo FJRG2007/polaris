@@ -78,7 +78,7 @@ export async function progressOf(userId: string, game: PartyKind | null): Promis
                       bestScore: own?.bestScore ?? null,
                       fastestWinMs: own?.fastestWinMs ?? null
                   },
-        achievements: ACHIEVEMENTS.filter((each) => each.game === game).map((each) => {
+        achievements: ACHIEVEMENTS.filter((each) => each.game === null || each.game === game).map((each) => {
             const at = unlocked.get(each.id);
             return each.hidden && !at
                 ? { secret: true }
