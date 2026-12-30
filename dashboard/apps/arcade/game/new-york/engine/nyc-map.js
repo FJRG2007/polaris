@@ -1,7 +1,8 @@
 import { GEO } from './nyc-geodata.js';
 import { buildSlice } from './build-slice.js';
-import { formatNumber, onLocaleChange, t } from './i18n.js';
+import { formatNumber, onLocaleChange, t } from '../../../engine/shooter/i18n.js';
 import { pinToRadar } from './player-markers.js';
+import { canonical } from '../../../engine/shooter/input/keybindings.js';
 import {
   ROADS,
   BLOCKS,
@@ -389,6 +390,19 @@ class MapView {
 }
 
 // Player heading arrow at the (already rotated) origin: white for the reader, on a dark halo
+// Where a vehicle can be got into: a colored dot by kind
+const VEHICLE_DOTS = { car: '#ffbe14', cyclist: '#3ea6ff', helicopter: '#ff5ab4' };
+
+function drawVehicle(ctx, x, y, mode, radius) {
+  ctx.beginPath();
+  ctx.arc(x, y, mode === 'helicopter' ? radius * 1.6 : radius, 0, Math.PI * 2);
+  ctx.fillStyle = VEHICLE_DOTS[mode] ?? '#ffffff';
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.65)';
+  ctx.stroke();
+}
+
 function drawPlayerArrow(ctx, tipY, halfWidth, tailY, fill = '#ffffff') {
   ctx.beginPath();
   ctx.moveTo(0, tipY);
@@ -448,12 +462,11 @@ function drawWaypoint(ctx, x, y, r) {
 const overlaps = (boxes, b) => boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
 
 class NYCMapSystem {
-  constructor({ controllerManager, cameraSystem, remotePlayers, allBlocks = [], onTeleport, onToggle }) {
+  constructor({ controllerManager, cameraSystem, remotePlayers, allBlocks = [], onToggle }) {
     this.controllerManager = controllerManager;
     this.remotePlayers = remotePlayers;
     this.cameraSystem = cameraSystem;
     this.allBlocks = allBlocks;
-    this.onTeleport = onTeleport;
     this.onToggle = onToggle;
 
     this.miniCanvas = document.getElementById('minimap-canvas');
@@ -571,7 +584,7 @@ class NYCMapSystem {
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Escape' && this.isFullMapOpen) {
         this.toggleFullMap(false);
-      } else if (e.code === 'KeyM' && !isTypingInField(e)) {
+      } else if (canonical(e.code) === 'KeyM' && !isTypingInField(e)) {
         this.toggleFullMap(!this.isFullMapOpen);
       }
     });
@@ -633,9 +646,6 @@ class NYCMapSystem {
               z: wPos.z,
               name: getLocationLabel(wPos.x, wPos.z)
             };
-            if (this.onTeleport) {
-              this.onTeleport(wPos.x, wPos.z);
-            }
             this.renderFullMap();
           }
         }
@@ -1080,6 +1090,10 @@ class NYCMapSystem {
       }
     }
 
+    for (const vehicle of this.controllerManager.fleet?.markers(ent.position.x, ent.position.z) ?? []) {
+      drawVehicle(ctx, toX(vehicle.x), toY(vehicle.z), vehicle.mode, 2.5);
+    }
+
     // The other players
     for (const other of this.remotePlayers?.list() ?? []) {
       const pin = pinToRadar(toX(other.x), toY(other.z), Math.min(w, h) * 0.46);
@@ -1158,6 +1172,11 @@ class NYCMapSystem {
       const wy = toY(this.waypoint.z);
       drawRoute(ctx, toX(ent.position.x), toY(ent.position.z), wx, wy, 4);
       drawWaypoint(ctx, wx, wy, 7);
+    }
+
+    // Vehicles to be had around the player
+    for (const vehicle of this.controllerManager.fleet?.markers(ent.position.x, ent.position.z, 260) ?? []) {
+      drawVehicle(ctx, toX(vehicle.x), toY(vehicle.z), vehicle.mode, 3.5);
     }
 
     // The other players, with their names

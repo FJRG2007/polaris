@@ -40,6 +40,7 @@ import { sweepRetention } from "@/lib/retention-service";
 import { syncAllPolicies } from "@/lib/router/equipment/clients/policies";
 import { reconcileSavedWifi } from "@/lib/router/equipment/wifi-reconcile";
 import { watchRouters } from "@/lib/router/alerts/service";
+import { scanDueRouters } from "@/lib/router/recommendations/service";
 import { runAnnouncementClock } from "@/lib/announcements/service";
 import { compactOutages } from "@/lib/connectivity/outage-tracker";
 import { pollStarlink } from "@/lib/router/starlink/service";
@@ -310,6 +311,16 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // Reuses the status and the device list Router already reads; a router that
         // does not answer is itself the news, and the rest keep their state.
         run: () => watchRouters()
+    },
+    {
+        key: "router-recommendations",
+        // Every hour it only looks at the routers whose last scan is six hours old.
+        everyMs: HOUR,
+        // Leased: two runners would send the same notice twice.
+        leaseMs: 2 * HOUR,
+        // Reaches into the operator's routers.
+        heavy: true,
+        run: () => scanDueRouters()
     },
     {
         key: "connectivity-outages",

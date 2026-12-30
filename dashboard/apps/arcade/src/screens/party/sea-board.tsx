@@ -37,7 +37,7 @@ function hullPath(length: number): string {
 export function Hull({ id, length }: { id: number; length: number }) {
     return (
         <g data-ship={id}>
-            <path d={hullPath(length)} fill={SHIP_COLORS[id]} stroke="#0f172a" strokeWidth="5" />
+            <path d={hullPath(length)} fill={SHIP_COLORS[id % SHIP_COLORS.length]} stroke="#0f172a" strokeWidth="5" />
             <rect x="30" y="32" width={length * UNIT - 90} height="36" rx="18" fill="#ffffff40" />
             {Array.from({ length: length - 1 }, (_, deck) => (
                 <circle
@@ -370,10 +370,18 @@ export function SeaBoard({
 }
 
 /** The fleet as a row of small hulls, the sunk ones struck out. */
-export function FleetStrip({ sunk, label }: { sunk: readonly number[]; label: string }) {
+export function FleetStrip({
+    fleet = sea.FLEET,
+    sunk,
+    label
+}: {
+    fleet?: readonly number[];
+    sunk: readonly number[];
+    label: string;
+}) {
     return (
         <div role="img" aria-label={label} className="flex min-w-0 flex-wrap justify-center gap-2">
-            {sea.FLEET.map((length, id) => (
+            {fleet.map((length, id) => (
                 <svg
                     key={id}
                     viewBox={`0 0 ${length * UNIT} ${UNIT}`}

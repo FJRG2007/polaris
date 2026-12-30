@@ -6,6 +6,7 @@
  * costs one attempt per vehicle, not one with every position that arrives.
  */
 
+import "../../../arcade/game/new-york/engine/setup.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const models = vi.hoisted(() => ({ build: vi.fn() }));
@@ -34,7 +35,7 @@ async function embedded() {
     const postMessage = vi.fn();
     vi.stubGlobal("parent", { postMessage });
     vi.resetModules();
-    const embed = await import("../../../arcade/game/new-york/engine/embed.js");
+    const embed = await import("../../../arcade/engine/shooter/embed.js");
     const sent = () => postMessage.mock.calls.map(([message]) => message.type as string);
     return { embed, sent };
 }
@@ -78,7 +79,7 @@ describe("a player whose model cannot be built", () => {
             throw new Error("no geometry");
         });
         const listeners: ((players: unknown[]) => void)[] = [];
-        vi.doMock("../../../arcade/game/new-york/engine/embed.js", () => ({
+        vi.doMock("../../../arcade/engine/shooter/embed.js", () => ({
             onPlayers: (listener: (players: unknown[]) => void) => listeners.push(listener)
         }));
         const remote = await import("../../../arcade/game/new-york/engine/remote-players.js");

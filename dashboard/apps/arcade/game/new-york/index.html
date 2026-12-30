@@ -82,7 +82,7 @@
     </div>
   </header>
 
-  <!-- Top-Right Toolbar: Time of Day, Teleport, Map & Clean View -->
+  <!-- Top-Right Toolbar: Time of Day, Map & Clean View -->
   <div class="hud hud-top-right">
     <div id="hud-toolbar" class="panel toolbar">
       <div class="time-switch" role="group" data-t-aria="time.group">
@@ -100,9 +100,6 @@
         </button>
       </div>
       <span class="toolbar-divider" aria-hidden="true"></span>
-      <button id="btn-teleport" class="tool-btn" type="button" popovertarget="teleport-popover" data-t-title="toolbar.teleportHint">
-        <svg class="icon" aria-hidden="true"><use href="#i-pin"/></svg><span class="tool-label" data-t="toolbar.teleport"></span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-down"/></svg>
-      </button>
       <button id="btn-open-map" class="tool-btn" type="button" data-t-title="toolbar.mapHint" data-t-key="M">
         <svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span class="tool-label" data-t="toolbar.map"></span><kbd>M</kbd>
       </button>
@@ -120,19 +117,6 @@
         <svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg>
       </button>
     </div>
-  </div>
-
-  <!-- Teleport Destinations (native popover: light-dismiss & Esc) -->
-  <div id="teleport-popover" class="popover" popover data-side="below" data-anchor="hud-toolbar" data-t-aria="toolbar.teleportHint">
-    <div class="pop-title" data-t="teleport.title"></div>
-    <button id="tp-empire" class="pop-item tp-btn" data-teleport="empire" type="button"><span class="pop-name">Empire State Building</span><span class="pop-sub">5th Ave · Midtown</span></button>
-    <button id="tp-timessq" class="pop-item tp-btn" data-teleport="timessq" type="button"><span class="pop-name">Times Square</span><span class="pop-sub">7th Ave · Theater District</span></button>
-    <button id="tp-chrysler" class="pop-item tp-btn" data-teleport="chrysler" type="button"><span class="pop-name">Chrysler Building</span><span class="pop-sub">Lexington Ave · Midtown East</span></button>
-    <button id="tp-grandcentral" class="pop-item tp-btn" data-teleport="grandcentral" type="button"><span class="pop-name">Grand Central Terminal</span><span class="pop-sub">Park Ave · Midtown East</span></button>
-    <button id="tp-bryant" class="pop-item tp-btn" data-teleport="bryant" type="button"><span class="pop-name">Bryant Park</span><span class="pop-sub">6th Ave · Midtown</span></button>
-    <button id="tp-flatiron" class="pop-item tp-btn" data-teleport="flatiron" type="button"><span class="pop-name">Flatiron Building</span><span class="pop-sub">5th Ave · Flatiron District</span></button>
-    <button id="tp-centralpark" class="pop-item tp-btn" data-teleport="centralpark" type="button"><span class="pop-name">Central Park</span><span class="pop-sub">6th Ave · Central Park South</span></button>
-    <button id="tp-owtc" class="pop-item tp-btn" data-teleport="owtc" type="button"><span class="pop-name">One World Trade Center</span><span class="pop-sub">Vesey St · Financial District</span></button>
   </div>
 
   <!-- Graphics quality: a change restarts the city at the new level -->
@@ -155,24 +139,9 @@
     </aside>
   </div>
 
-  <!-- Bottom-Center: Third-Person Mode Switcher & Controls Guide -->
+  <!-- Bottom-Center: Controls Guide -->
   <footer class="hud hud-bottom-center">
     <div id="hud-controls-hint" class="controls-hint"></div>
-    <nav id="mode-switch" class="panel mode-switch" data-t-aria="modes.group">
-      <span class="mode-indicator" aria-hidden="true"></span>
-      <button id="mode-person" class="mode-btn" data-mode="person" type="button" data-t-title="modes.person" data-t-key="1">
-        <svg class="icon" aria-hidden="true"><use href="#i-walk"/></svg><span class="mode-label" data-t="modes.person"></span><kbd>1</kbd>
-      </button>
-      <button id="mode-car" class="mode-btn active" data-mode="car" type="button" data-t-title="modes.car" data-t-key="2">
-        <svg class="icon" aria-hidden="true"><use href="#i-car"/></svg><span class="mode-label" data-t="modes.car"></span><kbd>2</kbd>
-      </button>
-      <button id="mode-cyclist" class="mode-btn" data-mode="cyclist" type="button" data-t-title="modes.cyclist" data-t-key="3">
-        <svg class="icon" aria-hidden="true"><use href="#i-bike"/></svg><span class="mode-label" data-t="modes.cyclist"></span><kbd>3</kbd>
-      </button>
-      <button id="mode-helicopter" class="mode-btn" data-mode="helicopter" type="button" data-t-title="modes.helicopter" data-t-key="4">
-        <svg class="icon" aria-hidden="true"><use href="#i-heli"/></svg><span class="mode-label" data-t="modes.helicopter"></span><kbd>4</kbd>
-      </button>
-    </nav>
   </footer>
 
   <!-- Bottom-Right: Speed Cluster & Camera Switcher -->
@@ -345,11 +314,11 @@
       </header>
       <div class="menu-view" data-view="main">
         <button class="menu-item" type="button" data-menu-action="resume"><span class="menu-name" data-t="menu.resume"></span><kbd>Esc</kbd></button>
+        <button class="menu-item" type="button" data-menu-action="toolbar"><span class="menu-name" data-t="menu.toolbar"></span></button>
         <button class="menu-item" type="button" data-menu-open="graphics"><span class="menu-name" data-t="menu.graphics"></span><span class="menu-value" data-menu-value="graphics"></span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
         <button class="menu-item" type="button" data-menu-open="controls"><span class="menu-name" data-t="menu.controls"></span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
         <button class="menu-item" type="button" data-menu-action="pair"><span class="menu-name" data-t="menu.phone"></span><span class="menu-value" data-menu-value="pads"></span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
         <button class="menu-item" type="button" data-menu-open="sound"><span class="menu-name" data-t="menu.sound"></span><span class="menu-value" data-menu-value="sound"></span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
-        <button class="menu-item" type="button" data-menu-open="mode"><span class="menu-name" data-t="menu.mode"></span><span class="menu-value" data-menu-value="mode"></span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
         <button class="menu-item" type="button" data-call-action="mic" hidden><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg><span class="menu-name"></span></button>
         <button class="menu-item" type="button" data-call-action="leave-game" hidden><svg class="icon" aria-hidden="true"><use href="#i-exit"/></svg><span class="menu-name" data-t="menu.callBack"></span></button>
         <button class="menu-item menu-exit" type="button" data-call-action="leave-call" hidden><svg class="icon" aria-hidden="true"><use href="#i-hang-up"/></svg><span class="menu-name" data-t="menu.callLeave"></span></button>
@@ -366,18 +335,13 @@
       <div class="menu-view" data-view="controls" hidden>
         <label class="menu-range"><span class="menu-name" data-t="menu.lookSensitivity"></span><input id="menu-look" type="range" min="25" max="250" step="5" value="100" /><output id="menu-look-value" for="menu-look"></output></label>
         <button id="menu-invert-y" class="menu-item menu-option" type="button" role="switch" aria-checked="false"><span class="menu-name" data-t="menu.invertY"></span><span class="menu-switch" aria-hidden="true"></span></button>
+        <div id="menu-bindings"></div>
         <div id="menu-controls" class="menu-controls"></div>
       </div>
       <div class="menu-view" data-view="sound" hidden>
         <button id="menu-sound-toggle" class="menu-item menu-option" type="button" role="switch" aria-checked="true"><span class="menu-name" data-t="menu.soundOn"></span><span class="menu-switch" aria-hidden="true"></span></button>
         <label class="menu-range"><span class="menu-name" data-t="menu.volume"></span><input id="menu-volume" type="range" min="0" max="100" step="5" value="100" /><output id="menu-volume-value" for="menu-volume"></output></label>
         <p id="menu-sound-unavailable" class="menu-note" data-t="menu.noAudio" hidden></p>
-      </div>
-      <div class="menu-view" data-view="mode" hidden>
-        <button class="menu-item menu-option" data-mode="person" data-menu-close type="button"><svg class="icon" aria-hidden="true"><use href="#i-walk"/></svg><span class="menu-name" data-t="modes.person"></span><kbd>1</kbd><svg class="icon menu-check" aria-hidden="true"><use href="#i-check"/></svg></button>
-        <button class="menu-item menu-option" data-mode="car" data-menu-close type="button"><svg class="icon" aria-hidden="true"><use href="#i-car"/></svg><span class="menu-name" data-t="modes.car"></span><kbd>2</kbd><svg class="icon menu-check" aria-hidden="true"><use href="#i-check"/></svg></button>
-        <button class="menu-item menu-option" data-mode="cyclist" data-menu-close type="button"><svg class="icon" aria-hidden="true"><use href="#i-bike"/></svg><span class="menu-name" data-t="modes.cyclist"></span><kbd>3</kbd><svg class="icon menu-check" aria-hidden="true"><use href="#i-check"/></svg></button>
-        <button class="menu-item menu-option" data-mode="helicopter" data-menu-close type="button"><svg class="icon" aria-hidden="true"><use href="#i-heli"/></svg><span class="menu-name" data-t="modes.helicopter"></span><kbd>4</kbd><svg class="icon menu-check" aria-hidden="true"><use href="#i-check"/></svg></button>
       </div>
     </div>
   </dialog>

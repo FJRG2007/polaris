@@ -4,7 +4,7 @@ import { createPedestrianSystem } from './pedestrian-system.js';
 import { vehicleContact, resolveVehicleContact, sweptVehicleContact } from './vehicle-physics.js';
 import { signalPhase, walkSignal } from './city-config.js';
 import { cityUniforms, createContactShadowMaterial, createCarFlareMaterial } from './tsl-materials.js';
-import { HEADLIGHTS, brakeLamp, createVehicleHeadlight, placeVehicleHeadlight } from './vehicle-lights.js';
+import { HEADLIGHTS, brakeLamp, createVehicleHeadlight, placeVehicleHeadlight } from '../../../engine/shooter/world/vehicle-lights.js';
 import {
   BODY_SPECS,
   buildCarGeometry,
@@ -673,6 +673,36 @@ async function createTrafficSystem(scene, sidewalks, obstacles, signalIntersecti
     return v.pAhead - v.half - player.halfL;
   }
 
+  // What stands in the road that is not traffic (cars the player left): set with setRoadblocks
+  let roadblockSource = () => [];
+  let roadblocks = [];
+  // Room left short of one, enough to pull out round it
+  const BLOCK_STANDOFF = 5;
+
+  // Gap to the nearest roadblock in the way of v along the lane `off` metres to the right of it, or of its own body
+  // when that is about to touch it. Only a real overlap counts: a car parked at the curb clears the lane beside it.
+  function blockGap(v, off) {
+    let gap = Infinity;
+    if (!roadblocks.length) return gap;
+    const fx = Math.sin(v.yaw);
+    const fz = Math.cos(v.yaw);
+    for (const block of roadblocks) {
+      const dx = block.x - v.x;
+      const dz = block.z - v.z;
+      if (Math.abs(dx) > LOOKAHEAD + 10 || Math.abs(dz) > LOOKAHEAD + 10) continue;
+      const ahead = dx * fx + dz * fz;
+      if (ahead < 0) continue;
+      const right = dz * fx - dx * fz;
+      // as it lies across v's way
+      const c = Math.abs(Math.sin(block.heading) * fx + Math.cos(block.heading) * fz);
+      const s = Math.abs(Math.cos(block.heading) * fx - Math.sin(block.heading) * fz);
+      const aside = v.halfWidth + block.halfL * s + block.halfW * c - 0.12;
+      const d = ahead - v.half - block.halfL * c - block.halfW * s;
+      if (Math.abs(right - off) < aside || (Math.abs(right) < aside && d < 1.2)) gap = Math.min(gap, d);
+    }
+    return gap;
+  }
+
   // =========================================================================
   // 5. DRIVING
   // =========================================================================
@@ -1007,7 +1037,7 @@ async function createTrafficSystem(scene, sidewalks, obstacles, signalIntersecti
     if (v.move.out[v.lane] < 0) {
       const t = v.lane + Math.sign(nearestLane(v.move, v.lane) - v.lane);
       if (laneSafe(v, t, -4)) target = t;
-    } else if (v.speed > 2) {
+    } else if (v.speed > 2 || v.blocked) {
       let best = laneAcc(v, v.lane) + 0.6;
       for (let t = v.lane - 1; t <= v.lane + 1; t += 2) {
         if (t < 0 || t >= e.lanes.length || v.move.out[t] < 0 || !laneSafe(v, t, -3)) continue;
@@ -1056,6 +1086,8 @@ async function createTrafficSystem(scene, sidewalks, obstacles, signalIntersecti
     let worst = o ? brake(v, o.s - o.v.half - v.s - v.half, o.v.speed) : 0;
     const pg = playerGap(v, v.edge.lanes[t] - v.edge.lanes[v.lane] - v.dl);
     if (pg < LOOKAHEAD) worst = Math.min(worst, brake(v, pg, v.pSpeed));
+    const bg = blockGap(v, v.edge.lanes[t] - v.edge.lanes[v.lane] - v.dl);
+    if (bg < LOOKAHEAD) worst = Math.min(worst, stopAt(v, bg, BLOCK_STANDOFF));
     return freeAcc(v) + worst;
   }
 
@@ -1119,6 +1151,10 @@ async function createTrafficSystem(scene, sidewalks, obstacles, signalIntersecti
         v.leaderSpeed = v.pSpeed;
       }
     }
+    // a car left in its path: stop short of it
+    const bg = blockGap(v, v.conn ? 0 : -v.dl);
+    v.blocked = bg < LOOKAHEAD;
+    if (v.blocked) worst = Math.min(worst, stopAt(v, bg, BLOCK_STANDOFF));
     const acc = Math.min(freeAcc(v) + worst, (cap - v.speed) * 2);
     v.acc = clamp(acc, -9, v.driver.a);
     // dodging the player: braking (as hard as it can, unless that would stop it before it has swerved out of the way),
@@ -1905,6 +1941,7 @@ async function createTrafficSystem(scene, sidewalks, obstacles, signalIntersecti
     lastFocusZ = focusZ;
     refreshNear();
     updateView(camera);
+    roadblocks = roadblockSource();
 
     player.active = Boolean(playerEntity && activeMode !== 'helicopter' && playerEntity.position.y < 2.6);
     if (playerEntity) {
@@ -2023,9 +2060,42 @@ async function createTrafficSystem(scene, sidewalks, obstacles, signalIntersecti
     updateSparks(dt);
   }
 
+  // Cars the player may take: not the police's, and never a bus
+  const taken = {
+    nearest(x, z, reach) {
+      let best = null, bestDistance = reach;
+      for (const v of cars) {
+        if (!v.edge || v.isPolice) continue;
+        const distance = Math.hypot(v.x - x, v.z - z);
+        if (distance < bestDistance) [best, bestDistance] = [v, distance];
+      }
+      if (!best) return null;
+      const color = new THREE.Color(best.paint[0], best.paint[1], best.paint[2]).getHex();
+      return { ref: best, x: best.x, z: best.z, heading: best.yaw, speed: best.speed, look: { body: best.bodyType, color } };
+    },
+    // The cars and buses a round can strike
+    around(x, z, reach) {
+      const out = [];
+      for (const v of [...cars, ...buses]) {
+        if (!v.edge || Math.abs(v.x - x) > reach || Math.abs(v.z - z) > reach) continue;
+        out.push({ x: v.x, z: v.z, heading: v.yaw, look: { body: v.bus ? 'bus' : v.bodyType } });
+      }
+      return out;
+    },
+    // Off the road; the pool puts it back somewhere out of sight
+    take(v) {
+      v.edge = null;
+    }
+  };
+
   return {
     group,
     update,
+    takeable: taken,
+    /** `source()` gives what stands in the road besides traffic: [{ x, z, heading, halfL, halfW }]. */
+    setRoadblocks(source) {
+      roadblockSource = source;
+    },
     setCollisionListener,
     cars,
     buses,

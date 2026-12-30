@@ -6,9 +6,10 @@
 
 // @vitest-environment jsdom
 
+import "../../../arcade/game/new-york/engine/setup.js";
 import { describe, expect, it, vi } from "vitest";
 // @ts-expect-error the game's engine is plain JavaScript
-import { remoteFrame, TvRemote, withRemote } from "../../../arcade/game/new-york/engine/tv-remote.js";
+import { remoteFrame, TvRemote, withRemote } from "../../../arcade/engine/shooter/input/tv-remote.js";
 // @ts-expect-error the game's engine is plain JavaScript
 import { deviceQuality, renderScale } from "../../../arcade/game/new-york/engine/quality.js";
 

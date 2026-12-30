@@ -5,17 +5,22 @@
  * view in every follow camera and pauses only when the browser takes it away.
  */
 
+import { NEW_YORK_THEME } from "../../../arcade/game/new-york/engine/theme.js";
+import { wantedMode } from "../../../arcade/engine/shooter/modes/wanted.js";
+import "../../../arcade/game/new-york/engine/setup.js";
 import * as THREE from "../../../arcade/node_modules/three/build/three.webgpu.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { WEAPONS, createWeaponState } from "../../../arcade/game/new-york/engine/weapons.js";
-import { Shooter } from "../../../arcade/game/new-york/engine/shooter.js";
-import { CameraSystem } from "../../../arcade/game/new-york/engine/cameras.js";
-import * as models from "../../../arcade/game/new-york/engine/weapon-models.js";
-import * as effects from "../../../arcade/game/new-york/engine/shot-effects.js";
+import { createWeaponState } from "../../../arcade/engine/shooter/combat/weapons.js";
+import { Shooter } from "../../../arcade/engine/shooter/combat/shooter.js";
+import { CameraSystem } from "../../../arcade/engine/shooter/camera/cameras.js";
+import * as models from "../../../arcade/engine/shooter/combat/weapon-models.js";
+import * as effects from "../../../arcade/engine/shooter/combat/shot-effects.js";
 
 // The cameras only borrow a lawn height from the landmarks, which load the city data
 vi.mock("../../../arcade/game/new-york/engine/landmarks.js", () => ({ bryantParkLawn: () => 0 }));
+
+const WEAPONS = NEW_YORK_THEME.weapons;
 
 describe("weapon models", () => {
     it("builds one for every weapon, shared between holders", () => {
@@ -44,7 +49,7 @@ describe("shot effects", () => {
         expect(fx.light).toBeNull();
         for (let i = 0; i < 100; i++) fx.update(0.05);
         expect(fx.tracers.every((t: { mesh: THREE.Mesh }) => !t.mesh.visible)).toBe(true);
-        expect(fx.flash.visible).toBe(false);
+        expect(fx.flashes.every((f: { group: THREE.Group }) => !f.group.visible)).toBe(true);
     });
 
     it("finds the face of a building a bullet hit", () => {
@@ -72,6 +77,7 @@ describe("mouse look", () => {
         window.matchMedia = vi.fn(() => ({ matches: true })) as never;
         const cameras = new CameraSystem(canvas, { getActiveEntity: () => ({ type, heading: 0 }) });
         cameras.onLockLost = vi.fn();
+        vi.spyOn(document, "hasFocus").mockReturnValue(true);
         return cameras;
     }
 
@@ -139,6 +145,8 @@ describe("the shooter", () => {
             needsLock: () => false
         };
         const shooter = new Shooter({
+            theme: NEW_YORK_THEME,
+            mode: wantedMode,
             scene: new THREE.Scene(),
             cameraSystem,
             controllerManager: { activeMode: "person", personHidden: false, getActiveEntity: () => entity },
@@ -151,7 +159,7 @@ describe("the shooter", () => {
         for (const view of ["chase", "pov"]) {
             cameraSystem.activePresetId = view;
             for (const id of Object.keys(WEAPONS)) {
-                shooter.inventory[id] = createWeaponState(id);
+                shooter.inventory[id] = createWeaponState(WEAPONS[id]);
                 shooter.current = id;
                 shooter.input.fire = false;
                 shooter.update(0.5);
@@ -161,7 +169,7 @@ describe("the shooter", () => {
                 expect(shooter.inventory[id].magazine).toBe(before - 1);
                 expect(shooter.viewRoot.visible).toBe(view === "pov");
                 expect(shooter.playerGun.visible).toBe(view === "chase");
-                expect(shooter.effects.flash.visible).toBe(true);
+                expect(shooter.effects.flashes.some((f: { group: { visible: boolean } }) => f.group.visible)).toBe(true);
             }
         }
     });
@@ -173,6 +181,8 @@ describe("the crews", () => {
         const ground = (x: number) => (x > 0 ? 1.19 : 0);
         const entity = { position: new THREE.Vector3(), heading: 0, speed: 0 };
         const shooter = new Shooter({
+            theme: NEW_YORK_THEME,
+            mode: wantedMode,
             scene: new THREE.Scene(),
             cameraSystem: { camera: new THREE.PerspectiveCamera(), activePresetId: "chase" },
             controllerManager: { activeMode: "car", getActiveEntity: () => entity, getGroundHeight: ground },
