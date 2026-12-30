@@ -531,7 +531,7 @@ const createTool: McpTool<z.infer<typeof createInput>> = {
     title: "Create an automation",
     description:
         // i18n-ignore read by the calling model, not shown to a person
-        "Create an automation from a whole graph: a trigger and the steps it starts. By default it is saved as a draft that is NOT running; pass publish true when the person asked for a working automation, and read the first line of the answer: only LIVE means it runs. Read automations_node_types first.",
+        "Create an automation from a whole graph: a trigger and the steps it starts. Build the smallest graph that does it: one trigger listing every device it watches, one step per thing they are set to, and never a node per device or per pair. Include every device the person named. Then answer with one sentence saying what will happen and whether it is running or only a draft. By default it is saved as a draft that is NOT running; pass publish true when the person asked for a working automation, and read the first line of the answer: only LIVE means it runs. Read automations_node_types first.",
     input: createInput,
     category: "development",
     scope: "automations.use",

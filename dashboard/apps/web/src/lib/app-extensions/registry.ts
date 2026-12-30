@@ -132,6 +132,16 @@ export async function appAutomationNodeSlots(): Promise<Record<string, AppSlot>>
     return Object.fromEntries(found.filter((entry) => entry !== null));
 }
 
+/** The installed app that draws the simple automation editor, with its slot; null without one. */
+export async function appAutomationBuilder(): Promise<{ app: string; slot: AppSlot } | null> {
+    for (const extension of extensions()) {
+        if (!extension.automationBuilder || !(await isAppInstalled(extension.id))) continue;
+        const slot: AppSlot = { app: extension.id, kind: "automation-builder", props: null };
+        return { app: extension.id, slot: withBundleSlot(slot) };
+    }
+    return null;
+}
+
 /** The node types of the installed apps that a scene can switch off again. */
 export async function appSceneSteps(): Promise<string[]> {
     const lists = await Promise.all(

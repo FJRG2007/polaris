@@ -710,7 +710,9 @@
         "tidy": "Ordenar",
         "tidied": "Ordenado. Ctrl+Z lo deshace.",
         "runFromStarted": "Probando desde {name}",
-        "resizeNote": "Arrastra o Alt+flechas para el tamaño"
+        "resizeNote": "Arrastra o Alt+flechas para el tamaño",
+        "viewSimple": "Simple",
+        "simpleUnavailable": "Hace más de lo que muestra la vista simple: edítala aquí."
     },
     "stepStatus": {
         "ready": "Listo",
