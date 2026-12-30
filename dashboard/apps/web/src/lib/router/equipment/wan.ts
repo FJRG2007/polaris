@@ -414,10 +414,11 @@ export function viaInterface(gateway: string, port: string): string {
 /**
  * The probe's netwatch records. A test every three seconds of five pings: the
  * probe counts as down only when the whole test is lost, never on one dropped
- * ping. The thresholds are raised to the timeout: the defaults (average 100 ms)
- * call a slow satellite hop dead. `startup-delay` is 5 minutes by default, which
+ * ping. The thresholds are raised to the timeout: the defaults (average 100 ms,
+ * standard deviation 250 ms) call a slow or jittery satellite hop dead. Jitter
+ * (max - min, default 1 s) cannot pass the timeout, so it is left. `startup-delay` is 5 minutes by default, which
  * would leave a rebooted router unwatched.
- * https://help.mikrotik.com/docs/spaces/ROS/pages/8323208/Netwatch
+ * https://manual.mikrotik.com/docs/cli-reference/tool/netwatch/
  */
 function watchFields(host: string, down: string, up: string): Record<string, string> {
     return {
@@ -429,6 +430,7 @@ function watchFields(host: string, down: string, up: string): Record<string, str
         "packet-interval": "300ms",
         "thr-avg": "900ms",
         "thr-max": "900ms",
+        "thr-stdev": "900ms",
         "startup-delay": "0s",
         "down-script": down,
         "up-script": up
@@ -439,7 +441,7 @@ function watchFields(host: string, down: string, up: string): Record<string, str
  * Bumped whenever the records a saved plan renders to change, so routers that
  * already run one are brought to it without anybody pressing Apply.
  */
-export const WAN_RENDER_VERSION = "2";
+export const WAN_RENDER_VERSION = "3";
 
 /**
  * Lines whose addresses sit in the same network (two providers both on
@@ -902,6 +904,7 @@ const WAN_WRITABLE: Readonly<Record<string, readonly string[]>> = {
         "packet-interval",
         "thr-avg",
         "thr-max",
+        "thr-stdev",
         "startup-delay",
         "down-script",
         "up-script"

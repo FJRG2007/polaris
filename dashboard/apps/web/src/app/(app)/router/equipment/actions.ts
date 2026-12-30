@@ -9,6 +9,8 @@
 import { forgetSends, sendDevicesToFilter } from "@/lib/dns-blocker/auto-send";
 import type { Outage } from "@/lib/router/alerts/rules";
 import { recentOutages } from "@/lib/router/alerts/line-store";
+import { labelDishOutages } from "@/lib/router/starlink/service";
+import { starlinkPorts, type DishOutageLabel } from "@/lib/router/starlink/rules";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/session";
 import { recordAudit } from "@/lib/audit-service";
@@ -228,14 +230,33 @@ export async function readStarlinkAction(): Promise<Result<{ starlink: StarlinkV
     }
 }
 
+/** The outages of the lines through a Starlink dish, beside what it recorded. */
+async function withDish(
+    lines: WanPlan["lines"],
+    outages: Outage[]
+): Promise<(Outage & { dish?: DishOutageLabel })[]> {
+    const ports = starlinkPorts(
+        lines.map((line) => ({ port: line.interface, name: line.name, address: null }))
+    );
+    const through = outages.filter((one) => ports.has(one.line));
+    // A dish that cannot be read leaves the outages as they were.
+    const labels = await labelDishOutages(through).catch(() => []);
+    const found = new Map(through.map((one, index) => [one, labels[index]]));
+    return outages.map((one) => {
+        const dish = found.get(one);
+        return dish ? { ...one, dish } : one;
+    });
+}
+
 export async function readWanPlanAction(
     input: unknown
-): Promise<Result<{ wan: WanPlan; pppoeKept: string[]; outages: Outage[] }>> {
+): Promise<Result<{ wan: WanPlan; pppoeKept: string[]; outages: (Outage & { dish?: DishOutageLabel })[] }>> {
     await requireAdmin();
     try {
         const { id } = idSchema.parse(input);
         const view = await networks.readWanView(id);
-        return { ...view, outages: await recentOutages(id) };
+        const outages = await recentOutages(id);
+        return { ...view, outages: await withDish(view.wan.lines, outages) };
     } catch (error) {
         return failed(error);
     }

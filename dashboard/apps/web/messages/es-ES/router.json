@@ -735,6 +735,9 @@
         "hairpin": "Acceder desde dentro",
         "hairpinHint": "Los dispositivos de tus redes usan la dirección pública para llegar a estos puertos.",
         "starlink": {
+            "shadowed": "Una red privada de este servidor usa las mismas direcciones que la antena de Starlink. Polaris lo está arreglando solo: llega a la antena por otro camino y moverá la red cuando eso no detenga ninguna de tus aplicaciones.",
+            "duringOutage": "Antena: {cause}, {duration}",
+            "duringReboot": "Antena: se reinició",
             "title": "Starlink",
             "description": "La antena, leída desde su propia dirección en la red del router de Starlink.",
             "stale": "La antena no responde. Se muestra lo que dijo {time}.",

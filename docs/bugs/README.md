@@ -13,7 +13,7 @@ Security findings are not kept here; they live in
 To file a report, add one file and nothing else:
 
 1. Pick the folder it belongs to: `accounts-and-security`, `calls`, `cameras`, `chat`, `ci-and-releases`, `dashboard`, `desktop-and-clients`, `device-plugins`, `game-servers`, `hospitality`, `infrastructure`, `mail`, `polar`, `terminal-and-remote-desktops`. A report goes where its subject is, not where it was seen; with two areas, the first is the subject.
-2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0499** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
+2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0503** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
 3. Start it with the header the row is written from: `# BUG-NNNN: <title>`, then `- Area:`, `- Status:`, `- Reported:` and `- Where:` lines. A field left out is shown as `-`.
 
 The row is written once, on main. When a report's status changes, change its row by hand too.
@@ -485,3 +485,4 @@ A new folder is for a subject with several reports, never for one. A report left
 | [BUG-0433](desktop-and-clients/BUG-0433-comet-opens-off-center-on-a-wide-display.md) | Comet sometimes opened far to the right of the screen, over another app | desktop-and-clients | Desktop app | Fixed, watching (reopened 2026-12-25) | clients/desktop/src/main/launcher.ts, clients/desktop/src/main/launcher-placement.ts | 2026-12-20 |
 | [BUG-0481](infrastructure/BUG-0481-gree-unit-silent-on-a-network-leg.md) | A Gree air conditioner went offline on a network leg | infrastructure | Places | Duplicate of BUG-0468 | dashboard/apps/places/src/screens/devices/climate-controls.tsx | 2026-12-26 |
 | [BUG-0482](infrastructure/BUG-0482-lg-speakers-found-but-never-added.md) | LG speakers found on the network were never added to Places | infrastructure | Places | Fixed, not verified end to end | dashboard/apps/places/src/lib/speaker-adopt.ts | 2026-12-26 |
+| [BUG-0502](infrastructure/BUG-0502-starlink-dish-hidden-by-a-private-network.md) | A private network took the Starlink dish's address | infrastructure | Router, Starlink; Deploy private networks | Fixed, not verified on a server | crates/polaris-hostd/src/subnets.rs, crates/polaris-hostd/src/dish.rs, crates/polaris-hostd/src/networks.rs | 2026-12-30 |

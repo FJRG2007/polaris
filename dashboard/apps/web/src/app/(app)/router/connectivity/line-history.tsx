@@ -13,6 +13,7 @@ import { routerPath } from "../equipment/sections";
 import { useDisplayFormat } from "@/components/display-format";
 import { useLiveResource } from "@/components/use-live-resource";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { DishWords } from "../dish-words";
 import type { LineHistory, RouterLineHistory } from "@/lib/router/alerts/line-report";
 
 /** The pass that watches the lines runs once a minute. */
@@ -148,7 +149,7 @@ function LineCard({ line }: { line: LineHistory }) {
                 ) : (
                     <ul className="flex max-h-48 min-w-0 flex-col gap-1 overflow-y-auto overscroll-contain text-xs">
                         {line.outages.map((one) => (
-                            <li key={one.from} className="flex min-w-0 justify-between gap-3">
+                            <li key={one.from} className="flex min-w-0 flex-wrap justify-between gap-x-3">
                                 <span className="min-w-0 break-words text-muted-foreground">
                                     {one.to === null
                                         ? t("lineHistory.ongoing", {
@@ -162,6 +163,7 @@ function LineCard({ line }: { line: LineHistory }) {
                                 <span className="shrink-0 tabular-nums">
                                     {lasted(one.from, one.to)}
                                 </span>
+                                <DishWords label={one.dish} />
                             </li>
                         ))}
                         {line.more > 0 ? (

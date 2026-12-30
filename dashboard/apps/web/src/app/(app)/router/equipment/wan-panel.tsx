@@ -28,6 +28,8 @@ import { ForwardsList, PppoeAdvanced, PppoeFields } from "./wan-pppoe";
 import { RosForwardDialog } from "./forward-dialog";
 import type { RosForward } from "@/lib/router/equipment/forwards";
 import type { RosStatus, RosWan } from "@/lib/router/equipment/routeros";
+import { DishWords } from "../dish-words";
+import type { DishOutageLabel } from "@/lib/router/starlink/rules";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ROLLBACK_SECONDS } from "@/lib/router/equipment/reconcile";
 import {
@@ -740,7 +742,7 @@ function Outages({
     outages,
     lines
 }: {
-    outages: readonly Outage[];
+    outages: readonly (Outage & { dish?: DishOutageLabel })[];
     lines: readonly RouterWanLine[];
 }) {
     const t = useTranslations("router");
@@ -767,6 +769,7 @@ function Outages({
                                       from: format.dateTime(one.from),
                                       to: format.dateTime(one.to)
                                   })}
+                            <DishWords label={one.dish} />
                         </li>
                     );
                 })}

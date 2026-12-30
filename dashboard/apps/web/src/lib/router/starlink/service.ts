@@ -13,7 +13,11 @@
 import * as rules from "./rules";
 import { prisma } from "@polaris/db";
 import { emptyRequest } from "./protobuf";
-import { callDish, DISH_HOST } from "./transport";
+import { getCapabilities } from "@polaris/config";
+import { HostdClient } from "@polaris/hostd-client";
+import { answer, callDish, DISH_HOST } from "./transport";
+import { listEquipment } from "@/lib/router/equipment/service";
+import { readWanPlan } from "@/lib/router/equipment/network-service";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { notifyOperators } from "@/lib/notifications/operators";
@@ -119,6 +123,26 @@ async function save(state: rules.StarlinkState): Promise<void> {
 }
 
 /**
+ * One read of the dish: directly, else through the host daemon, which is not on
+ * the private networks that can cover the dish's address for this process.
+ */
+async function askDish(
+    field: number,
+    name: "status" | "history",
+    seen: { shadowed: boolean }
+): Promise<Uint8Array> {
+    try {
+        return await callDish(emptyRequest(field));
+    } catch (error) {
+        if (!getCapabilities().privateNetworks) throw error;
+        const relayed = await new HostdClient().starlinkDish(name).catch(() => null);
+        if (relayed) seen.shadowed = relayed.shadowed;
+        if (!relayed?.reply) throw error;
+        return answer(relayed.reply, relayed.grpcStatus);
+    }
+}
+
+/**
  * One pass of the dish watcher, called by the scheduler under a lease. Answers
  * what it did, for the log and the tests.
  */
@@ -130,9 +154,10 @@ export async function pollStarlink(
 
     let status: ReturnType<typeof decodeStatus>;
     let history: ReturnType<typeof decodeHistory> | null = null;
+    const seen = { shadowed: false };
     try {
-        status = decodeStatus(await callDish(emptyRequest(GET_STATUS)));
-        history = await callDish(emptyRequest(GET_HISTORY))
+        status = decodeStatus(await askDish(GET_STATUS, "status", seen));
+        history = await askDish(GET_HISTORY, "history", seen)
             .then(decodeHistory)
             .catch(() => null);
     } catch (error) {
@@ -143,7 +168,7 @@ export async function pollStarlink(
                 }); looking less often`
             );
         }
-        const missed = rules.afterMiss(state, now);
+        const missed = { ...rules.afterMiss(state, now), shadowed: seen.shadowed };
         const decided = rules.decideNotices(missed, { answered: false }, now);
         await save(decided.state);
         for (const notice of decided.notices) await announce(notice);
@@ -159,7 +184,7 @@ export async function pollStarlink(
     await recordReboot(state.snapshot, status.uptimeS, now);
     const outages = history ? await recordOutages(history.outages, status.uptimeS, now) : [];
     const decided = rules.decideNotices(
-        rules.afterAnswer(state, snapshot, now),
+        { ...rules.afterAnswer(state, snapshot, now), shadowed: seen.shadowed },
         { answered: true, status, outages },
         now
     );
@@ -181,6 +206,8 @@ export interface StarlinkEventView {
 export interface StarlinkView {
     /** Whether the last look found the dish; false shows the last answer as old. */
     readonly reachable: boolean;
+    /** A private network of this server covers the dish's address. */
+    readonly shadowed: boolean;
     readonly lastSeenAt: string | null;
     readonly snapshot: {
         readonly status: rules.Snapshot["status"];
@@ -193,17 +220,39 @@ export interface StarlinkView {
 
 const EVENTS_SHOWN = 50;
 
-/** What the screen shows, or null when no dish has ever answered here. */
+/** Whether any router's saved lines name a Starlink one. */
+async function hasStarlinkLine(): Promise<boolean> {
+    const routers = (await listEquipment()).filter((one) => one.kind === "routeros");
+    const plans = await Promise.all(routers.map((one) => readWanPlan(one.id).catch(() => null)));
+    return plans.some((plan) => plan?.lines.some((line) => /starlink/i.test(line.name)));
+}
+
+const dishEvent = (row: {
+    kind: string;
+    cause: string | null;
+    startedAt: Date;
+    durationMs: number;
+}): rules.DishEvent => ({
+    kind: row.kind === "reboot" ? "reboot" : "outage",
+    cause: row.cause,
+    startedAt: row.startedAt.getTime(),
+    durationMs: row.durationMs
+});
+
+/** What the screen shows, or null when there is no dish to speak of. */
 export async function starlinkView(): Promise<StarlinkView | null> {
     const state = await readState();
-    if (!state.everSeen) return null;
+    // Never answered: only worth saying where a network is in its way and a
+    // line says there is a dish to reach.
+    if (!state.everSeen && !(state.shadowed && (await hasStarlinkLine()))) return null;
     const events = await prisma.starlinkEvent.findMany({
         orderBy: { startedAt: "desc" },
         take: EVENTS_SHOWN,
         select: { kind: true, cause: true, startedAt: true, durationMs: true }
     });
     return {
-        reachable: state.misses === 0,
+        reachable: state.everSeen && state.misses === 0,
+        shadowed: state.shadowed,
         lastSeenAt: state.lastSeenAt === null ? null : new Date(state.lastSeenAt).toISOString(),
         snapshot: state.snapshot && {
             status: state.snapshot.status,
@@ -239,13 +288,30 @@ export async function labelIpChanges(
         take: 5000,
         select: { kind: true, cause: true, startedAt: true, durationMs: true }
     });
-    const events: rules.DishEvent[] = rows.map((row) => ({
-        kind: row.kind === "reboot" ? "reboot" : "outage",
-        cause: row.cause,
-        startedAt: row.startedAt.getTime(),
-        durationMs: row.durationMs
-    }));
+    const events = rows.map(dishEvent);
     return changes.map((change) =>
         rules.labelIpChange(change.at.getTime(), events, state.firstSeenAt)
     );
+}
+
+/**
+ * The dish event behind each span, in the order given; all null when no dish has
+ * ever answered here.
+ */
+export async function labelDishOutages(
+    spans: readonly { readonly from: number; readonly to: number | null }[],
+    now = Date.now()
+): Promise<(rules.DishOutageLabel | null)[]> {
+    if (spans.length === 0) return [];
+    const state = await readState();
+    if (!state.everSeen) return spans.map(() => null);
+    const oldest = spans.reduce((first, span) => Math.min(first, span.from), now);
+    const rows = await prisma.starlinkEvent.findMany({
+        where: { startedAt: { gte: new Date(oldest - SPAN_GUARD_MS) } },
+        orderBy: { startedAt: "desc" },
+        take: 5000,
+        select: { kind: true, cause: true, startedAt: true, durationMs: true }
+    });
+    const events = rows.map(dishEvent);
+    return spans.map((span) => rules.labelLineOutage(span.from, span.to, events, now));
 }
