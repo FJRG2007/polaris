@@ -4512,7 +4512,8 @@
                 "previewCountdown": "Preview countdown",
                 "previewGreeting": "Preview greeting",
                 "save": "Save",
-                "reset": "Reset to default"
+                "reset": "Reset to default",
+                "countdownChip": "Show the countdown during the whole season"
             },
             "title": "Seasonal themes",
             "body": "Decorations and a sound pack around Halloween, Christmas, New Year and the Lunar New Year, on the dates below. Each person can turn off each sound pack.",

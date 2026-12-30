@@ -23,7 +23,8 @@ vi.mock("@polaris/db", () => ({
             findFirst: async () => ({ id: REPO, repoFullName: "bytehide/Backend" })
         },
         // No environments: the start resolves none, as for every account before them.
-        agentEnvironment: { findMany: async () => [] }
+        agentEnvironment: { findMany: async () => [] },
+        organization: { findMany: async () => [] }
     }
 }));
 vi.mock("@/lib/i18n/request", () => ({

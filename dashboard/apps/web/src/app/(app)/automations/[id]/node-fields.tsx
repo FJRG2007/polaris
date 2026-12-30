@@ -40,6 +40,7 @@ import { AlertInFields, AlertNotifyFields } from "./alert-fields";
 
 export { WebhookAddress } from "./webhook-fields";
 import { NoticeDeliveryFields } from "@/components/automations/notice-delivery-fields";
+import { AlertNoticeFields } from "./alert-notice-fields";
 import { AppSlotView } from "@/components/app-extensions/installed-client";
 import { AppStepFields } from "./app-step-fields";
 import { PackageFields } from "./package-fields";
@@ -445,6 +446,7 @@ export function NodeFields({
                             onChange={(event) => set({ body: event.target.value })}
                         />
                     </Field>
+                    <AlertNoticeFields value={config.alert} onChange={(alert) => set({ alert })} />
                     <NoticeDeliveryFields
                         value={config.delivery}
                         onChange={(delivery) => set({ delivery })}

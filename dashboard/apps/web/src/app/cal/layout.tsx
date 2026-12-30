@@ -10,7 +10,7 @@ import { ProvideAppHostUi } from "@/components/app-host/client";
 
 export default function PublicCalendarLayout({ children }: { children: ReactNode }) {
     return (
-        <Messages namespaces={["shortcuts", "ownership"]}>
+        <Messages namespaces={["shortcuts", "ownership", "nav"]}>
             <ProvideAppHostUi />
             {children}
         </Messages>

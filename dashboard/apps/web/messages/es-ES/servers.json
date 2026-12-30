@@ -457,6 +457,32 @@
         "loadFailed": "No se pudo leer este ajuste",
         "saveFailed": "No se pudo guardar este ajuste"
     },
+    "emptying": {
+        "title": "Vaciar este servidor",
+        "hint": "Mueve cada servicio a otro servidor, de uno en uno y sin pararlo antes. Para repararlo, o antes de prescindir de él.",
+        "to": "Servidor al que moverlo todo",
+        "thisServer": "este servidor",
+        "start": "Mover todo",
+        "confirmTitle": "¿Mover {count, plural, one {# servicio} other {# servicios}} a {server}?",
+        "confirmBody": "Salen de uno en uno. Las visitas de los que guardan archivos esperan mientras se copian sus últimos cambios. Hasta que lo pares, lo que se inicie aquí también se mueve.",
+        "nothing": "Aquí no hay servicios.",
+        "moving": "Moviendo {service} a {server}",
+        "next": "El siguiente sale hacia {server} en breve",
+        "rest": "Ya ha salido todo lo que se podía mover",
+        "empty": "Han salido todos",
+        "progress": "{done} de {total}",
+        "again": "Reintentar el resto",
+        "stop": "Parar",
+        "close": "Listo",
+        "databases": "Las bases de datos se quedan aquí: {names}.",
+        "notTheirs": "Su dueño no puede usar ese servidor.",
+        "failed": "No se pudo. Inténtalo otra vez.",
+        "loadFailed": "No se pudo leer qué hay aquí",
+        "refused": {
+            "same-server": "Elige otro servidor.",
+            "emptied-too": "Ese servidor también se está vaciando. Elige otro."
+        }
+    },
     "overload": {
         "reserve": {
             "title": "Memoria de reserva",

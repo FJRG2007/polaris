@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { homePathForUser, requireUser } from "@/lib/session";
 import * as upsService from "@/lib/ups/ups-service";
+import { placeChoices } from "@/lib/places/place-filing";
 import { upsStanding, visitorView } from "@/lib/ups/ups-access";
 import { UpsDetailView } from "./ups-detail-view";
 
@@ -19,7 +20,7 @@ export default async function UpsDetailPage({ params }: { params: Promise<{ upsI
     // alongside the record instead of after it.
     const [row, places] = await Promise.all([
         upsService.getUps(upsId),
-        standing.manage ? upsService.placeChoices() : []
+        standing.manage ? placeChoices(user) : []
     ]);
     if (!row) notFound();
     if (!standing.manage) {

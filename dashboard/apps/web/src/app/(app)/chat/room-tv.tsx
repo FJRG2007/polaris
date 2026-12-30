@@ -16,6 +16,7 @@ import { ROOM_LAYOUTS } from "@/lib/tv/show/room";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     Button,
+    cn,
     Dialog,
     DialogContent,
     DialogDescription,
@@ -45,19 +46,24 @@ export function RoomTvButton({ meetingId }: { meetingId: string }) {
 
     return (
         <>
-            <Button
+            <button
                 type="button"
-                size="icon"
-                variant={session ? "primary" : "secondary"}
                 aria-label={label}
                 title={label}
+                aria-pressed={session !== null}
                 onClick={() => {
                     setOpen(true);
                     void store.refreshRoomTv(meetingId);
                 }}
+                className={cn(
+                    "rounded p-1.5 transition-colors",
+                    session
+                        ? "text-primary hover:bg-muted"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                )}
             >
                 <Tv className="size-4" />
-            </Button>
+            </button>
             <Dialog open={open} onOpenChange={setOpen}>
                 <DialogContent className="max-w-md">
                     <div className="flex min-w-0 flex-col gap-4">

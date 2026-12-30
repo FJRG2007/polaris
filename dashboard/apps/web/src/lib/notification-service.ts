@@ -171,6 +171,8 @@ interface NotificationRow {
  * one, opens its kind's page rather than nothing.
  */
 function rowHref(row: Pick<NotificationRow, "type" | "href">): string | null {
+    // An empty link is a notice written to open nothing.
+    if (row.href === "") return null;
     if (row.href) return movedHref(row.href);
     const event = notificationEvent(row.type);
     return event ? eventFallbackHref(event) : null;

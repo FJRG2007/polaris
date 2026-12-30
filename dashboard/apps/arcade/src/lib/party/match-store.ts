@@ -63,6 +63,9 @@ interface Entry {
     readonly code: string;
     readonly ownerId: string;
     readonly hostToken: string;
+    /** The host's place for a screen that only shows the match (a TV): it runs
+     *  it and never holds the opener's seat. */
+    readonly screenToken: string;
     /** Whether somebody without an account may take a seat. */
     readonly guests: boolean;
     /** How much its quiz weighs in memory. */
@@ -93,8 +96,11 @@ const matches: Map<string, Entry> = (store[KEY] ??= new Map());
 
 const token = () => randomBytes(16).toString("hex");
 
+const isHost = (entry: Entry, held: string) =>
+    held === entry.hostToken || held === entry.screenToken;
+
 function actorFor(entry: Entry, held: string): engine.Actor | null {
-    const host = held === entry.hostToken;
+    const host = isHost(entry, held);
     const playerId = entry.players.get(held) ?? null;
     return host || playerId ? { host, playerId } : null;
 }
@@ -254,14 +260,15 @@ function freshCode(): string {
 }
 
 /** Opens a match, or null where the instance holds too many. With `playAs` its
- *  opener is also its first player, on the same token. */
+ *  opener is also its first player, on the same token. `screen` is for a device
+ *  that shows the match without playing the opener's seat. */
 export function openMatch(options: {
     kind: PartyKind;
     ownerId: string;
     quiz: Quiz | null;
     guests: boolean;
     playAs: string | null;
-}): { code: string; token: string } | null {
+}): { code: string; token: string; screen: string } | null {
     const owned = [...matches.values()].filter((each) => each.ownerId === options.ownerId);
     // The owner's oldest makes way: an abandoned tab leaves one behind
     if (owned.length >= PER_OWNER && owned[0]) drop(owned[0].code);
@@ -271,6 +278,7 @@ export function openMatch(options: {
         code: freshCode(),
         ownerId: options.ownerId,
         hostToken: token(),
+        screenToken: token(),
         guests: options.guests,
         held,
         match: engine.createMatch(options.kind, { quiz: options.quiz }),
@@ -297,7 +305,7 @@ export function openMatch(options: {
     }
     matches.set(entry.code, entry);
     touch(entry);
-    return { code: entry.code, token: entry.hostToken };
+    return { code: entry.code, token: entry.hostToken, screen: entry.screenToken };
 }
 
 export function matchInfo(code: string): { kind: PartyKind; guests: boolean } | null {
@@ -318,7 +326,7 @@ export function liveMatch(
 /** The kind of the running match this person opened and holds the host token of, or null. */
 export function hostsMatch(code: string, held: string, ownerId: string): PartyKind | null {
     const entry = matches.get(code);
-    return entry && entry.hostToken === held && entry.ownerId === ownerId ? entry.match.kind : null;
+    return entry && isHost(entry, held) && entry.ownerId === ownerId ? entry.match.kind : null;
 }
 
 export function joinByCode(
@@ -429,7 +437,8 @@ function seatComputer(
 
 /** The host ends the match for everyone. */
 export function closeMatch(code: string, held: string): boolean {
-    if (matches.get(code)?.hostToken !== held) return false;
+    const entry = matches.get(code);
+    if (!entry || !isHost(entry, held)) return false;
     drop(code);
     return true;
 }
