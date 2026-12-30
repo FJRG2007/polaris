@@ -542,6 +542,9 @@ model User {
     // The @ picker in a large room walks people in name order up to its limit.
     @@index([name])
     arcadeQuizzes ArcadeQuiz[]
+    reviewBoards          ReviewBoard[]
+    reviewBoardViews      ReviewBoardView[]
+    reviewBoardPreference ReviewBoardPreference?
 }
 
 // What somebody last searched for, so the panel opens on their own work.
@@ -24888,4 +24891,102 @@ model ResourceScope {
     updatedAt     DateTime @updatedAt
 
     @@unique([principalType, principalId, app])
+}
+
+// A review board: an agent's explanation of a change, written block by block,
+// with the diff it explains. `lib/review-boards`.
+model ReviewBoard {
+    id         String   @id @default(uuid(7)) @db.Uuid
+    ownerId    String   @db.Uuid
+    // A child board of a stack, one per pull request, in dependency order.
+    parentId   String?  @db.Uuid
+    position   Int      @default(0)
+    title      String
+    // review | plan
+    kind       String   @default("review")
+    repository String?
+    prNumber   Int?
+    branch     String?
+    baseRef    String?
+    headSha    String?
+    // A soft pointer to the agent session that writes it.
+    sessionId  String?  @db.Uuid
+    blocks     Json     @default("[]")
+    lenses     Json     @default("[]")
+    decisions  Json     @default("[]")
+    // The next number a block or lens id is made from.
+    nextId     Int      @default(1)
+    version    Int      @default(1)
+    createdAt  DateTime @default(now())
+    updatedAt  DateTime @updatedAt
+
+    owner    User               @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+    parent   ReviewBoard?       @relation("ReviewBoardStack", fields: [parentId], references: [id], onDelete: Cascade)
+    children ReviewBoard[]      @relation("ReviewBoardStack")
+    files    ReviewBoardFile[]
+    events   ReviewBoardEvent[]
+    views    ReviewBoardView[]
+
+    @@index([ownerId, parentId, updatedAt])
+    @@index([parentId, position])
+    @@index([sessionId])
+}
+
+// A changed (or quoted) file as it stood when the board was written, so the
+// board reads the same after the branch moves, and for people with no access
+// to the repository.
+model ReviewBoardFile {
+    id           String  @id @default(uuid(7)) @db.Uuid
+    boardId      String  @db.Uuid
+    path         String
+    previousPath String?
+    // added | modified | removed | renamed | context
+    status       String
+    additions    Int     @default(0)
+    deletions    Int     @default(0)
+    base         String?
+    head         String?
+    // AI summaries of large new functions.
+    summaries    Json?
+
+    board ReviewBoard @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+    @@unique([boardId, path])
+}
+
+model ReviewBoardEvent {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    boardId   String   @db.Uuid
+    actorId   String?  @db.Uuid
+    // Set when an agent did it on the actor's behalf.
+    byAgent   Boolean  @default(false)
+    action    String
+    detail    String?
+    createdAt DateTime @default(now())
+
+    board ReviewBoard @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+    @@index([boardId, createdAt])
+}
+
+// What one reader has already seen of a board.
+model ReviewBoardView {
+    boardId   String   @db.Uuid
+    userId    String   @db.Uuid
+    viewed    Json     @default("[]")
+    updatedAt DateTime @updatedAt
+
+    board ReviewBoard @relation(fields: [boardId], references: [id], onDelete: Cascade)
+    user  User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@id([boardId, userId])
+}
+
+// One person's diff display and summary settings; no row reads the defaults.
+model ReviewBoardPreference {
+    userId    String   @id @db.Uuid
+    diff      Json
+    updatedAt DateTime @updatedAt
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

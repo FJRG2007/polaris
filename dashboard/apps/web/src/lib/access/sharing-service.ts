@@ -184,6 +184,13 @@ export async function requireMayShare(
                 throw new GrantError("You cannot share that");
             return;
         }
+        case "polar.board": {
+            const { ownedBoard } = await import("@/lib/review-boards/store");
+            await ownedBoard(user.id, subjectId).catch(() => {
+                throw new GrantError("You cannot share that");
+            });
+            return;
+        }
         case "agents.artifact": {
             // A file a session delivered goes out with whoever may read that
             // session: its owner, or somebody it was shown to.
@@ -600,6 +607,8 @@ export function subjectHref(subject: core.GrantSubject, subjectId: string): stri
             return `/account/terminals?open=${encodeURIComponent(subjectId)}`;
         case "agents.artifact":
             return `/polar/artifacts/${subjectId}`;
+        case "polar.board":
+            return `/polar/reviews/${encodeURIComponent(subjectId)}`;
         case "dns.filter":
             return "/router/filter";
         case "telemetry.project":

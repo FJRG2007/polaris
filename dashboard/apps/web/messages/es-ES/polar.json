@@ -5060,5 +5060,181 @@
                 "unreachable": "GitHub no responde."
             }
         }
+    },
+    "reviews": {
+        "title": "Revisiones",
+        "untitled": "Pizarra sin titulo",
+        "intro": "Pizarras donde los agentes explican un cambio antes de que lo apruebes.",
+        "new": "Revisar",
+        "empty": "Aun no hay revisiones. Crea una desde un pull request o una rama, o pide a un agente que revise su trabajo.",
+        "more": "Cargar mas",
+        "shared": "Compartida contigo",
+        "expand": "Mostrar pizarras hijas de {title}",
+        "collapse": "Ocultar pizarras hijas de {title}",
+        "addChild": "Anadir una pizarra hija a {title}",
+        "back": "Revisiones",
+        "parent": "Volver al conjunto",
+        "share": "Enviar",
+        "delete": "Eliminar",
+        "deleteTitle": "Eliminar esta pizarra?",
+        "deleteBody": "Sus pizarras hijas y accesos se eliminan tambien.",
+        "rename": "Renombrar",
+        "name": "Nombre",
+        "save": "Guardar",
+        "cancel": "Cancelar",
+        "confirm": "Crear",
+        "close": "Cerrar",
+        "failed": "No ha funcionado. Intentalo de nuevo.",
+        "loading": "Cargando",
+        "gone": "Esta pizarra ya no existe, o ya no tienes acceso.",
+        "tabs": {
+            "board": "Pizarra",
+            "diff": "Cambios",
+            "activity": "Actividad",
+            "decisions": "Decisiones"
+        },
+        "writing": "Aun no hay nada. Los bloques aparecen aqui segun los escribe el agente.",
+        "search": "Buscar en esta pizarra",
+        "noMatches": "Nada coincide.",
+        "outline": "Contenido",
+        "linkHeading": "Copiar enlace a {title}",
+        "viewed": "Visto",
+        "markViewed": "Marcar como visto",
+        "coverage": "Visto: {blocks} de {allBlocks} bloques, {files} de {allFiles} archivos",
+        "evidence": {
+            "verified": "Verificado",
+            "unverified": "Sin verificar",
+            "failed": "Fallida"
+        },
+        "quote": {
+            "open": "Abrir la sesion"
+        },
+        "code": {
+            "missing": "{file} no esta guardado en esta pizarra.",
+            "open": "Abrir {file}",
+            "title": "Codigo",
+            "define": "Definiciones de {name}",
+            "noDefinition": "No hay definicion de {name} en los archivos de esta pizarra.",
+            "hint": "Haz doble clic en un nombre para ver donde se define.",
+            "base": "Antes",
+            "head": "Despues"
+        },
+        "diagram": {
+            "step": "Paso {n}: {label}",
+            "before": "Antes",
+            "after": "Despues",
+            "noCode": "Sin codigo",
+            "read": "Lee",
+            "write": "Escribe",
+            "useCase": "Caso de uso",
+            "via": {
+                "call": "Llamada",
+                "queue": "Cola",
+                "callback": "Callback",
+                "rpc": "Llamada remota"
+            }
+        },
+        "stage": {
+            "play": "Ver",
+            "pause": "Pausar",
+            "previous": "Paso anterior",
+            "next": "Siguiente",
+            "scenario": "Escenario",
+            "error": "Esta animacion ha fallado: {message}"
+        },
+        "diff": {
+            "none": "Esta pizarra no tiene cambios guardados.",
+            "lens": "Vista",
+            "everything": "Todo",
+            "hidden": "{count} archivos ocultos",
+            "showHidden": "Ver ocultos",
+            "tag": {
+                "generated": "Generado",
+                "vendored": "Externo",
+                "deleted": "Eliminado"
+            },
+            "fold": {
+                "context": "{count} lineas sin cambios",
+                "test": "Cuerpo de test, {count} lineas",
+                "deleted-body": "Cuerpo eliminado, {count} lineas",
+                "removed-run": "{count} lineas eliminadas",
+                "summary": "Resumen de {count} lineas"
+            },
+            "noText": "Este archivo es binario o demasiado grande para mostrarlo.",
+            "unchanged": "Solo ha cambiado el formato.",
+            "summarize": "Resumir funciones grandes",
+            "summarizing": "Resumiendo",
+            "summaryNone": "No hay nada lo bastante grande para resumir."
+        },
+        "activity": {
+            "created": "Creo la pizarra",
+            "renamed": "Renombro la pizarra",
+            "edited": "Edito bloques",
+            "files": "Actualizo los cambios",
+            "lenses": "Definio las vistas",
+            "decisions": "Anoto decisiones",
+            "agent": "Agente de {name}",
+            "someone": "Alguien"
+        },
+        "decisions": {
+            "none": "No hay requisitos ni decisiones anotados.",
+            "requirement": "Pedido",
+            "decision": "Decidido por el agente"
+        },
+        "settings": {
+            "title": "Vista de cambios y resumenes",
+            "open": "Ajustes",
+            "context": "Plegar lineas sin cambios",
+            "testBodies": "Plegar cuerpos de tests",
+            "deletedBodies": "Plegar funciones eliminadas",
+            "removedRuns": "Plegar tramos largos eliminados",
+            "hideGenerated": "Sin generados",
+            "hideVendored": "Sin externos",
+            "hideDeleted": "Sin borrados",
+            "rules": "Por ruta",
+            "rulesHint": "Gana la primera regla que coincide con la ruta.",
+            "pattern": "Patron de ruta",
+            "action": "Accion",
+            "addRule": "Nueva regla",
+            "removeRule": "Quitar regla",
+            "show": "Mostrar",
+            "hide": "Ocultar",
+            "asGenerated": "Tratar como generado",
+            "asVendored": "Tratar como externo",
+            "summaries": "Resumenes con IA de funciones nuevas grandes",
+            "summariesHint": "El codigo se envia al modelo que elijas.",
+            "model": "Modelo",
+            "pickModel": "Elige un modelo",
+            "test": "Probar",
+            "testOk": "Funciona: {text}",
+            "testFailed": "El modelo no ha respondido. Revisalo en los ajustes de Polar."
+        },
+        "create": {
+            "title": "Revisar",
+            "repository": "Repositorio",
+            "pickRepository": "Elige un repositorio",
+            "noRepositories": "Conecta un repositorio en Revision de codigo para revisar sus cambios aqui.",
+            "connect": "Conectar un repositorio",
+            "from": "Revisar",
+            "pullRequest": "Un pull request",
+            "branch": "Una rama",
+            "stack": "Un conjunto de pull requests",
+            "number": "Numero de pull request",
+            "head": "Rama",
+            "base": "Comparada con"
+        },
+        "ask": {
+            "button": "Pedir a Polar",
+            "prompt": "Revisa el cambio de la pizarra {id}: leela con review_board_get y explicalo en esa pizarra.",
+            "copied": "Peticion copiada. Pegala en Polar o en tu agente."
+        },
+        "bug": {
+            "button": "Avisar fallo",
+            "title": "Informar de un problema con esta pizarra",
+            "what": "Que falla",
+            "send": "Crear tarea",
+            "sent": "Guardado como tarea.",
+            "noList": "Crea primero una lista de tareas y vuelve a informarlo aqui."
+        }
     }
 }
