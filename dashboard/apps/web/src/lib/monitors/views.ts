@@ -20,6 +20,7 @@ export interface MonitorView {
     readonly lastLatencyMs: number | null;
     readonly lastError: string | null;
     readonly lastCheckedAt: string | null;
+    readonly variant: string;
     readonly method: string;
     /** Empty, like the body and the push token, for somebody who may not edit it. */
     readonly headers: string;

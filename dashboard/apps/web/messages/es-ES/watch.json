@@ -531,7 +531,13 @@
                 "ping": "Tiempo de conexión",
                 "icmp": "Ping",
                 "tls": "Certificado",
-                "push": "Latido"
+                "push": "Latido",
+                "grpc": "gRPC",
+                "prometheus": "Métricas",
+                "game": "Juego",
+                "group": "Grupo",
+                "database": "Base",
+                "container": "Contenedor"
             },
             "deployed": "App desplegada",
             "deployedHint": "Rellena la dirección de una de tus apps.",
@@ -559,7 +565,31 @@
             "edit": "Editar prueba",
             "delete": "Borrar prueba",
             "waiting": "Esperando la primera ejecución",
-            "icmpHint": "Algunos cortafuegos bloquean el ping; usa un puerto."
+            "icmpHint": "Algunos cortafuegos bloquean el ping; usa un puerto.",
+            "watched": {
+                "group": "Monitores",
+                "database": "Base",
+                "container": "App"
+            },
+            "noResources": "Aún no hay nada.",
+            "variant": {
+                "grpc": "Conexión",
+                "game": "Juego",
+                "group": "Caído si"
+            },
+            "variants": {
+                "tls": "TLS",
+                "plain": "Sin TLS",
+                "java": "Minecraft Java",
+                "bedrock": "Minecraft Bedrock",
+                "steam": "Consulta Steam",
+                "all": "Cae algún miembro",
+                "any": "Caen todos"
+            },
+            "service": "Servicio",
+            "serviceHint": "Vacío: todo el servidor.",
+            "metric": "Métrica",
+            "rule": "Debe ser"
         },
         "checkError": {
             "timeout": "sin respuesta a tiempo",
@@ -580,7 +610,12 @@
             "pingUnavailable": "ping no disponible; comprueba un puerto",
             "noBeat": "sin informe a tiempo",
             "reportedDown": "la tarea informó de un fallo",
-            "header": "falta la cabecera"
+            "header": "falta la cabecera",
+            "notServing": "no está sirviendo",
+            "metric": "métrica fuera",
+            "noGame": "Falta la app de juegos",
+            "membersDown": "hay caídos",
+            "notRunning": "parado"
         },
         "monitor": {
             "newTitle": "¿Qué quieres vigilar?",
@@ -601,7 +636,19 @@
                 "certificate": "Un certificado TLS",
                 "certificateHint": "Te avisa antes de que caduque.",
                 "job": "Una tarea o servicio programado",
-                "jobHint": "Informa a Polaris; si calla, está caído."
+                "jobHint": "Informa a Polaris; si calla, está caído.",
+                "grpc": "Un gRPC",
+                "metrics": "Una métrica",
+                "game": "Un juego",
+                "database": "Una base",
+                "container": "Una app",
+                "group": "Un grupo",
+                "grpcHint": "Su chequeo de salud",
+                "metricsHint": "Valor Prometheus",
+                "gameHint": "Su consulta",
+                "databaseHint": "De Polaris",
+                "containerHint": "Si está en marcha",
+                "groupHint": "Varios en uno"
             },
             "method": "Cómo comprobarlo",
             "methodPing": "Ping",

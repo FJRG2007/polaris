@@ -18723,6 +18723,8 @@ model StatusCheck {
     failingSince  DateTime?
     // http | tcp | dns | ping | icmp | tls | push
     kind          String
+    // game: java | bedrock | steam. group: all | any.
+    variant       String    @default("")
     // A URL for http, a host name or address for the others, empty for push.
     target        String
     port          Int?

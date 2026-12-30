@@ -14,7 +14,13 @@ export const SUBJECTS = [
     "port",
     "dns",
     "certificate",
-    "job"
+    "job",
+    "grpc",
+    "metrics",
+    "game",
+    "database",
+    "container",
+    "group"
 ] as const;
 export type Subject = (typeof SUBJECTS)[number];
 
@@ -25,7 +31,13 @@ export const SUBJECT_KIND: Record<Subject, CheckKind> = {
     port: "tcp",
     dns: "dns",
     certificate: "tls",
-    job: "push"
+    job: "push",
+    grpc: "grpc",
+    metrics: "prometheus",
+    game: "game",
+    database: "database",
+    container: "container",
+    group: "group"
 };
 
 export interface MonitorValues {
@@ -46,6 +58,7 @@ export interface MonitorValues {
     jsonExpect: string;
     expectHeader: string;
     method: string;
+    variant: string;
     headers: string;
     requestBody: string;
     followRedirects: boolean;
@@ -82,6 +95,8 @@ export function monitorValues(
         jsonExpect: check?.jsonExpect ?? "",
         expectHeader: check?.expectHeader ?? "",
         method: check?.method ?? "GET",
+        variant:
+            check?.variant || (held === "grpc" ? "tls" : held === "game" ? "java" : held === "group" ? "all" : ""),
         headers: check?.headers ?? "",
         requestBody: check?.requestBody ?? "",
         followRedirects: check?.followRedirects ?? true,
@@ -164,5 +179,29 @@ export function monitorPayload(
             return { ...base, target, dnsType: values.dnsType, dnsExpect: values.dnsExpect };
         case "push":
             return { ...base, graceSec: values.graceSec.trim() };
+        case "grpc":
+            return {
+                ...base,
+                target,
+                port: values.port.trim() || 443,
+                keyword: values.keyword,
+                variant: values.variant,
+                maxLatencyMs
+            };
+        case "prometheus":
+            return { ...base, target, jsonPath: values.jsonPath, jsonExpect: values.jsonExpect };
+        case "game":
+            return {
+                ...base,
+                target,
+                port: values.port.trim() || (values.variant === "bedrock" ? 19132 : values.variant === "steam" ? 27015 : 25565),
+                variant: values.variant,
+                maxLatencyMs
+            };
+        case "group":
+            return { ...base, target, variant: values.variant };
+        case "database":
+        case "container":
+            return { ...base, target };
     }
 }

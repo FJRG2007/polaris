@@ -9,6 +9,8 @@
  * Server-only.
  */
 
+import { internalOutcome } from "./internal";
+import { isInternal } from "./kinds";
 import { probe } from "./probe";
 import { prisma, type Prisma } from "@polaris/db";
 import * as checks from "./checks";
@@ -29,6 +31,7 @@ const DUE_SELECT = {
     jsonPath: true,
     jsonExpect: true,
     expectHeader: true,
+    variant: true,
     method: true,
     headers: true,
     requestBody: true,
@@ -69,6 +72,7 @@ export interface DueCheck {
     jsonPath?: string;
     jsonExpect?: string;
     expectHeader?: string;
+    variant?: string;
     method?: string;
     headers?: string;
     requestBody?: string;
@@ -108,6 +112,7 @@ export function specOf(row: DueCheck): checks.CheckSpec {
         jsonPath: row.jsonPath,
         jsonExpect: row.jsonExpect,
         expectHeader: row.expectHeader,
+        variant: row.variant,
         method: row.method,
         headers: row.headers,
         requestBody: row.requestBody,
@@ -207,6 +212,11 @@ async function runOne(row: DueCheck): Promise<void> {
         // Still waiting for the first beat: nothing to record either way.
         if (!beat) return;
         outcome = beat;
+    } else if (isInternal(row.kind)) {
+        const judged = await internalOutcome(row);
+        // A group none of whose members has run yet says nothing.
+        if (!judged) return;
+        outcome = judged;
     } else {
         const result = await probe(specOf(row));
         outcome = checks.evaluate(specOf(row), result);

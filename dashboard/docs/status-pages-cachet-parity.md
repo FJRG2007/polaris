@@ -11,7 +11,7 @@ Status: **done** (in the named PR, with a test), **has** (Polaris already did
 it), **gap** (not built), **n/a** (does not apply, with the reason).
 
 PRs: S #2186, C #2187, I #2188, P #2189, A #2190, M #2191, X the monitoring PR
-stacked on #2191, U subscriber lists and MCP stacked on X, R code and imports on U, K Slack and analytics on R, U subscriber lists and MCP stacked on X.
+stacked on #2191, U subscriber lists and MCP stacked on X, R code and imports on U, K Slack and analytics on R, C2 check kinds on K, U subscriber lists and MCP stacked on X.
 
 ## Subscriptions (PR S)
 
@@ -120,7 +120,7 @@ stacked on #2191, U subscriber lists and MCP stacked on X, R code and imports on
 | Feature | Cachet | openstatus | Kener | maintenant | Polaris today | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | HTTP, TCP, DNS, ping, ICMP, TLS, heartbeat | - | yes | yes | yes | `MON/checks.ts`, `MON/probe.ts` | has |
-| gRPC, SQL, game server, Docker, Prometheus, group checks | - | gRPC | yes | containers | none | gap |
+| gRPC, SQL, game server, Docker, Prometheus, group checks | - | gRPC | yes | containers | none | done C2 (gRPC health, Prometheus rule, game query from Game servers, a Polaris database answering, an app container running, group; test `kinds.test.ts`); no SQL check of a database Polaris does not run |
 | Several regions and private locations | - | yes | - | agents | one (this server) | gap |
 | Synthetic assertions (status, header, body, latency) | - | yes | custom eval | - | status, keyword, JSON path, latency | done X (required response header, `MON/checks.ts`; test `header-assertion.test.ts`) |
 | Monitors as code (YAML import, Terraform, CLI) | - | yes | - | Docker labels | none | done R for YAML export and import (Watch > Monitors, `apps/web/src/lib/monitors/code.ts`; test `code.test.ts`); no Terraform provider |

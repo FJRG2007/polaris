@@ -80,6 +80,19 @@ const lazyWorldSource: BackupSource = {
 };
 
 export const gameServersExtension: AppExtension = {
+    gamePings: async () => {
+        const [slp, raknet, a2s] = await Promise.all([
+            import("./minecraft/slp"),
+            import("./minecraft/raknet"),
+            import("./ark/a2s")
+        ]);
+        return {
+            java: (host, port, timeoutMs, name) => slp.pingJava(host, port, timeoutMs, name),
+            bedrock: (host, port, timeoutMs) => raknet.pingBedrock(host, port, timeoutMs),
+            steam: (host, port, timeoutMs) => a2s.pingSteamQuery(host, port, timeoutMs)
+        };
+    },
+
     id: GAME_SERVERS_APP_ID,
 
     jobs: () => gameServerJobs(),

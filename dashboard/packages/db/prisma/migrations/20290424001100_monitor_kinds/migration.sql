@@ -1,0 +1,1 @@
+ALTER TABLE "StatusCheck" ADD COLUMN "variant" TEXT NOT NULL DEFAULT '';

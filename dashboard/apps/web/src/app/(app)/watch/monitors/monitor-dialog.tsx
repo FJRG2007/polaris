@@ -5,6 +5,8 @@
  * pasting an address and saving works; everything else sits under More options.
  */
 
+import { ResourceField } from "./resource-field";
+import { isInternal } from "@/lib/monitors/kinds";
 import { UrlTest } from "./url-test";
 import { useEffect, useState } from "react";
 import { PagedPicker } from "@/components/paged-picker";
@@ -21,7 +23,13 @@ import {
     Globe,
     Plug,
     Server,
-    ShieldCheck
+    ShieldCheck,
+    Network,
+    Gauge,
+    Gamepad2,
+    Database,
+    Box,
+    Layers
 } from "lucide-react";
 import {
     DNS_TYPES,
@@ -60,7 +68,13 @@ const SUBJECT_ICON: Record<Subject, typeof Globe> = {
     port: Plug,
     dns: Activity,
     certificate: ShieldCheck,
-    job: CalendarClock
+    job: CalendarClock,
+    grpc: Network,
+    metrics: Gauge,
+    game: Gamepad2,
+    database: Database,
+    container: Box,
+    group: Layers
 };
 
 export function MonitorDialog({
@@ -102,7 +116,11 @@ export function MonitorDialog({
     };
 
     if (!check && !subject) {
-        const offered = SUBJECTS.filter((one) => one !== "app" || hasTargets);
+        // What watches Polaris's own things is offered to whoever runs monitors.
+        const offered = SUBJECTS.filter(
+            (one) =>
+                (one !== "app" || hasTargets) && (manager || !isInternal(SUBJECT_KIND[one]))
+        );
         return (
             <Dialog open onOpenChange={onOpenChange}>
                 <DialogContent className="max-h-[90vh] overflow-y-auto overscroll-contain sm:max-w-2xl">
@@ -265,6 +283,21 @@ export function MonitorDialog({
                         <p className="text-xs text-muted-foreground">
                             {check ? t("monitors.detail.pushHint") : t("monitors.monitor.pushAfterSave")}
                         </p>
+                    ) : kind === "group" || kind === "database" || kind === "container" ? (
+                        <Field
+                            label={t(`monitors.check.watched.${kind}`)}
+                            required
+                            error={errors.target}
+                        >
+                            {(fieldId) => (
+                                <ResourceField
+                                    id={fieldId}
+                                    kind={kind}
+                                    value={values.target}
+                                    onChange={(target) => set({ target })}
+                                />
+                            )}
+                        </Field>
                     ) : (
                         text("target", kind === "http" ? t("monitors.check.url") : t("monitors.check.host"), {
                             required: true,
@@ -276,7 +309,11 @@ export function MonitorDialog({
                                       ? t("monitors.check.icmpHint")
                                       : t("monitors.check.hostHint"),
                             placeholder:
-                                kind === "http" ? "https://example.com/health" : "example.com",
+                                kind === "http"
+                                    ? "https://example.com/health"
+                                    : kind === "prometheus"
+                                      ? "https://example.com/metrics"
+                                      : "example.com",
                             inputMode: "url",
                             max: 2048
                         })
@@ -290,6 +327,60 @@ export function MonitorDialog({
                               inputMode: "numeric",
                               max: 5
                           })
+                        : null}
+                    {kind === "grpc" || kind === "game" ? (
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            {text("port", t("monitors.check.port"), {
+                                error: errors.port,
+                                placeholder: kind === "grpc" ? "443" : "25565",
+                                inputMode: "numeric",
+                                max: 5
+                            })}
+                            {choose(
+                                t(`monitors.check.variant.${kind}`),
+                                values.variant,
+                                (kind === "grpc"
+                                    ? (["tls", "plain"] as const)
+                                    : (["java", "bedrock", "steam"] as const)
+                                ).map((one) => ({
+                                    value: one,
+                                    label: t(`monitors.check.variants.${one}`)
+                                })),
+                                (variant) => set({ variant })
+                            )}
+                            {kind === "grpc"
+                                ? text("keyword", t("monitors.check.service"), {
+                                      hint: t("monitors.check.serviceHint"),
+                                      max: 120
+                                  })
+                                : null}
+                        </div>
+                    ) : null}
+                    {kind === "prometheus" ? (
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            {text("jsonPath", t("monitors.check.metric"), {
+                                required: true,
+                                error: errors.jsonPath,
+                                placeholder: 'up{job="api"}'
+                            })}
+                            {text("jsonExpect", t("monitors.check.rule"), {
+                                required: true,
+                                error: errors.jsonExpect,
+                                placeholder: "== 1",
+                                max: 40
+                            })}
+                        </div>
+                    ) : null}
+                    {kind === "group"
+                        ? choose(
+                              t("monitors.check.variant.group"),
+                              values.variant,
+                              (["all", "any"] as const).map((one) => ({
+                                  value: one,
+                                  label: t(`monitors.check.variants.${one}`)
+                              })),
+                              (variant) => set({ variant })
+                          )
                         : null}
                     {kind === "dns" ? (
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -323,7 +414,9 @@ export function MonitorDialog({
                             })}
                         </div>
                     ) : null}
-                    {push ? null : <UrlTest payload={payload} />}
+                    {push || kind === "group" || kind === "database" || kind === "container" ? null : (
+                        <UrlTest payload={payload} />
+                    )}
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         {text("name", t("monitors.form.name"), { hint: t("monitors.form.nameHint"), max: 80 })}
                         {text("tags", t("monitors.form.tags"), {

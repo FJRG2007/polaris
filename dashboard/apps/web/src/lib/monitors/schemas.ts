@@ -3,6 +3,13 @@
  * actions and the dialog, so a field is held to the same rule on both sides.
  */
 
+import {
+    GAME_EDITIONS,
+    MAX_GROUP_MEMBERS,
+    groupMembers,
+    isMetricRule,
+    isMetricSelector
+} from "./kinds";
 import { z } from "zod";
 import {
     DEFAULT_CERT_WARN_DAYS,
@@ -126,6 +133,43 @@ const byKind = z.discriminatedUnion("kind", [
         certWarnDays
     }),
     z.object({ ...checkBase, kind: z.literal("tcp"), target: host, port, maxLatencyMs }),
+    z.object({
+        ...checkBase,
+        kind: z.literal("grpc"),
+        target: host,
+        port,
+        /** The service asked about; empty is the whole server. */
+        keyword: trimmed(120).default(""),
+        variant: z.enum(["tls", "plain"]).default("tls"),
+        maxLatencyMs
+    }),
+    z.object({
+        ...checkBase,
+        kind: z.literal("prometheus"),
+        target: z.preprocess(normalizeUrl, httpUrl),
+        jsonPath: trimmed(200).refine(isMetricSelector, { message: "metric" }),
+        jsonExpect: trimmed(40).refine(isMetricRule, { message: "rule" })
+    }),
+    z.object({
+        ...checkBase,
+        kind: z.literal("game"),
+        target: host,
+        port,
+        variant: z.enum(GAME_EDITIONS).default("java"),
+        maxLatencyMs
+    }),
+    z.object({
+        ...checkBase,
+        kind: z.literal("group"),
+        target: z
+            .string()
+            .transform((value) => groupMembers(value))
+            .pipe(z.array(id).min(1).max(MAX_GROUP_MEMBERS))
+            .transform((ids) => ids.join(",")),
+        variant: z.enum(["all", "any"]).default("all")
+    }),
+    z.object({ ...checkBase, kind: z.literal("database"), target: id }),
+    z.object({ ...checkBase, kind: z.literal("container"), target: id }),
     z.object({
         ...checkBase,
         kind: z.literal("ping"),

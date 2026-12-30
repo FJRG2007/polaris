@@ -6,6 +6,8 @@
  * Server-only.
  */
 
+import { internalName, mayWatch } from "./internal";
+import { isInternal } from "./kinds";
 import { probe } from "./probe";
 import { runCheckNow } from "./runner";
 import { randomBytes } from "node:crypto";
@@ -58,6 +60,7 @@ function view(row: Stored, canEdit: boolean): MonitorView {
         lastLatencyMs: row.lastLatencyMs,
         lastError: row.lastError,
         lastCheckedAt: row.lastCheckedAt?.toISOString() ?? null,
+        variant: row.variant,
         method: row.method,
         headers: canEdit ? row.headers : "",
         requestBody: canEdit ? row.requestBody : "",
@@ -220,6 +223,7 @@ export function checkRow(input: CheckInput) {
         maintenanceStartsAt: input.maintenanceStartsAt,
         maintenanceEndsAt: input.maintenanceEndsAt,
         target: "",
+        variant: "",
         intervalSec: input.intervalSec,
         timeoutMs: input.timeoutMs,
         enabled: input.enabled,
@@ -269,6 +273,35 @@ export function checkRow(input: CheckInput) {
             };
         case "icmp":
             return { ...base, target: input.target, maxLatencyMs: input.maxLatencyMs };
+        case "grpc":
+            return {
+                ...base,
+                target: input.target,
+                port: input.port,
+                keyword: input.keyword,
+                variant: input.variant,
+                maxLatencyMs: input.maxLatencyMs
+            };
+        case "prometheus":
+            return {
+                ...base,
+                target: input.target as string,
+                jsonPath: input.jsonPath,
+                jsonExpect: input.jsonExpect
+            };
+        case "game":
+            return {
+                ...base,
+                target: input.target,
+                port: input.port,
+                variant: input.variant,
+                maxLatencyMs: input.maxLatencyMs
+            };
+        case "group":
+            return { ...base, target: input.target, variant: input.variant };
+        case "database":
+        case "container":
+            return { ...base, target: input.target };
         case "tls":
             return {
                 ...base,
@@ -311,12 +344,20 @@ export async function saveMonitor(
     const row = checkRow(input);
     // Writing to an address - another method, headers or a body - from inside the
     // network stays with whoever runs monitors.
-    if (!access.manager && isAdvanced(row)) throw new MonitorRefusal("advanced");
+    // What reaches inside Polaris stays with whoever runs monitors.
+    if (!access.manager && (isAdvanced(row) || isInternal(row.kind))) {
+        throw new MonitorRefusal("advanced");
+    }
     const stored = id
         ? await prisma.statusCheck.findFirst({ where: { AND: [{ id }, writableWhere(access)] } })
         : null;
     if (id && !stored) throw new MonitorRefusal("notAllowed");
     if (stored && !access.manager && isAdvanced(stored)) throw new MonitorRefusal("advanced");
+    // Run as its author, so the author must reach what it names.
+    if (!(await mayWatch(row.kind, row.target, stored?.createdById ?? access.userId))) {
+        throw new MonitorRefusal("notAllowed");
+    }
+    if (isInternal(row.kind) && !row.name) row.name = await internalName(row.kind, row.target);
     if (input.componentId) await editableService(access, input.componentId);
     else if (!stored && !access.manager) throw new MonitorRefusal("notAllowed");
 
@@ -402,7 +443,7 @@ export async function checkMonitorNow(access: MonitorAccess, id: string): Promis
  */
 export async function testMonitor(access: MonitorAccess, input: CheckInput): Promise<ProbeAnswer> {
     if (!access.manager && access.pages.length === 0) throw new MonitorRefusal("notAllowed");
-    if (input.kind === "push") throw new MonitorRefusal("invalid");
+    if (input.kind === "push" || isInternal(input.kind)) throw new MonitorRefusal("invalid");
     const row = checkRow(input);
     if (!access.manager && isAdvanced(row)) throw new MonitorRefusal("advanced");
     const spec: CheckSpec = {
