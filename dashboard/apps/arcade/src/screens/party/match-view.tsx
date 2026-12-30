@@ -12,6 +12,8 @@ import { Button, SegmentedControl } from "@polaris/ui";
 import { GridView } from "./grid-view";
 import { Avatar } from "../kit/player-header";
 import { QuizView } from "./quiz-view";
+import { RulesSummary } from "../kit/party/rules-summary";
+import { changedRules } from "../../lib/party/house-rules";
 import { BoardView } from "./board-view";
 import { isBoardKind } from "../../lib/party/boards/rules";
 import { Bot, UserMinus, Users } from "lucide-react";
@@ -183,6 +185,7 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
             <p className="kit-bob text-lg text-muted-foreground" aria-live="polite">
                 {!host && view.kind === "quiz" ? t("party.waitingHost") : t("party.waitingPlayers")}
             </p>
+            <RulesSummary kind={view.kind} rules={view.rules} />
             <p className="font-medium">{t("party.players", { count: view.playerCount })}</p>
             <Roster view={view} send={send} />
             {view.kind !== "quiz" && <ClockChoice view={view} send={send} />}
@@ -215,6 +218,9 @@ export function MatchBoard({ view, send, shared, code, onTv }: MatchProps & { co
     return (
         <>
             <Game view={view} send={send} shared={shared} />
+            {changedRules(view.kind, view.rules).length > 0 && (
+                <RulesSummary kind={view.kind} rules={view.rules} />
+            )}
             {code && view.you.host && <Seats view={view} send={send} />}
         </>
     );

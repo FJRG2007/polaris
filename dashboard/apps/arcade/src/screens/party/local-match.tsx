@@ -9,6 +9,7 @@
 import { useArcadeT } from "../i18n";
 import { Button } from "@polaris/ui";
 import * as ai from "../../lib/party/ai";
+import type { HouseRules } from "../../lib/party/rules/options";
 import { MatchBoard } from "./match-view";
 import { useMatchSounds } from "../kit/match-sounds";
 import * as engine from "../../lib/party/engine";
@@ -27,14 +28,15 @@ export interface LocalOptions {
     readonly kind: PartyKind;
     readonly names: readonly string[];
     readonly quiz?: Quiz;
+    readonly rules?: HouseRules;
     /** Set where the second seat is the computer's. */
     readonly level?: ai.Level;
     /** Told whether the match has ended, so leaving it can skip the question. */
     readonly onOver?: (over: boolean) => void;
 }
 
-function begin({ kind, names, quiz, level }: LocalOptions): engine.Match {
-    let match = engine.createMatch(kind, { quiz, turns: kind === "quiz" });
+function begin({ kind, names, quiz, level, rules }: LocalOptions): engine.Match {
+    let match = engine.createMatch(kind, { quiz, turns: kind === "quiz", rules });
     for (const [index, name] of names.entries()) {
         const computer = level !== undefined && index === 1;
         match = engine.joinMatch(match, { id: String(index), name, computer }) ?? match;

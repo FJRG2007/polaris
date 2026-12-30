@@ -10,7 +10,7 @@ import { BoardBox } from "../kit/board-box";
 import type { MatchProps } from "./match-view";
 import { shapeOf } from "../../lib/party/engine";
 import { FOUR_COLORS, THREE_COLORS } from "../kit/palette";
-import { landing, type Seat } from "../../lib/party/rules/grid";
+import { canPop, landing, type Seat } from "../../lib/party/rules/grid";
 import { WinLine } from "../kit/win-line";
 
 /** One cell of a board, in the board's own units. */
@@ -44,7 +44,7 @@ function Disc({ seat, x, y }: { seat: Seat; x: number; y: number }) {
 
 function useCellLabel(view: MatchProps["view"]) {
     const t = useArcadeT();
-    const { width } = shapeOf(view.kind);
+    const { width } = shapeOf(view.kind, view.rules);
     return (cell: number) => {
         const owner = view.board[cell] ?? null;
         const content = owner === null ? t("party.empty") : view.players[owner]?.name;
@@ -62,7 +62,7 @@ const moving = ({ phase, you, turn }: MatchProps["view"]) => phase === "playing"
 function FourBoard({ view, send }: MatchProps) {
     const t = useArcadeT();
     const label = useCellLabel(view);
-    const shape = shapeOf(view.kind);
+    const shape = shapeOf(view.kind, view.rules);
     const [aimed, setAimed] = useState<number | null>(null);
     const mine = moving(view);
     const width = shape.width * UNIT;
@@ -76,7 +76,8 @@ function FourBoard({ view, send }: MatchProps) {
         x: center(cell % shape.width),
         y: center(Math.floor(cell / shape.width))
     }));
-    return (
+    const columns = { gridTemplateColumns: `repeat(${shape.width}, minmax(0, 1fr))` };
+    const board = (
         <BoardBox ratio={width / total}>
             <svg viewBox={`0 ${-UNIT} ${width} ${total}`} aria-hidden className="block h-full w-full">
                 <defs>
@@ -154,7 +155,7 @@ function FourBoard({ view, send }: MatchProps) {
                 role="group"
                 aria-label={t("party.board")}
                 className="absolute inset-0 grid"
-                style={{ gridTemplateColumns: `repeat(${shape.width}, minmax(0, 1fr))` }}
+                style={columns}
             >
                 {Array.from({ length: shape.width }, (_, column) => {
                     const open = mine && landing(view.board, shape, column) !== null;
@@ -182,6 +183,37 @@ function FourBoard({ view, send }: MatchProps) {
             </div>
         </BoardBox>
     );
+    if (!shape.popOut) return board;
+    return (
+        <>
+            {board}
+            <div
+                role="group"
+                aria-label={t("party.popOut")}
+                className="grid w-full max-w-md gap-1"
+                style={columns}
+            >
+                {Array.from({ length: shape.width }, (_, column) => {
+                    const open = mine && canPop(view.board, shape, view.turn, column);
+                    return (
+                        <button
+                            key={column}
+                            type="button"
+                            aria-disabled={!open}
+                            aria-label={t("party.popColumn", { column: column + 1 })}
+                            title={t("party.popColumn", { column: column + 1 })}
+                            onClick={() =>
+                                open && send({ type: "move", move: shape.width + column })
+                            }
+                            className={`min-w-0 rounded-md border border-border py-1 text-sm focus-visible:ring-2 ${open ? "cursor-pointer hover:bg-muted" : "opacity-30"}`}
+                        >
+                            <span aria-hidden>&#8595;</span>
+                        </button>
+                    );
+                })}
+            </div>
+        </>
+    );
 }
 
 /** A mark that draws itself, stroke by stroke. */
@@ -207,7 +239,7 @@ function Mark({ seat, x, y, ghost }: { seat: Seat; x: number; y: number; ghost?:
 function ThreeBoard({ view, send }: MatchProps) {
     const t = useArcadeT();
     const label = useCellLabel(view);
-    const shape = shapeOf(view.kind);
+    const shape = shapeOf(view.kind, view.rules);
     const [aimed, setAimed] = useState<number | null>(null);
     const mine = moving(view);
     const size = shape.width * UNIT;
@@ -227,7 +259,7 @@ function ThreeBoard({ view, send }: MatchProps) {
                 </defs>
                 <rect width={size} height={size} rx="28" fill="url(#three-play)" />
                 <g stroke={THREE_COLORS.grid} strokeWidth="7" strokeLinecap="round" opacity="0.8">
-                    {[1, 2].map((line) => (
+                    {Array.from({ length: shape.width - 1 }, (_, index) => index + 1).map((line) => (
                         <path
                             key={line}
                             d={`M${line * UNIT} 14V${size - 14}M14 ${line * UNIT}H${size - 14}`}
@@ -266,7 +298,11 @@ function ThreeBoard({ view, send }: MatchProps) {
             <div
                 role="group"
                 aria-label={t("party.board")}
-                className="absolute inset-0 grid grid-cols-3 grid-rows-3"
+                className="absolute inset-0 grid"
+                style={{
+                    gridTemplateColumns: `repeat(${shape.width}, minmax(0, 1fr))`,
+                    gridTemplateRows: `repeat(${shape.height}, minmax(0, 1fr))`
+                }}
             >
                 {view.board.map((_, cell) => {
                     const open = mine && landing(view.board, shape, cell) !== null;
@@ -275,7 +311,7 @@ function ThreeBoard({ view, send }: MatchProps) {
                             key={cell}
                             type="button"
                             data-quiet
-                            data-cursor={cell === 4 || undefined}
+                            data-cursor={cell === Math.floor(view.board.length / 2) || undefined}
                             aria-disabled={!open}
                             aria-label={label(cell)}
                             onClick={() => open && send({ type: "move", move: cell })}
@@ -293,7 +329,7 @@ function ThreeBoard({ view, send }: MatchProps) {
 }
 
 export function GridView(props: MatchProps) {
-    const Board = shapeOf(props.view.kind).gravity ? FourBoard : ThreeBoard;
+    const Board = props.view.kind === "four" ? FourBoard : ThreeBoard;
     return (
         <div className="flex w-full min-w-0 flex-1 flex-col items-center gap-2">
             <BoardStatus {...props} />

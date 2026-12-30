@@ -21,7 +21,7 @@ export function computerAction(match: engine.Match, seat: 0 | 1, level: ai.Level
     const playerId = match.players[seat]?.id;
     if (!playerId) return null;
     if (match.phase === "placing")
-        return match.fleets[seat] ? null : { type: "place", ships: randomFleet() };
+        return match.fleets[seat] ? null : { type: "place", ships: randomFleet(Math.random, match.rules) };
     if (match.phase !== "playing" || match.turn !== seat) return null;
     if (isBoardKind(match.kind))
         return match.position
@@ -30,7 +30,7 @@ export function computerAction(match: engine.Match, seat: 0 | 1, level: ai.Level
     if (match.kind !== "sea") {
         return {
             type: "move",
-            move: ai.gridMove(match.board, engine.shapeOf(match.kind), seat, level)
+            move: ai.gridMove(match.board, engine.shapeOf(match.kind, match.rules), seat, level)
         };
     }
     // From what its own shots have shown: the other side's board as this seat sees it
@@ -38,6 +38,6 @@ export function computerAction(match: engine.Match, seat: 0 | 1, level: ai.Level
     const seen = sides[seat === 0 ? 1 : 0];
     return {
         type: "shoot",
-        ...ai.seaMove({ ...seen, arsenal: sides[seat].arsenal }, level)
+        ...ai.seaMove({ ...seen, arsenal: sides[seat].arsenal, rules: match.rules }, level)
     };
 }

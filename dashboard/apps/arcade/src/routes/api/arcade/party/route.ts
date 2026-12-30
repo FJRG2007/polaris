@@ -7,6 +7,7 @@ import * as http from "../../../../lib/party/http";
 import { player } from "../../../../lib/party/player";
 import { ownedQuiz } from "../../../../lib/party/quiz-store";
 import { openMatch } from "../../../../lib/party/match-store";
+import { parseRules } from "../../../../lib/party/house-rules";
 import { guestsAllowed, readGuestPolicy } from "../../../../lib/guest-policy";
 import { matchRooms } from "../../../../lib/party/rooms";
 import { nicknameSchema, PARTY_KINDS, type Quiz } from "../../../../lib/party/schema";
@@ -19,7 +20,9 @@ const bodySchema = z
         quizId: z.string().uuid().optional(),
         /** The opener plays on this device too, rather than only showing the game. */
         play: z.boolean(),
-        guests: z.boolean()
+        guests: z.boolean(),
+        /** The house rules, checked against the game's own below. */
+        rules: z.record(z.unknown()).optional()
     })
     .strict();
 
@@ -28,6 +31,8 @@ export async function POST(request: Request): Promise<Response> {
     if (user instanceof Response) return user;
     const body = await http.readBody(request, bodySchema);
     if (!body) return http.refuse("invalid");
+    const rules = parseRules(body.kind, body.rules ?? {});
+    if (!rules) return http.refuse("invalid");
     const key = `arcade-party:open:${user.id}`;
     if (!(await host.rateLimitService.rateLimit(key, 20, 10 * 60_000)).ok)
         return http.refuse("limited");
@@ -43,7 +48,8 @@ export async function POST(request: Request): Promise<Response> {
         quiz,
         guests: guestsAllowed(await readGuestPolicy(), body.guests),
         playAs: body.play ? (name.success ? name.data : "1") : null,
-        rooms: matchRooms
+        rooms: matchRooms,
+        rules
     });
     return opened ? http.answer(opened) : http.refuse("full");
 }

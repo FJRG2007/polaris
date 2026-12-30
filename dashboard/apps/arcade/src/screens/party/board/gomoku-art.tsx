@@ -2,14 +2,25 @@
 
 import { GOMOKU_COLORS } from "../../kit/palette";
 import { ON_ITSELF, type BoardArt } from "./scene";
-import { GOMOKU_SIZE } from "../../../lib/party/boards/gomoku";
+import { gomokuSide } from "../../../lib/party/boards/gomoku";
 import { EMPTY, type Seat } from "../../../lib/party/boards/types";
 import { WinLine } from "../../kit/win-line";
 
 const UNIT = 100;
-const SIZE = GOMOKU_SIZE * UNIT;
 const at = (index: number) => index * UNIT + UNIT / 2;
-const STARS = [3 * 15 + 3, 3 * 15 + 11, 7 * 15 + 7, 11 * 15 + 3, 11 * 15 + 11];
+
+/** The marked crossings of a board of this side. */
+function stars(side: number): number[] {
+    const far = side - 4;
+    const middle = (side - 1) / 2;
+    return [
+        [3, 3],
+        [3, far],
+        [middle, middle],
+        [far, 3],
+        [far, far]
+    ].map(([row, column]) => row! * side + column!);
+}
 
 /** The first seat's stone wears a ring, the second a dot. */
 export function Stone({ seat, x, y }: { seat: Seat; x: number; y: number }) {
@@ -31,8 +42,10 @@ export const gomokuArt: BoardArt = {
     mark: (seat) => <Stone seat={seat} x={50} y={50} />,
     scene({ position, aimed, moves, names, t }) {
         const open = new Set(moves);
-        const x = (cell: number) => at(cell % GOMOKU_SIZE);
-        const y = (cell: number) => at(Math.floor(cell / GOMOKU_SIZE));
+        const side = gomokuSide(position.cells);
+        const SIZE = side * UNIT;
+        const x = (cell: number) => at(cell % side);
+        const y = (cell: number) => at(Math.floor(cell / side));
         const art = (
             <>
                 <defs>
@@ -43,14 +56,14 @@ export const gomokuArt: BoardArt = {
                 </defs>
                 <rect width={SIZE} height={SIZE} rx="36" fill="url(#gomoku-wood)" />
                 <g stroke={GOMOKU_COLORS.line} strokeWidth="4" strokeLinecap="round">
-                    {Array.from({ length: GOMOKU_SIZE }, (_, line) => (
+                    {Array.from({ length: side }, (_, line) => (
                         <path
                             key={line}
-                            d={`M${at(line)} ${at(0)}V${at(GOMOKU_SIZE - 1)}M${at(0)} ${at(line)}H${at(GOMOKU_SIZE - 1)}`}
+                            d={`M${at(line)} ${at(0)}V${at(side - 1)}M${at(0)} ${at(line)}H${at(side - 1)}`}
                         />
                     ))}
                 </g>
-                {STARS.map((cell) => (
+                {stars(side).map((cell) => (
                     <circle key={cell} cx={x(cell)} cy={y(cell)} r="11" fill={GOMOKU_COLORS.line} />
                 ))}
                 {position.cells.map(
@@ -112,8 +125,8 @@ export const gomokuArt: BoardArt = {
                 width: UNIT,
                 height: UNIT,
                 label: t("party.cell", {
-                    row: Math.floor(cell / GOMOKU_SIZE) + 1,
-                    column: (cell % GOMOKU_SIZE) + 1,
+                    row: Math.floor(cell / side) + 1,
+                    column: (cell % side) + 1,
                     content: owner === EMPTY ? t("party.empty") : (names[owner] ?? "")
                 }),
                 move: open.has(cell) ? cell : undefined,

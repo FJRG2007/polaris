@@ -3,7 +3,7 @@
 
 import { z } from "zod";
 import { BOARD_KINDS } from "./boards/types";
-import { FLEET, SEA_SIZE, WEAPONS } from "./rules/sea";
+import { MAX_SHIPS, SEA_SIZE, WEAPONS } from "./rules/sea";
 
 export const PARTY_KINDS = ["quiz", "three", "four", "sea", ...BOARD_KINDS] as const;
 export type PartyKind = (typeof PARTY_KINDS)[number];
@@ -96,7 +96,7 @@ const seaCell = z
     .max(SEA_SIZE * SEA_SIZE - 1);
 
 const shipSchema = z
-    .object({ cell: seaCell, length: z.number().int().min(2).max(5), horizontal: z.boolean() })
+    .object({ cell: seaCell, length: z.number().int().min(1).max(5), horizontal: z.boolean() })
     .strict();
 
 export const actionSchema = z.discriminatedUnion("type", [
@@ -121,7 +121,7 @@ export const actionSchema = z.discriminatedUnion("type", [
     // What the number means is each game's own; its rules refuse what they did not offer
     z.object({ type: z.literal("move"), move: z.number().int().min(0).max(4095) }).strict(),
     z
-        .object({ type: z.literal("place"), ships: z.array(shipSchema).length(FLEET.length) })
+        .object({ type: z.literal("place"), ships: z.array(shipSchema).min(1).max(MAX_SHIPS) })
         .strict(),
     z
         .object({

@@ -1,6 +1,9 @@
-/** Reversi on 8x8: a disc has to trap the other color, which turns over. */
+/** Reversi on 8x8: a disc has to trap the other color, which turns over. House
+ *  rules: the classic opening, where the players place the first four discs, and
+ *  playing to end with the fewest. */
 
 import * as base from "./types";
+import { choice, toggle, type RuleOptions } from "../rules/options";
 
 const { EMPTY, otherSeat } = base;
 const SIZE = 8;
@@ -20,6 +23,15 @@ const WEIGHTS = Array.from(
     { length: SIZE * SIZE },
     (_, cell) => QUARTER[mirror(Math.floor(cell / SIZE))]![mirror(cell % SIZE)]!
 );
+
+export const REVERSI_OPTIONS: RuleOptions = {
+    opening: choice("set", "classic"),
+    fewest: toggle(false)
+};
+
+const CENTER = [27, 28, 35, 36];
+const placing = (position: base.Position) =>
+    position.rules.opening === "classic" && position.ply < CENTER.length;
 
 /** The discs that playing `cell` as `seat` would turn over. */
 export function flips(cells: readonly number[], cell: number, seat: base.Seat): number[] {
@@ -48,24 +60,30 @@ export const discs = (cells: readonly number[], seat: base.Seat) =>
 
 export const reversi: base.BoardRules = {
     depth: 4,
-    start(first) {
+    start(first, rules = {}) {
         const cells = new Array<number>(SIZE * SIZE).fill(EMPTY);
+        if (rules.opening === "classic") return base.freshPosition(cells, first, [], rules);
         const second = otherSeat(first);
         cells[27] = second;
         cells[36] = second;
         cells[28] = first;
         cells[35] = first;
-        return base.freshPosition(cells, first);
+        return base.freshPosition(cells, first, [], rules);
     },
-    moves: (position) =>
-        position.winner === null ? openCells(position.cells, position.turn) : [],
+    moves(position) {
+        if (position.winner !== null) return [];
+        if (placing(position)) return CENTER.filter((cell) => position.cells[cell] === EMPTY);
+        return openCells(position.cells, position.turn);
+    },
     apply(position, move): base.Position {
         const seat = position.turn;
         const cells = [...position.cells];
-        const turned = flips(cells, move, seat);
+        const opening = placing(position);
+        const turned = opening ? [] : flips(cells, move, seat);
         for (const cell of [move, ...turned]) cells[cell] = seat;
         const rival = otherSeat(seat);
-        const answers = openCells(cells, rival).length > 0;
+        const answers =
+            (opening && position.ply + 1 < CENTER.length) || openCells(cells, rival).length > 0;
         const again = !answers && openCells(cells, seat).length > 0;
         return {
             ...position,
@@ -73,13 +91,19 @@ export const reversi: base.BoardRules = {
             turn: again ? seat : rival,
             skipped: again ? rival : null,
             ply: position.ply + 1,
-            event: "flip",
+            event: opening ? "place" : "flip",
             // The disc just played first, then the ones it turned over
             changed: [move, ...turned],
-            winner: answers || again ? null : base.higher(discs(cells, 0), discs(cells, 1))
+            winner:
+                answers || again
+                    ? null
+                    : position.rules.fewest === true
+                      ? base.higher(discs(cells, 1), discs(cells, 0))
+                      : base.higher(discs(cells, 0), discs(cells, 1))
         };
     },
     evaluate(position, seat) {
+        const sign = position.rules.fewest === true ? -1 : 1;
         const rival = otherSeat(seat);
         let total = 0;
         let empty = 0;
@@ -90,9 +114,9 @@ export const reversi: base.BoardRules = {
         }
         // Near the end only the count matters; before it, having moves does
         if (empty < 10)
-            return total + (discs(position.cells, seat) - discs(position.cells, rival)) * 20;
+            return sign * (total + (discs(position.cells, seat) - discs(position.cells, rival)) * 20);
         const mobility =
             openCells(position.cells, seat).length - openCells(position.cells, rival).length;
-        return total + mobility * 8;
+        return sign * total + mobility * 8;
     }
 };

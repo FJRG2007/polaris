@@ -21,6 +21,8 @@ import { hostUi } from "@polaris/app-host/client";
 import { PlayOnTv, useHasTv } from "../play-on-tv";
 import { useGuestPolicy } from "../use-guest-policy";
 import { LocalMatch, type LocalOptions } from "./local-match";
+import { useHouseRules } from "./use-rules";
+import { RulesSetup } from "../kit/party/rules-setup";
 import type { PartyKind, Quiz } from "../../lib/party/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Bot, MonitorSmartphone, Tv, Users } from "lucide-react";
@@ -60,6 +62,7 @@ export function PartyHub({
     const [inside, setInside] = useState(false);
     const game = PARTY_GAMES.find((each) => each.party === kind)!.id;
     const hasTv = useHasTv();
+    const house = useHouseRules(kind);
     // The menu has its own tune; a match brings its own with its stage
     useGameAudio(remote || local ? null : "lobby");
 
@@ -86,7 +89,8 @@ export function PartyHub({
             kind,
             quizId,
             play,
-            guests
+            guests,
+            rules: house.rules
         });
         setBusy(false);
         if (!answer.ok) return setError(answer.error);
@@ -100,6 +104,7 @@ export function PartyHub({
         setLocal({
             kind,
             quiz,
+            rules: house.rules,
             level: computer ? level : undefined,
             names:
                 names ??
@@ -219,8 +224,14 @@ export function PartyHub({
                         <p className="text-sm text-muted-foreground">{t("party.togetherDenied")}</p>
                     )}
                     {together && hasTv && (
-                        <PlayOnTv gameId={game} party={kind} className="self-start" />
+                        <PlayOnTv
+                            gameId={game}
+                            party={kind}
+                            rules={house.rules}
+                            className="self-start"
+                        />
                     )}
+                    {!inside && <RulesSetup kind={kind} state={house} />}
                     {kind === "quiz" ? (
                         <QuizLibrary
                             together={together}

@@ -56,7 +56,7 @@
         "dots-and-boxes": {
             "name": "Dots and boxes",
             "summary": "Draw lines and close the most boxes.",
-            "aliases": "dots, boxes, puntos, cajas, timbiriche"
+            "aliases": "dots, boxes, puntos, cajas, timbiriche, squares, paddocks, puntos y cajas"
         },
         "mancala": {
             "name": "Mancala",
@@ -339,6 +339,121 @@
             "fire": "On fire",
             "heart": "Love it"
         },
+        "house": {
+            "title": "House rules",
+            "standard": "Standard rules",
+            "reset": "Reset to standard",
+            "save": "Save as my default",
+            "saved": "Saved as your default",
+            "saveFailed": "Your rules could not be saved.",
+            "on": "On",
+            "off": "Off",
+            "noLimit": "No limit",
+            "entry": "{label}: {value}",
+            "options": {
+                "quiz": {
+                    "speedBonus": "Faster answers score more"
+                },
+                "three": {
+                    "board": "Board",
+                    "misere": "Three in a row loses"
+                },
+                "four": {
+                    "board": "Board",
+                    "popOut": "Pop out your bottom discs"
+                },
+                "sea": {
+                    "hitAgain": "A hit shoots again",
+                    "weapons": "Special weapons",
+                    "fleet": "Fleet",
+                    "touching": "Ships may touch"
+                },
+                "gomoku": {
+                    "size": "Board",
+                    "line": "Winning line"
+                },
+                "reversi": {
+                    "opening": "Opening",
+                    "fewest": "Fewest discs wins"
+                },
+                "checkers": {
+                    "forcedCapture": "Capturing is compulsory",
+                    "flyingKings": "Flying kings",
+                    "backwardCapture": "Men capture backward",
+                    "giveaway": "Giveaway: lose everything to win"
+                },
+                "dots": {
+                    "extraTurn": "Closing a box plays again",
+                    "maxExtra": "Extra turns in a row",
+                    "size": "Boxes per side",
+                    "border": "Start with the border drawn"
+                },
+                "mancala": {
+                    "stones": "Stones per pit",
+                    "emptyCapture": "Capture from an empty pit across",
+                    "leftovers": "Stones left at the end"
+                }
+            },
+            "values": {
+                "three": {
+                    "board": {
+                        "3": "3x3",
+                        "4": "4x4, four in a row",
+                        "5": "5x5, four in a row"
+                    }
+                },
+                "four": {
+                    "board": {
+                        "7x6": "7x6",
+                        "6x5": "6x5",
+                        "8x7": "8x7",
+                        "9x7": "9x7"
+                    }
+                },
+                "sea": {
+                    "fleet": {
+                        "classic": "5 ships",
+                        "paper": "10 small ships"
+                    }
+                },
+                "gomoku": {
+                    "size": {
+                        "15": "15x15",
+                        "19": "19x19"
+                    },
+                    "line": {
+                        "free": "Five or more",
+                        "exact": "Exactly five",
+                        "caro": "Caro: not blocked both ends"
+                    }
+                },
+                "reversi": {
+                    "opening": {
+                        "set": "Four discs set",
+                        "classic": "Players place them"
+                    }
+                },
+                "dots": {
+                    "size": {
+                        "5": "5",
+                        "3": "3",
+                        "4": "4",
+                        "6": "6",
+                        "8": "8"
+                    }
+                },
+                "mancala": {
+                    "leftovers": {
+                        "owner": "To their side",
+                        "finisher": "To who emptied"
+                    }
+                }
+            }
+        },
+        "popOut": "Pop out",
+        "popColumn": "Pop out of column {column}",
+        "noOverlap": "Ships cannot overlap.",
+        "borderLine": "border",
         "call": {
             "asking": "Finding your seat…",
             "full": "Every seat is taken. You can join the next game.",

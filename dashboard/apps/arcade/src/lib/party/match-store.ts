@@ -13,6 +13,7 @@ import type { Level } from "./ai";
 import { THINK_MS, computerAction } from "./computer";
 import { randomBytes, randomInt } from "node:crypto";
 import { CODE_ALPHABET, CODE_LENGTH } from "./schema";
+import type { HouseRules } from "./rules/options";
 import type { Action, PartyKind, Quiz, Reaction } from "./schema";
 
 /** How long a match nobody does anything in is kept. */
@@ -319,6 +320,8 @@ export function openMatch(options: {
     guests: boolean;
     playAs: string | null;
     rooms?: MatchRooms;
+    /** Checked by whoever opens it; the standard ones where left out. */
+    rules?: HouseRules;
 }): { code: string; token: string; screen: string } | null {
     const owned = [...matches.values()].filter((each) => each.ownerId === options.ownerId);
     // The owner's oldest makes way: an abandoned tab leaves one behind
@@ -336,7 +339,7 @@ export function openMatch(options: {
         channelId: null,
         roomWork: Promise.resolve(),
         held,
-        match: engine.createMatch(options.kind, { quiz: options.quiz }),
+        match: engine.createMatch(options.kind, { quiz: options.quiz, rules: options.rules }),
         players: new Map(),
         listeners: new Set(),
         recent: new Map(),
