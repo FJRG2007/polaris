@@ -3218,9 +3218,10 @@ model CiBackend {
     config       Json
     // The key each runner's start script is encrypted to. The provider holds a
     // copy as a masked secret, so what travels through its API is ciphertext.
-    encryptedKey   Bytes
-    keyNonce       Bytes
-    keyKeyId       String
+    // Null on a GitHub entry, which boots nothing and so holds no key.
+    encryptedKey   Bytes?
+    keyNonce       Bytes?
+    keyKeyId       String?
     monthlyMinutes Int?
     // Set once setup has succeeded; a backend without it takes no job.
     readyAt        DateTime?

@@ -34,7 +34,8 @@ limit.
 |---|---|---|
 | CircleCI | Not addressed by the [acceptable use policy](https://circleci.com/legal/acceptable-use/). Read it before relying on this. | One free-plan organization or account per person; opening more for extra credits is forbidden, as is splitting work across accounts to avoid billing. The free plan is 30,000 credits a month ([pricing](https://circleci.com/pricing/)), about 3,000 minutes on a medium machine. |
 | Buildkite | Not addressed by the [acceptable use policy](https://buildkite.com/about/legal/acceptable-use-policy/). | No misuse of free tiers, no extra bot accounts to reduce fees, fair use. |
-| GitHub-hosted as a backend | **n/a.** It would mean using hosted runners as general compute for other repositories, which the [Actions terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features) do not allow. GitHub-hosted stays a choice made by the workflow's pick step (#2148). | |
+| GitHub-hosted as a backend | **n/a.** It would mean using hosted runners as general compute for other repositories, which the [Actions terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features) do not allow. No runner is ever booted inside a hosted job. | |
+| GitHub-hosted in a group | **now.** A member like the others, with its own place. The pick step sends the job to `ubuntu-latest` when its turn comes, so GitHub is chosen when the job starts, not after it is queued. | [billing usage API](https://docs.github.com/en/rest/billing/usage) |
 
 ## Products compared
 
@@ -81,6 +82,8 @@ page for this ledger. Check the linked page before building from one.
 | Notifications of failed runs | later | Through Polaris notifications. |
 | GitLab CI as a backend | later | Same shape as the two built; masked variables through its pipeline API. |
 | GitHub-hosted as a backend | n/a | Against the Actions terms. |
+| GitHub-hosted as a group member | now | Resolved by the pick step through `POLARIS_CI.hosted`. Cooldown on a starved or unserved job. Used minutes need the account's Plan permission; included minutes are not in the API, so the cap is the owner's. |
+| Any number of CircleCI, Buildkite and GitHub accounts | now | No default cap; an operator's own setting still applies. |
 | Artifacts, matrix, concurrency groups, schedules, environments and approvals, OIDC, secrets, pipeline graph | n/a | GitHub Actions provides them to workflows on any runner. |
 | GPU | later | No GPU on the providers' free plans; own machines need container GPU access. |
 | Forgejo, Gitea and GitLab repositories | later | A second forge protocol, not a runner feature. |

@@ -90,6 +90,9 @@ export function connectionSections<T extends { category: ConnectionCategory }>(
     })).filter((section) => section.providers.length > 0);
 }
 
+/** No cap on how many accounts a person links, unless the operator sets one. */
+export const UNLIMITED_ACCOUNTS = Number.MAX_SAFE_INTEGER;
+
 export interface ConnectionProvider {
     slug: ConnectionProviderSlug;
     name: string;
@@ -167,7 +170,7 @@ export const CONNECTION_PROVIDERS: readonly ConnectionProvider[] = [
         tokenHelp:
             "A fine-grained token on the repositories you want to deploy, with Contents: Read and Deployments: Read and write, or a classic token with the 'repo' scope.",
         tokenUrl: "https://github.com/settings/tokens",
-        defaultLimit: 1,
+        defaultLimit: UNLIMITED_ACCOUNTS,
         requires: "a GitHub App",
         signInDefault: true,
         // GitHub only lets an address be published once it has been confirmed, so
@@ -243,7 +246,7 @@ export const CONNECTION_PROVIDERS: readonly ConnectionProvider[] = [
         tokenHelp:
             "A personal API token from CircleCI's user settings.",
         tokenUrl: "https://app.circleci.com/settings/user/tokens",
-        defaultLimit: 1,
+        defaultLimit: UNLIMITED_ACCOUNTS,
         requires: "nothing",
         signInDefault: false,
         signInWarning:
@@ -261,7 +264,7 @@ export const CONNECTION_PROVIDERS: readonly ConnectionProvider[] = [
         tokenHelp:
             "A token with read_user, read_pipelines, write_pipelines, read_builds, write_builds, read_clusters, read_secrets and write_secrets.",
         tokenUrl: "https://buildkite.com/user/api-access-tokens",
-        defaultLimit: 2,
+        defaultLimit: UNLIMITED_ACCOUNTS,
         requires: "nothing",
         signInDefault: false,
         signInWarning:

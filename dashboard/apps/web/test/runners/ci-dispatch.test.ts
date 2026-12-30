@@ -5,8 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const A = "11111111-1111-4111-8111-111111111111";
 
 const db = vi.hoisted(() => ({
-    ciBackendGroup: { findUnique: vi.fn(), update: vi.fn() },
-    ciBackend: { findMany: vi.fn(), update: vi.fn() },
+    ciBackendGroup: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+    ciBackend: { findMany: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     runnerJob: { count: vi.fn(), create: vi.fn(), update: vi.fn(), groupBy: vi.fn() },
     runnerPoolTarget: { update: vi.fn() }
 }));
@@ -18,6 +18,8 @@ const github = vi.hoisted(() => ({
 const driver = vi.hoisted(() => ({ start: vi.fn(), state: vi.fn(), cancel: vi.fn() }));
 const secrets = vi.hoisted(() => ({ secretsForTarget: vi.fn() }));
 const demand = vi.hoisted(() => ({ readRepoJobs: vi.fn() }));
+const repos = vi.hoisted(() => ({ publishHosted: vi.fn(async () => undefined) }));
+const usage = vi.hoisted(() => ({ githubMinutes: vi.fn() }));
 
 vi.mock("@polaris/db", () => ({ prisma: db }));
 vi.mock("@/lib/github-runners", () => github);
@@ -39,12 +41,16 @@ vi.mock("@/lib/runners/backends/store", () => ({
     driverFor: () => driver
 }));
 vi.mock("@/lib/runners/backends/demand", () => demand);
+vi.mock("@/lib/runners/ci-repos", () => repos);
+vi.mock("@/lib/runners/backends/github-usage", () => usage);
 vi.mock("@/lib/runners/backends/sightings", () => ({ recordSighting: vi.fn() }));
 
 const { placeGroupedJobs, settleRemoteRunners, START_DEADLINE_MS } = await import(
     "@/lib/runners/backends/dispatcher"
 );
 const { CiProviderError } = await import("@/lib/runners/backends/http");
+const { hostedNext } = await import("@/lib/runners/backends/hosted-state");
+const { recordHostedJob } = await import("@/lib/runners/backends/hosted-jobs");
 
 const NOW = Date.UTC(2026, 0, 15);
 const backend = {
@@ -77,7 +83,7 @@ beforeEach(() => {
     db.runnerJob.count.mockResolvedValue(0);
     db.runnerJob.create.mockResolvedValue({ id: "job" });
     secrets.secretsForTarget.mockResolvedValue({});
-    demand.readRepoJobs.mockResolvedValue({ queued: 1, taken: [] });
+    demand.readRepoJobs.mockResolvedValue({ queued: 1, taken: [], starved: false });
     github.createRunnerJitConfig.mockResolvedValue({ runnerId: 5, name: "n", encodedConfig: "Sk" });
     github.deleteGithubRunner.mockResolvedValue(undefined);
     driver.start.mockResolvedValue({ externalId: "p", externalUrl: null });
@@ -90,7 +96,7 @@ describe("placing a queued job", () => {
         await expect(placeGroupedJobs(pool, [target], new Map(), machine, clock)).resolves.toBeNull();
         expect(driver.start).toHaveBeenCalledOnce();
         expect(machine.start).not.toHaveBeenCalled();
-        expect(db.ciBackendGroup.update).toHaveBeenCalledWith({ where: { id: "g" }, data: { turn: 1 } });
+        expect(db.ciBackendGroup.update).toHaveBeenCalledWith({ where: { id: "g" }, data: { turn: { increment: 1 } } });
     });
 
     it("removes the registration, cools the refusing member and moves on", async () => {
@@ -152,5 +158,63 @@ describe("following a provider runner", () => {
         github.listGithubRunners.mockResolvedValue([]);
         await settleRemoteRunners([job], new Set(["a/b"]), NOW + 1000);
         expect(db.runnerJob.update.mock.calls[0]![0].data.state).toBe("finished");
+    });
+});
+
+describe("GitHub hosted as a group member", () => {
+    const G = "22222222-2222-4222-8222-222222222222";
+    const hosted = {
+        id: G,
+        provider: "github",
+        connectionId: "gh",
+        connection: { label: "a" },
+        readyAt: new Date(NOW),
+        cooldownUntil: null,
+        monthlyMinutes: 100,
+        config: {}
+    };
+    const grouped = () => {
+        db.ciBackendGroup.findUnique.mockResolvedValue({
+            id: "g",
+            mode: "fallback",
+            turn: 0,
+            members: [{ kind: "backend", id: G }, { kind: "own" }]
+        });
+        db.ciBackend.findMany.mockResolvedValue([hosted]);
+    };
+
+    it("is published for the pick step and never booted", async () => {
+        grouped();
+        usage.githubMinutes.mockResolvedValue(10);
+        const machine = own();
+        const repo = { ...target, key: "a/hosted" };
+        await placeGroupedJobs(pool, [repo], new Map(), machine, clock);
+        expect(hostedNext("a/hosted")).toBe(true);
+        expect(repos.publishHosted).toHaveBeenCalledWith("a/hosted");
+        expect(github.createRunnerJitConfig).not.toHaveBeenCalled();
+        // The job already queued for Polaris' label goes to the next member.
+        expect(machine.start).toHaveBeenCalledTimes(1);
+    });
+
+    it("is passed over once the account's minutes are spent", async () => {
+        grouped();
+        usage.githubMinutes.mockResolvedValue(100);
+        const repo = { ...target, key: "a/spent" };
+        await placeGroupedJobs(pool, [repo], new Map(), own(), clock);
+        expect(hostedNext("a/spent")).toBe(false);
+    });
+
+    it("cools down on a job cancelled without ever getting a machine", async () => {
+        db.ciBackendGroup.findMany.mockResolvedValue([{ id: "g", members: [{ kind: "backend", id: G }] }]);
+        await recordHostedJob("completed", "a/b", {
+            id: 7,
+            labels: ["ubuntu-latest"],
+            conclusion: "cancelled",
+            created_at: new Date(NOW).toISOString(),
+            completed_at: new Date(NOW + 11 * 60_000).toISOString()
+        });
+        expect(db.ciBackend.updateMany).toHaveBeenCalledWith(
+            expect.objectContaining({ where: { id: { in: [G] }, provider: "github" } })
+        );
     });
 });

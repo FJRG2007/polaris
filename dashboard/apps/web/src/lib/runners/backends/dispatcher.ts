@@ -28,6 +28,7 @@ import {
     ciMembersSchema,
     classifyCiFailure,
     cooldownUntil,
+    hostedPayers,
     orderMembers,
     parseBackendConfig,
     renderJobGuard,
@@ -42,6 +43,10 @@ import {
     type CiProvider
 } from "@polaris/core";
 import { readRepoJobs } from "./demand";
+import { coolHosted } from "./hosted-jobs";
+import { publishHosted } from "../ci-repos";
+import { githubMinutes } from "./github-usage";
+import { hostedRunning, setHostedNext } from "./hosted-state";
 import { CiProviderError } from "./http";
 import { recordSighting } from "./sightings";
 import { renderBootstrap, sealPayload } from "./payload";
@@ -87,7 +92,10 @@ export interface OwnMachine<Target> {
 const lastRead = new Map<string, number>();
 
 const backendRows = (ids: string[]) =>
-    prisma.ciBackend.findMany({ where: { id: { in: ids } } });
+    prisma.ciBackend.findMany({
+        where: { id: { in: ids } },
+        include: { connection: { select: { label: true } } }
+    });
 type Backend = Awaited<ReturnType<typeof backendRows>>[number];
 
 function configOf(backend: Backend): CiBackendConfig {
@@ -217,7 +225,8 @@ export async function settleRemoteRunners(
 async function memberStates(
     pool: GroupedPool,
     members: readonly CiGroupMember[],
-    hasSecrets: boolean
+    hasSecrets: boolean,
+    target: GroupedTarget
 ): Promise<{ states: CiMemberState[]; backends: Map<string, Backend> }> {
     const ids = members.flatMap((member) => (member.kind === "backend" ? [member.id] : []));
     const backends = new Map((await backendRows(ids)).map((row) => [row.id, row]));
@@ -232,6 +241,22 @@ async function memberStates(
         where: { poolId: pool.id, backendId: null, state: { in: [...RUNNER_JOB_LIVE_STATES] } }
     });
 
+    const github = [...backends.values()].filter((backend) => backend.provider === "github");
+    const payers = new Map(
+        hostedPayers(
+            github.map((backend) => ({ id: backend.id, login: backend.connection.label })),
+            target.owner
+        ).map((payer) => [payer.id, payer.login])
+    );
+    // An account's cap counts only for the repositories it pays for.
+    const used = new Map<string, number>();
+    for (const backend of github) {
+        const login = payers.get(backend.id);
+        if (backend.monthlyMinutes === null || login?.toLowerCase() !== target.owner.toLowerCase()) continue;
+        const token = await backendToken(backend.connectionId).catch(() => null);
+        used.set(backend.id, token ? ((await githubMinutes(login, token)) ?? 0) : 0);
+    }
+
     const states = members.map((member): CiMemberState => {
         if (member.kind === "own") {
             return {
@@ -245,6 +270,17 @@ async function memberStates(
             };
         }
         const backend = backends.get(member.id);
+        if (backend?.provider === "github") {
+            return {
+                member,
+                ready: Boolean(backend.readyAt) && !hasSecrets && payers.has(member.id),
+                inFlight: hostedRunning(target.key),
+                capacity: CI_BACKEND_CONCURRENT_MOST,
+                minutesUsed: used.get(member.id) ?? 0,
+                monthlyMinutes: used.has(member.id) ? backend.monthlyMinutes : null,
+                cooldownUntil: backend.cooldownUntil?.getTime() ?? null
+            };
+        }
         return {
             member,
             // The pool's own secrets stay on the pool's own machine: they are not
@@ -368,10 +404,22 @@ export async function placeGroupedJobs<Target extends GroupedTarget>(
                 await secretsForTarget(pool.id, target.key, { allowed: (await policyFor(pool.id, target.key)).secrets })
             ).length > 0;
 
+        if (jobs.starved) await coolHosted(target.key, now);
+        // What the pick step should answer for this repository's next run.
+        const view = await memberStates(pool, members.data, hasSecrets, target);
+        const [first] = orderMembers(mode, view.states, turn, now);
+        const hosted = first?.member.kind === "backend" && view.backends.get(first.member.id)?.provider === "github";
+        if (setHostedNext(target.key, hosted)) await publishHosted(target.key).catch(() => undefined);
+
         for (let need = jobs.queued - waiting; need > 0; need -= 1) {
-            const { states, backends } = await memberStates(pool, members.data, hasSecrets);
+            const { states, backends } = await memberStates(pool, members.data, hasSecrets, target);
             let placed = false;
-            for (const candidate of orderMembers(mode, states, turn, now)) {
+            // A job already queued for Polaris' label cannot move to GitHub's
+            // machines: only the pick step sends work there.
+            const bootable = orderMembers(mode, states, turn, now).filter(
+                (state) => state.member.kind === "own" || backends.get(state.member.id)?.provider !== "github"
+            );
+            for (const candidate of bootable) {
                 try {
                     if (candidate.member.kind === "own") await own.start(target);
                     else await startRemote(pool, target, backends.get(candidate.member.id)!);
@@ -392,6 +440,6 @@ export async function placeGroupedJobs<Target extends GroupedTarget>(
             turn += 1;
         }
     }
-    if (turn !== group.turn) await prisma.ciBackendGroup.update({ where: { id: group.id }, data: { turn } });
+    if (turn !== group.turn) await prisma.ciBackendGroup.update({ where: { id: group.id }, data: { turn: { increment: turn - group.turn } } });
     return note;
 }

@@ -20,6 +20,7 @@ import {
     CI_PROVIDERS,
     ciMembersSchema,
     parseBackendConfig,
+    type CiAccountProvider,
     type CiBackendConfig,
     type CiFailure,
     type CiGroupInput,
@@ -29,6 +30,7 @@ import {
 } from "@polaris/core";
 import { CiProviderError } from "./http";
 import type { CiDriver } from "./driver";
+import { githubMinutes } from "./github-usage";
 import { circleciDriver } from "./circleci";
 import { buildkiteDriver } from "./buildkite";
 
@@ -39,13 +41,14 @@ export function driverFor(provider: CiProvider): CiDriver<CiBackendConfig> {
 /** An account linked under Account > Connections, with how Runners uses it. */
 export interface CiAccountView {
     connectionId: string;
-    provider: CiProvider;
+    provider: CiAccountProvider;
     label: string;
     backend: {
         id: string;
         config: CiBackendConfig | null;
         monthlyMinutes: number | null;
-        minutesUsed: number;
+        /** Null when a GitHub account does not share its usage. */
+        minutesUsed: number | null;
         ready: boolean;
         cooldownUntil: string | null;
         lastFailure: CiFailure | null;
@@ -83,14 +86,20 @@ export async function backendMinutes(backendIds: readonly string[], now = new Da
 
 export async function listCiAccounts(ownerId: string): Promise<CiAccountView[]> {
     const rows = await prisma.userConnection.findMany({
-        where: { userId: ownerId, provider: { in: [...CI_PROVIDERS] } },
+        where: { userId: ownerId, provider: { in: [...ACCOUNT_PROVIDERS] } },
         select: { id: true, provider: true, label: true, ciBackend: true },
         orderBy: { linkedAt: "asc" },
         take: CI_BACKENDS_MOST
     });
     const minutes = await backendMinutes(rows.flatMap((row) => row.ciBackend?.id ?? []));
+    const hosted = new Map<string, number | null>();
+    for (const row of rows) {
+        if (row.provider !== "github" || !row.ciBackend) continue;
+        const token = await backendToken(row.id).catch(() => null);
+        hosted.set(row.id, token ? await githubMinutes(row.label, token) : null);
+    }
     return rows.map((row) => {
-        const provider = row.provider as CiProvider;
+        const provider = row.provider as CiAccountProvider;
         const backend = row.ciBackend;
         return {
             connectionId: row.id,
@@ -99,9 +108,10 @@ export async function listCiAccounts(ownerId: string): Promise<CiAccountView[]> 
             backend: backend
                 ? {
                       id: backend.id,
-                      config: parseBackendConfig(provider, backend.config),
+                      config: provider === "github" ? null : parseBackendConfig(provider, backend.config),
                       monthlyMinutes: backend.monthlyMinutes,
-                      minutesUsed: minutes.get(backend.id) ?? 0,
+                      minutesUsed:
+                          provider === "github" ? (hosted.get(row.id) ?? null) : (minutes.get(backend.id) ?? 0),
                       ready: backend.readyAt !== null,
                       cooldownUntil:
                           backend.cooldownUntil && backend.cooldownUntil.getTime() > Date.now()
@@ -157,11 +167,43 @@ export async function backendToken(connectionId: string): Promise<string> {
     return token;
 }
 
-export function backendKey(row: { encryptedKey: Uint8Array; keyNonce: Uint8Array; keyKeyId: string }): string {
+export function backendKey(row: {
+    encryptedKey: Uint8Array | null;
+    keyNonce: Uint8Array | null;
+    keyKeyId: string | null;
+}): string {
+    if (!row.encryptedKey || !row.keyNonce || !row.keyKeyId) {
+        throw new CiProviderError("setup", null, "This account has to be set up again");
+    }
     return decryptSecret(
         { ciphertext: Buffer.from(row.encryptedKey), nonce: Buffer.from(row.keyNonce), keyId: row.keyKeyId },
         loadEnv().POLARIS_MASTER_KEY
     );
+}
+
+const ACCOUNT_PROVIDERS = [...CI_PROVIDERS, "github"] as const;
+
+/** A GitHub account as a group member: nothing to set up at GitHub, only its cap. */
+async function saveHosted(
+    ownerId: string,
+    connectionId: string,
+    monthlyMinutes: number | null
+): Promise<{ ready: boolean }> {
+    const data = { config: {}, monthlyMinutes, readyAt: new Date(), cooldownUntil: null, lastFailure: null };
+    const row = await prisma.ciBackend.upsert({
+        where: { connectionId },
+        create: { ownerId, connectionId, provider: "github", ...data },
+        update: data,
+        select: { id: true }
+    });
+    await recordAudit({
+        actorId: ownerId,
+        action: "runner.backend.save",
+        targetType: "ciBackend",
+        targetId: row.id,
+        metadata: { provider: "github" }
+    });
+    return { ready: true };
 }
 
 /** Save how an account is used and set the provider up for it. The key is new on
@@ -171,10 +213,11 @@ export async function saveCiBackend(
     input: { connectionId: string; config: unknown; monthlyMinutes: number | null }
 ): Promise<{ ready: boolean; error?: string }> {
     const connection = await prisma.userConnection.findFirst({
-        where: { id: input.connectionId, userId: ownerId, provider: { in: [...CI_PROVIDERS] } },
+        where: { id: input.connectionId, userId: ownerId, provider: { in: [...ACCOUNT_PROVIDERS] } },
         select: { id: true, provider: true }
     });
     if (!connection) return { ready: false, error: "unknown" };
+    if (connection.provider === "github") return saveHosted(ownerId, connection.id, input.monthlyMinutes);
     const provider = connection.provider as CiProvider;
     const config = parseBackendConfig(provider, input.config);
     if (!config) return { ready: false, error: "invalid" };

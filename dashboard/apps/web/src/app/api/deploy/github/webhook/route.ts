@@ -21,6 +21,7 @@
 
 import { z } from "zod";
 import { recordSighting } from "@/lib/runners/backends/sightings";
+import { recordHostedJob } from "@/lib/runners/backends/hosted-jobs";
 import { recordWorkflowJob } from "@/lib/runners/runner-demand";
 import { enforcePullEvent } from "@/lib/rules/enforce";
 import { handleAgentWebhook } from "@/lib/agents/agent-webhook";
@@ -82,6 +83,11 @@ interface WorkflowJobPayload {
         run_id?: number;
         head_branch?: string | null;
         head_sha?: string | null;
+        id?: number;
+        conclusion?: string | null;
+        created_at?: string;
+        started_at?: string;
+        completed_at?: string;
     };
 }
 
@@ -229,6 +235,7 @@ export async function POST(request: Request): Promise<Response> {
                 sha: job.head_sha ?? null
             });
         }
+        if (job) await recordHostedJob(payload.action, repoFullName, job);
         return Response.json({ pools: moved });
     }
 

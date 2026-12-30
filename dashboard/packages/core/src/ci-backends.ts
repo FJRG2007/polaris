@@ -20,14 +20,19 @@ export type CiProvider = (typeof CI_PROVIDERS)[number];
 /** Names of the services, which are not translated. */
 export const CI_PROVIDER_NAMES: Record<CiProvider, string> = { circleci: "CircleCI", buildkite: "Buildkite" };
 
+/** GitHub's own hosted machines as a group member. Polaris never boots a runner
+ *  there: the pick step sends the job to them when its turn comes. */
+export type CiAccountProvider = CiProvider | "github";
+
 /** `fallback`: in the order written. `rotation`: take turns. `balance`: whoever
  *  is running the fewest jobs right now. */
 export const CI_GROUP_MODES = ["fallback", "rotation", "balance"] as const;
 export type CiGroupMode = (typeof CI_GROUP_MODES)[number];
 
 export const CI_GROUPS_MOST = 20;
-export const CI_GROUP_MEMBERS_MOST = 12;
-export const CI_BACKENDS_MOST = 20;
+export const CI_GROUP_MEMBERS_MOST = 100;
+/** A bound on what one screen or pass reads, not a cap on linking accounts. */
+export const CI_BACKENDS_MOST = 500;
 export const CI_MINUTES_MOST = 1_000_000;
 
 /** A backend's own concurrency ceiling, so a burst of queued jobs cannot spend a
@@ -191,4 +196,14 @@ export function cooldownUntil(failure: CiFailure, now: number): number {
     }
     const minutes = { credentials: 60, rate: 2, outage: 5, start: 10, setup: 60 }[failure];
     return now + minutes * MINUTE;
+}
+
+/** How long a GitHub-hosted job waits before GitHub counts as starved. */
+export const CI_HOSTED_STARVED_MS = 10 * 60_000;
+
+/** The GitHub accounts that can speak for a repository: the one that owns it,
+ *  which is who pays for its hosted minutes, or all of them when none does. */
+export function hostedPayers<T extends { login: string }>(accounts: readonly T[], repoOwner: string): T[] {
+    const own = accounts.filter((account) => account.login.toLowerCase() === repoOwner.toLowerCase());
+    return own.length > 0 ? own : [...accounts];
 }

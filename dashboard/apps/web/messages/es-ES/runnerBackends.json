@@ -1,29 +1,30 @@
 {
-    "title": "Proveedores de CI",
+    "title": "Proveedores CI",
     "description": "Usa las máquinas de otros servicios de CI con tus runners de Polaris. Tus repositorios mantienen la misma etiqueta.",
     "accounts": {
         "title": "Cuentas",
         "link": "Vincular una cuenta",
         "empty": "Aún no hay cuentas de CI vinculadas.",
-        "emptyHint": "Vincula CircleCI o Buildkite en Cuenta, Conexiones, y configúrala aquí.",
-        "notSetUp": "Sin configurar",
+        "emptyHint": "Vincula CircleCI, Buildkite o GitHub en Cuenta, Conexiones, y configúralo aquí.",
+        "notSetUp": "Pendiente",
         "ready": "Lista",
-        "setUp": "Configurar",
+        "setUp": "Ajustar",
         "edit": "Editar",
         "used": "{used} min este mes",
         "usedOf": "{used} de {limit} min este mes",
         "stop": "Dejar de usar {name}",
         "stopHint": "Los runners dejan de ir a esta cuenta y sale de todos los grupos. La cuenta vinculada se mantiene.",
-        "save": "Guardar y comprobar",
-        "checking": "Comprobando..."
+        "save": "Guardar y probar",
+        "checking": "Comprobando...",
+        "usageUnknown": "Uso no disponible"
     },
     "failures": {
         "credentials": "Token rechazado",
         "quota": "Minutos agotados",
-        "rate": "Límite de peticiones",
+        "rate": "Demasiado uso",
         "outage": "No responde",
         "start": "No arrancó",
-        "setup": "Falló la configuración"
+        "setup": "Falló ajuste"
     },
     "groups": {
         "title": "Grupos",
@@ -48,7 +49,7 @@
     "modes": {
         "fallback": "Respaldo",
         "rotation": "Rotación",
-        "balance": "Reparto de carga"
+        "balance": "Equilibrio"
     },
     "modeHints": {
         "fallback": "Siempre el primero que pueda; el siguiente solo si no puede.",
@@ -59,11 +60,11 @@
         "name": "Nombre",
         "mode": "Modo",
         "repo": "Repositorio",
-        "projectSlug": "Slug del proyecto",
+        "projectSlug": "Slug proyecto",
         "branch": "Rama",
-        "resourceClass": "Tamaño de máquina",
-        "organization": "Slug de la organización",
-        "clusterId": "ID del clúster",
+        "resourceClass": "Tamaño",
+        "organization": "Organización",
+        "clusterId": "ID clúster",
         "queue": "Cola alojada",
         "arch": "Procesador",
         "monthlyMinutes": "Minutos al mes"
@@ -93,9 +94,14 @@
         "gone": "Eso ya no está. Recarga la página.",
         "groupRefused": "No se pudo guardar el grupo. Puede que se haya eliminado una de sus cuentas."
     },
+    "github": {
+        "name": "Alojado en GitHub",
+        "when": "GitHub se elige cuando el trabajo empieza, no después de estar en cola.",
+        "steps": "No hay nada que configurar en GitHub. Indica los minutos que puede gastar esta cuenta."
+    },
     "rerun": {
-        "label": "Relanzar trabajos fallidos",
-        "asked": "Relanzamiento pedido",
+        "label": "Relanzar fallidos",
+        "asked": "Relanzado",
         "unknown": "Esta ejecución ya no se puede relanzar desde aquí.",
         "refused": "GitHub lo rechazó. Puede que no haya trabajos fallidos, que siga en marcha o que la GitHub App no tenga escritura en Actions.",
         "github": "GitHub no respondió. Inténtalo de nuevo."

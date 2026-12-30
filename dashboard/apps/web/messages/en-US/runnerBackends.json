@@ -5,7 +5,7 @@
         "title": "Accounts",
         "link": "Link an account",
         "empty": "No CI accounts linked yet.",
-        "emptyHint": "Link CircleCI or Buildkite under Account, Connections, then set it up here.",
+        "emptyHint": "Link CircleCI, Buildkite or GitHub under Account, Connections, then set it up here.",
         "notSetUp": "Not set up",
         "ready": "Ready",
         "setUp": "Set up",
@@ -15,7 +15,8 @@
         "stop": "Stop using {name}",
         "stopHint": "Runners stop going to this account and it leaves every group. The linked account stays.",
         "save": "Save and check",
-        "checking": "Checking..."
+        "checking": "Checking...",
+        "usageUnknown": "Usage not available"
     },
     "failures": {
         "credentials": "Token refused",
@@ -92,6 +93,11 @@
         "provider": "The setup did not finish: {reason}",
         "gone": "That is no longer there. Reload the page.",
         "groupRefused": "The group could not be saved. An account in it may have been removed."
+    },
+    "github": {
+        "name": "GitHub hosted",
+        "when": "GitHub is chosen when the job starts, not after it is queued.",
+        "steps": "Nothing to set up at GitHub. Set the minutes this account may spend."
     },
     "rerun": {
         "label": "Rerun failed jobs",
