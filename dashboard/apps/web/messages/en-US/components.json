@@ -3220,6 +3220,17 @@
         "seek": "Seek",
         "volume": "Volume"
     },
+    "sendLink": {
+        "open": "Send to",
+        "title": "Send this link",
+        "body": "They get it in a chat message.",
+        "people": "People",
+        "send": "Send",
+        "sent": "{count, plural, one {Sent.} other {Sent to # people.}}",
+        "missed": "Not sent to {names}.",
+        "limited": "Too many at once. Wait a minute.",
+        "failed": "The link could not be sent. Try again."
+    },
     "remoteHelpSend": {
         "open": "Send to",
         "title": "Send this code",

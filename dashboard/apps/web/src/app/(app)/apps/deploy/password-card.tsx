@@ -6,6 +6,7 @@
  */
 
 import * as core from "@polaris/core";
+import { PasswordLink } from "./password-link";
 import * as actions from "./password-actions";
 import { Badge, Input, Select, Textarea } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -51,7 +52,9 @@ export function PasswordCard({
     }, [applicationId, t]);
     useEffect(load, [load]);
 
-    if (view) return <Loaded applicationId={applicationId} view={view} canEdit={canEdit} />;
+    if (view) return (
+            <Loaded applicationId={applicationId} view={view} canEdit={canEdit} onSaved={load} />
+        );
     if (error)
         return (
             <CardError
@@ -67,11 +70,13 @@ export function PasswordCard({
 function Loaded({
     applicationId,
     view,
-    canEdit
+    canEdit,
+    onSaved
 }: {
     applicationId: string;
     view: View;
     canEdit: boolean;
+    onSaved: () => void;
 }) {
     const t = useTranslations("deployConfig");
     const form = useCardForm<Draft>(draftOf(view));
@@ -112,6 +117,8 @@ function Loaded({
             form.patch(next);
             form.commit(next);
             setStored(input?.scope ?? null);
+            // Which addresses it covers changed with it.
+            onSaved();
         });
     }
 
@@ -192,6 +199,13 @@ function Loaded({
             {on && view.direct && (
                 <p className="text-xs text-warning-ink">{t("password.direct")}</p>
             )}
+            {stored && !form.dirty() && canEdit && view.supported !== false && view.addresses.length > 0 ? (
+                <PasswordLink
+                    key={view.addresses.map((one) => one.id).join()}
+                    applicationId={applicationId}
+                    addresses={view.addresses}
+                />
+            ) : null}
         </SettingsCard>
     );
 }

@@ -309,6 +309,17 @@
         "close": "Close"
     },
     "password": {
+        "link": {
+            "title": "Link without a password",
+            "hint": "Whoever opens it gets in until it ends. A new password ends every link.",
+            "address": "Address",
+            "lasts": "Works for",
+            "hours": "{count, plural, one {# hour} other {# hours}}",
+            "days": "{count, plural, one {# day} other {# days}}",
+            "make": "Create link",
+            "until": "Works until {when}",
+            "failed": "Could not create the link. Try again."
+        },
         "title": "Password",
         "intro": "Visitors enter it before they see anything of the service.",
         "active": "On",

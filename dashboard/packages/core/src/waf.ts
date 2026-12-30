@@ -964,13 +964,47 @@ function passwordSeal(until: string, hash: string, host: string, secret: string)
         .digest("base64url");
 }
 
+/**
+ * The proof a link carries that opens one host without its password, until a moment.
+ *
+ * Sealed with the password's own hash, which only Polaris and the guard asking for it
+ * hold: every server's guard can check it, and a new password ends every link given out.
+ */
+export function issuePasswordLink(input: {
+    readonly hash: string;
+    readonly host: string;
+    readonly until: number;
+}): string {
+    const until = String(Math.floor(input.until));
+    return `${until}.${passwordSeal(until, "link", input.host, input.hash)}`;
+}
+
+/** When a link's proof ends, or null when it is not one for this host and password. */
+export function verifyPasswordLink(
+    value: string,
+    input: { readonly hash: string; readonly host: string; readonly now: number }
+): number | null {
+    const [until = "", seal = "", ...rest] = value.split(".");
+    if (rest.length > 0 || !/^\d{1,12}$/.test(until)) return null;
+    const provided = Buffer.from(seal);
+    const expected = Buffer.from(passwordSeal(until, "link", input.host, input.hash));
+    if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) return null;
+    return Number(until) > input.now ? Number(until) : null;
+}
+
 /** What the cookie holds: when it ends, sealed to this host and to this password, so
  *  changing the password asks everybody again. */
 export function issueEdgePassword(
-    input: { readonly hash: string; readonly host: string; readonly now: number },
+    input: {
+        readonly hash: string;
+        readonly host: string;
+        readonly now: number;
+        /** Seconds it lasts: a link's own, or the usual. */
+        readonly lasts?: number;
+    },
     secret: string
 ): string {
-    const until = String(input.now + EDGE_PASSWORD_TTL_SECONDS);
+    const until = String(input.now + (input.lasts ?? EDGE_PASSWORD_TTL_SECONDS));
     return `${until}.${passwordSeal(until, input.hash, input.host, secret)}`;
 }
 

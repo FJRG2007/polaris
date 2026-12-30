@@ -103,6 +103,29 @@ export function passwordLeavesOpen(open: readonly string[], uri: string | undefi
 /* The page                                                                    */
 /* -------------------------------------------------------------------------- */
 
+/** Where a link that opens a site without its password carries its proof. Taken out of
+ *  the address before the app sees it. */
+export const PASSWORD_LINK_PARAM = "polaris-access";
+
+/** How long such a link may work, in hours. */
+export const PASSWORD_LINK_HOURS = [1, 24, 168, 720] as const;
+
+/** The proof in a request's address and the address without it, or null. The rest of the
+ *  query is left exactly as it was sent. */
+export function takePasswordLink(uri: string | undefined): { proof: string; rest: string } | null {
+    if (!uri || uri.length > 8192) return null;
+    const at = uri.indexOf("?");
+    if (at < 0) return null;
+    const parts = uri.slice(at + 1).split("&");
+    const mine = parts.find((part) => part.startsWith(`${PASSWORD_LINK_PARAM}=`));
+    if (!mine) return null;
+    const rest = parts.filter((part) => !part.startsWith(`${PASSWORD_LINK_PARAM}=`)).join("&");
+    return {
+        proof: mine.slice(PASSWORD_LINK_PARAM.length + 1),
+        rest: `${uri.slice(0, at)}${rest ? `?${rest}` : ""}`
+    };
+}
+
 /** What the guard's answer header says on this page. */
 export const PASSWORD_ANSWER = "password";
 

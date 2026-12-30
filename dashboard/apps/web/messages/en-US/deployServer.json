@@ -428,6 +428,7 @@
         "unknownHost": "Pick a repository from the list, or paste the file."
     },
     "password": {
+        "linkFailed": "Could not create the link. Try again.",
         "loadFailed": "Could not read the password settings",
         "saveFailed": "Could not save it. Try again.",
         "invalid": "Check the password and the paths"

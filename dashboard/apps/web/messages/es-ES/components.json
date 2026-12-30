@@ -3220,6 +3220,17 @@
         "seek": "Buscar",
         "volume": "Volumen"
     },
+    "sendLink": {
+        "open": "Enviar a",
+        "title": "Enviar este enlace",
+        "body": "Les llega en un mensaje del chat.",
+        "people": "Personas",
+        "send": "Enviar",
+        "sent": "{count, plural, one {Enviado.} other {Enviado a # personas.}}",
+        "missed": "No se envió a {names}.",
+        "limited": "Demasiados a la vez. Espera un minuto.",
+        "failed": "No se pudo enviar el enlace. Vuelve a probar."
+    },
     "remoteHelpSend": {
         "open": "Enviar a",
         "title": "Enviar este código",

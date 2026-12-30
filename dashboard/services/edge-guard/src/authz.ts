@@ -54,6 +54,7 @@ import {
     isPolarisOwnPath,
     isStaticAssetPath,
     passwordLeavesOpen,
+    takePasswordLink,
     reputationSparesPath,
     signInLiftsBan,
     type GuardMaintenance,
@@ -78,6 +79,7 @@ import {
     principalsSuperseded,
     verifyEdgePass,
     verifyEdgePassword,
+    verifyPasswordLink,
     verifyEdgeTokenFor,
     type GuardRule
 } from "@polaris/core/waf";
@@ -100,14 +102,19 @@ function passesChallenge(cfg: GuardConfig, req: GuardRequest, host: string): tru
     };
 }
 
-/** The cookie for a visitor who just gave the right password. */
-export function passwordCookie(cfg: GuardConfig, req: GuardRequest, password: GuardPassword): string {
+/** The cookie for a visitor who just gave the right password, or came by a link. */
+export function passwordCookie(
+    cfg: GuardConfig,
+    req: GuardRequest,
+    password: GuardPassword,
+    lasts: number = EDGE_PASSWORD_TTL_SECONDS
+): string {
     const value = issueEdgePassword(
-        { hash: password.hash, host: req.forwardedHost ?? "", now: cfg.now },
+        { hash: password.hash, host: req.forwardedHost ?? "", now: cfg.now, lasts },
         cfg.challengeSecret || cfg.secret
     );
     const secure = (req.forwardedProto || "https") === "https";
-    return buildCookie(EDGE_PASSWORD_COOKIE, value, secure, EDGE_PASSWORD_TTL_SECONDS);
+    return buildCookie(EDGE_PASSWORD_COOKIE, value, secure, lasts);
 }
 
 /** Path (on the app's own domain) the login handoff returns to. */
@@ -507,8 +514,18 @@ export function evaluate(req: GuardRequest, cfg: GuardConfig): GuardDecision {
             { hash: rule.password.hash, host, now: cfg.now },
             cfg.challengeSecret || cfg.secret
         );
-        if (!held && !passwordLeavesOpen(rule.password.open, req.forwardedUri))
-            return { status: 401, password: rule.password };
+        if (!held && !passwordLeavesOpen(rule.password.open, req.forwardedUri)) {
+            const link = takePasswordLink(req.forwardedUri);
+            const until =
+                link && verifyPasswordLink(link.proof, { hash: rule.password.hash, host, now: cfg.now });
+            if (!link || !until) return { status: 401, password: rule.password };
+            return {
+                status: 302,
+                // The whole address: a path alone could be read as another host's.
+                location: `${proto}://${host}${link.rest}`,
+                setCookie: passwordCookie(cfg, req, rule.password, until - cfg.now)
+            };
+        }
     }
 
     if (rule.requireLogin) {

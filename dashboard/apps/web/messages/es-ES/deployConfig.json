@@ -309,6 +309,17 @@
         "close": "Cerrar"
     },
     "password": {
+        "link": {
+            "title": "Enlace sin contraseña",
+            "hint": "Quien lo abra entra hasta que caduque. Una contraseña nueva anula todos.",
+            "address": "Dirección",
+            "lasts": "Dura",
+            "hours": "{count, plural, one {# hora} other {# horas}}",
+            "days": "{count, plural, one {# día} other {# días}}",
+            "make": "Crear enlace",
+            "until": "Sirve hasta {when}",
+            "failed": "No se pudo crear el enlace. Vuelve a probar."
+        },
         "title": "Contraseña",
         "intro": "Los visitantes la escriben antes de ver nada del servicio.",
         "active": "Sí",

@@ -10,7 +10,14 @@ import { prisma } from "@polaris/db";
 import { guardSupportsFeature } from "./router";
 import { syncAppRoutes } from "@/lib/deploy-service";
 import { hashLinkPassword } from "@polaris/core/link-password";
-import { parseAppEdgeConfig, type ServicePasswordInput, type ServicePasswordScope } from "@polaris/core";
+import { issuePasswordLink } from "@polaris/core/waf";
+import {
+    guardPassword,
+    parseAppEdgeConfig,
+    PASSWORD_LINK_PARAM,
+    type ServicePasswordInput,
+    type ServicePasswordScope
+} from "@polaris/core";
 
 export interface ServicePasswordView {
     /** What asks for it, or null when nothing does. */
@@ -22,6 +29,55 @@ export interface ServicePasswordView {
     readonly supported: boolean | null;
     /** The port it also answers on without going through the edge, or null. */
     readonly direct: boolean;
+    /** Every address that asks for it, a release's own ones last. */
+    readonly addresses: readonly { readonly id: string; readonly address: string }[];
+}
+
+/** Addresses one card offers a link to: the ones people use, and the latest previews. */
+const ADDRESSES = 100;
+
+/** The addresses of a service its password covers. */
+async function coveredAddresses(applicationId: string, id?: string) {
+    const app = await prisma.application.findUniqueOrThrow({
+        where: { id: applicationId },
+        select: {
+            edgeConfig: true,
+            environment: { select: { pullRequest: true } },
+            domains: {
+                where: { enabled: true, ...(id ? { id } : {}) },
+                orderBy: [
+                    { deploymentId: { sort: "asc", nulls: "first" } },
+                    { createdAt: "desc" }
+                ],
+                take: ADDRESSES,
+                select: { id: true, hostname: true, pathPrefix: true, deploymentId: true }
+            }
+        }
+    });
+    const { password } = parseAppEdgeConfig(app.edgeConfig);
+    return app.domains.flatMap((domain) => {
+        const preview = domain.deploymentId !== null || app.environment.pullRequest !== null;
+        const asked = guardPassword(password ?? null, preview);
+        const address = `${domain.hostname}${domain.pathPrefix ?? ""}`;
+        return asked ? [{ id: domain.id, host: domain.hostname, address, hash: asked.hash }] : [];
+    });
+}
+
+/** A link that opens one address without the password, until `until` (epoch ms). Null when
+ *  that address asks for none. Changing the password ends every link given out. */
+export async function servicePasswordLink(
+    applicationId: string,
+    addressId: string,
+    until: number
+): Promise<string | null> {
+    const [found] = await coveredAddresses(applicationId, addressId);
+    if (!found) return null;
+    const url = new URL(`https://${found.address}`);
+    url.searchParams.set(
+        PASSWORD_LINK_PARAM,
+        issuePasswordLink({ hash: found.hash, host: found.host, until: Math.floor(until / 1000) })
+    );
+    return url.toString();
 }
 
 const SELECT = {
@@ -42,7 +98,11 @@ export async function readServicePassword(applicationId: string): Promise<Servic
         scope: password?.scope ?? null,
         open: password?.open ?? [],
         supported: servedHere ? await guardSupportsFeature("password") : null,
-        direct: app.publishPort
+        direct: app.publishPort,
+        addresses: (await coveredAddresses(applicationId)).map(({ id, address }) => ({
+            id,
+            address
+        }))
     };
 }
 

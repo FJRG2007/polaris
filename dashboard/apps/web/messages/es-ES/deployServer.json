@@ -428,6 +428,7 @@
         "unknownHost": "Elige un repositorio de la lista o pega el archivo."
     },
     "password": {
+        "linkFailed": "No se pudo crear el enlace. Vuelve a probar.",
         "loadFailed": "No se han podido leer los ajustes de la contraseña",
         "saveFailed": "No se ha podido guardar. Vuelve a probar.",
         "invalid": "Revisa la contraseña y las rutas"

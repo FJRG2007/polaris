@@ -11,9 +11,16 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 let view: Record<string, unknown> = {};
 const save = vi.fn(async (_id: string, _input: unknown) => ({}));
 
+const LINK = { url: "https://shop.example.com/?polaris-access=x", until: 1_900_000_000_000 };
+const link = vi.fn(async (_id: string, _input: unknown) => LINK);
+
 vi.mock("../../src/app/(app)/apps/deploy/password-actions", () => ({
     servicePasswordAction: async () => view,
-    saveServicePasswordAction: (id: string, input: unknown) => save(id, input)
+    saveServicePasswordAction: (id: string, input: unknown) => save(id, input),
+    servicePasswordLinkAction: (id: string, input: unknown) => link(id, input)
+}));
+vi.mock("@/components/send-link-button", () => ({
+    SendLinkButton: ({ text }: { text: string }) => <span>send {text}</span>
 }));
 
 const { PasswordCard } = await import("../../src/app/(app)/apps/deploy/password-card");
@@ -26,7 +33,7 @@ afterEach(() => {
 });
 
 async function card(scope: string | null, more: object = {}): Promise<void> {
-    view = { scope, open: [], supported: true, direct: false, ...more };
+    view = { scope, open: [], supported: true, direct: false, addresses: [], ...more };
     render(
         <MessagesWrapper>
             <PasswordCard applicationId="app" canEdit />
@@ -80,5 +87,32 @@ describe("the password card", () => {
         await choose("Nowhere");
         fireEvent.click(saveButton());
         await waitFor(() => expect(save).toHaveBeenLastCalledWith("app", null));
+    });
+
+    it("gives out a link for the address and time picked, once there is a password", async () => {
+        const addresses = [
+            { id: "d1", address: "shop.example.com" },
+            { id: "d2", address: "pr-7.example.com" }
+        ];
+        await card("all", { addresses });
+        fireEvent.click(screen.getByLabelText("Address"));
+        fireEvent.click(await screen.findByRole("option", { name: "pr-7.example.com" }));
+        fireEvent.click(screen.getByLabelText("Works for"));
+        fireEvent.click(await screen.findByRole("option", { name: "7 days" }));
+        fireEvent.click(screen.getByRole("button", { name: "Create link" }));
+        await screen.findByText(LINK.url);
+        expect(link).toHaveBeenCalledWith("app", { addressId: "d2", hours: 168 });
+        expect(screen.getByText(`send ${LINK.url}`)).toBeTruthy();
+        // Not for a password that is about to change.
+        type("New password", "another one");
+        expect(screen.queryByText(LINK.url)).toBeNull();
+    });
+
+    it("offers no link with no password or no address", async () => {
+        await card(null);
+        expect(screen.queryByRole("button", { name: "Create link" })).toBeNull();
+        cleanup();
+        await card("previews");
+        expect(screen.queryByRole("button", { name: "Create link" })).toBeNull();
     });
 });
