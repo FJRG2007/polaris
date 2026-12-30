@@ -1,32 +1,26 @@
 import * as THREE from 'three/webgpu';
-import { bryantParkLawn } from './landmarks.js';
+import { storageKey } from '../config.js';
 import {
   PERSON_CAMERA, PERSON_MOVE, VEHICLE_CAMERA, clampOrbitPitch, clampSensitivity, clearLength, lookCurve, personCameraPose,
   lookDirection, springArm, stepArm, tightView, stepRecenter, turnLook, wrapAngle
-} from './player-rules.js';
+} from '../player/player-rules.js';
 
 const DEFAULT_NEAR = 0.35;
-const SENSITIVITY_KEY = 'nyc-look-sensitivity';
-const INVERT_KEY = 'nyc-look-invert-y';
 
 // Chase, action, cockpit, fixed-location and aerial cameras, with mouse/touch orbit and zoom.
 
-const CAMERA_PRESETS = [
+// The cameras that follow the player. A game adds its own fixed views of its map (`scenic`).
+const FOLLOW_PRESETS = [
   { id: 'chase',       category: 'follow', fov: 56 },
   { id: 'action',      category: 'follow', fov: 60 },
-  { id: 'pov',         category: 'follow', fov: 68 },
-  { id: 'centralPark', category: 'scenic', fov: 52 },
-  { id: 'fifthAve',    category: 'scenic', fov: 48 },
-  { id: 'timesSquare', category: 'scenic', fov: 58 },
-  { id: 'chryslerGCT', category: 'scenic', fov: 50 },
-  { id: 'observatory', category: 'scenic', fov: 52 },
-  { id: 'bryantPark',  category: 'scenic', fov: 52 },
-  { id: 'waterfront',  category: 'scenic', fov: 46 },
-  { id: 'drone',       category: 'scenic', fov: 50 }
+  { id: 'pov',         category: 'follow', fov: 68 }
 ];
 
 class CameraSystem {
-  constructor(domElement, controllerManager) {
+  /** @param {{ presets: { id: string, category: 'scenic', fov: number }[], place: Function }} [scenic] the map's views */
+  constructor(domElement, controllerManager, scenic = null) {
+    this.scenic = scenic;
+    this.presets = scenic ? [...FOLLOW_PRESETS, ...scenic.presets] : FOLLOW_PRESETS;
     this.domElement = domElement;
     this.controllerManager = controllerManager;
 
@@ -68,9 +62,9 @@ class CameraSystem {
     this._personArm = NaN;
     this._personSide = NaN;
     this.lookSensitivity = 1;
-    try { this.lookSensitivity = clampSensitivity(localStorage.getItem(SENSITIVITY_KEY)); } catch { /* Storage is optional. */ }
+    try { this.lookSensitivity = clampSensitivity(localStorage.getItem(storageKey('look-sensitivity'))); } catch { /* Storage is optional. */ }
     this.invertY = false;
-    try { this.invertY = localStorage.getItem(INVERT_KEY) === '1'; } catch { /* Storage is optional. */ }
+    try { this.invertY = localStorage.getItem(storageKey('look-invert-y')) === '1'; } catch { /* Storage is optional. */ }
     this.hadLock = false;
     this.releasing = false;
     /** Set by main.js: called when the browser takes the mouse back (Esc, or the window losing focus). */
@@ -150,42 +144,52 @@ class CameraSystem {
     });
 
     document.addEventListener('mousemove', (e) => {
-      if (!this.isLocked() || !this.isFollowView()) return;
-      // Some browsers report one large jump as the lock starts
-      const mx = Math.max(-300, Math.min(300, e.movementX || 0));
-      const my = Math.max(-300, Math.min(300, e.movementY || 0)) * (this.invertY ? -1 : 1);
+      if (!this.isFollowView()) return;
+      // Without the lock (not granted yet, given up with Esc, refused) the mouse still looks round over the city. A
+      // button held there drags instead: preventing its pointerdown also withholds mousemove
+      if (!this.isLocked() && (e.target !== canvas || pointers.size || this.lockAllowed() === false)) return;
+      // Raw counts, never accelerated or smoothed; the bound only drops the huge jump some browsers report as the lock starts
+      const mx = Math.max(-600, Math.min(600, e.movementX || 0));
+      const my = Math.max(-600, Math.min(600, e.movementY || 0)) * (this.invertY ? -1 : 1);
       if (!mx && !my) return;
       const k = PERSON_CAMERA.mouse * this.lookSensitivity;
       if (this.isPersonView()) return this.lookBy(-mx * k, -my * k);
       // At the wheel, on the bike or flying, the mouse orbits the vehicle
       this.orbitBy(-mx * k, my * k);
     });
+    // A toolbar popover needs the cursor while it is open
+    document.addEventListener('toggle', () => this.syncCursor(), true);
     document.addEventListener('pointerlockchange', () => {
+      this.syncCursor();
       if (this.isLocked()) {
         this.hadLock = true;
         this.releasing = false;
         clearPointers();
         // A request that lands after a menu or a map opened is given straight back
-        if (!this.canLockPointer()) this.releaseLock();
+        if (!this.canLockPointer() || this.mouseFree) this.releaseLock();
         return;
       }
       if (!this.hadLock) return;
       this.hadLock = false;
       const asked = this.releasing;
       this.releasing = false;
-      if (!asked && this.canLockPointer()) this.onLockLost();
+      // Esc leaves the window focused and means "menu"; a window left behind (alt-tab) only shows the click-to-look hint
+      if (!asked && this.canLockPointer() && document.hasFocus() && !document.hidden) this.onLockLost();
     });
     // Refused (no gesture, or too soon after Esc): the next click asks again, and dragging still looks around
     document.addEventListener('pointerlockerror', () => { this.releasing = false; });
 
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
+      // Where there are weapons the wheel changes them (shooter.js)
+      const mode = this.controllerManager.activeMode;
+      if ((mode === 'person' || mode === 'car') && this.isFollowView()) return;
       this.zoomMultiplier = Math.max(0.45, Math.min(2.4, this.zoomMultiplier + e.deltaY * 0.001));
     }, { passive: false });
   }
 
   setCameraPreset(presetId, snapImmediately = false) {
-    const preset = CAMERA_PRESETS.find((p) => p.id === presetId);
+    const preset = this.presets.find((p) => p.id === presetId);
     if (!preset) return;
     this.activePresetId = preset.id;
     this.camera.fov = preset.fov;
@@ -220,8 +224,29 @@ class CameraSystem {
   }
 
   requestLock() {
+    this.mouseFree = false;
     if (!this.needsLock()) return;
-    try { this.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch { /* A frame without the permission drags instead. */ }
+    const ask = (options) => this.domElement.requestPointerLock?.(options);
+    try {
+      // Raw mouse where the system offers it; where it does not, the ordinary lock
+      ask({ unadjustedMovement: true })?.catch?.((error) => {
+        if (error?.name === 'NotSupportedError') ask()?.catch?.(() => {});
+      });
+    } catch { /* A frame without the permission looks round unlocked. */ }
+  }
+
+  /** The mouse cursor is never seen while playing; menus, the map and popovers bring it back (style.css). */
+  syncCursor() {
+    let popover = false;
+    try { popover = Boolean(document.querySelector('.popover:popover-open')); } catch { /* No popovers, none open. */ }
+    document.body.classList.toggle('cursor-hidden', this.lockAllowed() !== false && !popover && !this.mouseFree);
+  }
+
+  /** Hands the pointer back without pausing, for the on-screen toolbar; the next click on the game takes it again. */
+  freeMouse() {
+    this.mouseFree = true;
+    this.releaseLock();
+    this.syncCursor();
   }
 
   releaseLock() {
@@ -232,7 +257,7 @@ class CameraSystem {
 
   setInvertY(value) {
     this.invertY = Boolean(value);
-    try { localStorage.setItem(INVERT_KEY, this.invertY ? '1' : '0'); } catch { /* Storage is optional. */ }
+    try { localStorage.setItem(storageKey('look-invert-y'), this.invertY ? '1' : '0'); } catch { /* Storage is optional. */ }
   }
 
   /** Turns the on-foot look, in radians (positive yaw left, positive pitch up). */
@@ -250,7 +275,7 @@ class CameraSystem {
 
   setLookSensitivity(value) {
     this.lookSensitivity = clampSensitivity(value);
-    try { localStorage.setItem(SENSITIVITY_KEY, String(this.lookSensitivity)); } catch { /* Storage is optional. */ }
+    try { localStorage.setItem(storageKey('look-sensitivity'), String(this.lookSensitivity)); } catch { /* Storage is optional. */ }
   }
 
   applyGamepadInput(lookX, lookY, zoom, dt) {
@@ -302,7 +327,7 @@ class CameraSystem {
   }
 
   getActivePreset() {
-    return CAMERA_PRESETS.find((p) => p.id === this.activePresetId) || CAMERA_PRESETS[0];
+    return this.presets.find((p) => p.id === this.activePresetId) || this.presets[0];
   }
 
   onResize(width, height) {
@@ -404,76 +429,9 @@ class CameraSystem {
         break;
       }
 
-      case 'centralPark': {
-        // Above the southern canopy, looking across The Pond toward the park and skyline.
-        const sway = Math.sin(elapsed * 0.22) * 3.5;
-        desiredPos.set(-70.0 + sway, 26.0, -1425.0);
-        desiredLook.set(-250.0, 6.5, -1690.0);
+      default:
+        this.scenic?.place(this.activePresetId, desiredPos, desiredLook, elapsed);
         break;
-      }
-
-      case 'fifthAve': {
-        // 5th Avenue & 42nd St looking South down the 5th Ave canyon toward the Empire State Building
-        const sway = Math.sin(elapsed * 0.25) * 1.8;
-        desiredPos.set(0.0 + sway, 6.5, -20.0);
-        desiredLook.set(-60.0, 150.0, 686.0);
-        break;
-      }
-
-      case 'timesSquare': {
-        // Times Square & Broadway looking across Duffy Square red steps and One Times Square billboards
-        const sway = Math.sin(elapsed * 0.3) * 3.0;
-        desiredPos.set(-603.0 + sway, 5.5, -290.0);
-        desiredLook.set(-566.0, 40.0, -40.0);
-        break;
-      }
-
-      case 'chryslerGCT': {
-        // Park Ave & 42nd St intersection looking straight at Grand Central, MetLife, and Chrysler Building Crown
-        const sway = Math.cos(elapsed * 0.22) * 2.5;
-        desiredPos.set(300.0 + sway, 9.5, 95.0);
-        desiredLook.set(470.0, 120.0, -50.0);
-        break;
-      }
-
-      case 'observatory': {
-        // Empire State Building 86th Floor Deck looking North-East across Midtown skyline
-        const pan = Math.sin(elapsed * 0.18) * 80.0;
-        desiredPos.set(-58.0, 322.0, 660.0);
-        desiredLook.set(420.0 + pan, 150.0, -200.0);
-        break;
-      }
-
-      case 'bryantPark': {
-        // Inside Bryant Park Great Lawn looking East toward NYPL portico, One Vanderbilt & Chrysler Building
-        const sway = Math.sin(elapsed * 0.25) * 1.5;
-        const lawn = bryantParkLawn || { minX: -260, maxX: -150, minZ: 40, maxZ: 120, top: 1.3 };
-        const lz = (lawn.minZ + lawn.maxZ) * 0.5;
-        desiredPos.set(lawn.minX + 18.0, lawn.top + 1.7, lz + sway);
-        desiredLook.set(lawn.maxX + 260.0, 70.0, lz - 60.0);
-        break;
-      }
-
-      case 'waterfront': {
-        // Over the shimmering East River looking across the FDR Drive, Queensboro Bridge & Midtown Skyline
-        const drift = Math.sin(elapsed * 0.15) * 40.0;
-        desiredPos.set(1640.0, 60.0, 60.0 + drift);
-        desiredLook.set(150.0, 150.0, -150.0);
-        break;
-      }
-
-      case 'drone': {
-        const angle = elapsed * 0.07 + 0.65;
-        const radius = 720.0 + Math.sin(elapsed * 0.23) * 140.0;
-        const alt = 330.0 + Math.cos(elapsed * 0.19) * 90.0;
-        desiredPos.set(
-          Math.cos(angle) * radius + 60.0,
-          alt,
-          Math.sin(angle) * radius + 250.0
-        );
-        desiredLook.set(60.0, 160.0, 250.0);
-        break;
-      }
     }
 
     if (personView) {
@@ -639,4 +597,4 @@ class CameraSystem {
   }
 }
 
-export { CAMERA_PRESETS, CameraSystem };
+export { CameraSystem, FOLLOW_PRESETS };

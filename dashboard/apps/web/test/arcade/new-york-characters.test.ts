@@ -5,11 +5,12 @@
  * without changing what a browser from before reads.
  */
 
+import "../../../arcade/game/new-york/engine/setup.js";
 import * as THREE from "../../../arcade/node_modules/three/build/three.webgpu.js";
 import { describe, expect, it } from "vitest";
 
-import { PERSON_BONES, PersonCrowd, PersonRig } from "../../../arcade/game/new-york/engine/pedestrians.js";
-import { PERSON_CAMERA, personCameraPose } from "../../../arcade/game/new-york/engine/player-rules.js";
+import { PERSON_BONES, PersonCrowd, PersonRig } from "../../../arcade/engine/shooter/characters/pedestrians.js";
+import { PERSON_CAMERA, personCameraPose } from "../../../arcade/engine/shooter/player/player-rules.js";
 import { readActivityMessage, readFramePose, wireMessages } from "@/lib/chat/call-activity";
 
 const flat = () => 0;

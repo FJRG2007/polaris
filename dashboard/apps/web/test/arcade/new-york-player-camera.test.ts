@@ -5,9 +5,10 @@
  * view direction.
  */
 
+import "../../../arcade/game/new-york/engine/setup.js";
 import { describe, expect, it } from "vitest";
 
-import * as rules from "../../../arcade/game/new-york/engine/player-rules.js";
+import * as rules from "../../../arcade/engine/shooter/player/player-rules.js";
 
 const { PERSON_CAMERA, PERSON_MOVE } = rules;
 

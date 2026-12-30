@@ -22,7 +22,7 @@
 //      polaris-game:call { controls, micOn }                  (whether the menu offers the call's controls)
 
 import { applyCatalog, keepFallback, readCatalog } from './i18n.js';
-import { DEFAULT_SETTINGS, sanitizeSettings } from '../../../src/lib/controllers/input.ts';
+import { DEFAULT_SETTINGS, sanitizeSettings } from '../../src/lib/controllers/input.ts';
 
 const embedded = window.parent !== window;
 const MODES = new Set(['person', 'car', 'cyclist', 'helicopter']);

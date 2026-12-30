@@ -1,0 +1,12 @@
+{
+    "shooter": {
+        "hint": "Hold the right mouse button to aim, click to fire.",
+        "lookHint": "Click to look",
+        "reloading": "Reloading",
+        "outOfAmmo": "Out of ammo",
+        "wanted": "Alert level {level}",
+        "wasted": "Down",
+        "picked": "Picked up {weapon}",
+        "weapons": { "blaster": "Blaster", "scatter": "Scatter" }
+    }
+}

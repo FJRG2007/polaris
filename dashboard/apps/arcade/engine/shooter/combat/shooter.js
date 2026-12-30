@@ -1,13 +1,13 @@
-import { t } from './i18n.js';
+import { t } from '../i18n.js';
 import * as THREE from 'three/webgpu';
 import { falloff, lineOfSight, resolveShot } from './hit-resolution.js';
-import { WEAPONS, addAmmo, createWeaponState, currentSpread, isReloading, pullTrigger, recoverRecoil, startReload } from './weapons.js';
+import { addAmmo, createWeaponState, currentSpread, isReloading, pullTrigger, recoverRecoil, startReload } from './weapons.js';
 import {
-  AI, coolWanted, createCrewMember, createWanted, crewBudget, damageMember, raiseWanted, stars, think
+  AI, coolWanted, createCrewMember, createWanted, damageMember, raiseWanted, stars, think
 } from './combat-ai.js';
 import { WEAPON_POINTS, createWeaponModel } from './weapon-models.js';
 import { ShotEffects, surfaceNormal } from './shot-effects.js';
-import { PersonCrowd, PersonRig } from './pedestrians.js';
+import { PersonCrowd, PersonRig } from '../characters/pedestrians.js';
 
 // js/shooter.js
 // The GTA-style shooter on top of the city: on foot (and from the driver's seat) the player aims with the right
@@ -19,7 +19,7 @@ import { PersonCrowd, PersonRig } from './pedestrians.js';
 // The weapons are models (weapon-models.js): in the hand in third person, on the screen in first person. Flashes,
 // tracers, sparks and bullet holes are pooled (shot-effects.js).
 
-const ORDER = ['pistol', 'smg', 'rifle', 'shotgun'];
+import { bindings, canonical, nextState } from '../input/keybindings.js';
 const EYE = 1.6;
 const NEAR_RADIUS = 160;
 const PLAYER_HEALTH = 100;
@@ -64,7 +64,11 @@ class Shooter {
    * @param {() => boolean} deps.soundOn     whether the game's sound is on
    * @param {string} [deps.quality]          the graphics level, which caps the effects
    */
-  constructor({ scene, cameraSystem, controllerManager, colliders, canvas, damage, soundOn, quality = 'high' }) {
+  constructor({ scene, cameraSystem, controllerManager, colliders, canvas, damage, soundOn, theme, mode, quality = 'high' }) {
+    this.theme = theme;
+    this.mode = mode;
+    this.weapons = theme.weapons;
+    this.order = theme.order;
     this.scene = scene;
     this.cameraSystem = cameraSystem;
     this.controllerManager = controllerManager;
@@ -77,8 +81,8 @@ class Shooter {
     this.root.name = 'Shooter';
     scene.add(this.root);
 
-    this.inventory = { pistol: createWeaponState('pistol') };
-    this.current = 'pistol';
+    this.current = this.order[0];
+    this.inventory = { [this.current]: createWeaponState(this.weapons[this.current]) };
     this.health = PLAYER_HEALTH;
     this.lastHurtAt = -Infinity;
     this.hurt = 0;
@@ -117,9 +121,9 @@ class Shooter {
     this.viewRoot.add(this.viewGun);
     this.handModels = {};
     this.viewModels = {};
-    for (const id of ORDER) {
-      this.handModels[id] = createWeaponModel(id);
-      this.viewModels[id] = createWeaponModel(id);
+    for (const id of this.order) {
+      this.handModels[id] = createWeaponModel(this.weapons[id].model);
+      this.viewModels[id] = createWeaponModel(this.weapons[id].model);
       this.viewModels[id].rotation.y = Math.PI;
       for (const mesh of this.viewModels[id].children) mesh.frustumCulled = false;
       this.playerGun.add(this.handModels[id]);
@@ -146,8 +150,9 @@ class Shooter {
     const hud = document.createElement('div');
     hud.className = 'shooter-hud';
     hud.setAttribute('aria-live', 'polite');
-    hud.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:5;font:600 14px/1.2 inherit;color:#fff;'
+    hud.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:5;font:600 14px/1.2 inherit;'
       + 'text-shadow:0 1px 2px rgba(0,0,0,.8)';
+    hud.style.color = this.theme.hud.text;
     hud.innerHTML = `
       <div data-x="cross" style="position:absolute;left:50%;top:50%;width:0;height:0">
         <span style="position:absolute;left:-1.5px;top:-1.5px;width:3px;height:3px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.6);border-radius:2px"></span>
@@ -163,11 +168,11 @@ class Shooter {
         <span style="position:absolute;left:-1px;top:-13px;width:2px;height:7px;background:currentColor;transform-origin:1px 13px;transform:rotate(315deg)"></span>
       </div>
       <div style="position:absolute;right:24px;top:84px;text-align:right;min-width:0;max-width:40vw">
-        <div data-x="stars" style="font-size:22px;letter-spacing:2px;color:#ffd24a"></div>
+        <div data-x="stars" style="font-size:22px;letter-spacing:2px"></div>
         <div data-x="weapon" style="margin-top:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div>
         <div data-x="ammo" style="font-size:26px;font-variant-numeric:tabular-nums"></div>
         <div style="margin-top:6px;width:160px;height:6px;background:rgba(255,255,255,.2);border-radius:3px;margin-left:auto">
-          <div data-x="health" style="height:100%;background:#4ade80;border-radius:3px;transform-origin:left"></div>
+          <div data-x="health" style="height:100%;border-radius:3px;transform-origin:left"></div>
         </div>
       </div>
       <div data-x="look" style="position:absolute;left:50%;top:58%;transform:translateX(-50%);max-width:90vw;text-align:center;display:none"></div>
@@ -176,6 +181,8 @@ class Shooter {
     document.body.appendChild(hud);
     this.hud = Object.fromEntries([...hud.querySelectorAll('[data-x]')].map((el) => [el.dataset.x, el]));
     this.hudRoot = hud;
+    this.hud.stars.style.color = this.theme.hud.stars;
+    this.hud.health.style.background = this.theme.hud.health;
     this.hud.hint.textContent = t('shooter.hint');
     this.hud.look.textContent = t('shooter.lookHint');
     this.hintUntil = 12;
@@ -198,7 +205,7 @@ class Shooter {
     this.hud.weapon.textContent = t(`shooter.weapons.${this.current}`);
     this.hud.ammo.textContent = isReloading(state, this.time) ? t('shooter.reloading') : `${state.magazine} / ${state.reserve}`;
     this.hud.health.style.transform = `scaleX(${Math.max(0, this.health) / PLAYER_HEALTH})`;
-    this.hud.health.style.background = this.health < 35 ? '#ef4444' : '#4ade80';
+    this.hud.health.style.background = this.health < 35 ? '#ef4444' : this.theme.hud.health;
     this.renderCrosshair(state);
     this.hud.look.style.display = document.body.dataset.input !== 'gamepad' && this.cameraSystem.needsLock?.() ? '' : 'none';
     if (this.time > this.messageUntil) this.hud.message.style.opacity = '0';
@@ -223,13 +230,12 @@ class Shooter {
     // Mouse events, not pointer events: a second button pressed while one is held (fire while aiming) raises no
     // second pointerdown, only a mousedown
     canvas.addEventListener('mousedown', (e) => {
-      if (e.button === 2) this.input.aim = true;
-      if (e.button === 0 && (document.pointerLockElement === canvas || this.input.aim)) this.input.fire = true;
+      const code = canonical(`Mouse${e.button}`);
+      // An unlocked click on the city takes the mouse and fires nothing (cameras.js)
+      if (code === 'Mouse0' && document.pointerLockElement !== canvas && !this.input.aim) return;
+      this.press(code, true);
     });
-    window.addEventListener('mouseup', (e) => {
-      if (e.button === 2) this.input.aim = false;
-      if (e.button === 0) this.input.fire = false;
-    });
+    window.addEventListener('mouseup', (e) => this.press(canonical(`Mouse${e.button}`), false));
     window.addEventListener('blur', () => {
       this.input.fire = false;
       this.input.aim = false;
@@ -238,10 +244,24 @@ class Shooter {
       if (this.enabled()) this.cycle(e.deltaY > 0 ? 1 : -1);
     }, { passive: true });
     window.addEventListener('keydown', (e) => {
-      if (!this.enabled() || e.target instanceof HTMLInputElement || e.repeat) return;
-      if (e.code === 'KeyR') startReload(this.inventory[this.current], this.time);
-      else if (e.code === 'KeyG') this.cycle(1);
+      if (e.target instanceof HTMLInputElement || e.repeat) return;
+      const code = canonical(e.code);
+      if (code) this.press(code, true);
     });
+    window.addEventListener('keyup', (e) => {
+      const code = canonical(e.code);
+      if (code === 'Mouse0' || code === 'Mouse2') this.press(code, false);
+    });
+  }
+
+  /** A weapon action by its default code, from whichever key or button it is bound to. */
+  press(code, down) {
+    if (code === 'Mouse0') this.input.fire = down && this.enabled();
+    else if (code === 'Mouse2') this.input.aim = nextState(bindings.modes.aim, this.input.aim, down);
+    else if (!down || !this.enabled()) return;
+    else if (code === 'KeyR') startReload(this.inventory[this.current], this.time);
+    else if (code === 'KeyG') this.cycle(1);
+    else if (/^Digit[1-4]$/.test(code)) this.equip(this.order[Number(code.slice(5)) - 1]);
   }
 
   readPad() {
@@ -270,8 +290,15 @@ class Shooter {
   }
 
   cycle(step) {
-    const owned = ORDER.filter((id) => this.inventory[id]);
-    this.current = owned[(owned.indexOf(this.current) + step + owned.length) % owned.length];
+    const owned = this.order.filter((id) => this.inventory[id]);
+    this.equip(owned[(owned.indexOf(this.current) + step + owned.length) % owned.length]);
+  }
+
+  /** Takes a carried weapon in hand; a reload left half done is given up. */
+  equip(id) {
+    if (!this.inventory[id] || id === this.current) return;
+    this.inventory[this.current].reloadingUntil = 0;
+    this.current = id;
   }
 
   enabled() {
@@ -333,7 +360,7 @@ class Shooter {
     crack.buffer = noise;
     const band = context.createBiquadFilter();
     band.type = 'bandpass';
-    band.frequency.value = kind === 'pistol' ? 1800 : kind === 'smg' ? 2400 : 1200;
+    band.frequency.value = this.theme.gunTones[kind];
     band.Q.value = 0.7;
     crack.connect(band).connect(out);
     crack.start(now);
@@ -370,13 +397,17 @@ class Shooter {
       const z = player.z + Math.cos(angle) * distance;
       if (this.blocked(x, z)) continue;
       const member = createCrewMember(this.nextCrewId++, x, z);
-      member.weapon = Math.random() < 0.3 ? 'smg' : 'pistol';
+      const [first, ...rest] = this.theme.crewWeapons;
+      member.weapon = rest.length && Math.random() < 0.3 ? rest[0] : first;
       member.y = this.groundAt(x, z);
-      member.rig = new PersonRig({ seed: member.id * 1.618 + 0.7, scale: 0.98 + Math.random() * 0.08, girth: 1.08 });
+      member.rig = new PersonRig({
+        ...this.theme.characters.crew, seed: member.id * 1.618 + 0.7,
+        scale: this.theme.characters.crew.scale + Math.random() * this.theme.characters.crew.scaleRange
+      });
       member.group = new THREE.Group();
       member.marker = new THREE.Mesh(this.geometry.marker, this.materials.marker);
       member.marker.position.y = 2.25;
-      member.gun = createWeaponModel(member.weapon);
+      member.gun = createWeaponModel(this.weapons[member.weapon].model);
       member.group.add(member.marker);
       this.root.add(member.gun); // held where the rig's hand is (poseCrew)
       member.group.position.set(x, member.y, z);
@@ -402,7 +433,7 @@ class Shooter {
       const up = m.alive && m.state === 'engage' && m.sees ? 1 : 0;
       m.rig.aim += (up - m.rig.aim) * Math.min(1, dt * 7);
       m.rig.aimPitch = Math.atan2(player.y - m.y, Math.max(1, dist));
-      m.rig.longGun = m.weapon !== 'pistol';
+      m.rig.longGun = this.weapons[m.weapon].model !== 'pistol';
       m.rig.update(dt, m.x, m.z, m.heading, crewGround, this, 0, true, down);
       if (m.alive) m.rig.hold(m.gun);
       // The same size on screen however near, shrinking away once it would only be in the way
@@ -451,7 +482,12 @@ class Shooter {
       aiming: this.isAiming(),
       moving
     });
-    if (!shot || shot.empty) return;
+    if (!shot) return;
+    if (shot.empty) {
+      this.click(180, 0, 0.1);
+      this.say(t('shooter.outOfAmmo'), 1.4);
+      return;
+    }
     const weapon = state.weapon;
     camera.getWorldDirection(_forward);
     _right.crossVectors(_forward, camera.up).normalize();
@@ -463,7 +499,7 @@ class Shooter {
     const first = this.viewRoot.visible;
     const holder = first ? this.viewModels[weapon.id] : this.handModels[weapon.id];
     holder.updateWorldMatrix(true, false);
-    holder.localToWorld(_muzzle.fromArray(WEAPON_POINTS[weapon.id].muzzle));
+    holder.localToWorld(_muzzle.fromArray(WEAPON_POINTS[weapon.model].muzzle));
     holder.getWorldQuaternion(_facing);
     const targets = this.hitTargets();
     let hitSomeone = false;
@@ -477,6 +513,8 @@ class Shooter {
       if (street) _end.copy(_start).addScaledVector(_dir, (player.y - _start.y) / _dir.y);
       this.effects.tracer(_muzzle, _end);
       // Holes only where the flat face is the real surface: turned and polygon footprints only spark
+      // What the round struck, for a game or a later effect to react to
+      if (hit.kind !== 'target') this.onImpact?.(_end, this.controllerManager.world?.surfaceAt(_end.x, _end.z));
       if (street) this.effects.impact(_end, _street, true);
       else if (hit.kind === 'world') {
         const box = hit.collider;
@@ -503,14 +541,14 @@ class Shooter {
       this.hitMarkUntil = this.time + (downed ? 0.3 : 0.14);
       this.click(downed ? 900 : 1500, 0, 0.08);
     }
-    const big = weapon.id === 'shotgun' || weapon.id === 'rifle';
+    const big = weapon.model === 'shotgun' || weapon.model === 'rifle';
     // In first person the flash is as small and near as the weapon it leaves
     this.effects.muzzle(_muzzle, _facing, (big ? 0.55 : 0.36) * (first ? VIEW_SCALE : 1));
     this.anim.kick = Math.min(1.5, this.anim.kick + (big ? 1 : 0.6));
     this.anim.punch = Math.min(0.03, this.anim.punch + weapon.recoil * 0.35);
     this.heardShotAt = { x: player.x, z: player.z };
     if (this.crew.some((m) => m.alive && Math.hypot(m.x - player.x, m.z - player.z) < AI.hearing)) raiseWanted(this.wanted, 'shot');
-    this.sound(weapon.id, 1);
+    this.sound(weapon.sound, 1);
   }
 
   takedown(member) {
@@ -525,7 +563,7 @@ class Shooter {
 
   dropPickup(x, z, weapon, y) {
     const mesh = new THREE.Group();
-    const model = createWeaponModel(weapon);
+    const model = createWeaponModel(this.weapons[weapon].model);
     model.scale.setScalar(1.6);
     const ring = new THREE.Mesh(this.geometry.pickup, this.materials.pickup);
     ring.position.y = -0.38;
@@ -543,8 +581,8 @@ class Shooter {
       p.mesh.rotation.y += 0.04;
       p.mesh.position.y = p.y + 0.08 * Math.sin(this.time * 2.4 + p.x);
       if (Math.hypot(p.x - player.x, p.z - player.z) > 1.6 || this.controllerManager.activeMode !== 'person') continue;
-      if (this.inventory[p.weapon]) addAmmo(this.inventory[p.weapon], WEAPONS[p.weapon].magazine * 2);
-      else this.inventory[p.weapon] = createWeaponState(p.weapon);
+      if (this.inventory[p.weapon]) addAmmo(this.inventory[p.weapon], this.weapons[p.weapon].magazine * 2);
+      else this.inventory[p.weapon] = createWeaponState(this.weapons[p.weapon]);
       this.say(t('shooter.picked', { weapon: t(`shooter.weapons.${p.weapon}`) }), 1.6);
       this.root.remove(p.mesh);
       this.pickups.splice(i, 1);
@@ -600,14 +638,14 @@ class Shooter {
       if (m.state === 'engage' || m.state === 'cover') m.heading = Math.atan2(dx, dz);
       // Their fire: worse with distance, worse at a moving car
       if (m.state === 'engage' && m.sees && this.time >= m.nextShotAt && this.deadUntil <= this.time) {
-        const weapon = WEAPONS[m.weapon];
+        const weapon = this.weapons[m.weapon];
         m.nextShotAt = this.time + (1 / weapon.rate) * (2.2 + Math.random() * 1.5);
         const chance = Math.min(0.5, Math.max(0.08, 0.55 - distance / 110)) * (inCar ? 0.55 : 1);
         const from = _muzzle.copy(m.rig.gripPos);
         const hit = Math.random() < chance;
         const to = _end.set(player.x + (hit ? 0 : (Math.random() - 0.5) * 3), player.y + 1.2, player.z + (hit ? 0 : (Math.random() - 0.5) * 3));
         this.effects.tracer(from, to);
-        this.sound(weapon.id, Math.max(0, 1 - distance / 90) * 0.7);
+        this.sound(weapon.sound, Math.max(0, 1 - distance / 90) * 0.7);
         if (hit) {
           this.hurtPlayer(weapon.damage * 0.22 * (inCar ? 0.6 : 1));
           this.controllerManager.entities?.person?.rig?.hit(Math.atan2(dx, dz));
@@ -654,7 +692,7 @@ class Shooter {
     if (anim.shown !== this.current) {
       anim.shown = this.current;
       anim.switchAt = this.time;
-      for (const id of ORDER) this.handModels[id].visible = this.viewModels[id].visible = id === this.current;
+      for (const id of this.order) this.handModels[id].visible = this.viewModels[id].visible = id === this.current;
     }
     anim.kick *= Math.exp(-14 * dt);
     anim.punch *= Math.exp(-18 * dt);
@@ -696,7 +734,7 @@ class Shooter {
     this.viewRoot.position.copy(camera.position);
     this.viewRoot.quaternion.copy(camera.quaternion);
     const still = 1 - anim.aim * 0.85;
-    const sight = WEAPON_POINTS[this.current].sight;
+    const sight = WEAPON_POINTS[this.weapons[this.current].model].sight;
     this.viewGun.position.set(
       0.2 * (1 - anim.aim) + (Math.cos(anim.stride) * 0.014 * anim.bob + anim.swayX) * still,
       -0.23 * (1 - anim.aim) - (sight + 0.012) * anim.aim
@@ -721,7 +759,7 @@ class Shooter {
       this.near = this.colliders.filter((c) => c.maxX > player.x - NEAR_RADIUS && c.minX < player.x + NEAR_RADIUS
         && c.maxZ > player.z - NEAR_RADIUS && c.minZ < player.z + NEAR_RADIUS);
       if (this.pickups.length === 0 && on) {
-        for (const id of ['smg', 'rifle', 'shotgun']) {
+        for (const id of this.theme.pickups) {
           const a = Math.random() * Math.PI * 2, d = 12 + Math.random() * 25;
           const x = player.x + Math.sin(a) * d, z = player.z + Math.cos(a) * d;
           if (!this.blocked(x, z)) this.dropPickup(x, z, id, this.groundAt(x, z));
@@ -762,7 +800,7 @@ class Shooter {
     this.controllerManager.weaponPose = {
       aim: this.anim.raise,
       pitch: this.cameraSystem.personLook?.pitch ?? 0,
-      long: this.current !== 'pistol'
+      long: this.weapons[this.current].model !== 'pistol'
     };
     this.controllerManager.personDown = this.deadUntil ? Math.max(0, 3.5 - (this.deadUntil - this.time)) : -1;
 
@@ -772,8 +810,8 @@ class Shooter {
       this.fire(camera, player);
       this.collectPickups(player);
       if (this.time > this.nextSpawnAt) {
-        this.nextSpawnAt = this.time + 3;
-        if (this.crew.filter((m) => m.alive).length < crewBudget(stars(this.wanted))) this.spawnCrew(player);
+        this.nextSpawnAt = this.time + this.mode.spawnInterval;
+        if (this.crew.filter((m) => m.alive).length < this.mode.budget(this)) this.spawnCrew(player);
       }
     }
     this.updateCrew(dt, player, this.controllerManager.activeMode === 'car');

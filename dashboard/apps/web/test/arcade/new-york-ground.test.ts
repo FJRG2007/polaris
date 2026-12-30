@@ -15,6 +15,7 @@
  * "5TH AVE · 42 ST", which an operator saw at Fifth Avenue and 59th Street.
  */
 
+import "../../../arcade/game/new-york/engine/setup.js";
 import { writeFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { serveData } from "./new-york-data";

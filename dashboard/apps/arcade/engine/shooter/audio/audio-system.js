@@ -1,7 +1,7 @@
+import { storageKey } from '../config.js';
 import { createSynthResources, createMotorVoice, setControlRate } from './audio-synthesis.js';
 import { createEventResources, playEvent, createWindVoice } from './audio-events.js';
-import { CityAudioSources } from './audio-sources.js';
-import { CityAcoustics } from './audio-acoustics.js';
+import { WorldAcoustics } from './audio-acoustics.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const smooth = (param, value, now, time = 0.035, immediate = false) => {
@@ -75,21 +75,22 @@ class SpatialEmitter {
   }
 }
 
-class CityAudioSystem {
-  constructor(simulation, { onStateChange = () => {}, onImpact = null } = {}) {
-    this.sources = new CityAudioSources(simulation);
-    this.acoustics = new CityAcoustics(simulation.controllerManager);
+class WorldAudioSystem {
+  constructor(simulation, { createSources, onStateChange = () => {}, onImpact = null }) {
+    // What makes noise on this map: a `collect(listener, elapsed)` of motors, sirens, people and signals
+    this.sources = createSources(simulation);
+    this.acoustics = new WorldAcoustics(simulation.controllerManager);
     this.onStateChange = onStateChange;
     this.context = null;
     this.ready = false;
     this.disposed = false;
     this.supported = !!(globalThis.AudioContext || globalThis.webkitAudioContext);
     this.enabled = true;
-    try { this.enabled = localStorage.getItem('nyc-sound') !== 'off'; } catch { /* Private browsing. */ }
+    try { this.enabled = localStorage.getItem(storageKey('sound')) !== 'off'; } catch { /* Private browsing. */ }
     // 0..1, the menu's volume; and whether the game is paused (its menu is open), which silences it until it resumes
     this.volume = 1;
     try {
-      const saved = Number(localStorage.getItem('nyc-volume') ?? 1);
+      const saved = Number(localStorage.getItem(storageKey('volume')) ?? 1);
       if (Number.isFinite(saved)) this.volume = Math.max(0, Math.min(1, saved));
     } catch { /* Private browsing. */ }
     this.paused = false;
@@ -186,7 +187,7 @@ class CityAudioSystem {
 
   setEnabled(enabled) {
     this.enabled = !!enabled;
-    try { localStorage.setItem('nyc-sound', this.enabled ? 'on' : 'off'); } catch { /* Storage is optional. */ }
+    try { localStorage.setItem(storageKey('sound'), this.enabled ? 'on' : 'off'); } catch { /* Storage is optional. */ }
     if (this.enabled) this.unlock();
     else {
       this.reset();
@@ -206,7 +207,7 @@ class CityAudioSystem {
 
   setVolume(volume) {
     this.volume = Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : 1;
-    try { localStorage.setItem('nyc-volume', String(this.volume)); } catch { /* Storage is optional. */ }
+    try { localStorage.setItem(storageKey('volume'), String(this.volume)); } catch { /* Storage is optional. */ }
     this.onStateChange();
   }
 
@@ -542,4 +543,4 @@ class CityAudioSystem {
   }
 }
 
-export { CityAudioSystem };
+export { WorldAudioSystem };

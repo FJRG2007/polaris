@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { createTreeMaterial } from './tsl-materials.js';
 import { SharedInstances } from './shared-instances.js';
-import { polygonBoxOverlaps } from './building-collision.js';
+import { polygonBoxOverlaps } from '../../../engine/shooter/world/building-collision.js';
 import { buildSlice, yieldToHost } from './build-slice.js';
 
 // Seeded street and park trees with three geometry levels, regrouped by spatial cell as the camera moves.

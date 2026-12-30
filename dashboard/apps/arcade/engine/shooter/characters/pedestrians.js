@@ -31,7 +31,7 @@ import {
   positionViewDirection
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { PERSON_MOVE } from './player-rules.js';
+import { PERSON_MOVE } from '../player/player-rules.js';
 
 // Skinned characters for pedestrian-system.js and the player controllers, drawn stylized: a larger head with painted
 // eyes, broad shoulders, big hands and shoes, bright two-tone clothes, caps and backpacks, and a rim of sky light.

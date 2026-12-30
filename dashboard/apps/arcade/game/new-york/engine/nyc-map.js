@@ -1,7 +1,8 @@
 import { GEO } from './nyc-geodata.js';
 import { buildSlice } from './build-slice.js';
-import { formatNumber, onLocaleChange, t } from './i18n.js';
+import { formatNumber, onLocaleChange, t } from '../../../engine/shooter/i18n.js';
 import { pinToRadar } from './player-markers.js';
+import { canonical } from '../../../engine/shooter/input/keybindings.js';
 import {
   ROADS,
   BLOCKS,
@@ -571,7 +572,7 @@ class NYCMapSystem {
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Escape' && this.isFullMapOpen) {
         this.toggleFullMap(false);
-      } else if (e.code === 'KeyM' && !isTypingInField(e)) {
+      } else if (canonical(e.code) === 'KeyM' && !isTypingInField(e)) {
         this.toggleFullMap(!this.isFullMapOpen);
       }
     });

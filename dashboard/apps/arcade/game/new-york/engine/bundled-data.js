@@ -1,6 +1,6 @@
 // A data file the build ships next to the page, named by `<meta name="<name>">` (build-games.mjs): the page is served
 // from the app bundle, so nothing is fetched from anywhere else. A failure is reported to the host like the city data's.
-import { reportFailure } from './embed.js';
+import { reportFailure } from '../../../engine/shooter/embed.js';
 
 export async function fetchBundled(name) {
   try {

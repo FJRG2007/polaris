@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { BRAKE_LAMP, brakeLamp } from './player-rules.js';
+import { BRAKE_LAMP, brakeLamp } from '../player/player-rules.js';
 
 // A restrained pair of low beams. Intensity is calibrated for inverse-square decay (the previous lights used 1.22).
 // Keep these ordinary, unshadowed spots so they stay in the clustered lighting path.

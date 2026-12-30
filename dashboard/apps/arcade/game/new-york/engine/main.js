@@ -1,4 +1,5 @@
 // First: the loading screen runs before any module that waits on the city data
+import "./setup.js";
 import { enterStage, hideLoadingScreen, showFailure } from "./loading-screen.js";
 import * as THREE from "three/webgpu";
 import {
@@ -41,26 +42,32 @@ import { buildStreetDetails } from "./street-details.js";
 import { createTrafficSystem, createHighwayTraffic } from "./traffic.js";
 import { buildRoadPaint } from "./road-paint.js";
 import { ThirdPersonControllerManager } from "./controllers.js";
-import { TouchControls } from "./touch-controls.js";
-import { GamepadControls } from "./gamepad-controls.js";
+import { TouchControls } from "../../../engine/shooter/input/touch-controls.js";
+import { GamepadControls } from "../../../engine/shooter/input/gamepad-controls.js";
 import { buttonLabel } from "../../../src/lib/controllers/profiles.ts";
 import { StartScreen } from "../../shared/start-screen.js";
-import { PhonePad } from "./phone-pad.js";
-import { TvRemote } from "./tv-remote.js";
-import { CameraSystem, CAMERA_PRESETS } from "./cameras.js";
+import { PhonePad } from "../../../engine/shooter/input/phone-pad.js";
+import { TvRemote } from "../../../engine/shooter/input/tv-remote.js";
+import { CameraSystem } from "../../../engine/shooter/camera/cameras.js";
+import { NEW_YORK_VIEWS } from "./scenic-cameras.js";
 import { LightingSystem } from "./lighting.js";
 import { NYCMapSystem } from "./nyc-map.js";
 import { setupSceneCulling, updateSceneCulling } from "./scene-culling.js";
 import { setBuildBudget, yieldToHost } from "./build-slice.js";
-import { CityAudioSystem } from "./audio-system.js";
+import { WorldAudioSystem } from "../../../engine/shooter/audio/audio-system.js";
+import { CityAudioSources } from "./audio-sources.js";
 import { createRemotePlayers } from "./remote-players.js";
-import { onRoomsChange, openRooms, reportFailure, reportProgress, reportReady, roomsState, shareState, onTv } from "./embed.js";
-import { formatNumber, onLocaleChange, t } from "./i18n.js";
-import { hudReadout } from "./player-rules.js";
-import { GameMenu } from "./game-menu.js";
+import { onRoomsChange, openRooms, reportFailure, reportProgress, reportReady, roomsState, shareState, onTv } from "../../../engine/shooter/embed.js";
+import { formatNumber, onLocaleChange, t } from "../../../engine/shooter/i18n.js";
+import { hudReadout } from "../../../engine/shooter/player/player-rules.js";
+import { enterOrExit } from "../../../engine/shooter/player/enter-exit.js";
+import { GameMenu } from "../../../engine/shooter/ui/game-menu.js";
+import { bindings, canonical, keyLabel } from "../../../engine/shooter/input/keybindings.js";
 import { installBrowserGuards } from "./browser-defaults.js";
 import { startRenderer } from "./graphics-start.js";
-import { Shooter } from "./shooter.js";
+import { Shooter } from "../../../engine/shooter/combat/shooter.js";
+import { wantedMode } from "../../../engine/shooter/modes/wanted.js";
+import { NEW_YORK_THEME } from "./theme.js";
 
 // js/main.js
 // Main entry point for New York City (Midtown Manhattan) in Three.js WebGPURenderer & TSL (three.js, bundled by the app build)
@@ -282,13 +289,14 @@ async function initApp() {
         }
     }
 
-    const cameraSystem = new CameraSystem(renderer.domElement, controllerManager);
+    const cameraSystem = new CameraSystem(renderer.domElement, controllerManager, NEW_YORK_VIEWS);
     const remotePlayers = createRemotePlayers(scene, (x, z) => controllerManager.getGroundHeight(x, z));
     const touchControls = new TouchControls(controllerManager);
     const soundButton = document.getElementById("btn-sound");
-    const audioSystem = new CityAudioSystem(
+    const audioSystem = new WorldAudioSystem(
         { controllerManager, trafficSystem, highwayTraffic, streetDetails },
         {
+            createSources: (simulation) => new CityAudioSources(simulation),
             onStateChange: updateSoundButton,
             // The player's own hits shake a gamepad that can (the listener sees every collision in the city)
             onImpact: (impact) => {
@@ -424,6 +432,8 @@ async function initApp() {
     renderPipeline.outputColorTransform = false;
     // Weapons, crews and the wanted level, on foot and from the driver's seat (shooter.js)
     const shooter = new Shooter({
+        theme: NEW_YORK_THEME,
+        mode: wantedMode,
         scene,
         cameraSystem,
         controllerManager,
@@ -547,9 +557,15 @@ async function initApp() {
               : key === "RightClick"
                 ? t("controls.rightClick")
                 : key;
+    // On foot a row shows the keys the player has bound
+    const BOUND = {
+        W: "forward", A: "left", S: "backward", D: "right", Shift: "sprint", Space: "jump", C: "crouch",
+        RightClick: "aim", Click: "fire", E: "interact", F: "exit", M: "map", Tab: "menu"
+    };
+    const boundName = (key) => (BOUND[key] ? keyLabel(bindings.keys[BOUND[key]], t) : keyName(key));
     const modeHints = (mode) =>
         (controlHints[mode] || []).map(([keys, action]) => [
-            keys.map(keyName),
+            keys.map(mode === "person" && action !== "lock" ? boundName : keyName),
             t(`controls.${mode}.${action}`)
         ]);
     // The menu's Controls page: this mode's keys, the ones that work everywhere, and the gamepad's - first, under the pad's
@@ -561,13 +577,15 @@ async function initApp() {
             {
                 title: t("controls.general"),
                 rows: [
-                    [["1", "2", "3", "4"], t("controls.modes")],
+                    [["1", "2", "3", "4"], t("controls.weapons")],
+                    [["E"], t("controls.enter")],
+                    [["F"], t("controls.exit")],
                     [["V"], t("controls.camera")],
                     [["Shift", "V"], t("controls.cameraBack")],
                     [["M"], t("controls.map")],
                     [["H"], t("controls.hud")],
                     [["N"], t("controls.sound")],
-                    [["Esc"], t("controls.menu")]
+                    [["Tab", "Esc"], t("controls.menu")]
                 ]
             }
         ];
@@ -659,8 +677,8 @@ async function initApp() {
         modeSwitch.style.setProperty("--ind-w", `${active.offsetWidth}px`);
     }
 
-    function selectMode(mode) {
-        controllerManager.setMode(mode, { follow: true });
+    function selectMode(mode, board = false) {
+        controllerManager.setMode(mode, { follow: true, board });
         touchControls.setMode(controllerManager.activeMode);
         gamepadControls.reset();
         modeButtons.forEach((btn) => {
@@ -687,11 +705,11 @@ async function initApp() {
         if (elCamera) elCamera.textContent = t(`cameras.${cameraSystem.activePresetId}`);
     }
 
-    // Steps through CAMERA_PRESETS (V / Shift+V, and the arrows either side of the camera name)
+    // Steps through cameraSystem.presets (V / Shift+V, and the arrows either side of the camera name)
     function cycleCamera(step) {
-        const n = CAMERA_PRESETS.length;
-        const idx = CAMERA_PRESETS.findIndex((p) => p.id === cameraSystem.activePresetId);
-        selectCamera(CAMERA_PRESETS[(idx + step + n) % n].id, true);
+        const n = cameraSystem.presets.length;
+        const idx = cameraSystem.presets.findIndex((p) => p.id === cameraSystem.activePresetId);
+        selectCamera(cameraSystem.presets[(idx + step + n) % n].id, true);
     }
 
     function selectTime(timeId) {
@@ -743,6 +761,8 @@ async function initApp() {
     modeButtons.forEach((btn) => {
         btn.addEventListener("click", () => {
             selectMode(btn.getAttribute("data-mode"));
+            // The press that picks a way to move is also the one that takes the mouse
+            cameraSystem.requestLock();
         });
     });
 
@@ -868,6 +888,8 @@ async function initApp() {
             touchControls.setEnabled(!open);
             gamepadControls.setEnabled(!open);
             if (open) renderMapHint();
+            else cameraSystem.requestLock();
+            cameraSystem.syncCursor();
         },
         onTeleport: teleportTo
     });
@@ -925,6 +947,7 @@ async function initApp() {
             mapSystem.isFullMapOpen ||
             (supportsPopover && document.querySelector(".popover:popover-open") !== null),
         onOpenChange: setPaused,
+        freeMouse: () => cameraSystem.freeMouse(),
         look: {
             get: () => cameraSystem.lookSensitivity,
             set: (value) => cameraSystem.setLookSensitivity(value),
@@ -946,6 +969,7 @@ async function initApp() {
         // Resume and Play are clicks, so the mouse goes straight back to looking around
         if (open) cameraSystem.releaseLock();
         else cameraSystem.requestLock();
+        cameraSystem.syncCursor();
     }
     // Esc under the pointer lock is the browser's: losing the lock is what pauses the game
     cameraSystem.onLockLost = () => gameMenu.openFromLockLoss();
@@ -1026,22 +1050,8 @@ async function initApp() {
     // Global keyboard shortcuts for modes (1-4), cameras (V / 5-0), and HUD (H)
     window.addEventListener("keydown", (e) => {
         if (isTypingInField(e) || paused) return;
-        switch (e.code) {
-            case "Digit1":
-                selectMode("person");
-                break;
-            case "Digit2":
-                selectMode("car");
-                break;
-            case "Digit3":
-                selectMode("cyclist");
-                break;
-            case "Digit4":
-                selectMode("helicopter");
-                break;
-            case "Digit5":
-                selectCamera("chase", true);
-                break;
+        const code = canonical(e.code);
+        switch (code) {
             case "Digit6":
                 selectCamera("action", true);
                 break;
@@ -1067,10 +1077,13 @@ async function initApp() {
                 if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey)
                     audioSystem.setEnabled(!audioSystem.enabled);
                 break;
-            case "KeyQ":
+            case "KeyF":
             case "KeyE":
+                if (enterOrExit(code, e, controllerManager, mapSystem.isFullMapOpen, selectMode)) break;
+            // falls through
+            case "KeyQ":
                 if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey)
-                    controllerManager.signalTurn(e.code === "KeyQ" ? 1 : -1);
+                    controllerManager.signalTurn(code === "KeyQ" ? 1 : -1);
                 break;
             case "KeyX":
                 if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey)
@@ -1259,6 +1272,7 @@ async function initApp() {
                     hideLoadingScreen();
                     playing = true;
                     startScreen.openAtStart();
+                    cameraSystem.syncCursor();
                     sunShadow.autoUpdate = true;
                     audioSystem.ready = true;
                     reportReady();

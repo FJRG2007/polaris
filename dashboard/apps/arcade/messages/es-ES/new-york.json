@@ -202,7 +202,6 @@
         "drag": "Ratón",
         "click": "Clic",
         "general": "Siempre",
-        "modes": "Cambiar modo",
         "camera": "Cambiar cámara",
         "cameraBack": "Cámara anterior",
         "map": "Callejero",
@@ -242,9 +241,13 @@
             "left": "Izquierda",
             "right": "Derecha"
         },
-        "rightClick": "Clic derecho"
+        "rightClick": "Clic derecho",
+        "weapons": "Armas",
+        "enter": "Subir",
+        "exit": "Bajar"
     },
     "menu": {
+        "toolbar": "Usar la barra de herramientas",
         "title": "En pausa",
         "resume": "Seguir",
         "graphics": "Gráficos",
@@ -265,7 +268,32 @@
         "callBack": "Volver a la llamada",
         "callLeave": "Colgar la llamada",
         "phone": "Mando en el móvil",
-        "none": "Ninguno"
+        "none": "Ninguno",
+        "crouchMode": "Agacharse",
+        "sprintMode": "Correr",
+        "aimMode": "Mira",
+        "toggle": "Alternar",
+        "hold": "Mantener",
+        "pressKey": "Pulsa tecla",
+        "swapped": "Cambiada con {action}",
+        "resetKeys": "Restablecer teclas",
+        "actions": {
+            "forward": "Avanzar",
+            "backward": "Retroceder",
+            "left": "Izquierda",
+            "right": "Derecha",
+            "sprint": "Correr",
+            "jump": "Saltar",
+            "crouch": "Agacharse",
+            "fire": "Tiro",
+            "aim": "Mira",
+            "reload": "Recargar",
+            "interact": "Subir",
+            "exit": "Bajar",
+            "map": "Callejero",
+            "menu": "Menú",
+            "weapon": "Arma {number}"
+        }
     },
     "start": {
         "title": "¿Cómo quieres jugar?",
@@ -292,9 +320,9 @@
         "tvRemote": "Mando TV"
     },
     "shooter": {
-        "hint": "Clic derecho para apuntar, izquierdo para disparar, R recarga, rueda o G cambia de arma",
+        "hint": "Clic derecho para apuntar, izquierdo para disparar, R recarga, rueda o 1-4 cambia de arma",
         "reloading": "Recargando",
-        "lookHint": "Clic para mirar con el ratón, Esc para soltarlo",
+        "lookHint": "Clic para mirar",
         "wasted": "Has caído",
         "picked": "{weapon} recogida",
         "wanted": "Nivel de búsqueda {level} de 5",
@@ -303,6 +331,7 @@
             "smg": "SMG",
             "rifle": "Fusil",
             "shotgun": "Escopeta"
-        }
+        },
+        "outOfAmmo": "Sin munición"
     }
 }

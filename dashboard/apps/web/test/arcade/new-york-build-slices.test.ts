@@ -8,6 +8,7 @@
  * The builders run on the shipped data with an instrumented yield that times every uninterrupted slice.
  */
 
+import "../../../arcade/game/new-york/engine/setup.js";
 import { writeFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { serveData } from "./new-york-data";

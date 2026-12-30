@@ -4,23 +4,26 @@
 // game has it. The game pauses while it is open (main.js stops
 // the simulation and the sound) and the keyboard drives only the menu. It is a modal <dialog>, so focus stays inside
 // it and it sits above every popover.
-import { t, formatNumber, onLocaleChange } from './i18n.js';
-import { callAction, callControls, exitAvailable, exitGame, onCallControls, onExitAvailability } from './embed.js';
+import { t, formatNumber, onLocaleChange } from '../i18n.js';
+import { callAction, callControls, exitAvailable, exitGame, onCallControls, onExitAvailability } from '../embed.js';
 
+import { bindings, canonical, keyLabel } from '../input/keybindings.js';
 const VIEWS = ['main', 'graphics', 'controls', 'sound', 'mode'];
 const FOCUSABLE = 'button:not([hidden]):not(:disabled), input:not(:disabled)';
 
 class GameMenu {
   /**
    * @param {object} options
-   * @param {object} options.audio        CityAudioSystem
+   * @param {object} options.audio        WorldAudioSystem
    * @param {() => string} options.mode   the active mode
    * @param {(mode: string) => Array} options.controls  sections of [keys, label] rows for the Controls page
    * @param {() => string} options.quality  the graphics setting's name, for the main page
    * @param {(open: boolean) => void} options.onOpenChange
    * @param {() => boolean} options.blocked  something else owns Esc right now (the map, a popover)
+   * @param {() => void} [options.freeMouse]  gives the pointer back to reach the on-screen controls while playing
    */
-  constructor({ audio, mode, controls, quality, onOpenChange, blocked, look = null }) {
+  constructor({ audio, mode, controls, quality, onOpenChange, blocked, look = null, freeMouse = () => {} }) {
+    this.freeMouse = freeMouse;
     this.audio = audio;
     this.mode = mode;
     this.controls = controls;
@@ -54,6 +57,11 @@ class GameMenu {
       else if (target.hasAttribute('data-menu-back')) this.show('main');
       else if (target.dataset.menuAction === 'pair') this.pads?.pair();
       else if (target.dataset.menuAction === 'resume') this.close();
+      else if (target.dataset.menuAction === 'toolbar') {
+        // Closing takes the mouse back, so it is given up after
+        this.close();
+        this.freeMouse();
+      }
       else if (target.dataset.menuAction === 'exit') exitGame();
       else if (target.dataset.callAction) {
         callAction(target.dataset.callAction);
@@ -76,6 +84,26 @@ class GameMenu {
     });
     document.getElementById('btn-menu')?.addEventListener('click', () => this.open());
 
+    this.capturing = null;
+    this.swapped = null;
+    this.bindingsRoot = document.getElementById('menu-bindings');
+    this.bindingsRoot?.addEventListener('click', (e) => {
+      const button = e.target instanceof Element ? e.target.closest('button') : null;
+      if (!button) return;
+      const { mode, action } = button.dataset;
+      if (mode) bindings.setMode(mode, bindings.modes[mode] === 'hold' ? 'toggle' : 'hold');
+      else if (action) this.capture(action);
+      else bindings.reset();
+    });
+    // A mouse button can be bound too, pressed anywhere while the menu waits for it
+    window.addEventListener('mousedown', (e) => {
+      if (!this.capturing) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      this.assign(`Mouse${e.button}`);
+    }, true);
+    bindings.onChange(() => this.drawBindings());
+
     // Capture, ahead of every other key handler in the page: while the menu is open no key reaches the game
     window.addEventListener('keydown', (e) => this.onKey(e), true);
     onExitAvailability(() => this.refresh());
@@ -86,12 +114,20 @@ class GameMenu {
 
   onKey(e) {
     if (!this.isOpen) {
-      if (e.code !== 'Escape' || e.repeat || this.blocked()) return;
+      // Tab opens it too, from the game itself; on a focused control it still moves the focus
+      const inGame = !document.activeElement || document.activeElement === document.body || document.activeElement.tagName === 'CANVAS';
+      if ((e.code !== 'Escape' && !(canonical(e.code) === 'Tab' && inGame)) || e.repeat || this.blocked()) return;
       e.preventDefault();
       this.open();
       return;
     }
     e.stopImmediatePropagation();
+    if (this.capturing) {
+      e.preventDefault();
+      if (e.code === 'Escape') this.capture(null);
+      else if (!e.repeat) this.assign(e.code);
+      return;
+    }
     // The same press that freed the mouse must not close the menu it opened
     if (e.code === 'Escape' && performance.now() - this.lockOpenedAt < 300) return e.preventDefault();
     const onRange = e.target instanceof HTMLInputElement && e.target.type === 'range';
@@ -123,8 +159,59 @@ class GameMenu {
     if (this.isOpen) this.lockOpenedAt = performance.now();
   }
 
+  /** Waits for the key or button that `action` is to have; null stops waiting. */
+  capture(action) {
+    this.capturing = action;
+    this.swapped = null;
+    this.drawBindings();
+  }
+
+  assign(code) {
+    const action = this.capturing;
+    const { ok, swapped } = bindings.bind(action, code);
+    // A code this action cannot have leaves the menu waiting
+    if (!ok) return;
+    this.capturing = null;
+    this.swapped = swapped;
+    this.drawBindings();
+  }
+
+  drawBindings() {
+    const root = this.bindingsRoot;
+    if (!root) return;
+    const focused = document.activeElement?.dataset?.action ?? document.activeElement?.dataset?.mode;
+    const actionName = (action) => (action.startsWith('weapon') ? t('menu.actions.weapon', { number: Number(action.slice(6)) }) : t(`menu.actions.${action}`));
+    const row = (data, name, value) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'menu-item menu-option';
+      Object.assign(button.dataset, data);
+      const label = document.createElement('span');
+      label.className = 'menu-name';
+      label.textContent = name;
+      const chosen = document.createElement('kbd');
+      chosen.textContent = value;
+      button.append(label, chosen);
+      return button;
+    };
+    const rows = Object.keys(bindings.modes).map((mode) => row({ mode }, t(`menu.${mode}Mode`), t(`menu.${bindings.modes[mode]}`)));
+    for (const action of Object.keys(bindings.keys)) {
+      rows.push(row({ action }, actionName(action), this.capturing === action ? t('menu.pressKey') : keyLabel(bindings.keys[action], t)));
+    }
+    const note = document.createElement('p');
+    note.className = 'menu-note';
+    note.setAttribute('role', 'status');
+    note.textContent = this.swapped ? t('menu.swapped', { action: actionName(this.swapped) }) : '';
+    note.hidden = !this.swapped;
+    rows.push(note, row({ reset: 'true' }, t('menu.resetKeys'), ''));
+    rows.at(-1).querySelector('kbd').remove();
+    root.replaceChildren(...rows);
+    if (focused) root.querySelector(`[data-action="${focused}"], [data-mode="${focused}"]`)?.focus();
+  }
+
   close() {
     if (!this.isOpen) return;
+    this.capturing = this.swapped = null;
     this.isOpen = false;
     this.dialog.close();
     this.onOpenChange(false);
@@ -228,7 +315,10 @@ class GameMenu {
       this.lookValue.textContent = text;
     }
     this.invert?.setAttribute('aria-checked', String(Boolean(this.lookSetting?.inverted?.())));
-    if (this.view === 'controls') this.drawControls();
+    if (this.view === 'controls') {
+      this.drawBindings();
+      this.drawControls();
+    }
   }
 
   drawControls() {

@@ -1,5 +1,5 @@
-import { isTypingInField } from './city-config.js';
-import { controllerSettings } from './embed.js';
+import { isTypingInField } from '../dom.js';
+import { controllerSettings } from '../embed.js';
 import { REMOTE_INDEX, withRemote } from './tv-remote.js';
 import {
   buttonAmount, menuButtons, normalizePad as readLayout, padName, usablePad, DEFAULT_SETTINGS
@@ -231,7 +231,7 @@ class GamepadControls {
     const menuKeys = { up: edge(12), down: edge(13), left: edge(14), right: edge(15), accept: edge(confirm), back: edge(back) };
     const cycleMode = Number(Boolean(edge(5))) - Number(Boolean(edge(4)));
     const cycleCamera = edge(3), recenter = edge(11), horn = edge(2);
-    // In the taxi the d-pad's sides set the indicator stalk and the left stick's click the hazard lamps
+    // In a car the d-pad's sides set the indicator stalk and the left stick's click the hazard lamps
     const crouch = edge(1);
     const signalLeft = edge(14), signalRight = edge(15), hazard = edge(10);
     this.previousButtons = pressed;
