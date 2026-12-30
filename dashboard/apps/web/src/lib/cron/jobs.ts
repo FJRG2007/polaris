@@ -1300,7 +1300,7 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
     {
         key: "monitors-prune",
         everyMs: 60 * MINUTE,
-        leaseMs: 10 * MINUTE,
+        leaseMs: 2 * HOUR,
         run: async () => (await import("@/lib/monitors/runner")).pruneMonitorHistory()
     },
     {

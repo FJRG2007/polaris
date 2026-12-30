@@ -105,7 +105,7 @@ export function MonitorDialog({
         const offered = SUBJECTS.filter((one) => one !== "app" || hasTargets);
         return (
             <Dialog open onOpenChange={onOpenChange}>
-                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+                <DialogContent className="max-h-[90vh] overflow-y-auto overscroll-contain sm:max-w-2xl">
                     <DialogHeader>
                         <DialogTitle>{t("monitors.monitor.newTitle")}</DialogTitle>
                     </DialogHeader>

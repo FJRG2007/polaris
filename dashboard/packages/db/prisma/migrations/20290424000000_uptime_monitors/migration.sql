@@ -56,5 +56,5 @@ WHERE c."componentId" = s."id" AND c."name" = '';
 INSERT INTO "MonitorOutage" ("id", "checkId", "startedAt", "error")
 SELECT gen_random_uuid(), c."id", c."alertedDownAt", c."lastError"
 FROM "StatusCheck" AS c
-WHERE c."alertedDownAt" IS NOT NULL
-  AND NOT EXISTS (SELECT 1 FROM "MonitorOutage" AS o WHERE o."checkId" = c."id");
+WHERE NOT EXISTS (SELECT 1 FROM "MonitorOutage" AS o WHERE o."checkId" = c."id")
+  AND c."alertedDownAt" IS NOT NULL;
