@@ -14,11 +14,25 @@ const mocks = vi.hoisted(() => ({
     dropped: 0,
     hang: "" as string,
     screen: "Ask anything",
+    /** The Enter the tool starts taking; earlier ones are dropped. */
+    takesEnter: 1,
+    idled: 0,
     messages: [] as { role: string; body: string }[]
 }));
 
 vi.mock("@polaris/db", () => ({
-    prisma: { agentSession: { findUnique: vi.fn(async () => null) } }
+    prisma: {
+        agentSession: {
+            findUnique: vi.fn(async () => null),
+            updateMany: vi.fn(async () => {
+                mocks.idled += 1;
+                return { count: 1 };
+            })
+        },
+        agentSessionEvent: {
+            findFirst: vi.fn(async () => (mocks.enters >= mocks.takesEnter ? { id: "e-1" } : null))
+        }
+    }
 }));
 vi.mock("@/lib/agents/session-service", async () => ({
     ...(await vi.importActual<typeof import("@/lib/agents/session-service")>("@/lib/agents/session-service")),
@@ -49,7 +63,7 @@ vi.mock("@/lib/agents/session-ports", async () => ({
                 if (command.includes("capture-pane")) return { code: 0, output: mocks.screen };
                 if (command.includes("paste-buffer")) {
                     mocks.pastes += 1;
-                    if (mocks.pastes > mocks.dropped) mocks.screen = "Ask anything\n> hola";
+                    if (mocks.pastes > mocks.dropped) mocks.screen = "Ask anything\n> Reply with the single word: hola";
                 }
                 if (command.includes("send-keys") && command.includes("Enter")) mocks.enters += 1;
                 return { code: 0, output: "" };
@@ -68,6 +82,7 @@ async function deliver(): Promise<void> {
 describe("the first prompt of a typed agent", () => {
     beforeEach(() => {
         Object.assign(mocks, { pastes: 0, enters: 0, dropped: 0, hang: "", screen: "Ask anything" });
+        Object.assign(mocks, { takesEnter: 1, idled: 0 });
         mocks.messages.length = 0;
         vi.useFakeTimers();
         vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -99,6 +114,21 @@ describe("the first prompt of a typed agent", () => {
             "[agent-session] s-1: first prompt not delivered:",
             expect.any(String)
         );
+    });
+
+    it("presses Enter again when the tool dropped it", async () => {
+        mocks.takesEnter = 3;
+        await deliver();
+        expect(mocks).toMatchObject({ pastes: 1, enters: 3, idled: 0, messages: [] });
+    });
+
+    it("says so and leaves Starting when the tool never takes it", async () => {
+        mocks.takesEnter = Infinity;
+        await deliver();
+        expect(mocks).toMatchObject({ pastes: 1, idled: 1 });
+        expect(mocks.messages).toEqual([
+            { role: "system", body: expect.stringContaining("never reported taking it") }
+        ]);
     });
 
     it("says so when the paste never answers", async () => {

@@ -336,6 +336,20 @@ describe("hook event -> activity, the tools written from AGENT_HOOK_WRITERS", ()
         expect(stops.map((one) => one.payload.last_assistant_message)).toEqual(["hola", ""]);
     });
 
+    it("OpenCode: a turn that failed with no text says why", async () => {
+        const seen = await events("opencode", async (plugin) => {
+            const hooks = await plugin.PolarisActivity({});
+            const send = (type: string, properties: unknown) => hooks.event({ event: { type, properties } });
+            const error = { name: "APIError", data: { message: "invalid x-api-key" } };
+            await send("session.created", { info: { id: "s1" } });
+            await send("message.updated", { info: { id: "m1", sessionID: "s1", role: "user" } });
+            await send("message.updated", { info: { id: "a1", sessionID: "s1", role: "assistant", error } });
+            await send("session.status", { sessionID: "s1", status: { type: "idle" } });
+        });
+        const stop = seen.find((one) => one.event === "Stop")!;
+        expect(stop.payload.last_assistant_message).toBe("API Error: invalid x-api-key");
+    });
+
     it.each(["pi", "omp", "prime-agent", "amp"])("%s: the answer is the last assistant text, bounded", async (cli) => {
         const long = "x".repeat(core.HOOK_REPLY_MAX_CHARS + 50);
         const messages = [
