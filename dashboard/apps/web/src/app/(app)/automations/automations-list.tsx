@@ -399,9 +399,17 @@ export function AutomationsList({
                                     title={t("list.showApp", { name: originName(entry)! })}
                                     onClick={() => cut({ app: entry })}
                                 >
-                                    <ui.Badge variant="neutral" className="max-w-full truncate">
-                                        {originName(entry)}
-                                    </ui.Badge>
+                                    {/* The app's own logo, the way the launcher draws it; its
+                                        name stays as the label and the tooltip. */}
+                                    {ui.hasAppLogo(entry) ? (
+                                        <span className="inline-flex" aria-label={originName(entry)!}>
+                                            <ui.AppLogo appId={entry} size={18} />
+                                        </span>
+                                    ) : (
+                                        <ui.Badge variant="neutral" className="max-w-full truncate">
+                                            {originName(entry)}
+                                        </ui.Badge>
+                                    )}
                                 </button>
                             ) : null
                         )}
