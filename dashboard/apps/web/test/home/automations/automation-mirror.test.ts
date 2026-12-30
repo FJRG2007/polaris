@@ -566,7 +566,7 @@ describe("triggers written by an assistant, on a central automation", () => {
 
     it("fires on the stored on/off words whatever the node is called", async () => {
         const base = { placeId: "place-1", kind: "change", attribute: "state" };
-        // Ids the core graph allows: short, dashed, underscored, capitalised.
+        // Ids the core graph allows: short, dashed, underscored, capitalized.
         central_("old", {
             t1: { ...base, deviceId: "a", from: "off", to: "on" },
             "a-off": { ...base, deviceId: "a", from: "on", to: "off" },
