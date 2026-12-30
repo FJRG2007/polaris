@@ -13,6 +13,10 @@ const createAutomationAction = vi.fn();
 const creatableShelvesAction = vi.fn();
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
+// "New alert" has its own test; here only that picking it opens it.
+vi.mock("@/app/(app)/automations/alert-rule-dialog", () => ({
+    AlertRuleDialog: () => <p>new alert form</p>
+}));
 vi.mock("@/components/access/share-dialog", () => ({ ShareDialog: () => null }));
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn() })
@@ -42,6 +46,15 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("the new automation dialog", () => {
+    it("opens the alert form from New alert", async () => {
+        render(<CreateDialog onClose={vi.fn()} onUseTemplate={vi.fn()} />, {
+            wrapper: MessagesWrapper
+        });
+        fireEvent.click(await screen.findByText("New alert"));
+        screen.getByText("new alert form");
+        expect(createAutomationAction).not.toHaveBeenCalled();
+    });
+
     it("lists the templates that fit and starts from the one picked", async () => {
         render(<CreateDialog onClose={vi.fn()} onUseTemplate={vi.fn()} />, { wrapper: MessagesWrapper });
         fireEvent.click(await screen.findByText("Notify me when a deploy fails"));

@@ -129,7 +129,13 @@
         "sceneUnpublished": "El botón aparece al publicarla y encenderla.",
         "sceneIcon": "Icono",
         "sceneColor": "Color",
-        "sceneColors": {"primary": "Color del tema", "green": "Verde", "amber": "Ámbar", "red": "Rojo", "neutral": "Neutro"},
+        "sceneColors": {
+            "primary": "Color del tema",
+            "green": "Verde",
+            "amber": "Ámbar",
+            "red": "Rojo",
+            "neutral": "Neutro"
+        },
         "sceneIcons": {
             "sparkles": "Destellos",
             "film": "Cine",
@@ -579,7 +585,8 @@
         "selfCall": "Un paso Ejecutar otra automatización ejecuta esta misma. Elige otra.",
         "selfTrigger": "Un paso volvería a iniciar esta automatización. Añade una condición antes.",
         "missingReference": "Un paso lee de un paso que no existe. Corrige el valor.",
-        "laterReference": "Un paso lee de un paso que va después. Corrige el valor."
+        "laterReference": "Un paso lee de un paso que va después. Corrige el valor.",
+        "destinationUnavailable": "Un paso de aviso abre una pantalla que Polaris no tiene. Elígela de nuevo."
     },
     "canvas": {
         "board": "Lienzo de la automatización",
@@ -840,7 +847,7 @@
         "waitCondition": "Pausa hasta que se cumpla una condición o se acabe el tiempo.",
         "set": "Calcula valores una vez. Los pasos siguientes los leen de este paso.",
         "message": "Publica en un canal mediante su webhook, como bot.",
-        "threshold": "Empieza cuando una lectura de un servidor, servicio o SAI se pasa de un valor.",
+        "threshold": "Empieza cuando una lectura de un servidor, servicio, dominio o SAI se pasa de un valor.",
         "connectivity": "Empieza cuando la línea cae, vuelve, cambia de IP o deja de verse desde fuera.",
         "redeploy": "Despliega un servicio de nuevo, como Redesplegar en su página.",
         "code": "Cambia elementos con JavaScript y pásalos al siguiente paso.",
@@ -1008,7 +1015,21 @@
         "messagingPick": "Elige el canal",
         "messagingPeer": "A quién escribir en él",
         "messagingIncomplete": "Elige un canal y a quién escribir.",
-        "messagingGone": "Ese canal se quitó o ya no es tuyo."
+        "messagingGone": "Ese canal se quitó o ya no es tuyo.",
+        "open": {
+            "label": "Al tocarla, abrir",
+            "automation": "La automatización",
+            "none": "Nada",
+            "device": "Equipo de Lugares",
+            "camera": "Cámara de Lugares",
+            "panel": "Panel de Lugares",
+            "page": "Pantalla Polaris",
+            "choose": "Elegir...",
+            "search": "Buscar",
+            "empty": "No hay nada que elegir",
+            "incomplete": "Hasta que elijas, abre la automatización.",
+            "noPlaces": "Lugares no está instalado."
+        }
     },
     "appNodes": {
         "missing": "Necesita una app que aquí no está instalada: no se puede cambiar ni ejecutar.",
@@ -1023,7 +1044,8 @@
         "kinds": {
             "host": "Servidor",
             "app": "Servicio",
-            "ups": "SAI"
+            "ups": "SAI",
+            "domain": "Dominio"
         },
         "subject": "Cuál",
         "reading": "Lectura",
@@ -1066,8 +1088,15 @@
             "ups_input_voltage": "Tensión de red",
             "ups_output_voltage": "Tensión de salida",
             "ups_battery_voltage": "Tensión de batería",
-            "ups_power": "Consumo"
-        }
+            "ups_power": "Consumo",
+            "app_up": "Activo/caído",
+            "domain_up": "Activo/caído",
+            "domain_cert_days": "Días de certificado"
+        },
+        "repeat": "Recordar cada (min)",
+        "repeatNever": "Solo una vez",
+        "invalidRepeat": "Un número entero del 5 al 10080.",
+        "whenDown": "Salta cuando está caído."
     },
     "episode": {
         "title": "Alarma",
@@ -1647,5 +1676,26 @@
             "newerVersion": "Hecho con un Polaris más nuevo. Actualiza antes.",
             "invalid": "El archivo está dañado."
         }
+    },
+    "alert": {
+        "new": "Nueva alerta",
+        "newHint": "Aviso si un servidor, servicio o dominio va mal.",
+        "title": "Nueva alerta",
+        "name": "Nombre",
+        "for": "Durante (min)",
+        "severity": "Gravedad",
+        "severities": {
+            "none": "No es alerta",
+            "info": "Info",
+            "warning": "Aviso",
+            "critical": "Crítica"
+        },
+        "criticalHint": "Una alerta crítica llega también en tus horas de silencio.",
+        "message": "Mensaje",
+        "messageHint": "{value} se cambia por el valor leído.",
+        "tellRecovery": "Avisar al recuperarse",
+        "create": "Crear alerta",
+        "back": "Atrás",
+        "recovered": "Recuperado: {name}"
     }
 }
