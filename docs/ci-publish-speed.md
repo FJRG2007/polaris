@@ -46,21 +46,46 @@ the run already building.
 
 | Change | Expected saving | Applies when |
 | --- | --- | --- |
-| Built Rust bindings cached by a hash of their inputs | 2-3 min of `web` and `app-bundles` | the crates, lockfile, compiler and runner image are unchanged; not the first run |
+| Built Rust bindings cached by a hash of their inputs | 2-3 min of `web` and `app-bundles` | crates, lockfile, compiler and runner image unchanged |
 | Layer cache saved in `web-cache`, which nothing waits on | 2.5-3 min before `latest` moves | every publish that builds the image |
+| Workspace packages in a layer of their own | 2-3 min of the image build (115-172 s measured for that step) | nothing under `dashboard/packages` or the lockfile changed (about two thirds of recent merges) |
+| Publishes no longer wait for the one ahead | up to a whole run (about 35 min) | a push lands while another publish is running |
 
-Both are estimates from the step times above until a publish has run with them.
+The savings are estimates from measured step times until publishes have run.
+
+## Compile: measured and rejected
+
+One dry run of each on `ubuntu-latest` (run 52790860294), same commit:
+
+| Variant | Compile | `.next/server` | Result |
+| --- | --- | --- | --- |
+| webpack, as shipped | 18.1 min | 1294 MB | passes, 2613 files in the integrity manifest |
+| `experimental.serverMinification: false` | 19.4 min | 1624 MB | passes; no faster, and bigger |
+| `next build --turbopack` (beta in 15.5) | - | - | build worker killed (out of memory) after 6 min |
+
+Turbopack also ignores the `webpack` hook in `next.config.mjs`
+([docs](https://nextjs.org/docs/15/app/api-reference/turbopack)) and has no
+`extensionAlias` ([next.js#82945](https://github.com/vercel/next.js/issues/82945)),
+both of which this app uses. Worth measuring again on Next 16.
+
+The same compile took 13.7 min on the publish's runner: hosted runners vary.
+
+## How overlapping publishes stay in order
+
+Each job that moves something a deployment reads has its own concurrency group
+([`queue: max`](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)),
+and asks `.github/scripts/publish-superseded.mjs` whether a newer commit already
+published it. `ghcr-prune.yml` deletes nothing pushed since the oldest publish
+still running began.
+
+The price is runners: overlapping publishes each build, and none is cancelled.
+If pushes start waiting for machines, give the workflow two concurrency lanes.
 
 ## What is left to get under 15 minutes
 
-In order of what each could save. None is done; each needs a measurement in CI.
+The compile alone is 14-18 minutes on a hosted runner, so no change to the rest
+reaches the target. What is left:
 
-1. A faster compile. The server compile alone is most of the budget. Candidates:
-   Turbopack (`next build --turbopack`, beta in Next 15.5, and the config has a
-   `webpack` hook to port), or `experimental.serverMinification: false`.
-2. Faster machines: Polaris runners for the image job (virtual-machine pools).
-3. The workspace packages in a layer of their own, so a change to the app alone
-   skips their 115 s (about two thirds of recent merges change no package).
-4. Building the images of two commits at once and serializing only the tag,
-   which removes the wait for the run ahead. The tag would then have to refuse
-   to move `latest` backwards.
+1. Faster machines: Polaris runners for the image job (virtual-machine pools).
+2. A smaller compile (fewer routes and heavy imports in the server bundle), or
+   Turbopack once it is stable and fits in memory.
