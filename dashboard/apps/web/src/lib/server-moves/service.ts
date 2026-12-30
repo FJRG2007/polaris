@@ -328,11 +328,15 @@ async function takeLease(id: string): Promise<string | null> {
     return taken.count === 1 ? token : null;
 }
 
-/** Write to the move as the worker that holds it. */
+/**
+ * Write to the move as the worker that holds it, which keeps holding it. The lease goes
+ * with every write: an update with nothing to set is one Prisma never sends, and its count
+ * of none would read here as the move having been taken by another worker.
+ */
 export async function save(held: Held, data: Prisma.ServerMoveUpdateManyMutationInput): Promise<void> {
     const written = await prisma.serverMove.updateMany({
         where: { id: held.id, leaseToken: held.lease },
-        data
+        data: { leaseUntil: new Date(Date.now() + LEASE_MS), ...data }
     });
     if (written.count === 0) throw new LeaseLost();
 }
@@ -343,7 +347,7 @@ export async function runServerMove(id: string): Promise<void> {
     if (!lease) return;
     const held: Held = { id, lease };
     const beat = setInterval(() => {
-        void save(held, { leaseUntil: new Date(Date.now() + LEASE_MS) }).catch(() => undefined);
+        void save(held, {}).catch(() => undefined);
     }, HEARTBEAT_MS);
     beat.unref?.();
     try {

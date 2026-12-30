@@ -73,6 +73,8 @@ vi.mock("@polaris/db", () => {
                 },
                 update: async ({ data }: Row) => Object.assign(world.move!, data),
                 updateMany: async ({ where, data }: Row) => {
+                    // Prisma sends no update that sets nothing, and says it changed none.
+                    if (Object.keys(data).length === 0) return { count: 0 };
                     if (!matches(world.move, where)) return { count: 0 };
                     Object.assign(world.move!, data);
                     return { count: 1 };
