@@ -73,7 +73,7 @@ export function liveLine(live: boolean, name: string, published: boolean): strin
     if (live) return `LIVE: "${name}" is published and switched on, so it runs now.`;
     return published
         ? `NOT LIVE YET: the change to "${name}" is only in its draft; the published version keeps running until it is published.`
-        : `DRAFT ONLY, NOT RUNNING: "${name}" is saved as an unpublished draft and does nothing yet. Do not tell the person it is done or working.`;
+        : `DRAFT ONLY, NOT RUNNING: "${name}" is saved as an unpublished draft and does nothing yet. Do not tell the person it is done or working. They may publish it from its screen afterwards, so read automations_get before saying again whether it runs.`;
 }
 
 /** Publishes after a save when the person asked for a working automation. Never throws for problems. */
@@ -531,7 +531,7 @@ const createTool: McpTool<z.infer<typeof createInput>> = {
     title: "Create an automation",
     description:
         // i18n-ignore read by the calling model, not shown to a person
-        "Create an automation from a whole graph: a trigger and the steps it starts. By default it is saved as a draft that is NOT running; pass publish true when the person asked for a working automation, and read the first line of the answer: only LIVE means it runs. Read automations_node_types first.",
+        "Create an automation from a whole graph: a trigger and the steps it starts. By default it is saved as a draft that is NOT running; pass publish true when the person asked for a working automation, and read the first line of the answer: only LIVE means it runs. Read automations_node_types first. Include every device or thing the person named, looking each one up before building, and build the fewest nodes that do it: one trigger or step that takes several devices beats one per device.",
     input: createInput,
     category: "development",
     scope: "automations.use",

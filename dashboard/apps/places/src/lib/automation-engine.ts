@@ -1744,7 +1744,11 @@ export function createEngine(ports: EnginePorts) {
         const sourceId = run.cause?.deviceId;
         if (!sourceId || run.cause?.attribute !== "state") return { outcome: "ok" };
         const source = await ports.devices.read(automation.installedAppId, sourceId);
-        if (!source) return { outcome: "failed", code: "deviceGone" };
+        // A test run's made-up source is none of these: nothing to copy.
+        if (!source)
+            return members.includes(sourceId)
+                ? { outcome: "failed", code: "deviceGone" }
+                : { outcome: "ok" };
         // Only the two ends of a switch are copied; a light that is "moving" or a
         // state nobody can name is nothing to repeat on the others.
         if (source.state !== "on" && source.state !== "off") return { outcome: "ok" };

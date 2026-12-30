@@ -242,6 +242,12 @@ export interface AppExtension {
     readonly sceneSteps?: readonly string[];
 
     /**
+     * It draws a simple "When / Only if / Do" editor for graphs made of its
+     * nodes: its slot of kind `automation-builder`, given the whole graph.
+     */
+    readonly automationBuilder?: boolean;
+
+    /**
      * What does each automation step its manifest declares (`automationSteps`),
      * by step type. The dashboard checks the settings against the declared
      * fields, the run-as account against the step's permission and the answer

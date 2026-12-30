@@ -65,6 +65,25 @@ export function triggerNodeConfig(kind: TriggerNodeKind) {
         .extend({ placeId });
 }
 
+/**
+ * A trigger node's config as a save checks it: the shape, and the words it
+ * waits for. A word this app never reads ("true" for a state) would save and
+ * then never fire. The engine reads `triggerOfNode`, so nothing stored is lost.
+ */
+export function checkedTriggerNodeConfig(kind: TriggerNodeKind) {
+    const config = triggerNodeConfig(kind);
+    if (kind !== "change" && kind !== "stays") return config;
+    return config.superRefine((value, context) => {
+        const read = value as Record<string, string> & { attribute: auto.AutomationAttribute };
+        if (kind === "stays") {
+            auto.checkWord(context, read.attribute, read.is ?? "", ["is"], false);
+            return;
+        }
+        auto.checkWord(context, read.attribute, read.from ?? "", ["from"], true);
+        auto.checkWord(context, read.attribute, read.to ?? "", ["to"], true);
+    });
+}
+
 /** The conditions node: the whole Places conditions block, groups and all. */
 export const conditionNodeConfig = z.object({
     placeId,

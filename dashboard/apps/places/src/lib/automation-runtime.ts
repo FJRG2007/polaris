@@ -131,6 +131,16 @@ function readout(row: ObservedRow): DeviceReadout {
 
 let engine: AutomationEngine | null = null;
 
+/** Every enabled automation this install decides triggers for: the ones still
+ *  here, and the central engine's with Places triggers. */
+export async function listeningAutomations(installedAppId: string) {
+    const [own, central] = await Promise.all([
+        prismaAutomationStore.enabledAutomations(installedAppId),
+        import("./automation-central").then((module) => module.centralRecords(installedAppId))
+    ]);
+    return [...own, ...central];
+}
+
 export function automationEngine(): AutomationEngine {
     engine ??= createEngine({
         now: () => new Date(),
@@ -138,15 +148,7 @@ export function automationEngine(): AutomationEngine {
         // triggers decided here, by the same rules; a firing starts a central run.
         store: {
             ...prismaAutomationStore,
-            async enabledAutomations(installedAppId) {
-                const [own, central] = await Promise.all([
-                    prismaAutomationStore.enabledAutomations(installedAppId),
-                    import("./automation-central").then((module) =>
-                        module.centralRecords(installedAppId)
-                    )
-                ]);
-                return [...own, ...central];
-            },
+            enabledAutomations: listeningAutomations,
             async wakeWaiting(deviceId, now) {
                 await prismaAutomationStore.wakeWaiting(deviceId, now);
                 await host.automations.wakeAppWaits("home").catch((error: unknown) => {
@@ -360,7 +362,9 @@ export async function tickAutomations(): Promise<void> {
         .then((module) => module.watchSceneTvs(install.id))
         .catch((error) => console.error("places: scenes could not watch their TVs:", error));
     const running = automationEngine();
-    const automations = await prismaAutomationStore.enabledAutomations(install.id);
+    // Both homes of an automation: asking the old one alone left every clock
+    // and held trigger of the central engine unheard once it had moved.
+    const automations = await listeningAutomations(install.id);
     // Central runs waiting on a device read it from its row, which the sync keeps current.
     const centralWaiting = automations.some((automation) => automation.central);
     const pending = await prisma.placeAutomationRun.count({
