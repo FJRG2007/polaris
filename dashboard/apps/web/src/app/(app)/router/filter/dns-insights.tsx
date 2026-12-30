@@ -812,33 +812,11 @@ export function ChartBlock({
     empty?: string;
 }) {
     return (
+        // The chart draws its own title, and the legend sits under it, so two
+        // charts side by side start and end level however long a legend runs.
         <div className="flex min-w-0 flex-col gap-2">
-            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-                <h3 className="truncate text-sm font-medium" title={title}>
-                    {title}
-                </h3>
-                {series && series.length > 0 ? (
-                    <ul className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                        {series.map((line, index) => (
-                            <li key={line.key} className="flex min-w-0 items-center gap-1.5">
-                                <span
-                                    className="size-2 shrink-0 rounded-full"
-                                    style={{
-                                        background:
-                                            line.color ??
-                                            SERIES_COLORS[index % SERIES_COLORS.length]
-                                    }}
-                                />
-                                <span className="max-w-[12rem] truncate" title={line.label}>
-                                    {line.label}
-                                </span>
-                            </li>
-                        ))}
-                    </ul>
-                ) : null}
-            </div>
             {!series || !timeline ? (
-                <Skeleton className="h-[132px] w-full" />
+                <Skeleton className="h-[186px] w-full rounded-lg" />
             ) : series.length === 0 && empty ? (
                 <p className="text-sm text-muted-foreground">{empty}</p>
             ) : (
@@ -849,6 +827,25 @@ export function ChartBlock({
                     to={timeline.from + (timeline.allowed.length - 1) * timeline.bucketMs}
                 />
             )}
+            {series && series.length > 0 ? (
+                <ul className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                    {series.map((line, index) => (
+                        <li key={line.key} className="flex min-w-0 items-center gap-1.5">
+                            <span
+                                className="size-2 shrink-0 rounded-full"
+                                style={{
+                                    background:
+                                        line.color ??
+                                        SERIES_COLORS[index % SERIES_COLORS.length]
+                                }}
+                            />
+                            <span className="max-w-[12rem] truncate" title={line.label}>
+                                {line.label}
+                            </span>
+                        </li>
+                    ))}
+                </ul>
+            ) : null}
         </div>
     );
 }
