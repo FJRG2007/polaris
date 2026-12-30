@@ -36,7 +36,7 @@ const COMMON: readonly Seed[] = [
     { words: "streak", condition: { stat: "bestStreak", atLeast: 3 }, icon: "flame" }
 ];
 
-/** Every game but the quiz has a computer to beat. */
+/** Every game but the ones that ask questions has a computer to beat. */
 const MACHINE: Seed = { words: "beatHard", condition: { event: "beat-hard" }, icon: "bot" };
 
 const egg = (words: string, condition: Condition, icon: AchievementIcon): Seed => ({
@@ -52,6 +52,11 @@ const LINES: readonly Seed[] = [
 ];
 
 const OWN: Record<PartyKind, readonly Seed[]> = {
+    // The newest games carry the common ones only
+    trivia: [],
+    shed: [],
+    memory: [],
+    mines: [],
     quiz: [
         egg("flawless", { event: "perfect" }, "gem"),
         egg("fullHouse", { event: "crowd", win: true }, "crown")
@@ -109,9 +114,11 @@ const declare = (game: PartyKind | null, seed: Seed): Achievement => ({
 
 export const ACHIEVEMENTS: readonly Achievement[] = [
     ...PARTY_KINDS.flatMap((game) =>
-        [...COMMON, ...(game === "quiz" ? [] : [MACHINE]), ...OWN[game]].map((seed) =>
-            declare(game, seed)
-        )
+        [
+            ...COMMON,
+            ...(game === "quiz" || game === "trivia" ? [] : [MACHINE]),
+            ...OWN[game]
+        ].map((seed) => declare(game, seed))
     ),
     ...OVERALL.map((seed) => declare(null, seed))
 ];

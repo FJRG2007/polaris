@@ -36,8 +36,8 @@ export function gameOptions(kind: PartyKind): RuleOptions {
         mancala: MANCALA_OPTIONS,
         parchis: RACES.parchis.options,
         goose: RACES.goose.options,
-        chess: CHESS_OPTIONS,,
-        shed: SHED_OPTIONS
+        chess: CHESS_OPTIONS,
+        shed: SHED_OPTIONS,
         memory: MEMORY_OPTIONS,
         mines: MINES_OPTIONS
     };

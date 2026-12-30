@@ -29,12 +29,15 @@ export function LiveTv({
     gameId,
     kind,
     rules,
-    size
+    size,
+    compact
 }: {
     gameId: string;
     kind: LiveKind;
     rules: HouseRules;
     size?: "sm";
+    /** The icon alone, as a library card draws it. */
+    compact?: boolean;
 }) {
     const t = useArcadeT();
     const [open, setOpen] = useState(false);
@@ -54,9 +57,15 @@ export function LiveTv({
     };
     return (
         <>
-            <Button size={size} variant="outline" onClick={() => setOpen(true)}>
+            <Button
+                size={size}
+                variant={compact ? "ghost" : "outline"}
+                aria-label={compact ? t("tv.button") : undefined}
+                title={compact ? t("tv.button") : undefined}
+                onClick={() => setOpen(true)}
+            >
                 <Tv className="h-4 w-4" aria-hidden />
-                {t("tv.button")}
+                {!compact && t("tv.button")}
             </Button>
             {open && (
                 <Dialog open onOpenChange={setOpen}>
@@ -82,7 +91,7 @@ export function LiveTv({
 /** The same from the library's card, by the rules last chosen on this device. */
 export function LiveTvCard({ gameId, kind }: { gameId: string; kind: LiveKind }) {
     const [rules] = useLiveRules(kind);
-    return <LiveTv gameId={gameId} kind={kind} rules={rules} size="sm" />;
+    return <LiveTv gameId={gameId} kind={kind} rules={rules} size="sm" compact />;
 }
 
 /** The TV's own picture: the room, watched, with its code on it. */

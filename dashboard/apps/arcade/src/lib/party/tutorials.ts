@@ -8,7 +8,6 @@ import * as sea from "./rules/sea";
 import * as engine from "./engine";
 import { mancala } from "./boards/mancala";
 import { encodeMove } from "./race/types";
-import { defaultRules } from "./house-rules";
 import { freshRace, HOME } from "./race/track";
 import { freshPosition } from "./boards/types";
 import { CARD_TUTORIAL } from "./shed/tutorial";

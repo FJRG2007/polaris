@@ -52,9 +52,11 @@ export function stepEvents(before: Match, after: Match, emit: Emit) {
         if (/=[NBR]/.test(after.chess.san.at(-1)!)) emit(mover, "underpromotion");
 }
 
-/** The winning seat, "draw", or null for a quiz, which ranks by points. */
+/** The winning seat, "draw", or null where there is no single one: a game of
+ *  questions ranks by points, and a puzzle may be shared. */
 export function winnerOf(match: Match): number | "draw" | null {
-    if (match.kind === "quiz") return null;
+    if (match.quiz) return null;
+    if (match.shed) return match.shed.winner;
     if (match.race) return match.race.winner;
     return match.winner;
 }
@@ -135,7 +137,7 @@ export function endEvents(
 
 /** A player's score where the game has one, for personal bests. */
 export function scoreOf(match: Match, seat: number): number | null {
-    if (match.kind === "quiz") return match.players[seat]!.score;
+    if (match.quiz) return match.players[seat]!.score;
     const position = match.position;
     if (!position) return null;
     if (match.kind === "reversi") return position.cells.filter((cell) => cell === seat).length;

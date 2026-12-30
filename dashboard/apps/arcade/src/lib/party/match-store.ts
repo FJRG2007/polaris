@@ -282,7 +282,7 @@ function walkOut(entry: Entry, quitter: string | null, ends: boolean) {
 function forfeitBy(entry: Entry, leavers: readonly string[], ends: boolean) {
     const { round, match } = entry;
     if (!round || !leavers.length) return;
-    const over = ends || match.kind !== "quiz";
+    const over = ends || !engine.isAsking(match.kind);
     const staying = match.players.filter((each) => !each.computer && !leavers.includes(each.id));
     const winner = over && staying.length === 1 ? staying[0]!.id : null;
     const seats = { accounts: entry.people, computers: entry.computers };
@@ -304,7 +304,7 @@ function removed(entry: Entry, playerId: string) {
         ([held, id]) => id === playerId && streaming(entry, held)
     );
     const host = entry.players.get(entry.hostToken);
-    if (present && match.kind !== "quiz" && host) forfeitBy(entry, [host], false);
+    if (present && !engine.isAsking(match.kind) && host) forfeitBy(entry, [host], false);
 }
 
 function update(entry: Entry, match: engine.Match) {

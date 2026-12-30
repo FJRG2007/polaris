@@ -41,14 +41,21 @@ const running = (match: Match) => match.phase !== "lobby" && match.phase !== "ov
 
 /** Whether anybody has played yet: leaving before that costs nothing. */
 export function hasStarted(match: Match): boolean {
-    if (match.kind === "quiz")
+    if (match.quiz)
         return (
             match.index > 0 ||
             match.phase === "reveal" ||
             match.players.some((player) => player.choice !== null)
         );
+    const puzzled = match.memory?.boards.some((board) => board.moves || board.open.length);
     return Boolean(
-        match.last !== null || match.strike || match.race?.ply || match.chess?.san.length
+        match.last !== null ||
+        match.strike ||
+        match.race?.ply ||
+        match.chess?.san.length ||
+        match.shed?.ply ||
+        puzzled ||
+        match.mines?.mine
     );
 }
 
@@ -128,15 +135,25 @@ function resultOf(
 
 function resultsOf(round: Round, match: Match, seats: Seats, now: number): MatchResult[] {
     const winner = winnerOf(match);
-    const top = Math.max(...match.players.map((player) => player.score));
-    const tied = match.players.filter((player) => player.score === top).length > 1;
+    // The wheel ranks its sides, by slices first where those are played for
+    const tokens = match.rules?.goal === "tokens";
+    const ranked = (side: { score: number; tokens?: readonly unknown[] }) =>
+        (tokens ? (side.tokens?.length ?? 0) * 1e9 : 0) + side.score;
+    const sides = match.trivia?.sides;
+    const standings = (sides ?? match.players).map(ranked);
+    const top = Math.max(...standings);
+    const tied = standings.filter((each) => each === top).length > 1;
+    // A puzzle may be won by several at once, or by nobody
+    const winners = match.memory?.winners ?? match.mines?.winners;
     const hard = [...seats.computers.values()].includes("hard");
     return match.players.flatMap((player, seat) => {
         let outcome: Outcome;
         // Outlasting somebody who walked out is not playing alone
         if (match.players.length === 1 && !round.left.size) outcome = "solo";
-        else if (match.kind === "quiz")
-            outcome = player.score < top ? "loss" : tied ? "draw" : "win";
+        else if (match.quiz) {
+            const own = sides?.find((side) => side.id === player.side) ?? player;
+            outcome = ranked(own) < top ? "loss" : tied ? "draw" : "win";
+        } else if (winners) outcome = winners.includes(seat) ? "win" : "loss";
         else outcome = winner === "draw" ? "draw" : winner === seat ? "win" : "loss";
         const result = resultOf(round, match, seats, seat, outcome, now);
         if (!result) return [];
