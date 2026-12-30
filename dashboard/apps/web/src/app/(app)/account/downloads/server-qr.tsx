@@ -11,20 +11,22 @@ import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useState } from "react";
 import { hostListLink } from "@polaris/core";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useAppUrl } from "@/components/app-url";
 
 export function ServerQr({ serverUrl }: { serverUrl: Promise<string | null> }) {
     const t = useTranslations("account");
+    const appUrl = useAppUrl();
     const [link, setLink] = useState<string | null>(null);
 
     useEffect(() => {
         let current = true;
         void serverUrl.then((url) => {
-            if (current) setLink(hostListLink([{ origin: url ?? window.location.origin, name: null }]));
+            if (current) setLink(hostListLink([{ origin: url ?? appUrl, name: null }]));
         });
         return () => {
             current = false;
         };
-    }, [serverUrl]);
+    }, [serverUrl, appUrl]);
 
     return (
         <div className="flex flex-col gap-2">
