@@ -138,7 +138,9 @@ jobs:
             echo "$image is published"
             exit 0
           fi
-          docker build -f crates/polaris-tunnel/Dockerfile -t "$image" .
+          # Every deploy sweeps the images no container is on, and nobody can download
+          # this one again: the label is what that sweep leaves alone.
+          docker build --label polaris.release=e2e -f crates/polaris-tunnel/Dockerfile -t "$image" .
           docker save "$image" -o "$RUNNER_TEMP/tunnel.tar"
           echo "E2E_TUNNEL_IMAGE=$RUNNER_TEMP/tunnel.tar" >> "$GITHUB_ENV"
 
