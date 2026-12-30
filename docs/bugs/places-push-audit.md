@@ -23,7 +23,7 @@ checked per protocol.
 | hue-bridge | Bridge event stream | CLIP v2 event stream (aiohue) | Fixed, BUG-0512 |
 | shelly-local | Gen2 WebSocket; Gen1 polled | Gen2 WebSocket (aioshelly) | Fixed, BUG-0513 |
 | matter | The Matter server's subscription, over the bridge | python-matter-server events (matterjs-server; HA matter) | Fixed, BUG-0514 |
-| philips-coap | Poll | CoAP observe (philips-airpurifier-coap) | Wrong, BUG-0515 |
+| philips-coap | CoAP observe held on each unit | CoAP observe (philips-airctrl; HA ha-philips-airpurifier) | Fixed, BUG-0515 |
 | philips-cloud (and its kitchen appliances) | Poll | MQTT (`philips-cloud-link.ts`) | Wrong, BUG-0516 |
 | lg-thinq | Poll | MQTT (pythinqconnect) | Wrong, BUG-0517 |
 | androidtv | Poll | Remote v2 (androidtvremote2) | Wrong, BUG-0518 |
