@@ -91,7 +91,9 @@ export function chatApi(ctx: SceneContext) {
             };
         },
         "GET /api/chat/meetings/:id/soundboard": () => ({ board: callSoundboard(ctx) }),
-        "GET /api/chat/sounds/:id": () => soundClip()
+        "GET /api/chat/sounds/:id": () => soundClip(),
+        // No TV in the room for the call screen to offer.
+        "GET /api/cast/tv-meeting": () => ({ tvs: [], session: null })
     };
 }
 

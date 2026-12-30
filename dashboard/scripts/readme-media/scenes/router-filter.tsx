@@ -157,6 +157,8 @@ export const routerFilter = defineScene({
     id: "router-filter",
     app: "dns-blocker",
     path: "/router/filter",
+    // More than one device reaches the filter, so there is nothing to explain.
+    actions: () => ({ dnsRouterOnlyAction: () => ({ found: null }) }),
     api: (ctx) => ({
         "GET /api/dns-blocker/status": () =>
             wire({
