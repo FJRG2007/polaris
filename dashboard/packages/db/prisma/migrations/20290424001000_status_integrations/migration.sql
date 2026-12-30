@@ -1,0 +1,3 @@
+ALTER TABLE "StatusPage" ADD COLUMN "slackSigningSecret" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "StatusPage" ADD COLUMN "slackBotToken" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "StatusPage" ADD COLUMN "analyticsKey" TEXT NOT NULL DEFAULT '';

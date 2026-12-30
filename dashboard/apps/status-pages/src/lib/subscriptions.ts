@@ -121,7 +121,10 @@ export interface SubscriptionView {
 
 /** A webhook's path is its credential: the host alone says which one. */
 function shownDestination(channel: string, destination: string): string {
-    return channel === "email" ? destination : new URL(destination).hostname;
+    // A Slack app follows by channel id, which is no address.
+    return channel === "email" || channel === "slackapp"
+        ? destination
+        : new URL(destination).hostname;
 }
 
 /** What the holder of a link sees. */

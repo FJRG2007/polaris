@@ -2,6 +2,7 @@
 
 /** A page's sections other than its monitors: overview, incidents, maintenance, settings. */
 
+import { ConnectionsSection } from "./connections";
 import { PageImportSection } from "./page-import";
 import { LookSection } from "./look";
 import { IntegrationsSection } from "./integrations";
@@ -357,6 +358,7 @@ export function SettingsSection({
             {manager ? <LookSection page={page} onChanged={onChanged} /> : null}
             <MetricsSection pageId={page.id} />
             {manager ? <IntegrationsSection pageId={page.id} /> : null}
+            {manager ? <ConnectionsSection page={page} onChanged={onChanged} /> : null}
             <PageImportSection pageId={page.id} onChanged={onChanged} />
             {manager ? (
                 <>

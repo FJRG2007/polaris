@@ -6,6 +6,7 @@
  * Server-only.
  */
 
+import { postToSlack, SLACK_CHANNEL } from "./slack";
 import { prisma } from "@polaris/db";
 import { host } from "@polaris/app-host";
 import { pageAddress, sendTo } from "./deliver";
@@ -97,6 +98,7 @@ async function deliverBatch(now: Date): Promise<boolean> {
                     customDomain: true,
                     published: true,
                     accessSince: true,
+                    slackBotToken: true,
                     components: { where: { hidden: false }, select: { id: true, name: true }, take: 100 }
                 }
             }
@@ -162,6 +164,14 @@ async function deliverBatch(now: Date): Promise<boolean> {
             return;
         }
         const manage = `${address}/subscription/${row.token}`;
+        if (row.channel === SLACK_CHANNEL) {
+            await postToSlack(
+                notice.page.slackBotToken,
+                row.destination,
+                `${noticeBody(text, t("notice.affects"))}\n\n${t("slack.stop")}`
+            );
+            return;
+        }
         await sendTo(
             { channel: row.channel as PublicChannel, destination: row.destination },
             {

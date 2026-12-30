@@ -74,6 +74,9 @@ export default async function PublicStatusPage({
     ) : null;
     return (
         <Shell visit={at}>
+            {at.look.analyticsKey ? (
+                <script defer src="/analytics.js" data-key={at.look.analyticsKey} />
+            ) : null}
             <StatusView
                 view={view}
                 t={at.t}

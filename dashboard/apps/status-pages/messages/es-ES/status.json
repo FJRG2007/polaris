@@ -296,6 +296,7 @@
         "channels": {
             "email": "Email",
             "webhook": "Webhook",
+            "slackapp": "App de Slack",
             "slack": "Slack",
             "discord": "Discord",
             "user": "Polaris"
@@ -315,6 +316,19 @@
         "unread": "No es un JSON que Polaris pueda leer.",
         "action": "Importar: {components} partes, {incidents} fallos",
         "done": "Alta: {components} partes, {incidents} fallos"
+    },
+    "slack": {
+        "heading": "App de Slack",
+        "hint": "URL de /subscribe en tu app, con chat:write.",
+        "signingSecret": "Clave de firma",
+        "botToken": "Token del bot",
+        "connect": "Conectar",
+        "disconnect": "Desconectar",
+        "analytics": "Medir visitas",
+        "notMeasured": "No",
+        "followed": "El canal sigue {page}. /subscribe off lo para.",
+        "stopped": "El canal ya no sigue {page}.",
+        "stop": "/subscribe off los para."
     },
     "subscribers": {
         "import": "Importar lista",

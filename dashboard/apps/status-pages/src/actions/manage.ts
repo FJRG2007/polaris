@@ -7,6 +7,7 @@
  * (inside `pageOutcome`, `lib/page-access`).
  */
 
+import * as integrations from "../lib/integrations";
 import { parsePageImport } from "../model/page-import";
 import { importPage } from "../lib/page-import";
 import { normalizeLabels, parseSubscriberImport } from "../model/subscriber-import";
@@ -498,6 +499,55 @@ export async function importPageAction(
     return pageOutcome([{ page: parsed.data.pageId }], () =>
         importPage(parsed.data.pageId, found)
     );
+}
+
+const slackInput = z
+    .object({
+        pageId: z.string().uuid(),
+        signingSecret: z.string().trim().max(200),
+        botToken: z.string().trim().max(300)
+    })
+    // Both, or neither to disconnect.
+    .refine((value) =>
+        value.signingSecret || value.botToken
+            ? /^[a-f0-9]{16,128}$/i.test(value.signingSecret) && value.botToken.startsWith("xoxb-")
+            : true
+    );
+
+export async function saveSlackAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = slackInput.safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(async () => {
+        await integrations.saveSlack(parsed.data.pageId, parsed.data);
+        return {};
+    });
+}
+
+export async function analyticsSitesAction(): Promise<
+    Outcome<{ sites: { key: string; name: string }[] }>
+> {
+    // Every project's name and key: an administrator's to see.
+    const user = await host.session.requireUser();
+    if (!user.isAdmin) return { ok: true, sites: [] };
+    return outcome(async () => ({ sites: await integrations.analyticsSites() }));
+}
+
+export async function saveAnalyticsAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = z
+        .object({ pageId: z.string().uuid(), key: z.string().max(100) })
+        .safeParse(input);
+    if (!parsed.success) return invalid();
+    const user = await host.session.requireUser();
+    if (!user.isAdmin) return invalid();
+    const { pageId, key } = parsed.data;
+    return outcome(async () => {
+        const known = await integrations.analyticsSites();
+        if (key && !known.some((site) => site.key === key)) {
+            throw new StatusRefusal("errors.checkInput");
+        }
+        await integrations.saveAnalytics(pageId, key);
+        return {};
+    });
 }
 
 export async function removeSubscriberAction(input: unknown): Promise<Outcome<object>> {
