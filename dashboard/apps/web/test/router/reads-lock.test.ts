@@ -37,7 +37,7 @@ vi.mock("@/lib/session", async () => {
 vi.mock("@/lib/i18n/reader-words", () => ({ readerWords: async () => (key: string) => key }));
 vi.mock("@/app/(app)/router/equipment/actions", () => ({ listEquipmentAction: listed, controllerViewAction: unused, nativeViewAction: unused, readWanPlanAction: unused, readNetworkPlanAction: unused, readJoinAlertsAction: unused, readStarlinkAction: unused }));
 vi.mock("@/app/(app)/router/equipment/ip-actions", () => ({ readInternetAction: unused, readDnsAction: unused }));
-vi.mock("@/app/(app)/router/equipment/system-actions", () => ({ readSystemAction: unused, readUsersAction: unused, readUpdateAction: unused, listBackupsAction: unused }));
+vi.mock("@/app/(app)/router/equipment/system-actions", () => ({ readSystemAction: unused, readUsersAction: unused, readUpdateAction: unused, listBackupsAction: unused, readLogAction: unused, readRouterActionsAction: unused }));
 vi.mock("@/app/(app)/router/equipment/queue-actions", () => ({ readQueuesAction: unused }));
 vi.mock("@/app/(app)/router/equipment/wireguard-actions", () => ({ readWireguardAction: unused }));
 vi.mock("@/app/(app)/router/sites/actions", () => ({ readSitesAction: unused }));
