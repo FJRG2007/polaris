@@ -5,7 +5,7 @@
 
 import * as engine from "../../../lib/party/engine";
 import type { Action } from "../../../lib/party/schema";
-import { LEARNER, type TutorialStep, type TutorialText } from "../../../lib/party/tutorials";
+import { LEARNER, loaded, type TutorialStep, type TutorialText } from "../../../lib/party/tutorials";
 
 /** How long the learner is taken to have thought, for what is scored by time. */
 const THOUGHT_MS = 2000;
@@ -37,7 +37,11 @@ function asked(expected: Action, action: Action): boolean {
     if (action.type !== expected.type) return false;
     switch (action.type) {
         case "move":
-            return expected.type === "move" && action.move === expected.move;
+            return (
+                expected.type === "move" &&
+                action.move === expected.move &&
+                action.promotion === expected.promotion
+            );
         case "shoot":
             return (
                 expected.type === "shoot" &&
@@ -45,6 +49,21 @@ function asked(expected: Action, action: Action): boolean {
                 (action.weapon ?? "shot") === (expected.weapon ?? "shot") &&
                 // Which way only matters to a torpedo
                 (expected.weapon !== "torpedo" || action.horizontal !== false)
+            );
+        case "card":
+            return (
+                expected.type === "card" &&
+                action.do === expected.do &&
+                action.card === expected.card &&
+                action.color === expected.color
+            );
+        case "flip":
+            return expected.type === "flip" && action.card === expected.card;
+        case "dig":
+            return (
+                expected.type === "dig" &&
+                action.cell === expected.cell &&
+                action.do === expected.do
             );
         case "answer":
             return expected.type === "answer" && action.choice === expected.choice;
@@ -60,7 +79,13 @@ export const missed = (state: TutorialState): TutorialState =>
 export function attempt(state: TutorialState, step: TutorialStep, action: Action): TutorialState {
     if (state.done || !state.match) return state;
     const next = asked(step.move, action)
-        ? engine.act(state.match, LEARNER, action, state.now + THOUGHT_MS)
+        ? engine.act(
+              state.match,
+              LEARNER,
+              action,
+              state.now + THOUGHT_MS,
+              step.faces && loaded(step.faces)
+          )
         : null;
     return next ? { ...state, match: next, done: true } : missed(state);
 }

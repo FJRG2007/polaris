@@ -10,6 +10,7 @@
 import { useState } from "react";
 import { useArcadeT } from "./i18n";
 import { gameCoverSrc } from "../games/registry";
+import { LiveCover } from "./live/cover";
 import { PartyCover } from "./party-covers";
 import type { GameDefinition } from "../games/types";
 
@@ -18,6 +19,7 @@ export function GameCover({ game }: { game: GameDefinition }) {
     const src = gameCoverSrc(game);
     const [failed, setFailed] = useState(false);
     const Icon = game.icon;
+    if (game.live) return <LiveCover live={game.live} />;
     if (game.party) return <PartyCover party={game.party} />;
     if (src && !failed) {
         return (

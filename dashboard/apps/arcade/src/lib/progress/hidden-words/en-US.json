@@ -1,0 +1,90 @@
+{
+    "diagonal": {
+        "title": "Sideways",
+        "body": "Win with a diagonal line."
+    },
+    "quick": {
+        "title": "Lightning",
+        "body": "Win in the fewest moves."
+    },
+    "flawless": {
+        "title": "Flawless",
+        "body": "Answer a whole quiz right."
+    },
+    "fullHouse": {
+        "title": "Full house",
+        "body": "Win a quiz of ten or more."
+    },
+    "untouched": {
+        "title": "Untouched",
+        "body": "Win without being hit."
+    },
+    "bombFinish": {
+        "title": "Grand finale",
+        "body": "Finish a fleet with a bomb."
+    },
+    "echo": {
+        "title": "Good ears",
+        "body": "Find two ships by sonar."
+    },
+    "corners": {
+        "title": "Four corners",
+        "body": "Win holding every corner."
+    },
+    "wipeout": {
+        "title": "Wipeout",
+        "body": "Leave no rival discs."
+    },
+    "leaper": {
+        "title": "Leapfrog",
+        "body": "Chain jumps twice in a match."
+    },
+    "royalty": {
+        "title": "Royal court",
+        "body": "Win with three kings."
+    },
+    "chain": {
+        "title": "Box chain",
+        "body": "Close four boxes in a row."
+    },
+    "shutout": {
+        "title": "Shutout",
+        "body": "Leave the rival no boxes."
+    },
+    "harvest": {
+        "title": "Harvest",
+        "body": "Capture six stones at once."
+    },
+    "landslide": {
+        "title": "Landslide",
+        "body": "Win by twenty stones."
+    },
+    "scholar": {
+        "title": "Scholar",
+        "body": "Mate within four moves."
+    },
+    "castleMate": {
+        "title": "Castle mate",
+        "body": "Deliver mate by castling."
+    },
+    "underpromotion": {
+        "title": "Not a queen",
+        "body": "Underpromote and win."
+    },
+    "hunter": {
+        "title": "Hunter",
+        "body": "Capture three pawns in a match."
+    },
+    "unscathed": {
+        "title": "Unscathed",
+        "body": "Win without losing a pawn."
+    },
+    "phoenix": {
+        "title": "Phoenix",
+        "body": "Win after landing on death."
+    },
+    "flock": {
+        "title": "Whole flock",
+        "body": "Land on three geese."
+    }
+}
