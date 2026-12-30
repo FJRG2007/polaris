@@ -6,7 +6,11 @@ import {
     cooldownUntil,
     orderMembers,
     skipReason,
-    type CiMemberState
+    type CiMemberState,
+    cheapestSize,
+    cloudMinimum,
+    cloudRunnerConfigSchema,
+    vmCost
 } from "../src/ci-backends.js";
 
 const A = "11111111-1111-4111-8111-111111111111";
@@ -72,5 +76,37 @@ describe("ci backend groups", () => {
         expect(circleciConfigSchema.safeParse({ projectSlug: "gh/../b", repo: "a/b" }).success).toBe(false);
         expect(circleciConfigSchema.safeParse({ projectSlug: "gh/a/b/c", repo: "a/b" }).success).toBe(false);
         expect(circleciConfigSchema.safeParse({ projectSlug: "gh/a/b", repo: "a/b" }).success).toBe(true);
+    });
+});
+
+describe("a rented machine", () => {
+    const size = (id: string, cpus: number, memoryGb: number, priceHourly: number | null, arm = false) => ({
+        id,
+        cpus,
+        memoryGb,
+        priceHourly,
+        arm
+    });
+
+    it("is the cheapest x64 size that fits the pool's labels", () => {
+        const sizes = [size("tiny", 1, 2, 1), size("arm", 4, 8, 1, true), size("dear", 2, 4, 9), size("fit", 2, 4, 3)];
+        expect(cheapestSize(sizes, cloudMinimum(["polaris"]))?.id).toBe("fit");
+        expect(cloudMinimum(["polaris-4cpu", "16gb"])).toEqual({ cpus: 4, memoryGb: 16 });
+        expect(cheapestSize(sizes, { cpus: 8, memoryGb: 32 })).toBeNull();
+    });
+
+    it("is bounded by default", () => {
+        expect(cloudRunnerConfigSchema.parse({ region: "fsn1" })).toEqual({
+            region: "fsn1",
+            size: "",
+            maxVms: 2,
+            lifetimeMinutes: 120,
+            spendCap: 10
+        });
+    });
+
+    it("costs every started hour", () => {
+        expect(vmCost(2, 0, 1)).toBe(2);
+        expect(vmCost(2, 0, 3_600_001)).toBe(4);
     });
 });

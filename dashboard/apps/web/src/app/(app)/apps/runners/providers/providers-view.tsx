@@ -3,11 +3,12 @@
 /** The CI accounts runners may borrow and the groups that order them. */
 
 import Link from "next/link";
+import { CloudDialog } from "./cloud-dialog";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { useConfirm } from "@/components/confirm-dialog";
-import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { ArrowDown, ArrowUp, Pencil, Plus, Trash2, X } from "lucide-react";
 import type { CiAccountView, CiGroupView } from "@/lib/runners/backends/store";
 import { removeBackendAction, removeGroupAction, saveBackendAction, saveGroupAction } from "./actions";
@@ -50,6 +51,7 @@ interface Pool {
 const CIRCLECI_FREE_MINUTES = 3000;
 
 function serviceName(t: Translator, account: CiAccountView): string {
+    if (account.provider === "cloud") return account.cloud!.service;
     return account.provider === "github" ? t("github.name") : CI_PROVIDER_NAMES[account.provider];
 }
 
@@ -71,6 +73,7 @@ export function ProvidersView({
     repos: string[];
 }) {
     const t = useTranslations("runnerBackends");
+    const locale = useLocale();
     const router = useRouter();
     const [confirm, confirmDialog] = useConfirm();
     const [error, setError] = useState<string | null>(null);
@@ -100,12 +103,38 @@ export function ProvidersView({
         if (backend.cooldownUntil) {
             return <Badge variant="warning">{t(`failures.${backend.lastFailure ?? "start"}` as Key)}</Badge>;
         }
+        if (entry.cloud?.capped) return <Badge variant="warning">{t("cloud.capped")}</Badge>;
         if (backend.monthlyMinutes !== null &&
             backend.minutesUsed !== null &&
             backend.minutesUsed >= backend.monthlyMinutes) {
             return <Badge variant="warning">{t("failures.quota")}</Badge>;
         }
         return <Badge variant="success">{t("accounts.ready")}</Badge>;
+    }
+
+    /** What happens to jobs while an account is passed over. */
+    function skipNote(entry: CiAccountView): string | null {
+        const backend = entry.backend;
+        if (!backend) return null;
+        const spent =
+            backend.monthlyMinutes !== null &&
+            backend.minutesUsed !== null &&
+            backend.minutesUsed >= backend.monthlyMinutes;
+        if (backend.ready && !backend.cooldownUntil && !spent && !entry.cloud?.capped) return null;
+        const next = groups.some(
+            (held) =>
+                held.members.length > 1 &&
+                held.members.some((member) => member.kind === "backend" && member.id === backend.id)
+        );
+        return next ? t("accounts.nextUsed") : t("accounts.noneNext");
+    }
+
+    function cloudLine(cloud: NonNullable<CiAccountView["cloud"]>): string {
+        const money = (value: number) =>
+            new Intl.NumberFormat(locale, { style: "currency", currency: cloud.currency! }).format(value);
+        const running = t("cloud.running", { count: cloud.running });
+        if (!cloud.currency || !cloud.config) return `${running}. ${t("cloud.noPrice")}`;
+        return `${running}. ${t("cloud.spent", { spent: money(cloud.spent), cap: money(cloud.config.spendCap) })}`;
     }
 
     return (
@@ -171,6 +200,14 @@ export function ProvidersView({
                                             >
                                                 <Trash2 className="size-4" />
                                             </Button>
+                                        ) : null}
+                                        {entry.backend && entry.cloud ? (
+                                            <p className="basis-full text-xs text-muted-foreground">
+                                                {cloudLine(entry.cloud)}
+                                            </p>
+                                        ) : null}
+                                        {skipNote(entry) ? (
+                                            <p className="basis-full text-xs text-muted-foreground">{skipNote(entry)}</p>
                                         ) : null}
                                     </CardBody>
                                 </Card>
@@ -239,7 +276,11 @@ export function ProvidersView({
                 )}
             </section>
 
-            {account ? <AccountDialog account={account} repos={repos} onClose={() => setAccount(null)} /> : null}
+            {account?.provider === "cloud" ? (
+                <CloudDialog account={account} onClose={() => setAccount(null)} />
+            ) : account ? (
+                <AccountDialog account={account} repos={repos} onClose={() => setAccount(null)} />
+            ) : null}
             {group ? (
                 <GroupDialog
                     group={group === "new" ? null : group}

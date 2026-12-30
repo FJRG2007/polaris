@@ -22,7 +22,7 @@ export const CI_PROVIDER_NAMES: Record<CiProvider, string> = { circleci: "Circle
 
 /** GitHub's own hosted machines as a group member. Polaris never boots a runner
  *  there: the pick step sends the job to them when its turn comes. */
-export type CiAccountProvider = CiProvider | "github";
+export type CiAccountProvider = CiProvider | "github" | "cloud";
 
 /** `fallback`: in the order written. `rotation`: take turns. `balance`: whoever
  *  is running the fewest jobs right now. */
@@ -88,6 +88,82 @@ export type BuildkiteConfig = z.infer<typeof buildkiteConfigSchema>;
 
 export type CiBackendConfig = CircleciConfig | BuildkiteConfig;
 
+/**
+ * A cloud account as a group member: Polaris rents one virtual machine for one
+ * job and destroys it. Every limit has a default, so an account saved with only
+ * its region is already bounded in number, lifetime and money.
+ */
+export const CLOUD_VM_DEFAULTS = {
+    maxVms: 2,
+    lifetimeMinutes: 120,
+    /** In the currency the provider prices in. */
+    spendCap: 10,
+    monthlyMinutes: 3000,
+    cpus: 2,
+    memoryGb: 4
+} as const;
+export const CLOUD_VMS_MOST = 20;
+export const CLOUD_LIFETIME_MOST = 360;
+export const CLOUD_LIFETIME_LEAST = 15;
+
+export const cloudRunnerConfigSchema = z
+    .object({
+        region: z.string().trim().min(1).max(100),
+        /** Empty is the cheapest size that fits the pool's labels. */
+        size: z.string().trim().max(100).default(""),
+        maxVms: z.coerce.number().int().min(1).max(CLOUD_VMS_MOST).default(CLOUD_VM_DEFAULTS.maxVms),
+        lifetimeMinutes: z.coerce
+            .number()
+            .int()
+            .min(CLOUD_LIFETIME_LEAST)
+            .max(CLOUD_LIFETIME_MOST)
+            .default(CLOUD_VM_DEFAULTS.lifetimeMinutes),
+        spendCap: z.coerce.number().positive().max(100_000).default(CLOUD_VM_DEFAULTS.spendCap)
+    })
+    .strict();
+export type CloudRunnerConfig = z.infer<typeof cloudRunnerConfigSchema>;
+
+/** The least machine a pool's labels ask for: `4cpu` and `16gb` as a whole part
+ *  of a label (`polaris-4cpu`), else the default. */
+export function cloudMinimum(labels: readonly string[]): { cpus: number; memoryGb: number } {
+    const most = (unit: string, fallback: number) => {
+        const found = labels.flatMap((label) => {
+            const match = new RegExp(`(?:^|-)(\\d{1,3})${unit}(?:$|-)`, "i").exec(label);
+            return match ? [Number(match[1])] : [];
+        });
+        return found.length > 0 ? Math.max(...found) : fallback;
+    };
+    return { cpus: most("cpu", CLOUD_VM_DEFAULTS.cpus), memoryGb: most("gb", CLOUD_VM_DEFAULTS.memoryGb) };
+}
+
+export interface CloudSize {
+    readonly id: string;
+    readonly cpus?: number;
+    readonly memoryGb?: number;
+    readonly arm?: boolean;
+    readonly priceHourly: number | null;
+}
+
+/** The cheapest x64 size with at least this much; among unpriced ones, the
+ *  smallest. */
+export function cheapestSize<T extends CloudSize>(
+    sizes: readonly T[],
+    least: { cpus: number; memoryGb: number }
+): T | null {
+    const fits = sizes.filter(
+        (size) => !size.arm && (size.cpus ?? 0) >= least.cpus && (size.memoryGb ?? 0) >= least.memoryGb
+    );
+    const price = (size: T) => size.priceHourly ?? Number.MAX_SAFE_INTEGER;
+    fits.sort((a, b) => price(a) - price(b) || a.cpus! - b.cpus! || a.memoryGb! - b.memoryGb!);
+    return fits[0] ?? null;
+}
+
+/** What one VM costs at most: every started hour in full, which is how the
+ *  dearest providers bill. */
+export function vmCost(hourly: number, from: number, to: number): number {
+    return hourly * Math.max(1, Math.ceil((to - from) / 3_600_000));
+}
+
 export function parseBackendConfig(provider: CiProvider, value: unknown): CiBackendConfig | null {
     const schema = provider === "circleci" ? circleciConfigSchema : buildkiteConfigSchema;
     const parsed = schema.safeParse(value);
@@ -137,6 +213,8 @@ export interface CiMemberState {
     readonly minutesUsed: number;
     /** Null is no monthly limit. */
     readonly monthlyMinutes: number | null;
+    /** A spending cap leaves no room for one more. */
+    readonly capped?: boolean;
     /** Epoch milliseconds it is passed over until, or null. */
     readonly cooldownUntil: number | null;
 }
@@ -146,6 +224,7 @@ export type CiSkipReason = "setup" | "cooldown" | "quota" | "full";
 export function skipReason(state: CiMemberState, now: number): CiSkipReason | null {
     if (!state.ready) return "setup";
     if (state.cooldownUntil !== null && state.cooldownUntil > now) return "cooldown";
+    if (state.capped) return "quota";
     if (state.monthlyMinutes !== null && state.minutesUsed >= state.monthlyMinutes) return "quota";
     if (state.inFlight >= state.capacity) return "full";
     return null;

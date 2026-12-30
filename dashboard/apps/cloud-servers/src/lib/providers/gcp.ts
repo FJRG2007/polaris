@@ -28,6 +28,7 @@ import { ANYWHERE, RULE_MARK, portRange, type FirewallRule } from "../firewall-r
 import { googleAccessToken, serviceAccountSchema } from "../auth/google-jwt";
 import { BILLING_SCOPE, computeSkus, e2Rates, machineHourly } from "../pricing/gcp-pricing";
 import type { CloudMachine, Credentials, MachineStatus, ProviderAdapter } from "./types";
+import { RUNNER_TAG_KEY } from "./types";
 
 const API = "https://compute.googleapis.com/compute/v1";
 
@@ -172,6 +173,8 @@ export function createAdapter(credentials: Credentials<"gcp">): ProviderAdapter 
                 .map((m) => ({
                     id: m.name,
                     label: `${m.name} (${m.description})`,
+                    cpus: m.guestCpus,
+                    memoryGb: m.memoryMb / 1024,
                     priceHourly: null,
                     priceMonthly: null,
                     currency: null
@@ -206,7 +209,7 @@ export function createAdapter(credentials: Credentials<"gcp">): ProviderAdapter 
             await post(`${zone(spec.region)}/instances`, {
                 name: spec.name,
                 machineType: `zones/${spec.region}/machineTypes/${spec.size}`,
-                labels: { polaris: "cloud-servers" },
+                labels: spec.tag ? { [RUNNER_TAG_KEY]: spec.tag } : { polaris: "cloud-servers" },
                 disks: [
                     { boot: true, autoDelete: true, initializeParams: { sourceImage: spec.image } }
                 ],
@@ -246,6 +249,21 @@ export function createAdapter(credentials: Credentials<"gcp">): ProviderAdapter 
             await post(`${instance(ref)}/setMachineType`, {
                 machineType: `zones/${ref.region}/machineTypes/${size}`
             });
+        },
+        async listTagged(tag) {
+            const filter = encodeURIComponent(`labels.${RUNNER_TAG_KEY} = "${tag}"`);
+            const answer = await callJson(
+                z.object({
+                    items: z
+                        .record(z.object({ instances: z.array(instanceSchema).optional() }))
+                        .default({})
+                }),
+                `${project}/aggregated/instances?maxResults=500&filter=${filter}`,
+                { headers: await headers() }
+            );
+            return Object.values(answer.items).flatMap((zoned) =>
+                (zoned.instances ?? []).map(machineOf)
+            );
         },
         async destroy(ref) {
             await callVoid(instance(ref), { method: "DELETE", headers: await headers() });

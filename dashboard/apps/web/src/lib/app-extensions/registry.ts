@@ -56,6 +56,7 @@ import type {
     AppNoticeRecordPage,
     AppNoticeRecordQuery
 } from "./types";
+import type { RunnerCompute } from "./types";
 
 export type {
     AppAutomationsFilter,
@@ -1027,6 +1028,12 @@ export async function appReaches(appId: string, userId: string): Promise<boolean
  * What the installed apps add to a connections hub, in registry order. One
  * app failing to answer leaves its section out and never anybody else's.
  */
+/** The app that rents runner machines, or null when none is installed. */
+export async function appRunnerCompute(): Promise<RunnerCompute | null> {
+    const [offering] = await installedWith("runnerCompute");
+    return (await offering?.runnerCompute?.()) ?? null;
+}
+
 export async function connectionsSlots(viewer: ConnectionsViewer): Promise<AppSlot[]> {
     const offering = await installedWith("connectionsSlot");
     const answers = await Promise.all(

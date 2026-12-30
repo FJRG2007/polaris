@@ -1,11 +1,11 @@
 {
     "title": "Proveedores CI",
-    "description": "Usa las máquinas de otros servicios de CI con tus runners de Polaris. Tus repositorios mantienen la misma etiqueta.",
+    "description": "Usa máquinas de otros servicios de CI, o alquila máquinas en la nube, para tus runners de Polaris. Tus repositorios mantienen la misma etiqueta.",
     "accounts": {
         "title": "Cuentas",
         "link": "Vincular una cuenta",
         "empty": "Aún no hay cuentas de CI vinculadas.",
-        "emptyHint": "Vincula CircleCI, Buildkite o GitHub en Cuenta, Conexiones, y configúralo aquí.",
+        "emptyHint": "Vincula CircleCI, Buildkite, GitHub o un proveedor cloud en Cuenta, Conexiones, y configúralo aquí.",
         "notSetUp": "Pendiente",
         "ready": "Lista",
         "setUp": "Ajustar",
@@ -16,7 +16,9 @@
         "stopHint": "Los runners dejan de ir a esta cuenta y sale de todos los grupos. La cuenta vinculada se mantiene.",
         "save": "Guardar y probar",
         "checking": "Comprobando...",
-        "usageUnknown": "Uso no disponible"
+        "usageUnknown": "Uso no disponible",
+        "nextUsed": "Se salta por ahora: los trabajos van al siguiente de su grupo.",
+        "noneNext": "Se salta por ahora. Ningún grupo da otra opción a estos trabajos, así que esperan."
     },
     "failures": {
         "credentials": "Token rechazado",
@@ -92,11 +94,38 @@
         "noRepo": "Ningún pool atiende un repositorio todavía. Crea antes un pool en Resumen.",
         "provider": "La configuración no terminó: {reason}",
         "gone": "Eso ya no está. Recarga la página.",
-        "groupRefused": "No se pudo guardar el grupo. Puede que se haya eliminado una de sus cuentas."
+        "groupRefused": "No se pudo guardar el grupo. Puede que se haya eliminado una de sus cuentas.",
+        "notRemoved": "No se ha podido quitar. Si tiene máquinas en marcha, el proveedor no ha confirmado que se hayan destruido; inténtalo de nuevo."
     },
     "github": {
         "name": "Alojado en GitHub",
         "when": "GitHub se elige cuando el trabajo empieza, no después de estar en cola.",
         "steps": "No hay nada que configurar en GitHub. Indica los minutos que puede gastar esta cuenta."
+    },
+    "cloud": {
+        "steps": "Polaris alquila una máquina para cada trabajo y la destruye al terminar. El proveedor lo cobra en tu cuenta.",
+        "loading": "Cargando...",
+        "chooseRegion": "Elige una región",
+        "autoSize": "La más barata que sirva",
+        "sizePrice": "{size} - {price}/h",
+        "capped": "Límite de gasto alcanzado",
+        "running": "{count, plural, =0 {Ninguna máquina en marcha} one {# máquina en marcha} other {# máquinas en marcha}}",
+        "spent": "Como máximo {spent} de {cap} gastados este mes",
+        "noPrice": "Aún no hay precio publicado, así que solo se aplica el límite de minutos.",
+        "fields": {
+            "region": "Región",
+            "size": "Tamaño",
+            "maxVms": "Máquinas a la vez",
+            "lifetimeMinutes": "Vida máxima en minutos",
+            "spendCap": "Límite de gasto mensual",
+            "monthlyMinutes": "Minutos al mes"
+        },
+        "hints": {
+            "size": "Al menos 2 vCPU y 4 GB; una etiqueta del pool como 4cpu o 16gb pide más.",
+            "maxVms": "Los demás trabajos esperan o van al siguiente miembro del grupo.",
+            "lifetimeMinutes": "Una máquina más antigua se destruye, haya terminado o no.",
+            "spendCap": "En la moneda del proveedor, contando cada hora empezada.",
+            "monthlyMinutes": "También detiene nuevas máquinas, aunque no haya precio publicado."
+        }
     }
 }

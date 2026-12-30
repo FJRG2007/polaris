@@ -6,9 +6,10 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { requirePermission } from "@/lib/session";
+import type { RunnerComputeSize } from "@/lib/app-extensions/types";
 import { getTranslations } from "@/lib/i18n/request";
 import { CI_MINUTES_MOST, ciGroupInputSchema } from "@polaris/core";
-import { listCiGroups, removeCiBackend, removeCiGroup, saveCiBackend, saveCiGroup, setPoolGroup } from "@/lib/runners/backends/store";
+import { cloudOptions, listCiGroups, removeCiBackend, removeCiGroup, saveCiBackend, saveCiGroup, setPoolGroup } from "@/lib/runners/backends/store";
 
 const PATH = "/apps/runners/providers";
 const id = z.string().uuid();
@@ -33,11 +34,30 @@ export async function saveBackendAction(input: unknown): Promise<{ error?: strin
     return { error: t("errors.provider", { reason: result.error ?? "" }) };
 }
 
+const regionSchema = z.string().min(1).max(100).nullable();
+
+/** The regions of a cloud account, or the sizes of one of them. */
+export async function cloudOptionsAction(
+    accountId: unknown,
+    region: unknown
+): Promise<{ error?: string; regions?: readonly { id: string; label: string }[]; sizes?: readonly RunnerComputeSize[] }> {
+    const user = await requirePermission("system.manage");
+    const t = await getTranslations("runnerBackends");
+    const parsedId = id.safeParse(accountId);
+    const parsedRegion = regionSchema.safeParse(region);
+    if (!parsedId.success || !parsedRegion.success) return { error: t("errors.invalid") };
+    try {
+        return await cloudOptions(user.id, parsedId.data, parsedRegion.data);
+    } catch (caught) {
+        return { error: t("errors.provider", { reason: caught instanceof Error ? caught.message : "" }) };
+    }
+}
+
 export async function removeBackendAction(backendId: unknown): Promise<{ error?: string }> {
     const user = await requirePermission("system.manage");
     const parsed = id.safeParse(backendId);
     if (!parsed.success || !(await removeCiBackend(user.id, parsed.data))) {
-        return { error: (await getTranslations("runnerBackends"))("errors.gone") };
+        return { error: (await getTranslations("runnerBackends"))("errors.notRemoved") };
     }
     revalidatePath(PATH);
     return {};

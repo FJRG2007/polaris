@@ -277,7 +277,12 @@ export async function addAccount(
 export async function removeAccount(userId: string, accountId: string): Promise<void> {
     await ownAccount(userId, accountId);
     const live = await prisma.cloudServer.count({ where: { accountId, destroyedAt: null } });
-    if (live > 0) await refuse("errors.accountHasServers");
+    // A runner machine not yet confirmed gone is still billed, and forgetting
+    // the account would lose the only way to remove it.
+    const rented = await prisma.runnerJob.count({
+        where: { backend: { cloudAccountId: accountId }, externalId: { not: null }, vmDestroyedAt: null }
+    });
+    if (live > 0 || rented > 0) await refuse("errors.accountHasServers");
     await prisma.cloudAccount.delete({ where: { id: accountId } });
     await host.auditService.recordAudit({
         actorId: userId,

@@ -1,11 +1,11 @@
 {
     "title": "CI providers",
-    "description": "Borrow other CI services' machines for your Polaris runners. Your repositories keep the same label.",
+    "description": "Borrow other CI services' machines, or rent cloud machines, for your Polaris runners. Your repositories keep the same label.",
     "accounts": {
         "title": "Accounts",
         "link": "Link an account",
         "empty": "No CI accounts linked yet.",
-        "emptyHint": "Link CircleCI, Buildkite or GitHub under Account, Connections, then set it up here.",
+        "emptyHint": "Link CircleCI, Buildkite, GitHub or a cloud provider under Account, Connections, then set it up here.",
         "notSetUp": "Not set up",
         "ready": "Ready",
         "setUp": "Set up",
@@ -16,7 +16,9 @@
         "stopHint": "Runners stop going to this account and it leaves every group. The linked account stays.",
         "save": "Save and check",
         "checking": "Checking...",
-        "usageUnknown": "Usage not available"
+        "usageUnknown": "Usage not available",
+        "nextUsed": "Skipped for now: the next one in its group takes the jobs.",
+        "noneNext": "Skipped for now. No group gives these jobs another one, so they wait."
     },
     "failures": {
         "credentials": "Token refused",
@@ -92,11 +94,38 @@
         "noRepo": "No pool serves a repository yet. Create a pool under Overview first.",
         "provider": "The setup did not finish: {reason}",
         "gone": "That is no longer there. Reload the page.",
-        "groupRefused": "The group could not be saved. An account in it may have been removed."
+        "groupRefused": "The group could not be saved. An account in it may have been removed.",
+        "notRemoved": "It could not be removed. If it has machines running, the provider did not confirm they were destroyed; try again."
     },
     "github": {
         "name": "GitHub hosted",
         "when": "GitHub is chosen when the job starts, not after it is queued.",
         "steps": "Nothing to set up at GitHub. Set the minutes this account may spend."
+    },
+    "cloud": {
+        "steps": "Polaris rents one machine for each job and destroys it afterwards. The provider bills your account.",
+        "loading": "Loading...",
+        "chooseRegion": "Choose a region",
+        "autoSize": "Cheapest that fits",
+        "sizePrice": "{size} - {price}/h",
+        "capped": "Spending cap reached",
+        "running": "{count, plural, =0 {No machines running} one {# machine running} other {# machines running}}",
+        "spent": "At most {spent} of {cap} spent this month",
+        "noPrice": "No published price yet, so only the minutes limit applies.",
+        "fields": {
+            "region": "Region",
+            "size": "Machine size",
+            "maxVms": "Machines at once",
+            "lifetimeMinutes": "Longest life in minutes",
+            "spendCap": "Monthly spending cap",
+            "monthlyMinutes": "Minutes a month"
+        },
+        "hints": {
+            "size": "At least 2 vCPU and 4 GB; a pool label such as 4cpu or 16gb asks for more.",
+            "maxVms": "Further jobs wait or go to the next member of the group.",
+            "lifetimeMinutes": "A machine older than this is destroyed, finished or not.",
+            "spendCap": "In the provider's currency, counting every started hour.",
+            "monthlyMinutes": "Also stops new machines, even where no price is published."
+        }
     }
 }

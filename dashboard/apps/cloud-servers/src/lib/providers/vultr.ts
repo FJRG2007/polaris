@@ -13,6 +13,7 @@
 import { z } from "zod";
 import { bearer, callJson, callVoid, ProviderError } from "../http";
 import {
+    RUNNER_TAG_KEY,
     isLtsImage,
     type CloudMachine,
     type Credentials,
@@ -48,7 +49,8 @@ const instanceSchema = z.object({
     status: z.string(),
     power_status: z.string(),
     region: z.string(),
-    plan: z.string()
+    plan: z.string(),
+    tags: z.array(z.string()).default([])
 });
 
 function status(i: z.infer<typeof instanceSchema>): MachineStatus {
@@ -76,6 +78,8 @@ function sizeChoice(p: z.infer<typeof planSchema>): SizeChoice {
     return {
         id: p.id,
         label: `${p.vcpu_count} vCPU, ${p.ram / 1024} GB RAM, ${p.disk} GB`,
+        cpus: p.vcpu_count,
+        memoryGb: p.ram / 1024,
         priceHourly: p.hourly_cost ?? null,
         priceMonthly: p.monthly_cost,
         currency: "USD"
@@ -118,7 +122,7 @@ export function createAdapter(credentials: Credentials<"vultr">): ProviderAdapte
                         label: spec.name,
                         hostname: spec.name,
                         user_data: Buffer.from(spec.userData).toString("base64"),
-                        tags: ["polaris"]
+                        tags: spec.tag ? [`${RUNNER_TAG_KEY}:${spec.tag}`] : ["polaris"]
                     })
                 }
             );
@@ -155,6 +159,16 @@ export function createAdapter(credentials: Credentials<"vultr">): ProviderAdapte
                 headers,
                 body: JSON.stringify({ plan: size })
             });
+        },
+        async listTagged(tag) {
+            const wanted = `${RUNNER_TAG_KEY}:${tag}`;
+            const { instances } = await callJson(
+                z.object({ instances: z.array(instanceSchema).max(500) }),
+                `${API}/instances?tag=${encodeURIComponent(wanted)}&per_page=500`,
+                { headers }
+            );
+            // Filtered again here: these are about to be destroyed.
+            return instances.filter((i) => i.tags.includes(wanted)).map(machine);
         },
         async destroy(ref) {
             await callVoid(path(ref.providerId), { method: "DELETE", headers });

@@ -25,6 +25,7 @@ import { parseWith, send, ProviderError } from "../http";
 import { ANYWHERE, RULE_MARK, diffRules, type FirewallRule } from "../firewall-rules";
 import { child, items, parseXml, textOf, type XmlNode } from "../xml";
 import type { CloudMachine, Credentials, MachineStatus, ProviderAdapter } from "./types";
+import { RUNNER_TAG_KEY } from "./types";
 
 const VERSION = "2016-11-15";
 const DEFAULT_REGION = "us-east-1";
@@ -260,19 +261,23 @@ export function createAdapter(credentials: Credentials<"aws">): ProviderAdapter 
             return found.filter((i): i is { id: string; label: string } => i !== null);
         },
         async create(spec) {
-            const groupId = await securityGroup(spec.region);
+            // A runner VM takes no inbound connection, so it keeps the network's
+            // default group; shutting itself down terminates it.
+            const runner: Record<string, string> = spec.tag
+                ? { InstanceInitiatedShutdownBehavior: "terminate" }
+                : { "SecurityGroupId.1": await securityGroup(spec.region) };
             const root = await call(spec.region, "RunInstances", {
                 ImageId: spec.image,
                 InstanceType: spec.size,
                 MinCount: "1",
                 MaxCount: "1",
                 UserData: Buffer.from(spec.userData).toString("base64"),
-                "SecurityGroupId.1": groupId,
+                ...runner,
                 "TagSpecification.1.ResourceType": "instance",
                 "TagSpecification.1.Tag.1.Key": "Name",
                 "TagSpecification.1.Tag.1.Value": spec.name,
-                "TagSpecification.1.Tag.2.Key": "polaris",
-                "TagSpecification.1.Tag.2.Value": "cloud-servers"
+                "TagSpecification.1.Tag.2.Key": spec.tag ? RUNNER_TAG_KEY : "polaris",
+                "TagSpecification.1.Tag.2.Value": spec.tag ?? "cloud-servers"
             });
             const [node] = items(root, "instancesSet");
             if (!node) throw new ProviderError("AWS did not return the instance it started.", null);
@@ -306,6 +311,20 @@ export function createAdapter(credentials: Credentials<"aws">): ProviderAdapter 
                 InstanceId: ref.providerId,
                 "InstanceType.Value": size
             });
+        },
+        async listTagged(tag, regions) {
+            const found = await Promise.all(
+                regions.map(async (region) =>
+                    machinesOf(
+                        await call(region, "DescribeInstances", {
+                            ...POWERABLE_FILTER,
+                            "Filter.2.Name": `tag:${RUNNER_TAG_KEY}`,
+                            "Filter.2.Value.1": tag
+                        })
+                    )
+                )
+            );
+            return found.flat();
         },
         async destroy(ref) {
             await call(ref.region, "TerminateInstances", ids(ref));

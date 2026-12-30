@@ -83,6 +83,7 @@ page for this ledger. Check the linked page before building from one.
 | GitLab CI as a backend | later | Same shape as the two built; masked variables through its pipeline API. |
 | GitHub-hosted as a backend | n/a | Against the Actions terms. |
 | GitHub-hosted as a group member | now | Resolved by the pick step through `POLARIS_CI.hosted`. Cooldown on a starved or unserved job. Used minutes need the account's Plan permission; included minutes are not in the API, so the cap is the owner's. |
+| Cloud machines rented per job (the accounts of Cloud servers) | now | One VM, one job, destroyed after. Tagged and swept, so none is left billing; spending cap, concurrency and lifetime have defaults. x64 only. Prices where the provider publishes them, else the minutes limit. |
 | Any number of CircleCI, Buildkite and GitHub accounts | now | No default cap; an operator's own setting still applies. |
 | Artifacts, matrix, concurrency groups, schedules, environments and approvals, OIDC, secrets, pipeline graph | n/a | GitHub Actions provides them to workflows on any runner. |
 | GPU | later | No GPU on the providers' free plans; own machines need container GPU access. |
@@ -91,6 +92,11 @@ page for this ledger. Check the linked page before building from one.
 | Kubernetes autoscaling (ARC) | n/a | Polaris does not run Kubernetes. |
 
 ## Not yet exercised
+
+Cloud machines: no VM has been created at any of the providers; the calls follow
+their API documentation and are tested against stand-ins. A machine that powers
+itself off still bills everywhere but AWS until the sweep destroys it, and the
+sweep needs Polaris running.
 
 The CircleCI and Buildkite drivers are written against their API documentation
 and tested against stand-ins. No pipeline or build has been created on a real

@@ -215,6 +215,52 @@ export interface TvGames {
     readonly end: (code: string, token: string) => Promise<void>;
 }
 
+/** A size of machine a runner can be rented as. */
+export interface RunnerComputeSize {
+    readonly id: string;
+    readonly label: string;
+    readonly priceHourly: number | null;
+    readonly currency: string | null;
+}
+
+/**
+ * Renting and removing one-job machines. `create` and `options` are held to
+ * what the person may use; the rest only finds and removes what was rented.
+ */
+export interface RunnerCompute {
+    /** `service` is the provider's own name. */
+    accounts(userId: string): Promise<{ id: string; service: string; name: string }[]>;
+    options(
+        userId: string,
+        accountId: string,
+        region: string | null
+    ): Promise<{ regions: readonly { id: string; label: string }[]; sizes: readonly RunnerComputeSize[] }>;
+    create(
+        userId: string,
+        accountId: string,
+        spec: {
+            name: string;
+            region: string;
+            /** Empty is the cheapest size with at least `minimum`. */
+            size: string;
+            minimum: { cpus: number; memoryGb: number };
+            userData: string;
+            tag: string;
+            /** Throws to refuse a machine of this hourly price, before it exists. */
+            admit: (priceHourly: number | null) => void;
+        }
+    ): Promise<{ id: string; priceHourly: number | null; currency: string | null }>;
+    /** Null when the provider no longer has it. */
+    status(accountId: string, ref: { id: string; region: string }): Promise<string | null>;
+    /** Safe to repeat: a machine already gone is not an error. */
+    destroy(accountId: string, ref: { id: string; region: string }): Promise<void>;
+    list(
+        accountId: string,
+        tag: string,
+        regions: readonly string[]
+    ): Promise<{ id: string; name: string; region: string }[]>;
+}
+
 export interface AppExtension {
     /** Its games as a Polaris TV shows them (lib/tv/show). */
     readonly tvGames?: TvGames;
@@ -534,6 +580,8 @@ export interface AppExtension {
      * point at it. Null when this viewer has nothing of it to see.
      */
     readonly connectionsSlot?: (viewer: ConnectionsViewer) => Promise<AppSlot | null>;
+    /** One-job runner machines rented at accounts the app connects. */
+    readonly runnerCompute?: () => Promise<RunnerCompute>;
 
     /** Work started once when the dashboard boots. Must not wait on anything:
      *  the server is still starting. */

@@ -15,6 +15,7 @@ import { z } from "zod";
 import { throwawayPassword } from "../auth/throwaway";
 import { bearer, callJson, callVoid, ProviderError } from "../http";
 import {
+    RUNNER_TAG_KEY,
     isLtsImage,
     type CloudMachine,
     type Credentials,
@@ -42,7 +43,8 @@ const instanceSchema = z.object({
     status: z.string(),
     region: z.string(),
     type: z.string().nullable(),
-    ipv4: z.array(z.string())
+    ipv4: z.array(z.string()),
+    tags: z.array(z.string()).default([])
 });
 
 const STATUS: Readonly<Record<string, MachineStatus>> = {
@@ -79,6 +81,8 @@ function sizeChoice(t: z.infer<typeof typeSchema>, region: string): SizeChoice {
     return {
         id: t.id,
         label: `${t.label} (${t.vcpus} vCPU, ${t.memory / 1024} GB RAM, ${t.disk / 1024} GB)`,
+        cpus: t.vcpus,
+        memoryGb: t.memory / 1024,
         priceHourly: price.hourly,
         priceMonthly: price.monthly,
         currency: "USD"
@@ -150,7 +154,7 @@ export function createAdapter(credentials: Credentials<"linode">): ProviderAdapt
                     image: spec.image,
                     root_pass: throwawayPassword(),
                     booted: true,
-                    tags: ["polaris"],
+                    tags: spec.tag ? [`${RUNNER_TAG_KEY}-${spec.tag}`] : ["polaris"],
                     metadata: { user_data: Buffer.from(spec.userData).toString("base64") }
                 })
             });
@@ -174,6 +178,16 @@ export function createAdapter(credentials: Credentials<"linode">): ProviderAdapt
                 type: size,
                 allow_auto_disk_resize: false
             });
+        },
+        async listTagged(tag) {
+            const wanted = `${RUNNER_TAG_KEY}-${tag}`;
+            const { data } = await callJson(
+                page(instanceSchema),
+                `${API}/linode/instances?page_size=500`,
+                { headers: { ...headers, "x-filter": JSON.stringify({ tags: wanted }) } }
+            );
+            // Filtered again here: these are about to be destroyed.
+            return data.filter((i) => i.tags.includes(wanted)).map(machine);
         },
         async destroy(ref) {
             await callVoid(path(ref.providerId), { method: "DELETE", headers });

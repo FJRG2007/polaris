@@ -174,6 +174,8 @@ export function createAdapter(credentials: Credentials<"ionos">): ProviderAdapte
         SIZES.map(([cores, ram]) => ({
             id: sizeId(cores, ram),
             label: `${cores} vCPU, ${ram} GB RAM`,
+            cpus: cores,
+            memoryGb: ram,
             priceHourly: null,
             priceMonthly: null,
             currency: null
@@ -206,6 +208,7 @@ export function createAdapter(credentials: Credentials<"ionos">): ProviderAdapte
         async create(spec) {
             const { cores, ram } = parseSize(spec.size);
             const { dc, lan } = await datacenter(spec.region);
+            const name = spec.tag ? `${spec.name}.${spec.tag}` : spec.name;
             const created = await callJson(
                 z.object({ id: z.string() }),
                 `${API}/datacenters/${dc}/servers`,
@@ -213,13 +216,13 @@ export function createAdapter(credentials: Credentials<"ionos">): ProviderAdapte
                     method: "POST",
                     headers,
                     body: JSON.stringify({
-                        properties: { name: spec.name, cores, ram },
+                        properties: { name, cores, ram },
                         entities: {
                             volumes: {
                                 items: [
                                     {
                                         properties: {
-                                            name: `${spec.name}-disk`,
+                                            name: `${name}-disk`,
                                             size: 20,
                                             type: "SSD Standard",
                                             imageAlias: spec.image,
@@ -274,8 +277,62 @@ export function createAdapter(credentials: Credentials<"ionos">): ProviderAdapte
                 body: JSON.stringify(parseSize(size))
             });
         },
+        async listTagged(tag, regions) {
+            const suffix = `.${tag}`;
+            const named = z.object({
+                items: z
+                    .array(
+                        z.object({
+                            id: z.string(),
+                            properties: z.object({ name: z.string().nullable() })
+                        })
+                    )
+                    .max(1000)
+                    .default([])
+            });
+            const found: CloudMachine[] = [];
+            for (const region of regions) {
+                const { dc } = await datacenter(region);
+                const base = `${API}/datacenters/${encodeURIComponent(dc)}`;
+                const [servers, volumes] = await Promise.all([
+                    callJson(named, `${base}/servers?depth=1`, { headers }),
+                    callJson(named, `${base}/volumes?depth=1`, { headers })
+                ]);
+                const add = (providerId: string, name: string) =>
+                    found.push({
+                        providerId,
+                        name,
+                        region,
+                        size: "",
+                        status: "unknown",
+                        ipv4: null
+                    });
+                const live = new Set<string>();
+                for (const server of servers.items) {
+                    const name = server.properties.name;
+                    if (!name?.endsWith(suffix)) continue;
+                    live.add(name.slice(0, -suffix.length));
+                    add(`${dc}/${server.id}`, name.slice(0, -suffix.length));
+                }
+                // A disk whose server is gone is still billed.
+                for (const volume of volumes.items) {
+                    const name = volume.properties.name;
+                    if (!name?.endsWith(`${suffix}-disk`)) continue;
+                    const owner = name.slice(0, -`${suffix}-disk`.length);
+                    if (!live.has(owner)) add(`${dc}/volume:${volume.id}`, owner);
+                }
+            }
+            return found;
+        },
         async destroy(ref) {
-            const { dc, url } = split(ref.providerId);
+            const { dc, server: id, url } = split(ref.providerId);
+            if (id.startsWith("volume:")) {
+                await callVoid(
+                    `${API}/datacenters/${encodeURIComponent(dc)}/volumes/${encodeURIComponent(id.slice("volume:".length))}`,
+                    { method: "DELETE", headers }
+                );
+                return;
+            }
             // A server's volumes outlive it unless removed; read them first.
             const server = await callJson(serverSchema, `${url}?depth=2`, { headers });
             await callVoid(url, { method: "DELETE", headers });
