@@ -18723,6 +18723,8 @@ model StatusCheck {
     failingSince  DateTime?
     // http | tcp | dns | ping | icmp | tls | push
     kind          String
+    // Where it is checked from: "local" and server ids. Empty is this Polaris.
+    locations     String[]  @default([])
     // game: java | bedrock | steam. group: all | any.
     variant       String    @default("")
     // A URL for http, a host name or address for the others, empty for push.
@@ -18778,6 +18780,7 @@ model StatusCheck {
     samples StatusSample[]
     days    StatusDay[]
     outages MonitorOutage[]
+    places  MonitorPlaceSample[]
 
     @@index([enabled, nextRunAt])
     @@index([componentId])
@@ -18795,6 +18798,23 @@ model StatusMonitorLink {
 
     @@id([componentId, checkId])
     @@index([checkId])
+}
+
+// One run of a monitor from one of its places, kept for a day.
+model MonitorPlaceSample {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    checkId   String   @db.Uuid
+    // "local" or a server's id.
+    place     String
+    at        DateTime
+    ok        Boolean
+    latencyMs Int?
+    error     String?
+
+    check StatusCheck @relation(fields: [checkId], references: [id], onDelete: Cascade)
+
+    @@index([checkId, place, at])
+    @@index([at])
 }
 
 // One stretch a monitor was down: from its first failed run to the next good one.

@@ -589,7 +589,12 @@
             "service": "Service",
             "serviceHint": "Empty asks about the whole server.",
             "metric": "Metric",
-            "rule": "Must be"
+            "rule": "Must be",
+            "from": "Checked from",
+            "here": "This Polaris",
+            "fromHint": "Down when most places fail. Servers only check status and connections.",
+            "average": "24 h average",
+            "failed": "Failed"
         },
         "checkError": {
             "timeout": "no answer in time",

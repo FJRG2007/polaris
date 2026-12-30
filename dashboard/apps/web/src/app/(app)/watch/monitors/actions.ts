@@ -5,6 +5,7 @@
  * answers with data or one sentence; the service holds every row to the access.
  */
 
+import { placeFigures, type PlaceFigure } from "@/lib/monitors/remote";
 import { monitorResources, type Resource } from "@/lib/monitors/resources";
 import { exportMonitors, importMonitors, type ImportedMonitors } from "@/lib/monitors/code-service";
 import { MAX_DOCUMENT } from "@/lib/monitors/code";
@@ -58,12 +59,23 @@ export async function monitorListAction(input: unknown): Promise<Answer<{ list: 
 
 export async function monitorDetailAction(
     input: unknown
-): Promise<Answer<{ monitor: MonitorRow; history: MonitorHistory; manager: boolean }>> {
+): Promise<
+    Answer<{
+        monitor: MonitorRow;
+        history: MonitorHistory;
+        manager: boolean;
+        places: PlaceFigure[];
+    }>
+> {
     return answer(idInput, input, async (access, data) => ({
         // Refused here when it is not theirs to read, before its history is read.
         monitor: await service.getMonitor(access, data.id),
         history: await monitorHistory(data.id),
-        manager: access.manager
+        manager: access.manager,
+        places: await placeFigures(
+            data.id,
+            (await service.getMonitor(access, data.id)).locations
+        )
     }));
 }
 
@@ -85,7 +97,7 @@ export async function importMonitorsAction(
     return answer(documentInput, input, (access, data) => importMonitors(access, data.text));
 }
 
-const resourceInput = z.object({ kind: z.enum(["database", "container", "group"]) }).strict();
+const resourceInput = z.object({ kind: z.enum(["database", "container", "group", "location"]) }).strict();
 
 export async function monitorResourcesAction(
     input: unknown

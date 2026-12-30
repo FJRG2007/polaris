@@ -3,6 +3,7 @@
  * actions and the dialog, so a field is held to the same rule on both sides.
  */
 
+import { isRemote, LOCAL, MAX_LOCATIONS, REMOTE_KINDS } from "./locations";
 import {
     GAME_EDITIONS,
     MAX_GROUP_MEMBERS,
@@ -83,6 +84,12 @@ const checkBase = {
     intervalSec: z.coerce.number().int().min(MIN_INTERVAL_SEC).max(MAX_INTERVAL_SEC).default(60),
     timeoutMs: z.coerce.number().int().min(MIN_TIMEOUT_MS).max(MAX_TIMEOUT_MS).default(10_000),
     enabled: z.boolean().default(true),
+    /** Checked from here and these servers; empty is this Polaris alone. */
+    locations: z
+        .array(z.union([z.literal(LOCAL), id]))
+        .max(MAX_LOCATIONS)
+        .default([])
+        .transform((list) => [...new Set(list)]),
     /** Failed runs in a row before the down notification. */
     failAfter: z.coerce.number().int().min(1).max(MAX_FAIL_AFTER).default(DEFAULT_FAIL_AFTER)
 };
@@ -206,6 +213,23 @@ const byKind = z.discriminatedUnion("kind", [
 ]);
 /** A monitor as saved: a maintenance window has both ends, in order, or none. */
 export const checkInput = byKind.superRefine((value, ctx) => {
+    // A server runs a plain request or a connection: nothing that reads the answer.
+    if (
+        isRemote(value.locations) &&
+        (!REMOTE_KINDS.includes(value.kind) ||
+            (value.kind === "http" &&
+                (value.keyword !== "" ||
+                    value.jsonPath !== "" ||
+                    value.expectHeader !== "" ||
+                    value.headers !== "" ||
+                    !["GET", "HEAD"].includes(value.method))))
+    ) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["locations"],
+            message: "locations"
+        });
+    }
     const { maintenanceStartsAt: from, maintenanceEndsAt: to } = value;
     if (!from && !to) return;
     if (!from || !to || to.getTime() <= from.getTime()) {

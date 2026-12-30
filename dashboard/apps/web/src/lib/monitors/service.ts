@@ -6,6 +6,7 @@
  * Server-only.
  */
 
+import { LOCAL } from "./locations";
 import { internalName, mayWatch } from "./internal";
 import { isInternal } from "./kinds";
 import { probe } from "./probe";
@@ -61,6 +62,7 @@ function view(row: Stored, canEdit: boolean): MonitorView {
         lastError: row.lastError,
         lastCheckedAt: row.lastCheckedAt?.toISOString() ?? null,
         variant: row.variant,
+        locations: row.locations ?? [],
         method: row.method,
         headers: canEdit ? row.headers : "",
         requestBody: canEdit ? row.requestBody : "",
@@ -224,6 +226,7 @@ export function checkRow(input: CheckInput) {
         maintenanceEndsAt: input.maintenanceEndsAt,
         target: "",
         variant: "",
+        locations: input.locations,
         intervalSec: input.intervalSec,
         timeoutMs: input.timeoutMs,
         enabled: input.enabled,
@@ -356,6 +359,15 @@ export async function saveMonitor(
     // Run as its author, so the author must reach what it names.
     if (!(await mayWatch(row.kind, row.target, stored?.createdById ?? access.userId))) {
         throw new MonitorRefusal("notAllowed");
+    }
+    // Another person's server is never used: checks run as the monitor's author.
+    const servers = row.locations.filter((place) => place !== LOCAL);
+    if (servers.length) {
+        if (!access.manager) throw new MonitorRefusal("advanced");
+        const owned = await prisma.host.count({
+            where: { id: { in: servers }, ownerId: stored?.createdById ?? access.userId }
+        });
+        if (owned !== servers.length) throw new MonitorRefusal("notAllowed");
     }
     if (isInternal(row.kind) && !row.name) row.name = await internalName(row.kind, row.target);
     if (input.componentId) await editableService(access, input.componentId);
