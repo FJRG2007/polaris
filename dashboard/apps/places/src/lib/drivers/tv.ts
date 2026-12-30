@@ -199,30 +199,75 @@ async function act(
     });
 }
 
+/** The part of a driver that differs between the two makes. */
+type Hearing = Pick<DeviceDriver, "listen"> | Pick<DeviceDriver, "polledBecause">;
+
+/**
+ * Hear an Android TV say what changed. A Polaris older than this app cannot
+ * hold the connection for it, and the TV is polled until Polaris is updated.
+ */
+const listenToTv: NonNullable<DeviceDriver["listen"]> = async (
+    credentials,
+    changed,
+    signal,
+    live
+) => {
+    const target = targetOf(ANDROID_TV, credentials);
+    const listen = host.tvControl.tvListen as typeof host.tvControl.tvListen | undefined;
+    if (!listen) {
+        await new Promise<void>((resolve) => {
+            if (signal.aborted) return resolve();
+            signal.addEventListener("abort", () => resolve(), { once: true });
+        });
+        return;
+    }
+    await guarded(() =>
+        listen(
+            target,
+            {
+                // Whatever changed while nothing was heard is read now.
+                ready: () => {
+                    live(true);
+                    changed([EXTERNAL_ID]);
+                },
+                changed: () => changed([EXTERNAL_ID])
+            },
+            signal
+        )
+    );
+};
+
 function driver(
     protocol: Protocol,
+    hearing: Hearing,
     extra: Partial<Omit<DeviceDriver, "listen" | "polledBecause">> = {}
 ): DeviceDriver {
-    return {
+    const made = {
         connection: protocol,
-        polledBecause: "Not built yet: Android TV and Roku both offer notifications over their remote protocols.",
-        async verify(credentials) {
+        async verify(credentials: Credentials) {
             const target = targetOf(protocol, credentials);
             if (protocol === ANDROID_TV && !target.cert) {
                 throw new DriverError("This TV has not been paired yet.", "unauthorized");
             }
             await guarded(() => host.tvControl.tvRead(target));
         },
-        list: (credentials) => list(protocol, credentials),
+        list: (credentials: Credentials) => list(protocol, credentials),
         silentWhenOff: true,
         wake,
-        act: (credentials, _device, action, command) => act(protocol, credentials, action, command),
+        act: (
+            credentials: Credentials,
+            _device: unknown,
+            action: DeviceAction,
+            command?: unknown
+        ) => act(protocol, credentials, action, command),
         discover: () => discovered(protocol),
-        ...extra
+        ...extra,
+        ...hearing
     };
+    return made as DeviceDriver;
 }
 
-export const androidTvDriver: DeviceDriver = driver(ANDROID_TV, {
+export const androidTvDriver: DeviceDriver = driver(ANDROID_TV, { listen: listenToTv }, {
     pair: {
         /** Puts the code on the TV's screen. The state only names the attempt. */
         async start(fields) {
@@ -247,4 +292,9 @@ export const androidTvDriver: DeviceDriver = driver(ANDROID_TV, {
     }
 });
 
-export const rokuDriver: DeviceDriver = driver(ROKU_TV);
+/** ECP, Roku's local API, answers questions and announces nothing; Home
+ *  Assistant's Roku integration polls it for the same reason. */
+export const rokuDriver: DeviceDriver = driver(ROKU_TV, {
+    polledBecause:
+        "Roku's local API (ECP) only answers when asked: Home Assistant's integration declares it local_polling."
+});

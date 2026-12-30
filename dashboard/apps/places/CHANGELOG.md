@@ -2,6 +2,7 @@
 
 Newest first. The first item is what Settings -> Apps shows beside an update.
 
+- 0.1.12: A change made with an Android TV's own remote now reaches automations as it happens.
 - 0.1.11: A change at an LG ThinQ appliance now reaches automations as it happens.
 - 0.1.10: A change at a Philips unit reached through the cloud now reaches automations as it happens.
 - 0.1.9: A button pressed on a Philips air unit now reaches automations as it happens.
