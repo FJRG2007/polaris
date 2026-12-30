@@ -25,7 +25,7 @@ checked per protocol.
 | matter | The Matter server's subscription, over the bridge | python-matter-server events (matterjs-server; HA matter) | Fixed, BUG-0514 |
 | philips-coap | CoAP observe held on each unit | CoAP observe (philips-airctrl; HA ha-philips-airpurifier) | Fixed, BUG-0515 |
 | philips-cloud (and its kitchen appliances) | The apps' MQTT links, per device | MQTT (NikGro, Yooork integrations) | Fixed, BUG-0516 |
-| lg-thinq | Poll | MQTT (pythinqconnect) | Wrong, BUG-0517 |
+| lg-thinq | ThinQ Connect events over MQTT | MQTT (pythinqconnect; HA lg_thinq) | Fixed, BUG-0517 |
 | androidtv | Poll | Remote v2 (androidtvremote2) | Wrong, BUG-0518 |
 | roku | Poll | None confirmed | Unverified |
 | philips-dynalite | Poll | Gateway broadcast (python-dynalite-devices) | Wrong, BUG-0519 |
