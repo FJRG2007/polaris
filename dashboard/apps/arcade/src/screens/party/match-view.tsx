@@ -289,7 +289,7 @@ function Play({ view, send, shared, code, onTv, coach }: MatchProps & { code?: s
     return (
         <>
             <Game view={view} send={send} shared={shared} coach={coach} />
-            {view.kind !== "chess" && changedRules(view.kind, view.rules).length > 0 && (
+            {!coach && view.kind !== "chess" && changedRules(view.kind, view.rules).length > 0 && (
                 <RulesSummary kind={view.kind} rules={view.rules} />
             )}
             {code && view.you.host && <Seats view={view} send={send} />}

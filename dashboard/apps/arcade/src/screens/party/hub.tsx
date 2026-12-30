@@ -289,14 +289,6 @@ export function PartyHub({
                     ) : (
                         <p className="text-sm text-muted-foreground">{t("party.togetherDenied")}</p>
                     )}
-                    {together && hasTv && (
-                        <PlayOnTv
-                            gameId={game}
-                            party={kind}
-                            rules={rules}
-                            className="self-start"
-                        />
-                    )}
                     {kind === "chess" ? (
                         <ChessSetup rules={chessRules} onChange={setChessRules} />
                     ) : (
@@ -381,6 +373,14 @@ export function PartyHub({
                                 );
                             })}
                         </ul>
+                    )}
+                    {together && hasTv && (
+                        <PlayOnTv
+                            gameId={game}
+                            party={kind}
+                            rules={rules}
+                            className="self-center text-muted-foreground"
+                        />
                     )}
                 </>
             )}

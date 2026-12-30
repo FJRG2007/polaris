@@ -573,6 +573,104 @@
                         "text": "Scores add up after each question. Press Next.",
                         "done": "The highest total wins."
                     }
+                },
+                "parchis": {
+                    "leave": {
+                        "text": "You rolled a 5. A five brings a pawn out. Press it.",
+                        "done": "Your pawn is out on your start square."
+                    },
+                    "move": {
+                        "text": "You rolled a 3. Press your pawn to move it.",
+                        "done": "Pawns move the number shown, along the track."
+                    },
+                    "capture": {
+                        "text": "Land on your rival's pawn to capture it.",
+                        "done": "It goes back home, and you win 20 squares."
+                    },
+                    "bonus": {
+                        "text": "Now move those 20 squares with your pawn.",
+                        "done": "A captured pawn always pays 20 squares."
+                    },
+                    "safe": {
+                        "text": "Move onto the safe square your rival is on.",
+                        "done": "No capture on a safe square: both stay."
+                    },
+                    "barrier": {
+                        "text": "Put your second pawn next to the first one.",
+                        "done": "Two of yours make a barrier: nobody passes."
+                    },
+                    "goal": {
+                        "text": "Take your leading pawn into the goal.",
+                        "done": "Home pays 10 squares. Four pawns home wins."
+                    }
+                },
+                "goose": {
+                    "roll": {
+                        "text": "Press Roll to move your pawn.",
+                        "done": "Your pawn moves as far as the die says."
+                    },
+                    "goose": {
+                        "text": "Roll again. A goose square is within reach.",
+                        "done": "Goose to goose: you jump on and throw again."
+                    },
+                    "bridge": {
+                        "text": "Roll to reach the bridge.",
+                        "done": "The bridge carries you across. Throw again."
+                    },
+                    "inn": {
+                        "text": "Roll. Your pawn is close to the inn.",
+                        "done": "At the inn you miss one turn."
+                    },
+                    "prison": {
+                        "text": "Roll. The prison is just ahead.",
+                        "done": "In prison you miss two turns."
+                    },
+                    "death": {
+                        "text": "Roll. Watch out for the skull.",
+                        "done": "Death sends you back to square 1."
+                    },
+                    "finish": {
+                        "text": "Roll to reach square 63.",
+                        "done": "You win. Rolling past 63 bounces you back."
+                    }
+                },
+                "chess": {
+                    "pawn": {
+                        "text": "Pawns go forward. Move this one two squares.",
+                        "done": "From then on it moves one square at a time."
+                    },
+                    "knight": {
+                        "text": "The knight moves in an L. Develop it.",
+                        "done": "Knights are the only pieces that jump."
+                    },
+                    "bishop": {
+                        "text": "Bishops run diagonally. Bring yours out.",
+                        "done": "A bishop stays on one color all game."
+                    },
+                    "capture": {
+                        "text": "Pawns capture diagonally. Take that pawn.",
+                        "done": "The captured piece leaves the board."
+                    },
+                    "check": {
+                        "text": "Give check: aim your bishop at the king.",
+                        "done": "The king is in check and must answer."
+                    },
+                    "castling": {
+                        "text": "Castle: pick the king, then move it two squares.",
+                        "done": "The king is safe and the rook joins in."
+                    },
+                    "enPassant": {
+                        "text": "Their pawn just passed yours. Capture it.",
+                        "done": "En passant, allowed only right away."
+                    },
+                    "promotion": {
+                        "text": "Take the corner rook with your pawn, pick a queen.",
+                        "done": "A pawn on the last row becomes a new piece."
+                    },
+                    "mate": {
+                        "text": "Finish it: your queen can give checkmate.",
+                        "done": "Checkmate: the king cannot escape. You win."
+                    }
                 }
             }
         },

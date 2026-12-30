@@ -78,12 +78,15 @@ export function PlayOnTv({
     gameId,
     party,
     rules,
+    compact,
     className
 }: {
     gameId: string;
     party?: PartyKind;
     /** What a party match opened from here is played by. */
     rules?: HouseRules;
+    /** The icon alone, named for a screen reader and on hover. */
+    compact?: boolean;
     className?: string;
 }) {
     const t = useArcadeT();
@@ -106,9 +109,16 @@ export function PlayOnTv({
     };
     return (
         <>
-            <Button size="sm" variant="outline" className={className} onClick={() => setOpen(true)}>
+            <Button
+                size="sm"
+                variant="ghost"
+                className={className}
+                aria-label={compact ? t("tv.button") : undefined}
+                title={compact ? t("tv.button") : undefined}
+                onClick={() => setOpen(true)}
+            >
                 <Tv className="h-4 w-4" aria-hidden />
-                {t("tv.button")}
+                {!compact && t("tv.button")}
             </Button>
             {open && (
                 <Dialog open onOpenChange={(next) => void change(next)}>

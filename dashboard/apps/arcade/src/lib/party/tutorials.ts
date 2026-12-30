@@ -7,6 +7,9 @@
 import * as sea from "./rules/sea";
 import * as engine from "./engine";
 import { mancala } from "./boards/mancala";
+import { encodeMove } from "./race/types";
+import { defaultRules } from "./house-rules";
+import { freshRace, HOME } from "./race/track";
 import { freshPosition } from "./boards/types";
 import type { Action, PartyKind, Quiz } from "./schema";
 
@@ -28,10 +31,20 @@ export interface TutorialStep {
     readonly move: Action;
     /** What to press, in order: the first one not pressed yet is pointed at. */
     readonly targets: readonly string[];
+    /** The faces the dice show when the move asked for is a throw. */
+    readonly faces?: readonly number[];
+}
+
+/** A random source that throws `faces`, one die after another. */
+export function loaded(faces: readonly number[]): () => number {
+    let die = 0;
+    return () => (faces[die++]! - 0.5) / 6;
 }
 
 function seated(kind: PartyKind, text: TutorialText, now: number): engine.Match {
-    let match = engine.createMatch(kind, { quiz: kind === "quiz" ? text.quiz : null });
+    // Parchis seats four by default; a tutorial has the learner and one rival
+    const rules = kind === "parchis" ? { ...defaultRules(kind), players: "2" } : undefined;
+    let match = engine.createMatch(kind, { quiz: kind === "quiz" ? text.quiz : null, rules });
     const names = kind === "quiz" ? [text.you] : [text.you, text.rival];
     for (const [index, name] of names.entries())
         match = engine.joinMatch(match, { id: String(index), name }, now) ?? match;
@@ -136,6 +149,96 @@ const special = (
     targets: [`[data-weapon="${id}"]`, target(cell)]
 });
 
+/** A race with the learner's pawns and the rival's where the step needs them. */
+function track(mine: readonly number[], theirs: readonly number[], kind: "parchis" | "goose") {
+    return (text: TutorialText, now: number): engine.Match => ({
+        ...seated(kind, text, now),
+        race: freshRace([[...mine], [...theirs]], 0)
+    });
+}
+
+/** Four parchis pawns, the ones not given still at home. */
+const four = (...out: number[]) => Array.from({ length: 4 }, (_, pawn) => out[pawn] ?? HOME);
+
+/** A parchis throw already made: the learner picks which pawn takes it. */
+function thrown(
+    id: string,
+    face: number,
+    pawn: number,
+    mine: readonly number[],
+    theirs: readonly number[] = four()
+): TutorialStep {
+    const set = track(mine, theirs, "parchis");
+    return {
+        id,
+        setup: (text, now) =>
+            engine.act(set(text, now), LEARNER, { type: "roll" }, now, loaded([face]))!,
+        move: move(encodeMove(pawn, face)),
+        targets: [`[data-pawn="0-${pawn}"]`]
+    };
+}
+
+/** Parchis: the squares a capture won, still to be moved. */
+const bonus: TutorialStep = {
+    id: "bonus",
+    setup: (text, now) => {
+        const match = track(four(5), four(), "parchis")(text, now);
+        return { ...match, race: { ...match.race!, step: "move", bonus: [20] } };
+    },
+    move: move(encodeMove(0, 20)),
+    targets: ['[data-pawn="0-0"]']
+};
+
+/** Goose: one throw from the square `from`. */
+const toss = (id: string, from: number, face: number): TutorialStep => ({
+    id,
+    setup: track([from], [0], "goose"),
+    move: { type: "roll" },
+    faces: [face],
+    targets: ['[data-action="roll"]']
+});
+
+/** A chess move as it travels, from and to squares with a1 as 0. */
+const chessMove = (from: number, to: number) => from * 64 + to;
+
+/** Chess: a position reached by real moves, then a piece picked up and set down. */
+function chess(
+    id: string,
+    opening: readonly (readonly [number, number])[],
+    from: number,
+    to: number
+): TutorialStep {
+    return {
+        id,
+        setup: after(
+            "chess",
+            opening.map(([a, b]) => chessMove(a, b))
+        ),
+        move: move(chessMove(from, to)),
+        targets: [target(from), target(to)]
+    };
+}
+
+const E4 = [12, 28] as const;
+const E5 = [52, 36] as const;
+
+/** Castling travels as the king taking its own rook; the king is pressed to g1. */
+const castle: TutorialStep = {
+    ...chess("castling", [E4, E5, [6, 21], [57, 42], [5, 26], [61, 34]], 4, 7),
+    targets: [target(4), target(6)]
+};
+
+const promote: TutorialStep = {
+    ...chess(
+        "promotion",
+        [[15, 31], [54, 38], [31, 38], [55, 47], [38, 47], [61, 54], [47, 54], [52, 44]],
+        54,
+        63
+    ),
+    move: { type: "move", move: chessMove(54, 63), promotion: "q" },
+    targets: [target(54), target(63), '[data-promote="q"]']
+};
+
 export const TUTORIALS: Readonly<Partial<Record<PartyKind, readonly TutorialStep[]>>> = {
     three: [
         pick("mark", after("three", []), 4),
@@ -175,6 +278,35 @@ export const TUTORIALS: Readonly<Partial<Record<PartyKind, readonly TutorialStep
         pick("again", after("mancala", []), 2),
         pick("capture", capture, 0)
     ],
+    parchis: [
+        thrown("leave", 5, 0, four()),
+        thrown("move", 3, 0, four(0)),
+        thrown("capture", 3, 0, four(2), four(39)),
+        bonus,
+        thrown("safe", 3, 0, four(4), four(41)),
+        thrown("barrier", 3, 1, four(10, 7)),
+        thrown("goal", 3, 0, four(68, 20))
+    ],
+    goose: [
+        toss("roll", 0, 3),
+        toss("goose", 2, 3),
+        toss("bridge", 2, 4),
+        toss("inn", 16, 3),
+        toss("prison", 49, 3),
+        toss("death", 55, 3),
+        toss("finish", 60, 3)
+    ],
+    chess: [
+        chess("pawn", [], 12, 28),
+        chess("knight", [E4, E5], 6, 21),
+        chess("bishop", [E4, E5], 5, 26),
+        chess("capture", [E4, [51, 35]], 28, 35),
+        chess("check", [E4, [51, 43]], 5, 33),
+        castle,
+        chess("enPassant", [E4, [48, 40], [28, 36], [51, 35]], 36, 43),
+        promote,
+        chess("mate", [E4, E5, [5, 26], [57, 42], [3, 39], [62, 45]], 39, 53)
+    ],
     quiz: [
         {
             id: "answer",
@@ -196,5 +328,5 @@ export const TUTORIALS: Readonly<Partial<Record<PartyKind, readonly TutorialStep
     ]
 };
 
-/** The dice race games have no guided tutorial yet. */
+/** Whether a game has a guided tutorial. */
 export const hasTutorial = (kind: PartyKind): boolean => kind in TUTORIALS;

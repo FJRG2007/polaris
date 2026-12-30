@@ -200,7 +200,7 @@ export function GamesScreen({ together }: { together: boolean }) {
                                                 </Link>
                                             </Button>
                                             {hasTv && (!game.party || together) && (
-                                                <PlayOnTv gameId={game.id} party={game.party} />
+                                                <PlayOnTv gameId={game.id} party={game.party} compact />
                                             )}
                                         </div>
                                     </CardBody>
