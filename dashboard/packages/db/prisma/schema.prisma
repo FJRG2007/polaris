@@ -7195,6 +7195,26 @@ model VariableGroup {
     @@index([orgId])
 }
 
+// A set of services somebody saved to create again. `source` is sealed JSON: the
+// Compose file, or where one is in a repository. On a person's shelf, or an
+// organization's when `orgId` says so.
+model DeployTemplate {
+    id          String   @id @default(uuid(7)) @db.Uuid
+    ownerId     String   @db.Uuid
+    orgId       String?  @db.Uuid
+    name        String
+    description String   @default("")
+    source      Bytes
+    sourceNonce Bytes
+    sourceKeyId String
+    createdById String?  @db.Uuid
+    createdAt   DateTime @default(now())
+    updatedAt   DateTime @updatedAt
+
+    @@index([ownerId, name])
+    @@index([orgId, name])
+}
+
 // One service reading one group. `position` is the order the groups are
 // layered in: a higher position wins a key two linked groups share.
 model VariableGroupLink {

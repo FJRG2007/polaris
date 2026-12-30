@@ -50,7 +50,8 @@
         "pathsFailed": "Could not update the source paths",
         "serverFailed": "Could not change the server",
         "deleteFailed": "Could not delete the service",
-        "duplicateFailed": "Could not duplicate the service"
+        "duplicateFailed": "Could not duplicate the service",
+        "nameTaken": "{name} is already the name of a service in this environment."
     },
     "files": {
         "gone": "That file no longer exists",
@@ -496,5 +497,15 @@
             "repository": "That repository cannot be read with your connected accounts.",
             "empty": "There is nothing running there to import."
         }
+    },
+    "ownTemplates": {
+        "nameRequired": "Give the template a name.",
+        "nameLong": "Use a name of up to 80 characters.",
+        "descriptionLong": "Use a description of up to 300 characters.",
+        "taken": "Somebody else's template already has that name.",
+        "tooMany": "There is room for {max} templates. Delete one first.",
+        "missing": "That template is no longer there.",
+        "notYours": "Only who saved it or the project's owner can delete it.",
+        "failed": "That did not work. Try again."
     }
 }

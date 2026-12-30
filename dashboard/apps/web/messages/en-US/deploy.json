@@ -487,6 +487,28 @@
                 "renamed": "Other services reach it as {name}.",
                 "runsOnce": "It runs once and stops. It suits the command before a deploy better."
             }
+        },
+        "repoApps": {
+            "title": "Apps in this repository",
+            "hint": "Choose the ones to deploy, each as a service. Choose none to deploy the whole repository as one.",
+            "deploy": "Deploy {count, plural, one {# app} other {# apps}}",
+            "some": "Not created: {names}. {why}",
+            "name": "Name for {directory}"
+        },
+        "ownTemplates": {
+            "title": "Yours",
+            "others": "Ready to use",
+            "kind": "template",
+            "save": "Save as template",
+            "saved": "Saved",
+            "confirm": "Save template",
+            "nameHint": "Saving under a name you already used replaces that template.",
+            "description": "Description (optional)",
+            "who": "Everyone who can add services to this workspace's projects can use it and read its file.",
+            "delete": "Delete template",
+            "deleteOne": "Delete {name}",
+            "deleteTitle": "Delete this template?",
+            "deleteHint": "Services created from it stay as they are."
         }
     },
     "move": {

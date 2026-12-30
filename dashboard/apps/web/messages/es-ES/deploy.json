@@ -487,6 +487,28 @@
                 "renamed": "Los demás servicios lo encuentran como {name}.",
                 "runsOnce": "Se ejecuta una vez y termina. Encaja mejor como comando previo al despliegue."
             }
+        },
+        "repoApps": {
+            "title": "Aplicaciones del repositorio",
+            "hint": "Marca las que quieras desplegar, cada una como un servicio. Sin marcar ninguna se despliega el repositorio entero.",
+            "deploy": "Desplegar {count, plural, one {# app} other {# apps}}",
+            "some": "Sin crear: {names}. {why}",
+            "name": "Nombre de {directory}"
+        },
+        "ownTemplates": {
+            "title": "Tuyas",
+            "others": "Preparadas",
+            "kind": "plantilla",
+            "save": "Guardar plantilla",
+            "saved": "Guardada",
+            "confirm": "Guardar",
+            "nameHint": "Si repites un nombre que ya usaste, se reemplaza esa plantilla.",
+            "description": "Descripción (opcional)",
+            "who": "Podrá usarla y leer su archivo quien pueda añadir servicios en los proyectos de este espacio.",
+            "delete": "Borrar plantilla",
+            "deleteOne": "Borrar {name}",
+            "deleteTitle": "¿Borrar esta plantilla?",
+            "deleteHint": "Los servicios creados con ella no cambian."
         }
     },
     "move": {

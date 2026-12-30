@@ -50,7 +50,8 @@
         "pathsFailed": "No se pudieron actualizar las rutas del código",
         "serverFailed": "No se pudo cambiar el servidor",
         "deleteFailed": "No se pudo eliminar el servicio",
-        "duplicateFailed": "No se pudo duplicar el servicio"
+        "duplicateFailed": "No se pudo duplicar el servicio",
+        "nameTaken": "{name} ya es el nombre de un servicio de este entorno."
     },
     "files": {
         "gone": "Ese archivo ya no existe",
@@ -496,5 +497,15 @@
             "repository": "No se puede leer ese repositorio con tus cuentas conectadas.",
             "empty": "Allí no hay nada en marcha que importar."
         }
+    },
+    "ownTemplates": {
+        "nameRequired": "Ponle un nombre a la plantilla.",
+        "nameLong": "Usa un nombre de hasta 80 caracteres.",
+        "descriptionLong": "Usa una descripción de hasta 300 caracteres.",
+        "taken": "Ya hay una plantilla de otra persona con ese nombre.",
+        "tooMany": "Caben {max} plantillas. Borra una antes.",
+        "missing": "Esa plantilla ya no está.",
+        "notYours": "Solo puede borrarla quien la guardó o el dueño del proyecto.",
+        "failed": "No ha funcionado. Inténtalo de nuevo."
     }
 }
