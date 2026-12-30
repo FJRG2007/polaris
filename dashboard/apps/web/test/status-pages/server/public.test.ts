@@ -15,6 +15,8 @@ const now = new Date("2026-03-10T12:00:00Z");
 const row = {
     title: "Acme",
     description: "Our services",
+    historyDays: 90,
+    groups: [],
     components: [
         {
             id: "c1",
@@ -120,16 +122,18 @@ describe("publicStatusPage", () => {
         const view = await publicStatusPage("acme", now);
         expect(view).not.toBeNull();
         const [website, api] = view!.components;
-        expect(website!.state).toBe("degraded");
+        expect(website!.state).toBe("partial");
         expect(website!.uptime).toBe(75);
         expect(website!.bars.at(-1)).toEqual({ day: "2026-03-10", tone: "down", ratio: 0.75 });
         expect(api!.state).toBe("maintenance");
-        expect(view!.state).toBe("degraded");
+        expect(view!.state).toBe("partial");
         expect(view!.incidents[0]!.components).toEqual(["Website"]);
         expect(view!.maintenance[0]).toMatchObject({ active: true, components: ["API"] });
         expect(Object.keys(view!).sort()).toEqual([
             "components",
             "description",
+            "groups",
+            "historyDays",
             "incidents",
             "maintenance",
             "state",

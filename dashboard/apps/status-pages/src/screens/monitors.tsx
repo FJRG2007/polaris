@@ -7,7 +7,7 @@ import type { PageDetail } from "../lib/manage";
 import { Button, EmptyState } from "@polaris/ui";
 import { useStatusLocale, useStatusT } from "./i18n";
 import { MonitorDot, monitorLine } from "./monitor-line";
-import { ChevronRight, Pencil, Plus, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, Pencil, Plus, Trash2, X } from "lucide-react";
 
 export function MonitorsSection({
     page,
@@ -15,14 +15,24 @@ export function MonitorsSection({
     onAddService,
     onEditService,
     onDeleteService,
-    onRemoveMonitor
+    onRemoveMonitor,
+    onMoveService,
+    onAddGroup,
+    onEditGroup,
+    onDeleteGroup,
+    onMoveGroup
 }: {
     page: PageDetail;
     onAddMonitor: (componentId: string) => void;
     onAddService: () => void;
-    onEditService: (service: { id: string; name: string; description: string }) => void;
+    onEditService: (service: PageDetail["components"][number]) => void;
     onDeleteService: (service: { id: string; name: string }) => void;
     onRemoveMonitor: (componentId: string, checkId: string) => void;
+    onMoveService: (id: string, direction: "up" | "down") => void;
+    onAddGroup: () => void;
+    onEditGroup: (group: PageDetail["groups"][number]) => void;
+    onDeleteGroup: (group: PageDetail["groups"][number]) => void;
+    onMoveGroup: (id: string, direction: "up" | "down") => void;
 }) {
     const t = useStatusT();
     const locale = useStatusLocale();
@@ -33,6 +43,9 @@ export function MonitorsSection({
                     {t("nav.monitors")}
                 </h2>
                 <div className="flex flex-wrap items-center gap-2">
+                    <Button variant="outline" size="sm" onClick={onAddGroup}>
+                        {t("group.add")}
+                    </Button>
                     <Button variant="outline" size="sm" onClick={onAddService}>
                         {t("component.add")}
                     </Button>
@@ -48,13 +61,18 @@ export function MonitorsSection({
                     action={<Button onClick={() => onAddMonitor("")}>{t("monitor.add")}</Button>}
                 />
             ) : (
-                page.components.map((service) => (
+                inPublicOrder(page).map((service) => (
                     <div key={service.id} className="rounded-lg border border-border bg-card">
                         <div className="flex items-center gap-2 border-b border-border px-4 py-2.5">
                             <div className="min-w-0 flex-1">
                                 <p className="truncate text-sm font-medium" title={service.name}>
                                     {service.name}
                                 </p>
+                                {serviceMarks(service, page, t) ? (
+                                    <p className="truncate text-[0.6875rem] text-muted-foreground">
+                                        {serviceMarks(service, page, t)}
+                                    </p>
+                                ) : null}
                                 {service.description ? (
                                     <p
                                         className="truncate text-xs text-muted-foreground"
@@ -64,6 +82,7 @@ export function MonitorsSection({
                                     </p>
                                 ) : null}
                             </div>
+                            <MoveButtons onMove={(to) => onMoveService(service.id, to)} />
                             <Button
                                 variant="ghost"
                                 size="icon-sm"
@@ -142,6 +161,81 @@ export function MonitorsSection({
                     </div>
                 ))
             )}
+            {(page.groups ?? []).length > 0 ? (
+                <ul className="divide-y divide-border rounded-lg border border-border bg-card">
+                    {(page.groups ?? []).map((group) => (
+                        <li key={group.id} className="flex items-center gap-2 px-4 py-2">
+                            <span
+                                className="min-w-0 flex-1 truncate text-sm font-medium"
+                                title={group.name}
+                            >
+                                {group.name}
+                            </span>
+                            <MoveButtons onMove={(to) => onMoveGroup(group.id, to)} />
+                            <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={t("group.edit")}
+                                title={t("group.edit")}
+                                onClick={() => onEditGroup(group)}
+                            >
+                                <Pencil aria-hidden />
+                            </Button>
+                            <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={t("group.delete")}
+                                title={t("group.delete")}
+                                onClick={() => onDeleteGroup(group)}
+                            >
+                                <Trash2 aria-hidden />
+                            </Button>
+                        </li>
+                    ))}
+                </ul>
+            ) : null}
         </section>
     );
+}
+
+function MoveButtons({ onMove }: { onMove: (direction: "up" | "down") => void }) {
+    const t = useStatusT();
+    return (
+        <>
+            {(["up", "down"] as const).map((direction) => (
+                <Button
+                    key={direction}
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t(`component.move.${direction}`)}
+                    title={t(`component.move.${direction}`)}
+                    onClick={() => onMove(direction)}
+                >
+                    {direction === "up" ? <ArrowUp aria-hidden /> : <ArrowDown aria-hidden />}
+                </Button>
+            ))}
+        </>
+    );
+}
+
+/** Components as the public page lists them: those in no group, then each group's. */
+function inPublicOrder(page: PageDetail): PageDetail["components"] {
+    return [null, ...(page.groups ?? []).map((group) => group.id)].flatMap((groupId) =>
+        page.components.filter((component) => (component.groupId ?? null) === groupId)
+    );
+}
+
+/** A service's group, manual status and visibility, in one line. */
+function serviceMarks(
+    service: PageDetail["components"][number],
+    page: PageDetail,
+    t: ReturnType<typeof useStatusT>
+): string {
+    return [
+        page.groups?.find((group) => group.id === service.groupId)?.name,
+        service.statusOverride ? t(`state.${service.statusOverride as "operational"}`) : undefined,
+        service.hidden ? t("component.isHidden") : undefined
+    ]
+        .filter(Boolean)
+        .join(" - ");
 }

@@ -71,7 +71,7 @@ describe("componentState and pageState", () => {
         expect(componentState([], false)).toBe("unknown");
         expect(componentState([null], false)).toBe("unknown");
         expect(componentState(["up", "up"], false)).toBe("operational");
-        expect(componentState(["up", "down"], false)).toBe("degraded");
+        expect(componentState(["up", "down"], false)).toBe("partial");
         expect(componentState(["down", "down"], false)).toBe("down");
         expect(componentState(["down"], true)).toBe("maintenance");
     });

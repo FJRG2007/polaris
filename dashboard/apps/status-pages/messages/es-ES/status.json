@@ -27,7 +27,8 @@
         "monitorGone": "Este monitor ya no existe.",
         "tooMany": "Demasiados intentos. Prueba en una hora.",
         "notDelivered": "No se pudo enviar la confirmación. Revisa la dirección.",
-        "subscriptionGone": "Esta suscripción ya no existe."
+        "subscriptionGone": "Esta suscripción ya no existe.",
+        "groupGone": "Ese grupo ya no existe."
     },
     "list": {
         "title": "Estado público",
@@ -43,10 +44,11 @@
         "share": "Dar acceso",
         "headline": {
             "operational": "Todos los sistemas funcionan",
-            "degraded": "Algunos sistemas van degradados",
-            "down": "Hay sistemas caídos",
+            "degraded": "Hay sistemas con bajo rendimiento",
+            "down": "Caída total",
             "maintenance": "Mantenimiento en curso",
-            "unknown": "Aún no hay resultados"
+            "unknown": "Aún no hay resultados",
+            "partial": "Caída parcial"
         },
         "newTitle": "Nueva página",
         "editTitle": "Ajustes de página",
@@ -66,7 +68,9 @@
         "draftNotice": "Esta página es un borrador. Su dirección no muestra nada hasta que la publiques.",
         "deleteTitle": "Eliminar esta página",
         "deleteBody": "Elimina la página, sus servicios, pruebas, historial e incidencias. No se puede deshacer.",
-        "delete": "Borrar página"
+        "delete": "Borrar página",
+        "history": "Historial",
+        "historyDays": "{days} días"
     },
     "public": {
         "openIncidents": "Incidencias actuales",
@@ -76,10 +80,10 @@
         "affects": "Afecta a {names}",
         "components": "Servicios",
         "noComponents": "Esta página aún no muestra nada.",
-        "barsLabel": "Disponibilidad en 90 días",
+        "barsLabel": "Actividad de {days} días",
         "barNoData": "{day}: sin datos",
         "barUptime": "{day}: {percent}% disponible",
-        "daysAgo": "Hace 90 días",
+        "daysAgo": "Hace {days} d",
         "noData": "Aún sin datos",
         "uptime": "{percent}% de disponibilidad",
         "today": "Hoy",
@@ -88,10 +92,11 @@
     },
     "state": {
         "operational": "Funciona",
-        "degraded": "Degradado",
-        "down": "Caído",
+        "degraded": "Rendimiento bajo",
+        "down": "Caída total",
         "maintenance": "Mantenimiento",
-        "unknown": "Sin datos"
+        "unknown": "Sin datos",
+        "partial": "Caída parcial"
     },
     "impact": {
         "minor": "Leve",
@@ -112,7 +117,20 @@
         "namePlaceholder": "Web",
         "description": "Descripción",
         "edit": "Editar servicio",
-        "delete": "Eliminar servicio"
+        "delete": "Eliminar servicio",
+        "status": "Estado",
+        "automatic": "Según pruebas",
+        "group": "Grupo",
+        "noGroup": "Ninguno",
+        "link": "Link",
+        "tags": "Tags",
+        "tagsHint": "Sepáralas con comas.",
+        "hidden": "Ocultar de la página",
+        "isHidden": "Oculto",
+        "move": {
+            "up": "Subir",
+            "down": "Bajar"
+        }
     },
     "check": {
         "kinds": {
@@ -184,7 +202,8 @@
         "component": "servicio",
         "check": "prueba",
         "incident": "incidencia",
-        "maintenance": "mantenimiento"
+        "maintenance": "mantenimiento",
+        "group": "grupo"
     },
     "domain": {
         "heading": "Dominio propio",
@@ -282,6 +301,19 @@
             "scheduled": "Mantenimiento fijado",
             "started": "En mantenimiento",
             "completed": "Fin del mantenimiento"
+        }
+    },
+    "group": {
+        "add": "+ Grupo",
+        "newTitle": "Grupo",
+        "editTitle": "Editar",
+        "edit": "Editar",
+        "delete": "Borrar grupo",
+        "collapse": "Sale",
+        "collapseOptions": {
+            "expanded": "Abierto",
+            "collapsed": "Cerrado",
+            "incident": "Abierto si hay fallos"
         }
     }
 }

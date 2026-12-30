@@ -17,7 +17,14 @@ import {
     type IncidentState
 } from "../model/incidents";
 import { HISTORY_DAYS, dayKey, dayStart, uptimePercent } from "@polaris/core";
-import { componentState, dayBars, pageState, type ComponentState, type DayBar } from "../model/uptime";
+import {
+    componentState,
+    dayBars,
+    pageState,
+    type ComponentState,
+    type DayBar
+} from "../model/uptime";
+import type { GroupCollapse } from "../model/components";
 
 /** How far back resolved incidents are listed. */
 const INCIDENT_WINDOW_DAYS = 14;
@@ -29,6 +36,15 @@ export interface PublicComponent {
     readonly state: ComponentState;
     readonly uptime: number | null;
     readonly bars: readonly DayBar[];
+    readonly groupId: string | null;
+    readonly link: string;
+    readonly tags: readonly string[];
+}
+
+export interface PublicGroup {
+    readonly id: string;
+    readonly name: string;
+    readonly collapse: GroupCollapse;
 }
 
 export interface PublicIncident {
@@ -64,6 +80,8 @@ export interface PublicStatusPage {
     readonly state: ComponentState;
     /** Whether visitors may sign up. */
     readonly subscribers: boolean;
+    readonly historyDays: number;
+    readonly groups: readonly PublicGroup[];
     readonly components: readonly PublicComponent[];
     readonly incidents: readonly PublicIncident[];
     readonly maintenance: readonly PublicMaintenance[];
@@ -83,13 +101,24 @@ export async function publicStatusPage(
             title: true,
             description: true,
             subscribersEnabled: true,
+            historyDays: true,
+            groups: {
+                orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+                take: 50,
+                select: { id: true, name: true, collapse: true }
+            },
             components: {
+                where: { hidden: false },
                 orderBy: [{ position: "asc" }, { createdAt: "asc" }],
                 take: 100,
                 select: {
                     id: true,
                     name: true,
                     description: true,
+                    groupId: true,
+                    statusOverride: true,
+                    link: true,
+                    tags: true,
                     monitors: {
                         // A paused monitor says nothing about the service.
                         where: { check: { enabled: true } },
@@ -144,6 +173,9 @@ export async function publicStatusPage(
     });
     if (!page) return null;
 
+    // The query holds the longest window; the page may draw a shorter one.
+    const historyDays = page.historyDays;
+    const firstDay = dayKey(new Date(dayStart(now).getTime() - (historyDays - 1) * 86_400_000));
     const names = new Map(page.components.map((component) => [component.id, component.name]));
     const named = (ids: readonly string[]) =>
         ids.map((id) => names.get(id)).filter((name): name is string => Boolean(name));
@@ -151,9 +183,11 @@ export async function publicStatusPage(
 
     const components = page.components.map((component): PublicComponent => {
         const checks = component.monitors.map((link) => link.check);
-        const rollups = checks.flatMap((check) =>
-            check.days.map((day) => ({ day: dayKey(day.day), total: day.total, up: day.up }))
-        );
+        const rollups = checks
+            .flatMap((check) =>
+                check.days.map((day) => ({ day: dayKey(day.day), total: day.total, up: day.up }))
+            )
+            .filter((day) => day.day >= firstDay);
         const inMaintenance = activeWindows.some((window) =>
             window.componentIds.includes(component.id)
         );
@@ -163,10 +197,14 @@ export async function publicStatusPage(
             description: component.description,
             state: componentState(
                 checks.map((check) => check.lastStatus),
-                inMaintenance
+                inMaintenance,
+                component.statusOverride
             ),
             uptime: uptimePercent(rollups),
-            bars: dayBars(rollups, now)
+            bars: dayBars(rollups, now, historyDays),
+            groupId: component.groupId,
+            link: component.link,
+            tags: component.tags ?? []
         };
     });
 
@@ -175,6 +213,15 @@ export async function publicStatusPage(
         description: page.description,
         state: pageState(components.map((component) => component.state)),
         subscribers: page.subscribersEnabled,
+        historyDays,
+        // A group with nothing to show is not drawn.
+        groups: page.groups
+            .filter((group) => components.some((component) => component.groupId === group.id))
+            .map((group) => ({
+                id: group.id,
+                name: group.name,
+                collapse: group.collapse as GroupCollapse
+            })),
         components,
         incidents: page.incidents.map((incident) => ({
             id: incident.id,

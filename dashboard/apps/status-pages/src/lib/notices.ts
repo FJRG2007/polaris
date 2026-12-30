@@ -96,7 +96,7 @@ async function deliverBatch(now: Date): Promise<boolean> {
                     title: true,
                     customDomain: true,
                     published: true,
-                    components: { select: { id: true, name: true }, take: 100 }
+                    components: { where: { hidden: false }, select: { id: true, name: true }, take: 100 }
                 }
             }
         }

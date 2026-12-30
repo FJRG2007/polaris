@@ -40,6 +40,8 @@ import {
 import { readCache, unwrap, useStatusLocale, useStatusT, writeCache } from "./i18n";
 import {
     ComponentDialog,
+    GroupDialog,
+    type ComponentFormValues,
     IncidentDialog,
     MaintenanceDialog,
     PageDialog,
@@ -48,6 +50,9 @@ import {
 import {
     detachMonitorAction,
     deleteComponentAction,
+    deleteGroupAction,
+    moveComponentAction,
+    moveGroupAction,
     deleteIncidentAction,
     deleteMaintenanceAction,
     deletePageAction,
@@ -60,7 +65,26 @@ import type { PageDetail, PageSummary } from "../lib/manage";
 
 const PUBLIC_BASE = "/status";
 
-const NEW_PAGE = { id: null, title: "", slug: "", description: "", published: false, subscribersEnabled: true };
+const NEW_PAGE = {
+    id: null,
+    title: "",
+    slug: "",
+    description: "",
+    published: false,
+    subscribersEnabled: true,
+    historyDays: 90
+};
+
+const NEW_COMPONENT: ComponentFormValues = {
+    id: null,
+    name: "",
+    description: "",
+    groupId: null,
+    statusOverride: null,
+    link: "",
+    tags: [],
+    hidden: false
+};
 
 /** How often an open page's monitors are read again. */
 const REFRESH_MS = 30_000;
@@ -237,7 +261,7 @@ function SharedBadge() {
 
 type Pending =
     | { kind: "page" }
-    | { kind: "component" | "incident" | "maintenance"; id: string; name: string };
+    | { kind: "component" | "group" | "incident" | "maintenance"; id: string; name: string };
 
 function PageEditor({
     pageId,
@@ -259,10 +283,11 @@ function PageEditor({
     const [failed, setFailed] = useState<string | null>(null);
     const [editing, setEditing] = useState(false);
     const [sharing, setSharing] = useState(false);
-    const [component, setComponent] = useState<{
+    const [component, setComponent] = useState<ComponentFormValues | null>(null);
+    const [group, setGroup] = useState<{
         id: string | null;
         name: string;
-        description: string;
+        collapse: string;
     } | null>(null);
     /** The service the monitor picker was opened from; null while closed. */
     const [picking, setPicking] = useState<string | null>(null);
@@ -318,7 +343,8 @@ function PageEditor({
                       slug: page.slug,
                       description: page.description,
                       published: page.published,
-                      subscribersEnabled: page.subscribersEnabled
+                      subscribersEnabled: page.subscribersEnabled,
+                      historyDays: page.historyDays ?? 90
                   }
                 : NEW_PAGE,
         [page]
@@ -353,8 +379,10 @@ function PageEditor({
             const id = deleting.id;
             const optimistic: PageDetail = {
                 ...page,
+                groups: (page.groups ?? []).filter((row) => row.id !== id),
                 components: page.components
-                    .filter((entry) => !(deleting.kind === "component" && entry.id === id)),
+                    .filter((entry) => !(deleting.kind === "component" && entry.id === id))
+                    .map((entry) => (entry.groupId === id ? { ...entry, groupId: null } : entry)),
                 incidents: page.incidents.filter((row) => row.id !== id),
                 maintenance: page.maintenance.filter((row) => row.id !== id)
             };
@@ -362,6 +390,7 @@ function PageEditor({
             setDeleting(null);
             const action = {
                 component: deleteComponentAction,
+                group: deleteGroupAction,
                 incident: deleteIncidentAction,
                 maintenance: deleteMaintenanceAction
             }[deleting.kind];
@@ -460,6 +489,14 @@ function PageEditor({
             .finally(changed);
     };
 
+    const move = (action: typeof moveComponentAction, id: string, direction: "up" | "down") => {
+        unwrap(() => action({ id, direction }), t("errors.generic"))
+            .catch((caught: Error) =>
+                toast.show({ title: t("errors.saveFailed"), body: caught.message })
+            )
+            .finally(changed);
+    };
+
     return (
         <>
             {header}
@@ -481,8 +518,15 @@ function PageEditor({
                 <MonitorsSection
                     page={page}
                     onAddMonitor={addMonitor}
-                    onAddService={() => setComponent({ id: null, name: "", description: "" })}
+                    onAddService={() => setComponent(NEW_COMPONENT)}
                     onEditService={(service) => setComponent(service)}
+                    onMoveService={(id, direction) => move(moveComponentAction, id, direction)}
+                    onAddGroup={() => setGroup({ id: null, name: "", collapse: "expanded" })}
+                    onEditGroup={setGroup}
+                    onDeleteGroup={(row) =>
+                        setDeleting({ kind: "group", id: row.id, name: row.name })
+                    }
+                    onMoveGroup={(id, direction) => move(moveGroupAction, id, direction)}
                     onDeleteService={(service) =>
                         setDeleting({ kind: "component", id: service.id, name: service.name })
                     }
@@ -540,6 +584,16 @@ function PageEditor({
                     onOpenChange={(open) => !open && setComponent(null)}
                     pageId={page.id}
                     initial={component}
+                    groups={page.groups ?? []}
+                    onSaved={changed}
+                />
+            ) : null}
+            {group ? (
+                <GroupDialog
+                    open
+                    onOpenChange={(open) => !open && setGroup(null)}
+                    pageId={page.id}
+                    initial={group}
                     onSaved={changed}
                 />
             ) : null}
