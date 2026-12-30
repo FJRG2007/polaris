@@ -106,7 +106,7 @@ describe("moving a machine that is on", () => {
     it("never stops it, takes everything across whole and removes the original", async () => {
         // Ten times what may wait in memory, taken slowly at the other end.
         [here.chunks, there.chunks, there.slow] = [320, 320, true];
-        expect(await moves.plan(target, THERE)).toEqual({ mode: "live", reason: null, problems: [], newAddress: false, without: [] });
+        expect(await moves.plan(target, THERE)).toEqual({ mode: "live", reason: null, behind: [], problems: [], newAddress: false, without: [] });
         await moves.start(USER, target, THERE, "live");
         await ended();
         expect(kept.operations).toEqual([expect.objectContaining({ instance: "web-1", action: "move", subject: "Second", status: "done" })]);
@@ -139,6 +139,7 @@ describe("moving a machine that is on", () => {
 
     it("is refused, never stopped, when it can no longer keep running", async () => {
         there.extensions = [];
+        expect(await moves.plan(target, THERE)).toMatchObject({ mode: "short", reason: "version", behind: ["there"] });
         await expect(moves.start(USER, target, THERE, "live")).rejects.toThrow("errors.moveChanged");
         expect(status(here)).toBe("Running");
         expect(kept.operations).toEqual([]);

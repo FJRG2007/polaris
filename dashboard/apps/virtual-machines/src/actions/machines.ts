@@ -50,6 +50,15 @@ export async function connectServerAction(input: unknown): Promise<Outcome<{ con
     return outcome(async () => ({ connection: await service.connectServer(parsed.data.name, parsed.data.hostId, parsed.data.install) }));
 }
 
+export async function updateIncusAction(connectionId: unknown): Promise<Outcome<object>> {
+    const parsed = id.safeParse(connectionId);
+    if (!parsed.success) return invalid();
+    return outcome(async () => {
+        await service.updateIncus(parsed.data);
+        return {};
+    });
+}
+
 export async function removeConnectionAction(connectionId: unknown): Promise<Outcome<object>> {
     const parsed = id.safeParse(connectionId);
     if (!parsed.success) return invalid();

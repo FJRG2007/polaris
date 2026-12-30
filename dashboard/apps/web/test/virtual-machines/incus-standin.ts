@@ -49,6 +49,8 @@ export interface StandIn {
     cutDownloads: boolean;
     /** The archive whose machine never comes up. */
     wontStart: string | null;
+    /** Whether a machine set to move while it runs does not come up on it. */
+    refusesMovable: boolean;
     /** How a machine sent from here or arriving here goes wrong. */
     trouble: Trouble;
     /** How many messages a disk is. */
@@ -83,6 +85,7 @@ export async function startIncusStandIn(): Promise<StandIn> {
         archives: new Map(),
         cutDownloads: false,
         wontStart: null,
+        refusesMovable: false,
         trouble: null,
         chunks: 40,
         slow: false,
@@ -217,6 +220,7 @@ export async function startIncusStandIn(): Promise<StandIn> {
                 const { action, force } = JSON.parse(body.toString()) as { action: string; force?: boolean };
                 if (action === "stop" && !force && machine.status === "Frozen") return error(400, "Instance is frozen");
                 if (action === "start" && state.wontStart !== null && machine.archive === state.wontStart) return error(400, "did not start");
+                if (action === "start" && state.refusesMovable && (machine.config as Record<string, string>)["migration.stateful"] === "true") return error(400, "not on this server");
                 machine.status = { stop: "Stopped", freeze: "Frozen" }[action] ?? "Running";
                 return async();
             } else if (machine && part === "state" && req.method === "GET") {

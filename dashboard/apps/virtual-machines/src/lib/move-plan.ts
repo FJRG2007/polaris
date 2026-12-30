@@ -22,6 +22,8 @@ export interface MovePlan {
     readonly mode: MoveMode;
     /** Set with `short` alone. */
     readonly reason: MoveReason | null;
+    /** With `version`: which of the two servers is behind. */
+    readonly behind: readonly ("here" | "there")[];
     readonly problems: readonly MoveProblem[];
     /** The other server's network gives it another address. */
     readonly newAddress: boolean;
@@ -98,5 +100,6 @@ export function planMove(
               : text(machine.expanded_config["migration.stateful"]) !== "true"
                 ? "setting"
                 : null;
-    return { mode: !running ? "off" : reason ? "short" : "live", reason, problems: [...problems], newAddress, without };
+    const behind = reason !== "version" ? [] : (["here", "there"] as const).filter((which) => !(which === "here" ? here : there).extensions.has(HAND_OVER));
+    return { mode: !running ? "off" : reason ? "short" : "live", reason, behind, problems: [...problems], newAddress, without };
 }

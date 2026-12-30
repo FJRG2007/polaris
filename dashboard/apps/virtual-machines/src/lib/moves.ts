@@ -119,7 +119,7 @@ async function transfer(id: string, near: IncusEngine, far: IncusEngine, name: s
             await near.power(name, "stop", false).catch(() => near.power(name, "stop", true));
         }
         await near.moveTo(far, name, { live: false, whileRunning: false, refresh: mode === "short", without }, count);
-        if (mode === "short") await far.power(name, "start", false);
+        if (mode === "short") await far.start(name);
     }
     const there = await find(far, name);
     if (!there || (mode !== "off" && !there.running)) throw new EngineError("refused", "not there after the move");

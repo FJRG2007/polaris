@@ -11,7 +11,7 @@ import * as actions from "../actions/machines";
 import type { MovePlan } from "../lib/move-plan";
 import { useEffect, useRef, useState } from "react";
 import type { ConnectionView } from "../lib/service";
-import { CircleCheck, TriangleAlert } from "lucide-react";
+import { CircleCheck, RefreshCw, TriangleAlert } from "lucide-react";
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Select, Skeleton } from "@polaris/ui";
 
 export function MoveDialog({
@@ -31,6 +31,7 @@ export function MoveDialog({
     const [plan, setPlan] = useState<MovePlan | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [starting, setStarting] = useState(false);
+    const [updating, setUpdating] = useState<string | null>(null);
     const asked = useRef(0);
 
     const check = async (toConnectionId: string) => {
@@ -60,9 +61,21 @@ export function MoveDialog({
         void check(to);
     };
 
+    // Those Polaris signs in to as this reader; the others are updated by whoever runs them.
+    const behind = (plan?.behind ?? []).flatMap((which) => connections.find((one) => one.id === (which === "here" ? target.connectionId : to) && one.console) ?? []);
+    const update = async (connection: ConnectionView) => {
+        if (updating) return;
+        setUpdating(connection.id);
+        setError(null);
+        const answer = await actions.updateIncusAction(connection.id);
+        if (!answer.ok) setError(answer.error);
+        await check(to);
+        setUpdating(null);
+    };
+
     const label = plan?.mode === "short" ? "move.submitShort" : plan?.mode === "off" ? "move.submitOff" : "move.submitLive";
     return (
-        <Dialog open onOpenChange={(next) => !next && !starting && onClose()}>
+        <Dialog open onOpenChange={(next) => !next && !starting && !updating && onClose()}>
             <DialogContent className="w-[min(32rem,calc(100vw-2rem))] max-w-none">
                 <DialogHeader>
                     <DialogTitle className="truncate">{t("move.title", { name: target.name })}</DialogTitle>
@@ -74,7 +87,7 @@ export function MoveDialog({
                         <Select
                             value={to}
                             onValueChange={setTo}
-                            disabled={starting}
+                            disabled={starting || updating !== null}
                             placeholder={t("move.pick")}
                             aria-label={t("move.to")}
                             options={others.map((one) => ({ value: one.id, label: one.name }))}
@@ -99,6 +112,15 @@ export function MoveDialog({
                                     {t(`move.modes.${plan.mode}`)}
                                     {plan.reason && <span className="block text-muted-foreground">{t(`move.reasons.${plan.reason}`)}</span>}
                                 </Line>
+                                {behind.map((one) => (
+                                    <div key={one.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 pl-6">
+                                        <Button type="button" size="sm" variant="secondary" disabled={updating !== null || starting} onClick={() => void update(one)}>
+                                            <RefreshCw aria-hidden className={`size-4 shrink-0 ${updating === one.id ? "animate-spin" : ""}`} />
+                                            {t(updating === one.id ? "move.updating" : "move.update", { name: one.name })}
+                                        </Button>
+                                        <span className="text-xs text-muted-foreground">{t("move.updateHint")}</span>
+                                    </div>
+                                ))}
                                 <Line good={!plan.newAddress}>{t(plan.newAddress ? "move.newAddress" : "move.sameAddress")}</Line>
                             </>
                         )}
@@ -110,10 +132,10 @@ export function MoveDialog({
                     </div>
                 </div>
                 <DialogFooter>
-                    <Button type="button" variant="outline" onClick={onClose} disabled={starting}>
+                    <Button type="button" variant="outline" onClick={onClose} disabled={starting || updating !== null}>
                         {t("cancel")}
                     </Button>
-                    <Button type="button" onClick={() => void submit()} disabled={!possible || starting}>
+                    <Button type="button" onClick={() => void submit()} disabled={!possible || starting || updating !== null}>
                         {t(starting ? "move.starting" : label)}
                     </Button>
                 </DialogFooter>

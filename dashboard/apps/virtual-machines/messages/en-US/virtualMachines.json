@@ -182,6 +182,7 @@
         "terminalHint": "The machine's serial console. Press Ctrl+A then Q to leave."
     },
     "errors": {
+        "updateNotYours": "Only the person who added this server to Polaris can update it.",
         "backupSpace": "There is not enough free space on that server for it.",
         "backupNotAllowed": "Whoever set this up can no longer manage virtual machines.",
         "generic": "Something went wrong. Try again.",
@@ -352,7 +353,7 @@
         "reasons": {
             "container": "Containers cannot be moved while they run.",
             "version": "To move it without stopping, both servers need Incus 7.7 or later.",
-            "setting": "This machine was not made ready to move while it runs.",
+            "setting": "This machine was not made ready to move while it runs. It will be from the next time it is started here.",
             "installer": "It still has its installer disc, which stays behind."
         },
         "newAddress": "Its address will change: the network it is on belongs to each server. Whatever connects to it by address has to use the new one.",
@@ -369,6 +370,9 @@
         "submitLive": "Move without stopping",
         "submitShort": "Move with a short stop",
         "submitOff": "Move",
+        "update": "Update Incus on {name}",
+        "updating": "Updating {name}",
+        "updateHint": "Its machines keep running. It takes a minute or two.",
         "starting": "Starting",
         "progress": "Moving to {to}",
         "progressSize": "Moving to {to}, {size} so far",

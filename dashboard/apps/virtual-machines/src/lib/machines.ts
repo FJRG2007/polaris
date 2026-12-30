@@ -96,6 +96,12 @@ export async function power(actor: Actor, target: Target, action: PowerAction, f
         if ((action === "stop" || action === "restart") && (await summary(engine, target.name)).status === "Frozen") {
             await engine.power(target.name, "resume", false);
         }
+        if (action === "start") return engine.start(target.name);
+        // The setting that lets it move while it runs is only taken in at a start.
+        if (action === "restart" && (await engine.couldMoveLive(target.name))) {
+            await engine.power(target.name, "stop", force);
+            return engine.start(target.name);
+        }
         await engine.power(target.name, action, force);
     });
     // Paused by a person: it stays paused until a person says otherwise.

@@ -182,6 +182,7 @@
         "terminalHint": "La consola serie de la máquina. Pulsa Ctrl+A y luego Q para salir."
     },
     "errors": {
+        "updateNotYours": "Solo quien añadió este servidor a Polaris puede actualizarlo.",
         "backupSpace": "No hay espacio libre suficiente en ese servidor.",
         "backupNotAllowed": "Quien lo configuró ya no puede gestionar máquinas virtuales.",
         "generic": "Algo ha fallado. Inténtalo de nuevo.",
@@ -352,7 +353,7 @@
         "reasons": {
             "container": "Los contenedores no se pueden mover encendidos.",
             "version": "Para moverla sin apagarla, ambos servidores necesitan Incus 7.7 o posterior.",
-            "setting": "Esta máquina no se preparó para moverse encendida.",
+            "setting": "Esta máquina no se preparó para moverse encendida. Lo estará la próxima vez que se encienda desde aquí.",
             "installer": "Aún tiene el disco de instalación, que no se lleva."
         },
         "newAddress": "Su dirección cambiará: la red en la que está es propia de cada servidor. Lo que se conecte a ella por dirección tendrá que usar la nueva.",
@@ -369,6 +370,9 @@
         "submitLive": "Mover sin apagar",
         "submitShort": "Mover con un corte breve",
         "submitOff": "Mover",
+        "update": "Actualizar Incus en {name}",
+        "updating": "Actualizando {name}",
+        "updateHint": "Sus máquinas siguen encendidas. Tarda un par de minutos.",
         "starting": "Iniciando",
         "progress": "Moviendo a {to}",
         "progressSize": "Moviendo a {to}, {size} por ahora",

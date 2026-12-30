@@ -406,6 +406,27 @@ export class IncusEngine implements VmEngine {
         }
     }
 
+    /** Whether it is a machine that could move while it runs, and was not started so. */
+    async couldMoveLive(name: string): Promise<boolean> {
+        const machine = await this.definition(name);
+        const disks = Object.values({ ...machine.expanded_devices, ...machine.devices }).filter((device) => device.type === "disk");
+        // Turned off by hand is somebody's choice; a second disk may be a folder of its server.
+        return machine.type === "virtual-machine" && machine.expanded_config["migration.stateful"] === undefined && disks.every((disk) => disk.path === "/");
+    }
+
+    /** Turn a machine on so that it can move while it runs from now on, where it can. */
+    async start(name: string): Promise<void> {
+        const readied = (await this.couldMoveLive(name)) && (await this.allowLiveMoves(name).then(() => true, () => false));
+        try {
+            await this.power(name, "start", false);
+        } catch (caught) {
+            if (!readied) throw caught;
+            // A server that cannot run it that way still runs it the way it was.
+            await this.configure(name, { "migration.stateful": "" });
+            await this.power(name, "start", false);
+        }
+    }
+
     /** What the machines' disks are kept on: its driver, and the room left in it. */
     async room(): Promise<{ driver: string; freeBytes: number | null }> {
         const pool = `/1.0/storage-pools/${encodeURIComponent(this.options.pool)}`;

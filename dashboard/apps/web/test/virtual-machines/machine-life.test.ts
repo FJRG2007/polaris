@@ -165,6 +165,26 @@ describe("changing", () => {
         expect(statusOf("web-1")).toBe("Stopped");
     });
 
+    it("makes a virtual machine able to move while it runs, at its next start", async () => {
+        const vm = (status: string, config = {}) => ({ ...machine("web-1", status), type: "virtual-machine", config, expanded_config: config });
+        const movable = () => (incus.instances[0]!.config as Record<string, string>)["migration.stateful"];
+        incus.instances = [vm("Stopped")];
+        await machines.power(USER, target, "start", false);
+        expect([statusOf("web-1"), movable()]).toEqual(["Running", "true"]);
+        incus.instances = [vm("Running")];
+        await machines.power(USER, target, "restart", false);
+        expect([statusOf("web-1"), movable()]).toEqual(["Running", "true"]);
+        // Its server cannot run it so: it runs as it did.
+        incus.instances = [vm("Stopped")];
+        incus.refusesMovable = true;
+        await machines.power(USER, target, "start", false);
+        expect([statusOf("web-1"), movable()]).toEqual(["Running", ""]);
+        // Somebody said no.
+        incus.instances = [vm("Stopped", { "migration.stateful": "false" })];
+        await machines.power(USER, target, "start", false);
+        expect(movable()).toBe("false");
+    });
+
     it("keeps why something failed as a code, never the hypervisor's words", async () => {
         incus.failNextOperation = true;
         await expect(machines.power(USER, target, "restart", false)).rejects.toMatchObject({ code: "refused" });

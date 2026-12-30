@@ -158,6 +158,28 @@ function runner(client: Client, root: boolean): Run {
     };
 }
 
+/** Work on one of the reader's enrolled servers with administrator rights, over SSH. */
+async function onServer<T>(hostId: string, userId: string, work: (run: Run, client: Client) => Promise<T>): Promise<T> {
+    const connection = await host.hostService.getHostConnection(hostId, userId).catch(() => null);
+    if (!connection) return refuse("errors.serverGone");
+    const root = connection.username !== "root";
+    if (root && !connection.sudo) return refuse("errors.needsSudo");
+    const client = await openSsh(connection).catch(() => null);
+    if (!client) return refuse("errors.sshFailed");
+    try {
+        return await work(runner(client, root), client);
+    } finally {
+        client.end();
+    }
+}
+
+/** Install Incus, or bring it up to date where it is already. */
+async function installIncus(run: Run): Promise<void> {
+    const steps = installSteps((await run(["cat", "/etc/os-release"])).out);
+    if (!steps) return refuse("errors.unsupportedOs");
+    for (const step of steps) if ((await run(step.argv, step.input)).code !== 0) return refuse("errors.installFailed");
+}
+
 /**
  * Use Incus on one of the reader's enrolled servers: install it first when
  * asked and missing, have it listen on the loopback when it listens nowhere,
@@ -166,19 +188,10 @@ function runner(client: Client, root: boolean): Run {
  */
 export async function connectServer(name: string, hostId: string, install: boolean): Promise<ConnectionView> {
     const user = await requireManage();
-    const connection = await host.hostService.getHostConnection(hostId, user.id).catch(() => null);
-    if (!connection) return refuse("errors.serverGone");
-    const root = connection.username !== "root";
-    if (root && !connection.sudo) return refuse("errors.needsSudo");
-    const client = await openSsh(connection).catch(() => null);
-    if (!client) return refuse("errors.sshFailed");
-    try {
-        const run = runner(client, root);
+    return onServer(hostId, user.id, async (run, client) => {
         if ((await run(["incus", "--version"])).code !== 0) {
             if (!install) return refuse("errors.notInstalled");
-            const steps = installSteps((await run(["cat", "/etc/os-release"])).out);
-            if (!steps) return refuse("errors.unsupportedOs");
-            for (const step of steps) if ((await run(step.argv, step.input)).code !== 0) return refuse("errors.installFailed");
+            await installIncus(run);
             await run(["systemctl", "enable", "--now", "incus.socket", "incus.service"]);
             if ((await run(["incus", "--version"])).code !== 0) return refuse("errors.installFailed");
         }
@@ -221,8 +234,26 @@ export async function connectServer(name: string, hostId: string, install: boole
             user.id
         );
         return view((await store.findConnection(id))!, user);
-    } finally {
-        client.end();
+    });
+}
+
+/**
+ * Bring Incus on a connected server up to the version its maintainers publish. The
+ * machines on it keep running: only the program that manages them restarts.
+ */
+export async function updateIncus(connectionId: string): Promise<void> {
+    const user = await requireManage();
+    const row = await store.findConnection(connectionId);
+    if (!row) return refuse("errors.connectionGone");
+    if (!row.host_id || row.host_owner_id !== user.id) return refuse("errors.updateNotYours");
+    if ((await ofConnection(connectionId)).length > 0) return refuse("errors.connectionMoving");
+    await onServer(row.host_id, user.id, installIncus);
+    // It answers again in seconds; a screen that asked sooner would read an outage.
+    for (let left = 20; ; left -= 1) {
+        const answered = await withEngine(connectionId, (engine) => engine.probe()).catch(() => null);
+        if (answered?.trusted) return;
+        if (left === 0) return refuse("errors.incusDown");
+        await new Promise((done) => setTimeout(done, 1_500));
     }
 }
 
