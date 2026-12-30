@@ -2,10 +2,8 @@
  * Every incident of a page, newest first, a page at a time. Public: only what `publicIncidents` lets out.
  */
 
-import { host } from "@polaris/app-host";
 import { notFound } from "next/navigation";
-import { statusT } from "../../../../lib/i18n";
-import { SLUG_PATTERN } from "../../../../model/schemas";
+import { Locked, Shell, visit } from "../../../../screens/visit";
 import { publicIncidents } from "../../../../lib/public";
 import { HistoryView } from "../../../../screens/history-view";
 
@@ -21,12 +19,23 @@ export default async function StatusHistory({
     searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
     const { slug } = await params;
-    if (typeof slug !== "string" || !SLUG_PATTERN.test(slug)) notFound();
+    const at = await visit(slug);
+    if (!at) notFound();
+    if (!at.open) return <Locked visit={at} />;
     const { before } = await searchParams;
-    const history = await publicIncidents(slug, {
+    const history = await publicIncidents(at.slug, {
         before: typeof before === "string" && ID.test(before) ? before : null
     });
     if (!history) notFound();
-    const [t, locale] = await Promise.all([statusT(), host.i18nRequest.getLocale()]);
-    return <HistoryView history={history} base={`/status/${slug}`} t={t} locale={locale} />;
+    return (
+        <Shell visit={at}>
+            <HistoryView
+                history={history}
+                base={`/status/${at.slug}`}
+                t={at.t}
+                locale={at.locale}
+                timeZone={at.look.timezone || undefined}
+            />
+        </Shell>
+    );
 }

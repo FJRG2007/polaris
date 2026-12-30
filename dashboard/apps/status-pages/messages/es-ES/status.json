@@ -28,7 +28,9 @@
         "tooMany": "Demasiados intentos. Prueba en una hora.",
         "notDelivered": "No se pudo enviar la confirmación. Revisa la dirección.",
         "subscriptionGone": "Esta suscripción ya no existe.",
-        "groupGone": "Ese grupo ya no existe."
+        "groupGone": "Ese grupo ya no existe.",
+        "wrongPassword": "No es esa.",
+        "passwordNeeded": "Falta la clave."
     },
     "list": {
         "title": "Estado público",
@@ -358,5 +360,55 @@
         "recovered": "{name} vuelve a responder.",
         "staleTitle": "Sin avisos: {title}",
         "staleBody": "Lleva {hours} h sin novedades."
+    },
+    "access": {
+        "title": "Quién lo ve",
+        "who": "Acceso",
+        "modes": {
+            "public": "Quien tenga el enlace",
+            "password": "Quien tenga la clave",
+            "allowlist": "Correos e IP de una lista",
+            "signin": "Con cuenta en Polaris"
+        },
+        "password": "Clave",
+        "keep": "Vacía: no cambia.",
+        "atLeast": "Mínimo 8 signos.",
+        "list": "Lista",
+        "listHint": "Uno por línea: email, @dominio, IP o rango IPv4",
+        "subscribers": "Solo reciben avisos las altas desde ahora.",
+        "private": "Página privada.",
+        "signIn": "Entrar",
+        "enter": "Abrir",
+        "email": "Email",
+        "send": "Envíame link",
+        "sent": "Si está en la lista, va un enlace de camino.",
+        "language": "Idioma",
+        "mailSubject": "Acceso a {page}",
+        "mailBody": "Abre este enlace para verla. Dura 30 minutos."
+    },
+    "look": {
+        "title": "Aspecto",
+        "logo": "Logo",
+        "favicon": "Icono",
+        "clear": "Quitar",
+        "tooBig": "Pasa de 200 KB.",
+        "accent": "Color",
+        "theme": "Tema",
+        "themes": {
+            "auto": "Auto",
+            "light": "Claro",
+            "dark": "Osc."
+        },
+        "language": "Idioma",
+        "timezone": "Zona",
+        "headerText": "Cabecera",
+        "footerText": "Pie",
+        "customCss": "CSS propio"
+    },
+    "embed": {
+        "title": "Mostrarla fuera",
+        "badge": "Sello",
+        "widget": "Widget",
+        "private": "Las privadas no dan JSON, sello ni widget."
     }
 }

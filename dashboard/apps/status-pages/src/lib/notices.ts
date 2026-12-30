@@ -96,6 +96,7 @@ async function deliverBatch(now: Date): Promise<boolean> {
                     title: true,
                     customDomain: true,
                     published: true,
+                    accessSince: true,
                     components: { where: { hidden: false }, select: { id: true, name: true }, take: 100 }
                 }
             }
@@ -115,7 +116,10 @@ async function deliverBatch(now: Date): Promise<boolean> {
                   pageId: notice.pageId,
                   verifiedAt: { not: null },
                   // Nobody is told what happened before they signed up.
-                  createdAt: { lte: notice.createdAt },
+                  createdAt: {
+                      lte: notice.createdAt,
+                      ...(notice.page.accessSince ? { gte: notice.page.accessSince } : {})
+                  },
                   ...(notice.cursor ? { id: { gt: notice.cursor } } : {})
               },
               orderBy: { id: "asc" },

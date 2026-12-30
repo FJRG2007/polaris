@@ -8,15 +8,16 @@ export function HistoryView({
     history,
     base,
     t,
-    locale
+    locale,
+    timeZone
 }: {
+    timeZone?: string;
     history: PublicHistory;
     base: string;
     t: StatusTranslator;
     locale: string;
 }) {
     return (
-        <main className="min-h-dvh bg-background text-foreground">
             <div className="mx-auto w-full max-w-3xl space-y-4 px-4 py-8 sm:px-6">
                 <a href={base} className="text-sm underline">
                     {t("subscribe.back")}
@@ -34,6 +35,7 @@ export function HistoryView({
                             t={t}
                             locale={locale}
                             base={base}
+                            timeZone={timeZone}
                         />
                     ))
                 )}
@@ -46,6 +48,5 @@ export function HistoryView({
                     </a>
                 ) : null}
             </div>
-        </main>
     );
 }

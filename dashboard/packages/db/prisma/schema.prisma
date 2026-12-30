@@ -18622,6 +18622,24 @@ model StatusPage {
     autoIncidentLocale String  @default("en-US")
     // Hours an open incident may go without news before its author is told; 0 never.
     remindHours Int      @default(24)
+    // public | password | allowlist | signin
+    access       String   @default("public")
+    passwordHash String   @default("")
+    // Signs a visitor's pass; replaced when the access settings change.
+    accessSecret String   @default("")
+    allowList    String[] @default([])
+    // Since when it is private: only those who signed up after hear from it.
+    accessSince  DateTime?
+    // The page's look. Empty keeps the default.
+    logo         String   @default("")
+    favicon      String   @default("")
+    accentColor  String   @default("")
+    theme        String   @default("")
+    locale       String   @default("")
+    timezone     String   @default("")
+    customCss    String   @default("")
+    headerText   String   @default("")
+    footerText   String   @default("")
     createdAt   DateTime @default(now())
     updatedAt   DateTime @updatedAt
 

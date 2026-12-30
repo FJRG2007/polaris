@@ -29,6 +29,7 @@ import {
     maintenanceInput,
     pageInput
 } from "../model/schemas";
+import { accessInput, brandingInput } from "../model/access";
 
 const optionalId = z.object({ id: z.string().uuid().nullable() });
 
@@ -310,6 +311,26 @@ export async function deleteMaintenanceAction(input: unknown): Promise<Outcome<o
     if (!parsed.success) return invalid();
     return pageOutcome([{ maintenance: parsed.data.id }], async () => {
         await manage.deleteMaintenance(parsed.data.id);
+        return {};
+    });
+}
+
+// Both are the manager's: a page's look runs on this origin, and its door
+// decides who reads it.
+export async function saveBrandingAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = brandingInput.safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(async () => {
+        await manage.saveBranding(parsed.data);
+        return {};
+    });
+}
+
+export async function saveAccessAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = accessInput.safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(async () => {
+        await manage.saveAccess(parsed.data);
         return {};
     });
 }

@@ -10,6 +10,9 @@ import "./share-subjects";
 import { prisma } from "@polaris/db";
 import { host } from "@polaris/app-host";
 import { announce } from "./notices";
+import { hashPassword } from "./access";
+import { randomBytes } from "node:crypto";
+import type { BrandingInput, AccessMode } from "../model/access";
 import { StatusRefusal } from "./outcome";
 import { trySyncStatusEdge } from "./edge";
 import { moved } from "../model/components";
@@ -99,6 +102,18 @@ export interface PageDetail {
     readonly customDomain: string | null;
     readonly historyDays: number;
     readonly autoIncidents: boolean;
+    readonly access: string;
+    readonly hasPassword: boolean;
+    readonly allowList: readonly string[];
+    readonly logo: string;
+    readonly favicon: string;
+    readonly accentColor: string;
+    readonly theme: string;
+    readonly locale: string;
+    readonly timezone: string;
+    readonly customCss: string;
+    readonly headerText: string;
+    readonly footerText: string;
     readonly remindHours: number;
     readonly templates: readonly {
         readonly id: string;
@@ -167,6 +182,18 @@ export async function pageDetail(id: string): Promise<PageDetail> {
             customDomain: true,
             historyDays: true,
             autoIncidents: true,
+            access: true,
+            passwordHash: true,
+            allowList: true,
+            logo: true,
+            favicon: true,
+            accentColor: true,
+            theme: true,
+            locale: true,
+            timezone: true,
+            customCss: true,
+            headerText: true,
+            footerText: true,
             remindHours: true,
             templates: {
                 orderBy: { createdAt: "asc" },
@@ -233,8 +260,11 @@ export async function pageDetail(id: string): Promise<PageDetail> {
         }
     });
     if (!page) throw new StatusRefusal("errors.pageGone");
+    const { passwordHash, ...shown } = page;
     return {
-        ...page,
+        ...shown,
+        // The hash never leaves the server.
+        hasPassword: Boolean(passwordHash),
         components: page.components.map(({ monitors, ...component }) => ({
             ...component,
             checks: monitors.map(({ check }) => ({
@@ -799,4 +829,37 @@ function onlyListed(
     return Object.fromEntries(
         Object.entries(impacts ?? {}).filter(([id]) => componentIds.includes(id))
     );
+}
+
+export async function saveBranding(input: BrandingInput): Promise<void> {
+    const { id, ...data } = input;
+    await prisma.statusPage.update({ where: { id }, data });
+}
+
+/** Sets who may read a page. Every pass handed out before stops working. */
+export async function saveAccess(input: {
+    id: string;
+    access: AccessMode;
+    password: string;
+    allowList: string[];
+}): Promise<void> {
+    const page = await prisma.statusPage.findUnique({
+        where: { id: input.id },
+        select: { access: true, passwordHash: true, accessSince: true }
+    });
+    if (!page) throw new StatusRefusal("errors.pageGone");
+    const passwordHash = input.password ? hashPassword(input.password) : page.passwordHash;
+    if (input.access === "password" && !passwordHash) {
+        throw new StatusRefusal("errors.passwordNeeded");
+    }
+    await prisma.statusPage.update({
+        where: { id: input.id },
+        data: {
+            access: input.access,
+            passwordHash,
+            allowList: input.allowList,
+            accessSecret: randomBytes(32).toString("base64url"),
+            accessSince: input.access === "public" ? null : (page.accessSince ?? new Date())
+        }
+    });
 }

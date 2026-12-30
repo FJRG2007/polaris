@@ -4,6 +4,7 @@
  */
 
 import { host } from "@polaris/app-host";
+import { mayRead } from "../../../../../../lib/access";
 import { pageFeed } from "../../../../../../lib/feed";
 import { statusCatalogs } from "../../../../../../../messages";
 import { SLUG_PATTERN } from "../../../../../../model/schemas";
@@ -23,6 +24,7 @@ export async function GET(
     const ip = (await host.requestContext.clientIp()) ?? "unknown";
     const limit = await host.rateLimitService.rateLimit(`status.feed:${ip}`, PER_MINUTE, 60_000);
     if (!limit.ok) return new Response(null, { status: 429, headers: { "retry-after": "60" } });
+    if (!(await mayRead(slug))) return new Response(null, { status: 404 });
     const locale = await host.i18nRequest.getLocale();
     const feed = await pageFeed(slug, statusCatalogs.translator(locale, "statusPages"));
     if (!feed) return new Response(null, { status: 404 });
