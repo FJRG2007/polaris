@@ -69,6 +69,8 @@
         },
         "reason": {
             "notOpened": "{device} no lo abrió. Ve a su pantalla de inicio e inténtalo de nuevo.",
+            "notLinked": "Polaris todavía no puede encender esta TV ni abrir su app. Conéctala una vez en Lugares (la TV muestra un código que escribir) y Polaris hará las dos cosas solo. Por ahora, enciende {device}, abre la app de Polaris en ella y vuelve a intentarlo.",
+            "cannotWake": "{device} no lo abrió. Comprueba que tenga corriente y red, enciéndela con su mando, abre la app de Polaris en ella y vuelve a intentarlo. Para poder encenderla desde aquí, activa Espera de red (Inicio rápido) en sus ajustes.",
             "lost": "{device} dejó de responder.",
             "failed": "{device} no pudo mostrarlo."
         },

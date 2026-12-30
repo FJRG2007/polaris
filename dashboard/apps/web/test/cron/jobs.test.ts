@@ -294,6 +294,8 @@ describe("the work Polaris runs on a schedule", () => {
             // Two dashboards during an update would each send the heartbeat and
             // could each order the same Polaris Cloud certificate.
             "polaris-cloud",
+            // Two passes would start the same ends of a path twice.
+            "private-paths",
             // Two passes would each repoint the same records to the new address
             // and each announce that it moved.
             "public-ip-follow",
@@ -312,6 +314,8 @@ describe("the work Polaris runs on a schedule", () => {
             // A capture stores the lines after the newest one it has; two at once
             // would both read the same newest line and store what follows twice.
             "runtime-logs",
+            // Two passes would each start a service moving off the same server.
+            "server-emptying",
             // Two passes would write the same file on a server at once.
             "server-reserve",
             // Two passes would each count the same silence.

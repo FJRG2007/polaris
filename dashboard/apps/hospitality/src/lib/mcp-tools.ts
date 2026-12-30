@@ -7,11 +7,11 @@
  * Server-only.
  */
 
-import { prisma } from "@polaris/db";
+import { prisma, asCatalogOwner, venueCatalogOwner } from "./catalog-owner";
 import { hospitalityT } from "./i18n";
 import { hospitalityImportMcpTools } from "./mcp-import-tools";
 import { readReport } from "./reports";
-import { shelfForUser, venueFilter, venueIsOnShelf, venueShelfWhere } from "./shelf";
+import { stampOrg, venueFilter, shelfForUser, venueIsOnShelf, venueShelfWhere } from "./shelf";
 import { changeBp } from "../model/report-shape";
 import { reportInput } from "../model/report-ranges";
 import type { AppHostTypes } from "@polaris/app-host";
@@ -60,8 +60,9 @@ const availability: AppMcpToolHandler = async (input, context) => {
     const venueId = str(input.venueId);
     // Another organization's venue reads as gone.
     if (venueId && !(await venueIsOnShelf(await shelfForUser(context.userId), venueId))) return { refused: (await hospitalityT())("orders.gone") };
+    const owner = venueId ? await venueCatalogOwner(venueId) : stampOrg(await shelfForUser(context.userId));
     const product = productId
-        ? await prisma.hospitalityProduct.findUnique({ where: { id: productId }, select: { id: true, name: true, available: true } })
+        ? await asCatalogOwner(owner, async () => await prisma.hospitalityProduct.findUnique({ where: { id: productId }, select: { id: true, name: true, available: true } }))
         : null;
     if (!product) return { refused: (await hospitalityT())("automation.productGone") };
     const override = venueId

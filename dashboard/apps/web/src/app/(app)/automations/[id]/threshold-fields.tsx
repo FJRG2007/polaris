@@ -14,7 +14,9 @@ import { Input, Select, Switch, type SelectOption } from "@polaris/ui";
 import { thresholdSubjectsAction, type ThresholdKindChoice } from "../actions";
 import { PagedPicker } from "@/components/paged-picker";
 import {
+    isUpDownSource,
     numberFromInput,
+    sourceChoice,
     sourceKey,
     thresholdFieldStates,
     type FieldState
@@ -93,11 +95,14 @@ function Labeled({
 export function ThresholdFields({
     config,
     set,
-    setConfig
+    setConfig,
+    alert = false
 }: {
     config: Config;
     set: (change: Config) => void;
     setConfig: (config: Config) => void;
+    /** Inside "New alert", which asks about recovery and reminders itself. */
+    alert?: boolean;
 }) {
     const t = useTranslations("automations");
     const label = useSourceLabel();
@@ -130,6 +135,10 @@ export function ThresholdFields({
     const subjectGone = kind !== null && probe.gone;
     const unit = kind?.sources.find((entry) => entry.id === source)?.unit ?? "";
     const streak = typeof config.streak === "number" ? config.streak : 3;
+    const upDown = isUpDownSource(source);
+    const [repeatText, setRepeatText] = useState(
+        typeof config.repeatMinutes === "number" ? String(config.repeatMinutes) : ""
+    );
 
     const kindOptions: SelectOption[] = (kinds ?? []).map((entry) => ({
         value: entry.kind,
@@ -161,7 +170,7 @@ export function ThresholdFields({
                             if (!chosen || next === kindId) return;
                             setConfig({
                                 ...config,
-                                source: chosen.sources[0]?.id ?? "",
+                                ...sourceChoice(chosen.sources[0]?.id ?? "", source),
                                 subjectId: ""
                             });
                         }}
@@ -204,11 +213,14 @@ export function ThresholdFields({
                     placeholder={t("threshold.pick")}
                     options={sourceOptions}
                     disabled={!kind}
-                    onValueChange={(next) => set({ source: next })}
+                    onValueChange={(next) => set(sourceChoice(next, source))}
                     aria-label={t("threshold.reading")}
                 />
             </Labeled>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {upDown ? (
+                <p className="text-xs text-muted-foreground">{t("threshold.whenDown")}</p>
+            ) : null}
+            <div className={upDown ? "hidden" : "grid grid-cols-1 gap-3 sm:grid-cols-2"}>
                 <Labeled label={t("threshold.comparison")} state={states.comparator} invalid="">
                     <Select
                         value={typeof config.comparator === "string" ? config.comparator : "gt"}
@@ -253,6 +265,24 @@ export function ThresholdFields({
                     {t("threshold.streakHint", { minutes: streak })}
                 </p>
             ) : null}
+            {alert ? null : (
+                <>
+            <Labeled
+                label={t("threshold.repeat")}
+                state={states.repeatMinutes === "invalid" ? "invalid" : "ok"}
+                invalid={t("threshold.invalidRepeat")}
+            >
+                <Input
+                    inputMode="numeric"
+                    value={repeatText}
+                    placeholder={t("threshold.repeatNever")}
+                    aria-invalid={states.repeatMinutes === "invalid" || undefined}
+                    onChange={(event) => {
+                        setRepeatText(event.target.value);
+                        set({ repeatMinutes: numberFromInput(event.target.value) });
+                    }}
+                />
+            </Labeled>
             <label className="flex items-center justify-between gap-2 text-sm">
                 <span className="min-w-0">{t("threshold.recovery")}</span>
                 <Switch
@@ -267,6 +297,8 @@ export function ThresholdFields({
                     state: "{{trigger.state}}"
                 })}
             </p>
+                </>
+            )}
         </div>
     );
 }

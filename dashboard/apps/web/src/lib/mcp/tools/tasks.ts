@@ -19,7 +19,7 @@
  */
 
 import { z } from "zod";
-import { prisma } from "@polaris/db";
+import { prisma, type Prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import * as access from "@/lib/tasks/access";
 import * as tasks from "@/lib/tasks/task-service";
@@ -323,12 +323,18 @@ async function spaceByFoldedName(
  * The same for a list a task is created in. Two lists of one name in two
  * spaces are not guessed between: the refusal names both, with their spaces.
  */
+/** The lists this key reaches: every list of a space held in full, and only the
+ *  shared folders' lists in a space held in part. */
+function reachableLists(scope: access.TaskScope): Prisma.TaskListWhereInput {
+    return { OR: [{ spaceId: { in: scope.spaceIds } }, { id: { in: scope.listIds } }] };
+}
+
 async function listByFoldedName(
-    spaceIds: readonly string[],
+    reachable: Prisma.TaskListWhereInput,
     name: string
 ): Promise<{ id: string; spaceId: string }> {
     const lists = await prisma.taskList.findMany({
-        where: { archived: false, spaceId: { in: [...spaceIds] } },
+        where: { AND: [reachable, { archived: false }] },
         select: { id: true, name: true, spaceId: true, space: { select: { name: true } } },
         orderBy: { name: "asc" },
         take: 200
@@ -378,10 +384,24 @@ const listTasksTool: McpTool<z.infer<typeof listInput>> = {
             wanted = [space.id];
         }
 
+        // A space held only in part is listed through its shared lists: naming
+        // it in `spaceIds` would hand back every list in it.
+        const full = wanted.filter((id) => scope.spaceIds.includes(id));
+        let listIds = scope.listIds;
+        if (input.space) {
+            const shared =
+                full.length > 0
+                    ? []
+                    : await prisma.taskList.findMany({
+                          where: { id: { in: scope.listIds }, spaceId: { in: wanted } },
+                          select: { id: true }
+                      });
+            listIds = shared.map((list) => list.id);
+        }
         const rows = await tasks.listTasks(
             {
-                spaceIds: wanted,
-                listIds: scope.listIds,
+                spaceIds: full,
+                listIds,
                 ...(input.mine ? { assigneeId: caller.userId } : {})
             },
             { openOnly: input.openOnly, limit: 500 }
@@ -474,16 +494,16 @@ const createTaskTool: McpTool<z.infer<typeof createInput>> = {
     async run(input, caller) {
         const actor = await actorFor(caller);
         const scope = await access.visibleScope(actor);
-        const spaceIds = access.scopeSpaceIds(scope);
+        const reachable = reachableLists(scope);
         const list =
             (await prisma.taskList.findFirst({
                 where: {
+                    AND: [reachable],
                     archived: false,
-                    spaceId: { in: spaceIds },
                     OR: [{ id: input.list }, { name: { equals: input.list, mode: "insensitive" } }]
                 },
                 select: { id: true, spaceId: true }
-            })) ?? (await listByFoldedName(spaceIds, input.list));
+            })) ?? (await listByFoldedName(reachable, input.list));
         // Same rule as the screen: reaching a list is not permission to add to it.
         await access.requireList(actor, list.id, "member");
 
@@ -622,7 +642,7 @@ const listSpacesTool: McpTool<z.infer<typeof spacesInput>> = {
                 prefix: true,
                 statuses: { select: { name: true, type: true }, orderBy: { order: "asc" } },
                 lists: {
-                    where: { archived: false },
+                    where: { AND: [reachableLists(scope), { archived: false }] },
                     select: { id: true, name: true, folder: { select: { name: true } } },
                     orderBy: { order: "asc" }
                 }
@@ -812,7 +832,7 @@ export const TASK_SEARCH = defineMcpSearch({
     async search(query, caller, limit) {
         const scope = await access.visibleScope(await actorFor(caller));
         const rows = await tasks.listTasks(
-            { spaceIds: access.scopeSpaceIds(scope), listIds: scope.listIds },
+            { spaceIds: scope.spaceIds, listIds: scope.listIds },
             { openOnly: true, limit: 500 }
         );
         return preferMatches(rows, query, TASK_FIELDS, limit).map((row) => ({

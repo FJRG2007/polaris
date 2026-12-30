@@ -15,6 +15,7 @@ import * as pass from "../lib/kitchen-pass";
 import { resolveVenue } from "../lib/catalog";
 import * as messages from "../lib/kitchen-messages";
 import { HospitalityRefusal, invalid, outcome, type Outcome } from "../lib/outcome";
+import { scoped } from "../lib/reach";
 import {
     ackInput,
     fireNowInput,
@@ -41,8 +42,7 @@ export async function readPassScreenAction(raw: unknown): Promise<
         "hospitality.orders.read",
         async (user) => {
             const venue = await resolveVenue(
-                user.device ? (user.venueId ?? null) : input.data.venueId
-            );
+                user.device ? (user.venueId ?? null) : input.data.venueId, user);
             if (!venue)
                 return {
                     venueId: null,
@@ -84,7 +84,7 @@ export async function serveLinesAction(raw: unknown): Promise<Outcome<object>> {
     if (!input.success) return invalid();
     return outcome(
         "hospitality.orders.write",
-        async (user) => (await pass.serveLines(input.data.lineIds, input.data.served, user), {}),
+        scoped(input.data, async (user) => (await pass.serveLines(input.data.lineIds, input.data.served, user), {})),
         "pass"
     );
 }
@@ -95,7 +95,7 @@ export async function fireNowAction(raw: unknown): Promise<Outcome<object>> {
     if (!input.success) return invalid();
     return outcome(
         "hospitality.orders.write",
-        async (user) => (await pass.fireNow(input.data.lineIds, user), {}),
+        scoped(input.data, async (user) => (await pass.fireNow(input.data.lineIds, user), {})),
         "pass"
     );
 }
@@ -110,8 +110,7 @@ export async function readMessagesAction(
         "hospitality.orders.read",
         async (user) => {
             const venue = await resolveVenue(
-                user.device ? (user.venueId ?? null) : input.data.venueId
-            );
+                user.device ? (user.venueId ?? null) : input.data.venueId, user);
             if (!venue) return { venueId: null, messages: [] };
             ownVenue(user, venue.id);
             return {
@@ -130,8 +129,7 @@ export async function sendMessageAction(raw: unknown): Promise<Outcome<object>> 
         "hospitality.orders.write",
         async (user) => {
             const venue = await resolveVenue(
-                user.device ? (user.venueId ?? null) : input.data.venueId
-            );
+                user.device ? (user.venueId ?? null) : input.data.venueId, user);
             if (!venue) throw new HospitalityRefusal("messages.gone");
             await messages.sendMessage(venue.id, input.data, user);
             return {};
