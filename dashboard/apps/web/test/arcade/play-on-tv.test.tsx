@@ -19,6 +19,7 @@ const cast = vi.hoisted(() => ({
 
 vi.mock("@polaris/app-host/client", () => ({
     hostUi: {
+        i18nProvider: { useLocale: () => "en-US" },
         castPanel: {
             CastPanel: (props: NonNullable<typeof cast.props>) => {
                 cast.props = props;

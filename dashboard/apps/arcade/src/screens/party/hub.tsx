@@ -13,6 +13,10 @@ import { RemoteMatch } from "./remote-match";
 import { GameStage, pressSound } from "../kit/stage";
 import { SoundControls } from "../kit/sound-controls";
 import { QuizLibrary } from "./quiz-library";
+import { OwnQuestions } from "./own-questions";
+import { LocalPlayers } from "./local-players";
+import { isAsking } from "../../lib/party/engine";
+import { playersNeeded } from "../../lib/party/trivia/options";
 import { Tutorial } from "../kit/party/tutorial";
 import { useTutorialOffer } from "../kit/party/use-tutorial-offer";
 import { hasTutorial } from "../../lib/party/tutorials";
@@ -58,7 +62,12 @@ export function PartyHub({
     const [remote, setRemote] = useState<{ code: string; token: string } | null>(null);
     const [local, setLocal] = useState<LocalOptions | null>(null);
     const [localOver, setLocalOver] = useState(false);
-    const [guests, setGuests] = useState(kind === "quiz");
+    const [guests, setGuests] = useState(isAsking(kind));
+    /** A quiz of theirs added to the trivia wheel. */
+    const [ownQuiz, setOwnQuiz] = useState("");
+    /** Naming who plays the wheel on this device. */
+    const [naming, setNaming] = useState(false);
+    const locale = hostUi.i18nProvider.useLocale();
     const [level, setLevel] = useState<Level>("hard");
     const [error, setError] = useState<Failure | null>(null);
     const [busy, setBusy] = useState(false);
@@ -94,7 +103,7 @@ export function PartyHub({
         if (match && token) setRemote({ code: match, token });
     }, [match]);
 
-    const open = async (play: boolean, quizId?: string) => {
+    const open = async (play: boolean, quizId?: string, names?: string[]) => {
         if (busy) return;
         dismissOffer();
         setBusy(true);
@@ -104,13 +113,16 @@ export function PartyHub({
             quizId,
             play,
             guests,
-            rules
+            rules,
+            locale,
+            names
         });
         setBusy(false);
         if (!answer.ok) return setError(answer.error);
         sessionStorage.setItem(seatKey(answer.data.code), answer.data.token);
         address(answer.data.code);
         setRemote(answer.data);
+        setNaming(false);
     };
 
     const startLocal = (mode: "local" | "computer", quiz?: Quiz, names?: string[]) => {
@@ -167,9 +179,16 @@ export function PartyHub({
         setLocalOver(false);
     };
 
+    const choose = (mode: Mode) => {
+        if (mode === "local" && kind === "trivia") setNaming(true);
+        else if (mode === "local" || mode === "computer") startLocal(mode);
+        else void open(mode === "online", ownQuiz || undefined);
+    };
+
     const playing = remote !== null || local !== null;
-    const modes: Mode[] =
-        kind === "quiz" ? ["screen", "online", "local"] : ["screen", "online", "local", "computer"];
+    const modes: Mode[] = isAsking(kind)
+        ? ["screen", "online", "local"]
+        : ["screen", "online", "local", "computer"];
 
     return (
         <div
@@ -183,13 +202,13 @@ export function PartyHub({
                 <GameStage
                     title={t(`games.${game}.name` as never)}
                     accent={ACCENTS[kind]}
-                    mood={kind === "quiz" ? "quiz" : kind === "sea" ? "sea" : "board"}
+                    mood={isAsking(kind) ? "quiz" : kind === "sea" ? "sea" : "board"}
                 >
                     <Tutorial
                         kind={kind}
                         onClose={() => setLearning(false)}
                         onPlay={
-                            kind === "quiz"
+                            isAsking(kind)
                                 ? undefined
                                 : () => {
                                       setLearning(false);
@@ -202,7 +221,7 @@ export function PartyHub({
                 <GameStage
                     title={t(`games.${game}.name` as never)}
                     accent={ACCENTS[kind]}
-                    mood={kind === "quiz" ? "quiz" : kind === "sea" ? "sea" : "board"}
+                    mood={isAsking(kind) ? "quiz" : kind === "sea" ? "sea" : "board"}
                     exit={
                         <Button variant="ghost" size="sm" data-back onClick={() => void leave()}>
                             <ArrowLeft className="h-4 w-4" aria-hidden />
@@ -310,7 +329,17 @@ export function PartyHub({
                             onLocal={(quiz, names) => startLocal("local", quiz, names)}
                             onInside={setInside}
                         />
+                    ) : naming ? (
+                        <LocalPlayers
+                            needed={playersNeeded(rules)}
+                            onCancel={() => setNaming(false)}
+                            onStart={(names) => void open(false, ownQuiz || undefined, names)}
+                        />
                     ) : (
+                        <>
+                        {kind === "trivia" && (
+                            <OwnQuestions value={ownQuiz} onChange={setOwnQuiz} />
+                        )}
                         <ul className="grid gap-4 sm:grid-cols-2">
                             {modes.map((mode) => {
                                 const Icon = ICONS[mode];
@@ -328,9 +357,7 @@ export function PartyHub({
                                                 const target = event.target as HTMLElement;
                                                 if (target.closest(CONTROLS)) return;
                                                 if (shared && (!together || busy)) return;
-                                                if (mode === "local" || mode === "computer") {
-                                                    startLocal(mode);
-                                                } else void open(mode === "online");
+                                                choose(mode);
                                             }}
                                         >
                                             <CardBody className="flex h-full min-w-0 flex-col items-start gap-3">
@@ -367,11 +394,7 @@ export function PartyHub({
                                                 <Button
                                                     size="lg"
                                                     disabled={shared && (!together || busy)}
-                                                    onClick={() =>
-                                                        mode === "local" || mode === "computer"
-                                                            ? startLocal(mode)
-                                                            : void open(mode === "online")
-                                                    }
+                                                    onClick={() => choose(mode)}
                                                 >
                                                     {t("play")}
                                                 </Button>
@@ -381,6 +404,7 @@ export function PartyHub({
                                 );
                             })}
                         </ul>
+                        </>
                     )}
                 </>
             )}

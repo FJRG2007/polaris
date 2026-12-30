@@ -61,6 +61,7 @@ export const MANCALA_COLORS = {
 
 export const SEAT_COLORS = {
     quiz: ["#a78bfa", "#fbbf24"],
+    trivia: ["#38bdf8", "#fbbf24"],
     three: THREE_COLORS.seats,
     four: FOUR_COLORS.seats,
     sea: ["#7dd3fc", "#fb923c"],
@@ -81,6 +82,7 @@ export const SHIP_COLORS = ["#a78bfa", "#34d399", "#fbbf24", "#f472b6", "#cbd5e1
 /** The glow behind a game's table. */
 export const ACCENTS = {
     quiz: "#7c3aed",
+    trivia: "#4338ca",
     three: "#0f766e",
     four: "#2563eb",
     sea: "#0369a1",

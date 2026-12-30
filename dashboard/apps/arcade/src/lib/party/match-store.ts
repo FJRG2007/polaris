@@ -9,6 +9,7 @@
  */
 
 import * as engine from "./engine";
+import { triviaBank } from "./trivia/bank";
 import type { Level } from "./ai";
 import { RACE_THINK_MS, THINK_MS, computerAction } from "./computer";
 import { isRaceKind } from "./race/rules";
@@ -125,9 +126,16 @@ const fair = () => randomInt(0, 2 ** 32) / 2 ** 32;
 const isHost = (entry: Entry, held: string) =>
     held === entry.hostToken || held === entry.screenToken;
 
+/** The player a shared device is passed to: none once the question closes, when
+ *  its screen belongs to the whole room. */
+function holderOf(match: engine.Match): string | null {
+    return match.phase === "question" ? (match.trivia?.eligible[match.answering] ?? null) : null;
+}
+
 function actorFor(entry: Entry, held: string): engine.Actor | null {
     const host = isHost(entry, held);
-    const playerId = entry.players.get(held) ?? null;
+    const shared = entry.match.turns && host;
+    const playerId = shared ? holderOf(entry.match) : (entry.players.get(held) ?? null);
     return host || playerId ? { host, playerId } : null;
 }
 
@@ -186,7 +194,7 @@ function wind(entry: Entry) {
 /** Whether all that changed is how many are in the room or have answered. */
 function onlyCounts(before: engine.Match, after: engine.Match): boolean {
     return (
-        after.kind === "quiz" &&
+        engine.isAsking(after.kind) &&
         (after.phase === "lobby" || after.phase === "question") &&
         after.phase === before.phase &&
         after.index === before.index
@@ -389,6 +397,10 @@ export function openMatch(options: {
     rooms?: MatchRooms;
     /** Checked by whoever opens it; the standard ones where left out. */
     rules?: HouseRules;
+    /** The language of the trivia wheel's built-in questions. */
+    locale?: string;
+    /** Everyone playing the wheel on this one device, which starts it at once. */
+    names?: readonly string[];
 }): { code: string; token: string; screen: string } | null {
     const owned = [...matches.values()].filter((each) => each.ownerId === options.ownerId);
     // The owner's oldest makes way: an abandoned tab leaves one behind
@@ -401,12 +413,20 @@ export function openMatch(options: {
         hostToken: token(),
         screenToken: token(),
         guests: options.guests,
-        rooms: options.guests || options.kind === "quiz" ? null : (options.rooms ?? null),
+        rooms: options.guests || engine.isAsking(options.kind) ? null : (options.rooms ?? null),
         accounts: new Map(),
         channelId: null,
         roomWork: Promise.resolve(),
         held,
-        match: engine.createMatch(options.kind, { quiz: options.quiz, rules: options.rules }),
+        match: engine.createMatch(options.kind, {
+            quiz: options.quiz,
+            rules: options.rules,
+            turns: Boolean(options.names),
+            bank:
+                options.kind === "trivia"
+                    ? triviaBank(options.locale, options.quiz)
+                    : undefined
+        }),
         players: new Map(),
         listeners: new Set(),
         recent: new Map(),
@@ -420,7 +440,14 @@ export function openMatch(options: {
         idle: null,
         touchedAt: Date.now()
     };
-    if (options.playAs) {
+    if (options.names) {
+        for (const name of options.names)
+            entry.match = engine.joinMatch(entry.match, { id: token(), name }) ?? entry.match;
+        const host = { host: true, playerId: null };
+        const started = engine.act(entry.match, host, { type: "start" }, Date.now(), fair);
+        if (!started) return null;
+        entry.match = started;
+    } else if (options.playAs) {
         const id = token();
         const joined = engine.joinMatch(entry.match, { id, name: options.playAs });
         if (joined) {
@@ -534,7 +561,7 @@ function talk(
 ): "ok" | "refused" | "limited" {
     const player = entry.match.players.find((each) => each.id === actor.playerId);
     // None in a quiz, where one line would hand the whole room the answer
-    if (!player || entry.match.kind === "quiz") return "refused";
+    if (!player || engine.isAsking(entry.match.kind)) return "refused";
     const within = (key: string) =>
         (entry.talk.get(key) ?? []).filter((at) => now - at < TALK_WINDOW_MS);
     const mine = `${action.type}:${player.id}`;
@@ -566,7 +593,8 @@ function seatComputer(
     actor: engine.Actor,
     action: Extract<Action, { type: "computer" }>
 ): boolean {
-    if (!actor.host || entry.match.kind === "quiz" || entry.match.phase !== "lobby") return false;
+    if (!actor.host || engine.isAsking(entry.match.kind) || entry.match.phase !== "lobby")
+        return false;
     // A race has room for several; the other games take one
     if (entry.computers.size > 0 && !isRaceKind(entry.match.kind)) return false;
     const id = token();
@@ -603,7 +631,7 @@ export function watchMatch(
     const listener: Listener = { token: held, send, end };
     entry.listeners.add(listener);
     send({ type: "view", view: viewOf(entry, actor, held) });
-    if (entry.match.kind !== "quiz") send(roomEvent(entry));
+    if (!engine.isAsking(entry.match.kind)) send(roomEvent(entry));
     if (entry.messages.length) send({ type: "history", messages: [...entry.messages] });
     return () => void entry.listeners.delete(listener);
 }

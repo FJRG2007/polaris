@@ -10,7 +10,13 @@ import { openMatch } from "../../../../lib/party/match-store";
 import { parseRules } from "../../../../lib/party/house-rules";
 import { guestsAllowed, readGuestPolicy } from "../../../../lib/guest-policy";
 import { matchRooms } from "../../../../lib/party/rooms";
-import { nicknameSchema, PARTY_KINDS, type Quiz } from "../../../../lib/party/schema";
+import { playersNeeded } from "../../../../lib/party/trivia/options";
+import {
+    MAX_LOCAL_PLAYERS,
+    nicknameSchema,
+    PARTY_KINDS,
+    type Quiz
+} from "../../../../lib/party/schema";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,31 +28,47 @@ const bodySchema = z
         play: z.boolean(),
         guests: z.boolean(),
         /** The house rules, checked against the game's own below. */
-        rules: z.record(z.string(), z.unknown()).optional()
+        rules: z.record(z.string(), z.unknown()).optional(),
+        /** The language of the trivia wheel's built-in questions. */
+        locale: z.string().max(16).optional(),
+        /** The trivia wheel passed around one device. */
+        names: z
+            .array(nicknameSchema)
+            .min(1)
+            .max(MAX_LOCAL_PLAYERS)
+            .refine((all) => new Set(all.map((n) => n.toLocaleLowerCase())).size === all.length)
+            .optional()
     })
     .strict();
 
 export async function POST(request: Request): Promise<Response> {
-    const user = await player(true);
-    if (user instanceof Response) return user;
+    const signed = await player(false);
+    if (signed instanceof Response) return signed;
     const body = await http.readBody(request, bodySchema);
-    if (!body) return http.refuse("invalid");
+    if (!body || (body.names && body.kind !== "trivia")) return http.refuse("invalid");
+    // One device needs no permission to play with others
+    const user = body.names ? signed : await player(true);
+    if (user instanceof Response) return user;
     const rules = parseRules(body.kind, body.rules ?? {});
     if (!rules) return http.refuse("invalid");
     const key = `arcade-party:open:${user.id}`;
     if (!(await host.rateLimitService.rateLimit(key, 20, 10 * 60_000)).ok)
         return http.refuse("limited");
     let quiz: Quiz | null = null;
-    if (body.kind === "quiz") {
+    // The wheel has its own questions; a quiz of the host's adds a slice to it
+    if (body.kind === "quiz" || (body.kind === "trivia" && body.quizId)) {
         quiz = body.quizId ? await ownedQuiz(user.id, body.quizId) : null;
         if (!quiz) return http.refuse("missing");
     }
+    if (body.names && body.names.length < playersNeeded(rules)) return http.refuse("invalid");
     const name = nicknameSchema.safeParse(user.name.slice(0, 20));
     const opened = openMatch({
         kind: body.kind,
         ownerId: user.id,
         quiz,
-        guests: guestsAllowed(await readGuestPolicy(), body.guests),
+        guests: !body.names && guestsAllowed(await readGuestPolicy(), body.guests),
+        locale: body.locale,
+        names: body.names,
         playAs: body.play ? (name.success ? name.data : "1") : null,
         rooms: matchRooms,
         rules

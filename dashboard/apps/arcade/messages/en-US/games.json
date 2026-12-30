@@ -77,6 +77,11 @@
             "name": "Game of the Goose",
             "summary": "From goose to goose, all the way to square 63.",
             "aliases": "goose, oca, la oca, juego de la oca, dice race"
+        },
+        "trivia": {
+            "name": "Trivia wheel",
+            "summary": "Spin the wheel, answer, collect every token.",
+            "aliases": "trivia, wheel, categories, questions, preguntas, saber, concurso"
         }
     },
     "invite": "Invite to play",
@@ -573,6 +578,16 @@
                         "text": "Scores add up after each question. Press Next.",
                         "done": "The highest total wins."
                     }
+                },
+                "trivia": {
+                    "answer": {
+                        "text": "The wheel picked a category. Press the right answer.",
+                        "done": "A right answer scores and wins that category's token."
+                    },
+                    "token": {
+                        "text": "Collect every token to win. Press Next.",
+                        "done": "The wheel spins again for the next question."
+                    }
                 }
             }
         },
@@ -644,6 +659,22 @@
                     "dice": "Dice",
                     "death": "Death sends you to the start",
                     "bounce": "Bounce back past the end"
+                },
+                "trivia": {
+                    "goal": "Goal",
+                    "play": "Turns",
+                    "rounds": "Questions at most",
+                    "seconds": "Seconds per question",
+                    "difficulty": "Difficulty",
+                    "teams": "Teams",
+                    "teamAnswer": "Team's answer",
+                    "speedBonus": "Faster answers score more",
+                    "geography": "Geography",
+                    "history": "History",
+                    "science": "Science",
+                    "sports": "Sports",
+                    "entertainment": "Arts and fun",
+                    "general": "General knowledge"
                 }
             },
             "values": {
@@ -725,6 +756,44 @@
                         "one": "One die",
                         "two": "Two dice"
                     }
+                },
+                "trivia": {
+                    "goal": {
+                        "tokens": "Every token",
+                        "points": "Most points"
+                    },
+                    "play": {
+                        "all": "All at once",
+                        "takeTurns": "In turns"
+                    },
+                    "rounds": {
+                        "10": "10",
+                        "20": "20",
+                        "30": "30",
+                        "40": "40"
+                    },
+                    "seconds": {
+                        "10": "10",
+                        "20": "20",
+                        "30": "30",
+                        "60": "60"
+                    },
+                    "difficulty": {
+                        "mixed": "Mixed",
+                        "easy": "Easy",
+                        "medium": "Medium",
+                        "hard": "Hard"
+                    },
+                    "teams": {
+                        "off": "No teams",
+                        "2": "2 teams",
+                        "3": "3 teams",
+                        "4": "4 teams"
+                    },
+                    "teamAnswer": {
+                        "first": "First answer",
+                        "majority": "Most chosen"
+                    }
                 }
             }
         },
@@ -738,6 +807,24 @@
             "busy": "The game could not start in this call. Try again.",
             "old": "This Polaris needs an update to play this game in a call.",
             "retry": "Try again"
+        },
+        "trivia": {
+            "spinning": "Spinning the wheel…",
+            "tokens": "{count} of {total} tokens",
+            "team": "Team {number}",
+            "notYourAnswer": "Not yours to answer this time.",
+            "needPlayers": "Teams need at least {count} players.",
+            "ownQuestions": "Add your own questions",
+            "noOwn": "Only the built-in ones",
+            "categories": {
+                "geography": "Geography",
+                "history": "History",
+                "science": "Science",
+                "sports": "Sports",
+                "entertainment": "Arts and fun",
+                "general": "General knowledge",
+                "custom": "Your questions"
+            }
         }
     },
     "controllers": {

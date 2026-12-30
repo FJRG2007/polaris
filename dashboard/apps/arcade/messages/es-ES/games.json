@@ -77,6 +77,11 @@
             "name": "La Oca",
             "summary": "De oca a oca hasta llegar a la casilla 63.",
             "aliases": "oca, goose, juego de la oca, game of the goose, dados"
+        },
+        "trivia": {
+            "name": "Rueda del saber",
+            "summary": "Gira la rueda, responde y reúne todas las fichas.",
+            "aliases": "trivia, trivial, rueda, ruleta, categorias, preguntas, concurso"
         }
     },
     "invite": "Invitar a jugar",
@@ -573,6 +578,16 @@
                         "text": "Los puntos se suman tras cada pregunta. Pulsa Siguiente.",
                         "done": "Gana quien más suma."
                     }
+                },
+                "trivia": {
+                    "answer": {
+                        "text": "La rueda ha elegido categoría. Pulsa la respuesta correcta.",
+                        "done": "Acertar puntúa y gana la ficha de esa categoría."
+                    },
+                    "token": {
+                        "text": "Reúne todas las fichas para ganar. Pulsa Siguiente.",
+                        "done": "La rueda vuelve a girar para la siguiente pregunta."
+                    }
                 }
             }
         },
@@ -644,6 +659,22 @@
                     "dice": "Dados",
                     "death": "La muerte manda a la salida",
                     "bounce": "Rebotar si te pasas"
+                },
+                "trivia": {
+                    "goal": "Meta",
+                    "play": "Turnos",
+                    "rounds": "Máximo de preguntas",
+                    "seconds": "Segundos por pregunta",
+                    "difficulty": "Dificultad",
+                    "teams": "Equipos",
+                    "teamAnswer": "Voto del equipo",
+                    "speedBonus": "Responder antes puntúa más",
+                    "geography": "Geografía",
+                    "history": "Historia",
+                    "science": "Ciencia",
+                    "sports": "Deportes",
+                    "entertainment": "Arte y ocio",
+                    "general": "Cultura general"
                 }
             },
             "values": {
@@ -725,6 +756,44 @@
                         "one": "Un dado",
                         "two": "Dos dados"
                     }
+                },
+                "trivia": {
+                    "goal": {
+                        "tokens": "Cada ficha",
+                        "points": "Más puntos"
+                    },
+                    "play": {
+                        "all": "Todos a la vez",
+                        "takeTurns": "Por turnos"
+                    },
+                    "rounds": {
+                        "10": "10",
+                        "20": "20",
+                        "30": "30",
+                        "40": "40"
+                    },
+                    "seconds": {
+                        "10": "10",
+                        "20": "20",
+                        "30": "30",
+                        "60": "60"
+                    },
+                    "difficulty": {
+                        "mixed": "Mezclada",
+                        "easy": "Fácil",
+                        "medium": "Media",
+                        "hard": "Difícil"
+                    },
+                    "teams": {
+                        "off": "Sin equipos",
+                        "2": "2 equipos",
+                        "3": "3 equipos",
+                        "4": "4 equipos"
+                    },
+                    "teamAnswer": {
+                        "first": "La primera",
+                        "majority": "La más votada"
+                    }
                 }
             }
         },
@@ -738,6 +807,24 @@
             "busy": "La partida no ha podido empezar en esta llamada. Vuelve a intentarlo.",
             "old": "Este Polaris necesita una actualización para jugar a este juego en una llamada.",
             "retry": "Reintentar"
+        },
+        "trivia": {
+            "spinning": "Girando la rueda…",
+            "tokens": "{count} de {total} fichas",
+            "team": "Equipo {number}",
+            "notYourAnswer": "Esta vez no te toca responder.",
+            "needPlayers": "Para jugar por equipos hacen falta {count}.",
+            "ownQuestions": "Añadir tus preguntas",
+            "noOwn": "Solo las incluidas",
+            "categories": {
+                "geography": "Geografía",
+                "history": "Historia",
+                "science": "Ciencia",
+                "sports": "Deportes",
+                "entertainment": "Arte y ocio",
+                "general": "Cultura general",
+                "custom": "Tus preguntas"
+            }
         }
     },
     "controllers": {

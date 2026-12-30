@@ -8,6 +8,8 @@ import * as sea from "./rules/sea";
 import * as engine from "./engine";
 import { mancala } from "./boards/mancala";
 import { freshPosition } from "./boards/types";
+import { SPIN_MS } from "./trivia/options";
+import type { BankQuestion } from "./trivia/play";
 import type { Action, PartyKind, Quiz } from "./schema";
 
 export const LEARNER = { host: true, playerId: "0" } as const;
@@ -30,9 +32,32 @@ export interface TutorialStep {
     readonly targets: readonly string[];
 }
 
+/** The tutorial's question as the only slice of a trivia wheel. */
+const wheelOf = (quiz: Quiz): BankQuestion[] =>
+    quiz.questions.map((question, index) => ({
+        id: `tutorial-${index}`,
+        category: "geography",
+        level: 0,
+        text: question.text,
+        options: question.options,
+        correct: question.correct,
+        note: null,
+        image: null
+    }));
+
+/** Leaves the options in the order they are written. */
+const inOrder = () => 0.999999;
+
+/** The wheel spun and stopped, its question open. */
+const spun = (text: TutorialText, at: number) =>
+    engine.act(seated("trivia", text, at), LEARNER, { type: "start" }, at - SPIN_MS, inOrder)!;
+
 function seated(kind: PartyKind, text: TutorialText, now: number): engine.Match {
-    let match = engine.createMatch(kind, { quiz: kind === "quiz" ? text.quiz : null });
-    const names = kind === "quiz" ? [text.you] : [text.you, text.rival];
+    let match = engine.createMatch(kind, {
+        quiz: kind === "quiz" ? text.quiz : null,
+        bank: kind === "trivia" ? wheelOf(text.quiz) : undefined
+    });
+    const names = engine.isAsking(kind) ? [text.you] : [text.you, text.rival];
     for (const [index, name] of names.entries())
         match = engine.joinMatch(match, { id: String(index), name }, now) ?? match;
     return match;
@@ -174,6 +199,23 @@ export const TUTORIALS: Readonly<Partial<Record<PartyKind, readonly TutorialStep
         pick("sow", after("mancala", []), 0),
         pick("again", after("mancala", []), 2),
         pick("capture", capture, 0)
+    ],
+    trivia: [
+        {
+            id: "answer",
+            setup: (text, now) => spun(text, now),
+            move: { type: "answer", choice: 1 },
+            targets: ['[data-choice="1"]']
+        },
+        {
+            id: "token",
+            setup: (text, now) => {
+                const asked = spun(text, now - 4000);
+                return engine.act(asked, LEARNER, { type: "answer", choice: 1 }, now - 2000)!;
+            },
+            move: { type: "next", phase: "reveal", index: 0 },
+            targets: ['[data-action="next"]']
+        }
     ],
     quiz: [
         {

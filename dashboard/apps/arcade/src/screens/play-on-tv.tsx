@@ -8,6 +8,7 @@
  * the dialog or leaving the page takes the game off the TV.
  */
 
+import { OwnQuestions } from "./party/own-questions";
 import { z } from "zod";
 import { useGuestPolicy } from "./use-guest-policy";
 import Link from "next/link";
@@ -149,10 +150,11 @@ function TvPanel({
 }) {
     const t = useArcadeT();
     const CastPanel = hostUi.castPanel.CastPanel;
-    const [guests, setGuests] = useState(party === "quiz");
+    const [guests, setGuests] = useState(party === "quiz" || party === "trivia");
+    const locale = hostUi.i18nProvider.useLocale();
     const policy = useGuestPolicy();
     // A quiz's opener runs it; in the other games they are one of the players
-    const [play, setPlay] = useState(party !== "quiz");
+    const [play, setPlay] = useState(party !== "quiz" && party !== "trivia");
     // Going to the controller page is how this device plays a framed game
     const [toPad, setToPad] = useState(false);
     const [quizzes, setQuizzes] = useState<{ id: string; title: string }[] | null>(null);
@@ -205,7 +207,8 @@ function TvPanel({
             quizId: quizId || undefined,
             play,
             guests,
-            rules
+            rules,
+            locale
         });
         if (!answer.ok) {
             setError(answer.error);
@@ -240,6 +243,7 @@ function TvPanel({
                     options={quizzes.map((quiz) => ({ value: quiz.id, label: quiz.title }))}
                 />
             )}
+            {party === "trivia" && !live && <OwnQuestions value={quizId} onChange={setQuizId} />}
             {noQuiz ? (
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                     <p className="min-w-0">{t("tv.noQuiz")}</p>

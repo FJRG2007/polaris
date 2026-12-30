@@ -8,6 +8,7 @@ import { MAX_SHIPS, SEA_SIZE, WEAPONS } from "./rules/sea";
 
 export const PARTY_KINDS = [
     "quiz",
+    "trivia",
     "three",
     "four",
     "sea",
