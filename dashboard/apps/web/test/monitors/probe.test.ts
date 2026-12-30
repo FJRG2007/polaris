@@ -4,8 +4,8 @@
  */
 
 import { describe, expect, it } from "vitest";
-import type { CheckSpec } from "@polaris-app/status-pages/src/model/checks";
-import { literalAllowed, probe } from "@polaris-app/status-pages/src/lib/probe";
+import type { CheckSpec } from "../../src/lib/monitors/checks";
+import { literalAllowed, probe } from "../../src/lib/monitors/probe";
 
 const spec = (patch: Partial<CheckSpec>): CheckSpec => ({
     kind: "http",

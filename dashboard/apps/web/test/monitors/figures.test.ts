@@ -4,23 +4,22 @@
  */
 
 import { describe, expect, it } from "vitest";
-import manifest from "../../../../status-pages/package.json";
-import { checkInput } from "@polaris-app/status-pages/src/model/schemas";
-import { uptimeWindows } from "@polaris-app/status-pages/src/model/history";
+import * as core from "@polaris/core";
+import { checkInput } from "../../src/lib/monitors/schemas";
+import { uptimeWindows } from "../../src/lib/monitors/figures";
 import {
     addressAllowed,
     alertStep,
     heartbeatOutcome,
     jsonMatches,
     parseHeaders
-} from "@polaris-app/status-pages/src/model/checks";
+} from "../../src/lib/monitors/checks";
 import {
     monitorPayload,
     monitorValues
-} from "@polaris-app/status-pages/src/screens/monitor-form";
+} from "../../src/lib/monitors/form";
 
 const now = new Date("2026-03-10T12:00:00Z");
-const PAGE = "0190b9f6-0000-7000-8000-00000000000a";
 
 describe("alerts", () => {
     const step = (ok: boolean, failStreak: number, alertedDownAt: Date | null, muted = false) =>
@@ -88,7 +87,7 @@ describe("request values", () => {
 describe("pasting an address and saving", () => {
     it("is enough for a website monitor", () => {
         const values = { ...monitorValues(null, ""), target: "example.com/health" };
-        const parsed = checkInput.parse(monitorPayload(PAGE, null, values));
+        const parsed = checkInput.parse(monitorPayload(null, values));
         expect(parsed).toMatchObject({
             kind: "http",
             target: "https://example.com/health",
@@ -103,14 +102,14 @@ describe("pasting an address and saving", () => {
     it("refuses a half typed address without throwing", () => {
         for (const target of ["", "http://", "https://[", "not an address"]) {
             const values = { ...monitorValues(null, ""), target };
-            expect(checkInput.safeParse(monitorPayload(PAGE, null, values)).success).toBe(false);
+            expect(checkInput.safeParse(monitorPayload(null, values)).success).toBe(false);
         }
     });
 
     it("is enough for every other thing watched", () => {
         for (const kind of ["icmp", "tls", "dns", "push"] as const) {
             const values = { ...monitorValues(null, "", kind), target: "example.com" };
-            expect(checkInput.safeParse(monitorPayload(PAGE, null, values)).success).toBe(true);
+            expect(checkInput.safeParse(monitorPayload(null, values)).success).toBe(true);
         }
     });
 });
@@ -137,11 +136,10 @@ describe("uptime windows", () => {
 });
 
 describe("the monitor bells", () => {
-    it("are declared notification kinds", () => {
-        expect(manifest.polaris.catalog.notificationKinds.map((one) => one.id)).toEqual([
-            "status-pages.monitor-down",
-            "status-pages.monitor-up",
-            "status-pages.certificate-expiring"
-        ]);
+    it("are declared notification kinds under Watch", () => {
+        const ids = core.NOTIFICATION_EVENTS.map((one) => one.id as string);
+        for (const id of ["watch.monitorDown", "watch.monitorUp", "watch.certExpiring"]) {
+            expect(ids).toContain(id);
+        }
     });
 });

@@ -18624,16 +18624,29 @@ model StatusComponent {
     position    Float    @default(0)
     createdAt   DateTime @default(now())
 
-    page   StatusPage    @relation(fields: [pageId], references: [id], onDelete: Cascade)
-    checks StatusCheck[]
+    page     StatusPage          @relation(fields: [pageId], references: [id], onDelete: Cascade)
+    monitors StatusMonitorLink[]
 
     @@index([pageId, position])
 }
 
-// One probe Polaris runs on a schedule. Its target is never shown publicly.
+// A monitor (Watch > Monitors): one probe Polaris runs on a schedule. Status
+// pages show the ones linked to their services. Its target is never shown
+// publicly.
 model StatusCheck {
     id            String    @id @default(uuid(7)) @db.Uuid
-    componentId   String    @db.Uuid
+    // Legacy: the one service a check belonged to before StatusMonitorLink.
+    // Kept so an older container still running during an update reads it.
+    componentId   String?   @db.Uuid
+    // What the monitor is called; empty shows its target.
+    name          String    @default("")
+    tags          String[]  @default([])
+    // One planned window in which nothing is announced.
+    maintenanceStartsAt DateTime?
+    maintenanceEndsAt   DateTime?
+    createdById   String?   @db.Uuid
+    // The first failed run of the streak going on now.
+    failingSince  DateTime?
     // http | tcp | dns | ping | icmp | tls | push
     kind          String
     // A URL for http, a host name or address for the others, empty for push.
@@ -18683,12 +18696,41 @@ model StatusCheck {
     lastCheckedAt DateTime?
     createdAt     DateTime  @default(now())
 
-    component StatusComponent @relation(fields: [componentId], references: [id], onDelete: Cascade)
-    samples   StatusSample[]
-    days      StatusDay[]
+    links   StatusMonitorLink[]
+    samples StatusSample[]
+    days    StatusDay[]
+    outages MonitorOutage[]
 
     @@index([enabled, nextRunAt])
     @@index([componentId])
+    @@index([name, id])
+}
+
+// A monitor shown on a status page's service. A monitor may be on several.
+model StatusMonitorLink {
+    componentId String   @db.Uuid
+    checkId     String   @db.Uuid
+    createdAt   DateTime @default(now())
+
+    component StatusComponent @relation(fields: [componentId], references: [id], onDelete: Cascade)
+    check     StatusCheck     @relation(fields: [checkId], references: [id], onDelete: Cascade)
+
+    @@id([componentId, checkId])
+    @@index([checkId])
+}
+
+// One stretch a monitor was down: from its first failed run to the next good one.
+model MonitorOutage {
+    id        String    @id @default(uuid(7)) @db.Uuid
+    checkId   String    @db.Uuid
+    startedAt DateTime
+    endedAt   DateTime?
+    error     String?
+
+    check StatusCheck @relation(fields: [checkId], references: [id], onDelete: Cascade)
+
+    @@index([checkId, startedAt])
+    @@index([endedAt])
 }
 
 // One result of one check. Kept for a day; StatusDay keeps the history.

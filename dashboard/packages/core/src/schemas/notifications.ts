@@ -340,6 +340,34 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         target: "/watch/[kind]/[id]",
         defaults: { inapp: true, email: true }
     },
+    // Uptime monitors (Watch > Monitors).
+    {
+        id: "watch.monitorDown",
+        group: "watch",
+        label: "Monitor down",
+        description: "Something Polaris monitors stopped answering as expected.",
+        level: "danger",
+        target: "/watch/monitors/[id]",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "watch.monitorUp",
+        group: "watch",
+        label: "Monitor recovered",
+        description: "A monitor that was reported down answers again.",
+        level: "success",
+        target: "/watch/monitors/[id]",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "watch.certExpiring",
+        group: "watch",
+        label: "Certificate expiring",
+        description: "A monitored TLS certificate is within its warning window.",
+        level: "warning",
+        target: "/watch/monitors/[id]",
+        defaults: { inapp: true, email: false }
+    },
     {
         id: "telemetry.assigned",
         group: "watch",

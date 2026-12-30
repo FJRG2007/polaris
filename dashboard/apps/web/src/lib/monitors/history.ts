@@ -1,23 +1,22 @@
 /**
- * One monitor's history for its screen, and the heartbeats a push monitor
- * receives.
+ * One monitor's history, and the heartbeats a push monitor receives.
  *
  * Server-only.
  */
 
 import { prisma } from "@polaris/db";
-import { StatusRefusal } from "./outcome";
-import { dayStart, HISTORY_DAYS, SAMPLE_RETENTION_MS } from "../model/uptime";
+import { dayStart, HISTORY_DAYS, SAMPLE_RETENTION_MS } from "@polaris/core";
 import {
     dailyLatency,
     recentLatency,
     uptimeWindows,
     type LatencyPoint,
     type UptimeWindow
-} from "../model/history";
+} from "./figures";
 
-/** How many single runs the screen lists. */
+/** How many single runs and outages the screen lists. */
 const RECENT_RUNS = 20;
+const RECENT_OUTAGES = 50;
 /** A service that reports more often than this writes nothing new. */
 const BEAT_FLOOR_MS = 5000;
 /** A push address's secret: 32 random bytes, base64url. */
@@ -36,15 +35,16 @@ export interface MonitorHistory {
         readonly latencyMs: number | null;
         readonly error: string | null;
     }[];
+    readonly outages: readonly {
+        readonly id: string;
+        readonly startedAt: string;
+        readonly endedAt: string | null;
+        readonly error: string | null;
+    }[];
 }
 
 export async function monitorHistory(checkId: string, now = new Date()): Promise<MonitorHistory> {
-    const found = await prisma.statusCheck.findUnique({
-        where: { id: checkId },
-        select: { id: true }
-    });
-    if (!found) throw new StatusRefusal("errors.monitorGone");
-    const [samples, days] = await Promise.all([
+    const [samples, days, outages] = await Promise.all([
         // A day of runs every thirty seconds is under three thousand rows.
         prisma.statusSample.findMany({
             where: { checkId, at: { gt: new Date(now.getTime() - SAMPLE_RETENTION_MS) } },
@@ -58,6 +58,12 @@ export async function monitorHistory(checkId: string, now = new Date()): Promise
                 day: { gte: new Date(dayStart(now).getTime() - (HISTORY_DAYS - 1) * 86_400_000) }
             },
             select: { day: true, total: true, up: true, latencySum: true }
+        }),
+        prisma.monitorOutage.findMany({
+            where: { checkId },
+            orderBy: { startedAt: "desc" },
+            take: RECENT_OUTAGES,
+            select: { id: true, startedAt: true, endedAt: true, error: true }
         })
     ]);
     return {
@@ -72,6 +78,12 @@ export async function monitorHistory(checkId: string, now = new Date()): Promise
             ok: run.ok,
             latencyMs: run.latencyMs,
             error: run.error
+        })),
+        outages: outages.map((outage) => ({
+            id: outage.id,
+            startedAt: outage.startedAt.toISOString(),
+            endedAt: outage.endedAt?.toISOString() ?? null,
+            error: outage.error
         }))
     };
 }

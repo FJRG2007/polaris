@@ -65,6 +65,8 @@ export type ProbeResult =
           readonly body: string;
           readonly latencyMs: number;
           readonly certExpiresAt?: Date | null;
+          /** Where a redirect led (followed) or points (not followed). */
+          readonly redirectedTo?: string | null;
       }
     | { readonly kind: "tcp"; readonly latencyMs: number; readonly certExpiresAt?: Date | null }
     | { readonly kind: "dns"; readonly answers: readonly string[]; readonly latencyMs: number }

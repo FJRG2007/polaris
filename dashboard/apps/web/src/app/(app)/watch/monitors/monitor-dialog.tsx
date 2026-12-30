@@ -5,13 +5,15 @@
  * pasting an address and saving works; everything else sits under More options.
  */
 
+import { UrlTest } from "./url-test";
 import { useEffect, useState } from "react";
-import { Field, FormDialog } from "./forms";
-import { unwrap, useStatusT } from "./i18n";
-import { checkInput } from "../model/schemas";
-import { hostUi } from "@polaris/app-host/client";
-import type { CheckView, DeployedTarget } from "../lib/manage";
-import { deployedTargetsAction, saveCheckAction } from "../actions/manage";
+import { PagedPicker } from "@/components/paged-picker";
+import { checkInput } from "@/lib/monitors/schemas";
+import { MonitorForm, Field } from "./monitor-fields";
+import type { MonitorView } from "@/lib/monitors/views";
+import { useTranslations } from "@/components/i18n/i18n-provider";
+import type { DeployedTarget } from "@/lib/monitors/service";
+import { monitorTargetsAction, saveMonitorAction } from "./actions";
 import {
     Activity,
     AppWindow,
@@ -29,7 +31,7 @@ import {
     MIN_INTERVAL_SEC,
     MAX_INTERVAL_SEC,
     type CheckKind
-} from "../model/checks";
+} from "@/lib/monitors/checks";
 import {
     SUBJECTS,
     SUBJECT_KIND,
@@ -37,9 +39,10 @@ import {
     monitorValues,
     type MonitorValues,
     type Subject
-} from "./monitor-form";
+} from "@/lib/monitors/form";
 import {
     Button,
+    DateInput,
     Dialog,
     DialogContent,
     DialogHeader,
@@ -49,8 +52,6 @@ import {
     Switch,
     Textarea
 } from "@polaris/ui";
-
-const { PagedPicker } = hostUi.pagedPicker;
 
 const SUBJECT_ICON: Record<Subject, typeof Globe> = {
     website: Globe,
@@ -62,37 +63,30 @@ const SUBJECT_ICON: Record<Subject, typeof Globe> = {
     job: CalendarClock
 };
 
-export interface MonitorTarget {
-    /** The service it was opened from; empty for a new one. */
-    readonly componentId: string;
-    readonly check: CheckView | null;
-}
-
 export function MonitorDialog({
-    pageId,
-    services,
     manager,
-    target,
+    monitor: check,
+    componentId = "",
     onClose,
     onSaved
 }: {
-    pageId: string;
-    services: readonly { id: string; name: string }[];
     manager: boolean;
-    target: MonitorTarget;
+    /** The monitor being edited, or null for a new one. */
+    monitor: MonitorView | null;
+    /** The status page service a new monitor is shown on. */
+    componentId?: string;
     onClose: () => void;
-    onSaved: () => void;
+    onSaved: (id: string) => void;
 }) {
-    const t = useStatusT();
-    const { check } = target;
+    const t = useTranslations("watch");
     const [subject, setSubject] = useState<Subject | null>(null);
-    const [values, setValues] = useState(() => monitorValues(check, target.componentId));
+    const [values, setValues] = useState(() => monitorValues(check, componentId));
     /** Whether Polaris has any deployed address to offer - a one-row read. */
     const [hasTargets, setHasTargets] = useState(false);
     useEffect(() => {
         if (!manager) return;
         let live = true;
-        deployedTargetsAction({ limit: 1 })
+        monitorTargetsAction({ limit: 1 })
             .then((answer) => {
                 if (live && "items" in answer) setHasTargets(answer.items.length > 0);
             })
@@ -111,9 +105,9 @@ export function MonitorDialog({
         const offered = SUBJECTS.filter((one) => one !== "app" || hasTargets);
         return (
             <Dialog open onOpenChange={onOpenChange}>
-                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+                <DialogContent className="max-h-[90vh] overflow-y-auto overscroll-contain sm:max-w-2xl">
                     <DialogHeader>
-                        <DialogTitle>{t("monitor.newTitle")}</DialogTitle>
+                        <DialogTitle>{t("monitors.monitor.newTitle")}</DialogTitle>
                     </DialogHeader>
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         {offered.map((one) => {
@@ -128,7 +122,7 @@ export function MonitorDialog({
                                         setValues(
                                             monitorValues(
                                                 null,
-                                                target.componentId,
+                                                componentId,
                                                 SUBJECT_KIND[one]
                                             )
                                         );
@@ -137,10 +131,10 @@ export function MonitorDialog({
                                     <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
                                     <span className="min-w-0">
                                         <span className="block text-sm font-medium">
-                                            {t(`monitor.subject.${one}`)}
+                                            {t(`monitors.monitor.subject.${one}`)}
                                         </span>
                                         <span className="block text-xs text-muted-foreground">
-                                            {t(`monitor.subject.${one}Hint`)}
+                                            {t(`monitors.monitor.subject.${one}Hint`)}
                                         </span>
                                     </span>
                                 </button>
@@ -155,7 +149,7 @@ export function MonitorDialog({
     const kind = values.kind;
     const push = kind === "push";
     const id = check?.id ?? null;
-    const payload = monitorPayload(pageId, id, values);
+    const payload = monitorPayload(id, values);
     const text = (
         key: keyof MonitorValues & string,
         label: string,
@@ -214,18 +208,17 @@ export function MonitorDialog({
     const serverMethod = !check && subject === "server";
 
     return (
-        <FormDialog
-            open
-            onOpenChange={onOpenChange}
-            title={check ? t("monitor.editTitle") : t(`monitor.subject.${subject!}`)}
+        <MonitorForm
+            onClose={onClose}
+            title={check ? t("monitors.monitor.editTitle") : t(`monitors.monitor.subject.${subject!}`)}
             schema={checkInput}
             values={payload}
-            blocked={push && !values.componentId && !values.componentName.trim()}
-            submitLabel={check ? t("actions.save") : t("actions.add")}
-            saved={check ? monitorPayload(pageId, id, monitorValues(check, target.componentId)) : undefined}
+            submitLabel={check ? t("monitors.actions.save") : t("monitors.actions.add")}
+            saved={check ? monitorPayload(id, monitorValues(check, componentId)) : undefined}
             onSubmit={async () => {
-                await unwrap(() => saveCheckAction(payload), t("errors.generic"));
-                onSaved();
+                const answer = await saveMonitorAction(payload);
+                if ("error" in answer) throw new Error(answer.error);
+                onSaved(answer.id);
             }}
         >
             {(errors) => (
@@ -237,51 +230,51 @@ export function MonitorDialog({
                             size="sm"
                             onClick={() => setSubject(null)}
                         >
-                            {t("monitor.change")}
+                            {t("monitors.monitor.change")}
                         </Button>
                     )}
                     {serverMethod
                         ? choose(
-                              t("monitor.method"),
+                              t("monitors.monitor.method"),
                               kind,
                               [
-                                  { value: "icmp", label: t("monitor.methodPing") },
-                                  { value: "tcp", label: t("monitor.methodPort") }
+                                  { value: "icmp", label: t("monitors.monitor.methodPing") },
+                                  { value: "tcp", label: t("monitors.monitor.methodPort") }
                               ],
                               (next) => set({ kind: next as CheckKind })
                           )
                         : null}
                     {kind === "http" && hasTargets && (subject === "app" || check) ? (
-                        <Field label={t("check.deployed")} hint={t("check.deployedHint")}>
+                        <Field label={t("monitors.check.deployed")} hint={t("monitors.check.deployedHint")}>
                             {(fieldId) => (
                                 <PagedPicker<DeployedTarget>
                                     id={fieldId}
-                                    read={deployedTargetsAction}
+                                    read={monitorTargetsAction}
                                     scope={{}}
-                                    cache="status:deployed-targets"
+                                    cache="watch:deployed-targets"
                                     value={null}
                                     onValueChange={(url) => set({ target: url })}
-                                    placeholder={t("check.deployedPlaceholder")}
-                                    searchPlaceholder={t("check.deployedSearch")}
-                                    emptyText={t("check.deployedEmpty")}
+                                    placeholder={t("monitors.check.deployedPlaceholder")}
+                                    searchPlaceholder={t("monitors.check.deployedSearch")}
+                                    emptyText={t("monitors.check.deployedEmpty")}
                                 />
                             )}
                         </Field>
                     ) : null}
                     {push ? (
                         <p className="text-xs text-muted-foreground">
-                            {check ? t("detail.pushHint") : t("monitor.pushAfterSave")}
+                            {check ? t("monitors.detail.pushHint") : t("monitors.monitor.pushAfterSave")}
                         </p>
                     ) : (
-                        text("target", kind === "http" ? t("check.url") : t("check.host"), {
+                        text("target", kind === "http" ? t("monitors.check.url") : t("monitors.check.host"), {
                             required: true,
                             error: errors.target,
                             hint:
                                 kind === "http"
-                                    ? t("check.urlHint")
+                                    ? t("monitors.check.urlHint")
                                     : kind === "icmp"
-                                      ? t("check.icmpHint")
-                                      : t("check.hostHint"),
+                                      ? t("monitors.check.icmpHint")
+                                      : t("monitors.check.hostHint"),
                             placeholder:
                                 kind === "http" ? "https://example.com/health" : "example.com",
                             inputMode: "url",
@@ -289,10 +282,10 @@ export function MonitorDialog({
                         })
                     )}
                     {kind === "tcp" || kind === "ping" || kind === "tls"
-                        ? text("port", t("check.port"), {
+                        ? text("port", t("monitors.check.port"), {
                               required: kind === "tcp",
                               error: errors.port,
-                              hint: kind === "ping" ? t("check.pingHint") : undefined,
+                              hint: kind === "ping" ? t("monitors.check.pingHint") : undefined,
                               placeholder: kind === "tcp" ? undefined : "443",
                               inputMode: "numeric",
                               max: 5
@@ -301,108 +294,93 @@ export function MonitorDialog({
                     {kind === "dns" ? (
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             {choose(
-                                t("check.dnsType"),
+                                t("monitors.check.dnsType"),
                                 values.dnsType,
                                 DNS_TYPES.map((type) => ({ value: type, label: type })),
                                 (dnsType) => set({ dnsType })
                             )}
-                            {text("dnsExpect", t("check.dnsExpect"), {
+                            {text("dnsExpect", t("monitors.check.dnsExpect"), {
                                 error: errors.dnsExpect,
-                                hint: t("check.dnsExpectHint"),
+                                hint: t("monitors.check.dnsExpectHint"),
                                 max: 255
                             })}
                         </div>
                     ) : null}
                     {push ? (
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                            {text("intervalSec", t("monitor.beatEvery"), {
+                            {text("intervalSec", t("monitors.monitor.beatEvery"), {
                                 required: true,
                                 error: errors.intervalSec,
-                                hint: t("monitor.beatEveryHint"),
+                                hint: t("monitors.monitor.beatEveryHint"),
                                 inputMode: "numeric",
                                 max: MAX_PUSH_INTERVAL_SEC.toString().length
                             })}
-                            {text("graceSec", t("monitor.grace"), {
+                            {text("graceSec", t("monitors.monitor.grace"), {
                                 error: errors.graceSec,
-                                hint: t("monitor.graceHint"),
+                                hint: t("monitors.monitor.graceHint"),
                                 inputMode: "numeric",
                                 max: 5
                             })}
                         </div>
                     ) : null}
-                    <Field label={t("monitor.service")}>
-                        {(fieldId) => (
-                            <Select
-                                id={fieldId}
-                                value={values.componentId || "new"}
-                                onValueChange={(next) =>
-                                    set({ componentId: next === "new" ? "" : next })
-                                }
-                                options={[
-                                    { value: "new", label: t("monitor.newService") },
-                                    ...services.map((one) => ({ value: one.id, label: one.name }))
-                                ]}
-                            />
-                        )}
-                    </Field>
-                    {values.componentId
-                        ? null
-                        : text("componentName", t("monitor.serviceName"), {
-                              required: push,
-                              hint: push
-                                  ? t("monitor.serviceNameRequired")
-                                  : t("monitor.serviceNameHint"),
-                              max: 80
-                          })}
+                    {push ? null : <UrlTest payload={payload} />}
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        {text("name", t("monitors.form.name"), { hint: t("monitors.form.nameHint"), max: 80 })}
+                        {text("tags", t("monitors.form.tags"), {
+                            error: errors.tags,
+                            hint: t("monitors.form.tagsHint"),
+                            max: 260
+                        })}
+                    </div>
                     <details className="space-y-3">
                         <summary className="cursor-pointer text-xs font-medium">
-                            {t("monitor.advanced")}
+                            {t("monitors.monitor.advanced")}
                         </summary>
                         {kind === "http" ? (
                             <>
                                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                    {text("expectStatus", t("check.expectStatus"), {
+                                    {text("expectStatus", t("monitors.check.expectStatus"), {
                                         error: errors.expectStatus,
-                                        hint: t("check.expectStatusHint"),
+                                        hint: t("monitors.check.expectStatusHint"),
                                         inputMode: "numeric",
                                         max: 3
                                     })}
                                     {choose(
-                                        t("monitor.requestMethod"),
+                                        t("monitors.monitor.requestMethod"),
                                         values.method,
                                         methods.map((one) => ({ value: one, label: one })),
                                         (method) => set({ method })
                                     )}
-                                    {text("keyword", t("check.keyword"), {
+                                    {text("keyword", t("monitors.check.keyword"), {
                                         error: errors.keyword,
-                                        hint: t("check.keywordHint")
+                                        hint: t("monitors.check.keywordHint")
                                     })}
                                     {choose(
-                                        t("monitor.keywordMode"),
+                                        t("monitors.monitor.keywordMode"),
                                         values.keywordAbsent ? "absent" : "present",
                                         [
-                                            { value: "present", label: t("monitor.keywordPresent") },
-                                            { value: "absent", label: t("monitor.keywordAbsent") }
+                                            { value: "present", label: t("monitors.monitor.keywordPresent") },
+                                            { value: "absent", label: t("monitors.monitor.keywordAbsent") }
                                         ],
                                         (mode) => set({ keywordAbsent: mode === "absent" })
                                     )}
-                                    {text("jsonPath", t("monitor.jsonPath"), {
+                                    {text("jsonPath", t("monitors.monitor.jsonPath"), {
                                         error: errors.jsonPath,
-                                        hint: t("monitor.jsonPathHint")
+                                        hint: t("monitors.monitor.jsonPathHint")
                                     })}
-                                    {text("jsonExpect", t("monitor.jsonExpect"), {
+                                    {text("jsonExpect", t("monitors.monitor.jsonExpect"), {
                                         error: errors.jsonExpect,
-                                        hint: t("monitor.jsonExpectHint")
+                                        hint: t("monitors.monitor.jsonExpectHint")
                                     })}
                                 </div>
-                                {toggle(t("monitor.follow"), values.followRedirects, (on) =>
+                                {toggle(t("monitors.monitor.follow"), values.followRedirects, (on) =>
                                     set({ followRedirects: on })
                                 )}
                                 {manager ? (
                                     <Field
-                                        label={t("monitor.headers")}
-                                        error={errors.headers ? t("errors.headers") : null}
-                                        hint={t("monitor.headersHint")}
+                                        label={t("monitors.monitor.headers")}
+                                        error={errors.headers ? t("monitors.errors.headers") : null}
+                                        hint={t("monitors.monitor.headersHint")}
                                     >
                                         {(fieldId) => (
                                             <Textarea
@@ -418,7 +396,7 @@ export function MonitorDialog({
                                     </Field>
                                 ) : null}
                                 {manager && !SAFE_METHODS.includes(values.method) ? (
-                                    <Field label={t("monitor.body")}>
+                                    <Field label={t("monitors.monitor.body")}>
                                         {(fieldId) => (
                                             <Textarea
                                                 id={fieldId}
@@ -436,54 +414,76 @@ export function MonitorDialog({
                         ) : null}
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             {kind === "http" || kind === "tls"
-                                ? text("certWarnDays", t("monitor.certWarn"), {
+                                ? text("certWarnDays", t("monitors.monitor.certWarn"), {
                                       error: errors.certWarnDays,
-                                      hint: t("monitor.certWarnHint"),
+                                      hint: t("monitors.monitor.certWarnHint"),
                                       inputMode: "numeric",
                                       max: 2
                                   })
                                 : null}
                             {kind === "http" || kind === "tcp" || kind === "icmp" || kind === "ping"
-                                ? text("maxLatencyMs", t("monitor.maxLatency"), {
+                                ? text("maxLatencyMs", t("monitors.monitor.maxLatency"), {
                                       error: errors.maxLatencyMs,
-                                      hint: t("monitor.maxLatencyHint"),
+                                      hint: t("monitors.monitor.maxLatencyHint"),
                                       inputMode: "numeric",
                                       max: 5
                                   })
                                 : null}
                             {push ? null : (
                                 <>
-                                    {text("intervalSec", t("check.interval"), {
+                                    {text("intervalSec", t("monitors.check.interval"), {
                                         required: true,
                                         error: errors.intervalSec,
-                                        hint: t("check.intervalHint", {
+                                        hint: t("monitors.check.intervalHint", {
                                             min: MIN_INTERVAL_SEC.toString(),
                                             max: MAX_INTERVAL_SEC.toString()
                                         }),
                                         inputMode: "numeric",
                                         max: 4
                                     })}
-                                    {text("timeoutSec", t("check.timeout"), {
+                                    {text("timeoutSec", t("monitors.check.timeout"), {
                                         required: true,
                                         error: errors.timeoutMs,
-                                        hint: t("check.timeoutHint"),
+                                        hint: t("monitors.check.timeoutHint"),
                                         inputMode: "decimal",
                                         max: 4
                                     })}
                                 </>
                             )}
-                            {text("failAfter", t("monitor.failAfter"), {
+                            {text("failAfter", t("monitors.monitor.failAfter"), {
                                 required: true,
                                 error: errors.failAfter,
-                                hint: t("monitor.failAfterHint"),
+                                hint: t("monitors.monitor.failAfterHint"),
                                 inputMode: "numeric",
                                 max: 2
                             })}
                         </div>
-                        {toggle(t("check.enabled"), values.enabled, (enabled) => set({ enabled }))}
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            {(["maintenanceStartsAt", "maintenanceEndsAt"] as const).map((key) => (
+                                <Field
+                                    key={key}
+                                    label={t(`monitors.form.${key}`)}
+                                    error={
+                                        key === "maintenanceEndsAt" && errors.maintenanceEndsAt
+                                            ? t("monitors.errors.endsBeforeStart")
+                                            : null
+                                    }
+                                >
+                                    {(fieldId) => (
+                                        <DateInput
+                                            id={fieldId}
+                                            mode="datetime"
+                                            value={values[key]}
+                                            onChange={(event) => set({ [key]: event.target.value })}
+                                        />
+                                    )}
+                                </Field>
+                            ))}
+                        </div>
+                        {toggle(t("monitors.check.enabled"), values.enabled, (enabled) => set({ enabled }))}
                     </details>
                 </>
             )}
-        </FormDialog>
+        </MonitorForm>
     );
 }

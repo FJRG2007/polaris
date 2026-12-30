@@ -28,10 +28,9 @@ export default async function StatusPagesPage({
         params.then((all) => all.path)
     ]);
     const path = Array.isArray(raw) ? raw : raw ? [raw] : [];
-    const [id, section = "overview", monitor] = path;
+    const [id, section = "overview"] = path;
     if (id !== undefined && !UUID.test(id)) notFound();
-    if (path.length > 3 || !(SECTIONS as readonly string[]).includes(section)) notFound();
-    if (monitor !== undefined && (section !== "monitors" || !UUID.test(monitor))) notFound();
+    if (path.length > 2 || !(SECTIONS as readonly string[]).includes(section)) notFound();
     const manager = await access.isStatusManager(user);
     if (!manager) {
         const reaches = id
@@ -44,7 +43,6 @@ export default async function StatusPagesPage({
         <StatusPagesScreen
             pageId={id ?? null}
             section={section as Section}
-            monitorId={monitor ?? null}
             manager={manager}
         />
     );

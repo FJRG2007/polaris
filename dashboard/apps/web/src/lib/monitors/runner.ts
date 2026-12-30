@@ -10,10 +10,10 @@
  */
 
 import { probe } from "./probe";
-import { prisma } from "@polaris/db";
+import { prisma, type Prisma } from "@polaris/db";
+import * as checks from "./checks";
 import { tellCertExpiring, tellMonitor } from "./alerts";
-import { DAY_RETENTION_DAYS, SAMPLE_RETENTION_MS, dayStart } from "../model/uptime";
-import * as checks from "../model/checks";
+import { DAY_RETENTION_DAYS, SAMPLE_RETENTION_MS, dayStart } from "@polaris/core";
 
 const BATCH = 100;
 const CONCURRENCY = 8;
@@ -47,9 +47,14 @@ const DUE_SELECT = {
     failAfter: true,
     failStreak: true,
     alertedDownAt: true,
-    component: {
-        select: { id: true, name: true, pageId: true, page: { select: { title: true } } }
-    }
+    name: true,
+    createdById: true,
+    failingSince: true,
+    maintenanceStartsAt: true,
+    maintenanceEndsAt: true,
+    outages: { where: { endedAt: null }, take: 1, select: { id: true } },
+    // The status pages showing it, for their maintenance and their editors.
+    links: { select: { component: { select: { id: true, pageId: true } } } }
 } as const;
 
 export interface DueCheck {
@@ -81,7 +86,13 @@ export interface DueCheck {
     failAfter?: number;
     failStreak?: number;
     alertedDownAt?: Date | null;
-    component?: { id: string; name: string; pageId: string; page: { title: string } };
+    name?: string;
+    createdById?: string | null;
+    failingSince?: Date | null;
+    maintenanceStartsAt?: Date | null;
+    maintenanceEndsAt?: Date | null;
+    outages?: readonly { id: string }[];
+    links?: readonly { component: { id: string; pageId: string } }[];
 }
 
 export function specOf(row: DueCheck): checks.CheckSpec {
@@ -125,18 +136,54 @@ async function claim(row: DueCheck): Promise<boolean> {
     return count === 1;
 }
 
-/** Whether a maintenance window covers the check's service right now. */
+/** Whether the monitor's own window, or one of a status page showing it,
+ *  covers this instant. */
 async function inMaintenance(row: DueCheck, at: Date): Promise<boolean> {
-    if (!row.component) return false;
+    const { maintenanceStartsAt: from, maintenanceEndsAt: to } = row;
+    if (from && to && from <= at && to > at) return true;
+    if (!row.links?.length) return false;
     const covering = await prisma.statusMaintenance.count({
         where: {
-            pageId: row.component.pageId,
-            componentIds: { has: row.component.id },
+            OR: row.links.map((link) => ({
+                pageId: link.component.pageId,
+                componentIds: { has: link.component.id }
+            })),
             startsAt: { lte: at },
             endsAt: { gt: at }
         }
     });
     return covering > 0;
+}
+
+/**
+ * The downtime record: an outage opens once the failures reach the monitor's
+ * threshold, dated from the first of them, and closes on the next good run.
+ * Kept whether or not anybody is being told (a maintenance window still
+ * happened).
+ */
+function outageWrites(
+    row: DueCheck,
+    outcome: checks.CheckOutcome,
+    streak: number,
+    at: Date
+): Prisma.PrismaPromise<unknown>[] {
+    const open = Boolean(row.outages?.length);
+    if (outcome.ok) {
+        return open
+            ? [
+                  prisma.monitorOutage.updateMany({
+                      where: { checkId: row.id, endedAt: null },
+                      data: { endedAt: at }
+                  })
+              ]
+            : [];
+    }
+    if (open || streak < (row.failAfter ?? checks.DEFAULT_FAIL_AFTER)) return [];
+    return [
+        prisma.monitorOutage.create({
+            data: { checkId: row.id, startedAt: row.failingSince ?? at, error: outcome.error }
+        })
+    ];
 }
 
 async function runOne(row: DueCheck): Promise<void> {
@@ -193,6 +240,7 @@ async function runOne(row: DueCheck): Promise<void> {
                 lastCheckedAt: at,
                 failStreak: alert.failStreak,
                 alertedDownAt: alert.alertedDownAt,
+                failingSince: outcome.ok ? null : (row.failingSince ?? at),
                 ...(certExpiresAt ? { certExpiresAt } : {}),
                 ...(certDue ? { certWarnedFor: certExpiresAt } : {})
             }
@@ -220,7 +268,8 @@ async function runOne(row: DueCheck): Promise<void> {
                 up: { increment: outcome.ok ? 1 : 0 },
                 latencySum: { increment: outcome.ok ? (outcome.latencyMs ?? 0) : 0 }
             }
-        })
+        }),
+        ...outageWrites(row, outcome, alert.failStreak, at)
     ]);
     // Told after it is recorded: a send that fails never costs the run.
     if (alert.notify) await tellMonitor(row, alert.notify, outcome.error);
@@ -254,7 +303,7 @@ export async function runDueChecks(now = new Date()): Promise<number> {
                 // A check deleted mid-run, or a database hiccup: the claim
                 // already moved nextRunAt, so it runs again at its next interval.
                 console.warn(
-                    `[status-pages] check ${row.id} not recorded:`,
+                    `[monitors] check ${row.id} not recorded:`,
                     (caught as Error).message
                 );
             }
@@ -265,11 +314,14 @@ export async function runDueChecks(now = new Date()): Promise<number> {
 }
 
 /** Drops single results older than a day and daily rollups past the history. */
-export async function pruneStatusHistory(now = new Date()): Promise<void> {
+export async function pruneMonitorHistory(now = new Date()): Promise<void> {
     await prisma.statusSample.deleteMany({
         where: { at: { lt: new Date(now.getTime() - SAMPLE_RETENTION_MS) } }
     });
     await prisma.statusDay.deleteMany({
         where: { day: { lt: new Date(dayStart(now).getTime() - DAY_RETENTION_DAYS * 86_400_000) } }
+    });
+    await prisma.monitorOutage.deleteMany({
+        where: { endedAt: { lt: new Date(now.getTime() - DAY_RETENTION_DAYS * 86_400_000) } }
     });
 }

@@ -28,6 +28,7 @@ const WORD = "not the app: the same word for something else - a private DNS suff
 const NATIVE = "native: Cloud servers and Security scans are screens of Servers on every Polaris (`native-apps.ts`), never installed or uninstalled";
 
 // --- Backlog: moves to the app's manifest, each with its mechanism ----------
+const MONITORS = "core's Watch monitors also answer to whoever manages status pages, the app built on them; until monitor access comes from the app's manifest";
 
 const PERMISSION = "backlog: a permission still built into core's PERMISSIONS and the tables typed over it (STILL_IN_CORE in test/apps/app-permissions-not-in-core.test.ts); it leaves with the app's permissionDefs under the same key, so stored roles, keys and grants keep working";
 const SCOPES = "backlog: the key picker's, MCP scope table's and core permission table's rows for a permission still in core; they leave with it";
@@ -160,6 +161,8 @@ export const CORE_MENTIONS: Readonly<Record<string, Readonly<Record<string, read
     "apps/web/src/lib/mail/ses.ts": { "id:calendar": [1, CALENDAR_WORD] },
     "apps/web/src/lib/mail/types.ts": { "id:calendar": [1, CALENDAR_WORD] },
     "apps/web/src/lib/mcp/scope-table.ts": { "id:calendar": [4, SCOPES], "id:home": [8, HOME], "perm:arcade.calls": [1, PERMISSION], "perm:arcade.open": [1, PERMISSION], "perm:calendar.use": [4, PERMISSION], "perm:crm.use": [1, PERMISSION], "perm:games.console": [1, PERMISSION], "perm:games.manage": [2, PERMISSION], "perm:games.moderate": [2, PERMISSION], "perm:games.read": [2, PERMISSION], "perm:home.control": [2, PERMISSION], "perm:home.manage": [2, PERMISSION], "perm:home.read": [3, PERMISSION], "perm:status.manage": [1, PERMISSION], "perm:translate.use": [1, PERMISSION] },
+    "apps/web/src/lib/monitors/access.ts": { "perm:status.manage": [1, MONITORS] },
+    "apps/web/src/lib/monitors/alerts.ts": { "perm:status.manage": [1, MONITORS] },
     "apps/web/src/lib/network-service.ts": { "id:home": [3, HOME] },
     "apps/web/src/lib/notifications/notice-target.ts": { "id:home": [2, HOME] },
     "apps/web/src/lib/overview/catalog.ts": { "id:calendar": [3, OVERVIEW], "perm:calendar.use": [1, PERMISSION], "perm:games.read": [1, PERMISSION], "route:/calendar": [1, OVERVIEW], "route:/places": [1, OVERVIEW] },
