@@ -31,6 +31,7 @@ import { DISCOVERY_TOOLS } from "./discovery";
 import { WATCH_SEARCH, WATCH_TOOLS } from "./watch";
 import { AUTOMATION_TOOLS } from "./automations";
 import { GATEWAY_TOOLS } from "./gateway";
+import { REVIEW_BOARD_TOOLS } from "./review-boards";
 import type { McpSearchProvider } from "../search";
 
 const whoamiInput = z.object({});
@@ -91,7 +92,8 @@ export const MCP_TOOLS: readonly McpTool<never>[] = [
     ...DOCUMENT_TOOLS,
     ...MAIL_TOOLS,
     ...DATABASE_TOOLS,
-    ...GATEWAY_TOOLS
+    ...GATEWAY_TOOLS,
+    ...REVIEW_BOARD_TOOLS
 ];
 
 /**

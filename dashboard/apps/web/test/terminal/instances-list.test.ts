@@ -180,6 +180,12 @@ describe("listTerminals", () => {
         expect(owned[0]).toMatchObject({ os: "windows", version: "v0.2026.12.03.19.55.oss_00", outdated: true });
     });
 
+    it("says a release from before updates worked has to be downloaded by hand", async () => {
+        keys.push(key({ clientOs: "windows", clientVersion: "v0.2026.11.29.20.57.oss_00" }));
+        const { owned } = await listTerminals(ME);
+        expect(owned[0]).toMatchObject({ outdated: true, manualUpdate: true });
+    });
+
     it("does not call a fixed release, or one that has connected before, outdated", async () => {
         keys.push(key({ lastUsedUserAgent: "polaris-terminal/v0.2026.12.24.10.00.oss_00 (linux; x86_64)" }), key({ id: "key-2" }));
         instances.push({

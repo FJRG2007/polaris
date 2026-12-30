@@ -1,5 +1,5 @@
 {
-    "dashboard/apps/status-pages/src/routes/api/status-push/[token]/route.ts": "heartbeat a watched job calls: unguessable 256-bit token, records only that it beat, limited per address",
+    "dashboard/apps/web/src/app/api/status-push/[token]/route.ts": "heartbeat a watched job calls: unguessable 256-bit token, records only that it beat, limited per address",
     "dashboard/apps/arcade/src/routes/api/arcade/party/[code]/act/route.ts": "guests play with no account: needs the seat's random 128-bit token, strict schema, 10 actions a second a seat",
     "dashboard/apps/arcade/src/routes/api/arcade/party/[code]/image/[index]/route.ts": "question image for a match's screens: needs the match code and a seat's random 128-bit token, only once asked",
     "dashboard/apps/arcade/src/routes/api/arcade/party/[code]/route.ts": "ends a match: only with the host's random 128-bit token, strict schema",
@@ -85,6 +85,7 @@
     "dashboard/apps/web/src/app/api/polaris/identity/route.ts": "is-this-a-Polaris probe, no deployment detail: limited per address",
     "dashboard/apps/web/src/app/api/polaris/pwned/[prefix]/route.ts": "k-anonymity breached-password bucket for the extension: 5 hex characters only, limited per address",
     "dashboard/apps/web/src/app/api/polaris/season/route.ts": "seasonal artwork choice, no data: limited per address",
+    "dashboard/apps/web/src/app/api/polaris/terminal-release/route.ts": "redirect to the newest public Polaris Terminal installer, no data: limited per address",
     "dashboard/apps/web/src/app/api/router/unifi/inform/route.ts": "UniFi device inform: decrypted with the device's own key, unmanaged devices get 404",
     "dashboard/apps/web/src/app/api/s/[token]/delete/route.ts": "Drive share link actions: the share token and its permissions are checked per call",
     "dashboard/apps/web/src/app/api/s/[token]/list/route.ts": "Drive share link actions: the share token and its permissions are checked per call",

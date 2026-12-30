@@ -18,6 +18,7 @@ import * as core from "@polaris/core";
 import { McpRefusal, type McpCaller, type McpTool } from "../protocol";
 import * as runtime from "@/lib/agents/session-runtime";
 import * as sessions from "@/lib/agents/session-service";
+import * as queue from "@/lib/agents/session-queue";
 import { promptRefusal, startAgentSession } from "@/lib/agents/session-api";
 import { messageFromSession } from "@/lib/agents/session-lifecycle-shared";
 
@@ -147,6 +148,32 @@ const promptSessionTool: McpTool<z.infer<typeof promptInput>> = {
     }
 };
 
+const stopInput = z.object({ sessionId: z.string().uuid() });
+
+const stopSessionTool: McpTool<z.infer<typeof stopInput>> = {
+    name: "agent_session_stop",
+    // i18n-ignore shown by the calling client, which has no locale to ask for
+    title: "Stop an agent session",
+    description:
+        // i18n-ignore read by the calling model, not shown to a person
+        "Stop a running or stuck session, the way Stop on its screen does: a queued one leaves the line, a running one keeps its work. Stopping one that already ended does nothing.",
+    input: stopInput,
+    category: "development",
+    scope: "agents.manage",
+    readOnly: false,
+    destructive: true,
+    async run(input, caller) {
+        const session = await sessions.getSession(input.sessionId, caller.userId);
+        if (!session) throw new McpRefusal("No session with that id that this key can reach.");
+        if (session.id === caller.sessionId)
+            throw new McpRefusal("That is this session. It cannot stop itself.");
+        if (core.isSessionOver(session.state)) return { text: "Already stopped." };
+        if (!(await queue.cancelQueued(session.id))) await runtime.stopSession(session.id);
+        void queue.sweepSessionQueue().catch(() => 0);
+        return { text: "Stopped." };
+    }
+};
+
 const startInput = z.object({
     repo: z
         .string()
@@ -236,5 +263,6 @@ export const SESSION_TOOLS = [
     listSessionsTool,
     getSessionTool,
     promptSessionTool,
+    stopSessionTool,
     startSessionTool
 ] as unknown as McpTool<never>[];

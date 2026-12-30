@@ -16,17 +16,8 @@ import {
     type IncidentImpact,
     type IncidentState
 } from "../model/incidents";
-import {
-    HISTORY_DAYS,
-    componentState,
-    dayBars,
-    dayKey,
-    dayStart,
-    pageState,
-    uptimePercent,
-    type ComponentState,
-    type DayBar
-} from "../model/uptime";
+import { HISTORY_DAYS, dayKey, dayStart, uptimePercent } from "@polaris/core";
+import { componentState, dayBars, pageState, type ComponentState, type DayBar } from "../model/uptime";
 
 /** How far back resolved incidents are listed. */
 const INCIDENT_WINDOW_DAYS = 14;
@@ -94,13 +85,18 @@ export async function publicStatusPage(
                     id: true,
                     name: true,
                     description: true,
-                    checks: {
-                        where: { enabled: true },
+                    monitors: {
+                        // A paused monitor says nothing about the service.
+                        where: { check: { enabled: true } },
                         select: {
-                            lastStatus: true,
-                            days: {
-                                where: { day: { gte: since } },
-                                select: { day: true, total: true, up: true }
+                            check: {
+                                select: {
+                                    lastStatus: true,
+                                    days: {
+                                        where: { day: { gte: since } },
+                                        select: { day: true, total: true, up: true }
+                                    }
+                                }
                             }
                         }
                     }
@@ -148,7 +144,8 @@ export async function publicStatusPage(
     const activeWindows = page.maintenance.filter((window) => maintenanceActive(window, now));
 
     const components = page.components.map((component): PublicComponent => {
-        const rollups = component.checks.flatMap((check) =>
+        const checks = component.monitors.map((link) => link.check);
+        const rollups = checks.flatMap((check) =>
             check.days.map((day) => ({ day: dayKey(day.day), total: day.total, up: day.up }))
         );
         const inMaintenance = activeWindows.some((window) =>
@@ -159,7 +156,7 @@ export async function publicStatusPage(
             name: component.name,
             description: component.description,
             state: componentState(
-                component.checks.map((check) => check.lastStatus),
+                checks.map((check) => check.lastStatus),
                 inMaintenance
             ),
             uptime: uptimePercent(rollups),

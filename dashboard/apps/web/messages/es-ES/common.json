@@ -126,6 +126,7 @@
             "terminal.instance": "un terminal",
             "agents.artifact": "un entregable",
             "polar.project": "proyecto de Polar",
+            "polar.board": "una revision",
             "task.task": "una tarea",
             "place.place": "un lugar",
             "mail.mailbox": "un buzón"
