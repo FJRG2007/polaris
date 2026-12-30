@@ -3659,7 +3659,102 @@
                 }
             }
         },
-        "swingTo": "{axis}: {position}"
+        "swingTo": "{axis}: {position}",
+        "simple": {
+            "startTitle": "¿Cómo empieza?",
+            "starters": {
+                "change": {
+                    "title": "Cambia algo",
+                    "hint": "Se enciende, se apaga, se abre"
+                },
+                "sensor": {
+                    "title": "Un sensor",
+                    "hint": "Movimiento, puerta o calor"
+                },
+                "time": {
+                    "title": "A una hora",
+                    "hint": "Los días que elijas"
+                },
+                "sun": {
+                    "title": "Sol: entra o sale",
+                    "hint": "Según el sol donde estás"
+                },
+                "sync": {
+                    "title": "Mantener iguales",
+                    "hint": "Cambia uno y siguen todos"
+                },
+                "manual": {
+                    "title": "Solo cuando yo",
+                    "hint": "La ejecutas tú, como escena"
+                }
+            },
+            "when": "Cuándo",
+            "or": "o",
+            "and": "y",
+            "then": "luego",
+            "onlyIf": "Solo si",
+            "do": "Hacer",
+            "sentence": "Cuando {when}: {then}",
+            "chooseDevices": "Elegir equipos",
+            "chooseDevice": "Elegir equipo",
+            "changeDevices": "Cambiar",
+            "searchDevices": "Buscar equipos",
+            "noRoom": "Sin sala",
+            "noDevices": "No hay equipos",
+            "goneDevice": "Ya no está",
+            "loadFailed": "No se cargó",
+            "retry": "Reintentar",
+            "more": "Ver más",
+            "done": "Listo",
+            "remove": "Quitar",
+            "changes": "Cambia",
+            "turns": {
+                "on": "Enciende",
+                "off": "Se apaga"
+            },
+            "door": {
+                "open": "Puerta abre",
+                "closed": "Se cierra"
+            },
+            "above": "Sube de",
+            "below": "Baja de",
+            "value": "Valor",
+            "at": "A las",
+            "sun": {
+                "sunset": "Al ocaso",
+                "sunrise": "Al alba"
+            },
+            "moreOptions": "Más ajustes",
+            "forMinutes": "Al menos (minutos)",
+            "add": {
+                "device": "Usar equipos",
+                "notify": "Enviar un aviso",
+                "run": "Activar escena"
+            },
+            "actions": {
+                "turn-on": "Sí",
+                "turn-off": "No",
+                "toggle": "Alterna",
+                "lock": "Echar",
+                "unlock": "Abrir",
+                "unlatch": "Soltar",
+                "set-temperature": "Temperatura"
+            },
+            "temperature": "Grados",
+            "message": "Mensaje",
+            "scene": "Escena",
+            "from": "Desde",
+            "to": "Hasta",
+            "conditions": {
+                "time": "Horario",
+                "weekday": "Días",
+                "sun": "De noche",
+                "device": "Un equipo"
+            },
+            "syncTitle": "Mantener iguales",
+            "syncPickTwo": "Elige dos o más.",
+            "syncHint": "Enciende o apaga uno y los demás le siguen."
+        }
     },
     "overview": {
         "upsTitle": "Equipos SAI",

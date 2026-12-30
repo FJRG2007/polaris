@@ -3659,7 +3659,102 @@
                 }
             }
         },
-        "swingTo": "{axis}: {position}"
+        "swingTo": "{axis}: {position}",
+        "simple": {
+            "startTitle": "How should it start?",
+            "starters": {
+                "change": {
+                    "title": "A device changes",
+                    "hint": "Turns on, turns off, opens, locks"
+                },
+                "sensor": {
+                    "title": "A sensor",
+                    "hint": "Motion, a door, temperature"
+                },
+                "time": {
+                    "title": "At a time",
+                    "hint": "On the days you pick"
+                },
+                "sun": {
+                    "title": "Sunset or sunrise",
+                    "hint": "Follows the sun where you are"
+                },
+                "sync": {
+                    "title": "Keep devices in sync",
+                    "hint": "Switch one, the rest follow"
+                },
+                "manual": {
+                    "title": "Only when I run it",
+                    "hint": "You start it yourself, like a scene"
+                }
+            },
+            "when": "When",
+            "or": "or",
+            "and": "and",
+            "then": "then",
+            "onlyIf": "Only if",
+            "do": "Do",
+            "sentence": "When {when}: {then}",
+            "chooseDevices": "Choose devices",
+            "chooseDevice": "Choose a device",
+            "changeDevices": "Change",
+            "searchDevices": "Search devices",
+            "noRoom": "No room",
+            "noDevices": "No devices found",
+            "goneDevice": "Device removed",
+            "loadFailed": "Could not load",
+            "retry": "Try again",
+            "more": "Show more",
+            "done": "Done",
+            "remove": "Remove",
+            "changes": "Changes",
+            "turns": {
+                "on": "Turns on",
+                "off": "Turns off"
+            },
+            "door": {
+                "open": "Door opens",
+                "closed": "Door closes"
+            },
+            "above": "Goes above",
+            "below": "Goes below",
+            "value": "Value",
+            "at": "At",
+            "sun": {
+                "sunset": "Sunset",
+                "sunrise": "Sunrise"
+            },
+            "moreOptions": "More options",
+            "forMinutes": "For at least (minutes)",
+            "add": {
+                "device": "Control devices",
+                "notify": "Send a notification",
+                "run": "Run a scene"
+            },
+            "actions": {
+                "turn-on": "On",
+                "turn-off": "Off",
+                "toggle": "Toggle",
+                "lock": "Lock",
+                "unlock": "Unlock",
+                "unlatch": "Unlatch",
+                "set-temperature": "Temperature"
+            },
+            "temperature": "Degrees",
+            "message": "Message",
+            "scene": "Scene",
+            "from": "From",
+            "to": "To",
+            "conditions": {
+                "time": "Time of day",
+                "weekday": "Days",
+                "sun": "After dark",
+                "device": "A device is"
+            },
+            "syncTitle": "Keep these in sync",
+            "syncPickTwo": "Pick two or more devices.",
+            "syncHint": "Switch any of them on or off and the others follow."
+        }
     },
     "overview": {
         "upsTitle": "UPS units",
