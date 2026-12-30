@@ -85,6 +85,7 @@
     "dashboard/apps/web/src/app/api/polaris/identity/route.ts": "is-this-a-Polaris probe, no deployment detail: limited per address",
     "dashboard/apps/web/src/app/api/polaris/pwned/[prefix]/route.ts": "k-anonymity breached-password bucket for the extension: 5 hex characters only, limited per address",
     "dashboard/apps/web/src/app/api/polaris/season/route.ts": "seasonal artwork choice, no data: limited per address",
+    "dashboard/apps/web/src/app/api/polaris/terminal-release/route.ts": "redirect to the newest public Polaris Terminal installer, no data: limited per address",
     "dashboard/apps/web/src/app/api/router/unifi/inform/route.ts": "UniFi device inform: decrypted with the device's own key, unmanaged devices get 404",
     "dashboard/apps/web/src/app/api/s/[token]/delete/route.ts": "Drive share link actions: the share token and its permissions are checked per call",
     "dashboard/apps/web/src/app/api/s/[token]/list/route.ts": "Drive share link actions: the share token and its permissions are checked per call",

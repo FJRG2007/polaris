@@ -2773,6 +2773,7 @@
             "offline": "Not connected",
             "offlineHint": "Open Polaris Terminal on that computer, signed in to this account. It reconnects by itself.",
             "neverConnectedHint": "Signed in, not connected yet. Open Polaris Terminal on that computer; it connects by itself. If it stays like this, choose Update Polaris Terminal there.",
+            "manualUpdateHint": "This version of Polaris Terminal cannot connect or update itself. Download the latest one below and install it on that computer; it then connects.",
             "outdatedHint": "This version of Polaris Terminal cannot connect. Open it on that computer, choose Update Polaris Terminal when it appears, and allow it if the computer asks. It connects once updated.",
             "startAtLoginHint": "To reach it after that computer restarts, turn on Start Polaris Terminal at login in its Settings > Features.",
             "download": "Download latest version",

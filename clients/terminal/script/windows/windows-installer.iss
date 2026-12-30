@@ -104,6 +104,9 @@ SetupMutex={#AppMutexName}Setup
 MinVersion=10.0.18362
 ; Tell Windows Explorer to reload the environment so that path changes take effect.
 ChangesEnvironment=true
+; Tells Explorer to drop its cached icons: icon.ico keeps one path across
+; versions, so an update could go on showing the previous one.
+ChangesAssociations=yes
 RedirectionGuard=no
 ; Sign the setup engine and uninstaller so that the temporary bootstrapper
 ; extracted to %TEMP% is Authenticode-signed.  This prevents Microsoft Defender

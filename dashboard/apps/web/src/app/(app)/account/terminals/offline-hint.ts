@@ -5,6 +5,7 @@ export type OfflineHintKey =
     | "unreachableHint"
     | "offlineHint"
     | "outdatedHint"
+    | "manualUpdateHint"
     | "neverConnectedHint"
     | "startAtLoginHint";
 
@@ -18,16 +19,34 @@ const STARTS_AT_LOGIN = new Set(["windows", "macos"]);
  * stays unreachable until somebody opens the app.
  */
 export function offlineHintKeys(
-    terminal: Pick<TerminalView, "controlWithheld" | "reachable" | "lastSeenAt" | "outdated" | "os">
+    terminal: Pick<TerminalView, "controlWithheld" | "reachable" | "lastSeenAt" | "outdated" | "manualUpdate" | "os">
 ): OfflineHintKey[] {
     if (terminal.controlWithheld) return ["controlWithheldHint"];
     if (!terminal.reachable) return ["unreachableHint"];
     const why = terminal.lastSeenAt
         ? "offlineHint"
-        : terminal.outdated
-          ? "outdatedHint"
-          : "neverConnectedHint";
+        : terminal.manualUpdate
+          ? "manualUpdateHint"
+          : terminal.outdated
+            ? "outdatedHint"
+            : "neverConnectedHint";
     return STARTS_AT_LOGIN.has(terminal.os?.toLowerCase() ?? "")
         ? [why, "startAtLoginHint"]
         : [why];
+}
+
+/** Where "Download latest version" goes: the installer for the terminal's
+ *  system, or the release itself when the system is not known. */
+export function terminalDownloadHref(os: string | null): string {
+    const name = os?.toLowerCase() ?? "";
+    // "darwin" contains "win", so the Mac is asked first.
+    const system = /mac|darwin/.test(name)
+        ? "macos"
+        : name.startsWith("win")
+          ? "windows"
+          : name.includes("linux")
+            ? "linux"
+            : null;
+    const route = "/api/polaris/terminal-release";
+    return system ? `${route}?os=${system}` : route;
 }
