@@ -18737,6 +18737,8 @@ model StatusCheck {
     keywordAbsent   Boolean   @default(false)
     jsonPath        String    @default("")
     jsonExpect      String    @default("")
+    // http: `Name` or `Name: text` the response must carry; empty checks nothing.
+    expectHeader    String    @default("")
     // Slower than this counts as down; null accepts any.
     maxLatencyMs    Int?
     // Days before expiry to be told; null never. certWarnedFor is the expiry

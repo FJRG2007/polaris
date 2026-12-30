@@ -28,6 +28,7 @@ export interface MonitorView {
     readonly keywordAbsent: boolean;
     readonly jsonPath: string;
     readonly jsonExpect: string;
+    readonly expectHeader: string;
     readonly maxLatencyMs: number | null;
     readonly certWarnDays: number | null;
     readonly certExpiresAt: string | null;
