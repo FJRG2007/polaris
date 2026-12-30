@@ -57,8 +57,9 @@ async function post(url: string, secret: string, body: string): Promise<string> 
                 body,
                 timeoutMs: 10_000
             },
-            // Set by whoever runs the page, who may well point it at home.
-            { allowPrivate: true }
+            // Anybody who edits a page can set this: it never reaches inside the
+            // network, and a redirect is not followed.
+            { allowPrivate: false }
         );
         await answer.body?.cancel();
         return answer.ok ? "" : `HTTP ${answer.status}`;
