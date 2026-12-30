@@ -61,10 +61,29 @@ interface Link {
     readonly session: protocol.TuyaSession;
 }
 
+/** The last connection to each device: most admit one client at a time, so a
+ *  command and a watching read take turns rather than one of them failing. */
+const turns = new Map<string, Promise<unknown>>();
+
 async function withLink<T>(
     target: TuyaLanTarget,
     run: (link: Link) => Promise<T>,
     answerMs = ANSWER_MS
+): Promise<T> {
+    const open = () => connectLink(target, run, answerMs);
+    const mine = (turns.get(target.id) ?? Promise.resolve()).then(open, open);
+    turns.set(target.id, mine);
+    try {
+        return await mine;
+    } finally {
+        if (turns.get(target.id) === mine) turns.delete(target.id);
+    }
+}
+
+async function connectLink<T>(
+    target: TuyaLanTarget,
+    run: (link: Link) => Promise<T>,
+    answerMs: number
 ): Promise<T> {
     if (forbiddenAddress(target.address)) {
         throw new TuyaLanError("That address is not one Polaris dials", "unreachable");

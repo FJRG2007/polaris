@@ -322,6 +322,70 @@ export async function tuyaLocalRead(
     return { devices: out, reach };
 }
 
+/** How often the devices found on this network are asked whether a switch on
+ *  them moved. */
+export const WATCH_MS = 3_000;
+
+/**
+ * Hear a press at the wall: ask each device found locally for its points, and
+ * call `changed` when an on/off one differs from the last answer - any gang of
+ * any device. No call to the cloud until something did change. A device that
+ * does not answer is left as it was; the account's own read decides where it
+ * is. Resolves when `signal` aborts (`DeviceDriver.listen`).
+ */
+export async function tuyaLocalWatch(
+    account: string,
+    credentials: Credentials,
+    changed: (externalIds: readonly string[]) => void,
+    signal: AbortSignal
+): Promise<void> {
+    const seen = new Map<string, string>();
+    while (!signal.aborted) {
+        const book = bookOf(account, credentials);
+        const found = [...book.where.entries()];
+        let next = 0;
+        let moved = false;
+        const worker = async () => {
+            for (let index = next++; index < found.length; index = next++) {
+                const [id, where] = found[index]!;
+                const entry = book.known.get(id);
+                if (!entry || signal.aborted) continue;
+                try {
+                    const dps = await lan.readTuyaLocal(
+                        { id, localKey: entry.key, ...where },
+                        { guess: true }
+                    );
+                    // On/off points only: a meter's figures change all the time.
+                    const switches = JSON.stringify(
+                        Object.entries(dps)
+                            .filter(([, value]) => typeof value === "boolean")
+                            .sort(([a], [b]) => a.localeCompare(b))
+                    );
+                    const before = seen.get(id);
+                    if (before !== undefined && before !== switches) moved = true;
+                    seen.set(id, switches);
+                } catch {
+                    // Not answering now.
+                }
+            }
+        };
+        await Promise.all(Array.from({ length: Math.min(READ_CONCURRENCY, found.length) }, worker));
+        if (signal.aborted) return;
+        // Not named: the point that moved is a number, the rows are by code.
+        if (moved) changed([]);
+        await new Promise<void>((resolve) => {
+            const done = () => {
+                clearTimeout(timer);
+                signal.removeEventListener("abort", done);
+                resolve();
+            };
+            const timer = setTimeout(done, WATCH_MS);
+            timer.unref?.();
+            signal.addEventListener("abort", done);
+        });
+    }
+}
+
 /** A device that stopped answering where it was: looked for at the next look,
  *  like any other device not yet found, rather than straight away. */
 function forgetPlace(book: Book, id: string, caught: unknown): void {

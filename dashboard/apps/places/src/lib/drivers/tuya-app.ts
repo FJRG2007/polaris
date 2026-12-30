@@ -167,6 +167,9 @@ export const tuyaAppDriver: DeviceDriver = {
         return snapshots;
     },
 
+    listen: (credentials, changed, signal) =>
+        local.tuyaLocalWatch(accountOf(credentials), credentials, changed, signal),
+
     batching: {
         unit: tuyaUnit,
         async send(credentials, writes) {

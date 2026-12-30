@@ -309,3 +309,65 @@ describe("local first, cloud when it cannot", () => {
         ).toEqual({ relay_status: 38 });
     });
 });
+
+describe("watching for a press at the wall", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("says so when any gang moves, and not for a figure", async () => {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        announced();
+        const credentials = {
+            [local.LAN_KEYS_FIELD]: JSON.stringify({
+                [ID]: { k: KEY, d: { switch_1: 1, switch_2: 2 } }
+            })
+        };
+        await local.tuyaLocalRead("fixture", credentials, null, { dpMap: async () => ({}) });
+        await local.settleTuyaLocal("fixture");
+        let changes = 0;
+        const stop = new AbortController();
+        const watching = local.tuyaLocalWatch(
+            "fixture",
+            credentials,
+            () => (changes += 1),
+            stop.signal
+        );
+        // Small steps, letting the fake socket answer between them: a jump of a
+        // whole interval would time the read out before the device spoke.
+        const rounds = async (count: number) => {
+            const until = connections + count;
+            for (let step = 0; step < 500 && connections < until; step += 1) {
+                await vi.advanceTimersByTimeAsync(100);
+                for (let turn = 0; turn < 10; turn += 1)
+                    await new Promise((resolve) => setImmediate(resolve));
+            }
+            expect(connections).toBeGreaterThanOrEqual(until);
+        };
+        await rounds(2);
+        device.dps["7"] = 30;
+        await rounds(2);
+        expect(changes).toBe(0);
+        device.dps["2"] = false;
+        await rounds(2);
+        expect(changes).toBe(1);
+        stop.abort();
+        await watching;
+    });
+});
+
+describe("two askers of one device", () => {
+    it("take turns, since it admits one connection at a time", async () => {
+        let open = 0;
+        let most = 0;
+        lan.setTuyaConnector(() => {
+            const socket = device.socket() as unknown as { destroy(): void };
+            most = Math.max(most, (open += 1));
+            socket.destroy = () => void (open -= 1);
+            return socket as never;
+        });
+        await Promise.all([
+            lan.readTuyaLocal(target("3.3")),
+            lan.writeTuyaLocal(target("3.3"), { "1": true })
+        ]);
+        expect(most).toBe(1);
+    });
+});

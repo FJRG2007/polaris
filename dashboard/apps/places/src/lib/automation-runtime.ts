@@ -15,6 +15,7 @@
  * Server-only.
  */
 
+import { causeContext } from "./automation-cause";
 import { mayAt } from "./limit";
 import { litterView } from "./litter-kinds";
 import { profileView } from "./profile-kinds";
@@ -253,11 +254,15 @@ export function automationEngine(): AutomationEngine {
             });
         },
         wake(ms) {
-            const timer = setTimeout(() => {
-                void automationEngine()
-                    .drain()
-                    .catch((error) => console.error("places: automations could not run:", error));
-            }, ms);
+            const timer = causeContext.exit(() =>
+                setTimeout(() => {
+                    void automationEngine()
+                        .drain()
+                        .catch((error) =>
+                            console.error("places: automations could not run:", error)
+                        );
+                }, ms)
+            );
             timer.unref?.();
         }
     });

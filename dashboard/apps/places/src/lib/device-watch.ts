@@ -48,6 +48,7 @@
 
 import { prisma } from "@polaris/db";
 import * as push from "./device-push";
+import { causeContext } from "./automation-cause";
 import { host } from "@polaris/app-host";
 import { NODE_APP, triggerOfNode } from "./automation-nodes";
 import { devicesReadBy, type AutomationDefinition } from "./automation-kinds";
@@ -404,7 +405,14 @@ async function tick(installedAppId: string, watch: Watch): Promise<void> {
         // The makes that push are heard between passes too (`device-push`). A
         // channel that cannot be kept never costs the timer its pass.
         try {
-            push.keepListening(installedAppId, list, (id) => readAccounts(installedAppId, [id]));
+            push.keepListening(installedAppId, list, async (id) => {
+                // A read already under way may have passed the device before it
+                // changed. Waited for rather than overlapped: two at once can each
+                // write the state off as the older one.
+                const at = Date.now();
+                await shared().inflight.get(id)?.read;
+                return readAccounts(installedAppId, [id], new Map([[id, at]]));
+            });
         } catch (error) {
             console.error("places: the devices could not be listened to:", error);
         }
@@ -542,7 +550,10 @@ function schedule(installedAppId: string, watch: Watch, delayMs: number): void {
         clearTimeout(watch.timer);
     }
     watch.dueAt = dueAt;
-    watch.timer = setTimeout(() => void tick(installedAppId, watch), delayMs);
+    // Out of whatever run sent the command this follows: the loop outlives it.
+    watch.timer = causeContext.exit(() =>
+        setTimeout(() => void tick(installedAppId, watch), delayMs)
+    );
     watch.timer.unref?.();
 }
 
