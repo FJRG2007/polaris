@@ -220,7 +220,25 @@ export function rdpDetail(error: unknown): string | null {
     return line.length > 300 ? `${line.slice(0, 299)}...` : line;
 }
 
-export async function openRdp(options: EngineOptions, events: EngineEvents): Promise<Engine> {
+/**
+ * The events, answered once: Disconnect ends the session on the screen at once,
+ * so a client that froze, and never reports its own end, cannot hold the screen
+ * on a dead desktop with a button that does nothing.
+ */
+export function endingOnce(events: EngineEvents): EngineEvents {
+    let over = false;
+    return {
+        ...events,
+        ended: (...args: Parameters<EngineEvents["ended"]>) => {
+            if (over) return;
+            over = true;
+            events.ended(...args);
+        }
+    };
+}
+
+export async function openRdp(options: EngineOptions, given: EngineEvents): Promise<Engine> {
+    const events = endingOnce(given);
     const [rdp] = await Promise.all([
         import("@devolutions/iron-remote-desktop-rdp"),
         import("@devolutions/iron-remote-desktop")
@@ -389,12 +407,18 @@ export async function openRdp(options: EngineOptions, events: EngineEvents): Pro
         resize: (width, height) => ui.resize(width, height),
         disconnect: () => {
             ending = true;
-            ui.shutdown();
+            try {
+                ui.shutdown();
+            } catch (error) {
+                console.error("polaris: the remote desktop client did not shut down:", error);
+            }
+            events.ended(null);
         }
     };
 }
 
-export async function openVnc(options: EngineOptions, events: EngineEvents): Promise<Engine> {
+export async function openVnc(options: EngineOptions, given: EngineEvents): Promise<Engine> {
+    const events = endingOnce(given);
     const { default: RFB } = await import("@novnc/novnc");
     const rfb = new RFB(options.container, options.url, {
         wsProtocols: [options.token],
@@ -484,7 +508,12 @@ export async function openVnc(options: EngineOptions, events: EngineEvents): Pro
         disconnect: () => {
             ending = true;
             window.removeEventListener("focus", paste);
-            rfb.disconnect();
+            try {
+                rfb.disconnect();
+            } catch (error) {
+                console.error("polaris: the remote desktop client did not disconnect:", error);
+            }
+            events.ended(null);
         }
     };
 }
