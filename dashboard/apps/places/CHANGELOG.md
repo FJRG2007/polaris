@@ -2,6 +2,7 @@
 
 Newest first. The first item is what Settings -> Apps shows beside an update.
 
+- 0.1.8: A change at a Matter device or button now reaches automations as it happens.
 - 0.1.7: A second-generation Shelly pressed at the wall now reaches automations as it happens.
 - 0.1.6: Hue lights changed at a switch or in the Hue app now reach automations as it happens.
 - 0.1.5: A Tuya switch pressed at the wall now reaches automations as it happens, and automations no longer mistake later presses for their own doing.

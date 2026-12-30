@@ -214,6 +214,28 @@ export function nodeAttributes(attributes) {
 }
 
 /**
+ * The node whose devices a server event changes, or null for an event that
+ * changes nothing Polaris reads: a press, a node coming, going or changing as a
+ * whole, or an attribute of one of the clusters above.
+ *
+ * @param {any} frame An event frame as the server sends it.
+ * @returns {number | null}
+ */
+export function changedNode(frame) {
+    const data = frame?.data;
+    let node = null;
+    if (frame?.event === "attribute_updated" && Array.isArray(data)) {
+        const cluster = Number(String(data[1]).split("/")[1]);
+        if (NODE_CLUSTERS.has(cluster)) node = data[0];
+    } else if (frame?.event === "node_event" || frame?.event === "node_updated") {
+        node = data?.node_id;
+    } else if (frame?.event === "node_removed") {
+        node = data;
+    }
+    return Number.isSafeInteger(node) ? node : null;
+}
+
+/**
  * The node a path names: `/nodes/<node>` and what follows it.
  *
  * @param {string} pathname

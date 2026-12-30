@@ -22,7 +22,7 @@ checked per protocol.
 | mqtt-discovery | MQTT state and availability topics, plus poll | same | Partial: other state topics wait for the poll |
 | hue-bridge | Bridge event stream | CLIP v2 event stream (aiohue) | Fixed, BUG-0512 |
 | shelly-local | Gen2 WebSocket; Gen1 polled | Gen2 WebSocket (aioshelly) | Fixed, BUG-0513 |
-| matter | Poll | Subscriptions (matter.js) | Wrong, BUG-0514 |
+| matter | The Matter server's subscription, over the bridge | python-matter-server events (matterjs-server; HA matter) | Fixed, BUG-0514 |
 | philips-coap | Poll | CoAP observe (philips-airpurifier-coap) | Wrong, BUG-0515 |
 | philips-cloud (and its kitchen appliances) | Poll | MQTT (`philips-cloud-link.ts`) | Wrong, BUG-0516 |
 | lg-thinq | Poll | MQTT (pythinqconnect) | Wrong, BUG-0517 |
