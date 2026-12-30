@@ -2829,6 +2829,9 @@
             "notFound": "Ya no puedes acceder a este terminal.",
             "closed": "La conexión se cerró. Cierra esto y vuelve a abrir el terminal.",
             "failed": "No se pudo acceder al terminal. Prueba de nuevo.",
+            "timeout": "Esa terminal no respondió a tiempo. Comprueba que está abierta en ese equipo y reintenta.",
+            "notReady": "Polaris Terminal aún arranca en ese equipo o no tiene ventana. Ábrela y reintenta.",
+            "refused": "Esa terminal se negó: {reason}",
             "linkIntro": "Compartido contigo con un enlace. Puedes mirarlo, no escribir.",
             "retry": "Reintentar"
         },
