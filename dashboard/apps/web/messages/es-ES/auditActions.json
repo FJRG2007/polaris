@@ -332,6 +332,7 @@
     "deploy.app.source.upload": "Subió el código de una aplicación",
     "deploy.app.stop-unasked": "Detuvo una aplicación que nadie pidió",
     "deploy.app.unpin": "Dejó de fijar la versión de una aplicación",
+    "deploy.app.updateImage": "Cambió la actualización automática de una aplicación",
     "deploy.automation.create": "Creó una automatización de despliegue",
     "deploy.automation.delete": "Eliminó una automatización de despliegue",
     "deploy.automation.disable": "Desactivó una automatización de despliegue",

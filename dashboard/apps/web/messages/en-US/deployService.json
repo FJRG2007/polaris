@@ -66,6 +66,7 @@
         "status": "Status: {status}",
         "history": "History",
         "builtOn": " - built on {machine}",
+        "viaImage": " - new version of its image",
         "viaPromotion": " - promoted from another environment",
         "viaMove": " - moved from another server"
     },
@@ -658,6 +659,9 @@
             "networkTwice": "Each network once",
             "networkTooMany": "Up to 8 networks and 8 names each"
         },
+        "image": "Update by itself",
+        "imageShort": "Deploy again when a new version of its image comes out.",
+        "imageHint": "Looked for every half hour under the tag it runs, such as latest or 17. If the new version does not start, the one that is running stays and the next version is tried.",
         "networksShort": "Docker networks on the server it joins on its next deploy.",
         "nameMissing": "Every network needs a name.",
         "noNetworks": "Only its project's own network."

@@ -4344,6 +4344,8 @@ export type DeploymentTrigger =
     | "promotion"
     /** The new copy of a service being moved to another server. */
     | "move"
+    /** Its image's tag got a new version. */
+    | "image"
     /** One of the project's automations asked for it. */
     | "automation";
 

@@ -193,6 +193,13 @@ export const SERVICE_SETTINGS_INDEX = {
             es: ["redireccion", "reescritura", "reglas del borde"]
         }
     },
+    updateImage: {
+        section: "source",
+        keywords: {
+            en: ["update", "new version", "image", "automatic", "watchtower"],
+            es: ["actualizar", "version nueva", "imagen", "automatico"]
+        }
+    },
     blockVulnerable: {
         section: "security",
         keywords: {

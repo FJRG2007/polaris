@@ -826,7 +826,14 @@ export function SettingsTab({
                     <UploadedSourceSection applicationId={app.id} onChanged={onChanged} />
                 )}
                 {app.sourceType === "image" && (
-                    <RegistryPickCard applicationId={app.id} canConfigure={configure} />
+                    <>
+                        <DeployBehaviourCards
+                            state={behaviour}
+                            canConfigure={configure}
+                            parts={["image"]}
+                        />
+                        <RegistryPickCard applicationId={app.id} canConfigure={configure} />
+                    </>
                 )}
             </SettingsSection>
 

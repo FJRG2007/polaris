@@ -332,6 +332,7 @@
     "deploy.app.source.upload": "Uploaded an app's source",
     "deploy.app.stop-unasked": "Stopped an app nobody asked for",
     "deploy.app.unpin": "Unpinned an app version",
+    "deploy.app.updateImage": "Changed updating an app by itself",
     "deploy.automation.create": "Created a deploy automation",
     "deploy.automation.delete": "Deleted a deploy automation",
     "deploy.automation.disable": "Turned off a deploy automation",

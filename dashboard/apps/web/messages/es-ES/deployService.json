@@ -66,6 +66,7 @@
         "status": "Estado: {status}",
         "history": "Historial",
         "builtOn": " - compilado en {machine}",
+        "viaImage": " - versión nueva de su imagen",
         "viaPromotion": " - promovido desde otro entorno",
         "viaMove": " - movido desde otro servidor"
     },
@@ -658,6 +659,9 @@
             "networkTwice": "Cada red una sola vez",
             "networkTooMany": "Hasta 8 redes y 8 nombres cada una"
         },
+        "image": "Actualizarse solo",
+        "imageShort": "Vuelve a desplegar cuando sale una versión nueva de su imagen.",
+        "imageHint": "Se busca cada media hora en la etiqueta que usa, como latest o 17. Si la versión nueva no arranca, se queda la que está en marcha y se prueba con la siguiente.",
         "networksShort": "Redes Docker del servidor a las que se une en el próximo despliegue.",
         "nameMissing": "Cada red necesita un nombre.",
         "noNetworks": "Solo la red de su proyecto."

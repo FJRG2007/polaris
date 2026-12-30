@@ -6163,6 +6163,9 @@ model Application {
     // vulnerability in (see lib/security/deploy-gate.ts). Off by default: such a
     // release then only carries a warning.
     blockVulnerableDeploys Boolean @default(false)
+    // Deploy again by itself when the image's tag gets a new version (see
+    // lib/deploy/update-scan.ts). Only for a service that runs from an image.
+    updateImage         Boolean   @default(false)
     // Whether the container port is published on the host's interfaces, so the
     // service answers on the machine's IP and a port with no proxy in the way.
     // True for every service that existed before this could be switched off, so
