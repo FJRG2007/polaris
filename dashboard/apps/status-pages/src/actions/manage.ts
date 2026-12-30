@@ -13,6 +13,8 @@ import { StatusRefusal, invalid, outcome, settle, type Outcome } from "../lib/ou
 import { host } from "@polaris/app-host";
 import { editablePageIds, isStatusManager, pageOutcome } from "../lib/page-access";
 import { publicStatusPage, type PublicStatusPage } from "../lib/public";
+import * as subscriptions from "../lib/subscriptions";
+import { normalizeDestination, PUBLIC_CHANNELS } from "../model/subscriptions";
 import {
     componentInput,
     customDomainInput,
@@ -227,4 +229,47 @@ export async function checkCustomDomainAction(
     const parsed = idInput.safeParse(input);
     if (!parsed.success) return invalid();
     return outcome(async () => ({ status: await manage.checkCustomDomain(parsed.data.id) }));
+}
+
+const subscriberPage = z.object({
+    pageId: z.string().uuid(),
+    cursor: z.string().uuid().nullable().default(null)
+});
+
+export async function listSubscribersAction(
+    input: unknown
+): Promise<Outcome<{ items: subscriptions.SubscriberRow[]; next: string | null; total: number }>> {
+    const parsed = subscriberPage.safeParse(input);
+    if (!parsed.success) return invalid();
+    const { pageId, cursor } = parsed.data;
+    return pageOutcome([{ page: pageId }], () => subscriptions.listSubscribers(pageId, cursor));
+}
+
+const subscriberInput = z.object({
+    pageId: z.string().uuid(),
+    channel: z.enum(PUBLIC_CHANNELS),
+    destination: z.string().max(2000)
+});
+
+export async function addSubscriberAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = subscriberInput.safeParse(input);
+    if (!parsed.success) return invalid();
+    const destination = normalizeDestination(parsed.data.channel, parsed.data.destination);
+    if (!destination) return invalid();
+    return pageOutcome([{ page: parsed.data.pageId }], async () => {
+        await subscriptions.addSubscriber(
+            { ...parsed.data, destination },
+            await host.i18nRequest.getLocale()
+        );
+        return {};
+    });
+}
+
+export async function removeSubscriberAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = z.object({ pageId: z.string().uuid(), id: z.string().uuid() }).safeParse(input);
+    if (!parsed.success) return invalid();
+    return pageOutcome([{ page: parsed.data.pageId }], async () => {
+        await subscriptions.removeSubscriber(parsed.data.pageId, parsed.data.id);
+        return {};
+    });
 }

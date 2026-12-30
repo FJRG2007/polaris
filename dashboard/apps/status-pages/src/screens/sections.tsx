@@ -4,6 +4,7 @@
 
 import Link from "next/link";
 import type { PageDetail } from "../lib/manage";
+import { SubscribersSection } from "./subscribers";
 import { DomainSection } from "./domain-section";
 import { Button, EmptyState } from "@polaris/ui";
 import { useStatusLocale, useStatusT } from "./i18n";
@@ -263,6 +264,7 @@ export function SettingsSection({
                     </Button>
                 ) : null}
             </div>
+            <SubscribersSection page={page} onChanged={onChanged} />
             {manager ? (
                 <>
                     <DomainSection

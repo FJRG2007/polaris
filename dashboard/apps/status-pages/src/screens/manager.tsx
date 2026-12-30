@@ -60,7 +60,7 @@ import type { PageDetail, PageSummary } from "../lib/manage";
 
 const PUBLIC_BASE = "/status";
 
-const NEW_PAGE = { id: null, title: "", slug: "", description: "", published: false };
+const NEW_PAGE = { id: null, title: "", slug: "", description: "", published: false, subscribersEnabled: true };
 
 /** How often an open page's monitors are read again. */
 const REFRESH_MS = 30_000;
@@ -317,7 +317,8 @@ function PageEditor({
                       title: page.title,
                       slug: page.slug,
                       description: page.description,
-                      published: page.published
+                      published: page.published,
+                      subscribersEnabled: page.subscribersEnabled
                   }
                 : NEW_PAGE,
         [page]

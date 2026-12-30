@@ -5,9 +5,14 @@
 
 import enUS from "./en-US";
 import esES from "./es-ES";
-import { defineCatalogs, type MessageKey } from "@polaris/core";
+import { defineCatalogs, isLocale, type Locale, type MessageKey } from "@polaris/core";
 
 export const statusCatalogs = defineCatalogs({ "en-US": enUS, "es-ES": esES });
 
 /** Every key in the `statusPages` namespace. */
 export type StatusKey = MessageKey<(typeof enUS)["statusPages"]>;
+
+/** A stored locale as one the catalogs speak. */
+export function statusLocale(value: string): Locale {
+    return isLocale(value) ? value : "en-US";
+}

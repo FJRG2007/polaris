@@ -19,7 +19,8 @@ describe("pageInput", () => {
             title: "Acme status",
             slug: "acme-status",
             description: "",
-            published: false
+            published: false,
+            subscribersEnabled: true
         });
         expect(normalizeSlug("My__Page  Two")).toBe("my-page-two");
     });

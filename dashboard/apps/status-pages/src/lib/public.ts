@@ -40,6 +40,7 @@ export interface PublicIncident {
     readonly resolvedAt: string | null;
     readonly components: readonly string[];
     readonly updates: readonly {
+        readonly id: string;
         readonly state: IncidentState;
         readonly body: string;
         readonly at: string;
@@ -53,6 +54,7 @@ export interface PublicMaintenance {
     readonly startsAt: string;
     readonly endsAt: string;
     readonly active: boolean;
+    readonly createdAt: string;
     readonly components: readonly string[];
 }
 
@@ -60,6 +62,8 @@ export interface PublicStatusPage {
     readonly title: string;
     readonly description: string;
     readonly state: ComponentState;
+    /** Whether visitors may sign up. */
+    readonly subscribers: boolean;
     readonly components: readonly PublicComponent[];
     readonly incidents: readonly PublicIncident[];
     readonly maintenance: readonly PublicMaintenance[];
@@ -78,6 +82,7 @@ export async function publicStatusPage(
         select: {
             title: true,
             description: true,
+            subscribersEnabled: true,
             components: {
                 orderBy: [{ position: "asc" }, { createdAt: "asc" }],
                 take: 100,
@@ -117,7 +122,7 @@ export async function publicStatusPage(
                     updates: {
                         orderBy: { createdAt: "desc" },
                         take: 20,
-                        select: { state: true, body: true, createdAt: true }
+                        select: { id: true, state: true, body: true, createdAt: true }
                     }
                 }
             },
@@ -131,7 +136,8 @@ export async function publicStatusPage(
                     body: true,
                     componentIds: true,
                     startsAt: true,
-                    endsAt: true
+                    endsAt: true,
+                    createdAt: true
                 }
             }
         }
@@ -168,6 +174,7 @@ export async function publicStatusPage(
         title: page.title,
         description: page.description,
         state: pageState(components.map((component) => component.state)),
+        subscribers: page.subscribersEnabled,
         components,
         incidents: page.incidents.map((incident) => ({
             id: incident.id,
@@ -178,6 +185,7 @@ export async function publicStatusPage(
             resolvedAt: incident.resolvedAt?.toISOString() ?? null,
             components: named(incident.componentIds),
             updates: incident.updates.map((update) => ({
+                id: update.id,
                 state: update.state as IncidentState,
                 body: update.body,
                 at: update.createdAt.toISOString()
@@ -190,6 +198,7 @@ export async function publicStatusPage(
             startsAt: window.startsAt.toISOString(),
             endsAt: window.endsAt.toISOString(),
             active: maintenanceActive(window, now),
+            createdAt: window.createdAt.toISOString(),
             components: named(window.componentIds)
         }))
     };

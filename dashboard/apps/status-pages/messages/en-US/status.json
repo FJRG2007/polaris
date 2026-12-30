@@ -24,7 +24,10 @@
         "hostname": "Enter a full public hostname, like status.example.com. No wildcards or IP addresses.",
         "edgeWrite": "The domain was saved, but its route could not be written. Polaris retries within the hour.",
         "pageNotDeleted": "{title} could not be deleted",
-        "monitorGone": "This monitor no longer exists."
+        "monitorGone": "This monitor no longer exists.",
+        "tooMany": "Too many attempts. Try again in an hour.",
+        "notDelivered": "The confirmation could not be delivered. Check the address and try again.",
+        "subscriptionGone": "This subscription no longer exists."
     },
     "list": {
         "title": "Status pages",
@@ -235,5 +238,50 @@
     },
     "detail": {
         "up": "Up"
+    },
+    "subscribe": {
+        "open": "Subscribe to updates",
+        "follow": "Follow in Polaris",
+        "following": "Following",
+        "channel": "Send updates by",
+        "channels": {
+            "email": "Email",
+            "webhook": "Webhook",
+            "slack": "Slack",
+            "discord": "Discord",
+            "user": "Polaris"
+        },
+        "submit": "Subscribe",
+        "only": "Only these (none ticked means everything)",
+        "sent": "Check your inbox or channel for the confirmation link.",
+        "confirm": "Confirm subscription",
+        "saved": "Saved. You will get updates.",
+        "unsubscribe": "Unsubscribe",
+        "stopped": "You will not get any more updates.",
+        "back": "Back to the status page"
+    },
+    "subscribers": {
+        "heading": "Subscribers",
+        "hint": "Visitors can sign up for incidents and maintenance.",
+        "allow": "Allow sign-ups",
+        "notify": "Notify subscribers",
+        "none": "Nobody is subscribed yet.",
+        "total": "{count} in total",
+        "pending": "Not confirmed",
+        "remove": "Remove {who}",
+        "more": "Show more"
+    },
+    "notice": {
+        "confirmSubject": "Confirm your subscription to {page}",
+        "confirmBody": "Open this link to get updates from {page}. If you did not ask for them, ignore this message.",
+        "manageSubject": "Your subscription to {page}",
+        "manageBody": "You are already subscribed to {page}. Open this link to change or stop it.",
+        "affects": "Affects",
+        "stop": "Change or unsubscribe",
+        "maintenance": {
+            "scheduled": "Scheduled maintenance",
+            "started": "Maintenance started",
+            "completed": "Maintenance completed"
+        }
     }
 }

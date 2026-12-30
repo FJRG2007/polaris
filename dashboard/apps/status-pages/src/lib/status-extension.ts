@@ -25,6 +25,13 @@ export const statusExtension: AppExtension = {
 
     jobs: () => [
         {
+            key: "status-notices",
+            everyMs: MINUTE,
+            leaseMs: 10 * MINUTE,
+            // Maintenance that began or ended, and anything still to deliver.
+            run: async () => (await import("./notices")).runNotices()
+        },
+        {
             key: "status-prune",
             everyMs: 60 * MINUTE,
             leaseMs: 10 * MINUTE,

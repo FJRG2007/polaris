@@ -9,6 +9,8 @@ import { notFound } from "next/navigation";
 import { statusT } from "../../../lib/i18n";
 import { SLUG_PATTERN } from "../../../model/schemas";
 import { publicStatusPage } from "../../../lib/public";
+import { follows } from "../../../lib/subscriptions";
+import { Subscribe } from "../../../screens/subscribe";
 import { StatusView } from "../../../screens/status-view";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +27,20 @@ export async function generateMetadata({
     params: Promise<Record<string, string | string[]>>;
 }): Promise<Metadata> {
     const view = await read(params);
-    return view ? { title: view.title, robots: { index: true } } : {};
+    if (!view) return {};
+    const { slug } = await params;
+    const feed = `/api/status-pages/feed/${String(slug)}`;
+    return {
+        title: view.title,
+        robots: { index: true },
+        // Feed readers find the feeds from the page's address.
+        alternates: {
+            types: {
+                "application/rss+xml": `${feed}/rss`,
+                "application/atom+xml": `${feed}/atom`
+            }
+        }
+    };
 }
 
 export default async function PublicStatusPage({
@@ -35,10 +50,26 @@ export default async function PublicStatusPage({
 }) {
     const view = await read(params);
     if (!view) notFound();
-    const [t, locale] = await Promise.all([statusT(), host.i18nRequest.getLocale()]);
+    const { slug } = await params;
+    const [t, locale, user, mail] = await Promise.all([
+        statusT(),
+        host.i18nRequest.getLocale(),
+        host.session.guardedUser({ touch: false }),
+        host.authMail.getAuthMailStatus()
+    ]);
+    const follow =
+        view.subscribers && typeof slug === "string" ? (
+            <Subscribe
+                slug={slug}
+                components={view.components.map(({ id, name }) => ({ id, name }))}
+                email={mail.ready}
+                signedIn={user !== null}
+                following={user ? await follows(slug, user.id) : false}
+            />
+        ) : null;
     return (
         <main className="min-h-dvh bg-background text-foreground">
-            <StatusView view={view} t={t} locale={locale} />
+            <StatusView view={view} t={t} locale={locale} follow={follow} />
         </main>
     );
 }

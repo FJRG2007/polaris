@@ -181,6 +181,7 @@ export interface PageFormValues {
     readonly slug: string;
     readonly description: string;
     readonly published: boolean;
+    readonly subscribersEnabled: boolean;
 }
 
 export function PageDialog({
@@ -414,6 +415,23 @@ function ComponentPicker({
     );
 }
 
+/** Whether this goes out to the page's subscribers. */
+function NotifyChoice({
+    checked,
+    onChange
+}: {
+    checked: boolean;
+    onChange: (checked: boolean) => void;
+}) {
+    const t = useStatusT();
+    return (
+        <div className="flex items-center justify-between gap-3">
+            <p className="min-w-0 text-xs font-medium">{t("subscribers.notify")}</p>
+            <Switch checked={checked} aria-label={t("subscribers.notify")} onChange={onChange} />
+        </div>
+    );
+}
+
 export function IncidentDialog({
     open,
     onOpenChange,
@@ -433,7 +451,8 @@ export function IncidentDialog({
         impact: "minor",
         state: "investigating",
         body: "",
-        componentIds: [] as string[]
+        componentIds: [] as string[],
+        notify: true
     };
     const [values, setValues] = useState(empty);
     useEffect(() => {
@@ -527,6 +546,10 @@ export function IncidentDialog({
                             />
                         )}
                     </Field>
+                    <NotifyChoice
+                        checked={values.notify}
+                        onChange={(notify) => setValues((current) => ({ ...current, notify }))}
+                    />
                 </>
             )}
         </FormDialog>
@@ -545,12 +568,13 @@ export function UpdateDialog({
     onSaved: () => void;
 }) {
     const t = useStatusT();
-    const [values, setValues] = useState({ state: "identified", body: "" });
+    const [values, setValues] = useState({ state: "identified", body: "", notify: true });
     useEffect(() => {
         if (open && incident) {
             setValues({
                 state: incident.state === "resolved" ? "investigating" : incident.state,
-                body: ""
+                body: "",
+                notify: true
             });
         }
     }, [open, incident]);
@@ -603,6 +627,10 @@ export function UpdateDialog({
                             />
                         )}
                     </Field>
+                    <NotifyChoice
+                        checked={values.notify}
+                        onChange={(notify) => setValues((current) => ({ ...current, notify }))}
+                    />
                 </>
             )}
         </FormDialog>
@@ -636,6 +664,7 @@ export function MaintenanceDialog({
             title: "",
             body: "",
             componentIds: [] as string[],
+            notify: true,
             startsAt: localInput(start),
             endsAt: localInput(new Date(start.getTime() + 60 * 60_000))
         };
@@ -739,6 +768,10 @@ export function MaintenanceDialog({
                             />
                         )}
                     </Field>
+                    <NotifyChoice
+                        checked={values.notify}
+                        onChange={(notify) => setValues((current) => ({ ...current, notify }))}
+                    />
                 </>
             )}
         </FormDialog>

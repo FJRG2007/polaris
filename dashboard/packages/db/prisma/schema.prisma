@@ -535,6 +535,8 @@ model User {
 
     yearRecaps YearRecap[]
 
+    statusSubscriptions StatusSubscriber[]
+
     // The people directory reads accounts a page at a time, oldest first, and
     // resumes after the last one it showed - see `pagination/cursor`.
     @@index([createdAt, id])
@@ -18610,12 +18612,16 @@ model StatusPage {
     // A hostname of the operator's own that serves this page at its root.
     customDomain String? @unique
     createdById String?  @db.Uuid
+    // Whether visitors may sign up to hear about incidents and maintenance.
+    subscribersEnabled Boolean @default(true)
     createdAt   DateTime @default(now())
     updatedAt   DateTime @updatedAt
 
     components  StatusComponent[]
     incidents   StatusIncident[]
     maintenance StatusMaintenance[]
+    subscribers StatusSubscriber[]
+    notices     StatusNotice[]
 
     @@index([createdAt])
 }
@@ -18810,10 +18816,67 @@ model StatusMaintenance {
     startsAt     DateTime
     endsAt       DateTime
     createdAt    DateTime @default(now())
+    // Whether subscribers hear about this window, and when its start and end
+    // were told to them.
+    notify          Boolean   @default(true)
+    startNotifiedAt DateTime?
+    endNotifiedAt   DateTime?
 
     page StatusPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
 
     @@index([pageId, endsAt])
+    @@index([startNotifiedAt, startsAt])
+    @@index([endNotifiedAt, endsAt])
+}
+
+// Somebody who asked to hear about a page: an address, a webhook or an account
+// here. Unconfirmed ones receive nothing and are dropped after two days.
+model StatusSubscriber {
+    id           String    @id @default(uuid(7)) @db.Uuid
+    pageId       String    @db.Uuid
+    // email | webhook | slack | discord | user
+    channel      String
+    // The address, the webhook's URL, or the account's id for `user`.
+    destination  String
+    userId       String?   @db.Uuid
+    // The components wanted; empty is the whole page.
+    componentIds String[]  @db.Uuid
+    // The secret in the confirm, manage and unsubscribe links.
+    token        String    @unique
+    locale       String    @default("en-US")
+    verifiedAt   DateTime?
+    createdAt    DateTime  @default(now())
+
+    page StatusPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+    user User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@unique([pageId, channel, destination])
+    @@index([pageId, id])
+    @@index([userId])
+    @@index([verifiedAt, createdAt])
+}
+
+// One announcement waiting to reach a page's subscribers. `cursor` is the last
+// subscriber served, so a restart carries on where it stopped.
+model StatusNotice {
+    id           String    @id @default(uuid(7)) @db.Uuid
+    pageId       String    @db.Uuid
+    // incident | maintenance
+    kind         String
+    // investigating .. resolved, or scheduled | started | completed
+    state        String
+    title        String
+    body         String    @default("")
+    componentIds String[]  @db.Uuid
+    cursor       String?   @db.Uuid
+    leaseUntil   DateTime?
+    doneAt       DateTime?
+    createdAt    DateTime  @default(now())
+
+    page StatusPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+    @@index([doneAt, createdAt])
+    @@index([pageId, createdAt])
 }
 
 // Security scans (apps/security-scans): malware, file changes, the host's

@@ -7,6 +7,7 @@
  */
 
 import { cn } from "@polaris/ui";
+import type { ReactNode } from "react";
 import type { StatusTranslator } from "../lib/i18n";
 import type { PublicStatusPage } from "../lib/public";
 import type { ComponentState, DayTone } from "../model/uptime";
@@ -33,11 +34,14 @@ function when(iso: string, locale: string): string {
 export function StatusView({
     view,
     t,
-    locale
+    locale,
+    follow
 }: {
     view: PublicStatusPage;
     t: StatusTranslator;
     locale: string;
+    /** How to subscribe; the operator's preview has none. */
+    follow?: ReactNode;
 }) {
     const open = view.incidents.filter((incident) => incident.state !== "resolved");
     const past = view.incidents.filter((incident) => incident.state === "resolved");
@@ -54,6 +58,7 @@ export function StatusView({
                         {t(`page.headline.${view.state}`)}
                     </span>
                 </div>
+                {follow}
             </header>
 
             {open.length > 0 ? (
