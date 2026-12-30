@@ -15,14 +15,16 @@ import { PlayerController } from './player/controllers.js';
  * @param {object} [options.scenic]   the map's fixed camera views
  * @param {() => boolean} [options.soundOn]
  * @param {(point: object, surface: string) => void} [options.onImpact]
+ * @param {(shot: { weapon: string, from: object, to: object }) => void} [options.onShot] the player's rounds, to send
  */
-export function createShooterGame({ scene, canvas, world, theme, mode, colliders = [], scenic = null, soundOn = () => true, onImpact = null }) {
+export function createShooterGame({ scene, canvas, world, theme, mode, colliders = [], scenic = null, soundOn = () => true, onImpact = null, onShot = null }) {
   const controller = new PlayerController(scene, colliders, world, theme.characters.player);
   const cameraSystem = new CameraSystem(canvas, controller, scenic);
   scene.add(cameraSystem.camera);
   const shooter = new Shooter({
     scene, cameraSystem, controllerManager: controller, colliders, canvas, damage: { value: 0 }, soundOn, theme, mode
   });
+  shooter.onShot = onShot;
   shooter.onImpact = onImpact;
   return {
     controller,

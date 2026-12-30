@@ -6,7 +6,9 @@ import {
   AI, coolWanted, createCrewMember, createWanted, damageMember, raiseWanted, stars, think
 } from './combat-ai.js';
 import { WEAPON_POINTS, createWeaponModel } from './weapon-models.js';
-import { ShotEffects, surfaceNormal } from './shot-effects.js';
+import { ShotEffects, surfaceNormal, surfaceStyle } from './shot-effects.js';
+import { CombatFeedback } from './combat-feedback.js';
+import { WeaponAudio } from '../audio/weapon-audio.js';
 import { PersonCrowd, PersonRig } from '../characters/pedestrians.js';
 
 // js/shooter.js
@@ -14,8 +16,9 @@ import { PersonCrowd, PersonRig } from '../characters/pedestrians.js';
 // mouse button or the left trigger (the camera moves over the shoulder and narrows), fires with the left button or
 // the right trigger, reloads with R and switches weapon with the wheel or G. Shots are hitscan from the crosshair
 // (weapons.js), stop at the first building (hit-resolution.js) and hurt crews by body part. Crews patrol, hear and
-// see, fight, take cover and search (combat-ai.js); the wanted level brings more of them. Gunshots are synthesized
-// with WebAudio, so nothing is downloaded.
+// see, fight, take cover and search (combat-ai.js); the wanted level brings more of them. Gunshots are synthesized and
+// placed with WebAudio (audio/weapon-audio.js), so nothing is downloaded. Every shot, yours, a crew's or one fed in
+// from elsewhere (`remoteShot`), goes through `emitShot` and `emitRound`, so they look and sound alike.
 // The weapons are models (weapon-models.js): in the hand in third person, on the screen in first person. Flashes,
 // tracers, sparks and bullet holes are pooled (shot-effects.js).
 
@@ -35,6 +38,16 @@ const _muzzle = new THREE.Vector3();
 const _normal = new THREE.Vector3();
 const _facing = new THREE.Quaternion();
 const _street = new THREE.Vector3(0, 1, 0);
+const _side = new THREE.Vector3();
+const _port = new THREE.Vector3();
+const _aim = new THREE.Vector3();
+const _tip = new THREE.Vector3();
+const _turn = new THREE.Quaternion();
+const _barrel = new THREE.Vector3(0, 0, 1);
+const _head = { x: 0, y: 0, z: 0 };
+const NO_TARGETS = [];
+
+const isPoint = (p) => Number.isFinite(p?.x) && Number.isFinite(p?.y) && Number.isFinite(p?.z);
 
 // The first-person weapon is drawn this much smaller and nearer: it looks the same size and never reaches a wall
 const VIEW_SCALE = 0.4;
@@ -63,8 +76,9 @@ class Shooter {
    * @param {{ value: number }} deps.damage  post-processing's damage uniform
    * @param {() => boolean} deps.soundOn     whether the game's sound is on
    * @param {string} [deps.quality]          the graphics level, which caps the effects
+   * @param {() => number} [deps.volume]     the game's volume, 0..1
    */
-  constructor({ scene, cameraSystem, controllerManager, colliders, canvas, damage, soundOn, theme, mode, quality = 'high' }) {
+  constructor({ scene, cameraSystem, controllerManager, colliders, canvas, damage, soundOn, theme, mode, quality = 'high', volume }) {
     this.theme = theme;
     this.mode = mode;
     this.weapons = theme.weapons;
@@ -76,7 +90,8 @@ class Shooter {
     this.near = [];
     this.nearRefreshAt = 0;
     this.damage = damage;
-    this.soundOn = soundOn;
+    this.sfx = new WeaponAudio({ soundOn, volume, tones: theme.gunTones, colliders: () => this.near });
+    this.player = { x: 0, y: 0, z: 0 };
     this.root = new THREE.Group();
     this.root.name = 'Shooter';
     scene.add(this.root);
@@ -98,7 +113,8 @@ class Shooter {
     this.input = { fire: false, aim: false, padFire: false, padAim: false, touchFire: false, touchAim: false };
     this.pad = null; // () => the pad in use, the paired phone's included (main.js)
     this.padWas = { reload: false, weapon: false };
-    this.audio = null;
+    // Called for each of the player's rounds as { weapon, from, to }, for a game to send to its room
+    this.onShot = null;
 
     this.materials = {
       marker: new THREE.MeshBasicNodeMaterial({ color: 0xff4438 }),
@@ -141,6 +157,7 @@ class Shooter {
     this.reloadSoundFor = 0;
 
     this.buildHud();
+    this.feedback = new CombatFeedback(this.hudRoot, this.hud.hit);
     this.bindInput(canvas);
   }
 
@@ -256,6 +273,8 @@ class Shooter {
 
   /** A weapon action by its default code, from whichever key or button it is bound to. */
   press(code, down) {
+    // Inside the gesture, where iOS lets sound start
+    if (down && this.enabled()) this.sfx.ready();
     if (code === 'Mouse0') this.input.fire = down && this.enabled();
     else if (code === 'Mouse2') this.input.aim = nextState(bindings.modes.aim, this.input.aim, down);
     else if (!down || !this.enabled()) return;
@@ -281,6 +300,7 @@ class Shooter {
 
   /** A shooting button on the screen pressed or let go (touch-controls.js). */
   touch(action, down) {
+    if (down && this.enabled()) this.sfx.ready();
     if (action === 'fire') this.input.touchFire = down;
     else if (action === 'aim') this.input.touchAim = down;
     else if (down && this.enabled()) {
@@ -310,81 +330,91 @@ class Shooter {
     return this.input.aim || this.input.padAim || this.input.touchAim;
   }
 
-  // Sound: a noise crack through a band-pass plus a falling low thump
+  // Shots: the one path they all take
 
-  audioContext() {
-    if (!this.soundOn()) return null;
-    const Context = window.AudioContext || window.webkitAudioContext;
-    if (!Context) return null;
-    if (!this.audio) {
-      const context = new Context();
-      const length = Math.floor(context.sampleRate * 0.35);
-      const noise = context.createBuffer(1, length, context.sampleRate);
-      const data = noise.getChannelData(0);
-      for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 2;
-      this.audio = { context, noise };
+  /** A weapon going off at `muzzle`: flash, spent case and report. */
+  emitShot(weapon, muzzle, facing, side, floor, { own = false, first = false } = {}) {
+    const big = weapon.model === 'shotgun' || weapon.model === 'rifle';
+    // In first person the flash and the case are as small and near as the weapon they leave
+    const scale = first ? VIEW_SCALE : 1;
+    this.effects.muzzle(muzzle, facing, (big ? 0.55 : 0.36) * scale);
+    // The port sits back along the barrel (the view model is turned to face away)
+    _port.set(0, 0, first ? 1 : -1).applyQuaternion(facing).multiplyScalar((big ? 0.35 : 0.12) * scale).add(muzzle);
+    this.effects.eject(_port, side, floor, (weapon.model === 'shotgun' ? 1.8 : 1) * scale);
+    this.sfx.report(weapon.sound, muzzle, own);
+    this.landed = false;
+  }
+
+  /** One round's flight: its tracer, what it lands on and, when it is somebody else's, the whizz past your head. */
+  emitRound(weapon, muzzle, end, { own = false, normal = null, surface = null, hole = false, atPlayer = false } = {}) {
+    this.effects.tracer(muzzle, end);
+    if (normal) {
+      this.effects.impact(end, normal, hole, surface);
+      // A blast of pellets lands as one sound
+      if (!this.landed) this.sfx.at(surfaceStyle(surface).sound, end, 0.8);
+      this.landed = true;
     }
-    if (this.audio.context.state === 'suspended') this.audio.context.resume().catch(() => {});
-    return this.audio;
+    if (own || atPlayer) return;
+    _head.x = this.player.x;
+    _head.y = this.player.y + EYE;
+    _head.z = this.player.z;
+    this.sfx.passing(muzzle, end, _head, weapon.model === 'rifle');
   }
 
-  /** A short mechanical tick: the reload's two clicks and the hit marker's. */
-  click(frequency, delay = 0, volume = 0.12) {
-    const audio = this.audioContext();
-    if (!audio) return;
-    const { context } = audio;
-    const at = context.currentTime + delay;
-    const tone = context.createOscillator();
-    tone.type = 'square';
-    tone.frequency.value = frequency;
-    const gain = context.createGain();
-    gain.gain.setValueAtTime(volume, at);
-    gain.gain.exponentialRampToValueAtTime(0.001, at + 0.04);
-    tone.connect(gain).connect(context.destination);
-    tone.start(at);
-    tone.stop(at + 0.05);
+  /**
+   * What the world shows where a round that hit no one stops, or undefined in mid air. A round that would go under the
+   * street stops at it, and `end` is moved there.
+   */
+  worldImpact(hit, start, dir, end, floor) {
+    if (end.y < floor && dir.y < 0 && start.y > floor) {
+      end.copy(start).addScaledVector(dir, (floor - start.y) / dir.y);
+      return { normal: _street, surface: this.controllerManager.world?.surfaceAt?.(end.x, end.z) ?? 'concrete', hole: true };
+    }
+    if (hit.kind !== 'world') return undefined;
+    const box = hit.collider;
+    // Holes only where the flat face is the real surface: turned and polygon footprints only spark
+    return { normal: surfaceNormal(box, end, _normal), surface: box.surface ?? 'wall', hole: !box.obb && !box.polygon };
   }
 
-  sound(kind, volume = 1) {
-    if (volume < 0.02) return;
-    const audio = this.audioContext();
-    if (!audio) return;
-    const { context, noise } = audio;
-    const now = context.currentTime;
-    const heavy = kind === 'shotgun' || kind === 'rifle';
-    const out = context.createGain();
-    out.gain.setValueAtTime(0.5 * volume, now);
-    out.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.45 : 0.25));
-    out.connect(context.destination);
-    const crack = context.createBufferSource();
-    crack.buffer = noise;
-    const band = context.createBiquadFilter();
-    band.type = 'bandpass';
-    band.frequency.value = this.theme.gunTones[kind];
-    band.Q.value = 0.7;
-    crack.connect(band).connect(out);
-    crack.start(now);
-    // The sharp snap on top of the body of the shot
-    const snap = context.createBufferSource();
-    snap.buffer = noise;
-    const high = context.createBiquadFilter();
-    high.type = 'highpass';
-    high.frequency.value = 4000;
-    const snapGain = context.createGain();
-    snapGain.gain.setValueAtTime(0.35 * volume, now);
-    snapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
-    snap.connect(high).connect(snapGain).connect(context.destination);
-    snap.start(now);
-    snap.stop(now + 0.06);
-    const thump = context.createOscillator();
-    thump.frequency.setValueAtTime(heavy ? 140 : 180, now);
-    thump.frequency.exponentialRampToValueAtTime(40, now + 0.15);
-    const thumpGain = context.createGain();
-    thumpGain.gain.setValueAtTime(0.6 * volume, now);
-    thumpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-    thump.connect(thumpGain).connect(context.destination);
-    thump.start(now);
-    thump.stop(now + 0.2);
+  /**
+   * A shot fired by somebody this engine does not simulate (another player in a room): `from` is their muzzle and `to`
+   * where the round was headed. It is seen and heard here; damage stays with whoever decides it (`hurtPlayer`).
+   * The values come from the network, so anything malformed is dropped. Returns whether it was played.
+   */
+  remoteShot({ weapon: id, from, to } = {}) {
+    const weapon = Object.hasOwn(this.weapons, id) ? this.weapons[id] : null;
+    if (!weapon || !isPoint(from) || !isPoint(to)) return false;
+    _aim.set(to.x - from.x, to.y - from.y, to.z - from.z);
+    const length = _aim.length();
+    if (!Number.isFinite(length) || length < 0.01) return false;
+    _aim.divideScalar(length);
+    _tip.set(from.x, from.y, from.z);
+    _turn.setFromUnitVectors(_barrel, _aim);
+    _side.crossVectors(_aim, _street).normalize();
+    const hit = resolveShot(_tip, _aim, Math.min(length, weapon.range), this.near, NO_TARGETS);
+    _end.set(hit.point.x, hit.point.y, hit.point.z);
+    this.emitShot(weapon, _tip, _turn, _side, this.player.y);
+    this.emitRound(weapon, _tip, _end, this.worldImpact(hit, _tip, _aim, _end, this.player.y));
+    return true;
+  }
+
+  /** A crew member's shot at the player: a miss carries on past, so it is heard going by. */
+  crewShot(member, weapon, hit) {
+    member.gun.updateWorldMatrix(true, false);
+    member.gun.localToWorld(_tip.fromArray(WEAPON_POINTS[weapon.model].muzzle));
+    member.gun.getWorldQuaternion(_turn);
+    const p = this.player;
+    const miss = () => (hit ? 0 : (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random() * 1.5));
+    _aim.set(p.x + miss(), p.y + 1.2 + Math.abs(miss()) * 0.4, p.z + miss()).sub(_tip);
+    const distance = _aim.length();
+    _aim.normalize();
+    _side.crossVectors(_aim, _street).normalize();
+    const reach = hit ? distance : Math.min(weapon.range, distance + 20);
+    const stop = resolveShot(_tip, _aim, reach, this.near, NO_TARGETS);
+    _end.set(stop.point.x, stop.point.y, stop.point.z);
+    const mark = this.worldImpact(stop, _tip, _aim, _end, p.y);
+    this.emitShot(weapon, _tip, _turn, _side, member.y);
+    this.emitRound(weapon, _tip, _end, hit ? { atPlayer: true } : mark);
   }
 
   // Crew
@@ -485,7 +515,7 @@ class Shooter {
     });
     if (!shot) return;
     if (shot.empty) {
-      this.click(180, 0, 0.1);
+      this.sfx.feedback('empty');
       this.say(t('shooter.outOfAmmo'), 1.4);
       return;
     }
@@ -503,53 +533,42 @@ class Shooter {
     holder.localToWorld(_muzzle.fromArray(WEAPON_POINTS[weapon.model].muzzle));
     holder.getWorldQuaternion(_facing);
     const targets = this.hitTargets();
-    let hitSomeone = false;
-    let downed = false;
+    let marked = null;
+    _side.crossVectors(_forward, camera.up).normalize();
+    this.emitShot(weapon, _muzzle, _facing, _side, player.y, { own: true, first });
     for (const pellet of shot.pellets) {
       _dir.copy(_forward).addScaledVector(_right, pellet.yaw).addScaledVector(_up, pellet.pitch).normalize();
       const hit = resolveShot(_start, _dir, weapon.range, this.near, targets);
       _end.set(hit.point.x, hit.point.y, hit.point.z);
-      // The street stops a bullet's marks too: nothing stands under it
-      const street = hit.kind !== 'target' && _end.y < player.y && _dir.y < 0 && _start.y > player.y;
-      if (street) _end.copy(_start).addScaledVector(_dir, (player.y - _start.y) / _dir.y);
-      this.effects.tracer(_muzzle, _end);
-      // Holes only where the flat face is the real surface: turned and polygon footprints only spark
+      const mark = hit.kind === 'target' ? undefined : this.worldImpact(hit, _start, _dir, _end, player.y);
       // What the round struck, for a game or a later effect to react to
-      if (hit.kind !== 'target') this.onImpact?.(_end, this.controllerManager.world?.surfaceAt(_end.x, _end.z));
-      if (street) this.effects.impact(_end, _street, true);
-      else if (hit.kind === 'world') {
-        const box = hit.collider;
-        this.effects.impact(_end, surfaceNormal(box, _end, _normal), !box.obb && !box.polygon);
-      }
+      if (hit.kind !== 'target') this.onImpact?.(_end, mark?.surface ?? this.controllerManager.world?.surfaceAt?.(_end.x, _end.z));
+      this.emitRound(weapon, _muzzle, _end, { own: true, ...mark });
+      this.onShot?.({ weapon: weapon.id, from: { x: _muzzle.x, y: _muzzle.y, z: _muzzle.z }, to: { x: _end.x, y: _end.y, z: _end.z } });
       if (hit.kind === 'target') {
-        hitSomeone = true;
-        this.effects.impact(_end, _normal.copy(_dir).negate());
+        this.effects.impact(_end, _normal.copy(_dir).negate(), false, 'body');
+        marked ??= 'hit';
+        if (hit.part === 'head' && marked !== 'kill') marked = 'head';
         const member = hit.target.member;
         const amount = weapon.damage * hit.multiplier * falloff(hit.distance, weapon.range);
         member.lastSeen = { x: player.x, z: player.z };
         member.rig.hit(Math.atan2(_dir.x, _dir.z));
         if (member.state !== 'engage') member.state = 'engage';
         if (damageMember(member, amount)) {
-          downed = true;
+          marked = 'kill';
           this.takedown(member);
         } else raiseWanted(this.wanted, 'hit');
       }
     }
-    if (hitSomeone) {
-      this.hud.hit.style.opacity = '1';
-      this.hud.hit.style.color = downed ? '#ff5a4a' : '#fff';
-      this.hud.hit.style.transform = downed ? 'scale(1.4)' : 'scale(1)';
-      this.hitMarkUntil = this.time + (downed ? 0.3 : 0.14);
-      this.click(downed ? 900 : 1500, 0, 0.08);
+    if (marked) {
+      this.feedback.hit(marked, this.time);
+      this.sfx.feedback(marked);
     }
     const big = weapon.model === 'shotgun' || weapon.model === 'rifle';
-    // In first person the flash is as small and near as the weapon it leaves
-    this.effects.muzzle(_muzzle, _facing, (big ? 0.55 : 0.36) * (first ? VIEW_SCALE : 1));
     this.anim.kick = Math.min(1.5, this.anim.kick + (big ? 1 : 0.6));
     this.anim.punch = Math.min(0.03, this.anim.punch + weapon.recoil * 0.35);
     this.heardShotAt = { x: player.x, z: player.z };
     if (this.crew.some((m) => m.alive && Math.hypot(m.x - player.x, m.z - player.z) < AI.hearing)) raiseWanted(this.wanted, 'shot');
-    this.sound(weapon.sound, 1);
   }
 
   takedown(member) {
@@ -642,13 +661,10 @@ class Shooter {
         const weapon = this.weapons[m.weapon];
         m.nextShotAt = this.time + (1 / weapon.rate) * (2.2 + Math.random() * 1.5);
         const chance = Math.min(0.5, Math.max(0.08, 0.55 - distance / 110)) * (inCar ? 0.55 : 1);
-        const from = _muzzle.copy(m.rig.gripPos);
         const hit = Math.random() < chance;
-        const to = _end.set(player.x + (hit ? 0 : (Math.random() - 0.5) * 3), player.y + 1.2, player.z + (hit ? 0 : (Math.random() - 0.5) * 3));
-        this.effects.tracer(from, to);
-        this.sound(weapon.sound, Math.max(0, 1 - distance / 90) * 0.7);
+        this.crewShot(m, weapon, hit);
         if (hit) {
-          this.hurtPlayer(weapon.damage * 0.22 * (inCar ? 0.6 : 1));
+          this.hurtPlayer(weapon.damage * 0.22 * (inCar ? 0.6 : 1), m);
           this.controllerManager.entities?.person?.rig?.hit(Math.atan2(dx, dz));
         }
       }
@@ -666,7 +682,10 @@ class Shooter {
     this.heardShotAt = null;
   }
 
-  hurtPlayer(amount) {
+  /** @param {{ x: number, z: number }} [source] where it came from, for the HUD's arc */
+  hurtPlayer(amount, source) {
+    if (source) this.feedback.damage(source, this.time);
+    this.sfx.feedback('hurt');
     this.health -= amount;
     this.lastHurtAt = this.time;
     this.hurt = Math.min(1, this.hurt + amount / 30);
@@ -679,6 +698,7 @@ class Shooter {
   respawn() {
     this.health = PLAYER_HEALTH;
     this.wanted = createWanted();
+    this.feedback.reset();
     for (const m of this.crew) this.root.remove(m.group, m.gun);
     this.crew = [];
     this.nextSpawnAt = this.time + 8;
@@ -705,8 +725,8 @@ class Shooter {
     const reloading = isReloading(state, this.time);
     if (reloading && state.reloadingUntil !== this.reloadSoundFor) {
       this.reloadSoundFor = state.reloadingUntil;
-      this.click(320, 0.1);
-      this.click(520, Math.max(0.2, state.reloadingUntil - this.time - 0.15));
+      this.sfx.feedback('magOut', 0.1);
+      this.sfx.feedback('magIn', Math.max(0.2, state.reloadingUntil - this.time - 0.15));
     }
     const done = reloading ? 1 - (state.reloadingUntil - this.time) / state.weapon.reload : 0;
     const reload = Math.sin(Math.PI * Math.min(1, Math.max(0, done)));
@@ -752,6 +772,10 @@ class Shooter {
     const entity = this.controllerManager.getActiveEntity();
     const camera = this.cameraSystem.camera;
     const player = { x: entity.position.x, y: this.controllerManager.activeMode === 'helicopter' ? 0 : entity.position.y, z: entity.position.z };
+    Object.assign(this.player, player);
+    camera.updateMatrixWorld();
+    this.sfx.listen(camera);
+    if (on) this.sfx.warm();
     if (this.time > this.nearRefreshAt) {
       this.nearRefreshAt = this.time + 1;
       this.near = this.colliders.filter((c) => c.maxX > player.x - NEAR_RADIUS && c.minX < player.x + NEAR_RADIUS
@@ -819,7 +843,8 @@ class Shooter {
     this.updateCrew(dt, player, this.controllerManager.activeMode === 'car');
     this.poseCrew(dt, player);
 
-    if (this.hitMarkUntil && this.time > this.hitMarkUntil) this.hud.hit.style.opacity = '0';
+    camera.getWorldDirection(_forward);
+    this.feedback.update(this.time, _forward, player);
     this.effects.update(dt);
     this.root.updateMatrixWorld(true);
     this.renderHud(on);

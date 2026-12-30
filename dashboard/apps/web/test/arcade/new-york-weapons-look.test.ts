@@ -49,7 +49,7 @@ describe("shot effects", () => {
         expect(fx.light).toBeNull();
         for (let i = 0; i < 100; i++) fx.update(0.05);
         expect(fx.tracers.every((t: { mesh: THREE.Mesh }) => !t.mesh.visible)).toBe(true);
-        expect(fx.flash.visible).toBe(false);
+        expect(fx.flashes.every((f: { group: THREE.Group }) => !f.group.visible)).toBe(true);
     });
 
     it("finds the face of a building a bullet hit", () => {
@@ -169,7 +169,7 @@ describe("the shooter", () => {
                 expect(shooter.inventory[id].magazine).toBe(before - 1);
                 expect(shooter.viewRoot.visible).toBe(view === "pov");
                 expect(shooter.playerGun.visible).toBe(view === "chase");
-                expect(shooter.effects.flash.visible).toBe(true);
+                expect(shooter.effects.flashes.some((f: { group: { visible: boolean } }) => f.group.visible)).toBe(true);
             }
         }
     });

@@ -53,6 +53,27 @@ A rig poses itself from how it is moved; nothing is authored per game. To arm on
 `rig.hold(model)` after `rig.update`. The hands meet the model at its `grip`, `support` and `magazine` points; the holds
 and the jump poses are data in `characters/animation.js`.
 
+## Gunfire
+
+Every shot, the player's, a crew's or one fed in from elsewhere, goes through `emitShot` (flash, case, report) and
+`emitRound` (tracer, impact by surface, whizz), so a new game gets all of it from its theme:
+
+- **Sound** (`audio/weapon-audio.js`): a weapon's `sound` picks its class (pistol, smg, rifle, shotgun) and `gunTones`
+  retunes it. Your own shot is flat and carries the action; others are placed with HRTF, crack up close, boom and arrive
+  late from afar, and are muffled behind colliders. All samples are synthesized by this project's own code
+  (`audio/weapon-samples.js`), so there is no third-party audio and nothing to attribute.
+- **Feel**: `recoil` scales the class's pattern (`combat/weapons.js`, or a weapon's own `pattern`); `spread`, `bloom`,
+  `moveSpread` and `aimFov` set bloom and the aim zoom.
+- **HUD** (`combat/combat-feedback.js`): hit, head and takedown markers, and arcs towards whoever hurts you.
+- **Surfaces**: `world.surfaceAt(x, z)` for the ground, a collider's `surface` for walls (`surfaceStyle` in
+  `combat/shot-effects.js`).
+
+## Networking shots
+
+`game.shooter.onShot` (or `createShooterGame({ onShot })`) hands over each round the player fires as
+`{ weapon, from, to }`, and `game.shooter.remoteShot(shot)` plays one that arrived. No game sends them yet: the room
+transport, its rate limit and who decides damage are still to be built.
+
 ## Extension points
 
 - `onImpact(point, surface)` for effects by surface.

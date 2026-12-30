@@ -441,6 +441,7 @@ async function initApp() {
         canvas: renderer.domElement,
         damage: colorGrade.damage,
         soundOn: () => audioSystem.enabled,
+        volume: () => audioSystem.volume,
         quality
     });
     await stepDone("postFX");
