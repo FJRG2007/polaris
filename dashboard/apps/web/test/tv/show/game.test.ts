@@ -68,8 +68,17 @@ async function open(sent: Response) {
     return { id: session.id, cookie, body: await response.json() };
 }
 
-const openMatch = (ownerId = "owner") =>
-    matches.openMatch({ kind: "three", ownerId, quiz: null, guests: true, playAs: null })!;
+/** A match as a send names it: its code and one host token. */
+const openMatch = (ownerId = "owner") => {
+    const opened = matches.openMatch({
+        kind: "three",
+        ownerId,
+        quiz: null,
+        guests: true,
+        playAs: null
+    })!;
+    return { code: opened.code, token: opened.token };
+};
 
 beforeEach(() => {
     allowed.value = true;

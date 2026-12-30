@@ -726,18 +726,23 @@ export function MessageList({
                             aria-busy={drafting || undefined}
                             // Addressable, so a search result can be scrolled to.
                             id={`message-${message.id}`}
-                            className={cn(
-                                "transition-colors duration-500",
-                                // Only the person named sees this. To everybody else
-                                // it is an ordinary message with an ordinary mention
-                                // in it, which is exactly what it is to them - and a
-                                // room where every mention of anybody was highlighted
-                                // for everybody would be a room of highlights.
-                                message.mentionsYou && "border-s-2 border-warning bg-warning-soft",
-                                message.id === highlightId && "bg-primary/10"
-                            )}
                         >
                             {newDay && <DaySeparator iso={message.createdAt} />}
+                            {/* The highlight is the message's own: the day line
+                                above it is not part of what named you. */}
+                            <div
+                                data-message-body=""
+                                className={cn(
+                                    "transition-colors duration-500",
+                                    // Only the person named sees this. To everybody else
+                                    // it is an ordinary message with an ordinary mention
+                                    // in it, which is exactly what it is to them - and a
+                                    // room where every mention of anybody was highlighted
+                                    // for everybody would be a room of highlights.
+                                    message.mentionsYou && "border-s-2 border-warning bg-warning-soft",
+                                    message.id === highlightId && "bg-primary/10"
+                                )}
+                            >
                             <Message
                                 quick={quick}
                                 emoji={emoji}
@@ -782,6 +787,7 @@ export function MessageList({
                                 onEdit={inert ? undefined : onEdit}
                                 onDelete={remove}
                             />
+                            </div>
                         </li>
                     );
                 })}

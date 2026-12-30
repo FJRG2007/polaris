@@ -7,6 +7,7 @@
  */
 
 import * as polls from "./deploy-polls";
+import { PATH_PORTS } from "@/lib/private-paths/ports";
 import { formatBytes } from "@polaris/core";
 import type { ProjectApp } from "./deploy-view";
 import { SaveBar, SettingsCard } from "./settings-kit";
@@ -106,7 +107,9 @@ export function MoveStatus({
         move.state === "rolling-back"
             ? "server.move.undoing"
             : move.stopped
-              ? "server.move.lastFiles"
+              ? move.holds
+                  ? "server.move.lastFilesHeld"
+                  : "server.move.lastFiles"
               : copying
                 ? "server.move.copying"
                 : move.state === "releasing"
@@ -129,6 +132,11 @@ export function MoveStatus({
                 value={known ? Math.min(99, Math.floor((copiedBytes / totalBytes) * 100)) : null}
                 aria-label={t(step, { from, to })}
             />
+            {known && !move.holds ? (
+                <p className="text-xs text-muted-foreground">
+                    {t("server.move.willPause", { from, to, ports: PATH_PORTS })}
+                </p>
+            ) : null}
         </div>
     );
 }

@@ -10,7 +10,7 @@
  */
 
 import { z } from "zod";
-import { prisma } from "@polaris/db";
+import { adoptVenueCatalog, prisma } from "../../../../../../lib/catalog-owner";
 import { HospitalityRefusal } from "../../../../../../lib/outcome";
 import { setAvailability, setMenuPrice } from "../../../../../../lib/catalog";
 import { venueExists } from "../../../../../../lib/api-reads";
@@ -35,9 +35,12 @@ export const PATCH = apiRoute({ scope: "hospitality.menu.availability", weight: 
     if (!id.success) notFound();
     const input = await parseBody(call.request, body);
     if (input.price !== undefined || (input.available !== undefined && input.venueId === null)) need(call.caller, "hospitality.menu.write");
+    if (input.venueId) {
+        if (!(await venueExists(input.venueId, call.caller.userId))) notFound();
+        await adoptVenueCatalog(input.venueId);
+    }
     const product = await prisma.hospitalityProduct.findUnique({ where: { id: id.data }, select: { id: true, price: true } });
     if (!product) notFound();
-    if (input.venueId && !(await venueExists(input.venueId, call.caller.userId))) notFound();
     // The price first: it is the half that can be refused, and nothing is changed then.
     if (input.price !== undefined) {
         const seen = input.expectedPrice ?? product.price;

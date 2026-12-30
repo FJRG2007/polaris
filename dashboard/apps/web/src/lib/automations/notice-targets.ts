@@ -13,6 +13,7 @@ import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import type { RunActor } from "./types";
 import { userHasPermission } from "@polaris/auth";
+import { isNoticePage } from "@/lib/notifications/notice-pages";
 import { AutomationAccessError } from "./access-error";
 
 /** At most this many project webhooks are offered to pick from. */
@@ -112,6 +113,17 @@ function chosenTargets(graph: unknown): Set<string> {
     return found;
 }
 
+/** A notify step may only open a screen Polaris has. */
+function checkNoticePages(graph: core.AutomationGraph): void {
+    for (const node of graph.nodes) {
+        if (node.type !== "core.notify") continue;
+        const config = core.CORE_NODE_CONFIGS["core.notify"].safeParse(node.config);
+        const open = config.success ? config.data.delivery?.open : undefined;
+        if (open?.kind === "page" && !isNoticePage(open.href))
+            throw new AutomationAccessError("destinationUnavailable");
+    }
+}
+
 /**
  * Every project webhook and messaging channel the graph's notify steps name
  * must be one the actor may use. `already` is the graph being replaced: a
@@ -124,6 +136,7 @@ export async function checkNoticeTargets(
     graph: core.AutomationGraph,
     already?: unknown
 ): Promise<void> {
+    checkNoticePages(graph);
     const kept = already === undefined ? new Set<string>() : chosenTargets(already);
     for (const entry of chosenTargets(graph)) {
         if (kept.has(entry)) continue;

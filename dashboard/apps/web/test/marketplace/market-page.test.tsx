@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 /**
- * The marketplace page's filter bar: it sets, shows and clears what is
+ * The marketplace page's filters: the rail sets, the bar, shows and clears what is
  * narrowed. (The table's paging is covered with the table.)
  */
 
@@ -9,7 +9,12 @@ import { useState } from "react";
 import { MessagesWrapper } from "../setup/i18n";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { EMPTY_FILTERS, FilterBar, type Filters } from "@/components/polar/model-market-filters";
+import {
+    EMPTY_FILTERS,
+    FilterBar,
+    FilterRail,
+    type Filters
+} from "@/components/polar/model-market-filters";
 
 vi.mock("@/app/(app)/polar/settings/marketplace/actions", () => ({
     searchScopesAction: vi.fn(),
@@ -20,12 +25,13 @@ afterEach(cleanup);
 
 function Bar({ start }: { start?: Partial<Filters> }) {
     const [filters, setFilters] = useState<Filters>({ ...EMPTY_FILTERS, ...start });
+    const onChange = (patch: Partial<Filters>) =>
+        setFilters((previous) => ({ ...previous, ...patch }));
     return (
-        <FilterBar
-            filters={filters}
-            facets={null}
-            onChange={(patch) => setFilters((previous) => ({ ...previous, ...patch }))}
-        />
+        <>
+            <FilterRail filters={filters} facets={null} onChange={onChange} />
+            <FilterBar filters={filters} facets={null} onChange={onChange} />
+        </>
     );
 }
 

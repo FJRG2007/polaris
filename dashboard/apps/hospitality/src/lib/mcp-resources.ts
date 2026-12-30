@@ -7,9 +7,9 @@
  */
 
 import { z } from "zod";
-import { prisma } from "@polaris/db";
+import { prisma, asCatalogOwner } from "./catalog-owner";
 import { hospitalityT } from "./i18n";
-import { shelfForUser, venueIsOnShelf } from "./shelf";
+import { stampOrg, shelfForUser, venueIsOnShelf } from "./shelf";
 import type { AppHostTypes } from "@polaris/app-host";
 
 type AppMcpResourceHandler = AppHostTypes["AppMcpResourceHandler"];
@@ -18,8 +18,9 @@ type AppMcpResourceHandler = AppHostTypes["AppMcpResourceHandler"];
 const MAX_PRODUCTS = 500;
 
 /** The menu: each category with its products, prices in cents, and whether each can be ordered. */
-const menu: AppMcpResourceHandler = async () => {
-    const categories = await prisma.hospitalityCategory.findMany({
+const menu: AppMcpResourceHandler = async (_values, context) => {
+    const owner = stampOrg(await shelfForUser(context.userId));
+    const categories = await asCatalogOwner(owner, async () => await prisma.hospitalityCategory.findMany({
         orderBy: { position: "asc" },
         select: {
             id: true,
@@ -30,7 +31,7 @@ const menu: AppMcpResourceHandler = async () => {
                 select: { id: true, name: true, price: true, allergens: true, available: true }
             }
         }
-    });
+    }));
     return { data: { categories } };
 };
 

@@ -66,7 +66,7 @@ export type MoveRefusal =
     | "same-server"
     | "swarm"
     | "compose-file"
-    /** It talks to others by names only its server knows. */
+    /** It talks to others in a way no private path carries. */
     | "neighbors"
     | "busy"
     | "deploying"
@@ -83,6 +83,8 @@ export type MoveFailureCode =
     | "volume-missing"
     | "still-running"
     | "release"
+    /** The new server and the one with what it uses could not find each other. */
+    | "private-path"
     | "unexpected";
 
 export interface MoveProblem {

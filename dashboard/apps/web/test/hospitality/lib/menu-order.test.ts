@@ -89,20 +89,20 @@ describe("putting the menu in order", () => {
         expect(db.raw[0]!.sql).toContain('"HospitalityProduct"');
         expect(db.raw[0]!.sql).toContain('"categoryId"');
         // Parameterized: the ids and the category travel as values, never in the text.
-        expect(db.raw[0]!.values).toEqual([[uuid(3), uuid(1), uuid(2)], CAT]);
-        expect(db.categoryUpdates).toEqual([{ where: { id: CAT }, data: { handOrdered: true } }]);
+        expect(db.raw[0]!.values).toEqual([[uuid(3), uuid(1), uuid(2)], CAT, null]);
+        expect(db.categoryUpdates).toEqual([{ where: { id: CAT, orgId: null }, data: { handOrdered: true } }]);
         expect(db.publish).toHaveBeenCalledWith(expect.objectContaining({ topic: "menu" }));
     });
 
     it("puts the best sellers first again when asked", async () => {
         await catalog.orderProducts(CAT, [uuid(1)], false, "owner");
-        expect(db.categoryUpdates).toEqual([{ where: { id: CAT }, data: { handOrdered: false } }]);
+        expect(db.categoryUpdates).toEqual([{ where: { id: CAT, orgId: null }, data: { handOrdered: false } }]);
     });
 
     it("writes the categories' order in one statement", async () => {
         await catalog.orderCategories([uuid(5), uuid(4)], "owner");
         expect(db.raw[0]!.sql).toContain('"HospitalityCategory"');
-        expect(db.raw[0]!.values).toEqual([[uuid(5), uuid(4)]]);
+        expect(db.raw[0]!.values).toEqual([[uuid(5), uuid(4)], null]);
     });
 
     it("refuses a list with an id twice or none at all", () => {

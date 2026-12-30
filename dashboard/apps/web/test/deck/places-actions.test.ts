@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 
 const { placesDeckActions, clampTarget, commandPress, naturalAction, naturalState, targetPress } =
-    await import("@polaris-app/places/src/lib/deck-actions");
+    await import("../../../places/src/lib/deck-actions");
 
 const toggle = placesDeckActions().find((action) => action.id === "places.device-toggle")!;
 const device = (online: boolean, state = "on") => ({
@@ -397,5 +397,25 @@ describe("a TV's stored volume after its keys", () => {
         expect(tvVolumePercent(down)).toBe(17);
         expect(tvVolumePercent(afterTvPress(view, { action: "press", key: "volume_up" }))).toBe(21);
         expect(afterTvPress(view, { action: "press", key: "home" })).toBeNull();
+    });
+});
+
+describe("a switch key", () => {
+    const row = (kind: string | undefined, online = true) => ({
+        devices: [{ id: "d1", name: "AC", kind, state: "on", online, operable: true, actions: [] }]
+    });
+
+    it("draws the device's own kind, not a light bulb", () => {
+        expect(toggle.read!.pick(row("climate"), "en-US")).toEqual({ tone: "ok", on: true, icon: "snowflake" });
+        expect(toggle.read!.pick(row("opener"), "en-US")).toMatchObject({ icon: "door-open" });
+        expect(toggle.read!.pick(row("light"), "en-US")).toMatchObject({ icon: "lightbulb" });
+    });
+
+    it("keeps the kind's icon while the device is offline", () => {
+        expect(toggle.read!.pick(row("climate", false), "en-US")).toMatchObject({ tone: "bad", icon: "snowflake" });
+    });
+
+    it("keeps the key's own icon when the row names no kind", () => {
+        expect(toggle.read!.pick(row(undefined), "en-US")).toEqual({ tone: "ok", on: true });
     });
 });

@@ -30,7 +30,8 @@
 import { createHash } from "node:crypto";
 import { repriceOrder } from "./pricing";
 import { readModifiers } from "./orders";
-import { Prisma, prisma } from "@polaris/db";
+import { Prisma } from "@polaris/db";
+import { prisma, inVenueCatalog } from "./catalog-owner";
 import { HospitalityRefusal } from "./outcome";
 import { voucherName } from "./voucher-pricing";
 import { publishHospitalityChange } from "./live";
@@ -238,7 +239,7 @@ async function checkLines(tx: Tx | typeof prisma, orderId: string) {
         }
     });
     if (!order) throw new HospitalityRefusal("orders.gone");
-    const products = await tx.hospitalityProduct.findMany({ where: { id: { in: order.lines.flatMap((l) => (l.productId ? [l.productId] : [])) } }, select: { id: true, categoryId: true } });
+    const products = await inVenueCatalog(order.venueId, () => tx.hospitalityProduct.findMany({ where: { id: { in: order.lines.flatMap((l) => (l.productId ? [l.productId] : [])) } }, select: { id: true, categoryId: true } }));
     const category = new Map(products.map((p) => [p.id, p.categoryId]));
     const lines: PromoLine[] = order.lines.map((l) => ({
         id: l.id, productId: l.productId, categoryId: l.productId ? (category.get(l.productId) ?? null) : null, unitPrice: l.unitPrice,
@@ -321,6 +322,27 @@ export async function spendVoucher(tx: Tx, order: { readonly id: string; readonl
         data: { id: crypto.randomUUID(), cardId: card.id, venueId: order.venueId, kind: "use", amount: 0, balanceAfter: card.balance, orderId: order.id, reason: String(amount), byName: actor.name }
     });
     await audit(tx, actor, { venueId: order.venueId, orderId: order.id, subjectId: card.id, kind: counted.count ? "voucher.use" : "voucher.overused", payload: { last4: card.last4, off: amount } });
+}
+
+/**
+ * A paid check opened again (inside that transaction): the use its voucher
+ * counted is given back, once, so the check it is charged on spends it again.
+ */
+export async function releaseVoucher(tx: Tx, order: { readonly id: string; readonly venueId: string; readonly voucherId: string | null }, actor: Actor): Promise<void> {
+    if (!order.voucherId) return;
+    const card = await lockCard(tx, order.voucherId);
+    const moves = await tx.hospitalityGiftCardMove.findMany({ where: { orderId: order.id, cardId: card.id, kind: { in: ["use", "unuse"] } }, select: { kind: true } });
+    if (moves.filter((m) => m.kind === "use").length <= moves.filter((m) => m.kind === "unuse").length) return;
+    await tx.hospitalityGiftCard.updateMany({ where: { id: card.id }, data: { uses: { increment: -1 } } });
+    await tx.hospitalityGiftCardMove.create({
+        data: { id: crypto.randomUUID(), cardId: card.id, venueId: order.venueId, kind: "unuse", amount: 0, balanceAfter: card.balance, orderId: order.id, byName: actor.name }
+    });
+}
+
+/** Holds a reopened check's voucher for the check it is charged on now. */
+export async function holdVoucher(tx: Tx, cardId: string, orderId: string): Promise<void> {
+    const expiresAt = new Date(Date.now() + gift.HOLD_MINUTES * 60_000);
+    await tx.hospitalityGiftCardHold.upsert({ where: { cardId_orderId: { cardId, orderId } }, create: { cardId, orderId, amount: 0, expiresAt }, update: { expiresAt } });
 }
 
 /**
