@@ -52,7 +52,8 @@ final class AppPasskey: NSObject, WKScriptMessageHandlerWithReply, ASAuthorizati
         reply = replyHandler
         self.type = type
         self.options = options
-        if Self.signedForDomains, let request = nativeRequest() {
+        // The system sheet signs for `https://<domain>` and nothing else, so a Polaris on another port goes to the page.
+        if Self.signedForDomains, URL(string: origin)?.port == nil, let request = nativeRequest() {
             let authorization = ASAuthorizationController(authorizationRequests: request)
             authorization.delegate = self
             authorization.presentationContextProvider = self
