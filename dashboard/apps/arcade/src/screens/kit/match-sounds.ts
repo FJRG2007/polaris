@@ -34,6 +34,19 @@ export function soundsFor(prev: MatchView, next: MatchView, shared = false): Sfx
     if (made?.event && prev.position && made.ply > prev.position.ply)
         sounds.push(made.event === "move" ? "place" : made.event);
     sounds.push(...strike(prev, next));
+    const notation = next.chess?.san;
+    if (notation && prev.chess && notation.length > prev.chess.san.length) {
+        const move = notation[notation.length - 1]!;
+        sounds.push(
+            /[+#]$/.test(move)
+                ? "check"
+                : move.startsWith("O-O")
+                  ? "castle"
+                  : move.includes("x")
+                    ? "capture"
+                    : "place"
+        );
+    }
     if (next.sides?.some((side, seat) => side.ready && !prev.sides?.[seat]?.ready))
         sounds.push("place");
     if (next.phase === "over") {

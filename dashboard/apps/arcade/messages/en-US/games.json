@@ -50,6 +50,10 @@
         "mancala": {
             "name": "Mancala",
             "summary": "Sow stones and fill your store."
+        },
+        "chess": {
+            "name": "Chess",
+            "summary": "Checkmate the king, with clocks and Chess960."
         }
     },
     "invite": "Invite to play",
@@ -275,7 +279,8 @@
             "reversi": "Place a disc so that it traps a line of the other color against yours; the trapped discs turn over. With no such move you are skipped. Most discs at the end wins.",
             "checkers": "Pieces move diagonally forward on dark squares. If you can jump, you must, and go on jumping while you can. A piece reaching the far side becomes a king and moves both ways. Whoever cannot move loses.",
             "dots": "Take turns drawing one line between two dots. Close the fourth side of a box to claim it and play again. Most boxes wins.",
-            "mancala": "Pick one of your pits and its stones are sown one by one around the board. End in your store to play again. End in your own empty pit to capture the stones across. Most stones in the store wins."
+            "mancala": "Pick one of your pits and its stones are sown one by one around the board. End in your store to play again. End in your own empty pit to capture the stones across. Most stones in the store wins.",
+            "chess": "White moves first. Each piece has its own way of moving; give check to the king so that it cannot escape and you win. Castling, en passant and promotion are all there. A draw comes from stalemate, the same position three times, fifty moves with no capture or pawn move, or too little material to mate."
         },
         "noTouch": "Ships cannot touch, not even at the corners.",
         "shipName": "Ship of {length} cells",
@@ -323,6 +328,67 @@
             "sad": "Sad",
             "fire": "On fire",
             "heart": "Love it"
+        },
+        "chess": {
+            "clock": "Clock",
+            "variant": "Variant",
+            "strength": "Computer",
+            "values": {
+                "noClock": "No clock",
+                "standard": "Standard",
+                "chess960": "Chess960",
+                "easy": "Easy",
+                "medium": "Medium",
+                "hard": "Hard"
+            },
+            "pieces": {
+                "w1": "white pawn",
+                "w2": "white knight",
+                "w3": "white bishop",
+                "w4": "white rook",
+                "w5": "white queen",
+                "w6": "white king",
+                "b1": "black pawn",
+                "b2": "black knight",
+                "b3": "black bishop",
+                "b4": "black rook",
+                "b5": "black queen",
+                "b6": "black king"
+            },
+            "reason": {
+                "checkmate": "Checkmate",
+                "stalemate": "Stalemate",
+                "repetition": "The same position three times",
+                "fifty": "Fifty moves without a capture or pawn move",
+                "material": "Not enough pieces to mate",
+                "agreement": "Agreed by both players",
+                "resign": "By resignation",
+                "time": "On time",
+                "timeMaterial": "Time ran out, but there was no way to mate"
+            },
+            "canMove": "can move here",
+            "promote": "Promote the pawn to",
+            "looking": "Looking at an earlier move",
+            "offersDraw": "{name} offers a draw",
+            "asksTakeback": "{name} asks to take a move back",
+            "accept": "Accept",
+            "decline": "Decline",
+            "offerSent": "Waiting for an answer",
+            "drawDeclined": "The computer declines the draw",
+            "flip": "Flip board",
+            "takeback": "Take back",
+            "offerDraw": "Offer draw",
+            "resign": "Resign",
+            "confirmResign": "Yes, resign",
+            "moveList": "Moves",
+            "first": "First move",
+            "previous": "Previous move",
+            "next": "Next move",
+            "latest": "Latest move",
+            "pgn": "PGN",
+            "copy": "Copy",
+            "copied": "Copied",
+            "download": "Download"
         }
     },
     "controllers": {

@@ -13,6 +13,8 @@ import { GridView } from "./grid-view";
 import { Avatar } from "../kit/player-header";
 import { QuizView } from "./quiz-view";
 import { BoardView } from "./board-view";
+import { ChessView } from "./chess/chess-view";
+import { ChessSetup } from "./chess/chess-setup";
 import { isBoardKind } from "../../lib/party/boards/rules";
 import { Bot, UserMinus, Users } from "lucide-react";
 import type { Level } from "../../lib/party/ai";
@@ -141,20 +143,20 @@ function ClockChoice({ view, send }: MatchProps) {
 }
 
 /** The host fills the second seat of a board game with the computer. */
-function AddComputer({ send }: Pick<MatchProps, "send">) {
+function AddComputer({ send, levels }: Pick<MatchProps, "send"> & { levels: boolean }) {
     const t = useArcadeT();
     const [level, setLevel] = useState<Level>("easy");
     const [busy, setBusy] = useState(false);
     return (
         <div className="flex min-w-0 flex-wrap items-center justify-center gap-2">
-            <SegmentedControl
+            {levels && <SegmentedControl
                 value={level}
                 onValueChange={(value) => setLevel(value as Level)}
                 options={[
                     { value: "easy", label: t("party.easy") },
                     { value: "hard", label: t("party.hard") }
                 ]}
-            />
+            />}
             <Button
                 variant="outline"
                 disabled={busy}
@@ -185,11 +187,23 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
             </p>
             <p className="font-medium">{t("party.players", { count: view.playerCount })}</p>
             <Roster view={view} send={send} />
-            {view.kind !== "quiz" && <ClockChoice view={view} send={send} />}
+            {view.kind === "chess" ? (
+                <ChessSetup
+                    rules={view.rules}
+                    onChange={
+                        host ? (rules) => void send({ type: "rules", rules: rules as Record<string, string> }) : undefined
+                    }
+                />
+            ) : (
+                view.kind !== "quiz" && <ClockChoice view={view} send={send} />
+            )}
             {host &&
                 view.kind !== "quiz" &&
                 view.playerCount < 2 &&
-                !view.players.some((player) => player.computer) && <AddComputer send={send} />}
+                !view.players.some((player) => player.computer) && (
+                    // Chess sets its own strength with the rest of the match
+                    <AddComputer send={send} levels={view.kind !== "chess"} />
+                )}
             {host && view.kind === "quiz" && (
                 <Button
                     size="lg"
@@ -209,7 +223,9 @@ export function MatchBoard({ view, send, shared, code, onTv }: MatchProps & { co
         ? BoardView
         : view.kind === "quiz"
           ? QuizView
-          : view.kind === "sea"
+          : view.kind === "chess"
+            ? ChessView
+            : view.kind === "sea"
             ? SeaView
             : GridView;
     return (

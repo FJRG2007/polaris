@@ -5,7 +5,7 @@ import { z } from "zod";
 import { BOARD_KINDS } from "./boards/types";
 import { FLEET, SEA_SIZE, WEAPONS } from "./rules/sea";
 
-export const PARTY_KINDS = ["quiz", "three", "four", "sea", ...BOARD_KINDS] as const;
+export const PARTY_KINDS = ["quiz", "three", "four", "sea", "chess", ...BOARD_KINDS] as const;
 export type PartyKind = (typeof PARTY_KINDS)[number];
 
 export const MAX_QUESTIONS = 40;
@@ -119,7 +119,33 @@ export const actionSchema = z.discriminatedUnion("type", [
     z.object({ type: z.literal("kick"), playerId: z.string().min(1).max(64) }).strict(),
     z.object({ type: z.literal("answer"), choice: z.number().int().min(0).max(3) }).strict(),
     // What the number means is each game's own; its rules refuse what they did not offer
-    z.object({ type: z.literal("move"), move: z.number().int().min(0).max(4095) }).strict(),
+    z
+        .object({
+            type: z.literal("move"),
+            move: z.number().int().min(0).max(4095),
+            /** What a chess pawn becomes on the last rank. */
+            promotion: z.enum(["q", "r", "b", "n"]).optional()
+        })
+        .strict(),
+    /** What a chess side does besides moving. */
+    z
+        .object({
+            type: z.literal("chess"),
+            do: z.enum([
+                "resign",
+                "offerDraw",
+                "acceptDraw",
+                "declineDraw",
+                "askTakeback",
+                "acceptTakeback",
+                "declineTakeback"
+            ])
+        })
+        .strict(),
+    /** The host sets a match up between games; checked against the game's own. */
+    z
+        .object({ type: z.literal("rules"), rules: z.record(z.string(), z.string().max(20)) })
+        .strict(),
     z
         .object({ type: z.literal("place"), ships: z.array(shipSchema).length(FLEET.length) })
         .strict(),

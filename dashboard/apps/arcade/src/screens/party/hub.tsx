@@ -21,6 +21,7 @@ import { hostUi } from "@polaris/app-host/client";
 import { PlayOnTv, useHasTv } from "../play-on-tv";
 import { useGuestPolicy } from "../use-guest-policy";
 import { LocalMatch, type LocalOptions } from "./local-match";
+import { ChessSetup, useChessRules } from "./chess/chess-setup";
 import type { PartyKind, Quiz } from "../../lib/party/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Bot, MonitorSmartphone, Tv, Users } from "lucide-react";
@@ -56,6 +57,8 @@ export function PartyHub({
     const [inside, setInside] = useState(false);
     const game = PARTY_GAMES.find((each) => each.party === kind)!.id;
     const hasTv = useHasTv();
+    const [chessRules, setChessRules] = useChessRules();
+    const rules = kind === "chess" ? chessRules : undefined;
     // The menu has its own tune; a match brings its own with its stage
     useGameAudio(remote || local ? null : "lobby");
 
@@ -82,7 +85,8 @@ export function PartyHub({
             kind,
             quizId,
             play,
-            guests
+            guests,
+            rules
         });
         setBusy(false);
         if (!answer.ok) return setError(answer.error);
@@ -97,6 +101,7 @@ export function PartyHub({
             kind,
             quiz,
             level: computer ? level : undefined,
+            rules,
             names:
                 names ??
                 (computer
@@ -178,7 +183,7 @@ export function PartyHub({
                             <PartyCover party={kind} />
                         </div>
                     )}
-                    {!inside && isBoardKind(kind) && (
+                    {!inside && (isBoardKind(kind) || kind === "chess") && (
                         <p className="mx-auto max-w-xl text-center text-sm text-muted-foreground">
                             {t(`party.rules.${kind}`)}
                         </p>
@@ -206,6 +211,9 @@ export function PartyHub({
                     )}
                     {together && hasTv && (
                         <PlayOnTv gameId={game} party={kind} className="self-start" />
+                    )}
+                    {kind === "chess" && (
+                        <ChessSetup rules={chessRules} onChange={setChessRules} />
                     )}
                     {kind === "quiz" ? (
                         <QuizLibrary
@@ -240,7 +248,7 @@ export function PartyHub({
                                                 <p className="flex-1 text-sm text-muted-foreground">
                                                     {t(`party.modes.${mode}.body`)}
                                                 </p>
-                                                {mode === "computer" && (
+                                                {mode === "computer" && kind !== "chess" && (
                                                     <SegmentedControl
                                                         value={level}
                                                         onValueChange={(value) =>

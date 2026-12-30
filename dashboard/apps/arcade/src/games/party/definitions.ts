@@ -4,6 +4,7 @@ import {
     CircleHelp,
     Contrast,
     Crown,
+    Castle,
     Grid2x2Check,
     Grid3x3,
     LayoutGrid,
@@ -18,6 +19,7 @@ export const PARTY_GAMES: readonly GameDefinition[] = [
     { id: "sea-battle", icon: Sailboat, multiplayer: true, party: "sea" },
     { id: "gomoku", icon: CircleDot, multiplayer: true, party: "gomoku" },
     { id: "reversi", icon: Contrast, multiplayer: true, party: "reversi" },
+    { id: "chess", icon: Castle, multiplayer: true, party: "chess" },
     { id: "checkers", icon: Crown, multiplayer: true, party: "checkers" },
     { id: "dots-and-boxes", icon: Grid2x2Check, multiplayer: true, party: "dots" },
     { id: "mancala", icon: Shell, multiplayer: true, party: "mancala" }

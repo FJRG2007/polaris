@@ -13,7 +13,12 @@ import { MatchBoard } from "./match-view";
 import { useMatchSounds } from "../kit/match-sounds";
 import * as engine from "../../lib/party/engine";
 import { THINK_MS, computerAction } from "../../lib/party/computer";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { computerMove } from "./chess/computer-move";
+import * as chessBoard from "../../lib/party/chess/board";
+import { PROMOTIONS, type Promotion } from "../../lib/party/chess/game";
+import type { ChessStrength } from "../../lib/party/chess/options";
+import type { HouseRules } from "../../lib/party/rules/options";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Action, PartyKind, Quiz } from "../../lib/party/schema";
 
 /** What the last shot did, told while the device changes hands. */
@@ -29,10 +34,11 @@ export interface LocalOptions {
     readonly quiz?: Quiz;
     /** Set where the second seat is the computer's. */
     readonly level?: ai.Level;
+    readonly rules?: HouseRules;
 }
 
-function begin({ kind, names, quiz, level }: LocalOptions): engine.Match {
-    let match = engine.createMatch(kind, { quiz, turns: kind === "quiz" });
+function begin({ kind, names, quiz, level, rules }: LocalOptions): engine.Match {
+    let match = engine.createMatch(kind, { quiz, turns: kind === "quiz", rules });
     for (const [index, name] of names.entries()) {
         const computer = level !== undefined && index === 1;
         match = engine.joinMatch(match, { id: String(index), name, computer }) ?? match;
@@ -41,6 +47,26 @@ function begin({ kind, names, quiz, level }: LocalOptions): engine.Match {
     return (
         engine.act(match, { host: true, playerId: null }, { type: "start" }, Date.now()) ?? match
     );
+}
+
+/** The match after an action by whoever holds the device. In chess either side
+ *  may answer an offer, and a takeback between two people at one device is the
+ *  last move undone at once. */
+function apply(match: engine.Match, action: Action, computer: boolean): engine.Match {
+    const as = (current: engine.Match, seat: number, what: Action) =>
+        engine.act(
+            current,
+            { host: true, playerId: current.players[seat]?.id ?? null },
+            what,
+            Date.now()
+        ) ?? current;
+    const due = seatDue(match, computer);
+    if (action.type !== "chess" || computer) return as(match, due, action);
+    const offer = match.chess?.offer;
+    if (offer && action.do !== "resign") return as(match, offer.by === 0 ? 1 : 0, action);
+    if (action.do !== "askTakeback") return as(match, due, action);
+    const asked = as(match, due === 0 ? 1 : 0, action);
+    return as(asked, due, { type: "chess", do: "acceptTakeback" });
 }
 
 /** Whose hands the device is in: the player due to act. */
@@ -64,17 +90,48 @@ export function LocalMatch(options: LocalOptions) {
     const [holder, setHolder] = useState<number | null>(hidden ? null : due);
     const player = match.players[due];
 
+    // Read by `send`, which says whether chess took an action
+    const latest = useRef(match);
+    latest.current = match;
     const send = useCallback(
-        (action: Action) =>
-            setMatch((current) => {
-                const actor = {
-                    host: true,
-                    playerId: current.players[seatDue(current, computer)]?.id ?? null
-                };
-                return engine.act(current, actor, action, Date.now()) ?? current;
-            }),
+        (action: Action) => {
+            if (action.type === "chess") {
+                const next = apply(latest.current, action, computer);
+                if (next === latest.current) return Promise.resolve(false);
+                latest.current = next;
+                setMatch(next);
+                return Promise.resolve(true);
+            }
+            setMatch((current) => apply(current, action, computer));
+        },
         [computer]
     );
+
+    const searching =
+        computer && match.kind === "chess" && match.phase === "playing" && match.turn === 1;
+    useEffect(() => {
+        if (!searching || !match.chess) return;
+        const state = match.chess;
+        return computerMove(state, match.rules.strength as ChessStrength, (found) => {
+            if (found === null) return;
+            const promotion = (Object.keys(PROMOTIONS) as Promotion[]).find(
+                (letter) => PROMOTIONS[letter] === chessBoard.promotionOf(found)
+            );
+            setMatch(
+                (current) =>
+                    engine.act(
+                        current,
+                        { host: false, playerId: "1" },
+                        {
+                            type: "move",
+                            move: chessBoard.fromOf(found) * 64 + chessBoard.toOf(found),
+                            ...(promotion ? { promotion } : {})
+                        },
+                        Date.now()
+                    ) ?? current
+            );
+        });
+    }, [searching, match.chess]);
 
     useEffect(() => {
         if (options.level === undefined) return;
