@@ -17,6 +17,8 @@ import { QuizView } from "./quiz-view";
 import { RulesSummary } from "../kit/party/rules-summary";
 import { changedRules } from "../../lib/party/house-rules";
 import { BoardView } from "./board-view";
+import { ChessView } from "./chess/chess-view";
+import { ChessSetup } from "./chess/chess-setup";
 import { isBoardKind } from "../../lib/party/boards/rules";
 import { isRaceKind } from "../../lib/party/race/rules";
 import { RaceView } from "./race-view";
@@ -157,20 +159,24 @@ function freeName(base: string, view: MatchProps["view"]): string {
 }
 
 /** The host fills the second seat of a board game with the computer. */
-function AddComputer({ send, name }: Pick<MatchProps, "send"> & { name: string }) {
+function AddComputer({
+    send,
+    name,
+    levels
+}: Pick<MatchProps, "send"> & { name: string; levels: boolean }) {
     const t = useArcadeT();
     const [level, setLevel] = useState<Level>("easy");
     const [busy, setBusy] = useState(false);
     return (
         <div className="flex min-w-0 flex-wrap items-center justify-center gap-2">
-            <SegmentedControl
+            {levels && <SegmentedControl
                 value={level}
                 onValueChange={(value) => setLevel(value as Level)}
                 options={[
                     { value: "easy", label: t("party.easy") },
                     { value: "hard", label: t("party.hard") }
                 ]}
-            />
+            />}
             <Button
                 variant="outline"
                 disabled={busy}
@@ -199,11 +205,20 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
             <p className="kit-bob text-lg text-muted-foreground" aria-live="polite">
                 {!host && view.kind === "quiz" ? t("party.waitingHost") : t("party.waitingPlayers")}
             </p>
-            <RulesSummary kind={view.kind} rules={view.rules} />
+            {view.kind !== "chess" && <RulesSummary kind={view.kind} rules={view.rules} />}
             <p className="font-medium">{t("party.players", { count: view.playerCount })}</p>
             <Roster view={view} send={send} />
-            {view.kind !== "quiz" && !isRaceKind(view.kind) && (
-                <ClockChoice view={view} send={send} />
+            {view.kind === "chess" ? (
+                <ChessSetup
+                    rules={view.rules}
+                    onChange={
+                        host
+                            ? (rules) => void send({ type: "rules", rules: rules as Record<string, string> })
+                            : undefined
+                    }
+                />
+            ) : (
+                view.kind !== "quiz" && !isRaceKind(view.kind) && <ClockChoice view={view} send={send} />
             )}
             {host &&
                 view.kind !== "quiz" &&
@@ -211,12 +226,15 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
                 (isRaceKind(view.kind) || !view.players.some((player) => player.computer)) && (
                     <AddComputer
                         send={send}
+                        // Chess sets its own strength with the rest of the match
+                        levels={view.kind !== "chess"}
                         name={
                             isRaceKind(view.kind)
                                 ? freeName(t("party.computer"), view)
                                 : t("party.computer")
                         }
                     />
+                )}
                 )}
             {host && view.kind === "quiz" && (
                 <Button
@@ -264,13 +282,15 @@ function Play({ view, send, shared, code, onTv, coach }: MatchProps & { code?: s
           ? RaceView
           : view.kind === "quiz"
           ? QuizView
-          : view.kind === "sea"
+          : view.kind === "chess"
+            ? ChessView
+            : view.kind === "sea"
             ? SeaView
             : GridView;
     return (
         <>
             <Game view={view} send={send} shared={shared} coach={coach} />
-            {changedRules(view.kind, view.rules).length > 0 && (
+            {view.kind !== "chess" && changedRules(view.kind, view.rules).length > 0 && (
                 <RulesSummary kind={view.kind} rules={view.rules} />
             )}
             {code && view.you.host && <Seats view={view} send={send} />}

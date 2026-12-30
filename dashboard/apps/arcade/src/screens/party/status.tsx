@@ -52,7 +52,10 @@ export function BoardStatus({
     const over = view.phase === "over";
     // Lost only where one side is looking: a shared screen celebrates the winner
     const lost = over && winner !== "draw" && winner !== null && mine !== null && winner !== mine;
-    const colors = seats?.colors ?? SEAT_COLORS[view.kind];
+    // A chess seat's color is the side it plays this round
+    const colors =
+        seats?.colors ??
+        (view.chess?.white === 1 ? [...SEAT_COLORS.chess].reverse() : SEAT_COLORS[view.kind]);
     return (
         <div className="flex w-full min-w-0 shrink-0 flex-col items-center gap-2 text-center">
             <PlayerHeader

@@ -63,6 +63,11 @@
             "summary": "Sow stones and fill your store.",
             "aliases": "kalah, oware, seeds, stones, semillas, piedras"
         },
+        "chess": {
+            "name": "Chess",
+            "summary": "Checkmate the king, with clocks and Chess960.",
+            "aliases": "ajedrez, chess, chess960"
+        },
         "parchis": {
             "name": "Parchis",
             "summary": "Race your four pawns home and send rivals back.",
@@ -299,6 +304,7 @@
             "checkers": "Pieces move diagonally forward on dark squares. If you can jump, you must, and go on jumping while you can. A piece reaching the far side becomes a king and moves both ways. Whoever cannot move loses.",
             "dots": "Take turns drawing one line between two dots. Close the fourth side of a box to claim it and play again. Most boxes wins.",
             "mancala": "Pick one of your pits and its stones are sown one by one around the board. End in your store to play again. End in your own empty pit to capture the stones across. Most stones in the store wins.",
+            "chess": "White moves first. Each piece has its own way of moving; give check to the king so that it cannot escape and you win. Castling, en passant and promotion are all there. A draw comes from stalemate, the same position three times, fifty moves with no capture or pawn move, or too little material to mate.",
             "parchis": "Throw a five to bring a pawn out. Landing on a rival sends it home and gives you 20 squares; reaching the goal gives 10. Gray squares are safe, two pawns of one color block the way, and a third six in a row sends your last pawn home.",
             "goose": "The dice move your pawn. From a goose you jump to the next one and throw again. Bridges and dice carry you across, the inn, the well and the prison make you wait, the maze and death send you back. First to reach square 63 wins."
         },
@@ -350,6 +356,67 @@
             "sad": "Sad",
             "fire": "On fire",
             "heart": "Love it"
+        },
+        "chess": {
+            "clock": "Clock",
+            "variant": "Variant",
+            "strength": "Computer",
+            "values": {
+                "noClock": "No clock",
+                "standard": "Standard",
+                "chess960": "Chess960",
+                "easy": "Easy",
+                "medium": "Medium",
+                "hard": "Hard"
+            },
+            "pieces": {
+                "w1": "white pawn",
+                "w2": "white knight",
+                "w3": "white bishop",
+                "w4": "white rook",
+                "w5": "white queen",
+                "w6": "white king",
+                "b1": "black pawn",
+                "b2": "black knight",
+                "b3": "black bishop",
+                "b4": "black rook",
+                "b5": "black queen",
+                "b6": "black king"
+            },
+            "reason": {
+                "checkmate": "Checkmate",
+                "stalemate": "Stalemate",
+                "repetition": "The same position three times",
+                "fifty": "Fifty moves without a capture or pawn move",
+                "material": "Not enough pieces to mate",
+                "agreement": "Agreed by both players",
+                "resign": "By resignation",
+                "time": "On time",
+                "timeMaterial": "Time ran out, but there was no way to mate"
+            },
+            "canMove": "can move here",
+            "promote": "Promote the pawn to",
+            "looking": "Looking at an earlier move",
+            "offersDraw": "{name} offers a draw",
+            "asksTakeback": "{name} asks to take a move back",
+            "accept": "Accept",
+            "decline": "Decline",
+            "offerSent": "Waiting for an answer",
+            "drawDeclined": "The computer declines the draw",
+            "flip": "Flip board",
+            "takeback": "Take back",
+            "offerDraw": "Offer draw",
+            "resign": "Resign",
+            "confirmResign": "Yes, resign",
+            "moveList": "Moves",
+            "first": "First move",
+            "previous": "Previous move",
+            "next": "Next move",
+            "latest": "Latest move",
+            "pgn": "PGN",
+            "copy": "Copy",
+            "copied": "Copied",
+            "download": "Download"
         },
         "race": {
             "roll": "Roll",

@@ -63,6 +63,11 @@
             "summary": "Siembra piedras y llena tu granero.",
             "aliases": "kalah, oware, seeds, stones, semillas, piedras"
         },
+        "chess": {
+            "name": "Ajedrez",
+            "summary": "Da jaque mate al rey, con relojes y Chess960.",
+            "aliases": "ajedrez, chess, chess960"
+        },
         "parchis": {
             "name": "Parchís",
             "summary": "Lleva tus cuatro fichas a casa y come las rivales.",
@@ -299,6 +304,7 @@
             "checkers": "Las fichas avanzan en diagonal por las casillas oscuras. Si puedes saltar, debes hacerlo y seguir saltando. La ficha que llega al fondo es dama y mueve en ambos sentidos. Quien no puede mover pierde.",
             "dots": "Por turnos, traza una línea entre dos puntos. Cierra el cuarto lado de una caja para quedártela y jugar otra vez. Gana quien tenga más cajas.",
             "mancala": "Elige uno de tus hoyos y sus piedras se siembran una a una alrededor. Si acabas en tu granero, repites. Si acabas en un hoyo tuyo vacío, capturas las de enfrente. Gana quien guarde más.",
+            "chess": "Empiezan las blancas. Cada pieza se mueve a su manera; da jaque al rey de forma que no pueda escapar y ganas. Hay enroque, captura al paso y coronación. Son tablas el ahogado, repetir tres veces la misma posición, cincuenta jugadas sin capturas ni avances de peón, o no tener material para dar mate.",
             "parchis": "Saca un cinco para salir. Al comer una ficha rival la mandas a casa y cuentas 20; al llegar a la meta cuentas 10. Las casillas grises son seguras, dos fichas del mismo color cierran el paso y el tercer seis seguido devuelve tu última ficha a casa.",
             "goose": "Los dados mueven tu ficha. De oca a oca saltas y vuelves a tirar. Puentes y dados te llevan al otro, la posada, el pozo y la cárcel te hacen esperar, el laberinto y la muerte te devuelven atrás. Gana quien llegue antes a la casilla 63."
         },
@@ -350,6 +356,67 @@
             "sad": "Triste",
             "fire": "En racha",
             "heart": "Me encanta"
+        },
+        "chess": {
+            "clock": "Reloj",
+            "variant": "Variante",
+            "strength": "Ordenador",
+            "values": {
+                "noClock": "Sin reloj",
+                "standard": "Clásico",
+                "chess960": "Chess960",
+                "easy": "Fácil",
+                "medium": "Medio",
+                "hard": "Difícil"
+            },
+            "pieces": {
+                "w1": "peón blanco",
+                "w2": "caballo blanco",
+                "w3": "alfil blanco",
+                "w4": "torre blanca",
+                "w5": "dama blanca",
+                "w6": "rey blanco",
+                "b1": "peón negro",
+                "b2": "caballo negro",
+                "b3": "alfil negro",
+                "b4": "torre negra",
+                "b5": "dama negra",
+                "b6": "rey negro"
+            },
+            "reason": {
+                "checkmate": "Jaque mate",
+                "stalemate": "Rey ahogado",
+                "repetition": "La misma posición tres veces",
+                "fifty": "Cincuenta jugadas sin capturas ni avances de peón",
+                "material": "No quedan piezas para dar mate",
+                "agreement": "Acordadas por ambos",
+                "resign": "Por abandono",
+                "time": "Por tiempo",
+                "timeMaterial": "Se acabó el tiempo, pero no había forma de dar mate"
+            },
+            "canMove": "destino",
+            "promote": "Coronar el peón como",
+            "looking": "Viendo una jugada anterior",
+            "offersDraw": "{name} ofrece tablas",
+            "asksTakeback": "{name} pide deshacer una jugada",
+            "accept": "Aceptar",
+            "decline": "Rechazar",
+            "offerSent": "Esperando respuesta",
+            "drawDeclined": "El ordenador rechaza las tablas",
+            "flip": "Girar tablero",
+            "takeback": "Deshacer",
+            "offerDraw": "Tablas",
+            "resign": "Abandonar",
+            "confirmResign": "Sí, abandonar",
+            "moveList": "Jugadas",
+            "first": "Al inicio",
+            "previous": "Anterior",
+            "next": "Siguiente",
+            "latest": "Última jugada",
+            "pgn": "PGN",
+            "copy": "Copiar",
+            "copied": "Copiado",
+            "download": "Descargar"
         },
         "race": {
             "roll": "Tirar",

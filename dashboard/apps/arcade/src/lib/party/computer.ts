@@ -20,7 +20,8 @@ export const RACE_THINK_MS = 1400;
 
 /** The computer's next action from `seat`, or null when nothing waits on it. */
 export function computerAction(match: engine.Match, seat: number, level: ai.Level): Action | null {
-    if (match.kind === "quiz") return null;
+    // Chess is searched in the background (`chess/bot`), not here
+    if (match.kind === "quiz" || match.kind === "chess") return null;
     const playerId = match.players[seat]?.id;
     if (!playerId) return null;
     if (isRaceKind(match.kind)) {

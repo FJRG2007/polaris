@@ -19,7 +19,10 @@
             "games",
             "play",
             "arcade",
-            "activities"
+            "activities",
+            "chess",
+            "ajedrez",
+            "chess960"
         ],
         "settingsAt": "/games/admin",
         "nav": {

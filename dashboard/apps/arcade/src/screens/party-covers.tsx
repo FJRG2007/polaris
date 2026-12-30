@@ -10,6 +10,7 @@ import type { GameDefinition } from "../games/types";
 import { FOUR_COLORS, THREE_COLORS } from "./kit/palette";
 import * as boards from "./party-covers-boards";
 import { GooseCover, ParchisCover } from "./party-covers-race";
+import { ChessCover } from "./party/chess/cover";
 
 type PartyId = NonNullable<GameDefinition["party"]>;
 
@@ -246,6 +247,7 @@ const COVERS: Readonly<Record<PartyId, () => ReactElement>> = {
     gomoku: boards.GomokuCover,
     reversi: boards.ReversiCover,
     checkers: boards.CheckersCover,
+    chess: ChessCover,
     dots: boards.DotsCover,
     mancala: boards.MancalaCover,
     parchis: ParchisCover,

@@ -27,6 +27,7 @@ import { useGuestPolicy } from "../use-guest-policy";
 import { LocalMatch, type LocalOptions } from "./local-match";
 import { useHouseRules } from "./use-rules";
 import { RulesSetup } from "../kit/party/rules-setup";
+import { ChessSetup, useChessRules } from "./chess/chess-setup";
 import type { PartyKind, Quiz } from "../../lib/party/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Bot, GraduationCap, MonitorSmartphone, Tv, Users } from "lucide-react";
@@ -73,6 +74,8 @@ export function PartyHub({
         dismissOffer();
         setLearning(true);
     };
+    const [chessRules, setChessRules] = useChessRules();
+    const rules = kind === "chess" ? chessRules : house.rules;
     // The menu has its own tune; a match brings its own with its stage
     useGameAudio(remote || local || learning ? null : "lobby");
 
@@ -101,7 +104,7 @@ export function PartyHub({
             quizId,
             play,
             guests,
-            rules: house.rules
+            rules
         });
         setBusy(false);
         if (!answer.ok) return setError(answer.error);
@@ -118,8 +121,8 @@ export function PartyHub({
         setLocal({
             kind,
             quiz,
-            rules: house.rules,
             level: computer ? level : undefined,
+            rules,
             names:
                 names ??
                 (computer
@@ -260,7 +263,7 @@ export function PartyHub({
                             <PartyCover party={kind} />
                         </div>
                     )}
-                    {!inside && (isBoardKind(kind) || isRaceKind(kind)) && (
+                    {!inside && (isBoardKind(kind) || isRaceKind(kind) || kind === "chess") && (
                         <p className="mx-auto max-w-xl text-center text-sm text-muted-foreground">
                             {t(`party.rules.${kind}`)}
                         </p>
@@ -294,8 +297,15 @@ export function PartyHub({
                             className="self-start"
                         />
                     )}
+                            rules={rules}
+                            className="self-start"
+                        />
                     )}
-                    {!inside && <RulesSetup kind={kind} state={house} />}
+                    {kind === "chess" ? (
+                        <ChessSetup rules={chessRules} onChange={setChessRules} />
+                    ) : (
+                        !inside && <RulesSetup kind={kind} state={house} />
+                    )}
                     {kind === "quiz" ? (
                         <QuizLibrary
                             together={together}
@@ -340,7 +350,7 @@ export function PartyHub({
                                                 <p className="flex-1 text-sm text-muted-foreground">
                                                     {t(`party.modes.${mode}.body`)}
                                                 </p>
-                                                {mode === "computer" && (
+                                                {mode === "computer" && kind !== "chess" && (
                                                     <SegmentedControl
                                                         value={level}
                                                         onValueChange={(value) =>

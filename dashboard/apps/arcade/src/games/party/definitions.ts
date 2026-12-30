@@ -5,6 +5,7 @@ import {
     CircleHelp,
     Contrast,
     Crown,
+    Castle,
     Dices,
     Grid2x2Check,
     Grid3x3,
@@ -61,6 +62,14 @@ export const PARTY_GAMES: readonly GameDefinition[] = [
         solo: true,
         genres: ["board", "strategy"],
         party: "reversi"
+    },
+    {
+        id: "chess",
+        icon: Castle,
+        multiplayer: true,
+        solo: true,
+        genres: ["board", "strategy"],
+        party: "chess"
     },
     {
         id: "checkers",

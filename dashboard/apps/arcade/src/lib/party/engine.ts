@@ -16,6 +16,9 @@ import type { RaceState } from "./race/types";
 import type { HouseRules } from "./rules/options";
 import * as grid from "./rules/grid";
 import { quizPoints } from "./rules/quiz";
+import * as chess from "./chess/match";
+import type { ChessState } from "./chess/game";
+import { parseChessRules } from "./chess/options";
 import type { Action, PartyKind, Quiz } from "./schema";
 import { MAX_LOCAL_PLAYERS, MAX_QUIZ_PLAYERS } from "./schema";
 import { defaultRules } from "./house-rules";
@@ -62,10 +65,11 @@ export interface Match {
     /** A quiz on one device: players answer one after another. */
     readonly turns: boolean;
     readonly quiz: Quiz | null;
-    /** The house rules it was opened with, whole and checked. */
-    readonly rules: HouseRules;
+    /** The house rules it is played by, whole and checked. */
+    rules: HouseRules;
     /** The race games, whose rules live in `race`. */
     race: RaceState | null;
+    chess: ChessState | null;
     phase: Phase;
     players: Player[];
     // Quiz
@@ -129,6 +133,7 @@ export function createMatch(
     return {
         rules,
         kind,
+        chess: null,
         turns: options.turns ?? false,
         quiz: options.quiz ?? null,
         race: null,
@@ -234,8 +239,16 @@ function beginRound(match: Match, now: number) {
         ? race.RACES[match.kind].start(maxPlayers(match), match.starter)
         : null;
     match.phase = match.kind === "sea" ? "placing" : "playing";
+    match.chess = null;
+    if (match.kind === "chess") {
+        chess.beginChess(match);
+        match.banks = [match.clockMs, match.clockMs];
+    }
     startTurn(match, now);
 }
+
+/** The clock and ending a chess match is played with. */
+const TURNS: chess.Turns = { stop: stopTurn, start: startTurn, finish };
 
 function ask(match: Match, index: number, now: number) {
     match.index = index;
@@ -273,7 +286,8 @@ export function tick(match: Match, now: number): Match | null {
     if (next.phase === "playing") {
         stopTurn(next, now);
         next.timedOut = true;
-        finish(next, next.turn === 0 ? 1 : 0, []);
+        if (next.kind === "chess") chess.chessTimeout(next, TURNS);
+        else finish(next, next.turn === 0 ? 1 : 0, []);
     } else if (next.turns) passTurn(next, now);
     else reveal(next, now);
     return next;
@@ -328,7 +342,18 @@ function advance(match: Match, seat: grid.Seat, move: number, now: number): Matc
     return next;
 }
 
-function play(match: Match, seat: grid.Seat, move: number, now: number): Match | null {
+function play(
+    match: Match,
+    seat: grid.Seat,
+    action: Extract<Action, { type: "move" }>,
+    now: number
+): Match | null {
+    const { move } = action;
+    if (match.kind === "chess") {
+        if (late(match, now)) return null;
+        const next = copy(match);
+        return chess.chessMove(next, seat, action, now, TURNS) ? next : null;
+    }
     if (isBoardKind(match.kind)) return advance(match, seat, move, now);
     if (match.kind !== "three" && match.kind !== "four") return null;
     if (match.phase !== "playing" || match.turn !== seat || late(match, now)) return null;
@@ -509,15 +534,31 @@ export function act(
         case "move":
             if (race.isRaceKind(match.kind))
                 return index < 0 ? null : advanceRace(match, index, action.move, random);
-            return seat === null ? null : play(match, seat, action.move, now);
+            return seat === null ? null : play(match, seat, action, now);
+        case "chess": {
+            if (seat === null || match.kind !== "chess" || late(match, now)) return null;
+            const next = copy(match);
+            return chess.chessAction(next, seat, action.do, now, TURNS) ? next : null;
+        }
+        case "rules": {
+            if (!actor.host || match.kind !== "chess") return null;
+            if (match.phase !== "lobby" && match.phase !== "over") return null;
+            const rules = parseChessRules(action.rules);
+            if (!rules) return null;
+            const next = copy(match);
+            next.rules = rules;
+            return next;
+        }
         case "place":
             return seat === null ? null : place(match, seat, action.ships, now);
         case "shoot":
             return seat === null ? null : shoot(match, seat, action, now, random);
         case "clock": {
             // Set between games only: a running clock is never changed under anyone
-            // The race games are not played on a clock
-            if (!actor.host || match.kind === "quiz" || race.isRaceKind(match.kind)) return null;
+            // The race games are not played on a clock, and a chess clock is one
+            // of its rules, with an increment
+            if (!actor.host || match.kind === "quiz" || match.kind === "chess") return null;
+            if (race.isRaceKind(match.kind)) return null;
             if (match.phase !== "lobby" && match.phase !== "over") return null;
             const next = copy(match);
             next.clockMs = action.minutes * 60_000;
@@ -580,6 +621,7 @@ export interface Clock {
 export interface MatchView {
     readonly kind: PartyKind;
     readonly rules: HouseRules;
+    readonly chess: ChessState | null;
     readonly phase: Phase;
     readonly turns: boolean;
     readonly title: string | null;
@@ -690,6 +732,7 @@ export function viewFor(match: Match, actor: Actor, now: number): MatchView {
     return {
         kind: match.kind,
         rules: match.rules,
+        chess: match.chess,
         phase: match.phase,
         turns: match.turns,
         title: match.quiz?.title ?? null,

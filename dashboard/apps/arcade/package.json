@@ -72,7 +72,10 @@
                 "games",
                 "play",
                 "arcade",
-                "activities"
+                "activities",
+                "chess",
+                "ajedrez",
+                "chess960"
             ],
             "store": {
                 "released": "2026-10-24",

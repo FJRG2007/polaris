@@ -12,6 +12,10 @@ import * as engine from "./engine";
 import type { Level } from "./ai";
 import { RACE_THINK_MS, THINK_MS, computerAction } from "./computer";
 import { isRaceKind } from "./race/rules";
+import { thinkInSlices } from "./chess/bot";
+import * as chessGame from "./chess/game";
+import * as chessBoard from "./chess/board";
+import type { ChessStrength } from "./chess/options";
 import { randomBytes, randomInt } from "node:crypto";
 import { CODE_ALPHABET, CODE_LENGTH } from "./schema";
 import type { HouseRules } from "./rules/options";
@@ -209,6 +213,7 @@ function update(entry: Entry, match: engine.Match) {
  *  stands then: a move made meanwhile, or a rematch, is never answered twice. */
 function think(entry: Entry) {
     if (entry.thinking || entry.computers.size === 0) return;
+    if (entry.match.kind === "chess") return thinkChess(entry);
     const due = () => {
         for (const [playerId, level] of entry.computers) {
             const seat = entry.match.players.findIndex((each) => each.id === playerId);
@@ -263,6 +268,64 @@ function roomEvent(entry: Entry): PartyEvent {
 /** For tests: the conversation writes asked for so far. */
 export function roomSettled(code: string): Promise<void> {
     return matches.get(code)?.roomWork ?? Promise.resolve();
+}
+
+/** The computer's seat in a chess match, where it is the one to move. */
+function chessDue(match: engine.Match, computers: Map<string, Level>): string | null {
+    const id = match.players[match.turn]?.id;
+    return match.phase === "playing" && id && computers.has(id) ? id : null;
+}
+
+/** Searches in slices, so nobody else's request waits for a chess move, and
+ *  plays it only if the game is still the one that was searched. */
+function thinkChess(entry: Entry) {
+    if (!chessDue(entry.match, entry.computers)) return;
+    entry.thinking = setTimeout(async () => {
+        const state = entry.match.chess;
+        const playerId = chessDue(entry.match, entry.computers);
+        const current = () => matches.get(entry.code) === entry && entry.match.chess === state;
+        let move: number | null = null;
+        try {
+            if (state && playerId)
+                move = await thinkInSlices(
+                    state,
+                    entry.match.rules.strength as ChessStrength,
+                    current
+                );
+        } catch (error) {
+            console.error("arcade: the chess computer failed", error);
+            entry.thinking = null;
+            return;
+        }
+        entry.thinking = null;
+        if (matches.get(entry.code) !== entry) return;
+        const next =
+            move !== null && playerId && current()
+                ? engine.act(
+                      entry.match,
+                      { host: false, playerId },
+                      chessAnswer(move),
+                      Date.now()
+                  )
+                : null;
+        if (next) update(entry, next);
+        // Taken back or started again while searching: the new position is due
+        else if (!current()) think(entry);
+    }, THINK_MS);
+    entry.thinking.unref?.();
+}
+
+/** A searched move as the action a player would send. */
+function chessAnswer(move: number): Extract<Action, { type: "move" }> {
+    const promotion = chessBoard.promotionOf(move);
+    const letter = (Object.keys(chessGame.PROMOTIONS) as chessGame.Promotion[]).find(
+        (each) => chessGame.PROMOTIONS[each] === promotion
+    );
+    return {
+        type: "move",
+        move: chessBoard.fromOf(move) * 64 + chessBoard.toOf(move),
+        ...(letter ? { promotion: letter } : {})
+    };
 }
 
 function drop(code: string) {
