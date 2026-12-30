@@ -35,6 +35,7 @@ export const statusExtension: AppExtension = {
                 await (await import("./notices")).runNotices();
                 await automation.rollRecurring();
                 await automation.remindStale();
+                await (await import("./webhooks")).runHooks();
             }
         },
         {

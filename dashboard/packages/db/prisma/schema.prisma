@@ -18646,6 +18646,7 @@ model StatusPage {
     components  StatusComponent[]
     groups      StatusComponentGroup[]
     templates   StatusTemplate[]
+    webhooks    StatusWebhook[]
     incidents   StatusIncident[]
     maintenance StatusMaintenance[]
     subscribers StatusSubscriber[]
@@ -18669,6 +18670,8 @@ model StatusComponent {
     tags        String[] @default([])
     // Kept out of the public page, its feeds and its notices.
     hidden      Boolean  @default(false)
+    // The state last told to webhooks.
+    lastState   String   @default("")
     createdAt   DateTime @default(now())
 
     page     StatusPage            @relation(fields: [pageId], references: [id], onDelete: Cascade)
@@ -18922,6 +18925,38 @@ model StatusTemplate {
     page StatusPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
 
     @@index([pageId, createdAt])
+}
+
+// A URL told about a page's events.
+model StatusWebhook {
+    id         String    @id @default(uuid(7)) @db.Uuid
+    pageId     String    @db.Uuid
+    url        String
+    // Signs each delivery.
+    secret     String
+    events     String[]  @default([])
+    lastError  String    @default("")
+    lastSentAt DateTime?
+    createdAt  DateTime  @default(now())
+
+    page       StatusPage           @relation(fields: [pageId], references: [id], onDelete: Cascade)
+    deliveries StatusHookDelivery[]
+
+    @@index([pageId])
+}
+
+model StatusHookDelivery {
+    id        String    @id @default(uuid(7)) @db.Uuid
+    webhookId String    @db.Uuid
+    body      String
+    attempts  Int       @default(0)
+    nextAt    DateTime  @default(now())
+    doneAt    DateTime?
+
+    webhook StatusWebhook @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+
+    @@index([doneAt, nextAt])
+    @@index([webhookId])
 }
 
 // Somebody who asked to hear about a page: an address, a webhook or an account

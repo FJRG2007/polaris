@@ -106,9 +106,9 @@ it), **gap** (not built), **n/a** (does not apply, with the reason).
 | Feature | Cachet | openstatus | Kener | maintenant | Polaris today | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | Public JSON of a page | yes | yes | yes | yes | none | done P |
-| Management API: components, incidents, schedules, metrics, subscribers | yes | yes | yes | yes | none | gap |
-| API tokens | yes | yes | yes | - | Account > API keys has `status.manage`, no endpoints (`apps/web/src/lib/api-key-scopes.ts`) | gap |
-| Outgoing webhooks on component, incident, metric, schedule, subscriber events | yes | yes | yes | yes | subscriber webhooks only | gap |
+| Management API: components, incidents, schedules, metrics, subscribers | yes | yes | yes | yes | none | done A for pages, components, incidents, maintenance, subscribers, webhooks (`SP/lib/api.ts`; test `api.test.ts`); metrics come with PR M |
+| API tokens | yes | yes | yes | - | Account > API keys has `status.manage`, no endpoints (`apps/web/src/lib/api-key-scopes.ts`) | done A (Account > API keys, scope `status.manage`) |
+| Outgoing webhooks on component, incident, metric, schedule, subscriber events | yes | yes | yes | yes | subscriber webhooks only | done A (signed, retried; `api.test.ts`); no metric events |
 | Team with roles, per-page sharing | yes | yes | yes | - | `SP/lib/page-access.ts` | has |
 | MCP tools | yes | yes | - | yes | none for status pages | gap |
 

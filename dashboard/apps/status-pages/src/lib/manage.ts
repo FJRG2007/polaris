@@ -9,6 +9,7 @@
 import "./share-subjects";
 import { prisma } from "@polaris/db";
 import { host } from "@polaris/app-host";
+import { emit } from "./webhooks";
 import { announce } from "./notices";
 import { hashPassword } from "./access";
 import { randomBytes } from "node:crypto";
@@ -643,6 +644,14 @@ export async function openIncident(input: {
         },
         select: { id: true }
     });
+    await emit(input.pageId, "incident.created", {
+        id: incident.id,
+        title: input.title,
+        state: input.state,
+        impact: input.impact,
+        body: input.body,
+        componentIds: input.componentIds
+    });
     if (input.notify) {
         await announce({
             pageId: input.pageId,
@@ -687,6 +696,11 @@ export async function postIncidentUpdate(input: {
             updates: { create: { state: input.state, body: input.body } }
         }
     });
+    await emit(
+        incident.pageId,
+        input.state === "resolved" ? "incident.resolved" : "incident.updated",
+        { id: input.incidentId, title: incident.title, state: input.state, body: input.body }
+    );
     if (input.notify) {
         await announce({
             pageId: incident.pageId,
@@ -785,6 +799,13 @@ export async function saveMaintenance(input: MaintenanceInput, id: string | null
     } else {
         saved = await prisma.statusMaintenance.create({ data, select: { id: true } });
     }
+    await emit(input.pageId, id ? "maintenance.updated" : "maintenance.scheduled", {
+        id: saved.id,
+        title: input.title,
+        startsAt: input.startsAt.toISOString(),
+        endsAt: input.endsAt.toISOString(),
+        componentIds: input.componentIds
+    });
     if (input.notify) {
         await announce({
             pageId: input.pageId,
@@ -805,6 +826,7 @@ export async function postMaintenanceUpdate(id: string, body: string, notify: bo
     });
     if (!window) throw new StatusRefusal("errors.pageGone");
     await prisma.statusMaintenanceUpdate.create({ data: { maintenanceId: id, body } });
+    await emit(window.pageId, "maintenance.updated", { id, title: window.title, body });
     if (notify) {
         await announce({
             pageId: window.pageId,
