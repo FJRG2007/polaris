@@ -64,6 +64,9 @@ const SECOND = 1000;
 export const LOCAL_POLL_MS = 10 * SECOND;
 /** Somebody else's servers: the cadence the screen itself used. */
 export const CLOUD_POLL_MS = 30 * SECOND;
+/** An account every change of which is pushed is only read to reconcile what a
+ *  message may have lost. */
+export const RECONCILE_MS = 5 * 60 * SECOND;
 /** The ceiling a failing account backs off to. */
 export const MAX_BACKOFF_MS = 5 * 60 * SECOND;
 /** How much slower an account is read while no screen is open. */
@@ -144,6 +147,8 @@ export function dueAccounts(
          *  the ones an automation is waiting on. */
         eager?: ReadonlySet<string> | "all";
         holds?: ReadonlyMap<string, number>;
+        /** Accounts every change of which is being pushed. */
+        pushed?: ReadonlySet<string>;
     } = {}
 ): { due: string[]; nextInMs: number } {
     const anyWatched = options.watched ?? true;
@@ -153,7 +158,9 @@ export function dueAccounts(
     for (const account of list) {
         if (!accounts.isConnectable(account.connection)) continue;
         const watched = anyWatched || eager === "all" || (eager?.has(account.id) ?? false);
-        const interval = pollInterval(account.connection, watched);
+        const interval = options.pushed?.has(account.id)
+            ? RECONCILE_MS
+            : pollInterval(account.connection, watched);
         const failed = failures.get(account.id);
         const last = Math.max(
             account.lastSyncedAt ? Date.parse(account.lastSyncedAt) || 0 : 0,
@@ -412,7 +419,9 @@ async function tick(installedAppId: string, watch: Watch): Promise<void> {
                 const at = Date.now();
                 await shared().inflight.get(id)?.read;
                 return readAccounts(installedAppId, [id], new Map([[id, at]]));
-            });
+            },
+            () => schedule(installedAppId, watch, CLOUD_POLL_MS)
+            );
         } catch (error) {
             console.error("places: the devices could not be listened to:", error);
         }
@@ -423,7 +432,8 @@ async function tick(installedAppId: string, watch: Watch): Promise<void> {
             watched: watch.viewers > 0,
             followUps: nextFollowUps(watch),
             eager,
-            holds: accountHolds()
+            holds: accountHolds(),
+                pushed: push.liveAccounts(installedAppId)
         };
         const plan = dueAccounts(list, watch.failures, Date.now(), options);
         if (plan.due.length > 0) {
@@ -453,7 +463,8 @@ async function tick(installedAppId: string, watch: Watch): Promise<void> {
                 watched: watch.viewers > 0,
                 followUps: nextFollowUps(watch),
                 eager,
-                holds: accountHolds()
+                holds: accountHolds(),
+                pushed: push.liveAccounts(installedAppId)
             }).nextInMs;
         } else {
             nextInMs = plan.nextInMs;

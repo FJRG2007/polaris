@@ -546,6 +546,15 @@ export async function tuyaSharedDpMap(session: TuyaSession, deviceId: string): P
     return result;
 }
 
+/** The broker, login and topics for hearing this account's devices - the
+ *  device-sharing SDK's `mq.py`. Unchecked here: `tuya-mqtt` validates it. */
+export async function tuyaSharedMqttConfig(session: TuyaSession, linkId: string): Promise<unknown> {
+    const { result } = await call(session, "POST", "/v1.0/m/life/ha/access/config", {
+        body: { linkId: `polaris.${linkId}` }
+    });
+    return result;
+}
+
 export async function sendTuyaCommands(
     session: TuyaSession,
     deviceId: string,

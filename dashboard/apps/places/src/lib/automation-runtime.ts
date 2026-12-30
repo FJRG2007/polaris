@@ -382,7 +382,14 @@ export async function tickAutomations(): Promise<void> {
         centralWaiting
     ) {
         const devices = await import("./devices");
-        await devices.syncDevices(install.id).catch((error) => {
+        // What pushes its changes is not asked every minute as well.
+        const pushed = (await import("./device-push")).liveAccounts(install.id);
+        const only = pushed.size
+            ? (await (await import("./device-accounts")).listAccounts(install.id))
+                  .map((account) => account.id)
+                  .filter((id) => !pushed.has(id))
+            : undefined;
+        await devices.syncDevices(install.id, only ? { only } : {}).catch((error) => {
             console.error("places: automations could not read the devices:", error);
         });
     }

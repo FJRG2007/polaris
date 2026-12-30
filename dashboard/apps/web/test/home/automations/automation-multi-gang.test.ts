@@ -19,6 +19,7 @@ vi.mock("@polaris-app/places/src/lib/device-accounts", () => ({
 }));
 vi.mock("@polaris-app/places/src/lib/device-push", () => ({
     keepListening: () => {},
+    liveAccounts: () => new Set(),
     stopListening: () => {}
 }));
 
