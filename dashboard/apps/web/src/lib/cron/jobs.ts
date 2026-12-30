@@ -111,6 +111,7 @@ import { backfillCategories, sweepExpiredCodes } from "@/lib/mailbox/categories"
 import { sweepHostSpace, sweepServerSpace } from "@/lib/deploy/host-housekeeping";
 import { sweepReleaseImages } from "@/lib/deploy/release-retention";
 import { watchDisks } from "@/lib/deploy/disk-watch";
+import { settleEngines } from "@/lib/deploy/server-engine";
 import { watchDiskHealth } from "@/lib/disk-health/service";
 import { watchCrashes } from "@/lib/service-crashes/service";
 import { watchOverload } from "@/lib/overload-guard/service";
@@ -1137,6 +1138,14 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // Leased: a low disk is swept here, and two sweeps of one store race.
         leaseMs: 30 * MINUTE,
         run: watchDisks
+    },
+    {
+        key: "server-engines",
+        // Ten minutes. Asks only servers recorded as swarms, which almost always turn
+        // out to be none and are never asked again.
+        everyMs: 10 * MINUTE,
+        // Unleased: two passes would write the same answer.
+        run: settleEngines
     },
     {
         key: "disk-health",
