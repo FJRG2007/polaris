@@ -43,7 +43,13 @@ vi.mock("@polaris/auth", () => ({
 vi.mock("@/lib/auth", () => ({ auth: {} }));
 vi.mock("@/lib/audit-service", () => ({ recordAudit: async () => undefined }));
 vi.mock("@/lib/device-grace", () => ({ newDeviceRefusal: async () => null }));
-vi.mock("@/lib/notifications/dispatch", () => ({ notify: async () => ({}) }));
+const notified = vi.hoisted(() => [] as Record<string, unknown>[]);
+vi.mock("@/lib/notifications/dispatch", () => ({
+    notify: async (input: Record<string, unknown>) => {
+        notified.push(input);
+        return {};
+    }
+}));
 vi.mock("@/lib/notification-service", () => ({ resolveCondition: async () => 0 }));
 vi.mock("@/lib/notifications/notice-words", () => ({ wordsFor: async () => (key: string) => key }));
 vi.mock("@/lib/request-context", () => ({ clientIp: async () => null, clientUserAgent: async () => null }));
@@ -56,7 +62,7 @@ vi.mock("@/lib/rate-limit-service", () => ({
     }
 }));
 
-const { decideFromBrowser, askSignedInDevices } = await import("@/lib/device-approval");
+const { decideFromBrowser, askSignedInDevices, announceSignInRequest } = await import("@/lib/device-approval");
 const { collectDeviceApproval, decideApproval } = await import("@/lib/mobile/sign-in-approval");
 const { createHash } = await import("node:crypto");
 
@@ -129,6 +135,19 @@ describe("approving from a signed-in browser", () => {
         limits.spent.set("device-approval:user:u1", 10);
         expect(await askSignedInDevices({ userId: "u1", identifier: "c", purpose: "portal" })).toEqual({
             ok: false
+        });
+    });
+});
+
+describe("announcing a sign-in request", () => {
+    it("pushes to the signed-in devices, again for every request", async () => {
+        notified.length = 0;
+        await announceSignInRequest("u1", "iPhone");
+        expect(notified[0]).toMatchObject({
+            event: "account.signin",
+            href: "/account/sessions",
+            remind: true,
+            push: { requireInteraction: true }
         });
     });
 });

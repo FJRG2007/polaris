@@ -95,7 +95,11 @@ export async function announceSignInRequest(userId: string, origin: string): Pro
             href: "/account/sessions",
             actionRequired: true,
             condition: noticeKey(userId),
-            resurface: true
+            resurface: true,
+            // Every request is a new prompt to answer within two minutes, even
+            // while an earlier notice is still open.
+            remind: true,
+            push: { tag: noticeKey(userId), requireInteraction: true }
         });
     } catch (error) {
         console.error("polaris: a sign-in request was not announced:", error);

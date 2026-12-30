@@ -24,6 +24,7 @@ type Phase = "idle" | "asking" | "waiting";
 export function PhoneApproval({
     disabled,
     onApproved,
+    label,
     request = requestPhoneApprovalAction,
     status: statusOf = phoneApprovalStatusAction
 }: {
@@ -31,6 +32,8 @@ export function PhoneApproval({
     request?: typeof requestPhoneApprovalAction;
     status?: typeof phoneApprovalStatusAction;
     disabled: boolean;
+    /** The button's words, where the screen has better ones. */
+    label?: string;
     onApproved: (code: string) => Promise<boolean>;
 }) {
     const t = useTranslations("auth");
@@ -121,7 +124,7 @@ export function PhoneApproval({
         <div className="mb-4 flex flex-col gap-2">
             <Button type="button" variant="outline" disabled={disabled || phase === "asking"} onClick={() => void ask()}>
                 <BellRing className="size-4 shrink-0" />
-                {t("twoFactor.phoneApprove")}
+                {label ?? t("twoFactor.phoneApprove")}
             </Button>
             {message ? <p role="alert" className="text-sm text-danger">{message}</p> : null}
         </div>

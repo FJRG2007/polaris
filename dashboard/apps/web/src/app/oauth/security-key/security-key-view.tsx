@@ -260,6 +260,7 @@ export function SecurityKeyView({
                             request={requestKeyApprovalAction}
                             status={keyApprovalStatusAction}
                             onApproved={finishApproved}
+                            label={t("securityKey.device.send")}
                         />
                     ) : null}
                     {supported !== null && !registering ? (
