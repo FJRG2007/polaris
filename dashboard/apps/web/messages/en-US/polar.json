@@ -1951,6 +1951,8 @@
         "signInRefused": "{account} was refused by its provider. Every turn fails until you link it again.",
         "signInRefusedUnnamed": "This session's sign-in was refused by its provider. Every turn fails until you link it again.",
         "linkAgain": "Link again",
+        "signInNeeded": "{agent} is asking to sign in, so your task was not sent. Connect its account under AI providers, then start a new session.",
+        "connectAccount": "Connect account",
         "agentGone": "That agent no longer exists or runs on another tool now. Pick it again.",
         "yourAgents": "Your agents",
         "editAgents": "Edit agents",

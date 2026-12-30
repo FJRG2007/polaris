@@ -295,6 +295,7 @@
         "agent_sessions_list": "List agent sessions",
         "agent_session_get": "Read an agent session",
         "agent_session_prompt": "Prompt an agent session",
+        "agent_session_stop": "Stop an agent session",
         "agent_environments_list": "List Code environments",
         "agent_environment_get": "Read a Code environment",
         "agent_environment_create": "Create a Code environment",

@@ -1951,6 +1951,8 @@
         "signInRefused": "El proveedor rechazó {account}. Cada turno fallará hasta que lo vuelvas a vincular.",
         "signInRefusedUnnamed": "El proveedor rechazó el acceso de esta sesión. Cada turno fallará hasta que lo vuelvas a vincular.",
         "linkAgain": "Vincular",
+        "signInNeeded": "{agent} pide iniciar sesión; la tarea no se envió. Conecta su cuenta en Proveedores de IA y abre otra sesión.",
+        "connectAccount": "Conectar cuenta",
         "agentGone": "Ese agente ya no existe o ahora usa otra herramienta. Vuelve a elegirlo.",
         "yourAgents": "Tus agentes",
         "editAgents": "Editar agentes",

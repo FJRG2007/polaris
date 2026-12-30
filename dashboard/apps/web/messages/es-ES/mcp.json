@@ -295,6 +295,7 @@
         "agent_sessions_list": "Ver sesiones de agentes",
         "agent_session_get": "Ver una sesión de agente",
         "agent_session_prompt": "Escribir a una sesión",
+        "agent_session_stop": "Detener una sesión",
         "agent_environments_list": "Ver entornos de Code",
         "agent_environment_get": "Leer un entorno de Code",
         "agent_environment_create": "Crear un entorno de Code",

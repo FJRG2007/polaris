@@ -396,6 +396,7 @@ export const SESSION_EVENT_KEYS: Readonly<Record<string, NamespaceKey<"agents">>
     compact: "session.events.compact",
     "turn.end": "session.events.turnEnd",
     "turn.failed": "session.events.turnFailed",
+    "signin.needed": "session.events.signinNeeded",
     "session.clear": "session.events.sessionClear",
     "session.end": "session.events.sessionEnd",
     error: "session.events.error"
