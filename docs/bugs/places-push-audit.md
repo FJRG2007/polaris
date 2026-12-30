@@ -20,7 +20,7 @@ checked per protocol.
 | nuki-local | MQTT | same | OK, every change |
 | nuki-web | MQTT for locks linked locally, else polled | Nuki Web webhooks (not read) | Partial |
 | mqtt-discovery | MQTT state and availability topics, plus poll | same | Partial: other state topics wait for the poll |
-| hue-bridge | Poll | CLIP v2 event stream (aiohue) | Wrong, BUG-0512 |
+| hue-bridge | Bridge event stream | CLIP v2 event stream (aiohue) | Fixed, BUG-0512 |
 | shelly-local | Poll | Gen2 WebSocket (aioshelly) | Wrong, BUG-0513 |
 | matter | Poll | Subscriptions (matter.js) | Wrong, BUG-0514 |
 | philips-coap | Poll | CoAP observe (philips-airpurifier-coap) | Wrong, BUG-0515 |
