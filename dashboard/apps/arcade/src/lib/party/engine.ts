@@ -644,7 +644,6 @@ export interface MatchView {
     readonly board: readonly grid.Cell[];
     readonly position: Position | null;
     readonly race: RaceState | null;
-    readonly rules: HouseRules;
     /** How many may play. */
     readonly seats: number;
     readonly sides: readonly [SeaSide, SeaSide] | null;
@@ -756,7 +755,6 @@ export function viewFor(match: Match, actor: Actor, now: number): MatchView {
         board: match.board,
         position: match.position,
         race: match.race,
-        rules: match.rules,
         seats: maxPlayers(match),
         sides: match.kind === "sea" ? [seaSide(match, 0, seat), seaSide(match, 1, seat)] : null,
         turn: match.turn,

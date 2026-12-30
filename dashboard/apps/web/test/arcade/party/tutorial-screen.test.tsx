@@ -3,7 +3,7 @@
 /** The tutorials played through on screen, and the offer made once. */
 
 import { PARTY_KINDS } from "../../../../arcade/src/lib/party/schema";
-import { TUTORIALS } from "../../../../arcade/src/lib/party/tutorials";
+import { TUTORIALS, hasTutorial } from "../../../../arcade/src/lib/party/tutorials";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Tutorial } from "../../../../arcade/src/screens/kit/party/tutorial";
 import { LocalMatch } from "../../../../arcade/src/screens/party/local-match";
@@ -30,10 +30,10 @@ afterEach(() => {
 });
 
 describe("a tutorial on screen", () => {
-    it.each(PARTY_KINDS)("%s: every step can be played by pressing what is shown", (kind) => {
+    it.each(PARTY_KINDS.filter(hasTutorial))("%s: every step can be played by pressing what is shown", (kind) => {
         const onPlay = vi.fn();
         render(<Tutorial kind={kind} onClose={() => undefined} onPlay={onPlay} />);
-        for (const step of TUTORIALS[kind]) {
+        for (const step of TUTORIALS[kind]!) {
             expect(screen.getByText(`party.tutorial.steps.${kind}.${step.id}.text`)).toBeTruthy();
             expect(document.querySelector("[data-spotlight]")).toBeTruthy();
             for (const target of step.targets) tap(target);

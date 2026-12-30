@@ -15,7 +15,6 @@ import { useMatchSounds } from "../kit/match-sounds";
 import * as engine from "../../lib/party/engine";
 import { RACE_THINK_MS, THINK_MS, computerAction } from "../../lib/party/computer";
 import { isRaceKind } from "../../lib/party/race/rules";
-import type { HouseRules } from "../../lib/party/rules/options";
 import { computerMove } from "./chess/computer-move";
 import * as chessBoard from "../../lib/party/chess/board";
 import { PROMOTIONS, type Promotion } from "../../lib/party/chess/game";

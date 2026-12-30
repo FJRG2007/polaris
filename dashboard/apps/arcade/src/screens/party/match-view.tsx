@@ -235,7 +235,6 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
                         }
                     />
                 )}
-                )}
             {host && view.kind === "quiz" && (
                 <Button
                     size="lg"

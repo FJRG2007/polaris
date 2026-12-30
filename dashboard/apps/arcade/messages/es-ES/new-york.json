@@ -245,7 +245,7 @@
         "padUse": "Subir o bajar"
     },
     "menu": {
-        "toolbar": "Usar la barra de herramientas",
+        "toolbar": "Usar la barra",
         "title": "En pausa",
         "resume": "Seguir",
         "graphics": "Gráficos",
@@ -270,7 +270,7 @@
         "sprintMode": "Correr",
         "aimMode": "Mira",
         "toggle": "Alternar",
-        "hold": "Mantener",
+        "hold": "Mantén",
         "pressKey": "Pulsa tecla",
         "swapped": "Cambiada con {action}",
         "resetKeys": "Restablecer teclas",
@@ -333,7 +333,7 @@
         "vehicle": {
             "drive": "Conducir",
             "ride": "Montar",
-            "fly": "Pilotar",
+            "fly": "Volar",
             "take": "Quitar el coche",
             "leave": "Bajar",
             "fast": "Frena para bajar",

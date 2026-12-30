@@ -11,7 +11,7 @@ import { loadSavedRules, saveRules } from "../../../../lib/rules-settings";
 const MAX_SAVES = 60;
 const NO_STORE = { headers: { "Cache-Control": "no-store" } };
 const kindSchema = z.enum(PARTY_KINDS);
-const bodySchema = z.object({ kind: kindSchema, rules: z.record(z.unknown()) }).strict();
+const bodySchema = z.object({ kind: kindSchema, rules: z.record(z.string(), z.unknown()) }).strict();
 
 const refused = (status: number) => new Response(null, { status });
 

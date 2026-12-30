@@ -293,10 +293,6 @@ export function PartyHub({
                         <PlayOnTv
                             gameId={game}
                             party={kind}
-                            rules={house.rules}
-                            className="self-start"
-                        />
-                    )}
                             rules={rules}
                             className="self-start"
                         />

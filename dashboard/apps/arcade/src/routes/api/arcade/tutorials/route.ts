@@ -3,13 +3,15 @@
 import { z } from "zod";
 import { host } from "@polaris/app-host";
 import { readBody } from "../../../../lib/party/http";
+import { hasTutorial } from "../../../../lib/party/tutorials";
 import { PARTY_KINDS } from "../../../../lib/party/schema";
 import { markTutorialSeen, tutorialSeen } from "../../../../lib/tutorial-settings";
 
 /** Marks a reader may make in a minute. */
 const MAX_SAVES = 60;
 const NO_STORE = { headers: { "Cache-Control": "no-store" } };
-const kindSchema = z.enum(PARTY_KINDS);
+/** Only the games that have a tutorial. */
+const kindSchema = z.enum(PARTY_KINDS).refine(hasTutorial);
 const bodySchema = z.object({ kind: kindSchema }).strict();
 
 const refused = (status: number) => new Response(null, { status });

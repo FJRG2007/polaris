@@ -47,6 +47,7 @@ import { RULES, playMove } from "../../../../arcade/src/lib/party/boards/rules";
 import { GET, PUT } from "../../../../arcade/src/routes/api/arcade/rules/route";
 import type { HouseRules } from "../../../../arcade/src/lib/party/rules/options";
 import { POST as open } from "../../../../arcade/src/routes/api/arcade/party/route";
+import type { BoardKind } from "../../../../arcade/src/lib/party/boards/types";
 import { PARTY_KINDS, type Action, type PartyKind } from "../../../../arcade/src/lib/party/schema";
 
 const rulesFor = (kind: PartyKind, input: Record<string, unknown>) =>
@@ -379,7 +380,7 @@ describe("quiz and computer", () => {
     });
 
     it("finds a legal move under every variant", () => {
-        const variants: [Exclude<PartyKind, "quiz" | "three" | "four" | "sea">, HouseRules][] = [
+        const variants: [BoardKind, HouseRules][] = [
             ["gomoku", { size: "19", line: "caro" }],
             ["reversi", { opening: "classic", fewest: true }],
             ["checkers", { flyingKings: true, giveaway: true, forcedCapture: false }],

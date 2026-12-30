@@ -43,7 +43,7 @@ describe("tutorial steps", () => {
             expect(solved(kind, step.id)).toBeTruthy();
             for (const messages of [en, es]) {
                 const words = (
-                    messages.party.tutorial.steps[kind] as Record<
+                    (messages.party.tutorial.steps as Record<string, unknown>)[kind] as Record<
                         string,
                         { text: string; done: string }
                     >

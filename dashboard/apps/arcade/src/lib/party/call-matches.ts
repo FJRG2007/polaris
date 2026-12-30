@@ -54,7 +54,7 @@ export function callSeat(
         if (!opened) return { refused: "busy" };
         room = { code: opened.code, kind, seats: new Map([[person.id, opened.token]]) };
         remember(key, room);
-        return opened;
+        return { code: opened.code, token: opened.token };
     }
     const held = room.seats.get(person.id);
     if (held && holdsSeat(room.code, held)) return { code: room.code, token: held };

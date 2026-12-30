@@ -805,7 +805,7 @@
     "genres": {
         "board": "Tablero",
         "strategy": "Estrategia",
-        "quiz": "Preguntas",
+        "quiz": "Trivia",
         "open-world": "Mundo abierto"
     }
 }
