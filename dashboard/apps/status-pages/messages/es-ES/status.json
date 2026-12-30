@@ -245,7 +245,7 @@
         "following": "Siguiendo",
         "channel": "Recibir por",
         "channels": {
-            "email": "Correo",
+            "email": "Email",
             "webhook": "Webhook",
             "slack": "Slack",
             "discord": "Discord",
@@ -254,17 +254,17 @@
         "submit": "Suscribir",
         "only": "Solo estos (sin marcar, todo)",
         "sent": "Busca el enlace de confirmación en tu correo o canal.",
-        "confirm": "Confirmar suscripción",
+        "confirm": "Confirmar alta",
         "saved": "Guardado. Recibirás avisos.",
-        "unsubscribe": "Darme de baja",
+        "unsubscribe": "Dar de baja",
         "stopped": "No recibirás más avisos.",
         "back": "Volver al estado"
     },
     "subscribers": {
-        "heading": "Suscriptores",
-        "hint": "Cualquiera puede pedir avisos de incidencias y obras.",
+        "heading": "Suscritos",
+        "hint": "Los visitantes pueden pedir avisos de estado.",
         "allow": "Permitir altas",
-        "notify": "Avisar a suscriptores",
+        "notify": "Avisar suscritos",
         "none": "Aún no hay suscriptores.",
         "total": "{count} en total",
         "pending": "Sin confirmar",
@@ -276,12 +276,12 @@
         "confirmBody": "Abre este enlace para recibir avisos de {page}. Si no lo pediste, ignóralo.",
         "manageSubject": "Tu suscripción a {page}",
         "manageBody": "Ya sigues {page}. Abre este enlace para cambiarlo o dejarlo.",
-        "affects": "Afecta a",
-        "stop": "Cambiar o darte de baja",
+        "affects": "Afecta",
+        "stop": "Cambiar o dar de baja",
         "maintenance": {
-            "scheduled": "Mantenimiento previsto",
-            "started": "Mantenimiento iniciado",
-            "completed": "Mantenimiento terminado"
+            "scheduled": "Mantenimiento fijado",
+            "started": "En mantenimiento",
+            "completed": "Fin del mantenimiento"
         }
     }
 }
