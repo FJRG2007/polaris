@@ -1,4 +1,5 @@
 {
+    "dashboard/apps/status-pages/src/routes/api/status-push/[token]/route.ts": "heartbeat a watched job calls: unguessable 256-bit token, records only that it beat, limited per address",
     "dashboard/apps/arcade/src/routes/api/arcade/party/[code]/act/route.ts": "guests play with no account: needs the seat's random 128-bit token, strict schema, 10 actions a second a seat",
     "dashboard/apps/arcade/src/routes/api/arcade/party/[code]/image/[index]/route.ts": "question image for a match's screens: needs the match code and a seat's random 128-bit token, only once asked",
     "dashboard/apps/arcade/src/routes/api/arcade/party/[code]/route.ts": "ends a match: only with the host's random 128-bit token, strict schema",
@@ -137,5 +138,6 @@
     "dashboard/apps/web/src/app/tr/[token]/page.tsx": "share link page: token in the path is the credential",
     "dashboard/apps/web/src/app/vs/[id]/page.tsx": "visitor-sign page: id plus its own checks",
     "dashboard/apps/web/src/app/w/[token]/page.tsx": "shared Wi-Fi page: token in the path is the credential, hashed at rest, limited per address",
-    "dashboard/apps/web/src/app/wall/[[...path]]/page.tsx": "public wall display: display token"
+    "dashboard/apps/web/src/app/wall/[[...path]]/page.tsx": "public wall display: display token",
+    "dashboard/apps/web/src/app/api/polaris/ios-source/route.ts": "iPhone app source SideStore and AltStore read with no session: public release metadata only, limited per address"
 }

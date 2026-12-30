@@ -7,6 +7,7 @@ import {
 } from './combat-ai.js';
 import { WEAPON_POINTS, createWeaponModel } from './weapon-models.js';
 import { ShotEffects, surfaceNormal } from './shot-effects.js';
+import { PersonCrowd, PersonRig } from './pedestrians.js';
 
 // js/shooter.js
 // The GTA-style shooter on top of the city: on foot (and from the driver's seat) the player aims with the right
@@ -42,6 +43,12 @@ const SWITCH_SECONDS = 0.25;
 function crewMaterial(color, emissive = 0x000000) {
   return new THREE.MeshStandardNodeMaterial({ color, roughness: 0.7, metalness: 0.05, emissive });
 }
+
+// Enough for the highest wanted level and the bodies still lying about
+const MAX_CREW_DRAWN = 24;
+// The prone pose of the dive (pedestrians.js) is how somebody taken down lies
+const DOWN_POSE_SECONDS = 0.9;
+const crewGround = (shooter, x, z) => shooter.groundAt(x, z);
 
 class Shooter {
   /**
@@ -88,15 +95,12 @@ class Shooter {
     this.audio = null;
 
     this.materials = {
-      jacket: crewMaterial(0x2a2f3a),
-      skin: crewMaterial(0xb48a6a),
-      legs: crewMaterial(0x1b1d22),
+      marker: new THREE.MeshBasicNodeMaterial({ color: 0xff4438 }),
       pickup: crewMaterial(0x203040, 0x2aa8ff)
     };
     this.geometry = {
-      body: new THREE.BoxGeometry(0.5, 0.72, 0.3),
-      head: new THREE.SphereGeometry(0.13, 12, 8),
-      legs: new THREE.BoxGeometry(0.4, 0.8, 0.24),
+      // Over a crew member's head, so they are told apart from the crowd at a distance
+      marker: new THREE.ConeGeometry(0.14, 0.26, 4).rotateX(Math.PI),
       pickup: new THREE.CylinderGeometry(0.4, 0.4, 0.03, 16)
     };
 
@@ -119,6 +123,9 @@ class Shooter {
     this.viewRoot.visible = false;
     this.root.add(this.playerGun, this.viewRoot);
     this.effects = new ShotEffects(this.root, quality);
+    // The crews are people, drawn and animated like the rest of the city's
+    this.crewCrowd = new PersonCrowd(MAX_CREW_DRAWN, { farDistance: 40 });
+    this.root.add(...this.crewCrowd.meshes);
     // Animation: the kick of the last shot, the walk's phase, the sway behind a turning view, the draw of a weapon
     this.anim = { kick: 0, punch: 0, bob: 0, stride: 0, swayX: 0, swayY: 0, aim: 0, switchAt: -1, shown: null, yaw: 0, pitch: 0 };
     this.reloadSoundFor = 0;
@@ -358,22 +365,37 @@ class Shooter {
       if (this.blocked(x, z)) continue;
       const member = createCrewMember(this.nextCrewId++, x, z);
       member.weapon = Math.random() < 0.3 ? 'smg' : 'pistol';
+      member.y = this.groundAt(x, z);
+      member.rig = new PersonRig({ seed: member.id * 1.618 + 0.7, scale: 0.98 + Math.random() * 0.08, girth: 1.08 });
       member.group = new THREE.Group();
-      const legs = new THREE.Mesh(this.geometry.legs, this.materials.legs);
-      legs.position.y = 0.4;
-      const body = new THREE.Mesh(this.geometry.body, this.materials.jacket);
-      body.position.y = 1.16;
-      const head = new THREE.Mesh(this.geometry.head, this.materials.skin);
-      head.position.y = 1.66;
-      const gun = createWeaponModel(member.weapon);
-      gun.position.set(-0.28, 1.2, 0.3);
-      member.group.add(legs, body, head, gun);
-      member.group.position.set(x, player.y, z);
-      member.y = player.y;
+      member.marker = new THREE.Mesh(this.geometry.marker, this.materials.marker);
+      member.marker.position.y = 2.2;
+      member.gun = createWeaponModel(member.weapon);
+      member.gun.position.set(-0.28, 1.2, 0.3);
+      member.group.add(member.marker, member.gun);
+      member.group.position.set(x, member.y, z);
       this.root.add(member.group);
       this.crew.push(member);
       return;
     }
+  }
+
+  groundAt(x, z) {
+    return this.controllerManager.getGroundHeight?.(x, z) ?? 0;
+  }
+
+  /** Every crew member on the ground where they now are: walking, running, or lying where they fell. */
+  poseCrew(dt, player) {
+    this.crewCrowd.begin();
+    for (const m of this.crew) {
+      m.y = this.groundAt(m.x, m.z);
+      m.group.position.set(m.x, m.y, m.z);
+      m.group.rotation.y = m.heading;
+      const down = m.alive ? -1 : Math.min(this.time - m.downAt, DOWN_POSE_SECONDS);
+      m.rig.update(dt, m.x, m.z, m.heading, crewGround, this, 0, true, down);
+      this.crewCrowd.add(m.rig, Math.hypot(m.x - player.x, m.z - player.z));
+    }
+    this.crewCrowd.end();
   }
 
   blocked(x, z) {
@@ -476,11 +498,11 @@ class Shooter {
 
   takedown(member) {
     raiseWanted(this.wanted, 'takedown');
-    member.group.rotation.z = Math.PI / 2;
-    member.group.position.y = member.y + 0.25;
+    member.downAt = this.time;
+    member.gun.visible = member.marker.visible = false;
     member.removeAt = this.time + 8;
     // What they carried is left where they fell
-    this.dropPickup(member.x + 0.6, member.z, member.weapon, member.y);
+    this.dropPickup(member.x + 0.6, member.z, member.weapon, this.groundAt(member.x + 0.6, member.z));
   }
 
   dropPickup(x, z, weapon, y) {
@@ -555,8 +577,6 @@ class Shooter {
         }
       }
       if (m.state === 'engage' || m.state === 'cover') m.heading = Math.atan2(dx, dz);
-      m.group.position.set(m.x, m.y, m.z);
-      m.group.rotation.y = m.heading;
       // Their fire: worse with distance, worse at a moving car
       if (m.state === 'engage' && m.sees && this.time >= m.nextShotAt && this.deadUntil <= this.time) {
         const weapon = WEAPONS[m.weapon];
@@ -671,7 +691,7 @@ class Shooter {
     this.readPad();
     const entity = this.controllerManager.getActiveEntity();
     const camera = this.cameraSystem.camera;
-    const player = { x: entity.position.x, y: this.controllerManager.activeMode === 'person' ? entity.position.y : 0, z: entity.position.z };
+    const player = { x: entity.position.x, y: this.controllerManager.activeMode === 'helicopter' ? 0 : entity.position.y, z: entity.position.z };
     if (this.time > this.nearRefreshAt) {
       this.nearRefreshAt = this.time + 1;
       this.near = this.colliders.filter((c) => c.maxX > player.x - NEAR_RADIUS && c.minX < player.x + NEAR_RADIUS
@@ -680,7 +700,7 @@ class Shooter {
         for (const id of ['smg', 'rifle', 'shotgun']) {
           const a = Math.random() * Math.PI * 2, d = 12 + Math.random() * 25;
           const x = player.x + Math.sin(a) * d, z = player.z + Math.cos(a) * d;
-          if (!this.blocked(x, z)) this.dropPickup(x, z, id, player.y);
+          if (!this.blocked(x, z)) this.dropPickup(x, z, id, this.groundAt(x, z));
         }
       }
     }
@@ -727,6 +747,7 @@ class Shooter {
       }
     }
     this.updateCrew(dt, player, this.controllerManager.activeMode === 'car');
+    this.poseCrew(dt, player);
 
     if (this.hitMarkUntil && this.time > this.hitMarkUntil) this.hud.hit.style.opacity = '0';
     this.effects.update(dt);

@@ -11,7 +11,11 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import { setSeasonPreview } from "@/lib/seasonal-preview";
-import { saveNewYearSeen, saveSeasonalChoice } from "@/lib/seasonal-service";
+import {
+    saveCountdownHidden,
+    saveNewYearSeen,
+    saveSeasonalChoice
+} from "@/lib/seasonal-service";
 
 export async function saveSeasonalAction(
     input: unknown
@@ -46,6 +50,34 @@ export async function seenNewYearAction(year: unknown): Promise<{ error?: string
     if (!parsed.success) return { error: t("seasonal.notSaved") };
     // Somebody looking through another account is not that account being greeted.
     if (!user.viewingAs) await saveNewYearSeen(user.id, parsed.data);
+    return {};
+}
+
+/** Put the New Year countdown chip away for a year, or bring it back (0). */
+export async function hideCountdownAction(year: unknown): Promise<{ error?: string }> {
+    const user = await requireUser();
+    const t = await getTranslations("account");
+    const now = new Date().getUTCFullYear();
+    const parsed = z
+        .union([
+            z.literal(0),
+            z
+                .number()
+                .int()
+                .min(now - 1)
+                .max(now + 1)
+        ])
+        .safeParse(year);
+    if (!parsed.success) return { error: t("seasonal.notSaved") };
+    // Somebody looking through another account changes nothing of its own.
+    if (user.viewingAs) return {};
+    try {
+        await saveCountdownHidden(user.id, parsed.data);
+    } catch (caught) {
+        console.error("[seasonal] countdown choice not saved", caught);
+        return { error: t("seasonal.notSaved") };
+    }
+    revalidatePath("/", "layout");
     return {};
 }
 

@@ -27,7 +27,6 @@ import {
 } from "@polaris/ui";
 import { unwrap, useStatusT } from "./i18n";
 import {
-    checkInput,
     componentInput,
     incidentInput,
     incidentUpdateInput,
@@ -36,20 +35,13 @@ import {
     pageInput
 } from "../model/schemas";
 import { INCIDENT_IMPACTS, INCIDENT_STATES } from "../model/incidents";
-import { DNS_TYPES, MAX_INTERVAL_SEC, MIN_INTERVAL_SEC, type CheckKind } from "../model/checks";
 import {
-    deployedTargetsAction,
     openIncidentAction,
     postIncidentUpdateAction,
-    saveCheckAction,
     saveComponentAction,
     saveMaintenanceAction,
     savePageAction
 } from "../actions/manage";
-import type { CheckView, DeployedTarget } from "../lib/manage";
-import { hostUi } from "@polaris/app-host/client";
-
-const { PagedPicker } = hostUi.pagedPicker;
 
 type Values = Record<string, unknown>;
 
@@ -69,7 +61,7 @@ function blank(value: unknown): boolean {
     return value === "" || value === null || value === undefined;
 }
 
-function Field({
+export function Field({
     label,
     required,
     error,
@@ -102,7 +94,7 @@ function Field({
 }
 
 /** A dialog with a form: validated values in, one action out. */
-function FormDialog({
+export function FormDialog({
     open,
     onOpenChange,
     title,
@@ -110,6 +102,7 @@ function FormDialog({
     values,
     submitLabel,
     saved,
+    blocked,
     onSubmit,
     children
 }: {
@@ -122,6 +115,8 @@ function FormDialog({
     /** What is stored, in the shape of `values`, when this edits something:
      *  nothing to send until the form differs from it. */
     saved?: Values;
+    /** Held for a reason the schema cannot see, such as a name still missing. */
+    blocked?: boolean;
     onSubmit: () => Promise<void>;
     children: (errors: Record<string, string>) => ReactNode;
 }) {
@@ -132,6 +127,7 @@ function FormDialog({
     const ready =
         Object.keys(errors).length === 0 &&
         !pending &&
+        !blocked &&
         (saved === undefined || isDirty(saved, values));
     // An empty field is incomplete, not wrong: only a value that is there is
     // reported.
@@ -367,298 +363,6 @@ export function ComponentDialog({
                             />
                         )}
                     </Field>
-                </>
-            )}
-        </FormDialog>
-    );
-}
-
-interface CheckValues {
-    kind: CheckKind;
-    target: string;
-    port: string;
-    expectStatus: string;
-    keyword: string;
-    dnsType: string;
-    dnsExpect: string;
-    intervalSec: string;
-    timeoutSec: string;
-    enabled: boolean;
-}
-
-function checkValues(check: CheckView | null): CheckValues {
-    return {
-        kind: (check?.kind as CheckKind | undefined) ?? "http",
-        target: check?.target ?? "",
-        port: check?.port?.toString() ?? "",
-        expectStatus: check?.expectStatus?.toString() ?? "",
-        keyword: check?.keyword ?? "",
-        dnsType: check?.dnsType ?? "A",
-        dnsExpect: check?.dnsExpect ?? "",
-        intervalSec: (check?.intervalSec ?? 60).toString(),
-        timeoutSec: ((check?.timeoutMs ?? 10_000) / 1000).toString(),
-        enabled: check?.enabled ?? true
-    };
-}
-
-/** The values as the schema reads them, only the fields this kind uses. */
-function checkPayload(componentId: string, id: string | null, values: CheckValues): Values {
-    const base = {
-        id,
-        componentId,
-        kind: values.kind,
-        target: values.target.trim(),
-        intervalSec: values.intervalSec.trim(),
-        timeoutMs:
-            values.timeoutSec.trim() === "" ? "" : Math.round(Number(values.timeoutSec) * 1000),
-        enabled: values.enabled
-    };
-    switch (values.kind) {
-        case "http":
-            return {
-                ...base,
-                expectStatus: values.expectStatus.trim() === "" ? null : values.expectStatus.trim(),
-                keyword: values.keyword
-            };
-        case "tcp":
-            return { ...base, port: values.port.trim() };
-        case "ping":
-            return { ...base, port: values.port.trim() === "" ? 443 : values.port.trim() };
-        case "dns":
-            return { ...base, dnsType: values.dnsType, dnsExpect: values.dnsExpect };
-    }
-}
-
-export function CheckDialog({
-    open,
-    onOpenChange,
-    componentId,
-    check,
-    onSaved
-}: {
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-    componentId: string;
-    check: CheckView | null;
-    onSaved: () => void;
-}) {
-    const t = useStatusT();
-    const [values, setValues] = useState(() => checkValues(check));
-    /** Whether Polaris has any deployed address to offer - a one-row read; the
-     *  picker reads the addresses themselves a page at a time. */
-    const [hasTargets, setHasTargets] = useState(false);
-    useEffect(() => {
-        if (!open) return;
-        setValues(checkValues(check));
-        let live = true;
-        deployedTargetsAction({ limit: 1 })
-            .then((answer) => {
-                if (live && "items" in answer) setHasTargets(answer.items.length > 0);
-            })
-            .catch(() => undefined);
-        return () => {
-            live = false;
-        };
-    }, [open, check]);
-    const set = (patch: Partial<CheckValues>) => setValues((current) => ({ ...current, ...patch }));
-    const payload = checkPayload(componentId, check?.id ?? null, values);
-    return (
-        <FormDialog
-            open={open}
-            onOpenChange={onOpenChange}
-            title={check ? t("check.editTitle") : t("check.newTitle")}
-            schema={checkInput}
-            values={payload}
-            submitLabel={check ? t("actions.save") : t("actions.add")}
-            saved={check ? checkPayload(componentId, check.id, checkValues(check)) : undefined}
-            onSubmit={async () => {
-                await unwrap(() => saveCheckAction(payload), t("errors.generic"));
-                onSaved();
-            }}
-        >
-            {(errors) => (
-                <>
-                    <Field label={t("check.kind")} required>
-                        {(id) => (
-                            <Select
-                                id={id}
-                                value={values.kind}
-                                onValueChange={(kind) => set({ kind: kind as CheckKind })}
-                                options={(["http", "tcp", "dns", "ping"] as const).map((kind) => ({
-                                    value: kind,
-                                    label: t(`check.kinds.${kind}`)
-                                }))}
-                            />
-                        )}
-                    </Field>
-                    {values.kind === "http" && hasTargets ? (
-                        <Field label={t("check.deployed")} hint={t("check.deployedHint")}>
-                            {(id) => (
-                                <PagedPicker<DeployedTarget>
-                                    id={id}
-                                    read={deployedTargetsAction}
-                                    scope={{}}
-                                    cache="status:deployed-targets"
-                                    value={null}
-                                    onValueChange={(url) => set({ target: url })}
-                                    placeholder={t("check.deployedPlaceholder")}
-                                    searchPlaceholder={t("check.deployedSearch")}
-                                    emptyText={t("check.deployedEmpty")}
-                                />
-                            )}
-                        </Field>
-                    ) : null}
-                    <Field
-                        label={values.kind === "http" ? t("check.url") : t("check.host")}
-                        required
-                        error={errors.target}
-                        hint={values.kind === "http" ? t("check.urlHint") : t("check.hostHint")}
-                    >
-                        {(id) => (
-                            <Input
-                                id={id}
-                                value={values.target}
-                                maxLength={2048}
-                                inputMode="url"
-                                placeholder={
-                                    values.kind === "http"
-                                        ? "https://example.com/health"
-                                        : "example.com"
-                                }
-                                onChange={(event) => set({ target: event.target.value })}
-                            />
-                        )}
-                    </Field>
-                    {values.kind === "http" ? (
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                            <Field
-                                label={t("check.expectStatus")}
-                                error={errors.expectStatus}
-                                hint={t("check.expectStatusHint")}
-                            >
-                                {(id) => (
-                                    <Input
-                                        id={id}
-                                        value={values.expectStatus}
-                                        inputMode="numeric"
-                                        maxLength={3}
-                                        onChange={(event) =>
-                                            set({ expectStatus: event.target.value })
-                                        }
-                                    />
-                                )}
-                            </Field>
-                            <Field
-                                label={t("check.keyword")}
-                                error={errors.keyword}
-                                hint={t("check.keywordHint")}
-                            >
-                                {(id) => (
-                                    <Input
-                                        id={id}
-                                        value={values.keyword}
-                                        maxLength={200}
-                                        onChange={(event) => set({ keyword: event.target.value })}
-                                    />
-                                )}
-                            </Field>
-                        </div>
-                    ) : null}
-                    {values.kind === "tcp" || values.kind === "ping" ? (
-                        <Field
-                            label={t("check.port")}
-                            required={values.kind === "tcp"}
-                            error={errors.port}
-                            hint={values.kind === "ping" ? t("check.pingHint") : undefined}
-                        >
-                            {(id) => (
-                                <Input
-                                    id={id}
-                                    value={values.port}
-                                    inputMode="numeric"
-                                    maxLength={5}
-                                    placeholder={values.kind === "ping" ? "443" : undefined}
-                                    onChange={(event) => set({ port: event.target.value })}
-                                />
-                            )}
-                        </Field>
-                    ) : null}
-                    {values.kind === "dns" ? (
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                            <Field label={t("check.dnsType")} required>
-                                {(id) => (
-                                    <Select
-                                        id={id}
-                                        value={values.dnsType}
-                                        onValueChange={(dnsType) => set({ dnsType })}
-                                        options={DNS_TYPES.map((type) => ({
-                                            value: type,
-                                            label: type
-                                        }))}
-                                    />
-                                )}
-                            </Field>
-                            <Field
-                                label={t("check.dnsExpect")}
-                                error={errors.dnsExpect}
-                                hint={t("check.dnsExpectHint")}
-                            >
-                                {(id) => (
-                                    <Input
-                                        id={id}
-                                        value={values.dnsExpect}
-                                        maxLength={255}
-                                        onChange={(event) => set({ dnsExpect: event.target.value })}
-                                    />
-                                )}
-                            </Field>
-                        </div>
-                    ) : null}
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <Field
-                            label={t("check.interval")}
-                            required
-                            error={errors.intervalSec}
-                            hint={t("check.intervalHint", {
-                                min: MIN_INTERVAL_SEC.toString(),
-                                max: MAX_INTERVAL_SEC.toString()
-                            })}
-                        >
-                            {(id) => (
-                                <Input
-                                    id={id}
-                                    value={values.intervalSec}
-                                    inputMode="numeric"
-                                    maxLength={4}
-                                    onChange={(event) => set({ intervalSec: event.target.value })}
-                                />
-                            )}
-                        </Field>
-                        <Field
-                            label={t("check.timeout")}
-                            required
-                            error={errors.timeoutMs}
-                            hint={t("check.timeoutHint")}
-                        >
-                            {(id) => (
-                                <Input
-                                    id={id}
-                                    value={values.timeoutSec}
-                                    inputMode="decimal"
-                                    maxLength={4}
-                                    onChange={(event) => set({ timeoutSec: event.target.value })}
-                                />
-                            )}
-                        </Field>
-                    </div>
-                    <div className="flex items-center justify-between gap-3">
-                        <p className="text-xs font-medium">{t("check.enabled")}</p>
-                        <Switch
-                            checked={values.enabled}
-                            aria-label={t("check.enabled")}
-                            onChange={(enabled) => set({ enabled })}
-                        />
-                    </div>
                 </>
             )}
         </FormDialog>

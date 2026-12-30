@@ -3217,6 +3217,9 @@ const UPDATE_TIMEOUT_MS = 10_000;
  *  restart waits for none. */
 let answering = 0;
 
+/** How long after the popup closes the browser stops listing it as open. */
+const POPUP_GONE_MS = 400;
+
 /** Long enough for the reply to a "Start it now" to reach the popup. */
 const RESTART_DELAY_MS = 150;
 
@@ -5303,7 +5306,18 @@ export default defineBackground(() => {
     // Polar's state, read once and followed (see `polarFrom`), and the ports
     // open panels hold - registered here for the same reason as the command.
     followPolar();
-    browser.runtime.onConnect.addListener((port) => onPanelPort(port as never));
+    browser.runtime.onConnect.addListener((port) => {
+        if (port.name === selfUpdate.POPUP_PORT) {
+            // Closed: a version waiting on disk starts now, if nothing else holds
+            // it, rather than at the next alarm. A beat later, so the browser has
+            // stopped listing the popup as open.
+            port.onDisconnect.addListener(() => {
+                setTimeout(() => void restartIfWaiting(), POPUP_GONE_MS);
+            });
+            return;
+        }
+        onPanelPort(port as never);
+    });
 
     // The right-click entries, registered here for the same reason as the
     // command above: the build's stand-in browser has no menu API.

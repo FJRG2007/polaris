@@ -22,7 +22,10 @@ export function SeasonalLoader({ revision }: { revision: number }) {
                         calendar={data.calendar}
                         preview={data.preview}
                     />
-                    <NewYearAdminCard initial={data.newYear ?? DEFAULT_NEW_YEAR_DESIGN} />
+                    <NewYearAdminCard
+                        initial={data.newYear ?? DEFAULT_NEW_YEAR_DESIGN}
+                        initialChip={data.countdownChip ?? true}
+                    />
                 </>
             )}
         </AfterPaint>

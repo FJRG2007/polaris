@@ -537,6 +537,7 @@
             "replicas": "Réplicas",
             "resources": "Recursos",
             "restart": "Reinicio",
+            "releaseSteps": "En cada despliegue",
             "privateNetwork": "Red privada",
             "variableGroups": "Grupos de variables"
         },

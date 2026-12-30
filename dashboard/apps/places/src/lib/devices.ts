@@ -30,6 +30,7 @@ import * as names from "./device-names";
 import * as accounts from "./device-accounts";
 import * as handover from "./device-handover";
 import * as litterAlerts from "./litter-alerts";
+import { tellHazard } from "./hazard-alerts";
 import * as absence from "./device-absence";
 import { accountHolds } from "./account-holds";
 import { DriverError, type DeviceHistoryEntry, type DeviceSnapshot } from "./drivers/contract";
@@ -1067,6 +1068,22 @@ export function withoutState<T extends Record<string, unknown>>(
     return rest;
 }
 
+/** A reading from a device nothing has been heard from, with everything it
+ *  would have to have said left out, so what was last stored stands. */
+export function withoutReading<T extends Record<string, unknown>>(reading: T): Partial<T> {
+    const {
+        state: _state,
+        value: _value,
+        unit: _unit,
+        batteryPercent: _percent,
+        batteryCritical: _critical,
+        profile: _profile,
+        stateAt: _at,
+        ...rest
+    } = reading;
+    return rest as Partial<T>;
+}
+
 /** How long a device has to have been silent before it is written as off. */
 const SILENT_FOR_MS = 15_000;
 
@@ -1168,7 +1185,13 @@ async function syncAccount(
             (
                 await prisma.placeDevice.findMany({
                     where: { accountId, externalId: { in: listed } },
-                    select: { externalId: true, name: true, sourceName: true, stateAt: true }
+                    select: {
+                        externalId: true,
+                        name: true,
+                        sourceName: true,
+                        stateAt: true,
+                        value: true
+                    }
                 })
             ).map((row) => [row.externalId, row])
         );
@@ -1203,9 +1226,10 @@ async function syncAccount(
                 stateAt: new Date()
             };
             const existing = named.get(snapshot.externalId);
-            const update = overtaken(existing?.stateAt ?? null, listedFrom)
+            const current = overtaken(existing?.stateAt ?? null, listedFrom)
                 ? withoutState(reading)
                 : reading;
+            const update = snapshot.unheard ? withoutReading(current) : current;
             const next = existing ? names.followSourceName(existing, snapshot.name) : null;
             if (existing && next && !names.sameNames(existing, next))
                 await prisma.placeDevice.updateMany({
@@ -1242,6 +1266,7 @@ async function syncAccount(
             // no alert, no automation, until somebody says it is theirs again.
             if (saved.goneAt) continue;
             read.push(saved);
+            await tellHazard(installedAppId, saved, existing?.value ?? null);
             await litterAlerts.tellLitter(
                 installedAppId,
                 saved,

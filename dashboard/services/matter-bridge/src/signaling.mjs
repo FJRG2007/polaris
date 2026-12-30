@@ -188,7 +188,11 @@ export function cameraPath(pathname) {
 /** Clusters the bridge hands to Polaris for a paired device; the rest of what a
  *  node reports is not Polaris's to read. Cluster 0x28 (basic information) is
  *  only read from the root endpoint. */
-const NODE_CLUSTERS = new Set([0x1d, 0x28, 0x2f, 0x06, 0x08, 0x300, 0x3b]);
+const NODE_CLUSTERS = new Set([
+    0x1d, 0x28, 0x2f, 0x39, 0x06, 0x08, 0x300, 0x3b,
+    // Sensors: contact and leak, smoke and CO, temperature, humidity, occupancy.
+    0x45, 0x5c, 0x402, 0x405, 0x406
+]);
 
 /**
  * A node's attributes cut down to what a device screen needs: every key is

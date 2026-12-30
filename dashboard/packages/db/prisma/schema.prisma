@@ -312,6 +312,7 @@ model User {
     connections       StorageConnection[]
     dockerConnections DockerConnection[]
     dataConnections   DataConnection[]
+    databaseTransfers DatabaseTransfer[]
     hosts             Host[]
     hostTemplates     HostTemplate[]
     hostGroups        HostGroup[]
@@ -5792,6 +5793,9 @@ model DeployTarget {
     portShareOrigins PortShare[]       @relation("PortShareOrigin")
     deployments  Deployment[]
     volumes      Volume[]
+    standbys     ServerStandby[]
+    pathsFrom    PrivatePath[]     @relation("PrivatePathFrom")
+    pathsAt      PrivatePath[]     @relation("PrivatePathAt")
 
     securityScans      SecurityScan[]
     securityAlerts     SecurityAlert[]
@@ -6175,6 +6179,14 @@ model Application {
     // what every service ran with before the setting existed.
     restartPolicy       String    @default("always")
     restartMaxRetries   Int       @default(10)
+    // A shell command run once in the new release before it starts. Null runs none.
+    preDeployCommand    String?
+    // How long the replaced release goes on answering once the new one has the
+    // traffic. Null is `CUTOVER_DRAIN_MS`.
+    drainSeconds        Int?
+    // Whether it may be restarted to keep its server from going down when memory
+    // runs out: "normal" | "first" (before any other) | "never".
+    overloadPriority    String    @default("normal")
     // JSON [{ name, aliases[] }]: networks of the operator's own that the service
     // joins on every deploy, beside its own, with the names it answers to there.
     // Never created or removed by Polaris - they are declared external.
@@ -6197,6 +6209,7 @@ model Application {
     target      DeployTarget @relation(fields: [targetId], references: [id], onDelete: Cascade)
     domains     Domain[]
     volumes     Volume[]
+    standby     ServerStandby?
     crons       ServiceCron[]
     runtimeLogs RuntimeLogLine[]
     inboundHooks       InboundWebhook[]
@@ -6582,6 +6595,36 @@ model DatabaseOperation {
     database ManagedDatabase @relation(fields: [databaseId], references: [id], onDelete: Cascade)
 
     @@index([databaseId, startedAt])
+}
+
+// Moving what one database holds into another, when at least one of them is not
+// run by Polaris (or the destination is made for it). The names are kept as they
+// read when it started, so the row still says what happened once either is gone.
+model DatabaseTransfer {
+    id         String    @id @default(uuid(7)) @db.Uuid
+    ownerId    String    @db.Uuid
+    source     String
+    target     String
+    // "managed:<id>" or "saved:<id>": one move into a database at a time. Empty
+    // until a destination made for the move exists.
+    targetKey  String    @default("")
+    engine     String
+    // running | succeeded | failed
+    status     String    @default("running")
+    // reading | creating | keeping | loading | done
+    step       String    @default("reading")
+    doneBytes  BigInt    @default(0)
+    totalBytes BigInt?
+    error      String?
+    // The protected resource holding what the destination had before.
+    backupId   String?   @db.Uuid
+    startedAt  DateTime  @default(now())
+    finishedAt DateTime?
+
+    owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+    @@index([ownerId, startedAt])
+    @@index([targetKey, status])
 }
 
 // A bucket in an object store Polaris runs (a ManagedDatabase whose engine is
@@ -18331,6 +18374,127 @@ model CrmWorkflowRun {
     @@index([status, resumeAt])
 }
 
+// A service being moved to another server without going down. The states are
+// described in apps/web/src/lib/server-moves/plan.ts.
+model ServerMove {
+    id               String    @id @default(uuid(7)) @db.Uuid
+    applicationId    String    @db.Uuid
+    // The application's id while the move is open, so only one can be.
+    openKey          String?   @unique @db.Uuid
+    ownerId          String    @db.Uuid
+    actorId          String?   @db.Uuid
+    fromTargetId     String    @db.Uuid
+    toTargetId       String    @db.Uuid
+    fromLabel        String
+    toLabel          String
+    // The release that was serving when it started, which the old server keeps.
+    fromDeploymentId String?   @db.Uuid
+    // The old server stopped answering, so nothing is asked of it until it is back.
+    lost             Boolean   @default(false)
+    // The release started on the new server.
+    deploymentId     String?   @db.Uuid
+    state            String    @default("queued")
+    // Whether the service was meant to be running.
+    running          Boolean   @default(true)
+    // JSON { volumeId: seconds }: from when each volume's changes are still to send.
+    copied           String    @default("{}")
+    totalBytes       BigInt?
+    copiedBytes      BigInt?
+    // JSON names of the containers stopped for the last copy, to start again.
+    stopped          String?
+    stoppedAt        DateTime?
+    switchedAt       DateTime?
+    // JSON MovingName[]: what happens to each address.
+    names            String?
+    // null: visitors wait for nothing, or cannot be held | ready: they can be, while the
+    // last files are copied | on: they are sent to the new server through a private path.
+    front            String?
+    error            String?
+    leaseUntil       DateTime?
+    leaseToken       String?
+    createdAt        DateTime  @default(now())
+    updatedAt        DateTime  @updatedAt
+    finishedAt       DateTime?
+
+    @@index([applicationId, createdAt])
+    @@index([state, leaseUntil])
+}
+
+// The server a service starts on by itself when its own stops answering. Watched by
+// the server-standby job, which keeps the serving release's image there too.
+model ServerStandby {
+    id            String    @id @default(uuid(7)) @db.Uuid
+    applicationId String    @unique @db.Uuid
+    ownerId       String    @db.Uuid
+    actorId       String?   @db.Uuid
+    targetId      String    @db.Uuid
+    // The release image known to be on that server, and when that was last checked.
+    imageTag      String?
+    checkedAt     DateTime?
+    // Since when the service's own server has not answered.
+    missedSince   DateTime?
+    // JSON MovingName[]: its addresses, with the lifetime each record had before.
+    names         String?
+    // A StandbyProblem, or null.
+    error         String?
+    // When it last started here by itself, and the server it came from.
+    tookOverAt    DateTime?
+    tookOverFrom  String?
+    createdAt     DateTime  @default(now())
+    updatedAt     DateTime  @updatedAt
+
+    application Application  @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+    target      DeployTarget @relation(fields: [targetId], references: [id], onDelete: Cascade)
+
+    @@index([targetId])
+}
+
+// An encrypted connection that lets services on `atTarget` call a service that runs on
+// `fromTarget` by its private name: a stand-in there answers to the name and carries
+// each connection across. Made and removed by Polaris as services come to need it.
+model PrivatePath {
+    id             String    @id @default(uuid(7)) @db.Uuid
+    ownerId        String    @db.Uuid
+    // application | database
+    serviceKind    String
+    serviceId      String    @db.Uuid
+    fromTargetId   String    @db.Uuid
+    atTargetId     String    @db.Uuid
+    // The one of the two servers that is dialed, and the UDP port it listens on.
+    listenTargetId String    @db.Uuid
+    listenPort     Int
+    atPublicKey    String
+    // JSON {c,n,k}: each end's private key, encrypted with the master key.
+    atKeySealed    String
+    fromPublicKey  String
+    fromKeySealed  String
+    // JSON number[]: the TCP ports carried.
+    ports          String    @default("[]")
+    // Whether the stand-in answers to the service's names yet.
+    answering      Boolean   @default(false)
+    // Made for a move: the edge of the calling server reaches the service through it,
+    // and what arrives before the service has started there waits for it.
+    fronting       Boolean   @default(false)
+    // What both ends were last started with, to know when they have to be again.
+    applied        String?
+    // starting | up | down
+    state          String    @default("starting")
+    error          String?
+    checkedAt      DateTime?
+    // Since when nothing needs it.
+    unusedSince    DateTime?
+    createdAt      DateTime  @default(now())
+    updatedAt      DateTime  @updatedAt
+
+    fromTarget DeployTarget @relation("PrivatePathFrom", fields: [fromTargetId], references: [id], onDelete: Cascade)
+    atTarget   DeployTarget @relation("PrivatePathAt", fields: [atTargetId], references: [id], onDelete: Cascade)
+
+    @@unique([serviceId, fromTargetId, atTargetId])
+    @@unique([listenTargetId, listenPort])
+    @@index([fromTargetId])
+    @@index([atTargetId])
+}
+
 // A service volume being moved from one storage location to another (this
 // server, a NAS). Worked by the storage-moves job: the app is stopped, the files
 // copied and checked, the volume pointed at the copy and the app started again.
@@ -18470,9 +18634,9 @@ model StatusComponent {
 model StatusCheck {
     id            String    @id @default(uuid(7)) @db.Uuid
     componentId   String    @db.Uuid
-    // http | tcp | dns | ping
+    // http | tcp | dns | ping | icmp | tls | push
     kind          String
-    // A URL for http, a host name or address for the others.
+    // A URL for http, a host name or address for the others, empty for push.
     target        String
     port          Int?
     // http: the status expected; null takes any 2xx or 3xx.
@@ -18483,6 +18647,31 @@ model StatusCheck {
     dnsType       String?
     // dns: a value one of the answers must equal; empty takes any answer.
     dnsExpect     String    @default("")
+    // http: the request. headers is "Name: value", one per line.
+    method          String    @default("GET")
+    headers         String    @default("")
+    requestBody     String    @default("")
+    followRedirects Boolean   @default(false)
+    keywordAbsent   Boolean   @default(false)
+    jsonPath        String    @default("")
+    jsonExpect      String    @default("")
+    // Slower than this counts as down; null accepts any.
+    maxLatencyMs    Int?
+    // Days before expiry to be told; null never. certWarnedFor is the expiry
+    // already announced.
+    certWarnDays    Int?
+    certExpiresAt   DateTime?
+    certWarnedFor   DateTime?
+    // push: the secret in the address the service calls, and what it last said.
+    pushToken       String?   @unique
+    graceSec        Int       @default(60)
+    lastBeatAt      DateTime?
+    beatDown        Boolean   @default(false)
+    armedAt         DateTime  @default(now())
+    // Failed runs in a row before the down notification.
+    failAfter       Int       @default(2)
+    failStreak      Int       @default(0)
+    alertedDownAt   DateTime?
     intervalSec   Int       @default(60)
     timeoutMs     Int       @default(10000)
     enabled       Boolean   @default(true)
@@ -18509,6 +18698,7 @@ model StatusSample {
     at        DateTime @default(now())
     ok        Boolean
     latencyMs Int?
+    error     String?
 
     check StatusCheck @relation(fields: [checkId], references: [id], onDelete: Cascade)
 
@@ -22051,6 +22241,8 @@ model ChatHistoryKey {
 // says who served it after the account is gone. Untouched by uninstalling.
 model HospitalityCategory {
     id        String   @id @default(uuid(7)) @db.Uuid
+    // The organization whose catalog this row is in; null is the shelf of venues with none.
+    orgId String? @db.Uuid
     name      String
     // A color token ("amber", "sky"...) and an icon name for the order grid.
     color     String   @default("slate")
@@ -22074,12 +22266,16 @@ model HospitalityCategory {
     products HospitalityProduct[]
 
     @@index([position])
+
+    @@index([orgId])
 }
 
 // A shared option group set ("Burger extras", "Sauces"): products list it in
 // modifierSets instead of copying its groups, so one edit reaches all of them.
 model HospitalityModifierSet {
     id        String   @id @default(uuid(7)) @db.Uuid
+    // The organization whose catalog this row is in; null is the shelf of venues with none.
+    orgId String? @db.Uuid
     name      String
     // [{ id, name, min, max, options, repeat?, free?, when? }] (model/modifiers).
     groups    Json
@@ -22088,10 +22284,14 @@ model HospitalityModifierSet {
     updatedAt DateTime @updatedAt
 
     @@index([position])
+
+    @@index([orgId])
 }
 
 model HospitalityProduct {
     id          String   @id @default(uuid(7)) @db.Uuid
+    // The organization whose catalog this row is in; null is the shelf of venues with none.
+    orgId String? @db.Uuid
     // Set for a product only one area sells (its own menu); null is the shared catalog.
     areaId      String?  @db.Uuid
     categoryId  String   @db.Uuid
@@ -22143,6 +22343,8 @@ model HospitalityProduct {
 
     @@index([categoryId, position])
     @@index([sku])
+
+    @@index([orgId])
 }
 
 // A room or a terrace, and the tables placed on it.
@@ -23223,6 +23425,8 @@ model HospitalityDelivery {
 // updates and deletes); an undo is a row of its own pointing at what it reverts.
 model HospitalityCatalogChange {
     id        String   @id @default(uuid(7)) @db.Uuid
+    // The organization whose catalog this row is in; null is the shelf of venues with none.
+    orgId String? @db.Uuid
     // prices, prices.undo, import.
     kind      String
     actorId   String?  @db.Uuid
@@ -23234,6 +23438,8 @@ model HospitalityCatalogChange {
     at        DateTime @default(now())
 
     @@index([at])
+
+    @@index([orgId])
 }
 
 // What an import from another till (Maitre, Numier, a spreadsheet) made of each
@@ -23293,6 +23499,8 @@ model HospitalityImportRun {
 // base unit (unit, g or ml; model/stock-units), costs in cents, tax excluded.
 model HospitalityStockItem {
     id         String    @id @default(uuid(7)) @db.Uuid
+    // The organization whose catalog this row is in; null is the shelf of venues with none.
+    orgId String? @db.Uuid
     name       String
     // How it is counted and bought: unit, g, kg, ml or l.
     unit       String    @default("unit")
@@ -23314,6 +23522,8 @@ model HospitalityStockItem {
     @@index([sku])
     @@index([category])
     @@index([supplierId])
+
+    @@index([orgId])
 }
 
 // One item at one venue: what is there now and when to buy more.
@@ -23381,6 +23591,8 @@ model HospitalityStockHold {
 
 model HospitalitySupplier {
     id         String    @id @default(uuid(7)) @db.Uuid
+    // The organization whose catalog this row is in; null is the shelf of venues with none.
+    orgId String? @db.Uuid
     name       String
     taxId      String    @default("")
     contact    String    @default("")
@@ -23394,6 +23606,8 @@ model HospitalitySupplier {
     updatedAt  DateTime  @updatedAt
 
     @@index([name])
+
+    @@index([orgId])
 }
 
 // An order to a supplier: draft, sent, partial (some received), received, canceled.
@@ -23546,17 +23760,19 @@ model HospitalityLoyaltyEntry {
 
 // The column match last used for a spreadsheet with these headers, from this program.
 model HospitalityImportMapping {
-    // "<source>:<hash of the folded header row>".
+    // "<orgId, empty with none>|<source>:<hash of the folded header row>".
     key       String   @id
     columns   Json
     updatedAt DateTime @updatedAt
 }
 
 // A receipt or kitchen printer the dashboard prints to (lib/receipt-print).
-// Instance-wide, like the venue it serves. `address` is a literal LAN IPv4 for
-// transport "lan"; the sender refuses anything else.
+// `orgId` is the organization whose venues use it, null the shelf of the venues
+// with none. `address` is a literal LAN IPv4 for transport "lan"; the sender
+// refuses anything else.
 model ReceiptPrinter {
     id             String            @id @default(uuid(7)) @db.Uuid
+    orgId          String?           @db.Uuid
     name           String
     // "lan" (raw TCP, port 9100, sent by the server), or one a till device
     // sends itself: "usb", "serial", "bluetooth", "system" (the print dialog)
@@ -23588,6 +23804,7 @@ model ReceiptPrinter {
     jobs           ReceiptPrintJob[]
 
     @@index([holder])
+    @@index([orgId])
 }
 
 // One print job. `jobKey` is the caller's idempotency key: a second request

@@ -191,6 +191,25 @@ describe("the scripts sent to a node", () => {
         expect(wg.NODE_REMOVE).toContain("ufw delete allow from 172.16.0.0/12");
     });
 
+    it("change a node that is up without disconnecting its devices", () => {
+        const script = wg.renderNodeApply(direct, []);
+        // A restart deletes the interface, so only a node that is down gets one.
+        expect(script).toMatch(
+            /if systemctl is-active --quiet polaris-vpn\.service.*then\n    sh \S+\/up\.sh\nelse\n    systemctl restart polaris-vpn\.service\nfi/
+        );
+        expect(script.match(/systemctl restart polaris-vpn\.service/g)).toHaveLength(1);
+        // Flushing the address drops the routes with it: only when it is another.
+        expect(script).toMatch(/grep -qF ' 10\.128\.0\.1\/20 '; then\n    ip -4 addr flush/);
+    });
+
+    it("keep packets within what the tunnel carries, both ways", () => {
+        const rules = wg.renderNodeRules(direct);
+        for (const side of ["iifname", "oifname"])
+            expect(rules).toContain(
+                `${side} "polaris-vpn" tcp flags syn tcp option maxseg size set rt mtu`
+            );
+    });
+
     it("do not let the package manager choose a kernel", () => {
         expect(wg.renderNodeApply(direct, [])).toContain("--no-install-recommends");
     });

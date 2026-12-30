@@ -289,6 +289,12 @@ export function renderNodeRules(node: NodePlan): string {
         "    chain forward {",
         "        type filter hook forward priority filter - 1; policy accept;",
         `        iifname "${DEVICE}" oifname "${DEVICE}" drop`,
+        // The tunnel carries less per packet than the network behind it. Without this a
+        // site whose path drops the "too big" answer opens and then never loads.
+        ...["iifname", "oifname"].map(
+            (side) =>
+                `        ${side} "${DEVICE}" tcp flags syn tcp option maxseg size set rt mtu`
+        ),
         ...(tor
             ? [
                   ...(own
@@ -353,8 +359,10 @@ function renderUp(node: NodePlan): string {
 set -eu
 ip link show ${DEVICE} >/dev/null 2>&1 || ip link add ${DEVICE} type wireguard
 sh ${VPN_DIR}/peers.sh
-ip -4 addr flush dev ${DEVICE}
-ip addr add ${gateway}/${prefix} dev ${DEVICE}
+if ! ip -4 -o addr show dev ${DEVICE} | grep -qF ' ${gateway}/${prefix} '; then
+    ip -4 addr flush dev ${DEVICE}
+    ip addr add ${gateway}/${prefix} dev ${DEVICE}
+fi
 ip link set ${DEVICE} up
 nft -f ${VPN_DIR}/rules.nft
 if iptables -w -n -L DOCKER-USER >/dev/null 2>&1; then
@@ -476,7 +484,13 @@ export function renderNodeApply(
         ...(tor ? [file("/etc/systemd/system/polaris-vpn-tor.service", TOR_UNIT)] : []),
         "systemctl daemon-reload",
         "systemctl enable polaris-vpn.service >/dev/null 2>&1",
-        "systemctl restart polaris-vpn.service",
+        // Already up: brought to the new settings where it stands. A restart takes the
+        // interface down, and with it every device until it connects again.
+        `if systemctl is-active --quiet polaris-vpn.service && ip link show ${DEVICE} >/dev/null 2>&1; then`,
+        `    sh ${VPN_DIR}/up.sh`,
+        "else",
+        "    systemctl restart polaris-vpn.service",
+        "fi",
         "systemctl enable polaris-vpn-proxy.service >/dev/null 2>&1",
         "systemctl restart polaris-vpn-proxy.service",
         ...(tor

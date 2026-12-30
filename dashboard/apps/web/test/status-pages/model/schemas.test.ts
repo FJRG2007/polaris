@@ -124,7 +124,7 @@ describe("checkInput", () => {
 
     it("refuses an unknown kind", () => {
         expect(
-            checkInput.safeParse({ componentId, kind: "icmp", target: "example.com" }).success
+            checkInput.safeParse({ componentId, kind: "smtp", target: "example.com" }).success
         ).toBe(false);
     });
 });

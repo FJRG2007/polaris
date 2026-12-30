@@ -380,7 +380,8 @@
         "zenFreeNote": "Estos modelos gratis pueden guardar tus mensajes para mejorar el modelo.",
         "bedrockListUnreadable": "Esta clave no puede listar sus modelos, así que esta lista puede incluir alguno que tu cuenta no puede usar. Permite bedrock:ListFoundationModels y bedrock:ListInferenceProfiles.",
         "onlyProvider": "Solo {name}",
-        "showAll": "Ver todos"
+        "showAll": "Ver todos",
+        "browse": "Explorar modelos"
     },
     "intelligence": {
         "fast": "Rápido",

@@ -14,6 +14,7 @@
 import Fuse from "fuse.js";
 import * as core from "@polaris/core";
 import Link from "next/link";
+import { MARKETPLACE_PATH } from "@/lib/marketplace/address";
 import { useEffect, useMemo, useState } from "react";
 import {
     ArrowDownUp,
@@ -639,6 +640,9 @@ export function CodeModelPicker({
                                         {t("picker.order")}
                                     </SheetMenuItem>
                                 ) : null}
+                                <SheetMenuItem asChild>
+                                    <Link href={MARKETPLACE_PATH}>{t("picker.browse")}</Link>
+                                </SheetMenuItem>
                                 <SheetMenuItem asChild>
                                     <Link href="/polar/settings/providers">
                                         {t("picker.manage")}

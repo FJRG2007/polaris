@@ -59,7 +59,7 @@ function matches(row: Row, where: Row = {}): boolean {
             if ("venueId" in w && key === "room") return true;
             return false;
         }
-        return have === want;
+        return (have ?? null) === want;
     });
 }
 

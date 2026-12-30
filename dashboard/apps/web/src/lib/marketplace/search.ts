@@ -9,6 +9,19 @@ import { FAST_TPS, SLOW_TPS } from "@/lib/marketplace/speed";
 
 export const MARKET_KINDS = ["text", "voice", "tts", "stt", "image", "embedding", "other"] as const;
 export const MARKET_SPEEDS = ["fast", "ok", "slow", "unmeasured"] as const;
+/** What a model can do, only as far as the sources say: modalities, context, and the capability tags `normalize.ts` stores. */
+export const MARKET_CAPABILITIES = [
+    "vision",
+    "tools",
+    "reasoning",
+    "structured",
+    "longContext",
+    "audio",
+    "files"
+] as const;
+export type MarketCapability = (typeof MARKET_CAPABILITIES)[number];
+/** The smallest context window called long. */
+export const LONG_CONTEXT = 128_000;
 export const MARKET_HOSTS = ["bedrock", "huggingface", "hfrouter", "vps"] as const;
 /** Where a model can run: downloaded to the person's computer or a server (a GGUF build on the Hub), or a provider's cloud. */
 export const MARKET_RUNS_ON = ["computer", "server", "cloud"] as const;
@@ -76,6 +89,10 @@ export const marketSearchSchema = z.object({
     minContext: z.number().int().min(0).max(100_000_000).nullish(),
     maxPriceIn: z.number().min(0).max(100_000).nullish(),
     minScore: z.number().min(0).max(100).nullish(),
+    // Every capability named must be there; any of the providers named may match.
+    capability: z.array(z.enum(MARKET_CAPABILITIES)).max(MARKET_CAPABILITIES.length).nullish(),
+    maker: z.array(z.string().trim().min(1).max(80)).max(30).nullish(),
+    free: z.boolean().nullish(),
     license: oneOrMany(z.string().trim().min(1).max(60), 12),
     // A row id, or for a sorted list an encoded position (`encodeSortCursor`).
     cursor: z.string().min(1).max(1200).nullish(),
@@ -106,6 +123,24 @@ function sizeWhere(size: MarketSize): Prisma.ModelMarketEntryWhereInput {
     const [from, below] = MARKET_SIZES[size];
     return { paramsB: below === null ? { gte: from } : { gte: from, lt: below } };
 }
+
+/** The rows that have a capability; `capabilitiesOf` reads one row by the same rules. */
+export function capabilityWhere(
+    capability: MarketCapability
+): Prisma.ModelMarketEntryWhereInput {
+    const reads = (input: string) => ({ inputs: { contains: `,${input},` } });
+    const tagged = (tag: string) => ({ tags: { contains: `,${tag},` } });
+    if (capability === "vision") return reads("image");
+    if (capability === "audio") return reads("audio");
+    if (capability === "files") return { OR: [reads("pdf"), reads("file")] };
+    if (capability === "tools") return { OR: [tagged("tools"), tagged("function-calling")] };
+    if (capability === "reasoning") return tagged("reasoning");
+    if (capability === "structured") return tagged("structured-output");
+    return { contextTokens: { gte: LONG_CONTEXT } };
+}
+
+/** Costs nothing both ways, as published; an unpublished price is not free. */
+export const FREE_WHERE: Prisma.ModelMarketEntryWhereInput = { priceIn: 0, priceOut: 0 };
 
 export function marketWhere(
     search: z.output<typeof marketSearchSchema>
@@ -144,6 +179,9 @@ export function marketWhere(
     if (search.minContext) all.push({ contextTokens: { gte: search.minContext } });
     if (search.maxPriceIn !== null && search.maxPriceIn !== undefined)
         all.push({ priceIn: { lte: search.maxPriceIn } });
+    for (const capability of search.capability ?? []) all.push(capabilityWhere(capability));
+    if (search.maker && search.maker.length > 0) all.push({ maker: { in: search.maker } });
+    if (search.free) all.push(FREE_WHERE);
     if (search.minScore) all.push({ score: { gte: search.minScore } });
     if (typeof search.license === "string")
         all.push({ license: { contains: search.license, mode: "insensitive" } });

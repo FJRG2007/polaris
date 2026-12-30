@@ -286,6 +286,7 @@
         "Docs": "Docs",
         "Documents": "Documents",
         "Domains": "Domains",
+        "Polaris Cloud": "Polaris Cloud",
         "Remote access": "Remote access",
         "Ports": "Ports",
         "Certificates": "Certificates",
@@ -581,7 +582,15 @@
         "message": "Here is to a great {year}.",
         "dismiss": "Close",
         "recap": "See your {year} in Polaris",
-        "tapHint": "Tap the sky for fireworks"
+        "tapHint": "Tap the sky for fireworks",
+        "chip": {
+            "daysLeft": "{days}d {hours}h {minutes}m",
+            "hoursLeft": "{hours}h {minutes}m",
+            "days": "{days}d",
+            "hours": "{hours}h",
+            "label": "Countdown to {year}: {time}",
+            "hide": "Hide this countdown"
+        }
     },
     "seasonPreview": {
         "bar": "Previewing {season} - only you see this",

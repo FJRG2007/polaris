@@ -168,6 +168,7 @@
             "changes": "Novedades",
             "dismiss": "Cerrar",
             "ready": "La versión {version} ya está instalada. Arranca sola al bloquear la bóveda y cerrar esto.",
+            "readyOnClose": "La versión {version} ya está instalada. Arranca sola al cerrar esto.",
             "startNow": "Arrancarla ya",
             "startNowHint": "Reinicia la extensión, así que vuelves a entrar en la bóveda.",
             "title": "la versión {version} está disponible"

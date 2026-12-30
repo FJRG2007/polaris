@@ -7,8 +7,11 @@
  * filter that finds a setting by name (see settings-kit.tsx for the pieces).
  */
 
-import { ServerPicker } from "@/components/server-picker";
 import { DeployHooksCard } from "./deploy-hooks-card";
+import { OverloadPriorityCard } from "./overload-priority-card";
+import { StandbyCard } from "./standby-card";
+import { ServerSection } from "./server-section";
+import { ReleaseStepsCard } from "./release-steps-card";
 import { RestartPolicyCard } from "./restart-policy-card";
 import { BuildOptionsCard } from "./build-options-card";
 import { RestoreHistoryButton } from "@/components/restore-history";
@@ -862,6 +865,7 @@ export function SettingsTab({
                         onChanged={onChanged}
                     />
                     <ServerSection app={app} onChanged={onChanged} />
+                    <StandbyCard app={app} canConfigure={configure} />
                 </SettingsSection>
             )}
 
@@ -880,7 +884,9 @@ export function SettingsTab({
                     canConfigure={configure}
                     parts={["strategy"]}
                 />
+                <ReleaseStepsCard applicationId={app.id} canConfigure={configure} />
                 <RestartPolicyCard applicationId={app.id} canConfigure={configure} />
+                <OverloadPriorityCard applicationId={app.id} canConfigure={configure} />
                 <SourceCards {...sourceProps} part="releases" />
                 {can("deploy.run") && <DeployHooksCard applicationId={app.id} />}
             </SettingsSection>
@@ -2552,61 +2558,6 @@ function DangerSection({
                 error={error}
                 pending={pending}
                 onConfirm={remove}
-            />
-        </SettingsCard>
-    );
-}
-
-/** Pick which connected server this service runs on. Changing it tears the
- *  current deployment down on the old server; the service redeploys on the new. */
-function ServerSection({ app, onChanged }: { app: ProjectApp; onChanged: () => void }) {
-    const t = useTranslations("deployService");
-    const [serverId, setServerId] = useState(app.serverId);
-    const [serverName, setServerName] = useState(app.serverName);
-    const [error, setError] = useState<string | null>(null);
-    const [pending, startTransition] = useTransition();
-
-    const changed = serverId !== app.serverId;
-    const target = serverName || t("server.fallback");
-
-    function move() {
-        if (!changed) return;
-        setError(null);
-        startTransition(async () => {
-            const result = await deployActions.setAppServerAction(app.id, serverId);
-            if (result.error) setError(result.error);
-            else onChanged();
-        });
-    }
-
-    return (
-        <SettingsCard
-            entry="server"
-            title={t("server.label")}
-            description={t("kit.serverShort")}
-            learnMore={t("server.hint")}
-            footer={
-                <SaveBar
-                    dirty={changed}
-                    pending={pending}
-                    justSaved={false}
-                    error={error}
-                    label={changed ? t("server.moveTo", { server: target }) : t("kit.move")}
-                    onSave={move}
-                    onDiscard={() => setServerId(app.serverId)}
-                />
-            }
-        >
-            <ServerPicker
-                value={serverId}
-                selectedLabel={serverName}
-                onValueChange={(id, server) => {
-                    setServerId(id);
-                    setServerName(server?.name ?? "");
-                }}
-                environmentId={app.environmentId}
-                includeLocal
-                aria-label={t("server.label")}
             />
         </SettingsCard>
     );

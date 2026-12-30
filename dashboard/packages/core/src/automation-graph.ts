@@ -728,6 +728,37 @@ export const repeatConfigSchema = z.discriminatedUnion("kind", [
 export type RepeatConfig = z.infer<typeof repeatConfigSchema>;
 
 /**
+ * A path inside this dashboard, with an optional plain query. No scheme, no
+ * `//host`, no backslash, no dot segments: a notice never opens a typed address.
+ */
+const internalPath = z
+    .string()
+    .max(200)
+    .regex(/^\/(?:[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*)?(?:\?[A-Za-z0-9_=&-]+)?$/, "destinationInvalid");
+
+/** The records an installed app can offer as a destination. */
+export const NOTICE_RECORD_TYPES = ["device", "camera", "panel"] as const;
+export type NoticeRecordType = (typeof NOTICE_RECORD_TYPES)[number];
+
+/**
+ * What tapping the notice opens: the automation (also what a step with none
+ * says), nothing, one of Polaris's own screens, or one record of an installed
+ * app, stored by id and turned into its address when the notice is sent.
+ */
+export const noticeOpenSchema = z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("automation") }),
+    z.object({ kind: z.literal("none") }),
+    z.object({ kind: z.literal("page"), href: internalPath }),
+    z.object({
+        kind: z.literal("record"),
+        app: z.string().regex(/^[a-z][a-z0-9-]{1,47}$/),
+        type: z.enum(NOTICE_RECORD_TYPES),
+        id: z.string().uuid()
+    })
+]);
+export type NoticeOpen = z.infer<typeof noticeOpenSchema>;
+
+/**
  * Where a "tell somebody" step delivers it: the bell, the account's own
  * notification destinations (a phone number, a Telegram or Slack hook), email,
  * and a chat channel through one of its webhooks - never as the person. Left
@@ -739,6 +770,8 @@ export type RepeatConfig = z.infer<typeof repeatConfigSchema>;
  */
 export const noticeDeliverySchema = z
     .object({
+        /** Left out, the automation. */
+        open: noticeOpenSchema.optional(),
         bell: z.boolean().default(true),
         email: z.boolean().default(false),
         /** Ids of the account's own notification destinations. */
@@ -784,6 +817,25 @@ export const DEFAULT_NOTICE_DELIVERY: NoticeDelivery = {
     messaging: null
 };
 
+/** How serious an alert is: how it is graded on the bell, and whether it gets
+ *  through quiet hours (only a critical one does). */
+export const ALERT_SEVERITIES = ["info", "warning", "critical"] as const;
+export type AlertSeverity = (typeof ALERT_SEVERITIES)[number];
+
+/** The reminder interval of an alert that stays unresolved, in minutes. */
+export const REPEAT_MINUTES = { min: 5, max: 7 * 24 * 60 } as const;
+
+/**
+ * Makes a "tell somebody" step an alert: graded by severity and, when a
+ * threshold started the run, held as one open notice that the recovery closes.
+ */
+export const alertNoticeSchema = z.object({
+    severity: z.enum(ALERT_SEVERITIES).default("warning"),
+    /** Also say when it is back; off, the open notice is closed quietly. */
+    tellRecovery: z.boolean().default(true)
+});
+export type AlertNotice = z.infer<typeof alertNoticeSchema>;
+
 /** How a threshold trigger compares a reading with its value. */
 export const THRESHOLD_COMPARATORS = ["gt", "gte", "lt", "lte"] as const;
 export type ThresholdComparator = (typeof THRESHOLD_COMPARATORS)[number];
@@ -803,7 +855,14 @@ export const thresholdConfigSchema = z.object({
     comparator: z.enum(THRESHOLD_COMPARATORS).default("gt"),
     value: z.number().finite(),
     streak: z.number().int().min(1).max(60).default(3),
-    recovery: z.boolean().default(false)
+    recovery: z.boolean().default(false),
+    /** While it stays past the value, start a run again this often. Left out: once. */
+    repeatMinutes: z
+        .number()
+        .int()
+        .min(REPEAT_MINUTES.min)
+        .max(REPEAT_MINUTES.max)
+        .optional()
 });
 export type ThresholdConfig = z.infer<typeof thresholdConfigSchema>;
 
@@ -928,7 +987,8 @@ export const CORE_NODE_CONFIGS = {
     "core.notify": z.object({
         title: text(200).min(1),
         body: text(AUTOMATION_LIMITS.textLength).default(""),
-        delivery: noticeDeliverySchema.optional()
+        delivery: noticeDeliverySchema.optional(),
+        alert: alertNoticeSchema.optional()
     }),
     "core.http": httpConfigSchema,
     "core.chat": chatPresetConfigSchema.extend({ preset: z.enum(CHAT_PRESETS) }),

@@ -11,37 +11,103 @@
 
 import { probe } from "./probe";
 import { prisma } from "@polaris/db";
+import { tellCertExpiring, tellMonitor } from "./alerts";
 import { DAY_RETENTION_DAYS, SAMPLE_RETENTION_MS, dayStart } from "../model/uptime";
-import { evaluate, nextRunAt, type CheckSpec, type CheckKind, type DnsType } from "../model/checks";
+import * as checks from "../model/checks";
 
 const BATCH = 100;
 const CONCURRENCY = 8;
 
-interface DueCheck {
+const DUE_SELECT = {
+    id: true,
+    kind: true,
+    target: true,
+    port: true,
+    expectStatus: true,
+    keyword: true,
+    keywordAbsent: true,
+    jsonPath: true,
+    jsonExpect: true,
+    method: true,
+    headers: true,
+    requestBody: true,
+    followRedirects: true,
+    maxLatencyMs: true,
+    certWarnDays: true,
+    certWarnedFor: true,
+    dnsType: true,
+    dnsExpect: true,
+    intervalSec: true,
+    timeoutMs: true,
+    nextRunAt: true,
+    graceSec: true,
+    lastBeatAt: true,
+    beatDown: true,
+    armedAt: true,
+    failAfter: true,
+    failStreak: true,
+    alertedDownAt: true,
+    component: {
+        select: { id: true, name: true, pageId: true, page: { select: { title: true } } }
+    }
+} as const;
+
+export interface DueCheck {
     id: string;
     kind: string;
     target: string;
     port: number | null;
     expectStatus: number | null;
     keyword: string;
+    keywordAbsent?: boolean;
+    jsonPath?: string;
+    jsonExpect?: string;
+    method?: string;
+    headers?: string;
+    requestBody?: string;
+    followRedirects?: boolean;
+    maxLatencyMs?: number | null;
+    certWarnDays?: number | null;
+    certWarnedFor?: Date | null;
     dnsType: string | null;
     dnsExpect: string;
     intervalSec: number;
     timeoutMs: number;
     nextRunAt: Date;
+    graceSec?: number;
+    lastBeatAt?: Date | null;
+    beatDown?: boolean;
+    armedAt?: Date;
+    failAfter?: number;
+    failStreak?: number;
+    alertedDownAt?: Date | null;
+    component?: { id: string; name: string; pageId: string; page: { title: string } };
 }
 
-export function specOf(row: DueCheck): CheckSpec {
+export function specOf(row: DueCheck): checks.CheckSpec {
     return {
-        kind: row.kind as CheckKind,
+        kind: row.kind as checks.CheckKind,
         target: row.target,
         port: row.port,
         expectStatus: row.expectStatus,
         keyword: row.keyword,
-        dnsType: (row.dnsType as DnsType | null) ?? null,
+        keywordAbsent: row.keywordAbsent,
+        jsonPath: row.jsonPath,
+        jsonExpect: row.jsonExpect,
+        method: row.method,
+        headers: row.headers,
+        requestBody: row.requestBody,
+        followRedirects: row.followRedirects,
+        maxLatencyMs: row.maxLatencyMs,
+        dnsType: (row.dnsType as checks.DnsType | null) ?? null,
         dnsExpect: row.dnsExpect,
         timeoutMs: row.timeoutMs
     };
+}
+
+/** A heartbeat is looked at every minute, however far apart its beats are. */
+function intervalOf(row: DueCheck): number {
+    return row.kind === "push" ? Math.min(checks.PUSH_EVALUATE_SEC, row.intervalSec) : row.intervalSec;
 }
 
 /**
@@ -54,29 +120,91 @@ export function specOf(row: DueCheck): CheckSpec {
 async function claim(row: DueCheck): Promise<boolean> {
     const { count } = await prisma.statusCheck.updateMany({
         where: { id: row.id, nextRunAt: row.nextRunAt },
-        data: { nextRunAt: nextRunAt(new Date(), row.intervalSec) }
+        data: { nextRunAt: checks.nextRunAt(new Date(), intervalOf(row)) }
     });
     return count === 1;
 }
 
+/** Whether a maintenance window covers the check's service right now. */
+async function inMaintenance(row: DueCheck, at: Date): Promise<boolean> {
+    if (!row.component) return false;
+    const covering = await prisma.statusMaintenance.count({
+        where: {
+            pageId: row.component.pageId,
+            componentIds: { has: row.component.id },
+            startsAt: { lte: at },
+            endsAt: { gt: at }
+        }
+    });
+    return covering > 0;
+}
+
 async function runOne(row: DueCheck): Promise<void> {
     if (!(await claim(row))) return;
-    const outcome = evaluate(specOf(row), await probe(specOf(row)));
+    let outcome: checks.CheckOutcome;
+    let certExpiresAt: Date | null = null;
+    if (row.kind === "push") {
+        const beat = checks.heartbeatOutcome(
+            {
+                lastBeatAt: row.lastBeatAt ?? null,
+                beatDown: row.beatDown ?? false,
+                armedAt: row.armedAt ?? new Date(0),
+                intervalSec: row.intervalSec,
+                graceSec: row.graceSec ?? 0
+            },
+            new Date()
+        );
+        // Still waiting for the first beat: nothing to record either way.
+        if (!beat) return;
+        outcome = beat;
+    } else {
+        const result = await probe(specOf(row));
+        outcome = checks.evaluate(specOf(row), result);
+        if (result.kind === "http" || result.kind === "tcp") {
+            certExpiresAt = result.certExpiresAt ?? null;
+        }
+    }
     const at = new Date();
     const day = dayStart(at);
+    // A maintenance window is only asked about when something could be said.
+    const muted =
+        (!outcome.ok || Boolean(row.alertedDownAt)) && (await inMaintenance(row, at));
+    const alert = checks.alertStep({
+        ok: outcome.ok,
+        failStreak: row.failStreak ?? 0,
+        alertedDownAt: row.alertedDownAt ?? null,
+        failAfter: row.failAfter ?? 2,
+        muted,
+        now: at
+    });
+    const certDue =
+        certExpiresAt !== null &&
+        Boolean(row.certWarnDays) &&
+        checks.certDaysLeft(certExpiresAt, at) <= (row.certWarnDays ?? 0) &&
+        row.certWarnedFor?.getTime() !== certExpiresAt.getTime();
     await prisma.$transaction([
         prisma.statusCheck.update({
             where: { id: row.id },
             data: {
-                nextRunAt: nextRunAt(at, row.intervalSec),
+                nextRunAt: checks.nextRunAt(at, intervalOf(row)),
                 lastStatus: outcome.ok ? "up" : "down",
                 lastLatencyMs: outcome.latencyMs,
                 lastError: outcome.error,
-                lastCheckedAt: at
+                lastCheckedAt: at,
+                failStreak: alert.failStreak,
+                alertedDownAt: alert.alertedDownAt,
+                ...(certExpiresAt ? { certExpiresAt } : {}),
+                ...(certDue ? { certWarnedFor: certExpiresAt } : {})
             }
         }),
         prisma.statusSample.create({
-            data: { checkId: row.id, at, ok: outcome.ok, latencyMs: outcome.latencyMs }
+            data: {
+                checkId: row.id,
+                at,
+                ok: outcome.ok,
+                latencyMs: outcome.latencyMs,
+                error: outcome.error
+            }
         }),
         prisma.statusDay.upsert({
             where: { checkId_day: { checkId: row.id, day } },
@@ -94,6 +222,18 @@ async function runOne(row: DueCheck): Promise<void> {
             }
         })
     ]);
+    // Told after it is recorded: a send that fails never costs the run.
+    if (alert.notify) await tellMonitor(row, alert.notify, outcome.error);
+    if (certDue && certExpiresAt) await tellCertExpiring(row, certExpiresAt, at);
+}
+
+/** Runs one check now, whatever its schedule says. */
+export async function runCheckNow(id: string): Promise<void> {
+    const row: DueCheck | null = await prisma.statusCheck.findUnique({
+        where: { id },
+        select: DUE_SELECT
+    });
+    if (row) await runOne(row);
 }
 
 /** Runs every check that is due, a bounded batch at a time. */
@@ -102,19 +242,7 @@ export async function runDueChecks(now = new Date()): Promise<number> {
         where: { enabled: true, nextRunAt: { lte: now } },
         orderBy: { nextRunAt: "asc" },
         take: BATCH,
-        select: {
-            id: true,
-            kind: true,
-            target: true,
-            port: true,
-            expectStatus: true,
-            keyword: true,
-            dnsType: true,
-            dnsExpect: true,
-            intervalSec: true,
-            timeoutMs: true,
-            nextRunAt: true
-        }
+        select: DUE_SELECT
     });
     let next = 0;
     const worker = async () => {

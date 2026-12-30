@@ -31,6 +31,7 @@ import {
   turnLamps, turnToward, wrapAngle
 } from './player-rules.js';
 import { bryantParkLawn } from './landmarks.js';
+import { streetGround } from './ground-surfaces.js';
 import { polygonContact } from './building-collision.js';
 import { FAR_RING_MAX, mapClamp, overlapsBodies, overlapsFootprints, placeArrival } from './arrival-placement.js';
 
@@ -223,6 +224,11 @@ class ThirdPersonControllerManager {
     };
 
     Object.values(this.entities).forEach((ent) => {
+      // Parked bodies are never stepped, so they start on the ground rather than at the height they were built at
+      if (ent.type !== 'helicopter') {
+        ent.position.y = this.getGroundHeight(ent.position.x, ent.position.z);
+        ent.mesh?.position.copy(ent.position);
+      }
       // Where a body goes back to if its very first state is not finite (settleBodies)
       ent._spawn = { x: ent.position.x, y: ent.position.y, z: ent.position.z, heading: ent.heading };
       if (ent.mesh) {
@@ -933,27 +939,15 @@ class ThirdPersonControllerManager {
     };
   }
 
-  // On a raised curb island (city-config.js BLOCKS: the real blocks, malls & plazas), not in a park
-  isPointOnSidewalk(x, z) {
-    const b = blockAt(x, z);
-    return !!b && !(b.park > 0.6 && !b.median);
-  }
-
-  getGroundHeight(x, z, mode = 'person') {
-    // Inside Central Park (5th Ave to Central Park West, 59th St to 110th St)
-    const cp = CENTRAL_PARK_BOUNDS;
-    if (x > cp.minX && x < cp.maxX && z > cp.minZ && z < cp.maxZ) {
-      return 1.24;
-    }
-    // Inside Bryant Park's Great Lawn (west of the New York Public Library, 40th-42nd St)
+  // What every body stands on, on foot or on wheels: the surface drawn under it (lawn, plaza, median), else the
+  // raised city block, else the road. The same answer for the player, the crews and the landing helicopter.
+  getGroundHeight(x, z) {
+    // Bryant Park's Great Lawn (west of the New York Public Library, 40th-42nd St) is a landmark's own mesh
     const lawn = bryantParkLawn;
     if (lawn && x > lawn.minX && x < lawn.maxX && z > lawn.minZ && z < lawn.maxZ) {
       return lawn.top;
     }
-    if (mode === 'person') {
-      return this.isPointOnSidewalk(x, z) ? ISLAND_BOUNDS.sidewalkHeight : 0.0;
-    }
-    return 0.0;
+    return streetGround.at(x, z) ?? (blockAt(x, z) ? ISLAND_BOUNDS.sidewalkHeight : 0.0);
   }
 
   // Static colliders within `r` of (x, z), kept in their original order and indexed once into 48 m cells.
@@ -1453,10 +1447,11 @@ class ThirdPersonControllerManager {
     h.position.z += Math.cos(h.heading) * h.speed * dt;
     h.position.y += h.verticalSpeed * dt;
 
-    if (h.position.y < 0.25) {
-      this.reportCollision(h, groundCollider, 'ground', h.position.x, 0.25, h.position.z, 0, 1, 0, -h.verticalSpeed);
+    const floor = this.getGroundHeight(h.position.x, h.position.z) + 0.25;
+    if (h.position.y < floor) {
+      this.reportCollision(h, groundCollider, 'ground', h.position.x, floor, h.position.z, 0, 1, 0, -h.verticalSpeed);
     }
-    h.position.y = Math.max(0.25, Math.min(380, h.position.y));
+    h.position.y = Math.max(floor, Math.min(380, h.position.y));
     this.resolveHorizontalCollision(h.position, 4.5, null, h);
 
     const targetPitch = (h.speed / HELI_CRUISE_SPEED) * 0.24;

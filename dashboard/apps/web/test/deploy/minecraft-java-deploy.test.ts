@@ -74,6 +74,7 @@ vi.mock("@polaris/db", () => ({
             ),
             update: updateApp
         },
+        serverMove: { findUnique: vi.fn(async () => null) },
         envVar: { findMany: vi.fn(async () => []) },
         environment: { findUnique: vi.fn(async () => null) },
         installedApp: { findFirst: vi.fn(async () => null) },

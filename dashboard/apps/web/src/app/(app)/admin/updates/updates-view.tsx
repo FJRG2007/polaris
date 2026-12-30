@@ -137,11 +137,12 @@ const AUTO_CHECK_FLOOR_MS = 30_000;
 /** The one part of the overview this card draws. */
 const UPDATE_PARTS = ["status"] as const;
 
-/** How often the open page re-asks on its own. The answer is cached server-side for
- *  ten minutes and shared by every tab, so this costs a request rather than a GitHub
- *  call, and a build published while the page is open shows up without being asked
- *  for. */
-const AUTO_CHECK_MS = 5 * 60_000;
+/** How often the open page re-asks on its own. The answer is cached server-side and
+ *  shared by every tab, and the server holds it against the published tag every
+ *  minute or so, so this costs a request rather than a GitHub call, and a build
+ *  published while the page is open shows up within a couple of minutes without
+ *  being asked for. */
+const AUTO_CHECK_MS = 60_000;
 
 /** How many answers in a row the new build has to give before the page reloads
  *  onto it. While a rollover overlaps, the edge sends each request to either

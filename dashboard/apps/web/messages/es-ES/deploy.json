@@ -692,7 +692,8 @@
             "root": "Directorio raíz",
             "dockerfile": "Dockerfile",
             "health": "Salud",
-            "copies": "Copias"
+            "copies": "Copias",
+            "preDeploy": "Ejecutar antes"
         },
         "title": "Ajustes del repositorio",
         "hint": "Leídos de sus propios archivos de despliegue. Lo que escribas arriba tiene prioridad.",

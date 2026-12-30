@@ -2142,7 +2142,6 @@
             "guide": "Installation guide",
             "obtainiumDetail": "Android: installs the APK from GitHub Releases. Setup is in the guide.",
             "androidLimits": "APK installed by hand: allow Install unknown apps; Play Protect may warn the first time.",
-            "iosDetail": "Unsigned IPA you sign with your Apple ID",
             "iosOpen": "How to install",
             "iosTitle": "Install on iPhone",
             "ipa": "Get the IPA",
@@ -2155,6 +2154,20 @@
             "freeApps": "3 sideloaded apps, 10 app IDs every 7 days",
             "freePush": "No push: calls ring only while Polaris is open",
             "freeVpn": "The Polaris VPN does not run on the iPhone",
+            "whichPhone": "Which phone",
+            "how": "How to install it",
+            "wayApk": "APK",
+            "wayPaid": "Paid account",
+            "addTo": "Add to {tool}",
+            "sourceHint": "Or add this source address in {tool}. New versions then show up there.",
+            "version": "Version {version}",
+            "checking": "Checking the latest version",
+            "notPublished": "The iPhone app is not published yet.",
+            "unreachable": "GitHub did not answer just now.",
+            "releases": "Releases",
+            "stepTool": "Set up this app on your iPhone first:",
+            "stepSource": "Open this page on the iPhone and tap Add to {tool}.",
+            "stepInstall": "In {tool}, install Polaris from that source and sign it with your Apple ID.",
             "eu": "EU alternative marketplaces (iOS 17.4+): Polaris is not in any."
         },
         "preview": {
@@ -2412,6 +2425,7 @@
         "signedInAs": "Signed in as {name}"
     },
     "seasonal": {
+        "countdown": "New Year countdown",
         "title": "Seasonal sounds",
         "names": {
             "halloween": "Halloween",

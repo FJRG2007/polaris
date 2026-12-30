@@ -286,6 +286,7 @@
         "Docs": "Docs",
         "Documents": "Documentos",
         "Domains": "Dominios",
+        "Polaris Cloud": "Polaris Cloud",
         "Remote access": "Acceso remoto",
         "Ports": "Puertos",
         "Certificates": "Certificados",
@@ -581,7 +582,15 @@
         "message": "Por un gran {year}.",
         "dismiss": "Cerrar",
         "recap": "Ver tu {year} en Polaris",
-        "tapHint": "Toca el cielo y lanza fuegos"
+        "tapHint": "Toca el cielo y lanza fuegos",
+        "chip": {
+            "daysLeft": "{days}d {hours}h {minutes}m",
+            "hoursLeft": "{hours}h {minutes}m",
+            "days": "{days}d",
+            "hours": "{hours}h",
+            "label": "Cuenta atrás a {year}: {time}",
+            "hide": "Ocultar cuenta atrás"
+        }
     },
     "seasonPreview": {
         "bar": "Vista previa de {season}: solo la ves tú",

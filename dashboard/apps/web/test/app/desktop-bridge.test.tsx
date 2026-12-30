@@ -50,7 +50,12 @@ describe("desktopBridge", () => {
     it("is the app's bridge inside the app", () => {
         const bridge = fakeBridge();
         install(bridge);
-        expect(desktopBridge()).toBe(bridge);
+        // Wrapped so a call that answers nothing still answers a promise
+        // (`answering`), so it is the app's bridge by what it holds and forwards.
+        const found = desktopBridge()!;
+        expect(found.version).toBe(bridge.version);
+        void found.notify({} as never);
+        expect(bridge.notify).toHaveBeenCalledTimes(1);
     });
 
     it("ignores something with the right name and the wrong shape", () => {

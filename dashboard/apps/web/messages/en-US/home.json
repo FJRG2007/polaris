@@ -16,9 +16,19 @@
         "width": "Width of {name}",
         "moveUp": "Move {name} up",
         "moveDown": "Move {name} down",
-        "show": "Show {name}",
         "greet": "Greet me by name",
-        "reset": "Reset"
+        "reset": "Reset",
+        "addCard": "Add {name}",
+        "removeCard": "Remove {name}",
+        "remove": "Remove",
+        "configure": "Change what {name} shows",
+        "chosen": "{count} chosen",
+        "added": "{added} of {total} added",
+        "search": "Search cards",
+        "noMatch": "No card matches that search.",
+        "back": "Back to all apps",
+        "arrange": "Arrange the cards",
+        "addAnother": "Add from this app"
     },
     "card": {
         "open": "Open {name}",
@@ -198,7 +208,6 @@
         "send": "Ask Polar"
     },
     "appCards": {
-        "section": "From your apps",
         "add": "Add",
         "full": "Up to {count} cards from apps",
         "setupTitle": "What should {name} show?",

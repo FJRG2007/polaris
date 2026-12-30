@@ -1,0 +1,73 @@
+{
+    "at": 1798500000,
+    "policy": { "enabled": true, "restart": true, "protect": ["app-db"], "expendable": [] },
+    "machine": {
+        "memoryTotal": 17179869184,
+        "memoryAvailable": 2147483648,
+        "memoryStall": 1.5,
+        "cpuStall": null,
+        "cores": 4
+    },
+    "reserve": 1717986918,
+    "state": {
+        "nextSeq": 3,
+        "events": [
+            {
+                "seq": 1,
+                "at": 1798499000,
+                "kind": "memory-held",
+                "container": "polaris-aaaa1111-web-1",
+                "project": "polaris-aaaa1111",
+                "used": 8589934592,
+                "limit": 9663676416,
+                "memoryAvailable": 1073741824,
+                "memoryTotal": 17179869184
+            },
+            {
+                "seq": 2,
+                "at": 1798499500,
+                "kind": "helpless",
+                "container": null,
+                "project": null,
+                "used": 0,
+                "limit": 0,
+                "memoryAvailable": 104857600,
+                "memoryTotal": 17179869184
+            },
+            {
+                "seq": 3,
+                "at": 1798499800,
+                "kind": "query-stopped",
+                "container": "app-db",
+                "project": null,
+                "used": 5368709120,
+                "limit": 0,
+                "memoryAvailable": 1073741824,
+                "memoryTotal": 17179869184,
+                "detail": "app orders"
+            }
+        ],
+        "memoryHolds": {
+            "0123456789ab": {
+                "container": "polaris-aaaa1111-web-1",
+                "project": "polaris-aaaa1111",
+                "limit": 9663676416,
+                "since": 1798499000,
+                "before": 0,
+                "beforeSwap": 0
+            }
+        },
+        "cpuHolds": {},
+        "repeats": { "0123456789ab": { "count": 1, "last": 1798499000 } },
+        "restarts": {},
+        "lastRestart": 0,
+        "boot": "6f1c0e6e-0000-4000-8000-000000000000",
+        "trail": [
+            {
+                "at": 1798500000,
+                "memoryAvailable": 2147483648,
+                "top": [{ "container": "app-db", "project": null, "memory": 5368709120 }]
+            }
+        ]
+    }
+}

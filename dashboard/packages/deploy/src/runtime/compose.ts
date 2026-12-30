@@ -12,8 +12,9 @@ import { imageTag as toImageTag } from "../naming.js";
 import { dockerfileBuildOptions } from "../builders/index.js";
 import type { ComposeSpec } from "../compose-spec.js";
 import { mountFailureReason } from "../mount-failure.js";
+import { runPreDeploy } from "./pre-deploy.js";
 import { RELEASE_IMAGE_GONE, askBeforeServe, pinRelease, rollbackImageOf } from "./release.js";
-import { tailIntoLog, waitUntilListening, waitUntilServing } from "./readiness.js";
+import { tailIntoLog, waitUntilAnswering, waitUntilListening, waitUntilServing } from "./readiness.js";
 import { buildPorts, fetchPorts, holdImages, loadPrebuilt, shipRelease } from "./ship.js";
 import {
     deployFailureReason,
@@ -288,6 +289,22 @@ export class ComposeRuntime implements RuntimeDriver {
                 if ("unchecked" in listening) unchecked = true;
             }
         }
+        // And listening is not ready: where the service says which path tells, that
+        // path answers before visitors are sent to it.
+        if (port !== undefined && plan.awaitPath) {
+            for (const service of spec.services) {
+                const ready = await waitUntilAnswering(ctx, service.name, port, plan.awaitPath);
+                if (!ready.ok) {
+                    waited("it did not");
+                    await tailIntoLog(ctx, service.name);
+                    return fail(ctx, ready.reason);
+                }
+                if ("unchecked" in ready)
+                    ctx.log(
+                        Buffer.from(`${plan.awaitPath.path} could not be asked from here, so it was not checked.\n`)
+                    );
+            }
+        }
         waited(
             port === undefined
                 ? undefined
@@ -428,6 +445,8 @@ export class ComposeRuntime implements RuntimeDriver {
 
         const refused = await askBeforeServe(imageTag, plan, ctx);
         if (refused) return fail(ctx, refused);
+        const stopped = await runPreDeploy(ctx, plan, imageTag);
+        if (stopped) return fail(ctx, stopped);
         const effectivePlan = await this.refineContainerPort(plan, imageTag, ctx);
         // One service per copy, since compose cannot scale a named container, and
         // beside each the port-80 forwarder when it has one - sending to the port

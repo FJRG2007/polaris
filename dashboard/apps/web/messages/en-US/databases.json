@@ -331,10 +331,8 @@
         "test": "Test the connection",
         "testNamed": "Test {name}",
         "edit": "Edit",
-        "editNamed": "Edit {name}",
-        "removeNamed": "Remove {name}",
         "save": "Save it as a connection",
-        "saveNamed": "Save {name} as a connection"
+        "actionsNamed": "Actions for {name}"
     },
     "tabs": {
         "activity": "Activity",
@@ -410,7 +408,13 @@
     "activity": {
         "title": "Activity over time",
         "range": "Time range",
-        "ranges": { "1h": "1 hour", "6h": "6 hours", "24h": "24 hours", "7d": "7 days", "30d": "30 days" },
+        "ranges": {
+            "1h": "1 hour",
+            "6h": "6 hours",
+            "24h": "24 hours",
+            "7d": "7 days",
+            "30d": "30 days"
+        },
         "refresh": "Refresh",
         "collecting": "Collecting history. Polaris takes a reading every minute, so the charts fill in as it goes.",
         "tiles": {
@@ -483,7 +487,10 @@
                 "indexes": "The indexes take more room than the table itself.",
                 "dead": "A large share of the rows are dead and waiting for a vacuum."
             },
-            "attention": { "watch": "Look at", "high": "Heavy" }
+            "attention": {
+                "watch": "Look at",
+                "high": "Heavy"
+            }
         },
         "indexes": {
             "title": "Indexes",
@@ -491,7 +498,12 @@
             "summary": "{unused, plural, =0 {Every index has been used.} one {# index has never been used and takes {size}.} other {# indexes have never been used and take {size}.}}",
             "unusedOnly": "Never used",
             "noneUnused": "No index is unused.",
-            "cols": { "index": "Index", "table": "Table", "size": "Size", "scans": "Scans" },
+            "cols": {
+                "index": "Index",
+                "table": "Table",
+                "size": "Size",
+                "scans": "Scans"
+            },
             "primary": "Primary key",
             "unique": "Unique",
             "unused": "Never used",
@@ -501,8 +513,17 @@
             "title": "Latency per query",
             "note": "The statements the database spends its time on, with the values stripped out.",
             "kind": "Kind of statement",
-            "kinds": { "all": "All", "read": "Read queries", "write": "Write queries", "other": "Other" },
-            "sorts": { "total": "Total time", "mean": "Mean time", "calls": "Calls" },
+            "kinds": {
+                "all": "All",
+                "read": "Read queries",
+                "write": "Write queries",
+                "other": "Other"
+            },
+            "sorts": {
+                "total": "Total time",
+                "mean": "Mean time",
+                "calls": "Calls"
+            },
             "empty": "Nothing of this kind has been recorded yet.",
             "enable": "Turn on",
             "confirmTitle": "Restart this database?",
@@ -521,7 +542,11 @@
                 "readOnly": "This connection is read-only, so the extension cannot be created. Turn read-only off on the connection to turn it on.",
                 "denied": "Statements are being recorded, but this database account cannot read them. It needs the pg_read_all_stats role."
             },
-            "totals": { "read": "Mean read latency", "write": "Mean write latency", "calls": "{calls} calls" },
+            "totals": {
+                "read": "Mean read latency",
+                "write": "Mean write latency",
+                "calls": "{calls} calls"
+            },
             "cols": {
                 "statement": "Statement",
                 "calls": "Calls",
@@ -652,5 +677,89 @@
         "description": "Each row is matched by its primary key. This cannot be undone.",
         "confirm": "{count, plural, one {Delete row} other {Delete # rows}}",
         "done": "{count, plural, one {# row deleted.} other {# rows deleted.}}"
+    },
+    "backups": {
+        "open": "Backups...",
+        "now": "Back up now",
+        "title": "Backups of {name}",
+        "body": "Each backup is a whole copy of the database. The database keeps working while it is made.",
+        "when": "Schedule",
+        "byHand": "Only when I ask",
+        "planHint": "The plan decides how often, where the copies go and how many are kept.",
+        "noPlans": "There are no plans yet. <a>Create one in Backups</a> to back it up on a schedule.",
+        "last": "Last backup:",
+        "none": "Not backed up yet.",
+        "copies": "See copies and restore",
+        "started": "Backing up {name}.",
+        "follow": "See progress"
+    },
+    "transfer": {
+        "open": "Copy data to...",
+        "title": "Copy data to another database",
+        "body": "Everything in this database is copied. The original is only read and stays as it is.",
+        "where": "Where to",
+        "new": "A new database in Polaris",
+        "newHint": "Polaris creates it, runs it and looks after it.",
+        "existing": "A database in the list",
+        "existingHint": "Run by Polaris or saved here. What it holds is replaced.",
+        "place": "Project and environment",
+        "pickPlace": "Choose where",
+        "searchPlace": "Search projects",
+        "noPlaces": "Create a project in Deploy first.",
+        "name": "Name",
+        "into": "Copy into",
+        "choose": "Choose a database",
+        "noTargets": "No other database here runs the same engine and accepts changes. A read-only connection has to allow changes first.",
+        "replaces": "Replace everything in {name}. It is backed up first, so it can be restored.",
+        "meanwhile": "Anything written to the original after the copy starts is not included. Stop the apps that write to it first if nothing can be missed.",
+        "start": "Start copying",
+        "incomplete": "Choose where the data goes.",
+        "list": "Data being copied",
+        "route": "{source} to {target}",
+        "dismiss": "Dismiss",
+        "finished": "Everything was copied.",
+        "before": "See what was there before",
+        "steps": {
+            "reading": "Reading the data",
+            "creating": "Creating the new database",
+            "keeping": "Backing up what the destination holds",
+            "loading": "Loading the data",
+            "done": "Done"
+        }
+    },
+    "copySaid": {
+        "connectionGone": "That connection is not there any more.",
+        "noDatabaseNamed": "{name} names no database to copy. Set one on the connection in Databases.",
+        "versionUnknown": "{name} did not say which version it is, so there are no tools to copy it with.",
+        "notOpened": "{name} could not be opened.",
+        "cannotReceive": "This server cannot receive files yet. Update Polaris and try again.",
+        "noContainers": "This Polaris cannot run containers, which copying a database needs.",
+        "toolsNotStarted": "The tools for {engine} {version} could not be started. Check that this server has internet access and free disk space.",
+        "tunnelNotHanded": "The SSH tunnel to {name} could not be handed to the copy. Update Polaris and try again.",
+        "tunnelNotOpened": "The SSH tunnel to {name} did not open.",
+        "notWhole": "The copy did not arrive whole. Try again.",
+        "olderServer": "{name} runs version {target} and the data comes from version {source}. Upgrade it first. Nothing was changed.",
+        "redisElsewhere": "A copy of Redis can only be loaded into one Polaris runs. {name} runs somewhere else, so nothing was changed.",
+        "readOnly": "{name} is read-only. Allow changes in the connection's settings first. Nothing was changed.",
+        "otherEngineCopy": "That copy is of a different engine from {name}. Nothing was changed.",
+        "redisName": "Redis can only be copied when the connection checks who signed the certificate, not the name on it. Change that in the connection's settings.",
+        "polarisItself": "Polaris's own database cannot be moved from here. Use Settings to export all of Polaris.",
+        "spread": "{name} is spread over several servers, so it cannot be copied as one database.",
+        "nothingToCopy": "{name} holds nothing a copy can be made of.",
+        "intoItself": "A database cannot be copied into itself.",
+        "otherEngine": "{target} runs a different engine from {source}.",
+        "alreadyCopying": "Data is already being copied into {name}. Wait for it to finish.",
+        "wentWrong": "Something went wrong while copying. The source was not changed.",
+        "restarted": "Polaris restarted before this finished. The source was not changed. Start it again.",
+        "notCopiedOut": "{name} could not be copied out.",
+        "tooNew": "{name} runs version {version}, which is newer than any Polaris offers yet. Nothing was created.",
+        "notCreated": "The new database could not be created.",
+        "notStarted": "{name} was created but did not start. Open it in Deploy to see why, then copy the data into it.",
+        "notKept": "What {name} holds now could not be backed up, so nothing was replaced.",
+        "dumpFailed": "Copying the data out failed: {said}",
+        "loadFailed": "Loading the copy failed: {said}",
+        "checkFailed": "Checking the copy is whole failed: {said}",
+        "wipeFailed": "Removing the current contents failed: {said}",
+        "planMissing": "That plan does not exist"
     }
 }

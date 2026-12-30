@@ -13,7 +13,7 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { prisma } from "@polaris/db";
+import { prisma, inVenueCatalog } from "./catalog-owner";
 import { host } from "@polaris/app-host";
 import { audit, type Actor } from "./audit";
 import { HospitalityRefusal } from "./outcome";
@@ -114,19 +114,19 @@ async function buildMenu(slug: string, now: number): Promise<PublicMenu | null> 
     const venue = await venueBySlug(slug);
     if (!venue) return null;
     const [categories, products, overrides] = await Promise.all([
-        prisma.hospitalityCategory.findMany({
+        inVenueCatalog(venue.id, () => prisma.hospitalityCategory.findMany({
             select: { id: true, name: true, color: true, imageUrl: true, translations: true, schedule: true },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
             take: 500
-        }),
-        prisma.hospitalityProduct.findMany({
+        })),
+        inVenueCatalog(venue.id, () => prisma.hospitalityProduct.findMany({
             // The venue's shared menu: an area's own products belong to that area's tills.
             // A product priced at sale ("Varios") has no price to show a guest.
             where: { areaId: null, openPrice: false },
             select: { id: true, categoryId: true, areaId: true, name: true, description: true, price: true, imageUrl: true, allergens: true, available: true, schedule: true, translations: true, dayPrices: true },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }],
             take: 5000
-        }),
+        })),
         prisma.hospitalityPriceOverride.findMany({ where: { venueId: venue.id }, select: { productId: true, price: true, available: true } })
     ]);
     return projectMenu(

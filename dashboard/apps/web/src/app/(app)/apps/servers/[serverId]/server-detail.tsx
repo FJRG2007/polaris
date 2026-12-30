@@ -19,6 +19,8 @@ import Link from "next/link";
 import { LOCAL_SERVER_ID } from "@polaris/core";
 import { useState } from "react";
 import { EdgePanel } from "../edge-panel";
+import { OverloadPanel } from "../overload-panel";
+import { EmptyingPanel } from "../emptying-panel";
 import { SharedHostPanel } from "../shared-host-panel";
 import { ServerGpu } from "../server-gpu";
 import { ServerUsage } from "../server-usage";
@@ -267,6 +269,22 @@ export function ServerDetail({
                         through. */}
                     {server.kind !== "local" && server.hostId ? (
                         <EdgePanel hostId={server.hostId} />
+                    ) : null}
+
+                    {/* Whether one of its services can take it down. For every
+                        server, this one included. */}
+                    {server.kind === "local" || server.hostId ? (
+                        <OverloadPanel
+                            server={server.kind === "local" ? LOCAL_SERVER_ID : (server.hostId ?? "")}
+                        />
+                    ) : null}
+
+                    {/* Moving everything off it, before repairing it or letting it go. */}
+                    {server.kind === "local" || server.hostId ? (
+                        <EmptyingPanel
+                            server={server.kind === "local" ? LOCAL_SERVER_ID : (server.hostId ?? "")}
+                            isLocal={server.kind === "local"}
+                        />
                     ) : null}
 
                     {/* What a clean-up may remove there. Only for a server reached

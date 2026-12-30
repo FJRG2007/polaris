@@ -13,6 +13,7 @@ import {
     Award,
     Blocks,
     Building2,
+    Cloud,
     ChevronRight,
     ClipboardCheck,
     Gauge,
@@ -42,6 +43,10 @@ import {
  * heading's `overview.groups.<key>` in the `admin` catalog.
  */
 const GROUPS = [
+    {
+        key: "cloud",
+        sections: [{ key: "cloud", href: "/admin/cloud", icon: Cloud }]
+    },
     {
         key: "audit",
         sections: [

@@ -24,7 +24,12 @@
         "show": "Ver resultados",
         "sheetHint": "Acota la lista de modelos.",
         "runsOn": "Ejecución",
-        "size": "Tamaño"
+        "size": "Tamaño",
+        "capabilities": "Capacidades",
+        "provider": "Proveedor",
+        "free": "Gratis",
+        "more": "Ver todos",
+        "less": "Ver menos"
     },
     "kind": {
         "text": "Texto",
@@ -365,5 +370,30 @@
             "too-big": "Demasiado grande para el lugar elegido.",
             "no-provider": "Ningún proveedor que puedas añadir lo ofrece, y no funciona en local."
         }
+    },
+    "capability": {
+        "vision": "Visión",
+        "tools": "Útiles",
+        "reasoning": "Razonamiento",
+        "structured": "Salida estructurada",
+        "longContext": "Contexto largo",
+        "audio": "Audio",
+        "files": "Archivos"
+    },
+    "catalog": {
+        "tabs": "Tipo",
+        "all": "Todos",
+        "sort": "Orden: {by}",
+        "newest": "Nuevos",
+        "priceIn": "Precio entrada",
+        "priceOut": "Precio salida",
+        "context": "Contexto",
+        "name": "Nombre",
+        "layout": "Vista",
+        "cards": "Tarjetas",
+        "table": "Tabla",
+        "deprecated": "Obsoleto",
+        "providers": "Disponible en {count} proveedores",
+        "more": "Ver más"
     }
 }

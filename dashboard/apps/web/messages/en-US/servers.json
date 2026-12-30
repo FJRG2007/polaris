@@ -457,6 +457,73 @@
         "loadFailed": "Could not read this setting",
         "saveFailed": "Could not save this setting"
     },
+    "emptying": {
+        "title": "Empty this server",
+        "hint": "Moves every service to another server, one at a time, without taking it down first. For repairs, or before letting the server go.",
+        "to": "Server to move everything to",
+        "thisServer": "this server",
+        "start": "Move everything",
+        "confirmTitle": "Move {count, plural, one {# service} other {# services}} to {server}?",
+        "confirmBody": "They leave one by one. Visitors of one with files wait while its last changes are copied. Until you stop it, anything started here is moved too.",
+        "nothing": "No services run here.",
+        "moving": "Moving {service} to {server}",
+        "next": "The next service leaves for {server} shortly",
+        "rest": "Everything that could be moved has left",
+        "empty": "Every service has left",
+        "progress": "{done} of {total}",
+        "again": "Try the rest again",
+        "stop": "Stop",
+        "close": "Done",
+        "databases": "Databases stay here: {names}.",
+        "notTheirs": "Its owner cannot use that server.",
+        "failed": "Could not do that. Try again.",
+        "loadFailed": "Could not read what runs here",
+        "refused": {
+            "same-server": "Choose a different server.",
+            "emptied-too": "That server is being emptied too. Choose another."
+        }
+    },
+    "overload": {
+        "reserve": {
+            "title": "Memory in reserve",
+            "hint": "Disk space used as memory when it runs short, so a burst slows the server down instead of stopping it.",
+            "own": "{size} of disk stands in when memory runs short.",
+            "other": "The server has its own: {size}.",
+            "no-room": "Not enough free disk to keep any. Polaris tries again every week.",
+            "unsupported": "This server's disk cannot hold it.",
+            "in-use": "In use right now, so it stays until memory frees up.",
+            "off": "Off."
+        },
+        "title": "Overload protection",
+        "hint": "A service that leaks memory or takes every core is held back before it brings the server down.",
+        "unavailable": "Update Polaris to protect this server from overload.",
+        "restart": "Restart as a last resort",
+        "restartHint": "When the server is about to stop answering, the heaviest service is restarted. Databases never are.",
+        "quiet": "Nothing has had to be held back.",
+        "loadFailed": "Could not read this server's protection",
+        "saveFailed": "Could not save this setting",
+        "unknownService": "A container",
+        "state": {
+            "running": "Protected",
+            "starting": "Starting",
+            "stopped": "Not running",
+            "unreachable": "No answer",
+            "unavailable": "Needs an update"
+        },
+        "held": {
+            "memory": "{service} is being held back: it was using up the memory.",
+            "cpu": "{service} is being held back: it was using every core."
+        },
+        "event": {
+            "memory-held": "{service} reached {used} of memory and was held to {limit}",
+            "cpu-held": "{service} took {used} of the processor and was held to {limit}",
+            "released": "{service} is no longer held back",
+            "restarted": "{service} was restarted while using {used}",
+            "helpless": "Memory ran out with nothing left that may be restarted",
+            "query-stopped": "A query on {service} using {used} was canceled ({who})",
+            "went-down": "The server ran out of memory and restarted; {service} was using {used}"
+        }
+    },
     "onboard": {
         "stepsLabel": "Steps to add this server",
         "steps": {
