@@ -5,7 +5,7 @@
 
 import { castVehicles } from '../vehicles/hull.js';
 
-const PART_MULTIPLIER = { head: 2.5, body: 1, legs: 0.7 };
+const PART_MULTIPLIER = { head: 2.5, body: 1, legs: 0.7, limb: 0.7 };
 
 /** Distance along a unit ray to an axis-aligned box, or Infinity. */
 function rayBox(ox, oy, oz, dx, dy, dz, box, maxDistance = Infinity) {
@@ -98,10 +98,4 @@ function lineOfSight(a, b, colliders) {
   return !castWorld(a, { x: dx / length, y: dy / length, z: dz / length }, length, colliders);
 }
 
-/** Damage falls off past 60% of a weapon's range, to 40% at full range. */
-function falloff(distance, range) {
-  if (distance <= range * 0.6) return 1;
-  return Math.max(0.4, 1 - ((distance - range * 0.6) / (range * 0.4)) * 0.6);
-}
-
-export { PART_MULTIPLIER, castWorld, falloff, lineOfSight, rayBox, raySphere, resolveShot };
+export { PART_MULTIPLIER, castWorld, lineOfSight, rayBox, raySphere, resolveShot };

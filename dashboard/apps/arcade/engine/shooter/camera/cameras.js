@@ -66,6 +66,8 @@ class CameraSystem {
     this.invertY = false;
     try { this.invertY = localStorage.getItem(storageKey('look-invert-y')) === '1'; } catch { /* Storage is optional. */ }
     this.hadLock = false;
+    this.everLocked = false;
+    this.lockRefused = false;
     this.releasing = false;
     /** Set by main.js: called when the browser takes the mouse back (Esc, or the window losing focus). */
     this.onLockLost = () => {};
@@ -82,17 +84,19 @@ class CameraSystem {
 
     canvas.addEventListener('pointerdown', (e) => {
       // Aiming looks around too, so the right button also captures the mouse
-      if (e.button === 2 && e.pointerType === 'mouse') this.requestLock();
+      if (e.button === 2 && e.pointerType === 'mouse') this.requestLock(true);
       if (e.button !== 0 || pointers.size >= 2) return;
       // Only two touch pointers may share a gesture; mouse and pen drags stay independent.
       if (pointers.size && (e.pointerType !== 'touch' || pointers.values().next().value.type !== 'touch')) return;
       // With the mouse captured a click is a shot: cancelling it here would swallow the mousedown the weapon reads
       if (e.pointerType === 'mouse' && this.isLocked()) return;
-      e.preventDefault();
+      // Where the lock is refused the mousedown must survive: it is the shot
+      if (!(e.pointerType === 'mouse' && this.lockRefused)) e.preventDefault();
       // A click captures the mouse for look, as in a shooter; Esc gives it back (the browser's own rule)
-      if (e.pointerType === 'mouse') this.requestLock();
+      if (e.pointerType === 'mouse') this.requestLock(true);
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
-      canvas.setPointerCapture(e.pointerId);
+      // Refused when the lock already holds the mouse
+      try { canvas.setPointerCapture(e.pointerId); } catch { /* The drag still follows the canvas. */ }
       this.isDragging = true;
       this.orbitIdle = 0;
     });
@@ -143,11 +147,17 @@ class CameraSystem {
       if (document.hidden) clearPointers();
     });
 
+    // A click beside the canvas (a readout laid over the city) takes the mouse too; a control keeps its own click
+    document.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0 || e.target === canvas) return;
+      if (e.target.closest?.('button, a, input, select, textarea, label, summary, dialog, [popover], .panel, canvas')) return;
+      this.requestLock(true);
+    });
+
+    // Only a captured mouse looks by moving: a free one that turned the view looked captured, and then left the window.
+    // Where the lock is refused, a held button drags the view (pointermove above)
     document.addEventListener('mousemove', (e) => {
-      if (!this.isFollowView()) return;
-      // Without the lock (not granted yet, given up with Esc, refused) the mouse still looks round over the city. A
-      // button held there drags instead: preventing its pointerdown also withholds mousemove
-      if (!this.isLocked() && (e.target !== canvas || pointers.size || this.lockAllowed() === false)) return;
+      if (!this.isFollowView() || !this.isLocked()) return;
       // Raw counts, never accelerated or smoothed; the bound only drops the huge jump some browsers report as the lock starts
       const mx = Math.max(-600, Math.min(600, e.movementX || 0));
       const my = Math.max(-600, Math.min(600, e.movementY || 0)) * (this.invertY ? -1 : 1);
@@ -163,6 +173,8 @@ class CameraSystem {
       this.syncCursor();
       if (this.isLocked()) {
         this.hadLock = true;
+        this.everLocked = true;
+        this.lockRefused = false;
         this.releasing = false;
         clearPointers();
         // A request that lands after a menu or a map opened is given straight back
@@ -177,7 +189,10 @@ class CameraSystem {
       if (!asked && this.canLockPointer() && document.hasFocus() && !document.hidden) this.onLockLost();
     });
     // Refused (no gesture, or too soon after Esc): the next click asks again, and dragging still looks around
-    document.addEventListener('pointerlockerror', () => { this.releasing = false; });
+    document.addEventListener('pointerlockerror', () => {
+      this.releasing = false;
+      this.refuseLock();
+    });
 
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
@@ -223,23 +238,35 @@ class CameraSystem {
     return !this.isLocked() && this.canLockPointer() && Boolean(window.matchMedia?.('(pointer: fine)').matches);
   }
 
-  requestLock() {
+  /**
+   * Captures the mouse. `clicked` is a press of the mouse itself, proof there is one: a machine that also has a touch
+   * screen may not report a fine pointer.
+   */
+  requestLock(clicked = false) {
     this.mouseFree = false;
-    if (!this.needsLock()) return;
+    this.askedByClick = clicked;
+    if (clicked ? this.isLocked() || !this.canLockPointer() : !this.needsLock()) return;
     const ask = (options) => this.domElement.requestPointerLock?.(options);
     try {
-      // Raw mouse where the system offers it; where it does not, the ordinary lock
-      ask({ unadjustedMovement: true })?.catch?.((error) => {
-        if (error?.name === 'NotSupportedError') ask()?.catch?.(() => {});
-      });
-    } catch { /* A frame without the permission looks round unlocked. */ }
+      // Raw mouse where the system offers it; where that is turned down for any reason, the ordinary lock
+      ask({ unadjustedMovement: true })?.catch?.(() => ask()?.catch?.(() => this.refuseLock()));
+    } catch {
+      this.refuseLock();
+    }
   }
 
-  /** The mouse cursor is never seen while playing; menus, the map and popovers bring it back (style.css). */
+  /** A lock that was never granted is not coming: clicks then shoot, and a drag looks round. */
+  refuseLock() {
+    // Only a click's own request says so: one made without a gesture is turned down anywhere
+    if (!this.everLocked && this.askedByClick) this.lockRefused = true;
+  }
+
+  /** A mouse shows until it is captured, so it never moves unseen; menus, the map and popovers bring it back. */
   syncCursor() {
     let popover = false;
     try { popover = Boolean(document.querySelector('.popover:popover-open')); } catch { /* No popovers, none open. */ }
-    document.body.classList.toggle('cursor-hidden', this.lockAllowed() !== false && !popover && !this.mouseFree);
+    const captured = this.isLocked() || document.body.dataset.input === 'gamepad';
+    document.body.classList.toggle('cursor-hidden', captured && this.lockAllowed() !== false && !popover && !this.mouseFree);
   }
 
   /** Hands the pointer back without pausing, for the on-screen toolbar; the next click on the game takes it again. */

@@ -8,7 +8,7 @@ import { VehicleFleet, doorPoint } from '../vehicles/fleet.js';
 import { HEADLIGHTS } from '../world/vehicle-lights.js';
 import {
   HELI_CRUISE_SPEED, KEY_BINDINGS, PERSON_MOVE, approachVelocity, arrivalFor, cameraRelativeMove, createJumpState, createTurnSignal,
-  heliTopSpeed, playerBrakeLamp, settleBody, signalTurn, slideVelocity, stepJump, stepTurbo, stepTurnSignal, toggleHazard,
+  heliTopSpeed, playerBrakeLamp, settleBody, signalTurn, slideVelocity, staysCrouched, stepJump, stepTurbo, stepTurnSignal, toggleHazard,
   turnLamps, turnToward, wrapAngle
 } from './player-rules.js';
 import { bindings, canonical, nextState } from '../input/keybindings.js';
@@ -348,6 +348,12 @@ class PlayerController {
     if (this.activeMode !== 'person') return;
     const p = this.entities.person;
     p.crouching = !p.crouching;
+    // A switched sprint ends with the crouch, so the next press of it stands up and runs
+    if (p.crouching && this._sprintOn) {
+      this._sprintOn = false;
+      this._keyboardKeys.turbo = false;
+      this._blendInput('turbo');
+    }
   }
 
   _blendInput(action) {
@@ -928,7 +934,9 @@ class PlayerController {
     const yaw = Number.isFinite(this.viewYaw) ? this.viewYaw : p.heading;
     const move = cameraRelativeMove(Number(k.forward || 0) - Number(k.backward || 0), Number(k.right || 0) - Number(k.left || 0), yaw);
     // Sprinting stands up; aiming or firing (shooter.js sets `aiming`) holds the pace to a run
-    if (k.turbo && move.amount > 0.05) p.crouching = false;
+    const sprinting = Boolean(k.turbo) && move.amount > 0.05;
+    p.crouching = staysCrouched(p.crouching, sprinting, this._wasSprinting);
+    this._wasSprinting = sprinting;
     const top = p.crouching ? PERSON_MOVE.crouch : k.turbo && !this.aiming ? PERSON_MOVE.sprint : PERSON_MOVE.run;
     p.crouch = (p.crouch || 0) + (Number(Boolean(p.crouching)) - (p.crouch || 0)) * (1 - Math.exp(-PERSON_MOVE.crouchRate * dt));
     if (p.rig) p.rig.crouch = p.crouch;

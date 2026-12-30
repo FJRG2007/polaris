@@ -1,6 +1,12 @@
 import { t } from '../i18n.js';
 import * as THREE from 'three/webgpu';
-import { falloff, lineOfSight, resolveShot } from './hit-resolution.js';
+import { lineOfSight, resolveShot } from './hit-resolution.js';
+import { damageAt, isCritical } from './ballistics.js';
+import { applyDamage, createVitals, regenerate } from './vitals.js';
+import { addDamageNumber, createDamageNumbers, liveDamageNumbers } from './damage-numbers.js';
+import { CombatHud } from '../ui/combat-hud.js';
+import { hudState } from '../ui/hud-state.js';
+import { crouchProfile } from '../player/player-rules.js';
 import { addAmmo, createWeaponState, currentSpread, isReloading, pullTrigger, recoverRecoil, startReload } from './weapons.js';
 import {
   AI, coolWanted, createCrewMember, createWanted, damageMember, raiseWanted, stars, think
@@ -25,9 +31,9 @@ import { PersonCrowd, PersonRig } from '../characters/pedestrians.js';
 import { bindings, canonical, nextState } from '../input/keybindings.js';
 const EYE = 1.6;
 const NEAR_RADIUS = 160;
-const PLAYER_HEALTH = 100;
 const SENSE_INTERVAL = 0.2;
 
+const _screen = new THREE.Vector3();
 const _forward = new THREE.Vector3();
 const _right = new THREE.Vector3();
 const _up = new THREE.Vector3();
@@ -98,8 +104,8 @@ class Shooter {
 
     this.current = this.order[0];
     this.inventory = { [this.current]: createWeaponState(this.weapons[this.current]) };
-    this.health = PLAYER_HEALTH;
-    this.lastHurtAt = -Infinity;
+    this.vitals = createVitals(theme.vitals);
+    this.damageNumbers = createDamageNumbers();
     this.hurt = 0;
     this.deadUntil = 0;
     this.wanted = createWanted();
@@ -186,11 +192,6 @@ class Shooter {
       </div>
       <div style="position:absolute;right:24px;top:84px;text-align:right;min-width:0;max-width:40vw">
         <div data-x="stars" style="font-size:22px;letter-spacing:2px"></div>
-        <div data-x="weapon" style="margin-top:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div>
-        <div data-x="ammo" style="font-size:26px;font-variant-numeric:tabular-nums"></div>
-        <div style="margin-top:6px;width:160px;height:6px;background:rgba(255,255,255,.2);border-radius:3px;margin-left:auto">
-          <div data-x="health" style="height:100%;border-radius:3px;transform-origin:left"></div>
-        </div>
       </div>
       <div data-x="look" style="position:absolute;left:50%;top:58%;transform:translateX(-50%);max-width:90vw;text-align:center;display:none"></div>
       <div data-x="message" style="position:absolute;left:50%;top:38%;transform:translateX(-50%);font-size:40px;letter-spacing:1px;opacity:0;max-width:90vw;text-align:center"></div>
@@ -199,7 +200,7 @@ class Shooter {
     this.hud = Object.fromEntries([...hud.querySelectorAll('[data-x]')].map((el) => [el.dataset.x, el]));
     this.hudRoot = hud;
     this.hud.stars.style.color = this.theme.hud.stars;
-    this.hud.health.style.background = this.theme.hud.health;
+    this.combatHud = new CombatHud(hud, this.theme.hud);
     this.hud.hint.textContent = t('shooter.hint');
     this.hud.look.textContent = t('shooter.lookHint');
     this.hintUntil = 12;
@@ -214,21 +215,47 @@ class Shooter {
 
   renderHud(enabled) {
     this.hudRoot.style.display = enabled ? '' : 'none';
+    // The game's own panels make room for the bars and the slots
+    document.body.classList.toggle('shooter-armed', enabled);
     if (!enabled) return;
     const state = this.inventory[this.current];
     const level = stars(this.wanted);
     this.hud.stars.textContent = '★'.repeat(level) + '☆'.repeat(5 - level);
     this.hud.stars.setAttribute('aria-label', t('shooter.wanted', { level }));
-    this.hud.weapon.textContent = t(`shooter.weapons.${this.current}`);
-    this.hud.ammo.textContent = isReloading(state, this.time) ? t('shooter.reloading') : `${state.magazine} / ${state.reserve}`;
-    this.hud.health.style.transform = `scaleX(${Math.max(0, this.health) / PLAYER_HEALTH})`;
-    this.hud.health.style.background = this.health < 35 ? '#ef4444' : this.theme.hud.health;
+    this.combatHud.render(hudState({
+      vitals: this.vitals, order: this.order, inventory: this.inventory, current: this.current, time: this.time
+    }));
+    this.renderDamageNumbers();
     this.renderCrosshair(state);
     this.hud.look.style.display = document.body.dataset.input !== 'gamepad' && this.cameraSystem.needsLock?.() ? '' : 'none';
     if (this.time > this.messageUntil) this.hud.message.style.opacity = '0';
     if (this.time > this.hintUntil) this.hud.hint.style.opacity = '0';
     // It is about shooting on foot: a driver has the game's own driving keys
     this.hud.hint.style.display = this.controllerManager.activeMode === 'person' ? '' : 'none';
+  }
+
+  renderDamageNumbers() {
+    const camera = this.cameraSystem.camera;
+    this.combatHud.renderNumbers(liveDamageNumbers(this.damageNumbers, this.time), (n) => {
+      _screen.set(n.x, n.y, n.z).project(camera);
+      if (_screen.z > 1) return null;
+      return { x: (_screen.x + 1) * 0.5 * window.innerWidth, y: (1 - _screen.y) * 0.5 * window.innerHeight };
+    });
+  }
+
+  /** The player's health, the shield not counted. */
+  get health() {
+    return this.vitals.health;
+  }
+
+  set health(value) {
+    this.vitals.health = value;
+  }
+
+  /** How far down a crouch brings the player's eyes, and the share of the crews' hits still landing. */
+  stance() {
+    const onFoot = this.controllerManager.activeMode === 'person';
+    return crouchProfile(onFoot ? this.controllerManager.entities?.person?.crouch : 0, EYE);
   }
 
   /** The four lines sit at the edge of the cone the next shot can leave within. */
@@ -250,8 +277,8 @@ class Shooter {
     // second pointerdown, only a mousedown
     canvas.addEventListener('mousedown', (e) => {
       const code = canonical(`Mouse${e.button}`);
-      // An unlocked click on the city takes the mouse and fires nothing (cameras.js)
-      if (code === 'Mouse0' && document.pointerLockElement !== canvas && !this.input.aim) return;
+      // An unlocked click on the city takes the mouse and fires nothing (cameras.js). Where the lock is refused, it fires
+      if (code === 'Mouse0' && document.pointerLockElement !== canvas && !this.input.aim && !this.cameraSystem.lockRefused) return;
       this.press(code, true);
     });
     window.addEventListener('mouseup', (e) => this.press(canonical(`Mouse${e.button}`), false));
@@ -358,7 +385,7 @@ class Shooter {
     }
     if (own || atPlayer) return;
     _head.x = this.player.x;
-    _head.y = this.player.y + EYE;
+    _head.y = this.player.y + this.stance().eye;
     _head.z = this.player.z;
     this.sfx.passing(muzzle, end, _head, weapon.model === 'rifle');
   }
@@ -409,7 +436,7 @@ class Shooter {
     member.gun.getWorldQuaternion(_turn);
     const p = this.player;
     const miss = () => (hit ? 0 : (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random() * 1.5));
-    _aim.set(p.x + miss(), p.y + 1.2 + Math.abs(miss()) * 0.4, p.z + miss()).sub(_tip);
+    _aim.set(p.x + miss(), p.y + this.stance().eye * 0.75 + Math.abs(miss()) * 0.4, p.z + miss()).sub(_tip);
     const distance = _aim.length();
     _aim.normalize();
     _side.crossVectors(_aim, _street).normalize();
@@ -502,9 +529,19 @@ class Shooter {
       if (!m.alive) continue;
       m.spheres ??= {
         id: m.id, member: m, alive: true,
-        parts: [{ part: 'head', radius: 0.17 }, { part: 'body', radius: 0.34 }, { part: 'legs', radius: 0.3 }]
+        parts: [
+          { part: 'head', radius: 0.17 }, { part: 'body', radius: 0.3 }, { part: 'legs', radius: 0.3 },
+          { part: 'limb', radius: 0.12 }, { part: 'limb', radius: 0.12 }
+        ]
       };
-      const [head, body, legs] = m.spheres.parts;
+      const [head, body, legs, leftArm, rightArm] = m.spheres.parts;
+      // The arms hang either side of the chest, across the way they face
+      const ax = Math.cos(m.heading) * 0.36, az = -Math.sin(m.heading) * 0.36;
+      leftArm.x = m.x + ax;
+      leftArm.z = m.z + az;
+      rightArm.x = m.x - ax;
+      rightArm.z = m.z - az;
+      leftArm.y = rightArm.y = m.y + 1.15;
       head.x = body.x = legs.x = m.x;
       head.z = body.z = legs.z = m.z;
       head.y = m.y + 1.66;
@@ -536,7 +573,7 @@ class Shooter {
     _right.crossVectors(_forward, camera.up).normalize();
     _up.crossVectors(_right, _forward).normalize();
     // The ray leaves from the crosshair, starting level with the player so nothing behind them is hit
-    _start.set(player.x - camera.position.x, player.y + EYE - camera.position.y, player.z - camera.position.z);
+    _start.set(player.x - camera.position.x, player.y + this.stance().eye - camera.position.y, player.z - camera.position.z);
     const ahead = Math.max(0, _start.dot(_forward));
     _start.copy(camera.position).addScaledVector(_forward, ahead);
     const first = this.viewRoot.visible;
@@ -563,7 +600,10 @@ class Shooter {
         marked ??= 'hit';
         if (hit.part === 'head' && marked !== 'kill') marked = 'head';
         const member = hit.target.member;
-        const amount = weapon.damage * hit.multiplier * falloff(hit.distance, weapon.range);
+        const amount = damageAt(weapon, hit.distance, hit.part);
+        addDamageNumber(this.damageNumbers, {
+          target: member, point: _end, amount, head: hit.part === 'head', critical: isCritical(weapon, hit.distance, hit.part)
+        }, this.time);
         member.lastSeen = { x: player.x, z: player.z };
         member.rig.hit(Math.atan2(_dir.x, _dir.z));
         if (member.state !== 'engage') member.state = 'engage';
@@ -577,9 +617,8 @@ class Shooter {
       this.feedback.hit(marked, this.time);
       this.sfx.feedback(marked);
     }
-    const big = weapon.model === 'shotgun' || weapon.model === 'rifle';
-    this.anim.kick = Math.min(1.5, this.anim.kick + (big ? 1 : 0.6));
-    this.anim.punch = Math.min(0.03, this.anim.punch + weapon.recoil * 0.35);
+    this.anim.kick = Math.min(2.5, this.anim.kick + (weapon.kick ?? 1));
+    this.anim.punch = Math.min(0.09, this.anim.punch + weapon.recoil * 0.6);
     this.heardShotAt = { x: player.x, z: player.z };
     if (this.crew.some((m) => m.alive && Math.hypot(m.x - player.x, m.z - player.z) < AI.hearing)) raiseWanted(this.wanted, 'shot');
   }
@@ -628,7 +667,8 @@ class Shooter {
     this.senseTimer += dt;
     const sense = this.senseTimer >= SENSE_INTERVAL;
     if (sense) this.senseTimer = 0;
-    const eye = { x: player.x, y: player.y + EYE, z: player.z };
+    const stance = this.stance();
+    const eye = { x: player.x, y: player.y + stance.eye, z: player.z };
     let engaged = false;
     for (const m of this.crew) {
       if (!m.alive) continue;
@@ -673,11 +713,11 @@ class Shooter {
       if (m.state === 'engage' && m.sees && this.time >= m.nextShotAt && this.deadUntil <= this.time) {
         const weapon = this.weapons[m.weapon];
         m.nextShotAt = this.time + (1 / weapon.rate) * (2.2 + Math.random() * 1.5);
-        const chance = Math.min(0.5, Math.max(0.08, 0.55 - distance / 110)) * (inCar ? 0.55 : 1);
+        const chance = Math.min(0.5, Math.max(0.08, 0.55 - distance / 110)) * (inCar ? 0.55 : 1) * stance.hitChance;
         const hit = Math.random() < chance;
         const stopped = this.crewShot(m, weapon, hit);
         if (hit && !stopped) {
-          this.hurtPlayer(weapon.damage * 0.22 * (inCar ? 0.6 : 1), m);
+          this.hurtPlayer(damageAt(weapon, distance, 'body') * 0.22 * (inCar ? 0.6 : 1), m);
           this.controllerManager.entities?.person?.rig?.hit(Math.atan2(dx, dz));
         }
       }
@@ -699,17 +739,16 @@ class Shooter {
   hurtPlayer(amount, source) {
     if (source) this.feedback.damage(source, this.time);
     this.sfx.feedback('hurt');
-    this.health -= amount;
-    this.lastHurtAt = this.time;
+    const { dead } = applyDamage(this.vitals, amount, this.time);
     this.hurt = Math.min(1, this.hurt + amount / 30);
-    if (this.health > 0) return;
-    this.health = 0;
+    if (!dead) return;
     this.deadUntil = this.time + 3.5;
     this.say(t('shooter.wasted'), 3.5);
   }
 
   respawn() {
-    this.health = PLAYER_HEALTH;
+    this.vitals = createVitals(this.theme.vitals);
+    this.damageNumbers.length = 0;
     this.wanted = createWanted();
     this.feedback.reset();
     for (const m of this.crew) this.root.remove(m.group, m.gun);
@@ -771,9 +810,9 @@ class Shooter {
       -0.23 * (1 - anim.aim) - (sight + 0.012) * anim.aim
         + (Math.abs(Math.sin(anim.stride)) * 0.014 * anim.bob + Math.sin(this.time * 1.7) * 0.003 + anim.swayY) * still
         - draw * 0.3 - reload * 0.14,
-      -0.68 + anim.kick * 0.07
+      -0.68 + anim.kick * 0.11
     );
-    this.viewGun.rotation.set(anim.kick * 0.14 - draw * 0.8 + reload * 0.5, anim.swayX * still, reload * 0.6);
+    this.viewGun.rotation.set(anim.kick * 0.24 - draw * 0.8 + reload * 0.5, anim.swayX * still, reload * 0.6);
     this.viewRoot.updateMatrixWorld(true);
   }
 
@@ -806,7 +845,7 @@ class Shooter {
       this.deadUntil = 0;
       this.respawn();
     }
-    if (this.time - this.lastHurtAt > 5 && this.health > 0) this.health = Math.min(PLAYER_HEALTH, this.health + 8 * dt);
+    regenerate(this.vitals, dt, this.time);
     this.hurt = Math.max(0, this.hurt - dt * 0.8);
     this.damage.value = Math.max(this.hurt, this.health < 35 ? (35 - this.health) / 70 : 0);
 
