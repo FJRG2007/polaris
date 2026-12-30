@@ -542,3 +542,100 @@ describe("a ring found when the automation is saved", () => {
         expect(loops.ruleOfGraph("bad", "Bad", "not a graph")).toBeNull();
     });
 });
+
+describe("triggers written by an assistant, on a central automation", () => {
+    const trio = ["a", "b", "c"];
+
+    /** As the central engine hands them over: each trigger read off its node. */
+    function central_(id: string, configs: Record<string, unknown>): void {
+        const triggers = Object.entries(configs).map(([nodeId, config]) => {
+            const trigger = nodes.triggerOfNode(nodeId, config);
+            expect(trigger, nodeId).not.toBeNull();
+            return trigger!;
+        });
+        save(id, { ...definitionOf("a", "b"), triggers, actions: [] });
+        store.automations.set(id, {
+            ...store.automations.get(id)!,
+            central: { automationId: id, legacyId: null }
+        });
+    }
+
+    beforeEach(async () => {
+        for (const id of trio) await reads(light(id, "off"));
+    });
+
+    it("fires on the stored on/off words whatever the node is called", async () => {
+        const base = { placeId: "place-1", kind: "change", attribute: "state" };
+        // Ids the core graph allows: short, dashed, underscored, capitalised.
+        central_("old", {
+            t1: { ...base, deviceId: "a", from: "off", to: "on" },
+            "a-off": { ...base, deviceId: "a", from: "on", to: "off" },
+            Trigger_B_on: { ...base, deviceId: "b", from: "off", to: "on" }
+        });
+        await reads(light("a", "on"));
+        await reads(light("a", "off"));
+        await reads(light("b", "on"));
+        expect(central.map((each) => each.cause.kind === "change" && each.cause.triggerId)).toEqual([
+            "t1",
+            "a-off",
+            "Trigger_B_on"
+        ]);
+    });
+
+    it("takes one trigger over several devices with no from or to", async () => {
+        central_("all", {
+            "on-any": {
+                placeId: "place-1",
+                kind: "change",
+                attribute: "state",
+                deviceId: "a",
+                targets: [
+                    { kind: "device", id: "b" },
+                    { kind: "device", id: "c" }
+                ]
+            }
+        });
+        await reads(light("c", "on"));
+        await reads(light("b", "on"));
+        expect(central.map((each) => each.cause.kind === "change" && each.cause.deviceId)).toEqual([
+            "c",
+            "b"
+        ]);
+    });
+
+    it("keeps three lights together with one mirror step and no ping-pong", async () => {
+        save("sync", definitionOf(...trio));
+        for (const [source, state] of [
+            ["a", "on"],
+            ["c", "off"],
+            ["b", "on"]
+        ] as const) {
+            acted.length = 0;
+            now = new Date(now.getTime() + 5 * SECOND);
+            await reads(light(source, state));
+            await engine.drain();
+            expect(acted.map((each) => each.deviceId).sort()).toEqual(
+                trio.filter((id) => id !== source)
+            );
+            expect(trio.map((id) => devices.get(id)!.state)).toEqual([state, state, state]);
+        }
+        expect(store.runsOf("sync")).toHaveLength(3);
+    });
+
+    it("refuses a word it would never read, when the node is saved", () => {
+        const config = {
+            placeId: "11111111-1111-4111-8111-111111111111",
+            kind: "change",
+            deviceId: "a",
+            attribute: "state",
+            from: "false",
+            to: "true"
+        };
+        const checked = nodes.checkedTriggerNodeConfig("change").safeParse(config);
+        expect(checked.error?.issues.map((issue) => issue.path.join("."))).toEqual(["from", "to"]);
+        expect(
+            nodes.checkedTriggerNodeConfig("change").safeParse({ ...config, from: "", to: "on" })
+                .success
+        ).toBe(true);
+    });
+});
