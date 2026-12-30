@@ -631,6 +631,7 @@
         "removeLink": "Remove link",
         "online": "Online",
         "dragToLink": "Drag to another service to link",
+        "moveServer": "Move to another server",
         "openService": "Open service",
         "duplicate": "Duplicate",
         "delete": "Delete",

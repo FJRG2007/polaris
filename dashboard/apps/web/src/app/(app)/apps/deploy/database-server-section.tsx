@@ -7,6 +7,7 @@
 
 import { Button } from "@polaris/ui";
 import * as polls from "./deploy-polls";
+import { MoveForecastNote } from "./move-forecast";
 import { MoveStatus, isWorking } from "./server-section";
 import { ServerPicker } from "@/components/server-picker";
 import { useLiveRead } from "@/components/use-live-resource";
@@ -21,6 +22,7 @@ export function DatabaseServerSection({
     databaseId,
     server,
     manage,
+    jump,
     onMoved
 }: {
     databaseId: string;
@@ -35,6 +37,8 @@ export function DatabaseServerSection({
         readonly keptVersion: string | null;
     };
     manage: boolean;
+    /** Opened from "Move to another server": brought into view. */
+    jump?: boolean;
     onMoved: () => void;
 }) {
     const t = useTranslations("deployService");
@@ -63,6 +67,11 @@ export function DatabaseServerSection({
         before.current = state;
     }, [state, onMoved]);
 
+    const section = useRef<HTMLElement>(null);
+    useEffect(() => {
+        if (jump) section.current?.scrollIntoView?.({ block: "start" });
+    }, [jump]);
+
     function start() {
         setError(null);
         startTransition(async () => {
@@ -88,7 +97,7 @@ export function DatabaseServerSection({
     const there = to.name || t("server.move.thisServer");
 
     return (
-        <section className="flex min-w-0 flex-col gap-3">
+        <section ref={section} className="flex min-w-0 scroll-mt-4 flex-col gap-3">
             <div className="flex min-w-0 flex-col gap-0.5">
                 <h3 className="text-sm font-medium">{t("server.label")}</h3>
                 <p className="text-xs text-muted-foreground">{t("server.databaseHint")}</p>
@@ -113,6 +122,9 @@ export function DatabaseServerSection({
                     </Button>
                 ) : null}
             </div>
+            {changed && !working && manage && !error ? (
+                <MoveForecastNote kind="database" id={databaseId} serverId={to.id} to={there} />
+            ) : null}
             {changed && !working && server.openPort !== null ? (
                 <p className="text-xs text-muted-foreground">
                     {t("server.databasePort", { port: server.openPort, from: here, to: there })}

@@ -196,7 +196,14 @@ vi.mock("@/lib/server-moves/copy", async (load) => ({
     }
 }));
 vi.mock("@/lib/server-moves/names", () => ({
-    planNames: async () => [],
+    planNames: async (_input: unknown, onlyLook?: boolean) => {
+        if (!onlyLook) return [];
+        return [
+            { hostname: "shop.example.com", how: "manual", to: "192.0.2.7", ttl: 60 },
+            { hostname: "old.sslip.io", how: "replaced", to: null, ttl: 0 },
+            { hostname: "here.example.com", how: "cloudflare", to: "192.0.2.7", ttl: 60 }
+        ];
+    },
     lowerWaitMs: () => 0,
     moveNames: async () => {
         world.led = true;
@@ -485,6 +492,30 @@ describe("visitors of a service with files", () => {
         expect(world.log).not.toContain("visitors to new");
         expect(await hooks.leavingCopies()).toEqual([]);
         expect((await service.serverMoveView(APP, "owner"))?.holds).toBe(false);
+    });
+});
+
+describe("what a move would be like", () => {
+    const ahead = () =>
+        service.serverMoveForecast({ applicationId: APP, ownerId: "owner", serverId: "new-host" });
+
+    it("tells a wait from nothing to notice, and which records are left to somebody", async () => {
+        expect(await ahead()).toEqual({
+            cut: "waits",
+            manual: [{ hostname: "shop.example.com", to: "192.0.2.7" }],
+            replaced: ["old.sslip.io"]
+        });
+        world.app.volumes = [];
+        expect(await ahead()).toMatchObject({ cut: "none" });
+        world.app.desiredState = "stopped";
+        expect(await ahead()).toMatchObject({ cut: "stopped" });
+    });
+
+    it("says what would refuse it, and starts nothing", async () => {
+        world.beside = ["cache"];
+        expect(await ahead()).toEqual({ refused: "neighbors", detail: "cache" });
+        expect(world.move).toBeNull();
+        expect(world.log).toEqual([]);
     });
 });
 

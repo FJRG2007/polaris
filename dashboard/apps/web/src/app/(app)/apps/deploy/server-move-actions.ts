@@ -14,7 +14,7 @@ import * as standbys from "@/lib/server-moves/standby";
 import { refuseWhileMoving } from "@/lib/server-moves/hooks";
 import * as deployService from "@/lib/deploy-service";
 import { recordDeployAudit } from "@/lib/deploy-audit";
-import type { MoveRefusal } from "@/lib/server-moves/plan";
+import type { MoveForecast, MoveRefusal } from "@/lib/server-moves/plan";
 import type { StandbyProblem } from "@/lib/server-moves/standby-plan";
 import { requireApplicationAccess, requireDatabaseAccess } from "@/lib/deploy-project-access";
 
@@ -169,6 +169,37 @@ export async function startDatabaseMoveAction(
     } catch (caught) {
         console.error("polaris: a database could not be moved:", caught);
         return { error: await reply("service.serverFailed") };
+    }
+}
+
+const forecastSchema = z.object({
+    kind: z.enum(["service", "database"]),
+    id: z.string().uuid(),
+    serverId: moveSchema.shape.serverId
+});
+
+/** What moving would be like, asked when another server is picked and before pressing. Null
+ *  when it could not be found out, which never stops anybody from pressing. */
+export async function moveForecastAction(
+    kind: "service" | "database",
+    id: string,
+    serverId: string
+): Promise<MoveForecast | null> {
+    const parsed = forecastSchema.safeParse({ kind, id, serverId: serverId || "local" });
+    if (!parsed.success) return null;
+    const to = parsed.data.serverId;
+    try {
+        if (parsed.data.kind === "service") {
+            const { ownerId } = await access(parsed.data.id);
+            const asked = { applicationId: parsed.data.id, ownerId, serverId: to };
+            return await moves.serverMoveForecast(asked);
+        }
+        const { ownerId } = await databaseAccess(parsed.data.id);
+        const { databaseMoveForecast } = await import("@/lib/server-moves/database");
+        return await databaseMoveForecast({ databaseId: parsed.data.id, ownerId, serverId: to });
+    } catch (caught) {
+        console.error("polaris: a move could not be looked at first:", caught);
+        return null;
     }
 }
 

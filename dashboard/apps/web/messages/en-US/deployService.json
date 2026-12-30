@@ -424,6 +424,14 @@
             "lastFiles": "Stopped on {from} to copy the last changes to {to}",
             "lastFilesHeld": "Copying the last changes to {to}. Visitors wait and none is turned away.",
             "willPause": "It will be down for a moment at the end, while the last changes are copied. With UDP ports {ports} open between {from} and {to}, visitors would wait instead.",
+            "ahead": {
+                "none": "It starts on {to} first and then takes over. Nobody notices.",
+                "waits": "It keeps running while its files are copied. At the end visitors wait a few seconds.",
+                "connections": "It keeps answering while its data is copied. At the end connections wait a few seconds.",
+                "stopped": "It is stopped. Its files go with it and it stays stopped.",
+                "records": "You will have to change the DNS record of {names}.",
+                "replaced": "It gets another free address. {names} stops with the old copy."
+            },
             "undoing": "Putting it back on {from}",
             "progress": "{done} of {total}",
             "settling": "It runs on {to} now. The copy on {from} goes once every address leads to {to}.",

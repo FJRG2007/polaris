@@ -54,12 +54,15 @@ const projectOf = (id: string) => `polaris-db-${shortHash(id, 8)}`;
 // Starting one
 // ---------------------------------------------------------------------------
 
-export async function startDatabaseMove(input: {
+/** Everything that would refuse a move, asked without starting it. */
+async function checkDatabaseMove(input: {
     readonly databaseId: string;
     readonly ownerId: string;
-    readonly actorId: string;
     readonly serverId: string;
-}): Promise<moves.StartResult> {
+}): Promise<
+    | Extract<moves.StartResult, { refused: unknown }>
+    | { db: MovingDatabase; to: NonNullable<Awaited<ReturnType<typeof moves.targetFor>>> }
+> {
     const db = await find(input.databaseId);
     if (!db || db.environment.project.ownerId !== input.ownerId || db.provider)
         return { refused: "missing" };
@@ -67,10 +70,7 @@ export async function startDatabaseMove(input: {
     const to = await moves.targetFor(input.serverId, input.ownerId);
     if (!to) return { refused: "missing" };
     if (to.id === db.targetId) return { refused: "same-server" };
-    if (!db.containerName) {
-        await pointAt(db.id, to.id);
-        return { done: true };
-    }
+    if (!db.containerName) return { db, to };
     if (db.target.runtime === "swarm" || to.runtime === "swarm") return { refused: "swarm" };
     // Several containers, each with files of its own; and one recovered to a moment
     // starts from an archive that is a folder on its server.
@@ -104,6 +104,35 @@ export async function startDatabaseMove(input: {
     const there = to as TargetRow;
     if (await moves.oneMachine(db.target as TargetRow, there, input.ownerId, db.containerName))
         return { refused: "same-server" };
+    return { db, to };
+}
+
+/** What moving a database would be like, said before anything is touched. */
+export async function databaseMoveForecast(input: {
+    readonly databaseId: string;
+    readonly ownerId: string;
+    readonly serverId: string;
+}): Promise<plan.MoveForecast> {
+    const checked = await checkDatabaseMove(input);
+    if ("refused" in checked) return checked;
+    const { db } = checked;
+    const running = db.containerName !== "" && (await isRunning(db));
+    return { cut: running ? "waits" : "stopped", manual: [], replaced: [] };
+}
+
+export async function startDatabaseMove(input: {
+    readonly databaseId: string;
+    readonly ownerId: string;
+    readonly actorId: string;
+    readonly serverId: string;
+}): Promise<moves.StartResult> {
+    const checked = await checkDatabaseMove(input);
+    if ("refused" in checked) return checked;
+    const { db, to } = checked;
+    if (!db.containerName) {
+        await pointAt(db.id, to.id);
+        return { done: true };
+    }
 
     const running = await isRunning(db);
     const [oldServer, newServer] = await Promise.all([

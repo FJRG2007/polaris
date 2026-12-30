@@ -120,12 +120,14 @@ export async function oneMachine(
     return old !== null && old === next;
 }
 
-export async function startServerMove(input: {
+type Refused = Extract<StartResult, { refused: unknown }>;
+
+/** Everything that would refuse a move, asked without starting it. */
+async function checkServerMove(input: {
     applicationId: string;
     ownerId: string;
-    actorId: string;
     serverId: string;
-}): Promise<StartResult> {
+}): Promise<Refused | { app: MovingApp; to: NonNullable<Awaited<ReturnType<typeof targetFor>>> }> {
     const app = await prisma.application.findFirst({
         where: {
             id: input.applicationId,
@@ -137,10 +139,7 @@ export async function startServerMove(input: {
     const to = await targetFor(input.serverId, input.ownerId);
     if (!to) return { refused: "missing" };
     if (to.id === app.targetId) return { refused: "same-server" };
-    if (!app.currentDeploymentId) {
-        await deployService.setApplicationServer(app.id, input.ownerId, input.serverId);
-        return { done: true };
-    }
+    if (!app.currentDeploymentId) return { app, to };
     if (app.target.runtime === "swarm" || to.runtime === "swarm") return { refused: "swarm" };
     if (app.sourceType === "compose") return { refused: "compose-file" };
     const beside = await neighborsOf(app);
@@ -169,6 +168,46 @@ export async function startServerMove(input: {
     const { name } = await currentReleaseRef(app);
     if (await oneMachine(app.target as TargetRow, to as TargetRow, input.ownerId, name))
         return { refused: "same-server" };
+    return { app, to };
+}
+
+/** What moving a service would be like, said before anything is touched. */
+export async function serverMoveForecast(input: {
+    applicationId: string;
+    ownerId: string;
+    serverId: string;
+}): Promise<plan.MoveForecast> {
+    const checked = await checkServerMove(input);
+    if ("refused" in checked) return checked;
+    const { app, to } = checked;
+    if (!app.currentDeploymentId) return { cut: "stopped", manual: [], replaced: [] };
+    const found = await names.planNames(
+        await nameInput({ fromTargetId: app.targetId, toTargetId: to.id }, app),
+        true
+    );
+    const running = app.desiredState !== "stopped";
+    return {
+        cut: !running ? "stopped" : app.volumes.length > 0 ? "waits" : "none",
+        manual: found
+            .filter((name) => name.how === "manual")
+            .map((name) => ({ hostname: name.hostname, to: name.to })),
+        replaced: found.filter((name) => name.how === "replaced").map((name) => name.hostname)
+    };
+}
+
+export async function startServerMove(input: {
+    applicationId: string;
+    ownerId: string;
+    actorId: string;
+    serverId: string;
+}): Promise<StartResult> {
+    const checked = await checkServerMove(input);
+    if ("refused" in checked) return checked;
+    const { app, to } = checked;
+    if (!app.currentDeploymentId) {
+        await deployService.setApplicationServer(app.id, input.ownerId, input.serverId);
+        return { done: true };
+    }
 
     let row: { id: string };
     try {
@@ -525,7 +564,10 @@ async function handBack(row: hooks.MoveRow): Promise<void> {
     await paths.closeFront(row.applicationId, row.toTargetId);
 }
 
-async function nameInput(row: hooks.MoveRow, app: MovingApp): Promise<names.MoveNamesInput> {
+async function nameInput(
+    row: Pick<hooks.MoveRow, "fromTargetId" | "toTargetId">,
+    app: MovingApp
+): Promise<names.MoveNamesInput> {
     const [from, to] = await Promise.all([endOf(row.fromTargetId), endOf(row.toTargetId)]);
     const { ownerId, orgId } = app.environment.project;
     return { applicationId: app.id, owner: { ownerId, orgId }, from, to };

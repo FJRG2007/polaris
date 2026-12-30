@@ -424,6 +424,14 @@
             "lastFiles": "Parado en {from} para copiar los últimos cambios a {to}",
             "lastFilesHeld": "Copiando los últimos cambios a {to}. Las visitas esperan y ninguna se pierde.",
             "willPause": "Al final parará un momento, mientras se copian los últimos cambios. Con los puertos UDP {ports} abiertos entre {from} y {to}, las visitas esperarían.",
+            "ahead": {
+                "none": "Primero arranca en {to} y luego toma el relevo. Nadie lo nota.",
+                "waits": "Sigue funcionando mientras se copian sus archivos. Al final las visitas esperan unos segundos.",
+                "connections": "Sigue respondiendo mientras se copian sus datos. Al final las conexiones esperan unos segundos.",
+                "stopped": "Está parado. Sus archivos van con él y sigue parado.",
+                "records": "Tendrás que cambiar el registro DNS de {names}.",
+                "replaced": "Recibe otra dirección gratis. {names} se para con la copia antigua."
+            },
             "undoing": "Devolviéndolo a {from}",
             "progress": "{done} de {total}",
             "settling": "Ya funciona en {to}. La copia de {from} se quita cuando todas las direcciones lleven a {to}.",

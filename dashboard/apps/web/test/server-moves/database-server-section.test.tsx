@@ -34,7 +34,8 @@ vi.mock("@/components/server-picker", () => ({
 vi.mock("@/app/(app)/apps/deploy/server-move-actions", () => ({
     startDatabaseMoveAction,
     startServerMoveAction: vi.fn(),
-    finishServerMoveAction: vi.fn()
+    finishServerMoveAction: vi.fn(),
+    moveForecastAction: async () => ({ cut: "waits", manual: [], replaced: [] })
 }));
 
 const { DatabaseServerSection } =
