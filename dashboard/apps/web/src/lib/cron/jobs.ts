@@ -317,7 +317,7 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // Every hour it only looks at the routers whose last scan is six hours old.
         everyMs: HOUR,
         // Leased: two runners would send the same notice twice.
-        leaseMs: 10 * MINUTE,
+        leaseMs: 2 * HOUR,
         // Reaches into the operator's routers.
         heavy: true,
         run: () => scanDueRouters()
