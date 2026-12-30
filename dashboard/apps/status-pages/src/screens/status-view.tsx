@@ -31,8 +31,13 @@ const BAR: Readonly<Record<DayTone, string>> = {
     none: "bg-muted"
 };
 
-function when(iso: string, locale: string): string {
-    return new Date(iso).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
+/** An instant in the page's time zone, named so nobody has to guess it. */
+function when(iso: string, locale: string, timeZone?: string): string {
+    return new Date(iso).toLocaleString(locale, {
+        dateStyle: "medium",
+        timeStyle: "short",
+        ...(timeZone ? { timeZone } : {})
+    });
 }
 
 export function StatusView({
@@ -40,8 +45,10 @@ export function StatusView({
     t,
     locale,
     follow,
-    base
+    base,
+    timeZone
 }: {
+    timeZone?: string;
     view: PublicStatusPage;
     t: StatusTranslator;
     locale: string;
@@ -68,6 +75,9 @@ export function StatusView({
                         {t(`page.headline.${view.state}`)}
                     </span>
                 </div>
+                {timeZone ? (
+                    <p className="text-xs text-muted-foreground">{timeZone}</p>
+                ) : null}
                 {follow}
             </header>
 
@@ -83,6 +93,7 @@ export function StatusView({
                             t={t}
                             locale={locale}
                             base={base}
+                            timeZone={timeZone}
                         />
                     ))}
                 </section>
@@ -107,7 +118,7 @@ export function StatusView({
                                 </span>
                             </div>
                             <p className="mt-1 text-xs text-muted-foreground">
-                                {when(window.startsAt, locale)} - {when(window.endsAt, locale)}
+                                {when(window.startsAt, locale, timeZone)} - {when(window.endsAt, locale, timeZone)}
                             </p>
                             {window.components.length > 0 ? (
                                 <p className="mt-1 break-words text-xs text-muted-foreground">
@@ -122,7 +133,7 @@ export function StatusView({
                             {window.updates.map((update) => (
                                 <div key={update.at} className="mt-2 border-s border-border ps-3">
                                     <p className="text-xs text-muted-foreground">
-                                        {when(update.at, locale)}
+                                        {when(update.at, locale, timeZone)}
                                     </p>
                                     <Markdown text={update.body} />
                                 </div>
@@ -190,6 +201,7 @@ export function StatusView({
                             t={t}
                             locale={locale}
                             base={base}
+                            timeZone={timeZone}
                         />
                     ))
                 )}
@@ -298,8 +310,10 @@ export function Incident({
     incident,
     t,
     locale,
-    base
+    base,
+    timeZone
 }: {
+    timeZone?: string;
     incident: PublicStatusPage["incidents"][number];
     t: StatusTranslator;
     locale: string;
@@ -335,7 +349,7 @@ export function Incident({
                             </span>
                             <span className="text-muted-foreground">
                                 {" "}
-                                - {when(update.at, locale)}
+                                - {when(update.at, locale, timeZone)}
                             </span>
                         </p>
                         <Markdown text={update.body} />

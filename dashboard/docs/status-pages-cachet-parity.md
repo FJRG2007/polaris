@@ -25,7 +25,7 @@ it), **gap** (not built), **n/a** (does not apply, with the reason).
 | Slack `/subscribe` command | - | yes | - | - | none | gap (needs a Slack app of the operator's) |
 | Follow from inside Polaris | - | - | - | - | none | done S (notification `status-pages.update`) |
 | RSS and Atom feeds | yes (RSS, Atom) | yes (+ JSON) | RSS | Atom | none | done S (`SP/routes/api/status-pages/feed`) |
-| JSON feed | - | yes | - | yes (`/status/api`) | none | gap (API PR) |
+| JSON feed | - | yes | - | yes (`/status/api`) | none | done P (`/api/status-pages/json/<slug>`) |
 | Operator adds, lists, removes subscribers | yes | yes | yes | list | none | done S (`SP/screens/subscribers.tsx`) |
 | Allow or block sign-ups | yes | per channel | yes | with SMTP | none | done S (per page) |
 | Choose which updates are sent | yes | yes | incidents, maintenance | - | none | done S (per incident, update, window) |
@@ -89,15 +89,15 @@ it), **gap** (not built), **n/a** (does not apply, with the reason).
 | Custom domain | - | yes | per site | own host | `SP/lib/edge.ts` | has |
 | Publish / unpublish | - | yes | yes | yes | StatusPage.published | has |
 | Several pages | - | yes | yes | - | yes | has |
-| Password, allowlist of emails or IPs, sign-in only | - | yes | - | proxy | public or unpublished | gap |
-| Logo, favicon, colors, theme, custom CSS / header / footer | yes | yes | yes | yes | none | gap |
-| Forced light or dark | yes | yes | yes | - | follows the viewer | gap |
+| Password, allowlist of emails or IPs, sign-in only | - | yes | - | proxy | public or unpublished | done P (`SP/lib/access.ts`; feeds, JSON, badges and widget are closed for private pages; test `access.test.ts`) |
+| Logo, favicon, colors, theme, custom CSS / header / footer | yes | yes | yes | yes | none | done P (logo and icon stored with the page; header and footer are Markdown, not HTML) |
+| Forced light or dark | yes | yes | yes | - | follows the viewer | done P |
 | About text | yes | yes | yes | FAQ | description, 500 characters | has |
-| Timezone shown or chosen | yes | - | yes | - | viewer locale, server time zone | gap |
-| Page in several languages, visitor's switcher | one | yes | yes | - | visitor's locale, en-US and es-ES | gap: switcher |
-| Embeddable badge (status, uptime, latency) | - | yes | yes | - | none | gap |
-| Embeddable widget / iframe | - | yes | yes | - | none | gap |
-| Live refresh | yes | - | yes | stream | on reload | gap |
+| Timezone shown or chosen | yes | - | yes | - | viewer locale, server time zone | done P (the page's zone, named on the page) |
+| Page in several languages, visitor's switcher | one | yes | yes | - | visitor's locale, en-US and es-ES | done P (en-US and es-ES) |
+| Embeddable badge (status, uptime, latency) | - | yes | yes | - | none | done P (test `access.test.ts`) |
+| Embeddable widget / iframe | - | yes | yes | - | none | done P (script widget; framing stays refused, so no iframe) |
+| Live refresh | yes | - | yes | stream | on reload | done P (every minute while the tab is visible) |
 | SEO and social preview | yes | yes | yes | - | title, kind preview | has |
 | Analytics integrations | - | - | yes | - | none | gap |
 
@@ -105,7 +105,7 @@ it), **gap** (not built), **n/a** (does not apply, with the reason).
 
 | Feature | Cachet | openstatus | Kener | maintenant | Polaris today | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| Public JSON of a page | yes | yes | yes | yes | none | gap |
+| Public JSON of a page | yes | yes | yes | yes | none | done P |
 | Management API: components, incidents, schedules, metrics, subscribers | yes | yes | yes | yes | none | gap |
 | API tokens | yes | yes | yes | - | Account > API keys has `status.manage`, no endpoints (`apps/web/src/lib/api-key-scopes.ts`) | gap |
 | Outgoing webhooks on component, incident, metric, schedule, subscriber events | yes | yes | yes | yes | subscriber webhooks only | gap |

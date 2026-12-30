@@ -1,6 +1,6 @@
 {
     "name": "@polaris-app/status-pages",
-    "version": "0.6.0",
+    "version": "0.7.0",
     "private": true,
     "type": "module",
     "description": "Status pages: public pages that show whether a set of services is up, from checks Polaris runs, with incidents and maintenance. An installable Polaris app.",

@@ -53,6 +53,8 @@ export interface PublicComponent {
     readonly description: string;
     readonly state: ComponentState;
     readonly uptime: number | null;
+    /** Today's average answer time. */
+    readonly latencyMs: number | null;
     readonly bars: readonly DayBar[];
     readonly groupId: string | null;
     readonly link: string;
@@ -148,7 +150,7 @@ export async function publicStatusPage(
                                     lastStatus: true,
                                     days: {
                                         where: { day: { gte: since } },
-                                        select: { day: true, total: true, up: true }
+                                        select: { day: true, total: true, up: true, latencySum: true }
                                     }
                                 }
                             }
@@ -212,7 +214,14 @@ export async function publicStatusPage(
         const inMaintenance = activeWindows.some((window) =>
             window.componentIds.includes(component.id)
         );
+        const today = checks.flatMap((check) =>
+            check.days.filter((day) => dayKey(day.day) === dayKey(now))
+        );
+        const answered = today.reduce((sum, day) => sum + day.up, 0);
         return {
+            latencyMs: answered
+                ? today.reduce((sum, day) => sum + (day.latencySum ?? 0), 0) / answered
+                : null,
             id: component.id,
             name: component.name,
             description: component.description,

@@ -28,7 +28,9 @@
         "tooMany": "Too many attempts. Try again in an hour.",
         "notDelivered": "The confirmation could not be delivered. Check the address and try again.",
         "subscriptionGone": "This subscription no longer exists.",
-        "groupGone": "This group no longer exists."
+        "groupGone": "This group no longer exists.",
+        "wrongPassword": "Wrong password.",
+        "passwordNeeded": "Set a password first."
     },
     "list": {
         "title": "Status pages",
@@ -358,5 +360,55 @@
         "recovered": "{name} is responding again.",
         "staleTitle": "No news on: {title}",
         "staleBody": "Open for {hours} h without an update."
+    },
+    "access": {
+        "title": "Who can see it",
+        "who": "Readers",
+        "modes": {
+            "public": "Anyone with the address",
+            "password": "Anyone with the password",
+            "allowlist": "Listed emails and addresses",
+            "signin": "People signed in to Polaris"
+        },
+        "password": "Password",
+        "keep": "Empty keeps the current one.",
+        "atLeast": "At least 8 characters.",
+        "list": "Allowed",
+        "listHint": "One per line: email, @domain, IP or IPv4 range.",
+        "subscribers": "Only people who subscribe from now on get notices.",
+        "private": "This page is private.",
+        "signIn": "Sign in",
+        "enter": "Enter",
+        "email": "Email",
+        "send": "Send me a link",
+        "sent": "If that address is allowed, a link is on its way.",
+        "language": "Language",
+        "mailSubject": "Your link to {page}",
+        "mailBody": "Open this link to see the page. It works for 30 minutes."
+    },
+    "look": {
+        "title": "Appearance",
+        "logo": "Logo",
+        "favicon": "Tab icon",
+        "clear": "Remove",
+        "tooBig": "That image is over 200 KB.",
+        "accent": "Accent color",
+        "theme": "Theme",
+        "themes": {
+            "auto": "Automatic",
+            "light": "Light",
+            "dark": "Dark"
+        },
+        "language": "Language",
+        "timezone": "Time zone",
+        "headerText": "Header text",
+        "footerText": "Footer text",
+        "customCss": "Custom CSS"
+    },
+    "embed": {
+        "title": "Show it elsewhere",
+        "badge": "Badge",
+        "widget": "Widget",
+        "private": "Private pages have no public JSON, badge or widget."
     }
 }

@@ -2,10 +2,8 @@
  * One incident, at its own address. Public: only what `publicIncidents` lets out.
  */
 
-import { host } from "@polaris/app-host";
 import { notFound } from "next/navigation";
-import { statusT } from "../../../../../lib/i18n";
-import { SLUG_PATTERN } from "../../../../../model/schemas";
+import { Locked, Shell, visit } from "../../../../../screens/visit";
 import { publicIncidents } from "../../../../../lib/public";
 import { HistoryView } from "../../../../../screens/history-view";
 
@@ -19,10 +17,21 @@ export default async function StatusIncidentPage({
     params: Promise<Record<string, string | string[]>>;
 }) {
     const { slug, id } = await params;
-    if (typeof slug !== "string" || !SLUG_PATTERN.test(slug)) notFound();
+    const at = await visit(slug);
+    if (!at) notFound();
+    if (!at.open) return <Locked visit={at} />;
     if (typeof id !== "string" || !ID.test(id)) notFound();
-    const history = await publicIncidents(slug, { only: id });
+    const history = await publicIncidents(at.slug, { only: id });
     if (!history) notFound();
-    const [t, locale] = await Promise.all([statusT(), host.i18nRequest.getLocale()]);
-    return <HistoryView history={history} base={`/status/${slug}`} t={t} locale={locale} />;
+    return (
+        <Shell visit={at}>
+            <HistoryView
+                history={history}
+                base={`/status/${at.slug}`}
+                t={at.t}
+                locale={at.locale}
+                timeZone={at.look.timezone || undefined}
+            />
+        </Shell>
+    );
 }

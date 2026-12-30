@@ -2,6 +2,7 @@
 
 /** A page's sections other than its monitors: overview, incidents, maintenance, settings. */
 
+import { LookSection } from "./look";
 import Link from "next/link";
 import type { PageDetail } from "../lib/manage";
 import { SubscribersSection } from "./subscribers";
@@ -350,6 +351,7 @@ export function SettingsSection({
                 ) : null}
             </div>
             <SubscribersSection page={page} onChanged={onChanged} />
+            {manager ? <LookSection page={page} onChanged={onChanged} /> : null}
             {manager ? (
                 <>
                     <DomainSection
