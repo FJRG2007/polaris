@@ -165,7 +165,7 @@ async function dashboardHost(): Promise<string | null> {
     }
 }
 
-function peerCertificate(host: string): Promise<{ validTo: Date | null; trusted: boolean }> {
+export function peerCertificate(host: string): Promise<{ validTo: Date | null; trusted: boolean }> {
     return new Promise((resolve, reject) => {
         // Not verified here on purpose: an untrusted certificate is a finding to
         // report, not a reason to learn nothing about it.

@@ -18,7 +18,7 @@
 import type { RoomLayout } from "@/lib/tv/show/room";
 import type { ShowableSource } from "@/lib/tv/show/media";
 import type { ShowKind, ShowMedia, ShowReason, ShowCommandName } from "@/lib/tv/show/shows";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { allowedCommands, type CastState } from "@/lib/cast/cast-session";
 import { Button, Skeleton, Slider, cn } from "@polaris/ui";
@@ -98,6 +98,16 @@ async function send<T>(url: string, body?: unknown): Promise<{ ok: true; data: T
     }
 }
 
+/** Takes a show off the TV in a way that outlives the page it was asked from. */
+function stopCast(id: string): void {
+    void fetch(`/api/cast/sessions/${id}`, {
+        method: "POST",
+        keepalive: true,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ command: "stop" })
+    }).catch(() => undefined);
+}
+
 /**
  * `source` is what a pick plays; without one the panel is only a remote.
  * `resume` opens on the remote of whatever is already playing.
@@ -110,8 +120,11 @@ export function CastPanel({
     resume = true,
     onPresent,
     prepare,
-    onSession
+    onSession,
+    endOnLeave = false
 }: {
+    /** What is on the TV ends when this panel goes, or its page does. */
+    endOnLeave?: boolean;
     source: PanelSource | null;
     /** Run once a TV is picked, for what has to exist before it can be sent;
      *  null (the caller has said why) sends nothing. */
@@ -139,6 +152,26 @@ export function CastPanel({
     useEffect(() => {
         onSession?.(session);
     }, [session, onSession]);
+
+    const shown = useRef<string | null>(null);
+    const leaving = useRef(endOnLeave);
+    const gone = useRef(false);
+    useEffect(() => {
+        shown.current = session?.id ?? null;
+        leaving.current = endOnLeave;
+    }, [session?.id, endOnLeave]);
+    useEffect(() => {
+        gone.current = false;
+        const leave = () => {
+            if (leaving.current && shown.current) stopCast(shown.current);
+        };
+        window.addEventListener("pagehide", leave);
+        return () => {
+            gone.current = true;
+            window.removeEventListener("pagehide", leave);
+            leave();
+        };
+    }, []);
 
     const scan = useCallback(async (fresh: boolean) => {
         setScanning(true);
@@ -202,6 +235,8 @@ export function CastPanel({
             // As long as the server takes.
             title: title.slice(0, 200)
         });
+        // Left while the TV was being reached: what arrives now is not wanted.
+        if (result.ok && gone.current && leaving.current) return stopCast(result.data.session.id);
         setStarting(null);
         if (result.ok) {
             setSession(result.data.session);

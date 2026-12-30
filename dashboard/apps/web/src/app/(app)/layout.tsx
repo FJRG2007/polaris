@@ -54,7 +54,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             {/* Polaris' own visits, as the Analytics project named Polaris (first-party, stays here). */}
             {user.viewingAs ? null : (
                 <Suspense fallback={null}>
-                    <OwnTracker />
+                    <OwnTracker user={{ id: user.id, name: user.name }} />
                 </Suspense>
             )}
             {/* The real account behind the session: an administrator looking at
