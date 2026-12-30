@@ -20,15 +20,17 @@ const row = {
             id: "c1",
             name: "Website",
             description: "",
-            checks: [
+            monitors: [
                 {
-                    lastStatus: "down",
-                    days: [{ day: new Date("2026-03-10T00:00:00Z"), total: 4, up: 3 }]
+                    check: {
+                        lastStatus: "down",
+                        days: [{ day: new Date("2026-03-10T00:00:00Z"), total: 4, up: 3 }]
+                    }
                 },
-                { lastStatus: "up", days: [] }
+                { check: { lastStatus: "up", days: [] } }
             ]
         },
-        { id: "c2", name: "API", description: "", checks: [] }
+        { id: "c2", name: "API", description: "", monitors: [] }
     ],
     incidents: [
         {
@@ -82,7 +84,7 @@ describe("publicStatusPage", () => {
         prisma.statusPage.findFirst.mockResolvedValue(null);
         await publicStatusPage("acme", now);
         const select = prisma.statusPage.findFirst.mock.calls[0]![0].select;
-        expect(Object.keys(select.components.select.checks.select).sort()).toEqual([
+        expect(Object.keys(select.components.select.monitors.select.check.select).sort()).toEqual([
             "days",
             "lastStatus"
         ]);
@@ -107,7 +109,7 @@ describe("publicStatusPage", () => {
         expect(select.components.take).toBe(100);
         expect(select.incidents.take).toBe(20);
         expect(select.maintenance.take).toBe(10);
-        expect(select.components.select.checks.select.days.where.day.gte).toEqual(
+        expect(select.components.select.monitors.select.check.select.days.where.day.gte).toEqual(
             new Date("2025-12-11T00:00:00Z")
         );
     });

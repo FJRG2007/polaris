@@ -690,7 +690,13 @@ export function LiveIosFiles({
     const [source, setSource] = useState<string | null>(null);
     useEffect(() => {
         let live = true;
-        sourceUrl.then((url) => live && setSource(url)).catch(() => undefined);
+        // Two arguments, never `.then().catch()`: a promise handed down from the
+        // server arrives as React's own thenable, whose `then` returns nothing, so
+        // a chained `.catch` took the whole page down the moment iPhone was picked.
+        sourceUrl.then(
+            (url) => void (live && setSource(url)),
+            () => undefined
+        );
         return () => void (live = false);
     }, [sourceUrl]);
     return (

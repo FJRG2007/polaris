@@ -13,7 +13,7 @@ Security findings are not kept here; they live in
 To file a report, add one file and nothing else:
 
 1. Pick the folder it belongs to: `accounts-and-security`, `calls`, `cameras`, `chat`, `ci-and-releases`, `dashboard`, `desktop-and-clients`, `device-plugins`, `game-servers`, `hospitality`, `infrastructure`, `mail`, `polar`, `terminal-and-remote-desktops`. A report goes where its subject is, not where it was seen; with two areas, the first is the subject.
-2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0499** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
+2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0502** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
 3. Start it with the header the row is written from: `# BUG-NNNN: <title>`, then `- Area:`, `- Status:`, `- Reported:` and `- Where:` lines. A field left out is shown as `-`.
 
 The row is written once, on main. When a report's status changes, change its row by hand too.
@@ -479,6 +479,9 @@ A new folder is for a subject with several reports, never for one. A report left
 | [BUG-0480](desktop-and-clients/BUG-0480-tooltips-open-under-window-buttons.md) | In Polaris desktop a tooltip opens under the window buttons | desktop-and-clients | Desktop | Fixed, watching | dashboard/packages/ui/src/lib/title-tooltips.ts, dashboard/packages/ui/src/lib/window-controls-height.ts | 2026-12-26 |
 | [BUG-0497](dashboard/BUG-0497-every-update-is-noticed-by-open-tabs.md) | An update is noticed by everyone signed in | dashboard | dashboard | Fixed, watching | dashboard/docker/Dockerfile, dashboard/apps/web/boot, dashboard/apps/web/src/lib/hard-navigation-guard.ts, dashboard/scripts/update.sh | 2026-12-28 |
 | [BUG-0498](accounts-and-security/BUG-0498-account-switcher-refuses-every-account.md) | The account switcher lists every account but switches to none | accounts-and-security | Auth | Fixed, watching | dashboard/apps/web/src/app/device-account-actions.ts | 2026-12-28 |
+| [BUG-0499](dashboard/BUG-0499-downloads-page-breaks-when-iphone-is-picked.md) | Account > Downloads breaks the moment iPhone is picked | dashboard | Downloads | Fixed, watching | dashboard/packages/ui/src/downloads/account/app-download-offers.tsx | 2026-12-30 |
+| [BUG-0500](terminal-and-remote-desktops/BUG-0500-disconnect-does-nothing-on-a-frozen-desktop.md) | A remote desktop freezes, and Disconnect does nothing | terminal-and-remote-desktops | Remote desktops | Partly fixed | dashboard/apps/remote-desktops/src/screens/engines.ts | 2026-12-30 |
+| [BUG-0501](dashboard/BUG-0501-automations-live-but-never-run.md) | Home automations show as live but never run on their own | dashboard | Automations | Fixed, watching | dashboard/apps/places/src/lib/automation-central.ts | 2026-12-29 |
 | [BUG-0496](accounts-and-security/BUG-0496-guest-network-sign-in-impossible-on-a-phone.md) | Nobody could sign in to a guest network from a phone's sign-in sheet | accounts-and-security | Router, guest portal; sign-in | Fixed, not verified on a device | dashboard/apps/web/src/app/api/router/portal/account/route.ts | 2026-12-27 |
 | ID | Title | Category | Area | Status | Location | Reported |
 | -- | ----- | -------- | ---- | ------ | -------- | -------- |

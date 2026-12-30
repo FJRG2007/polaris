@@ -119,6 +119,8 @@ export function ownedKey(record: RosRecord): string | null {
  */
 /** Keys of the DNS screen's own rules (forced DNS): no plan reconciles them. */
 const DNS_SCREEN_KEYS = "dns-";
+/** Keys of the rules a recommendation added: no plan reconciles them either. */
+const RECOMMENDATION_KEYS = "rec-";
 
 export const COMMENTLESS: Readonly<Record<string, { namePrefix: string; keyPrefix: string }>> = {
     "/ip/hotspot/profile": { namePrefix: "polaris-", keyPrefix: "hs:" },
@@ -190,6 +192,7 @@ export function diff(desired: DesiredState, current: CurrentState): Op[] {
             const key = ownedKeyIn(menu, one);
             const prefix = desired.scope?.[menu];
             if (key === null || key.startsWith(DNS_SCREEN_KEYS)) return false;
+            if (key.startsWith(RECOMMENDATION_KEYS)) return false;
             return prefix === undefined || key.startsWith(prefix);
         });
         const wanted = desired.owned.filter((one) => one.menu === menu);

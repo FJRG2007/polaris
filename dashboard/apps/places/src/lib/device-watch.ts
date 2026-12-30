@@ -48,7 +48,9 @@
 
 import { prisma } from "@polaris/db";
 import * as push from "./device-push";
-import { devicesReadBy } from "./automation-kinds";
+import { host } from "@polaris/app-host";
+import { NODE_APP, triggerOfNode } from "./automation-nodes";
+import { devicesReadBy, type AutomationDefinition } from "./automation-kinds";
 import { prismaAutomationStore } from "./automation-store";
 import * as accounts from "./device-accounts";
 import * as handover from "./device-handover";
@@ -491,7 +493,10 @@ export async function automationAccounts(
 async function readAutomationAccounts(
     installedAppId: string
 ): Promise<ReadonlySet<string> | "all"> {
-    const automations = await prismaAutomationStore.enabledAutomations(installedAppId);
+    const automations = [
+        ...(await prismaAutomationStore.enabledAutomations(installedAppId)),
+        ...(await centralReads())
+    ];
     const deviceIds = new Set<string>();
     for (const automation of automations) {
         const read = devicesReadBy(automation.definition);
@@ -511,6 +516,20 @@ async function readAutomationAccounts(
         select: { accountId: true }
     });
     return new Set(rows.flatMap((row) => (row.accountId ? [row.accountId] : [])));
+}
+
+/** What the central engine's triggers watch, as definitions to read devices off.
+ *  Unreadable is nothing extra: the Places rows still set the pace. */
+async function centralReads(): Promise<{ definition: AutomationDefinition }[]> {
+    try {
+        const rows = await host.automations.appTriggers(NODE_APP);
+        const triggers = rows.flatMap((row) => triggerOfNode(row.nodeId, row.config) ?? []);
+        const definition = { triggers, conditions: { match: "all", groups: [] }, actions: [] };
+        return [{ definition: definition as unknown as AutomationDefinition }];
+    } catch (error) {
+        console.error("places: what central automations watch could not be read:", error);
+        return [];
+    }
 }
 
 /** Set the timer, or bring it forward when it would fire later than asked. A

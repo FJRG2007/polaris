@@ -8,6 +8,6 @@
 
 import { createContext } from "react";
 
-export type IosWay = "sidestore" | "altstore" | "paid";
+export type IosWay = "web" | "paid" | "sidestore" | "altstore";
 
 export const IosChoice = createContext<IosWay>("sidestore");

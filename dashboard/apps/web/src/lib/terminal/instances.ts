@@ -27,6 +27,9 @@ export interface TerminalView {
     /** True when it never connected and its version cannot: only installing a
      *  newer Polaris Terminal on that computer fixes it. */
     readonly outdated: boolean;
+    /** True when that version cannot update itself either, so only a download
+     *  on that computer replaces it. */
+    readonly manualUpdate: boolean;
     /** False when its relay socket is refused: the sign-in does not carry
      *  `terminal.control`, or its owner no longer holds that permission. */
     readonly reachable: boolean;
@@ -81,6 +84,10 @@ type Row = {
  *  and never connect. */
 const FIRST_CONNECTING_VERSION = "v0.2026.12.23.00.00";
 
+/** Releases older than this cannot install an update: they asked GitHub for a
+ *  file that was not there, or could not write a Program Files install. */
+const FIRST_SELF_UPDATING_VERSION = "v0.2026.12.03.11.00";
+
 const RELEASE_VERSION = /^v0\.\d{4}\.\d{2}\.\d{2}\.\d{2}\.\d{2}/;
 
 /** What the terminal last said it was (`polaris-terminal/<version> (<os>; <arch>)`).
@@ -124,6 +131,11 @@ async function holdingControl(userIds: readonly string[]): Promise<Set<string>> 
 function view(row: Row, access: TerminalView["access"], ownerHoldsControl: boolean): TerminalView {
     const agent = lastAgent(row.apiKey.lastUsedUserAgent);
     const version = row.version ?? agent?.version ?? row.apiKey.clientVersion;
+    const outdated =
+        !row.lastSeenAt &&
+        !row.relayNode &&
+        RELEASE_VERSION.test(version ?? "") &&
+        version! < FIRST_CONNECTING_VERSION;
     return {
         id: row.id,
         // Until its first hello, what the terminal said when it signed in.
@@ -131,11 +143,8 @@ function view(row: Row, access: TerminalView["access"], ownerHoldsControl: boole
         os: row.os ?? agent?.os ?? row.apiKey.clientOs,
         version,
         online: Boolean(row.relayNode),
-        outdated:
-            !row.lastSeenAt &&
-            !row.relayNode &&
-            RELEASE_VERSION.test(version ?? "") &&
-            version! < FIRST_CONNECTING_VERSION,
+        outdated,
+        manualUpdate: outdated && version! < FIRST_SELF_UPDATING_VERSION,
         reachable: ownerHoldsControl && holdsControl(row.apiKey.scopes),
         controlWithheld: !ownerHoldsControl,
         lastSeenAt: row.lastSeenAt?.toISOString() ?? null,

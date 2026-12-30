@@ -24,7 +24,6 @@ export type PageTarget =
     | { readonly page: string }
     | { readonly slug: string }
     | { readonly components: readonly string[] }
-    | { readonly check: string }
     | { readonly incident: string }
     | { readonly maintenance: string };
 
@@ -52,13 +51,6 @@ async function pageIdsOf(target: PageTarget): Promise<(string | null)[]> {
         // One that does not exist is refused rather than skipped.
         if (rows.length < new Set(target.components).size) return [null];
         return [...new Set(rows.map((row) => row.pageId))];
-    }
-    if ("check" in target) {
-        const check = await prisma.statusCheck.findUnique({
-            where: { id: target.check },
-            select: { component: { select: { pageId: true } } }
-        });
-        return [check?.component.pageId ?? null];
     }
     if ("incident" in target) {
         const incident = await prisma.statusIncident.findUnique({

@@ -7,7 +7,7 @@
  */
 
 import type { AddressView } from "@/lib/alerts/addresses";
-import { appAutomationNodeSlots, appSceneSteps } from "@/lib/app-extensions/registry";
+import { appAutomationBuilder, appAutomationNodeSlots, appSceneSteps } from "@/lib/app-extensions/registry";
 import { z } from "zod";
 import * as core from "@polaris/core";
 import { prisma } from "@polaris/db";
@@ -163,10 +163,12 @@ export async function getAutomationAction(
     if (!parsed.success) return invalid();
     try {
         const who = await actor();
-        const [found, appNodes, sceneSteps, eventApps, appSteps, appEventViews] = await Promise.all([
+        const [found, appNodes, sceneSteps, builder, eventApps, appSteps, appEventViews] =
+            await Promise.all([
             service.getAutomation(who, parsed.data),
             appAutomationNodeSlots().catch(() => ({})),
             appSceneSteps().catch(() => []),
+            appAutomationBuilder().catch(() => null),
             requirePermissionAny("automations.use").then((user) => appEvents.eventApps(user)),
             requirePermissionAny("automations.use")
                 .then(async (user) => {
@@ -188,6 +190,7 @@ export async function getAutomationAction(
             ...found,
             appNodes,
             sceneSteps,
+            builder,
             eventApps,
             appSteps,
             appEvents: appEventViews,

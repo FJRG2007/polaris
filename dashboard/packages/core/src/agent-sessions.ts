@@ -109,6 +109,9 @@ export const AGENT_SESSION_EVENTS = [
     // A turn the tool gave up on - a usage limit, a refused key, the provider
     // down. The agent is still there and still listening, so it is not `error`.
     "turn.failed",
+    // The tool is sitting on its own sign-in screen, so nothing typed reaches it.
+    // Reported by Polaris, which reads the terminal; no tool has a hook for it.
+    "signin.needed",
     // The conversation was cleared or swapped, and the agent is still running.
     // Claude reports it as the end of a session; for the person it is not one.
     "session.clear",
@@ -158,6 +161,7 @@ export function stateAfterEvent(kind: AgentSessionEventKind): AgentSessionState 
             return "working";
         case "permission":
         case "question":
+        case "signin.needed":
             return "waiting";
         // A compaction somebody asked for ends at the prompt. An automatic one
         // is dropped before it gets here: the turn it interrupted carries on.

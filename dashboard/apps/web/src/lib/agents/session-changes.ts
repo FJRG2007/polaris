@@ -413,3 +413,37 @@ export function parseRevert(output: string): RevertResult | null {
         ? word
         : null;
 }
+
+/**
+ * The script that prints one chunk of one file's contents, as it was where the
+ * branch started (`base`) or as it is in the checkout now (`head`). It answers
+ * in the diff script's words, so `readFileDiff` puts the chunks together.
+ */
+export function fileContentScript(input: {
+    workdir: string;
+    baseRef: string;
+    path: string;
+    side: "base" | "head";
+    offset: number;
+}): string {
+    const offset = Math.max(0, Math.floor(input.offset));
+    return [
+        ...preamble(input.workdir, input.baseRef),
+        `f=${shellQuote(input.path)}`,
+        "tmp=$(mktemp 2>/dev/null || echo /tmp/polaris-file-$$)",
+        "trap 'rm -f \"$tmp\"' EXIT",
+        ...(input.side === "base"
+            ? [`g cat-file blob "$base:$f" > "$tmp" 2>/dev/null || { echo "${MARK} gone"; exit 0; }`]
+            : [
+                  // A link out of the checkout is not the file it names.
+                  `[ -f "$f" ] && [ ! -L "$f" ] || { echo "${MARK} gone"; exit 0; }`,
+                  'cat -- "$f" > "$tmp"'
+              ]),
+        "size=$(wc -c < \"$tmp\" | tr -d ' ')",
+        `if [ "$size" -gt ${MAX_DIFF_BYTES} ]; then echo "${MARK} large $size"; exit 0; fi`,
+        "sum=$(cksum < \"$tmp\" | awk '{ print $1 }')",
+        `echo "${MARK} chunk $size $sum"`,
+        `tail -c +${offset + 1} "$tmp" | head -c ${DIFF_CHUNK_BYTES} | base64 | tr -d '\\n'`,
+        "echo"
+    ].join("\n");
+}

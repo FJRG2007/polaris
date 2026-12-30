@@ -4513,7 +4513,8 @@
                 "previewCountdown": "Probar cuenta atrás",
                 "previewGreeting": "Probar felicitación",
                 "save": "Guardar",
-                "reset": "Restablecer"
+                "reset": "Restablecer",
+                "countdownChip": "Mostrar la cuenta atrás toda la temporada"
             },
             "title": "Temas de temporada",
             "body": "Decoración y un pack de sonidos en Halloween, Navidad, Año Nuevo y el Año Nuevo Lunar, en las fechas de abajo. Cada persona puede apagar cada pack.",

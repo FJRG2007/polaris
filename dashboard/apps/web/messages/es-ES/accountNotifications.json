@@ -291,6 +291,18 @@
             "label": "Aviso de tarea",
             "description": "Un recordatorio que pusiste en una tarea, y el trabajo que vence hoy."
         },
+        "watchMonitorDown": {
+            "label": "Monitor caído",
+            "description": "Algo que Polaris vigila dejó de responder como debe."
+        },
+        "watchMonitorUp": {
+            "label": "Monitor recuperado",
+            "description": "Un monitor avisado como caído vuelve a responder."
+        },
+        "watchCertExpiring": {
+            "label": "Certificado por vencer",
+            "description": "Un certificado TLS vigilado está dentro del aviso."
+        },
         "watchAlarm": {
             "label": "Alarma activa",
             "description": "Un servicio, dominio o recurso vigilado ha incumplido su condición."

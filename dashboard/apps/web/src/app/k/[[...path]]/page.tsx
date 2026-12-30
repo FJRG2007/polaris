@@ -28,6 +28,9 @@ import { LinkUnavailable, PublicShell } from "@/components/public-shell";
 import { renderAppPage, type AppPageProps } from "@/lib/app-bundles/serve-page";
 import { artifactDetail } from "@/lib/agents/session-artifacts";
 import { SharedArtifact } from "./artifact-guest";
+import { z } from "zod";
+import { ReviewGuest } from "./review-guest";
+import { guestBoard } from "@/lib/review-boards/store";
 import { linkPreviewMetadata } from "@/lib/link-preview/metadata";
 import { TerminalGuest } from "./terminal-guest";
 import { linkedTerminal } from "@/lib/terminal/instances";
@@ -117,6 +120,19 @@ export default async function GuestLinkPage(props: AppPageProps) {
             <PublicShell>
                 <Messages namespaces={["polar", "publicPages", "driveViewer"]}>
                     <SharedArtifact token={token} artifact={detail.artifact} versions={detail.versions} />
+                </Messages>
+            </PublicShell>
+        );
+    }
+    if (reached.subjectType === "polar.board") {
+        // A child of the linked board is opened with `?board=`.
+        const asked = z.string().uuid().safeParse((await props.searchParams)?.board);
+        const board = await guestBoard(reached.subjectId, asked.success ? asked.data : reached.subjectId);
+        if (!board) return <LinkUnavailable message={words("guestLink.gone")} />;
+        return (
+            <PublicShell className="max-w-7xl">
+                <Messages namespaces={["polar", "publicPages", "components", "chat"]}>
+                    <ReviewGuest token={token} initial={board} />
                 </Messages>
             </PublicShell>
         );
