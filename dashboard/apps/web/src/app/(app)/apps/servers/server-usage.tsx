@@ -21,6 +21,7 @@ import { Badge, Skeleton } from "@polaris/ui";
 import { serverMetricsAction } from "./actions";
 import { useLiveRead } from "@/components/use-live-resource";
 import { formatAge } from "@/app/(app)/apps/containers/freshness";
+import { RECLAIMABLE_PARTS, USED_PARTS, type MemoryBreakdown, type MemoryPart } from "@/lib/memory-breakdown";
 import type { ServerConsumer, ServerMetrics } from "@/lib/server-probe";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
@@ -93,6 +94,8 @@ export function ServerUsage({
                 />
             </div>
 
+            {metrics?.memory ? <MemoryUses memory={metrics.memory} /> : null}
+
             <div className="flex flex-col gap-1">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <span className="text-xs font-medium text-muted-foreground">
@@ -129,6 +132,29 @@ export function ServerUsage({
                     </>
                 )}
             </div>
+        </div>
+    );
+}
+
+/** What the used figure above is made of, and what would be given back. */
+function MemoryUses({ memory }: { memory: MemoryBreakdown }) {
+    const t = useTranslations("servers");
+    const list = <Part extends MemoryPart>(parts: readonly Part[], sizes: Partial<Record<Part, number>>) =>
+        parts
+            .filter((part) => sizes[part] !== undefined)
+            .sort((a, b) => sizes[b]! - sizes[a]!)
+            .map((part) => (
+                <div key={part} className="flex items-baseline gap-2 text-xs">
+                    <span className="min-w-0 flex-1">{t(`usage.memoryParts.${part}`)}</span>
+                    <span className="shrink-0 tabular-nums text-muted-foreground">{size(sizes[part]!)}</span>
+                </div>
+            ));
+    return (
+        <div className="flex flex-col gap-1">
+            <span className="text-xs font-medium text-muted-foreground">{t("usage.memoryUsedBy")}</span>
+            {list(USED_PARTS, memory.used)}
+            <span className="mt-1 text-xs font-medium text-muted-foreground">{t("usage.memoryGivenBack")}</span>
+            {list(RECLAIMABLE_PARTS, memory.reclaimable)}
         </div>
     );
 }
