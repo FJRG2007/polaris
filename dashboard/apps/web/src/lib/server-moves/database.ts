@@ -242,8 +242,8 @@ export async function stepDatabase(
     return settle(held, row, db);
 }
 
-/** Whether whoever connects while it is stopped can wait at the new server. Failing
- *  here costs that wait, never the move. */
+/** Whether whoever connects while it is stopped can wait at the new server. One in use
+ *  that cannot have that is not moved. */
 async function holdsConnections(row: hooks.MoveRow, db: MovingDatabase): Promise<boolean> {
     if (!row.running) return false;
     try {
@@ -256,8 +256,7 @@ async function holdsConnections(row: hooks.MoveRow, db: MovingDatabase): Promise
         });
         return true;
     } catch (error) {
-        console.warn(`polaris: database move ${row.id} cannot hold its connections:`, error);
-        return false;
+        throw moves.cannotWait(row, error);
     }
 }
 

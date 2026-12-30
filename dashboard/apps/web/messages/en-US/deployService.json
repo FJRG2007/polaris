@@ -455,6 +455,7 @@
                 "swarm": "Services on a server cluster cannot be moved while running.",
                 "compose-file": "A service with its own compose file cannot be moved while running.",
                 "neighbors": "It talks to {detail} in a way that only works on one server: a database cluster, or a service with its own compose file.",
+                "no-wait": "It was not moved: whoever arrives during the change would be turned away, because {detail} did not answer the other server. Open UDP ports 52000-52999 there and try again, or stop it first and move it stopped.",
                 "private-path": "It uses services on other servers and {detail} did not answer them. Open UDP ports 52000-52999 there and try again.",
                 "busy": "It is already being moved, or its files are in use. Try again when that ends.",
                 "deploying": "It is being deployed. Try again when that ends.",

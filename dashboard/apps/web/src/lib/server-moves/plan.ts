@@ -101,6 +101,8 @@ export type MoveFailureCode =
     | "release"
     /** The new server and the one with what it uses could not find each other. */
     | "private-path"
+    /** Whoever arrives during the change could not be kept waiting. Nothing moved. */
+    | "no-wait"
     /** The files of a database only open on the kind of processor that wrote them. */
     | "other-processor"
     | "unexpected";

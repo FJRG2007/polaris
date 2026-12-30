@@ -300,12 +300,12 @@ describe("moving a running database", () => {
         expect(world.move).toMatchObject({ kind: "database", openKey: null, error: null });
     });
 
-    it("moves without the wait when the servers cannot see each other", async () => {
+    it("stays where it is when nobody could be kept waiting", async () => {
         world.noFront = true;
         await start();
-        await reaches("finished");
+        await reaches("failed");
         expect(world.log).not.toContain("callers wait at new");
-        expect([...world.up]).toEqual(["db@new"]);
+        expect([...world.up]).toEqual(["db@old"]);
     });
 
     it("takes the new copy down before the old one starts again", async () => {

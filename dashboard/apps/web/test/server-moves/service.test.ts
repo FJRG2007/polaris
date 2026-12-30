@@ -301,7 +301,7 @@ const reaches = (state: string) =>
 beforeEach(() => {
     world.beside = [];
     world.noPath = "";
-    world.noFront = true;
+    world.noFront = false;
     world.frontBroke = false;
     world.unreached = [];
     world.domains = [];
@@ -338,6 +338,7 @@ describe("moving a running service", () => {
         await reaches("settling");
         expect(world.log).toEqual([
             "copy while running",
+            "visitors to new",
             "stop shop on old",
             "last copy while stopped",
             "start on new"
@@ -393,9 +394,12 @@ describe("moving a running service", () => {
         await reaches("failed");
         expect(world.log).toEqual([
             "copy while running",
+            "visitors to new",
             "stop shop on old",
             "last copy while stopped",
             "start shop on old",
+            "visitors back to old",
+            "way closed",
             "remove from new"
         ]);
         expect(running.get("shop")).toBe(true);
@@ -428,10 +432,6 @@ describe("moving a running service", () => {
 });
 
 describe("visitors of a service with files", () => {
-    beforeEach(() => {
-        world.noFront = false;
-    });
-
     it("are handed to the new server before the old copy stops", async () => {
         await start();
         await reaches("settling");
@@ -487,13 +487,16 @@ describe("visitors of a service with files", () => {
         expect(world.edges).toEqual(["old", "local"]);
     }, 30_000);
 
-    it("find it stopped for a moment where the servers cannot reach each other", async () => {
+    it("are never turned away: a service whose servers cannot reach each other stays", async () => {
         world.noFront = true;
         await start();
-        await reaches("settling");
-        expect(world.log).not.toContain("visitors to new");
-        expect(await hooks.leavingCopies()).toEqual([]);
-        expect((await service.serverMoveView(APP, "owner"))?.holds).toBe(false);
+        await reaches("failed");
+        expect(world.log).not.toContain("stop shop on old");
+        expect(running.get("shop")).toBe(true);
+        expect((await service.serverMoveView(APP, "owner"))?.problem).toMatchObject({
+            code: "no-wait",
+            detail: "new"
+        });
     });
 });
 

@@ -133,7 +133,15 @@ export class SshPorts implements RuntimePorts {
                 : [`rm -rf ${quoteArg(serviceFilesDir(REMOTE_MOUNT_ROOT, spec.project))}`])
         ].join("; ");
         // Compose fetches any image it does not have yet.
-        await this.holdImages(() => this.run(command, onOutput));
+        let said = "";
+        const keep: OutputSink = (chunk) => {
+            said = `${said}${chunk.toString("utf8")}`.slice(-SAID_KEPT);
+            onOutput?.(chunk);
+        };
+        await this.holdImages(() => this.run(command, keep)).catch((error: unknown) => {
+            const why = lastWords(said);
+            throw why && error instanceof Error ? new Error(`${error.message}: ${why}`) : error;
+        });
     }
 
     public async composeDown(project: string, onOutput?: OutputSink): Promise<void> {
@@ -959,6 +967,19 @@ export class SshPorts implements RuntimePorts {
             throw new Error(`remote command exited with code ${result.code}`);
         }
     }
+}
+
+/** How much of what a command prints is kept to say why it failed. */
+const SAID_KEPT = 4_000;
+
+/** The last line a command printed, without the colors and control characters. */
+export function lastWords(said: string): string {
+    const lines = said
+        .replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "")
+        .split(/[\r\n]+/)
+        .map((line) => line.replace(/[\u0000-\u001f\u007f]/g, " ").trim())
+        .filter(Boolean);
+    return (lines.at(-1) ?? "").slice(0, 400);
 }
 
 /** The shape `appVolumeName` gives an app's Docker volume: `polaris-<hash>_<source>`. */

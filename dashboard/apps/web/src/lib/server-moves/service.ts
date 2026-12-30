@@ -488,7 +488,8 @@ export async function openPaths(
  * Whether whoever arrives while the service is stopped for its last files can wait for
  * it instead of being turned away: its server and the new one have a way between them,
  * and every edge that serves its addresses can use it. A service that is not stopped
- * needs none. Failing here costs that wait, never the move.
+ * needs none. One that does and cannot have it is not moved: being turned away for the
+ * length of the change is never a surprise. Stopping it first is the way to move it then.
  */
 async function holdsVisitors(row: hooks.MoveRow, app: MovingApp): Promise<boolean> {
     if (!row.running || row.lost || app.volumes.length === 0) return false;
@@ -520,9 +521,19 @@ async function holdsVisitors(row: hooks.MoveRow, app: MovingApp): Promise<boolea
         });
         return true;
     } catch (error) {
-        console.warn(`polaris: server move ${row.id} cannot hold its visitors:`, error);
-        return false;
+        throw cannotWait(row, error);
     }
+}
+
+/** The move ends here, with everything still where it was. */
+export function cannotWait(row: hooks.MoveRow, error: unknown): Error {
+    if (!(error instanceof paths.PathFailed))
+        return error instanceof Error ? error : new Error(String(error));
+    console.warn(`polaris: server move ${row.id} cannot keep anybody waiting:`, error);
+    return new MoveFailed({
+        code: "no-wait",
+        ...(error.server ? { detail: error.server } : {})
+    });
 }
 
 /** How long an edge may take to read a changed route: it looks every two seconds. */

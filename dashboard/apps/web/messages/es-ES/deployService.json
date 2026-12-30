@@ -455,6 +455,7 @@
                 "swarm": "Los servicios de un clúster no se pueden mover en marcha.",
                 "compose-file": "Un servicio con su propio archivo compose no se puede mover en marcha.",
                 "neighbors": "Habla con {detail} de una forma que solo funciona en un servidor: un clúster de bases de datos o un servicio con su archivo compose.",
+                "no-wait": "No se ha movido: quien llegara durante el cambio se quedaría fuera, porque {detail} no respondió al otro servidor. Abre allí los puertos UDP 52000-52999 y vuelve a intentarlo, o páralo antes y muévelo parado.",
                 "private-path": "Usa servicios de otros servidores y {detail} no les respondió. Abre allí los puertos UDP 52000-52999 y vuelve a intentarlo.",
                 "busy": "Ya se está moviendo o sus archivos están en uso. Prueba cuando termine.",
                 "deploying": "Se está desplegando. Prueba cuando termine.",
