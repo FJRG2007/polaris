@@ -678,6 +678,10 @@ class PlayerController {
         p.rig.aim = held?.aim ?? 0;
         p.rig.aimPitch = held?.pitch ?? 0;
         p.rig.longGun = Boolean(held?.long);
+        p.rig.weapon = held?.model ?? null;
+        p.rig.reload = held?.reload ?? -1;
+        p.rig.kick = held?.kick ?? 0;
+        p.rig.draw = held?.draw ?? 0;
         const down = this.activeMode === 'person' ? this.personDown ?? -1 : -1;
         p.rig.fallBack = true;
         // At the car's door the rig is posed against the car instead (car-boarding.js)

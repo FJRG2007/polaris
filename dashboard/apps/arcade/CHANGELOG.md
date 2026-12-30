@@ -2,6 +2,7 @@
 
 Newest first. The first item is what Settings -> Apps shows beside an update.
 
+- 0.1.6: In Skyline Roam weapons are held in the hands and reloaded by hand, people walk, run, sprint, strafe, back up and crouch with a proper gait, and jumps push off one leg, fall and land.
 - 0.1.5: Skyline Roam has shooter controls: the mouse looks as soon as you play, Esc or Tab pauses, E gets into a vehicle and F out, keys can be rebound, crouch, sprint and aim can be held or switched, guns reload themselves, and the menu frees the mouse for the toolbar.
 - 0.1.2: Skyline Roam's people have a new stylized look, raise their weapons to aim, flinch and fall when hit, ride bicycles and get in and out of the taxi; aiming brings the camera in over the shoulder, the player stays on screen with their back to a wall, weapons on the street glow and hover as pickups, and TVs and older browsers now show people.
 - 0.1.3: Play on a TV lets you play from the device you started it on, and closing it takes the game off the TV.

@@ -66,12 +66,15 @@ const PARTS = {
   ]
 };
 
-/** Where each weapon's muzzle and line of sight are, in its own coordinates. */
+/**
+ * Where each weapon's muzzle and line of sight are, and where hands go on it (`grip` for the right palm, `support` for
+ * the left one, `magazine` for reloading), in its own coordinates.
+ */
 const WEAPON_POINTS = {
-  pistol: { muzzle: [0, 0.078, 0.23], sight: 0.124 },
-  smg: { muzzle: [0, 0.07, 0.35], sight: 0.166 },
-  rifle: { muzzle: [0, 0.068, 0.72], sight: 0.15 },
-  shotgun: { muzzle: [0, 0.085, 0.61], sight: 0.128 }
+  pistol: { muzzle: [0, 0.078, 0.23], sight: 0.124, grip: [0, -0.025, -0.02], support: [0.022, -0.045, -0.01], magazine: [0, -0.13, -0.04] },
+  smg: { muzzle: [0, 0.07, 0.35], sight: 0.166, grip: [0, -0.04, -0.03], support: [0, 0.025, 0.22], magazine: [0, -0.15, 0.12] },
+  rifle: { muzzle: [0, 0.068, 0.72], sight: 0.15, grip: [0, -0.035, -0.04], support: [0, 0.005, 0.3], magazine: [0, -0.13, 0.12] },
+  shotgun: { muzzle: [0, 0.085, 0.61], sight: 0.128, grip: [0, -0.03, -0.07], support: [0, 0.01, 0.31], magazine: [0, -0.01, 0.08] }
 };
 
 let materials = null;
