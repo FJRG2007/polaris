@@ -73,6 +73,8 @@ const ALLOWED: Readonly<Record<string, string>> = {
     "apps/web/src/lib/presence-activity/recent.ts": "the same, for recent activity",
     "apps/web/src/lib/chat/activity-sessions.ts":
         "arcade in chat: the activity-session tables and join rules behind a call's games; needs a generic host activity-session API",
+    "apps/web/src/app/(app)/automations/actions.ts":
+        "a notify step's \"When tapped, open\" lists Places records by the app's id; moves to a manifest surface once another app offers records",
     "apps/web/src/app/(app)/chat/activity-card-actions.ts": "arcade in chat (see activity-sessions.ts)",
     "apps/web/src/app/(app)/chat/call-activity-actions.ts": "arcade in chat (see activity-sessions.ts)",
     "apps/web/src/app/(app)/chat/lobby-actions.ts": "arcade in chat (see activity-sessions.ts)",

@@ -20,22 +20,33 @@ import { useDisplayFormat } from "@/components/display-format";
 import { SEASON_ICONS } from "./seasonal-frame";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Button, Card, CardBody, CardHeader, CardTitle, Switch } from "@polaris/ui";
-import { saveSeasonalAction } from "@/app/(app)/account/preferences/seasonal-actions";
+import { countdownYear } from "./new-year-chip";
+import {
+    hideCountdownAction,
+    saveSeasonalAction
+} from "@/app/(app)/account/preferences/seasonal-actions";
 
 export function SeasonalCard({
     allowed,
     initial,
-    calendar
+    calendar,
+    countdownChip = false,
+    countdownHidden = 0
 }: {
     allowed: boolean;
     initial: core.SeasonalChoice;
     /** The deployment's calendar (`seasonCalendar`). */
     calendar: core.SeasonCalendar;
+    /** Whether the operator shows the New Year countdown all season. */
+    countdownChip?: boolean;
+    /** The year whose countdown this account put away. */
+    countdownHidden?: number;
 }) {
     const t = useTranslations("account");
     const format = useDisplayFormat();
     const [choice, setChoice] = useState(initial);
     const [error, setError] = useState("");
+    const [hidden, setHidden] = useState(countdownHidden);
     const [, startSaving] = useTransition();
     // The reader's date, taken once the page is in the browser: the server has
     // no idea what day it is where they are, and a guess would be redrawn.
@@ -50,6 +61,23 @@ export function SeasonalCard({
           }))
         : [];
     if (!allowed || !packs.length) return null;
+    const year =
+        countdownChip && packs.some((each) => each.season === "newYear") ? countdownYear(now!) : 0;
+
+    function changeCountdown(shown: boolean) {
+        const before = hidden;
+        const next = shown ? 0 : year;
+        setHidden(next);
+        setError("");
+        startSaving(async () => {
+            const result = await hideCountdownAction(next).catch(() => ({
+                error: t("seasonal.notSaved")
+            }));
+            if (!result.error) return;
+            setError(result.error);
+            setHidden(before);
+        });
+    }
 
     function change(pack: string, next: boolean) {
         const before = choice;
@@ -121,6 +149,16 @@ export function SeasonalCard({
                         </div>
                     );
                 })}
+                {year ? (
+                    <label className="flex items-center justify-between gap-3">
+                        <span className="min-w-0 text-sm">{t("seasonal.countdown")}</span>
+                        <Switch
+                            checked={hidden !== year}
+                            onChange={changeCountdown}
+                            aria-label={t("seasonal.countdown")}
+                        />
+                    </label>
+                ) : null}
                 {error ? (
                     <p role="alert" className="text-xs text-danger">
                         {error}
