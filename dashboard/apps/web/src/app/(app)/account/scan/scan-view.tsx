@@ -15,6 +15,8 @@
  * the same reason the approval on Account > Sessions asks for it.
  */
 
+import { readQr } from "@polaris/ui/qr-input";
+import { qrReaders, useQrDrop } from "@/components/qr-drop";
 import { USER_CODE_LENGTH } from "@/lib/device-code";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -78,6 +80,8 @@ async function sealedKey(request: QrSignInRequest, keyDeviceId: string | null) {
     });
 }
 
+const isCode = (text: string) => scanTarget(text) !== null;
+
 /** The camera, and the typed code for when it is not an option. */
 function ReadCard({ stale }: { stale: boolean }) {
     const router = useRouter();
@@ -91,6 +95,16 @@ function ReadCard({ stale }: { stale: boolean }) {
     function open(target: string) {
         router.push(target);
     }
+
+    // A picture of the code, dropped or pasted, is read like the camera's frames.
+    const drop = useQrDrop(isCode, (dropped) => {
+        setError(null);
+        void readQr(dropped, isCode, qrReaders).then((result) => {
+            const target = result.ok ? scanTarget(result.value) : null;
+            if (target) open(target);
+            else setError(t("scan.errors.notACode"));
+        });
+    });
 
     // The camera runs only while it is asked for, and its track is stopped on the
     // way out - a stream left open keeps the recording light on.
@@ -159,7 +173,10 @@ function ReadCard({ stale }: { stale: boolean }) {
     }
 
     return (
-        <Card>
+        <Card
+            className={drop.over ? "outline-dashed outline-2 outline-offset-4 outline-primary" : ""}
+            {...drop.handlers}
+        >
             <CardBody className="flex flex-col gap-4">
                 {stale ? (
                     <p

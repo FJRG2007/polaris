@@ -63,3 +63,14 @@ export function withNewPassword(
             typeof item["revisionDate"] === "string" ? item["revisionDate"] : undefined
     };
 }
+
+/** Give an item its authenticator key, keeping every other field as it was. */
+export function withTotp(item: SyncedItem, encryptedTotp: string): SyncedItem {
+    const login = (item["login"] ?? {}) as Record<string, unknown>;
+    return {
+        ...item,
+        login: { ...login, totp: encryptedTotp },
+        lastKnownRevisionDate:
+            typeof item["revisionDate"] === "string" ? item["revisionDate"] : undefined
+    };
+}

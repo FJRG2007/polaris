@@ -10,7 +10,7 @@ import { breachCount } from "@/lib/breach";
 import type { WordKey } from "@/lib/words";
 import { searchLogins } from "@/lib/search";
 import * as identity from "@/lib/identity";
-import { withNewPassword } from "@/lib/item";
+import { withTotp, withNewPassword, type SyncedItem } from "@/lib/item";
 import { readIntendedLogin } from "@/lib/save";
 import { injectableOrigins } from "@/lib/injection";
 import { chromiumBrowser } from "@/lib/browser-name";
@@ -20,6 +20,11 @@ import { decryptBytes } from "@polaris/vault-crypto";
 import type { SymmetricKey } from "@polaris/vault-crypto";
 import { ACCOUNT_LOCALE, words } from "@/lib/locale-store";
 import { offerFor, type CaptureOffer } from "@/lib/capture";
+import { qrReaders } from "@/lib/qr-decode";
+import { targetFor } from "@/lib/totp-target";
+import { readQr } from "@polaris/ui/qr-input";
+import { PICTURES_MOST } from "@/lib/totp-page";
+import { parseOtpauth, uriFor, cleanSecret, type Otpauth } from "@/lib/otpauth";
 import { generatePassword } from "@polaris/core/password-generator";
 import { EMAIL_FIELD } from "@polaris/core/vault-items";
 import { hostOf, readUriMatch, type UriMatch } from "@polaris/core/vault-uris";
@@ -391,6 +396,18 @@ const LOCKED_CAPTURE = storage.defineItem<{
     newAccount: boolean;
     until: number;
 } | null>("session:vault.captureWaiting", { fallback: null });
+/**
+ * A two-factor setup found on a page and not yet saved. It holds the key, so it
+ * lives like a captured password: session memory, the tab and site it was found
+ * on, a few minutes, gone on a lock or a sign-out.
+ */
+const TOTP_SETUP = storage.defineItem<{
+    tabId: number;
+    url: string;
+    uri: string;
+    until: number;
+    dismissed: boolean;
+} | null>("session:vault.totpSetup", { fallback: null });
 /** The wrapped keys, kept so unlocking does not need the network. */
 const WRAPPED = storage.defineItem<{ key: string; privateKey: string | null; kdf: unknown } | null>(
     "session:vault.wrapped",
@@ -531,6 +548,7 @@ async function vault(): Promise<OpenVault | null> {
         // already past, and whatever opens the vault next is locked again by the
         // first question anybody asks.
         await Promise.all([
+            TOTP_SETUP.setValue(null),
             CAPTURE.setValue(null),
             SECOND_STEP.setValue(null),
             FIRST_STEP.setValue(null),
@@ -1159,6 +1177,7 @@ async function closeForbiddenVault(): Promise<void> {
         if (await LINK_VAULT.getValue()) return;
         open = null;
         await Promise.all([
+            TOTP_SETUP.setValue(null),
             CAPTURE.setValue(null),
             SECOND_STEP.setValue(null),
             FIRST_STEP.setValue(null),
@@ -1790,7 +1809,6 @@ async function pendingOffer(page: PageContext): Promise<messages.OfferedCapture>
         return { kind: "none", name: null, username: null };
     }
     if (!(await vault())) return waitingOffer(waiting.url, waiting.username);
-    await LOCKED_CAPTURE.setValue(null);
     // Weighed against the address it was typed on, as it would have been then.
     const reply = await capture(
         { ...page, url: waiting.url },
@@ -1801,9 +1819,174 @@ async function pendingOffer(page: PageContext): Promise<messages.OfferedCapture>
             newAccount: waiting.newAccount
         }
     );
+    // Dropped once weighed, so a failure on the way leaves it to be tried again.
+    // A vault that closed meanwhile has put it back.
+    if (await vault()) await LOCKED_CAPTURE.setValue(null);
     return reply.ok && "offer" in reply
         ? reply.offer
         : { kind: "none", name: null, username: null };
+}
+
+/**
+ * Weigh what waited for the vault as soon as it opens, rather than when its page
+ * next asks: the offer then stands for its full time on whatever page the sign-in
+ * has moved on to.
+ */
+async function weighWaiting(): Promise<void> {
+    const setup = await TOTP_SETUP.getValue();
+    if (setup && setup.until > Date.now()) {
+        await TOTP_SETUP.setValue({ ...setup, until: Date.now() + CAPTURE_FOR_MS });
+    }
+    const waiting = await LOCKED_CAPTURE.getValue();
+    if (waiting) await pendingOffer({ tabId: waiting.tabId, url: waiting.url });
+}
+
+/** Whether a page is Polaris itself, whose own second factor is not offered. */
+async function isPolarisPage(url: string): Promise<boolean> {
+    const origin = await reachOrigin();
+    if (origin && originOfPage(url) === originOfPage(origin)) return true;
+    return polar.isPolarisTab(url, knownPolaris);
+}
+
+async function setupFor(page: PageContext) {
+    const held = await TOTP_SETUP.getValue();
+    if (!held) return null;
+    if (held.until <= Date.now()) {
+        await TOTP_SETUP.setValue(null);
+        return null;
+    }
+    return held.tabId === page.tabId && sameSite(held.url, page.url) ? held : null;
+}
+
+/** The login typed on this tab and not saved yet, when a new item can take it. */
+async function loginWaiting(
+    page: PageContext
+): Promise<{ username: string; password: string } | null> {
+    const held = await heldFor(page);
+    if (!held || held.offer.kind !== "save") return null;
+    return { username: held.offer.username ?? "", password: held.offer.password };
+}
+
+/** The saved logins for this page, and the one a key would join. */
+async function setupTarget(page: PageContext, parsed: Otpauth) {
+    const saved = await forUrl(page.url);
+    const typed = await heldFor(page);
+    const username = typed && typed.offer.kind !== "none" ? (typed.offer.username ?? "") : "";
+    return { saved, target: targetFor(saved, [parsed.account, username]) };
+}
+
+/** Whether a stored value, a link or a bare key, is this key. */
+function sameKey(stored: string, secret: string): boolean {
+    return (parseOtpauth(stored)?.secret ?? cleanSecret(stored)) === secret;
+}
+
+async function describeSetup(page: PageContext): Promise<messages.TotpSetupOffer | null> {
+    const held = await setupFor(page);
+    const parsed = held && !held.dismissed ? parseOtpauth(held.uri) : null;
+    if (!parsed) return null;
+    const shown = {
+        issuer: parsed.issuer || (hostOf(page.url) ?? ""),
+        account: parsed.account,
+        target: null,
+        replaces: false,
+        withLogin: false
+    };
+    if (!(await vault())) {
+        const { kind } = await waitingOffer(page.url, "");
+        return { ...shown, state: kind === "locked" ? "locked" : "unlinked" };
+    }
+    await freshBeforeListing();
+    const { saved, target } = await setupTarget(page, parsed);
+    // Already in the vault: nothing to say.
+    if (saved.some((one) => one.totp && sameKey(one.totp, parsed.secret))) return null;
+    return {
+        ...shown,
+        state: "ready",
+        target: target?.name ?? null,
+        replaces: Boolean(target?.totp),
+        withLogin: target === null && (await loginWaiting(page)) !== null
+    };
+}
+
+/** Take in what a page found. Only something that reads as a setup is held. */
+async function totpSeen(
+    page: PageContext,
+    seen: Extract<messages.Request, { kind: "totpSeen" }>
+): Promise<messages.Reply> {
+    const none: messages.Reply = { ok: true, setup: null };
+    if (isBlockedHost(await BLOCKED.getValue(), page.url)) return none;
+    if (await isPolarisPage(page.url)) return none;
+    // It arrives from a page, so nothing about its shape is taken on trust.
+    const pictures = (Array.isArray(seen.pictures) ? seen.pictures : [])
+        .filter((one): one is string => typeof one === "string")
+        .filter((one) => /^(data:image\/|https?:)/i.test(one))
+        .slice(0, PICTURES_MOST);
+    const read = await readQr(
+        { files: [], urls: pictures, text: "" },
+        (value) => parseOtpauth(value) !== null,
+        qrReaders
+    );
+    let uri = read.ok ? read.value : null;
+    if (!uri && typeof seen.secret === "string") {
+        const key = cleanSecret(seen.secret);
+        if (parseOtpauth(seen.secret)) uri = seen.secret.trim();
+        else if (key) uri = uriFor(key, hostOf(page.url) ?? "");
+    }
+    const parsed = uri ? parseOtpauth(uri) : null;
+    if (!uri || !parsed) return none;
+    // Only now in turn: fetching a picture must not hold an unlock or a save back.
+    const found = uri;
+    return inTurn(() => holdSetup(page, found, read.ok));
+}
+
+/** Keep a setup found on a page, and say what to offer for it. */
+async function holdSetup(
+    page: PageContext,
+    uri: string,
+    pictured: boolean
+): Promise<messages.Reply> {
+    const parsed = parseOtpauth(uri)!;
+    const held = await setupFor(page);
+    const same = held !== null && parseOtpauth(held.uri)?.secret === parsed.secret;
+    await TOTP_SETUP.setValue({
+        tabId: page.tabId,
+        url: page.url,
+        // The written key is often read after the picture is gone; the picture's
+        // link says more, so it is kept.
+        uri: same && !pictured ? held.uri : uri,
+        until: Date.now() + CAPTURE_FOR_MS,
+        dismissed: same ? held.dismissed : false
+    });
+    return { ok: true, setup: await describeSetup(page) };
+}
+
+/** Save the key held for this page, after a click on the offer. */
+async function totpSave(page: PageContext, create: boolean): Promise<messages.Reply> {
+    const held = await setupFor(page);
+    const parsed = held && !held.dismissed ? parseOtpauth(held.uri) : null;
+    if (!parsed) return { ok: false, error: await say("errors.nothingToSave") };
+    if (!(await vault())) return { ok: false, error: await say("errors.vaultLocked") };
+    const { target } = await setupTarget(page, parsed);
+    const into = create ? null : target;
+    const login = into ? null : await loginWaiting(page);
+    const done = into
+        ? await setTotp(into.id, parsed.uri)
+        : await save({
+              name: parsed.issuer || (hostOf(page.url) ?? "Login"),
+              username: login?.username || parsed.account,
+              password: login?.password ?? "",
+              uri: originOfPage(page.url) ?? "",
+              totp: parsed.uri
+          });
+    if (!done.ok) return done;
+    await TOTP_SETUP.setValue(null);
+    if (login) await CAPTURE.setValue(null);
+    return {
+        ok: true,
+        saved: true,
+        withLogin: login !== null,
+        code: await totpCode(parsed.uri).catch(() => null)
+    };
 }
 
 /**
@@ -2116,6 +2299,7 @@ async function clearActive(): Promise<void> {
     open = null;
     await abandonRequest();
     await Promise.all([
+        TOTP_SETUP.setValue(null),
         CAPTURE.setValue(null),
         LOCKED_CAPTURE.setValue(null),
         SECOND_STEP.setValue(null),
@@ -3089,6 +3273,7 @@ async function save(item: {
     readonly username: string;
     readonly password: string;
     readonly uri: string;
+    readonly totp?: string;
 }): Promise<messages.Reply> {
     const opened = await vault();
     if (!opened) return { ok: false, error: await say("errors.vaultLocked") };
@@ -3110,6 +3295,7 @@ async function save(item: {
         login: {
             username: login.username === null ? null : await encrypt(login.username, key),
             password: login.password === null ? null : await encrypt(login.password, key),
+            ...(item.totp === undefined ? {} : { totp: await encrypt(item.totp, key) }),
             // Omitted rather than sent empty: a login saved for no page should have
             // no address, not one that matches nothing and shows as a blank row.
             ...(login.uri === null
@@ -3154,9 +3340,34 @@ async function changePassword(
     /** A username to give the item at the same time, for one saved without. */
     username?: string
 ): Promise<messages.Reply> {
+    if (password === "") return { ok: false, error: await say("errors.typePassword") };
+    // What goes out is built by `lib/item.ts`: the item as it arrived, with the
+    // password replaced, the old one moved into its history and the revision this
+    // browser last saw attached. It is a module of its own and under test because
+    // the vault takes an item whole, so a field left out of it is a field deleted
+    // from somebody's vault by a save that reported success.
+    return rewriteItem(id, async (item, key) =>
+        withNewPassword(
+            item,
+            await encrypt(password, key),
+            new Date().toISOString(),
+            username === undefined ? undefined : await encrypt(username, key)
+        )
+    );
+}
+
+/** Give one login its authenticator key, keeping the rest of the item. */
+function setTotp(id: string, uri: string): Promise<messages.Reply> {
+    return rewriteItem(id, async (item, key) => withTotp(item, await encrypt(uri, key)));
+}
+
+/** Send one item back whole, as `build` rewrote it. */
+async function rewriteItem(
+    id: string,
+    build: (item: SyncedItem, key: SymmetricKey) => Promise<SyncedItem>
+): Promise<messages.Reply> {
     const opened = await vault();
     if (!opened) return { ok: false, error: await say("errors.vaultLocked") };
-    if (password === "") return { ok: false, error: await say("errors.typePassword") };
 
     const held = await CIPHERS.getValue();
     const item = held?.ciphers.find((one) => one["id"] === id);
@@ -3170,17 +3381,7 @@ async function changePassword(
     const access = await token(base);
     if (!access) return noToken();
 
-    // What goes out is built by `lib/item.ts`: the item as it arrived, with the
-    // password replaced, the old one moved into its history and the revision this
-    // browser last saw attached. It is a module of its own and under test because
-    // the vault takes an item whole, so a field left out of it is a field deleted
-    // from somebody's vault by a save that reported success.
-    const rewritten = withNewPassword(
-        item,
-        await encrypt(password, key),
-        new Date().toISOString(),
-        username === undefined ? undefined : await encrypt(username, key)
-    );
+    const rewritten = await build(item, key);
     const outcome = await protocol.updateLogin(base, access, id, rewritten);
 
     if (!outcome.ok) {
@@ -3279,8 +3480,10 @@ async function popupOpen(): Promise<boolean> {
  */
 async function restartIfWaiting(): Promise<void> {
     if (!(await diskVersion())) return;
-    const [capture, second, first, waiting, linking, parked] = await Promise.all([
+    const [capture, locked, setup, second, first, waiting, linking, parked] = await Promise.all([
         CAPTURE.getValue(),
+        LOCKED_CAPTURE.getValue(),
+        TOTP_SETUP.getValue(),
         SECOND_STEP.getValue(),
         FIRST_STEP.getValue(),
         WAITING.getValue(),
@@ -3290,7 +3493,8 @@ async function restartIfWaiting(): Promise<void> {
     const safe = selfUpdate.safeToRestart({
         vaultOpen: (await vault()) !== null || parkedVaults.size > 0,
         accountsParked: parked.length > 0,
-        holdingLogin: capture !== null || second !== null || first !== null,
+        // A login waiting for the unlock is in session memory too: a restart drops it.
+        holdingLogin: [capture, locked, setup, second, first].some((held) => held !== null),
         awaitingApproval: waiting?.state === "pending" || linking?.state === "pending",
         popupOpen: await popupOpen(),
         answering: answering > 0
@@ -3755,7 +3959,10 @@ browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
                 // Deliberately not waited on - an unlock should not sit on the
                 // network - but still in a turn, or the items it brings down could
                 // land after a switch and be read as the incoming account's.
-                void inTurn(() => sync(false));
+                void inTurn(async () => {
+                    await sync(false);
+                    await weighWaiting();
+                });
                 await badge();
                 if (ours) void leaveUnlockTab(sender.tab?.id);
                 return { ok: true, status: await status() };
@@ -3769,7 +3976,11 @@ browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
                     // would answer a different question than the one the button asks:
                     // being set aside is disuse, and so is being locked.
                     parkedVaults.clear();
-                    await Promise.all([CAPTURE.setValue(null), LOCKED_CAPTURE.setValue(null)]);
+                    await Promise.all([
+                        CAPTURE.setValue(null),
+                        LOCKED_CAPTURE.setValue(null),
+                        TOTP_SETUP.setValue(null)
+                    ]);
                     await LOCK_AT.setValue(null);
                 });
                 await badge();
@@ -4137,6 +4348,28 @@ browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
                 return page
                     ? inTurn(() => saveCaptured(page, request))
                     : { ok: false, error: await say("errors.noPage") };
+
+            case "totpSeen":
+                return page
+                    ? totpSeen(page, request)
+                    : { ok: false, error: await say("errors.noPage") };
+
+            case "totpPending":
+                return page
+                    ? { ok: true, setup: await inTurn(() => describeSetup(page)) }
+                    : { ok: false, error: await say("errors.noPage") };
+
+            case "totpSave":
+                return page
+                    ? inTurn(() => totpSave(page, request.create === true))
+                    : { ok: false, error: await say("errors.noPage") };
+
+            case "totpDismiss": {
+                // Kept, marked, so the page's next change does not offer it again.
+                const held = page ? await setupFor(page) : null;
+                if (held) await TOTP_SETUP.setValue({ ...held, dismissed: true });
+                return { ok: true };
+            }
 
             case "dismissCapture": {
                 await Promise.all([CAPTURE.setValue(null), LOCKED_CAPTURE.setValue(null)]);

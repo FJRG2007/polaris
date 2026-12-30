@@ -22,38 +22,14 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import * as qr from "@polaris/ui/qr-input";
 import { Camera, ImageUp, Loader2 } from "lucide-react";
+import { nativeDetector, qrReaders, useQrDrop } from "@/components/qr-drop";
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle } from "@polaris/ui";
 
 /** How often a frame is read. Fast enough to feel immediate, slow enough that
  *  the decode is not competing with the camera for the same thread. */
 const SCAN_INTERVAL_MS = 220;
-
-/** A ceiling on the picture handed in. A QR is a few hundred pixels; anything
- *  larger is decoded from a scaled copy rather than at full size, because a
- *  12-megapixel photograph is a second of work per attempt. */
-const MAX_SIDE = 1600;
-
-/** The browser's own barcode reader, where it has one (Chrome, Edge, recent
- *  Safari). Faster and better with a small or tilted code than the script
- *  decoder, which stays as the fallback everywhere else. */
-interface NativeDetector {
-    detect(source: ImageBitmapSource): Promise<{ rawValue: string }[]>;
-}
-
-function nativeDetector(): NativeDetector | null {
-    const Detector = (
-        window as unknown as {
-            BarcodeDetector?: new (options: { formats: string[] }) => NativeDetector;
-        }
-    ).BarcodeDetector;
-    if (!Detector) return null;
-    try {
-        return new Detector({ formats: ["qr_code"] });
-    } catch {
-        return null;
-    }
-}
 
 /** The dialog's words, in the caller's namespace. */
 export interface QrScanCopy {
@@ -68,6 +44,8 @@ export interface QrScanCopy {
     readonly denied?: string;
     readonly notFound: string;
     readonly notPicture: string;
+    /** A dragged picture's site would not hand it over; `notPicture` without one. */
+    readonly unreachable?: string;
 }
 
 /**
@@ -228,49 +206,35 @@ export function QrScanPanel({
     }, [open]);
 
 
-    const readPicture = async (picture: File) => {
-        setReading(true);
+    /** A picture, an address of one or the text itself, from any of the ways in. */
+    const read = async (drop: qr.QrDrop) => {
         setError("");
-        try {
-            const bitmap = await createImageBitmap(picture);
-            const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
-            const canvas = document.createElement("canvas");
-            canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-            canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-            const context = canvas.getContext("2d", { willReadFrequently: true });
-            if (!context) throw new Error("no canvas");
-            context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-            bitmap.close();
-            const frame = context.getImageData(0, 0, canvas.width, canvas.height);
-            const { default: jsQR } = await import("jsqr");
-            // Both ways round here, unlike the camera: a screenshot may be of a
-            // dark-mode page, where the code is light on dark and the ordinary
-            // reading finds nothing.
-            const value =
-                (await nativeDetector()
-                    ?.detect(canvas)
-                    .then((codes) => codes[0]?.rawValue)
-                    .catch(() => undefined)) ||
-                jsQR(frame.data, frame.width, frame.height, {
-                    inversionAttempts: "attemptBoth"
-                })?.data;
-            if (!value) {
-                setError(copy.notFound);
-                return;
-            }
-            const refusal = reject?.(value) ?? null;
-            if (refusal) {
-                setError(refusal);
-                return;
-            }
-            onFound(value);
+        if (acceptsText(drop.text)) {
+            onFound(drop.text);
             onDone();
-        } catch {
-            setError(copy.notPicture);
-        } finally {
-            setReading(false);
+            return;
         }
+        setReading(true);
+        let refusal: string | null = null;
+        const result = await qr.readQr(
+            { ...drop, text: "" },
+            (value) => {
+                refusal = reject?.(value) ?? null;
+                return refusal === null;
+            },
+            qrReaders
+        );
+        setReading(false);
+        if (result.ok) {
+            onFound(result.value);
+            onDone();
+        } else if (result.reason === "wrongCode" && refusal !== null) setError(refusal);
+        else if (result.reason === "noCode") setError(copy.notFound);
+        else if (result.reason === "unreachable") setError(copy.unreachable ?? copy.notPicture);
+        else setError(copy.notPicture);
     };
+
+    const target = useQrDrop(acceptsText, (drop) => void read(drop));
 
     /**
      * Paste, because that is what somebody with a screenshot actually does.
@@ -293,7 +257,7 @@ export function QrScanPanel({
             const picture = [...data.files].find((entry) => entry.type.startsWith("image/"));
             if (picture) {
                 event.preventDefault();
-                void readPicture(picture);
+                void read({ files: [picture], urls: [], text: "" });
                 return;
             }
             const text = data.getData("text/plain").trim();
@@ -311,7 +275,13 @@ export function QrScanPanel({
     }, [open]);
 
     return (
-        <div className="flex flex-col gap-3">
+        <div
+            className={`flex flex-col gap-3 rounded-md ${target.over ? "outline-dashed outline-2 outline-offset-4 outline-primary" : ""}`}
+            // Paste is the window listener's above: this element need not have focus.
+            onDragOver={target.handlers.onDragOver}
+            onDragLeave={target.handlers.onDragLeave}
+            onDrop={target.handlers.onDrop}
+        >
             <p className="text-sm text-muted-foreground">
                 {copy.intro}
             </p>
@@ -361,7 +331,7 @@ export function QrScanPanel({
                     // Cleared first, so choosing the same file twice
                     // after a failure still counts as a change.
                     event.target.value = "";
-                    if (picture) void readPicture(picture);
+                    if (picture) void read({ files: [picture], urls: [], text: "" });
                 }}
             />
         </div>

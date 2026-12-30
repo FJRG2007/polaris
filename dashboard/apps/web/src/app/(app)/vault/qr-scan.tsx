@@ -21,7 +21,8 @@ function useVaultScanCopy(): scan.QrScanCopy {
         upload: t("qr.upload"),
         noCamera: t("qr.noCamera"),
         notFound: t("qr.notFound"),
-        notPicture: t("qr.notPicture")
+        notPicture: t("qr.notPicture"),
+        unreachable: t("qr.unreachable")
     };
 }
 
@@ -41,9 +42,17 @@ export function QrScanDialog({
 }
 
 /** The same scanner shown in place of a dialog's own content, so it never opens a second modal. */
-export function QrScanPanel({ onFound, onDone }: { onFound: (value: string) => void; onDone: () => void }) {
+export function QrScanPanel({
+    onFound,
+    onDone,
+    reject
+}: {
+    onFound: (value: string) => void;
+    onDone: () => void;
+    reject?: (value: string) => string | null;
+}) {
     const copy = useVaultScanCopy();
-    return <scan.QrScanPanel open copy={copy} acceptsText={acceptsOtpauth} onFound={onFound} onDone={onDone} />;
+    return <scan.QrScanPanel open copy={copy} acceptsText={acceptsOtpauth} reject={reject} onFound={onFound} onDone={onDone} />;
 }
 
 /** The scanner's title, for the dialog it is shown in. */

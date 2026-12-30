@@ -94,6 +94,10 @@ describe("what a page may ask the worker for", () => {
                 "menuTarget",
                 "saveCaptured",
                 "totpNow",
+                "totpSeen",
+                "totpPending",
+                "totpSave",
+                "totpDismiss",
                 "launcherIndex",
                 "launcherOpen",
                 "launcherShow"

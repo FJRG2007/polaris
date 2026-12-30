@@ -73,6 +73,8 @@ export function parseTotp(value: string): TotpSettings | null {
 
 /** The code for a stored authenticator value right now, or null. */
 export async function totpCode(value: string): Promise<string | null> {
+    // A counter-based key has no code for "now": a time-based one would be wrong.
+    if (/^\s*otpauth:\/\/hotp\//i.test(value)) return null;
     const settings = parseTotp(value);
     if (!settings) return null;
     const key = fromBase32(settings.secret);

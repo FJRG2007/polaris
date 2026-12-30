@@ -319,6 +319,14 @@
         }
     },
     "inline": {
+        "totpSave": "Save the code for {name} in Polaris",
+        "totpAddsTo": "Adds it to the login {name}.",
+        "totpReplaces": "Replaces the key saved in {name}.",
+        "totpAsNew": "Saves it as a new login.",
+        "totpWithLogin": "Saves it with the login you just typed.",
+        "totpNewItem": "New login",
+        "totpSaved": "Saved in Polaris",
+        "totpFill": "Fill the code",
         "marks": {
             "login": "Fill from Polaris",
             "generate": "Make a password with Polaris",

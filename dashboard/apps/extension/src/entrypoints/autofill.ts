@@ -40,6 +40,8 @@
 
 import { storage } from "#imports";
 import { generatePassword } from "@polaris/core/password-generator";
+import { watchTotpSetup } from "@/lib/totp-offer";
+import { waitForVault } from "@/lib/wait-for-vault";
 import {
     GENERATOR_DEFAULTS,
     GENERATOR_KEY,
@@ -214,6 +216,21 @@ async function start(): Promise<void> {
     // navigation that submitting caused is what loaded this script, and the offer
     // is the whole reason anybody typed anything.
     void offerHeld(() => recapture());
+    // A two-factor setup on this page: a QR or a written key (lib/totp-offer.ts).
+    const totpSetup = watchTotpSetup({
+        t,
+        ourHost,
+        action,
+        codeBoxes: () =>
+            seen.fields.oneTimeCodeBoxes
+                .map((index) => seen.inputs[index])
+                .filter((box): box is HTMLInputElement => box !== undefined),
+        putCode,
+        loginSaved: () => {
+            barHost?.remove();
+            barHost = null;
+        }
+    });
     void finishClearing();
 
     const marks = new Map<Role, { field: HTMLInputElement; host: HTMLElement }>();
@@ -368,6 +385,7 @@ async function start(): Promise<void> {
 
         place();
         watchForBreaches(at(fields.newPassword));
+        totpSetup.look();
         claimPassword();
         claimCode();
     };
@@ -498,7 +516,7 @@ async function start(): Promise<void> {
                 if (offered && withCode.length === 0) return;
                 menu(field, withCode, t("inline.noCodes"), async (item) => {
                     const answer = await askBackground({ kind: "totpNow", id: item.id });
-                    if (answer.ok && "code" in answer) putCode(codeBoxes(field), answer.code);
+                    if (answer.ok && "remaining" in answer) putCode(codeBoxes(field), answer.code);
                 });
                 return;
             }
@@ -1901,11 +1919,6 @@ async function offerHeld(before?: () => Promise<void>): Promise<void> {
     if (reply.ok && "offer" in reply) bar(reply.offer, before);
 }
 
-/** How often a bar waiting on the vault asks whether it has opened, and for how
- *  long: the worker holds the login for five minutes. */
-const WAITING_LOOK_MS = 1500;
-const WAITING_FOR_MS = 5 * 60 * 1000;
-
 /**
  * "Unlock Polaris to save this login", when the vault could not take it.
  *
@@ -1933,11 +1946,7 @@ function waitingBar(offer: OfferedCapture, before?: () => Promise<void>): void {
         font: 13px/1.45 ui-sans-serif, system-ui, sans-serif;
         box-shadow: 0 10px 30px rgb(0 0 0 / 0.45);
     `;
-    let looking: ReturnType<typeof setInterval> | null = null;
-    const stop = (): void => {
-        if (looking !== null) clearInterval(looking);
-        looking = null;
-    };
+    let stop = (): void => {};
     const close = (): void => {
         stop();
         host.remove();
@@ -1956,26 +1965,7 @@ function waitingBar(offer: OfferedCapture, before?: () => Promise<void>): void {
     row.append(
         action(
             t(offer.kind === "locked" ? "inline.unlock" : "inline.connect"),
-            () => {
-                void askBackground({ kind: "openUnlock" });
-                if (looking !== null) return;
-                const started = Date.now();
-                // The popup unlocks in its own window, so nothing tells this page
-                // it happened: it asks, briefly, until the answer changes.
-                looking = setInterval(() => {
-                    if (!host.isConnected || Date.now() - started > WAITING_FOR_MS) {
-                        stop();
-                        return;
-                    }
-                    void askBackground({ kind: "pendingCapture" }).then((reply) => {
-                        if (!reply.ok || !("offer" in reply) || !host.isConnected) return;
-                        const next = reply.offer;
-                        if (next.kind === "locked" || next.kind === "unlinked") return;
-                        close();
-                        bar(next, before);
-                    });
-                }, WAITING_LOOK_MS);
-            },
+            () => void askBackground({ kind: "openUnlock" }),
             true
         ),
         action(t("inline.notNow"), () => {
@@ -1986,6 +1976,21 @@ function waitingBar(offer: OfferedCapture, before?: () => Promise<void>): void {
     panel.append(title, who, row);
     shadow.append(panel);
     document.body.append(host);
+    // Asked from the moment the bar is up, however the vault gets opened: its
+    // button, the toolbar, or a page that loaded after the sign-in moved on.
+    stop = waitForVault(async () => {
+        // Replaced by another bar, or closed: that one does its own asking.
+        if (barHost !== host) return true;
+        // A page that redrew its body took the bar with it.
+        if (!host.isConnected) document.body.append(host);
+        const reply = await askBackground({ kind: "pendingCapture" });
+        if (!reply.ok || !("offer" in reply) || barHost !== host) return false;
+        const next = reply.offer;
+        if (next.kind === "locked" || next.kind === "unlinked") return false;
+        close();
+        bar(next, before);
+        return true;
+    });
 }
 
 /** The bar in the corner is drawn once at a time, however many forms a page has. */

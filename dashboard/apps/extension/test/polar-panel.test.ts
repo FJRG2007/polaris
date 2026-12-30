@@ -71,10 +71,11 @@ describe("the frame", () => {
 
     it("adds nothing a web page may ask the worker for", () => {
         // The page is read by the panel itself; no message reads a tab. The two
-        // launcher messages are the on-page search, not the panel.
+        // launcher messages are the on-page search, not the panel. Four of the
+        // rest are saving a two-factor setup (lib/totp-offer.ts).
         expect(
             [...FROM_PAGE].filter((kind) => kind !== "polarBrowserStop" && !kind.startsWith("launcher"))
-        ).toHaveLength(15);
+        ).toHaveLength(19);
     });
 });
 
