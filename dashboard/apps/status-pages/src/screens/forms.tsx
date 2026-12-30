@@ -28,6 +28,8 @@ import {
 import { unwrap, useStatusT } from "./i18n";
 import {
     componentInput,
+    groupInput,
+    normalizeTags,
     incidentInput,
     incidentUpdateInput,
     maintenanceInput,
@@ -35,10 +37,13 @@ import {
     pageInput
 } from "../model/schemas";
 import { INCIDENT_IMPACTS, INCIDENT_STATES } from "../model/incidents";
+import { HISTORY_WINDOWS, OVERRIDE_STATES } from "../model/uptime";
+import { GROUP_COLLAPSE } from "../model/components";
 import {
     openIncidentAction,
     postIncidentUpdateAction,
     saveComponentAction,
+    saveGroupAction,
     saveMaintenanceAction,
     savePageAction
 } from "../actions/manage";
@@ -182,6 +187,7 @@ export interface PageFormValues {
     readonly description: string;
     readonly published: boolean;
     readonly subscribersEnabled: boolean;
+    readonly historyDays: number;
 }
 
 export function PageDialog({
@@ -277,6 +283,24 @@ export function PageDialog({
                             />
                         )}
                     </Field>
+                    <Field label={t("page.history")}>
+                        {(id) => (
+                            <Select
+                                id={id}
+                                value={values.historyDays.toString()}
+                                onValueChange={(days) =>
+                                    setValues((current) => ({
+                                        ...current,
+                                        historyDays: Number(days)
+                                    }))
+                                }
+                                options={HISTORY_WINDOWS.map((days) => ({
+                                    value: days.toString(),
+                                    label: t("page.historyDays", { days: days.toString() })
+                                }))}
+                            />
+                        )}
+                    </Field>
                     <div className="flex items-center justify-between gap-3">
                         <div className="min-w-0">
                             <p className="text-xs font-medium">{t("page.published")}</p>
@@ -298,7 +322,18 @@ export function PageDialog({
     );
 }
 
-export function ComponentDialog({
+export interface ComponentFormValues {
+    readonly id: string | null;
+    readonly name: string;
+    readonly description: string;
+    readonly groupId: string | null;
+    readonly statusOverride: string | null;
+    readonly link: string;
+    readonly tags: readonly string[];
+    readonly hidden: boolean;
+}
+
+export function GroupDialog({
     open,
     onOpenChange,
     pageId,
@@ -308,7 +343,7 @@ export function ComponentDialog({
     open: boolean;
     onOpenChange: (open: boolean) => void;
     pageId: string;
-    initial: { id: string | null; name: string; description: string };
+    initial: { id: string | null; name: string; collapse: string };
     onSaved: () => void;
 }) {
     const t = useStatusT();
@@ -317,6 +352,83 @@ export function ComponentDialog({
         if (open) setValues(initial);
     }, [open, initial]);
     const payload = { ...values, pageId };
+    return (
+        <FormDialog
+            open={open}
+            onOpenChange={onOpenChange}
+            title={initial.id ? t("group.editTitle") : t("group.newTitle")}
+            schema={groupInput}
+            values={payload}
+            submitLabel={initial.id ? t("actions.save") : t("actions.add")}
+            saved={initial.id ? { ...initial, pageId } : undefined}
+            onSubmit={async () => {
+                await unwrap(() => saveGroupAction(payload), t("errors.generic"));
+                onSaved();
+            }}
+        >
+            {(errors) => (
+                <>
+                    <Field label={t("component.name")} required error={errors.name}>
+                        {(id) => (
+                            <Input
+                                id={id}
+                                value={values.name}
+                                maxLength={80}
+                                onChange={(event) =>
+                                    setValues((current) => ({
+                                        ...current,
+                                        name: event.target.value
+                                    }))
+                                }
+                            />
+                        )}
+                    </Field>
+                    <Field label={t("group.collapse")}>
+                        {(id) => (
+                            <Select
+                                id={id}
+                                value={values.collapse}
+                                onValueChange={(collapse) =>
+                                    setValues((current) => ({ ...current, collapse }))
+                                }
+                                options={GROUP_COLLAPSE.map((value) => ({
+                                    value,
+                                    label: t(`group.collapseOptions.${value}`)
+                                }))}
+                            />
+                        )}
+                    </Field>
+                </>
+            )}
+        </FormDialog>
+    );
+}
+
+export function ComponentDialog({
+    open,
+    onOpenChange,
+    pageId,
+    initial,
+    groups,
+    onSaved
+}: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    pageId: string;
+    initial: ComponentFormValues;
+    groups: readonly { id: string; name: string }[];
+    onSaved: () => void;
+}) {
+    const t = useStatusT();
+    const [values, setValues] = useState(initial);
+    const [tags, setTags] = useState(initial.tags.join(", "));
+    useEffect(() => {
+        if (open) {
+            setValues(initial);
+            setTags(initial.tags.join(", "));
+        }
+    }, [open, initial]);
+    const payload = { ...values, tags: normalizeTags(tags), pageId };
     return (
         <FormDialog
             open={open}
@@ -364,6 +476,88 @@ export function ComponentDialog({
                             />
                         )}
                     </Field>
+                    <Field label={t("component.status")}>
+                        {(id) => (
+                            <Select
+                                id={id}
+                                value={values.statusOverride ?? "auto"}
+                                onValueChange={(state) =>
+                                    setValues((current) => ({
+                                        ...current,
+                                        statusOverride: state === "auto" ? null : state
+                                    }))
+                                }
+                                options={[
+                                    { value: "auto", label: t("component.automatic") },
+                                    ...OVERRIDE_STATES.map((state) => ({
+                                        value: state,
+                                        label: t(`state.${state}`)
+                                    }))
+                                ]}
+                            />
+                        )}
+                    </Field>
+                    {groups.length > 0 ? (
+                        <Field label={t("component.group")}>
+                            {(id) => (
+                                <Select
+                                    id={id}
+                                    value={values.groupId ?? "none"}
+                                    onValueChange={(group) =>
+                                        setValues((current) => ({
+                                            ...current,
+                                            groupId: group === "none" ? null : group
+                                        }))
+                                    }
+                                    options={[
+                                        { value: "none", label: t("component.noGroup") },
+                                        ...groups.map((group) => ({
+                                            value: group.id,
+                                            label: group.name
+                                        }))
+                                    ]}
+                                />
+                            )}
+                        </Field>
+                    ) : null}
+                    <Field label={t("component.link")} error={errors.link}>
+                        {(id) => (
+                            <Input
+                                id={id}
+                                type="url"
+                                value={values.link}
+                                maxLength={500}
+                                placeholder="https://"
+                                onChange={(event) =>
+                                    setValues((current) => ({
+                                        ...current,
+                                        link: event.target.value
+                                    }))
+                                }
+                            />
+                        )}
+                    </Field>
+                    <Field
+                        label={t("component.tags")}
+                        error={errors.tags}
+                        hint={t("component.tagsHint")}
+                    >
+                        {(id) => (
+                            <Input
+                                id={id}
+                                value={tags}
+                                onChange={(event) => setTags(event.target.value)}
+                            />
+                        )}
+                    </Field>
+                    <div className="flex items-center justify-between gap-3">
+                        <p className="min-w-0 text-xs font-medium">{t("component.hidden")}</p>
+                        <Switch
+                            checked={values.hidden}
+                            aria-label={t("component.hidden")}
+                            onChange={(hidden) => setValues((current) => ({ ...current, hidden }))}
+                        />
+                    </div>
                 </>
             )}
         </FormDialog>

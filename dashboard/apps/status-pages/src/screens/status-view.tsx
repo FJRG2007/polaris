@@ -7,6 +7,8 @@
  */
 
 import { cn } from "@polaris/ui";
+import { pageState } from "../model/uptime";
+import { groupOpen } from "../model/components";
 import type { ReactNode } from "react";
 import type { StatusTranslator } from "../lib/i18n";
 import type { PublicStatusPage } from "../lib/public";
@@ -14,7 +16,8 @@ import type { ComponentState, DayTone } from "../model/uptime";
 
 const STATE_DOT: Readonly<Record<ComponentState, string>> = {
     operational: "bg-success",
-    degraded: "bg-warning",
+    degraded: "bg-warning/60",
+    partial: "bg-warning",
     down: "bg-danger",
     maintenance: "bg-primary",
     unknown: "bg-muted-foreground/40"
@@ -45,6 +48,9 @@ export function StatusView({
 }) {
     const open = view.incidents.filter((incident) => incident.state !== "resolved");
     const past = view.incidents.filter((incident) => incident.state === "resolved");
+    const loose = view.components.filter(
+        (component) => !view.groups.some((group) => group.id === component.groupId)
+    );
     return (
         <div className="mx-auto w-full max-w-3xl space-y-8 px-4 py-8 sm:px-6">
             <header className="space-y-2">
@@ -115,72 +121,40 @@ export function StatusView({
                 {view.components.length === 0 ? (
                     <p className="text-sm text-muted-foreground">{t("public.noComponents")}</p>
                 ) : (
-                    <ul className="divide-y divide-border rounded-lg border border-border bg-card">
-                        {view.components.map((component) => (
-                            <li key={component.id} className="space-y-2 p-4">
-                                <div className="flex items-center justify-between gap-3">
-                                    <div className="min-w-0">
-                                        <p
-                                            className="truncate text-sm font-medium"
-                                            title={component.name}
+                    <>
+                        {loose.length > 0 ? (
+                            <Components components={loose} days={view.historyDays} t={t} />
+                        ) : null}
+                        {view.groups.map((group) => {
+                            const members = view.components.filter(
+                                (component) => component.groupId === group.id
+                            );
+                            const states = members.map((component) => component.state);
+                            const worst = pageState(states);
+                            return (
+                                <details key={group.id} open={groupOpen(group.collapse, states)}>
+                                    <summary className="flex cursor-pointer items-center justify-between gap-3 py-2">
+                                        <span
+                                            className="min-w-0 truncate text-sm font-medium"
+                                            title={group.name}
                                         >
-                                            {component.name}
-                                        </p>
-                                        {component.description ? (
-                                            <p className="break-words text-xs text-muted-foreground">
-                                                {component.description}
-                                            </p>
-                                        ) : null}
-                                    </div>
-                                    <span className="flex shrink-0 items-center gap-1.5 text-xs">
-                                        <span
-                                            className={cn(
-                                                "size-2 rounded-full",
-                                                STATE_DOT[component.state]
-                                            )}
-                                        />
-                                        {t(`state.${component.state}`)}
-                                    </span>
-                                </div>
-                                <div
-                                    className="flex h-7 items-stretch gap-px"
-                                    role="img"
-                                    aria-label={t("public.barsLabel")}
-                                >
-                                    {component.bars.map((bar) => (
-                                        <span
-                                            key={bar.day}
-                                            className={cn(
-                                                "min-w-0 flex-1 rounded-[1px]",
-                                                BAR[bar.tone]
-                                            )}
-                                            title={
-                                                bar.ratio === null
-                                                    ? t("public.barNoData", { day: bar.day })
-                                                    : t("public.barUptime", {
-                                                          day: bar.day,
-                                                          percent: (
-                                                              Math.floor(bar.ratio * 10_000) / 100
-                                                          ).toString()
-                                                      })
-                                            }
-                                        />
-                                    ))}
-                                </div>
-                                <div className="flex justify-between text-[0.6875rem] text-muted-foreground">
-                                    <span>{t("public.daysAgo")}</span>
-                                    <span>
-                                        {component.uptime === null
-                                            ? t("public.noData")
-                                            : t("public.uptime", {
-                                                  percent: component.uptime.toString()
-                                              })}
-                                    </span>
-                                    <span>{t("public.today")}</span>
-                                </div>
-                            </li>
-                        ))}
-                    </ul>
+                                            {group.name}
+                                        </span>
+                                        <span className="flex shrink-0 items-center gap-1.5 text-xs">
+                                            <span
+                                                className={cn(
+                                                    "size-2 rounded-full",
+                                                    STATE_DOT[worst]
+                                                )}
+                                            />
+                                            {t(`state.${worst}`)}
+                                        </span>
+                                    </summary>
+                                    <Components components={members} days={view.historyDays} t={t} />
+                                </details>
+                            );
+                        })}
+                    </>
                 )}
             </section>
 
@@ -197,6 +171,97 @@ export function StatusView({
                 )}
             </section>
         </div>
+    );
+}
+
+function Components({
+    components,
+    days,
+    t
+}: {
+    components: PublicStatusPage["components"];
+    days: number;
+    t: StatusTranslator;
+}) {
+    return (
+        <ul className="divide-y divide-border rounded-lg border border-border bg-card">
+            {components.map((component) => (
+                <li key={component.id} className="space-y-2 p-4">
+                    <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                            <p className="truncate text-sm font-medium" title={component.name}>
+                                {component.link ? (
+                                    <a
+                                        href={component.link}
+                                        target="_blank"
+                                        rel="noreferrer nofollow"
+                                        className="hover:underline"
+                                    >
+                                        {component.name}
+                                    </a>
+                                ) : (
+                                    component.name
+                                )}
+                            </p>
+                            {component.description ? (
+                                <p className="break-words text-xs text-muted-foreground">
+                                    {component.description}
+                                </p>
+                            ) : null}
+                            {component.tags.length > 0 ? (
+                                <ul className="mt-1 flex flex-wrap gap-1">
+                                    {component.tags.map((tag) => (
+                                        <li
+                                            key={tag}
+                                            className="max-w-full truncate rounded-full bg-muted px-2 text-[0.6875rem] text-muted-foreground"
+                                        >
+                                            {tag}
+                                        </li>
+                                    ))}
+                                </ul>
+                            ) : null}
+                        </div>
+                        <span className="flex shrink-0 items-center gap-1.5 text-xs">
+                            <span
+                                className={cn("size-2 rounded-full", STATE_DOT[component.state])}
+                            />
+                            {t(`state.${component.state}`)}
+                        </span>
+                    </div>
+                    <div
+                        className="flex h-7 items-stretch gap-px"
+                        role="img"
+                        aria-label={t("public.barsLabel", { days: days.toString() })}
+                    >
+                        {component.bars.map((bar) => (
+                            <span
+                                key={bar.day}
+                                className={cn("min-w-0 flex-1 rounded-[1px]", BAR[bar.tone])}
+                                title={
+                                    bar.ratio === null
+                                        ? t("public.barNoData", { day: bar.day })
+                                        : t("public.barUptime", {
+                                              day: bar.day,
+                                              percent: (
+                                                  Math.floor(bar.ratio * 10_000) / 100
+                                              ).toString()
+                                          })
+                                }
+                            />
+                        ))}
+                    </div>
+                    <div className="flex justify-between text-[0.6875rem] text-muted-foreground">
+                        <span>{t("public.daysAgo", { days: days.toString() })}</span>
+                        <span>
+                            {component.uptime === null
+                                ? t("public.noData")
+                                : t("public.uptime", { percent: component.uptime.toString() })}
+                        </span>
+                        <span>{t("public.today")}</span>
+                    </div>
+                </li>
+            ))}
+        </ul>
     );
 }
 

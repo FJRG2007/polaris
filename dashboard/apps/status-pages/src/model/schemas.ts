@@ -5,6 +5,8 @@
  */
 
 import { z } from "zod";
+import { GROUP_COLLAPSE } from "./components";
+import { HISTORY_WINDOWS, OVERRIDE_STATES } from "./uptime";
 import { INCIDENT_IMPACTS, INCIDENT_STATES } from "./incidents";
 
 const trimmed = (max: number) => z.string().trim().max(max);
@@ -32,15 +34,44 @@ export const pageInput = z.object({
     slug,
     description: trimmed(500).default(""),
     published: z.boolean().default(false),
-    subscribersEnabled: z.boolean().default(true)
+    subscribersEnabled: z.boolean().default(true),
+    historyDays: z
+        .number()
+        .refine((value) => (HISTORY_WINDOWS as readonly number[]).includes(value))
+        .default(90)
 });
 export type PageInput = z.infer<typeof pageInput>;
+
+/** A link visitors may follow: web addresses only. */
+const webLink = trimmed(500).refine(
+    (value) => value === "" || /^https?:\/\/[^\s/]+\S*$/i.test(value)
+);
+
+/** Tags as typed, separated by commas: trimmed, empties and repeats dropped. */
+export function normalizeTags(value: string): string[] {
+    return [...new Set(value.split(",").map((tag) => tag.trim()))].filter(Boolean);
+}
 
 export const componentInput = z.object({
     pageId: id,
     name: required(80),
-    description: trimmed(300).default("")
+    description: trimmed(300).default(""),
+    groupId: id.nullable().default(null),
+    statusOverride: z.enum(OVERRIDE_STATES).nullable().default(null),
+    link: webLink.default(""),
+    tags: z.array(required(30)).max(10).default([]),
+    hidden: z.boolean().default(false)
 });
+export type ComponentInput = z.infer<typeof componentInput>;
+
+export const groupInput = z.object({
+    pageId: id,
+    name: required(80),
+    collapse: z.enum(GROUP_COLLAPSE).default("expanded")
+});
+export type GroupInput = z.infer<typeof groupInput>;
+
+export const moveInput = z.object({ id, direction: z.enum(["up", "down"]) });
 
 export const incidentInput = z.object({
     pageId: id,

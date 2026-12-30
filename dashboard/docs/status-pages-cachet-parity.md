@@ -38,16 +38,16 @@ it), **gap** (not built), **n/a** (does not apply, with the reason).
 | Feature | Cachet | openstatus | Kener | maintenant | Polaris today | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | Components with name, description, order | yes | yes | monitors | yes | `packages/db/prisma/schema.prisma` StatusComponent | has |
-| Reorder components by hand | yes | yes | yes | yes | position is append-only (`SP/lib/manage.ts` addComponent) | gap |
-| Component groups, collapsed / expanded / expand on incident | yes | groups | page sections | - | none | gap |
-| Statuses: operational, performance issues, partial, major, maintenance | yes | yes | up/degraded/down | yes | operational, degraded, down, maintenance, unknown (`SP/model/uptime.ts`) | gap: partial vs major |
-| Status set by hand, override of the automatic one | yes | via reports | yes | yes | none | gap |
-| Component without monitors (third party) | yes | static | yes | - | component with no monitor reads "unknown" | gap (needs manual status) |
-| Component link, tags | yes | - | tags | - | none | gap |
-| Hidden component | yes | - | yes | yes | none | gap |
+| Reorder components by hand | yes | yes | yes | yes | position is append-only (`SP/lib/manage.ts` addComponent) | done C (up and down, `SP/lib/manage.ts` moveComponent; test `components.test.ts`) |
+| Component groups, collapsed / expanded / expand on incident | yes | groups | page sections | - | none | done C (`SP/model/components.ts`, `SP/screens/status-view.tsx`) |
+| Statuses: operational, performance issues, partial, major, maintenance | yes | yes | up/degraded/down | yes | operational, degraded, down, maintenance, unknown (`SP/model/uptime.ts`) | done C (`SP/model/uptime.ts`) |
+| Status set by hand, override of the automatic one | yes | via reports | yes | yes | none | done C |
+| Component without monitors (third party) | yes | static | yes | - | component with no monitor reads "unknown" | done C (its status is set by hand) |
+| Component link, tags | yes | - | tags | - | none | done C |
+| Hidden component | yes | - | yes | yes | none | done C (page, feeds and notices) |
 | Automatic status from checks | yes | yes | yes | yes | `SP/model/uptime.ts` componentState, `SP/lib/public.ts` | has |
 | Uptime history bars | 90 days | configurable | configurable, per device | - | 90 days (`SP/screens/status-view.tsx`) | has |
-| History window and calculation settings | yes | yes | yes | - | fixed | gap |
+| History window and calculation settings | yes | yes | yes | - | fixed | done C for the window (30, 60 or 90 days); one calculation (share of successful runs), no other method |
 
 ## Incidents
 

@@ -18,6 +18,8 @@ import { normalizeDestination, PUBLIC_CHANNELS } from "../model/subscriptions";
 import {
     componentInput,
     customDomainInput,
+    groupInput,
+    moveInput,
     idInput,
     incidentInput,
     incidentUpdateInput,
@@ -106,6 +108,42 @@ export async function deleteComponentAction(input: unknown): Promise<Outcome<obj
     if (!parsed.success) return invalid();
     return pageOutcome([{ components: [parsed.data.id] }], async () => {
         await manage.deleteComponent(parsed.data.id);
+        return {};
+    });
+}
+
+export async function moveComponentAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = moveInput.safeParse(input);
+    if (!parsed.success) return invalid();
+    return pageOutcome([{ components: [parsed.data.id] }], async () => {
+        await manage.moveComponent(parsed.data.id, parsed.data.direction);
+        return {};
+    });
+}
+
+export async function saveGroupAction(input: unknown): Promise<Outcome<{ id: string }>> {
+    const id = optionalId.safeParse(input);
+    const group = groupInput.safeParse(input);
+    if (!id.success || !group.success) return invalid();
+    const groupId = id.data.id;
+    const targets = [{ page: group.data.pageId }, ...(groupId ? [{ group: groupId }] : [])];
+    return pageOutcome(targets, () => manage.saveGroup(groupId, group.data));
+}
+
+export async function deleteGroupAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = idInput.safeParse(input);
+    if (!parsed.success) return invalid();
+    return pageOutcome([{ group: parsed.data.id }], async () => {
+        await manage.deleteGroup(parsed.data.id);
+        return {};
+    });
+}
+
+export async function moveGroupAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = moveInput.safeParse(input);
+    if (!parsed.success) return invalid();
+    return pageOutcome([{ group: parsed.data.id }], async () => {
+        await manage.moveGroup(parsed.data.id, parsed.data.direction);
         return {};
     });
 }

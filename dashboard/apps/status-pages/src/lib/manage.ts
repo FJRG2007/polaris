@@ -12,7 +12,8 @@ import { host } from "@polaris/app-host";
 import { announce } from "./notices";
 import { StatusRefusal } from "./outcome";
 import { trySyncStatusEdge } from "./edge";
-import type { PageInput } from "../model/schemas";
+import { moved } from "../model/components";
+import type { ComponentInput, GroupInput, PageInput } from "../model/schemas";
 import { transition, type IncidentState } from "../model/incidents";
 
 export interface PageSummary {
@@ -85,10 +86,21 @@ export interface PageDetail {
     readonly published: boolean;
     readonly subscribersEnabled: boolean;
     readonly customDomain: string | null;
+    readonly historyDays: number;
+    readonly groups: readonly {
+        readonly id: string;
+        readonly name: string;
+        readonly collapse: string;
+    }[];
     readonly components: readonly {
         readonly id: string;
         readonly name: string;
         readonly description: string;
+        readonly groupId: string | null;
+        readonly statusOverride: string | null;
+        readonly link: string;
+        readonly tags: readonly string[];
+        readonly hidden: boolean;
         readonly checks: readonly CheckView[];
     }[];
     readonly incidents: readonly {
@@ -127,12 +139,22 @@ export async function pageDetail(id: string): Promise<PageDetail> {
             published: true,
             subscribersEnabled: true,
             customDomain: true,
+            historyDays: true,
+            groups: {
+                orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+                select: { id: true, name: true, collapse: true }
+            },
             components: {
                 orderBy: [{ position: "asc" }, { createdAt: "asc" }],
                 select: {
                     id: true,
                     name: true,
                     description: true,
+                    groupId: true,
+                    statusOverride: true,
+                    link: true,
+                    tags: true,
+                    hidden: true,
                     monitors: {
                         orderBy: { createdAt: "asc" },
                         select: { check: { select: MONITOR_SELECT } }
@@ -307,7 +329,20 @@ export async function checkCustomDomain(id: string): Promise<DomainStatus | null
     return domainStatus(page.customDomain, routed);
 }
 
-export async function addComponent(input: { pageId: string; name: string; description: string }) {
+/** A group named on a component must be one of that page's. */
+async function assertGroupOn(pageId: string, groupId: string | null | undefined): Promise<void> {
+    if (!groupId) return;
+    const group = await prisma.statusComponentGroup.findFirst({
+        where: { id: groupId, pageId },
+        select: { id: true }
+    });
+    if (!group) throw new StatusRefusal("errors.groupGone");
+}
+
+export async function addComponent(
+    input: Pick<ComponentInput, "pageId" | "name" | "description"> & Partial<ComponentInput>
+) {
+    await assertGroupOn(input.pageId, input.groupId);
     const last = await prisma.statusComponent.findFirst({
         where: { pageId: input.pageId },
         orderBy: { position: "desc" },
@@ -319,12 +354,94 @@ export async function addComponent(input: { pageId: string; name: string; descri
     });
 }
 
-export async function updateComponent(id: string, input: { name: string; description: string }) {
-    await prisma.statusComponent.update({ where: { id }, data: input });
+export async function updateComponent(id: string, input: ComponentInput) {
+    // The page is matched, never written: a component cannot change pages.
+    const { pageId, ...data } = input;
+    await assertGroupOn(pageId, data.groupId);
+    const changed = await prisma.statusComponent.updateMany({ where: { id, pageId }, data });
+    if (changed.count === 0) throw new StatusRefusal("errors.pageGone");
 }
 
 export async function deleteComponent(id: string) {
     await prisma.statusComponent.deleteMany({ where: { id } });
+}
+
+/** Moves a component one step among those of its own group. */
+export async function moveComponent(id: string, direction: "up" | "down"): Promise<void> {
+    const component = await prisma.statusComponent.findUnique({
+        where: { id },
+        select: { pageId: true, groupId: true }
+    });
+    if (!component) throw new StatusRefusal("errors.pageGone");
+    const siblings = await prisma.statusComponent.findMany({
+        where: { pageId: component.pageId, groupId: component.groupId },
+        orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+        select: { id: true }
+    });
+    const order = moved(
+        siblings.map((row) => row.id),
+        id,
+        direction
+    );
+    if (!order) return;
+    await prisma.$transaction(
+        order.map((row, index) =>
+            prisma.statusComponent.update({ where: { id: row }, data: { position: index + 1 } })
+        )
+    );
+}
+
+export async function saveGroup(id: string | null, input: GroupInput): Promise<{ id: string }> {
+    const { pageId, ...data } = input;
+    if (id) {
+        const changed = await prisma.statusComponentGroup.updateMany({
+            where: { id, pageId },
+            data
+        });
+        if (changed.count === 0) throw new StatusRefusal("errors.groupGone");
+        return { id };
+    }
+    const last = await prisma.statusComponentGroup.findFirst({
+        where: { pageId },
+        orderBy: { position: "desc" },
+        select: { position: true }
+    });
+    return prisma.statusComponentGroup.create({
+        data: { ...input, position: (last?.position ?? 0) + 1 },
+        select: { id: true }
+    });
+}
+
+/** Removes a group; its components stay on the page, outside any group. */
+export async function deleteGroup(id: string): Promise<void> {
+    await prisma.statusComponentGroup.deleteMany({ where: { id } });
+}
+
+export async function moveGroup(id: string, direction: "up" | "down"): Promise<void> {
+    const group = await prisma.statusComponentGroup.findUnique({
+        where: { id },
+        select: { pageId: true }
+    });
+    if (!group) throw new StatusRefusal("errors.groupGone");
+    const siblings = await prisma.statusComponentGroup.findMany({
+        where: { pageId: group.pageId },
+        orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+        select: { id: true }
+    });
+    const order = moved(
+        siblings.map((row) => row.id),
+        id,
+        direction
+    );
+    if (!order) return;
+    await prisma.$transaction(
+        order.map((row, index) =>
+            prisma.statusComponentGroup.update({
+                where: { id: row },
+                data: { position: index + 1 }
+            })
+        )
+    );
 }
 
 /**

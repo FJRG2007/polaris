@@ -27,7 +27,8 @@
         "monitorGone": "This monitor no longer exists.",
         "tooMany": "Too many attempts. Try again in an hour.",
         "notDelivered": "The confirmation could not be delivered. Check the address and try again.",
-        "subscriptionGone": "This subscription no longer exists."
+        "subscriptionGone": "This subscription no longer exists.",
+        "groupGone": "This group no longer exists."
     },
     "list": {
         "title": "Status pages",
@@ -43,10 +44,11 @@
         "share": "Share access",
         "headline": {
             "operational": "All systems operational",
-            "degraded": "Some systems are degraded",
-            "down": "Some systems are down",
+            "degraded": "Some systems have performance issues",
+            "down": "Major outage",
             "maintenance": "Maintenance in progress",
-            "unknown": "No checks have run yet"
+            "unknown": "No checks have run yet",
+            "partial": "Partial outage"
         },
         "newTitle": "New status page",
         "editTitle": "Page settings",
@@ -66,7 +68,9 @@
         "draftNotice": "This page is a draft. Its address shows nothing until you publish it.",
         "deleteTitle": "Delete this page",
         "deleteBody": "Removes the page, its components, checks, history and incidents. This cannot be undone.",
-        "delete": "Delete page"
+        "delete": "Delete page",
+        "history": "Uptime history",
+        "historyDays": "{days} days"
     },
     "public": {
         "openIncidents": "Current incidents",
@@ -76,10 +80,10 @@
         "affects": "Affects {names}",
         "components": "Services",
         "noComponents": "Nothing is listed on this page yet.",
-        "barsLabel": "Uptime over the last 90 days",
+        "barsLabel": "Uptime over the last {days} days",
         "barNoData": "{day}: no data",
         "barUptime": "{day}: {percent}% up",
-        "daysAgo": "90 days ago",
+        "daysAgo": "{days} days ago",
         "noData": "No data yet",
         "uptime": "{percent}% uptime",
         "today": "Today",
@@ -88,10 +92,11 @@
     },
     "state": {
         "operational": "Operational",
-        "degraded": "Degraded",
-        "down": "Down",
+        "degraded": "Performance issues",
+        "down": "Major outage",
         "maintenance": "Maintenance",
-        "unknown": "No data"
+        "unknown": "No data",
+        "partial": "Partial outage"
     },
     "impact": {
         "minor": "Minor",
@@ -112,7 +117,20 @@
         "namePlaceholder": "Website",
         "description": "Description",
         "edit": "Edit service",
-        "delete": "Delete service"
+        "delete": "Delete service",
+        "status": "Status",
+        "automatic": "From monitors",
+        "group": "Group",
+        "noGroup": "No group",
+        "link": "Link",
+        "tags": "Tags",
+        "tagsHint": "Separate with commas.",
+        "hidden": "Hide from the public page",
+        "isHidden": "Hidden",
+        "move": {
+            "up": "Move up",
+            "down": "Move down"
+        }
     },
     "check": {
         "kinds": {
@@ -184,7 +202,8 @@
         "component": "service",
         "check": "check",
         "incident": "incident",
-        "maintenance": "maintenance"
+        "maintenance": "maintenance",
+        "group": "group"
     },
     "domain": {
         "heading": "Custom domain",
@@ -282,6 +301,19 @@
             "scheduled": "Scheduled maintenance",
             "started": "Maintenance started",
             "completed": "Maintenance completed"
+        }
+    },
+    "group": {
+        "add": "Add group",
+        "newTitle": "New group",
+        "editTitle": "Edit group",
+        "edit": "Edit group",
+        "delete": "Delete group",
+        "collapse": "Starts",
+        "collapseOptions": {
+            "expanded": "Expanded",
+            "collapsed": "Collapsed",
+            "incident": "Expanded during incidents"
         }
     }
 }

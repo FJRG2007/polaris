@@ -7,7 +7,20 @@
 import { HISTORY_DAYS, dayKey, dayStart, type DayRollup } from "@polaris/core";
 
 export type DayTone = "none" | "ok" | "degraded" | "down";
-export type ComponentState = "operational" | "degraded" | "down" | "maintenance" | "unknown";
+/** The states a component can be put in by hand. `degraded` is performance
+ *  issues, `partial` a partial outage and `down` a major one. */
+export const OVERRIDE_STATES = [
+    "operational",
+    "degraded",
+    "partial",
+    "down",
+    "maintenance"
+] as const;
+
+export type ComponentState = (typeof OVERRIDE_STATES)[number] | "unknown";
+
+/** The history windows a page can draw; runs are kept for the longest. */
+export const HISTORY_WINDOWS = [30, 60, 90] as const;
 
 export interface DayBar {
     readonly day: string;
@@ -47,18 +60,21 @@ export function dayBars(rollups: readonly DayRollup[], now: Date, days = HISTORY
     return bars;
 }
 
-/** A component's state now, from its checks' last results and whether a
- *  maintenance window covers it. */
+/** A component's state now: what was set by hand, else from its checks' last
+ *  results and whether a maintenance window covers it. */
 export function componentState(
     lastStatuses: readonly (string | null)[],
-    inMaintenance: boolean
+    inMaintenance: boolean,
+    override: string | null = null
 ): ComponentState {
+    const manual = OVERRIDE_STATES.find((state) => state === override);
+    if (manual) return manual;
     if (inMaintenance) return "maintenance";
     const known = lastStatuses.filter((status): status is string => status !== null);
     if (known.length === 0) return "unknown";
     const down = known.filter((status) => status === "down").length;
     if (down === 0) return "operational";
-    return down === known.length ? "down" : "degraded";
+    return down === known.length ? "down" : "partial";
 }
 
 const SEVERITY: Readonly<Record<ComponentState, number>> = {
@@ -66,7 +82,8 @@ const SEVERITY: Readonly<Record<ComponentState, number>> = {
     operational: 1,
     maintenance: 2,
     degraded: 3,
-    down: 4
+    partial: 4,
+    down: 5
 };
 
 /** The page's headline: its worst component. */
