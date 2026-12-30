@@ -2,7 +2,11 @@
 // around it (traffic, a map screen, a menu) builds the same three parts itself, as Skyline Roam's main.js does.
 import { CameraSystem } from './camera/cameras.js';
 import { Shooter } from './combat/shooter.js';
+import { isTypingInField } from './dom.js';
+import { canonical } from './input/keybindings.js';
 import { PlayerController } from './player/controllers.js';
+import { handleInteractKey, interact, interaction } from './vehicles/interaction.js';
+import { VehiclePrompt } from './vehicles/prompt.js';
 
 /**
  * @param {object} options
@@ -26,6 +30,14 @@ export function createShooterGame({ scene, canvas, world, theme, mode, colliders
   });
   shooter.onShot = onShot;
   shooter.onImpact = onImpact;
+  const hasVehicles = Object.keys(world.vehicles).length > 0;
+  const refused = (action) => { if (action?.blocked) prompt.refuse(action.blocked); };
+  const prompt = hasVehicles ? new VehiclePrompt(() => refused(interact(controller))) : null;
+  if (hasVehicles) {
+    window.addEventListener('keydown', (e) => {
+      if (!isTypingInField(e)) handleInteractKey(canonical(e.code), e, controller, false, refused);
+    });
+  }
   return {
     controller,
     cameraSystem,
@@ -35,6 +47,7 @@ export function createShooterGame({ scene, canvas, world, theme, mode, colliders
       controller.update(dt, elapsed);
       cameraSystem.update(dt, elapsed);
       shooter.update(dt);
+      prompt?.update(dt, interaction(controller));
     },
     /** What other players are sent about this one: the networking hook of a game with rooms. */
     snapshot() {

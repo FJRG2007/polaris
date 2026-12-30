@@ -442,7 +442,7 @@ body.hud-minimized .toolbar > :not(#btn-toggle-hud) {
 
 
 /* ------------------------------------------------------------------------------------------------------------------
-   Top right: toolbar (time of day, teleport, map, clean view)
+   Top right: toolbar (time of day, map, clean view)
    ------------------------------------------------------------------------------------------------------------------ */
 .toolbar {
   display: flex;
@@ -555,14 +555,13 @@ body.hud-minimized .icon-show {
 .tool-btn:active,
 .time-btn:active,
 .icon-btn:active,
-.mode-btn:active,
 .camera-current:active,
 .pop-item:active {
   transform: scale(0.97);
 }
 
 /* ------------------------------------------------------------------------------------------------------------------
-   Popovers (teleport destinations, cameras)
+   Popovers (graphics, cameras)
    ------------------------------------------------------------------------------------------------------------------ */
 .popover {
   position: fixed;
@@ -831,71 +830,14 @@ body.hud-minimized .icon-show {
   margin-left: 4px;
 }
 
-.mode-switch {
-  position: relative;
-  display: flex;
-  gap: 2px;
-  padding: 5px;
-}
 
 /* The taxi-yellow pill glides to the selected mode (positioned by main.js) */
-.mode-indicator {
-  position: absolute;
-  z-index: 0;
-  top: 5px;
-  bottom: 5px;
-  left: 0;
-  width: var(--ind-w, 0px);
-  transform: translateX(var(--ind-x, 0px));
-  border-radius: 12px;
-  background: var(--taxi);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -1px 0 rgba(0, 0, 0, 0.12), 0 4px 12px -4px rgba(0, 0, 0, 0.5);
-  transition: transform 0.45s var(--ease-out), width 0.45s var(--ease-out);
-}
 
-.mode-btn {
-  position: relative;
-  z-index: 1;
-  height: 42px;
-  padding: 0 12px 0 11px;
-  border-radius: 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13.5px;
-  font-weight: 600;
-  white-space: nowrap;
-  color: var(--text-2);
-  transition: color 0.25s ease, background-color 0.2s ease;
-}
 
-.mode-btn:hover {
-  color: var(--text);
-  background: var(--hover);
-}
 
-.mode-btn.active,
-.mode-btn.active:hover {
-  color: var(--taxi-ink);
-  background: transparent;
-}
 
-.mode-btn .icon {
-  width: 20px;
-  height: 20px;
-  stroke-width: 1.7;
-}
 
-.mode-btn kbd {
-  margin-left: 2px;
-  transition: color 0.25s ease, background-color 0.25s ease;
-}
 
-.mode-btn.active kbd {
-  color: rgba(23, 20, 10, 0.62);
-  background: rgba(23, 20, 10, 0.1);
-  box-shadow: none;
-}
 
 /* ------------------------------------------------------------------------------------------------------------------
    Bottom right: speed cluster & camera switcher
@@ -1305,14 +1247,11 @@ body[data-mode='helicopter'] .gauge-alt {
 
 @media (max-width: 1240px) {
   .controls-hint { display: none; }
-  .mode-btn kbd { display: none; }
 }
 
 @media (max-width: 1080px) {
-  .mode-label,
   .tool-label,
   .tool-btn kbd { display: none; }
-  .mode-btn { padding: 0 12px; }
   .tool-btn:not(.icon-only):not(.fullmap-close) { gap: 4px; padding: 0 9px; }
 }
 
@@ -1457,8 +1396,6 @@ body.touch-enabled .time-btn.active { height: 44px; min-width: 44px; padding: 0 
 body.touch-enabled .tool-btn { min-width: 44px; min-height: 44px; }
 body.touch-enabled .tool-label { display: none; }
 body.touch-enabled .hud-bottom-center { bottom: max(var(--edge), env(safe-area-inset-bottom)); }
-body.touch-enabled .mode-label { display: block; font-size: 10px; }
-body.touch-enabled .mode-btn { width: 62px; height: 48px; padding: 0; flex-direction: column; justify-content: center; gap: 3px; }
 body.touch-enabled .hud-bottom-right { top: calc(max(var(--edge), env(safe-area-inset-top)) + 62px); right: max(var(--edge), env(safe-area-inset-right)); bottom: auto; }
 body.touch-enabled .cluster { width: 230px; }
 body.touch-enabled .camera-switch { border: 0; }
@@ -1840,4 +1777,9 @@ body.touch-enabled .pop-item { min-height: 44px; }
    Menus, the map, popovers and a freed mouse clear the class (engine/shooter/camera/cameras.js) */
 body.cursor-hidden canvas {
   cursor: none !important;
+}
+
+/* The speedometer belongs to a vehicle */
+body[data-mode="person"] .gauge {
+  display: none;
 }

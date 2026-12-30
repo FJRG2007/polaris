@@ -1,4 +1,4 @@
-// The game menu (Esc, the menu button, or Start on a gamepad): resume, graphics, controls, sound, mode and, when the
+// The game menu (Esc, the menu button, or Start on a gamepad): resume, graphics, controls, sound and, when the
 // framing page can take the reader back to its list of games, exit. In a call it also has the call's microphone, the
 // way back to the call and the hang-up: the call's own bar is out of reach of a gamepad, and of the keyboard while the
 // game has it. The game pauses while it is open (main.js stops
@@ -8,7 +8,7 @@ import { t, formatNumber, onLocaleChange } from '../i18n.js';
 import { callAction, callControls, exitAvailable, exitGame, onCallControls, onExitAvailability } from '../embed.js';
 
 import { bindings, canonical, keyLabel } from '../input/keybindings.js';
-const VIEWS = ['main', 'graphics', 'controls', 'sound', 'mode'];
+const VIEWS = ['main', 'graphics', 'controls', 'sound'];
 const FOCUSABLE = 'button:not([hidden]):not(:disabled), input:not(:disabled)';
 
 class GameMenu {
@@ -299,7 +299,6 @@ class GameMenu {
     value('graphics', this.quality());
     value('pads', this.pads?.status() ?? '');
     value('sound', !audio.supported ? '' : audio.enabled ? formatNumber(audio.volume, { style: 'percent' }) : t('menu.off'));
-    value('mode', t(`modes.${this.mode()}`));
     this.soundToggle.setAttribute('aria-checked', String(audio.enabled));
     this.soundToggle.disabled = !audio.supported;
     this.volume.disabled = !audio.supported || !audio.enabled;

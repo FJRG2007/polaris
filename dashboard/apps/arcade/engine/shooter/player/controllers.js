@@ -2,7 +2,9 @@ import * as THREE from 'three/webgpu';
 import { CHARACTERS } from '../combat/define-weapons.js';
 import { isTypingInField } from '../dom.js';
 import { PersonCrowd, PersonRig } from '../characters/pedestrians.js';
-import { CarBoarding } from '../characters/car-boarding.js';
+import { BikeBoarding, CarBoarding } from '../characters/car-boarding.js';
+import { FleeingDrivers } from '../characters/fleeing.js';
+import { VehicleFleet, doorPoint } from '../vehicles/fleet.js';
 import { HEADLIGHTS } from '../world/vehicle-lights.js';
 import {
   HELI_CRUISE_SPEED, KEY_BINDINGS, PERSON_MOVE, approachVelocity, arrivalFor, cameraRelativeMove, createJumpState, createTurnSignal,
@@ -16,6 +18,11 @@ import { FAR_RING_MAX, mapClamp, overlapsBodies, overlapsFootprints, placeArriva
 // Player models, animation and movement for walking, driving, cycling and flying.
 
 const groundCollider = { type: 'ground' };
+// Faster than this (m/s) nobody steps out, nor higher than this above the ground (m)
+const EXIT_SPEED = 9;
+const EXIT_HEIGHT = 1.2;
+// Where a helicopter's cockpit seat sits, against the one a car's boarding is posed for
+const HELI_SEAT = new THREE.Vector3(0.1, 0.35, 1.3);
 
 function driveSpeed(speed, throttle, dt, drive) {
   // Turning can project tiny sideways motion back into speed after braking to zero.
@@ -106,6 +113,10 @@ function buildingContact(c, x, y, z, body, contact) {
 }
 
 
+/** Which side of a body a point is on: 1 its +X, -1 the other. */
+const sideOf = (body, point) =>
+  (Math.cos(body.heading) * (point.x - body.position.x) - Math.sin(body.heading) * (point.z - body.position.z) < 0 ? -1 : 1);
+
 /**
  * The player's bodies: on foot and in the world's vehicles. The world (world/define-world.js) says where the ground is,
  * where bodies start and which vehicles there are.
@@ -156,7 +167,99 @@ class PlayerController {
       }
     });
 
+    this.fleet = new VehicleFleet(this);
+    this.fleeing = new FleeingDrivers(this);
+    this._boardings = new Map();
+
     this.bindKeyboard();
+  }
+
+  /** Puts a vehicle's body at (x, z), at rest, without the player going with it. */
+  moveBody(mode, x, z, heading) {
+    const ent = this.entities[mode];
+    ent.position.set(x, this.getGroundHeight(x, z) + (mode === 'helicopter' ? 0.25 : 0), z);
+    ent.heading = heading;
+    this.stopBody(ent);
+    ent.mesh.position.copy(ent.position);
+    ent.mesh.rotation.y = heading;
+    ent.mesh.updateMatrixWorld(true);
+  }
+
+  stopBody(ent) {
+    for (const field of ['speed', 'vx', 'vz', 'angularVel', 'steerAngle', 'verticalSpeed', 'turbo', 'pitchAngle', 'rollAngle', 'leanAngle']) {
+      if (field in ent) ent[field] = 0;
+    }
+    ent.tiltPivot?.rotation.set(0, 0, 0);
+    ent.leanPivot?.rotation.set(0, 0, 0);
+    ent.turnSignal = null;
+    ent.carState?.value.set(0, 0, 0, 0);
+  }
+
+  /** Why the player cannot step out right now: 'fast', 'airborne', or null. */
+  exitBlocked() {
+    const ent = this.getActiveEntity();
+    const height = ent.position.y - this.getGroundHeight(ent.position.x, ent.position.z);
+    if (this.activeMode === 'helicopter' && height > EXIT_HEIGHT) return 'airborne';
+    return Math.abs(ent.speed) > EXIT_SPEED ? 'fast' : null;
+  }
+
+  /** Moves a standing person out of whatever solid they are in. */
+  pushOut(pos, radius) {
+    const mode = this.activeMode;
+    this.activeMode = 'person';
+    this.resolveHorizontalCollision(pos, radius);
+    this.activeMode = mode;
+  }
+
+  /** Whether a person fits standing at (x, z). */
+  personFits(x, z) {
+    const at = { x, y: this.getGroundHeight(x, z), z };
+    this.pushOut(at, 0.48);
+    return Math.hypot(at.x - x, at.z - z) < 0.02;
+  }
+
+  /** Beside a vehicle's doors, the driver's first, else the nearest clear spot around it. */
+  placeBeside(mode) {
+    const ent = this.entities[mode];
+    const body = { x: ent.position.x, z: ent.position.z, heading: ent.heading };
+    const { doors } = this.world.vehicles[mode];
+    for (const door of doors) {
+      const point = doorPoint(body, door);
+      if (this.personFits(point.x, point.z)) return { ...point, door };
+    }
+    for (let radius = 2.4; radius <= 12; radius += 1.2) {
+      for (let i = 0; i < 16; i++) {
+        const angle = body.heading + Math.PI / 2 + (i * Math.PI) / 8;
+        const point = { x: body.x + Math.sin(angle) * radius, z: body.z + Math.cos(angle) * radius };
+        if (this.personFits(point.x, point.z)) return { ...point, door: null };
+      }
+    }
+    return { ...doorPoint(body, doors[0]), door: null };
+  }
+
+  /** The scene of getting into or out of `mode`'s body; `side` is the one a bicycle is got on from (1: its +X). */
+  board(mode, entering, side = 1) {
+    const ent = this.entities[mode];
+    const { kind } = this.world.vehicles[mode];
+    if (kind === 'bike' && !ent.bikeFrame) return;
+    let scene = this._boardings.get(mode);
+    if (!scene) {
+      let anchor = ent.mesh;
+      if (kind === 'heli') {
+        anchor = new THREE.Object3D();
+        anchor.position.copy(HELI_SEAT);
+        ent.mesh.add(anchor);
+      }
+      scene = kind === 'bike' ? new BikeBoarding(ent) : new CarBoarding(ent, { anchor, door: kind === 'car' });
+      this._boardings.set(mode, scene);
+    }
+    this.boarding = scene;
+    scene.start(entering, side);
+  }
+
+  /** The driver of a car about to be taken gets out and runs. */
+  driverFlees(car) {
+    this.fleeing.start(car, this.entities.person.position);
   }
 
   setCollisionListener(listener) {
@@ -200,13 +303,11 @@ class PlayerController {
         if (bindings.modes.crouch === 'hold') this.setCrouch(isDown);
         else if (isDown) this.toggleCrouch();
       }
-      // Space is also the handbrake; E climbs and signals, so the handbrake is Space alone
+      // Space is also the handbrake
       if (code === 'Space' && !typed) {
         this._keyboardKeys.handbrake = isDown;
         this._blendInput('handbrake');
       }
-      // On foot E gets into a vehicle (main.js); it climbs only once flying
-      if (code === 'KeyE' && isDown && this.activeMode === 'person') return;
       const action = actionsByCode.get(code);
       // A key pressed with Ctrl or Cmd is the browser's shortcut, not a move: Ctrl+W must not also drive forward while
       // the tab asks whether to close.
@@ -314,27 +415,33 @@ class PlayerController {
       active._riderHidden = false;
       active._posedX = NaN;
     }
-    const car = this.entities.car;
-    // Between on foot and the wheel the driver is seen getting in or out
-    const pair = `${from}>${mode}`;
-    if (switching && car?.mesh && (pair === 'person>car' || pair === 'car>person')) {
-      this.boarding ??= new CarBoarding(car);
-      this.boarding.start(mode === 'car');
-      if (mode === 'person') this.stepOut(car, active);
+    if (switching && from === 'person') {
+      if (board) this.board(mode, true, sideOf(active, previous.position));
+    } else if (switching && mode === 'person') {
+      this.stepOut(from, active, board);
     }
+    const car = this.entities.car;
     if (mode !== 'car' && car?.carState) {
       car.carState.value.set(0, 0, 0, 0); // brake, indicators & reverse off
       car.turnSignal = null;
     }
   }
 
-  // Out of the driver's door, facing the way the car does, unless something stands there
-  stepOut(car, person) {
-    const door = this.boarding.doorPlace();
-    this.resolveHorizontalCollision(door, 0.48);
-    person.position.set(door.x, this.getGroundHeight(door.x, door.z, 'person'), door.z);
-    person.heading = wrapAngle(car.heading);
+  // Out beside the vehicle, facing the way it does, and the vehicle left at rest
+  stepOut(from, person, board) {
+    const vehicle = this.entities[from];
+    this.stopBody(vehicle);
+    const ground = this.getGroundHeight(vehicle.position.x, vehicle.position.z);
+    vehicle.position.y = from === 'helicopter' ? ground + 0.25 : ground;
+    const place = this.placeBeside(from);
+    person.position.set(place.x, this.getGroundHeight(place.x, place.z, 'person'), place.z);
+    person.heading = wrapAngle(vehicle.heading);
     person.vx = person.vz = person.speed = person.verticalVel = 0;
+    person.rig.placed = false;
+    if (!board || !place.door) return;
+    // A car's scene is posed for the driver's door only; a bicycle is got off on either side
+    const { kind, doors } = this.world.vehicles[from];
+    if (kind === 'bike' || place.door === doors[0]) this.board(from, false, Math.sign(place.door[0]) || 1);
   }
 
   /**
@@ -595,6 +702,13 @@ class PlayerController {
     const contact = this._buildingContact ??= { nx: 0, nz: 0, depth: 0 };
 
     const reach = Math.max(extX, extZ) + 6;
+    // Standing vehicles stop a body on the ground like any wall, without the crash
+    for (const c of heli ? [] : this.fleet?.colliders(pos.x, pos.z, reach) ?? []) {
+      if (!buildingContact(c, pos.x, pos.y, pos.z, body, contact)) continue;
+      pos.x += contact.nx * contact.depth;
+      pos.z += contact.nz * contact.depth;
+      if (carEntity) carEntity.speed *= 0.6;
+    }
     let gx = pos.x;
     let gz = pos.z;
     let near = this.nearColliders(gx, gz, reach);
@@ -670,11 +784,12 @@ class PlayerController {
     if (p) {
       const dx = focus ? p.position.x - focus.x : 0;
       const dz = focus ? p.position.z - focus.z : 0;
-      if (this.activeMode === 'person' || dx * dx + dz * dz <= maxDistSq) {
+      if (this.activeMode === 'person' || (this.boarding?.active && dx * dx + dz * dz <= maxDistSq)) {
         p._charHidden = false;
         if (p.mesh) p.mesh.visible = true;
         const air = p.position.y - this.getGroundHeight(p.position.x, p.position.z, 'person');
-        const held = this.activeMode === 'person' ? this.weaponPose : null;
+        // Both hands are busy while getting on or off a vehicle
+        const held = this.activeMode === 'person' && !this.boarding?.active ? this.weaponPose : null;
         p.rig.aim = held?.aim ?? 0;
         p.rig.aimPitch = held?.pitch ?? 0;
         p.rig.longGun = Boolean(held?.long);
@@ -708,7 +823,8 @@ class PlayerController {
     if (b) {
       const dx = focus ? b.position.x - focus.x : 0;
       const dz = focus ? b.position.z - focus.z : 0;
-      if (this.activeMode === 'cyclist' || dx * dx + dz * dz <= maxDistSq) {
+      // While it is being got on, the person is drawn by their own rig beside it
+      if (this.activeMode === 'cyclist' && !this.boarding?.active) {
         if (b.helmet) b.helmet.visible = true;
         const moved =
           this.activeMode === 'cyclist' ||
@@ -748,7 +864,7 @@ class PlayerController {
 
   update(dt, elapsed, focusPos = null) {
     const heli = this.entities.helicopter;
-    if (heli) {
+    if (heli && this.activeMode === 'helicopter') {
       heli.mainRotorPivot.rotation.y += dt * 24.0;
       heli.tailRotorPivot.rotation.x += dt * 32.0;
     }
@@ -756,19 +872,14 @@ class PlayerController {
     if (this.activeMode === 'person') {
       this.updatePerson(dt, elapsed);
     } else {
-      // Keep the sidewalk pedestrian walking naturally when not actively controlled
+      // In a vehicle the player goes where it goes
       const p = this.entities.person;
-      const walkSpeed = 1.48;
-      p.speed = walkSpeed;
+      const at = this.getActiveEntity().position;
+      p.speed = p.vx = p.vz = p.verticalVel = 0;
       p.crouching = false;
       p.crouch = 0;
       if (p.rig) p.rig.crouch = 0;
-      p.vx = 0;
-      p.vz = 0;
-      p.position.x += Math.sin(p.heading) * walkSpeed * dt;
-      p.position.z += Math.cos(p.heading) * walkSpeed * dt;
-      if (p.position.z < -340) p.heading = 0;
-      else if (p.position.z > 340) p.heading = Math.PI;
+      p.position.set(at.x, at.y, at.z);
     }
 
     if (this.activeMode === 'car') {
@@ -802,6 +913,8 @@ class PlayerController {
       bike.headLight.intensity = bikeActive ? 115 * beamScale : 0;
     }
 
+    this.fleet.update(dt, this.getActiveEntity().position);
+    this.fleeing.update(dt);
     this.poseCharacters(dt, focusPos);
   }
 

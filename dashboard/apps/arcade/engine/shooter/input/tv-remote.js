@@ -26,7 +26,7 @@ const DRIVING = new Set(['car', 'cyclist']);
  * The pad the held directions make. In a menu they are the d-pad; in the city they are the stick, and at a wheel the
  * triggers too.
  */
-function remoteFrame(held, { menu = false, mode = 'car' } = {}) {
+function remoteFrame(held, { menu = false, mode = 'car', use = false } = {}) {
     const axes = new Array(AXES).fill(0);
     const values = new Array(BUTTONS).fill(0);
     const on = (name) => (held.has(name) ? 1 : 0);
@@ -43,7 +43,8 @@ function remoteFrame(held, { menu = false, mode = 'car' } = {}) {
             values[6] = on('down');
         }
     }
-    values[0] = on('ok');
+    // OK gets in or out while the screen offers it (`use`), and jumps otherwise
+    values[!menu && use ? 3 : 0] = on('ok');
     return { axes, buttons: values.map((value) => ({ value, pressed: value > 0.5, touched: value > 0 })) };
 }
 

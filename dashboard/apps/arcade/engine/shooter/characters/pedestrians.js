@@ -2217,21 +2217,25 @@ class PersonRig {
 
   /**
    * Riding a bicycle: `root` (Object3D) is the bike frame (pose in its parent's space, e.g. the scene), `crank` the
-   * pedal crank angle. Seat, bars and bottom bracket in the frame's space (metres, +Z forward).
+   * pedal crank angle. Seat, bars and bottom bracket in the frame's space (metres, +Z forward). `k` under 1 is on the
+   * way there from standing beside it on `from` (1: +X): hands to the bars, the near leg over the frame, hips onto the
+   * saddle, feet to the pedals.
    */
-  ride(root, crank, { seat, bars, gripHalf = 0.22, bracket, crankLength = 0.17 }) {
+  ride(root, crank, { seat, bars, gripHalf = 0.22, bracket, crankLength = 0.17 }, k = 1, from = 1) {
     const s = this.s;
     this.gait = 0;
     this.run = 0;
     root.updateWorldMatrix(true, false);
     root.matrixWorld.decompose(_rootPos, _qRoot, _v);
     const toWorld = (local) => local.applyQuaternion(_qRoot).add(_rootPos);
+    const hands = smooth(0, 0.3, k), over = smooth(0.15, 0.65, k), hips = smooth(0.35, 0.75, k), feet = smooth(0.7, 1, k);
+    const stand = from * 0.7;
 
     // Pelvis on the saddle, leaning forward; chest further forward, head up looking ahead
-    qX(_qPelvis, 0.42).premultiply(_qRoot);
-    toWorld(_pelvis.set(0, seat.y + 0.055 * s, seat.z + 0.03));
+    qX(_qPelvis, lerp(0.14 * hands, 0.42, hips)).premultiply(_qRoot);
+    toWorld(_pelvis.set(lerp(stand, 0, hips), lerp(PELVIS_Y * s, seat.y + 0.055 * s, hips), lerp(seat.z + 0.12, seat.z + 0.03, hips)));
     this.writeBone(BONE.PELVIS, _qPelvis, _pelvis);
-    _qChest.copy(_qPelvis).multiply(qX(_q, 0.2));
+    _qChest.copy(_qPelvis).multiply(qX(_q, 0.2 * hands));
     this.writeBone(BONE.CHEST, _qChest, this.jointFrom(BONE.PELVIS, BONE.CHEST, _qPelvis, _pelvis, _chest));
     _qa.copy(_qRoot).multiply(qX(_q, -0.12));
     this.jointFrom(BONE.CHEST, BONE.HEAD, _qChest, _chest, _v);
@@ -2246,17 +2250,32 @@ class PersonRig {
     for (let i = 0; i < 2; i++) {
       const side = SIDES[i];
       this.jointFrom(BONE.CHEST, LIMB.upperArm[i], _qChest, _chest, _shoulder);
-      toWorld(_target.set(side * gripHalf, bars.y + 0.02, bars.z - 0.07));
+      toWorld(_target.set(
+        lerp(stand + side * 0.24, side * gripHalf, hands),
+        lerp(0.82 * s, bars.y + 0.02, hands),
+        lerp(seat.z + 0.12, bars.z - 0.07, hands)
+      ));
       _pole.set(side * 0.6, -1, -0.4).applyQuaternion(_qRoot);
       this.limb(LIMB.upperArm[i], LIMB.forearm[i], _shoulder, _target, UPPER_ARM * s, (FOREARM + 0.07) * s, _pole, _fwd, side * ARM_BIND_ABDUCTION);
 
       // pedals go round bottom, back, top, front as `crank` grows (pedalling forwards)
       const a = crank + (i === 0 ? 0 : Math.PI);
-      const footPitch = 0.16 + 0.16 * Math.cos(a) - 0.1 * Math.sin(a);
+      const footPitch = (0.16 + 0.16 * Math.cos(a) - 0.1 * Math.sin(a)) * feet;
       qX(_q2, footPitch);
       // ball of the foot on the pedal: ankle = pedal - R * (ball offset from the ankle)
       _v2.set(0, TOE_JOINT.y * s - 0.012, TOE_JOINT.z * s * 0.85).applyQuaternion(_q2);
       _target.set(side * 0.1, bracket.y - Math.cos(a) * crankLength, bracket.z - Math.sin(a) * crankLength).sub(_v2);
+      if (k < 1) {
+        // Until then on the ground: the near leg swings up over the back of the frame, the other holds the weight
+        const near = side !== from;
+        const ground = near ? lerp(stand - from * 0.1, -from * 0.26, over) : lerp(stand + from * 0.1, from * 0.26, hips);
+        const swing = near ? Math.sin(Math.PI * over) : 0;
+        _target.set(
+          lerp(ground, _target.x, feet),
+          lerp(ANKLE_H * s + swing * 1.02, _target.y, feet),
+          lerp(seat.z + 0.12 - swing * 0.45, _target.z, feet)
+        );
+      }
       toWorld(_target);
       this.jointFrom(BONE.PELVIS, LIMB.thigh[i], _qPelvis, _pelvis, _hip);
       const ankle = this.solveLeg(i, _hip, _target, this.yaw);
@@ -2264,6 +2283,4 @@ class PersonRig {
     }
   }
 }
-
-
 export { BONE as PERSON_BONES, CAR_SEAT, buildPersonGeometry, createPersonMaterial, PersonCrowd, PersonRig, PEDESTRIAN_DIVE_DURATION };

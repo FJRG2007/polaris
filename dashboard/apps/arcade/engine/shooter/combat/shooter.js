@@ -227,6 +227,8 @@ class Shooter {
     this.hud.look.style.display = document.body.dataset.input !== 'gamepad' && this.cameraSystem.needsLock?.() ? '' : 'none';
     if (this.time > this.messageUntil) this.hud.message.style.opacity = '0';
     if (this.time > this.hintUntil) this.hud.hint.style.opacity = '0';
+    // It is about shooting on foot: a driver has the game's own driving keys
+    this.hud.hint.style.display = this.controllerManager.activeMode === 'person' ? '' : 'none';
   }
 
   /** The four lines sit at the edge of the cone the next shot can leave within. */
@@ -371,6 +373,8 @@ class Shooter {
       return { normal: _street, surface: this.controllerManager.world?.surfaceAt?.(end.x, end.z) ?? 'concrete', hole: true };
     }
     if (hit.kind !== 'world') return undefined;
+    // A vehicle says itself which face was struck
+    if (hit.vehicle) return { normal: _normal.copy(hit.normal), surface: hit.surface, hole: hit.hole };
     const box = hit.collider;
     // Holes only where the flat face is the real surface: turned and polygon footprints only spark
     return { normal: surfaceNormal(box, end, _normal), surface: box.surface ?? 'wall', hole: !box.obb && !box.polygon };
@@ -391,7 +395,7 @@ class Shooter {
     _tip.set(from.x, from.y, from.z);
     _turn.setFromUnitVectors(_barrel, _aim);
     _side.crossVectors(_aim, _street).normalize();
-    const hit = resolveShot(_tip, _aim, Math.min(length, weapon.range), this.near, NO_TARGETS);
+    const hit = resolveShot(_tip, _aim, Math.min(length, weapon.range), this.near, NO_TARGETS, this.vehiclesAround());
     _end.set(hit.point.x, hit.point.y, hit.point.z);
     this.emitShot(weapon, _tip, _turn, _side, this.player.y);
     this.emitRound(weapon, _tip, _end, this.worldImpact(hit, _tip, _aim, _end, this.player.y));
@@ -410,11 +414,19 @@ class Shooter {
     _aim.normalize();
     _side.crossVectors(_aim, _street).normalize();
     const reach = hit ? distance : Math.min(weapon.range, distance + 20);
-    const stop = resolveShot(_tip, _aim, reach, this.near, NO_TARGETS);
+    const stop = resolveShot(_tip, _aim, reach, this.near, NO_TARGETS, this.vehiclesAround());
     _end.set(stop.point.x, stop.point.y, stop.point.z);
     const mark = this.worldImpact(stop, _tip, _aim, _end, p.y);
     this.emitShot(weapon, _tip, _turn, _side, member.y);
-    this.emitRound(weapon, _tip, _end, hit ? { atPlayer: true } : mark);
+    // A car in the way takes the round meant for the player
+    const stopped = Boolean(stop.vehicle) && stop.distance < distance - 0.4;
+    this.emitRound(weapon, _tip, _end, hit && !stopped ? { atPlayer: true } : mark);
+    return stopped;
+  }
+
+  /** The vehicles a round can strike around the player; never the one they are in. */
+  vehiclesAround() {
+    return this.controllerManager.fleet?.targets(this.player.x, this.player.z, NEAR_RADIUS) ?? [];
   }
 
   // Crew
@@ -533,12 +545,13 @@ class Shooter {
     holder.localToWorld(_muzzle.fromArray(WEAPON_POINTS[weapon.model].muzzle));
     holder.getWorldQuaternion(_facing);
     const targets = this.hitTargets();
+    const vehicles = this.vehiclesAround();
     let marked = null;
     _side.crossVectors(_forward, camera.up).normalize();
     this.emitShot(weapon, _muzzle, _facing, _side, player.y, { own: true, first });
     for (const pellet of shot.pellets) {
       _dir.copy(_forward).addScaledVector(_right, pellet.yaw).addScaledVector(_up, pellet.pitch).normalize();
-      const hit = resolveShot(_start, _dir, weapon.range, this.near, targets);
+      const hit = resolveShot(_start, _dir, weapon.range, this.near, targets, vehicles);
       _end.set(hit.point.x, hit.point.y, hit.point.z);
       const mark = hit.kind === 'target' ? undefined : this.worldImpact(hit, _start, _dir, _end, player.y);
       // What the round struck, for a game or a later effect to react to
@@ -662,8 +675,8 @@ class Shooter {
         m.nextShotAt = this.time + (1 / weapon.rate) * (2.2 + Math.random() * 1.5);
         const chance = Math.min(0.5, Math.max(0.08, 0.55 - distance / 110)) * (inCar ? 0.55 : 1);
         const hit = Math.random() < chance;
-        this.crewShot(m, weapon, hit);
-        if (hit) {
+        const stopped = this.crewShot(m, weapon, hit);
+        if (hit && !stopped) {
           this.hurtPlayer(weapon.damage * 0.22 * (inCar ? 0.6 : 1), m);
           this.controllerManager.entities?.person?.rig?.hit(Math.atan2(dx, dz));
         }

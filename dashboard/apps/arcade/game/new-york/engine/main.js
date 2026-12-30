@@ -32,7 +32,6 @@ import {
     isTypingInField,
     ROADS,
     NYC_LANDMARKS,
-    TELEPORT_LOCATIONS
 } from "./city-config.js";
 import { buildCityGrid } from "./city-grid.js";
 import { buildBoroughs } from "./boroughs.js";
@@ -60,7 +59,13 @@ import { createRemotePlayers } from "./remote-players.js";
 import { onRoomsChange, openRooms, reportFailure, reportProgress, reportReady, roomsState, shareState, onTv } from "../../../engine/shooter/embed.js";
 import { formatNumber, onLocaleChange, t } from "../../../engine/shooter/i18n.js";
 import { hudReadout } from "../../../engine/shooter/player/player-rules.js";
-import { enterOrExit } from "../../../engine/shooter/player/enter-exit.js";
+import { handleInteractKey, interact, interaction } from "../../../engine/shooter/vehicles/interaction.js";
+import { VehiclePrompt } from "../../../engine/shooter/vehicles/prompt.js";
+import { createHelipad, parkingSpots } from "./parking.js";
+import { NEW_YORK_WORLD } from "./world.js";
+import { overlapsFootprints } from "../../../engine/shooter/world/arrival-placement.js";
+import { bryantParkLawn } from "./landmarks.js";
+import { BODY_SPECS } from "./cars.js";
 import { GameMenu } from "../../../engine/shooter/ui/game-menu.js";
 import { bindings, canonical, keyLabel } from "../../../engine/shooter/input/keybindings.js";
 import { installBrowserGuards } from "./browser-defaults.js";
@@ -237,12 +242,49 @@ async function initApp() {
 
     // 4. Initialize Third-Person Controllers (Person, Car, Cyclist, Helicopter) & Multi-Camera System
     const controllerManager = new ThirdPersonControllerManager(scene, allColliders);
+    let helipad = null;
+    // Parked cars, bikes at their racks and the helicopter on its pad; a new player starts on foot beside the taxi
+    function placeVehicles() {
+        const furniture = streetDetails.footprints.filter((f) => !f.pedestrianOnly);
+        const clear = (x, z, radius, sidewalk) => {
+            if (!sidewalk && controllerManager.getGroundHeight(x, z) > 0.05) return false;
+            if (overlapsFootprints(furniture, x, z, radius)) return false;
+            return !overlapsFootprints(controllerManager.nearColliders(x, z, radius), x, z, radius);
+        };
+        const spots = parkingSpots(trafficSystem.network.edges, clear);
+        const spawn = NEW_YORK_WORLD.spawns.person;
+        const nearest = (mode) => {
+            const distance = (s) => Math.hypot(s.x - spawn.x, s.z - spawn.z);
+            const best = spots.filter((s) => s.mode === mode).sort((a, b) => distance(a) - distance(b))[0];
+            if (best) spots.splice(spots.indexOf(best), 1);
+            return best;
+        };
+        for (const mode of ["car", "cyclist"]) {
+            const spot = nearest(mode);
+            if (spot) controllerManager.moveBody(mode, spot.x, spot.z, spot.heading);
+        }
+        const lawn = bryantParkLawn;
+        const target = lawn ? { x: (lawn.minX + lawn.maxX) / 2, z: (lawn.minZ + lawn.maxZ) / 2 } : spawn;
+        controllerManager.activeMode = "helicopter";
+        helipad = controllerManager.findTeleportPosition(target.x, target.z, 0, 0.25) ?? target;
+        controllerManager.activeMode = "person";
+        controllerManager.moveBody("helicopter", helipad.x, helipad.z, 0);
+        scene.add(createHelipad(helipad.x, controllerManager.getGroundHeight(helipad.x, helipad.z), helipad.z));
+        const beside = controllerManager.placeBeside("car");
+        const person = controllerManager.entities.person;
+        person.position.set(beside.x, controllerManager.getGroundHeight(beside.x, beside.z), beside.z);
+        person.heading = controllerManager.entities.car.heading;
+        controllerManager.fleet.setSpots(spots);
+        controllerManager.fleet.traffic = trafficSystem.takeable;
+        trafficSystem.setRoadblocks(() => controllerManager.fleet.roadblocks());
+    }
     // A mode switch lands a car or bicycle on the nearest clear lane, and nothing lands on traffic or street furniture
     controllerManager.setArrivalContext({
         edges: trafficSystem.network.edges,
         vehicles: () => [...trafficSystem.cars, ...trafficSystem.buses],
         footprints: streetDetails.footprints
     });
+    placeVehicles();
     // Reuse teleport placement so saved players return at rest, close to their last positions.
     // A restart carries the player in its address (`?resume=`): framed in a call the page is sandboxed, has an opaque
     // origin and so no storage, and the restart would otherwise put everybody back at the start
@@ -255,16 +297,27 @@ async function initApp() {
                 if (!p || ![p.x, p.y, p.z, p.heading].every(Number.isFinite)) continue;
                 controllerManager.setMode(mode);
                 controllerManager.teleportActiveTo(p.x, p.z, p.heading, p.y);
+                const { body, color } = p.look ?? {};
+                if (Object.hasOwn(BODY_SPECS, body) && Number.isInteger(color) && color >= 0 && color <= 0xffffff) {
+                    controllerManager.entities[mode].setLook?.({ body, color });
+                }
             }
             controllerManager.setMode(
                 Object.hasOwn(controllerManager.entities, saved.activeMode)
                     ? saved.activeMode
-                    : "car"
+                    : "person"
             );
+            // A save from when the helicopter could be left in the air
+            const heli = controllerManager.entities.helicopter;
+            if (controllerManager.activeMode !== "helicopter" && heli.position.y - controllerManager.getGroundHeight(heli.position.x, heli.position.z) > 1) {
+                controllerManager.moveBody("helicopter", helipad.x, helipad.z, 0);
+            }
         }
     } catch {
         /* Missing or unavailable storage does not prevent playing. */
     }
+
+    controllerManager.fleet.clearParkedBodies();
 
     function playerState() {
         const entities = Object.fromEntries(
@@ -274,7 +327,8 @@ async function initApp() {
                     x: entity.position.x,
                     y: entity.position.y,
                     z: entity.position.z,
-                    heading: entity.heading
+                    heading: entity.heading,
+                    look: entity.look
                 }
             ])
         );
@@ -447,13 +501,9 @@ async function initApp() {
     await stepDone("postFX");
 
     // 6. Wire UI Controls (Strictly using safe DOM APIs: textContent, classList, addEventListener)
-    const modeButtons = document.querySelectorAll("[data-mode]");
     const cameraButtons = document.querySelectorAll("[data-camera]");
     const timeButtons = document.querySelectorAll("[data-time]");
-    const teleportButtons = document.querySelectorAll("[data-teleport]");
     const hudToggleBtn = document.getElementById("btn-toggle-hud");
-    const modeSwitch = document.getElementById("mode-switch");
-    touchControls.onAvailabilityChange = placeModeIndicator;
 
     const elMode = document.getElementById("hud-active-mode");
     const elCamera = document.getElementById("hud-active-camera");
@@ -463,15 +513,7 @@ async function initApp() {
     const elLocation = document.getElementById("hud-location");
     const elControlsHint = document.getElementById("hud-controls-hint");
     const gamepadControls = new GamepadControls(controllerManager, cameraSystem, {
-        onCycleMode: (step) => {
-            const modes = ["person", "car", "cyclist", "helicopter"];
-            selectMode(
-                modes[
-                    (modes.indexOf(controllerManager.activeMode) + step + modes.length) %
-                        modes.length
-                ]
-            );
-        },
+        onInteract: () => useVehicle(),
         onCycleCamera: cycleCamera,
         onToggleMap: () => mapSystem.toggleFullMap(!mapSystem.isFullMapOpen),
         onCloseMap: () => mapSystem.toggleFullMap(false),
@@ -518,6 +560,7 @@ async function initApp() {
             [["Shift"], "sprint"],
             [["Space"], "up"],
             [["C", "Ctrl"], "crouch"],
+            [["E"], "enter"],
             [["RightClick"], "aim"],
             [["Click"], "fire"],
             [["Click"], "lock"],
@@ -529,8 +572,9 @@ async function initApp() {
             [["Space"], "handbrake"],
             [["RightClick"], "aim"],
             [["Click"], "fire"],
+            [["E"], "exit"],
             [["B"], "horn"],
-            [["Q", "E"], "signal"],
+            [["Z", "C"], "signal"],
             [["X"], "hazard"],
             [["Drag"], "orbit"]
         ],
@@ -538,12 +582,14 @@ async function initApp() {
             [["W", "S"], "move"],
             [["A", "D"], "turn"],
             [["Space"], "handbrake"],
+            [["E"], "exit"],
             [["Drag"], "orbit"]
         ],
         helicopter: [
             [["W", "S"], "move"],
             [["A", "D"], "turn"],
-            [["Space", "E"], "up"],
+            [["Space"], "up"],
+            [["E"], "exit"],
             [["Q", "C"], "down"],
             [["Shift"], "turbo"],
             [["Click"], "lock"],
@@ -566,7 +612,7 @@ async function initApp() {
     const boundName = (key) => (BOUND[key] ? keyLabel(bindings.keys[BOUND[key]], t) : keyName(key));
     const modeHints = (mode) =>
         (controlHints[mode] || []).map(([keys, action]) => [
-            keys.map(mode === "person" && action !== "lock" ? boundName : keyName),
+            keys.map((mode === "person" && action !== "lock") || action === "exit" ? boundName : keyName),
             t(`controls.${mode}.${action}`)
         ]);
     // The menu's Controls page: this mode's keys, the ones that work everywhere, and the gamepad's - first, under the pad's
@@ -579,8 +625,8 @@ async function initApp() {
                 title: t("controls.general"),
                 rows: [
                     [["1", "2", "3", "4"], t("controls.weapons")],
-                    [["E"], t("controls.enter")],
-                    [["F"], t("controls.exit")],
+                    [[boundName("E")], t("controls.enter")],
+                    [[boundName("E"), boundName("F")], t("controls.exit")],
                     [["V"], t("controls.camera")],
                     [["Shift", "V"], t("controls.cameraBack")],
                     [["M"], t("controls.map")],
@@ -637,8 +683,8 @@ async function initApp() {
                           [[b(10)], t("controls.car.hazard")]
                       ]
                     : []),
-                [[b(3)], t("controls.padCamera")],
-                [[b(4), b(5)], t("controls.padModes")],
+                [[b(3)], t("controls.padUse")],
+                [[b(4), b(5)], t("controls.padCamera")],
                 [["↑", "↓"], t("controls.padZoom")],
                 [[b(8)], t("controls.padMap")],
                 [[b(9)], t("controls.padMenu")],
@@ -670,23 +716,14 @@ async function initApp() {
         elControlsHint.replaceChildren(...items);
     }
 
-    // The taxi-yellow pill under the selected mode glides from button to button
-    function placeModeIndicator() {
-        const active = modeSwitch ? modeSwitch.querySelector(".mode-btn.active") : null;
-        if (!active) return;
-        modeSwitch.style.setProperty("--ind-x", `${active.offsetLeft}px`);
-        modeSwitch.style.setProperty("--ind-w", `${active.offsetWidth}px`);
-    }
-
-    function selectMode(mode, board = false) {
-        controllerManager.setMode(mode, { follow: true, board });
-        touchControls.setMode(controllerManager.activeMode);
+    // The HUD, the touch buttons and the camera follow whatever the player is in now
+    let shownMode = null;
+    function showMode() {
+        const mode = controllerManager.activeMode;
+        shownMode = mode;
+        touchControls.setMode(mode);
         gamepadControls.reset();
-        modeButtons.forEach((btn) => {
-            btn.classList.toggle("active", btn.getAttribute("data-mode") === mode);
-        });
         document.body.dataset.mode = mode;
-        placeModeIndicator();
         if (elMode) elMode.textContent = t(`player.${mode}`);
         renderControlHints(mode);
         gameMenu?.refresh();
@@ -697,6 +734,17 @@ async function initApp() {
             selectCamera("chase", false);
         }
     }
+
+    const refusedVehicle = (action) => {
+        if (action?.blocked) vehiclePrompt.refuse(action.blocked);
+    };
+    function useVehicle() {
+        refusedVehicle(interact(controllerManager));
+    }
+    const vehiclePrompt = new VehiclePrompt(() => {
+        useVehicle();
+        cameraSystem.requestLock();
+    });
 
     function selectCamera(camId, snap = false) {
         cameraSystem.setCameraPreset(camId, snap);
@@ -756,14 +804,6 @@ async function initApp() {
                 pop.style.top = `${r.bottom + 8}px`;
                 pop.style.maxHeight = `${spaceBelow}px`;
             }
-        });
-    });
-
-    modeButtons.forEach((btn) => {
-        btn.addEventListener("click", () => {
-            selectMode(btn.getAttribute("data-mode"));
-            // The press that picks a way to move is also the one that takes the mouse
-            cameraSystem.requestLock();
         });
     });
 
@@ -864,20 +904,6 @@ async function initApp() {
         elLocation.replaceChildren(...nodes);
     }
 
-    function teleportTo(x, z, heading = Math.PI) {
-        const destination = controllerManager.teleportActiveTo(x, z, heading);
-        touchControls.reset();
-        gamepadControls.reset();
-        cameraSystem.resetForTeleport();
-        selectCamera("chase", true);
-        mapSystem.waypoint = {
-            x: destination.x,
-            z: destination.z,
-            name: getLocationLabel(destination.x, destination.z)
-        };
-        return destination;
-    }
-
     const mapSystem = new NYCMapSystem({
         controllerManager,
         cameraSystem,
@@ -891,19 +917,7 @@ async function initApp() {
             if (open) renderMapHint();
             else cameraSystem.requestLock();
             cameraSystem.syncCursor();
-        },
-        onTeleport: teleportTo
-    });
-
-    teleportButtons.forEach((btn) => {
-        btn.addEventListener("click", () => {
-            const key = btn.getAttribute("data-teleport");
-            const loc = TELEPORT_LOCATIONS[key];
-            if (loc) {
-                teleportTo(loc.x, loc.z, loc.heading);
-            }
-            closePopovers();
-        });
+        }
     });
 
     const openMapBtn = document.getElementById("btn-open-map");
@@ -985,8 +999,15 @@ async function initApp() {
     tvRemote.name = () => t("start.tvRemote");
     tvRemote.context = () => ({
         menu: Boolean(startScreen?.isOpen || gameMenu.isOpen),
-        mode: controllerManager.activeMode
+        mode: controllerManager.activeMode,
+        use: canUse()
     });
+    // What the remote's OK does: get in while something is in reach, out once the vehicle stands still
+    function canUse() {
+        const action = interaction(controllerManager);
+        if (action?.type !== "exit") return Boolean(action);
+        return !action.blocked && Math.abs(controllerManager.getActiveEntity().speed) < 0.5;
+    }
     // Back: out of the map, one page back in a menu, or the menu itself. False on the first start screen: leave
     tvRemote.onSystemKey = (key) => {
         if (startScreen?.isOpen) {
@@ -1044,11 +1065,10 @@ async function initApp() {
         if (elCamera) elCamera.textContent = t(`cameras.${cameraSystem.activePresetId}`);
         locationText = "";
         gameMenu.refresh();
-        placeModeIndicator();
     }
     onLocaleChange(renderTexts);
 
-    // Global keyboard shortcuts for modes (1-4), cameras (V / 5-0), and HUD (H)
+    // Global keyboard shortcuts for vehicles, cameras (V / 5-0), and HUD (H)
     window.addEventListener("keydown", (e) => {
         if (isTypingInField(e) || paused) return;
         const code = canonical(e.code);
@@ -1080,11 +1100,12 @@ async function initApp() {
                 break;
             case "KeyF":
             case "KeyE":
-                if (enterOrExit(code, e, controllerManager, mapSystem.isFullMapOpen, selectMode)) break;
-            // falls through
-            case "KeyQ":
+                handleInteractKey(code, e, controllerManager, mapSystem.isFullMapOpen, refusedVehicle);
+                break;
+            case "KeyZ":
+            case "KeyC":
                 if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey)
-                    controllerManager.signalTurn(code === "KeyQ" ? 1 : -1);
+                    controllerManager.signalTurn(code === "KeyZ" ? 1 : -1);
                 break;
             case "KeyX":
                 if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey)
@@ -1100,7 +1121,6 @@ async function initApp() {
     window.addEventListener("resize", () => {
         cameraSystem.onResize(window.innerWidth, window.innerHeight);
         renderer.setSize(window.innerWidth, window.innerHeight);
-        placeModeIndicator();
         if (mapSystem.isFullMapOpen) {
             mapSystem.resizeFullCanvas();
             mapSystem.renderFullMap();
@@ -1108,12 +1128,10 @@ async function initApp() {
     });
 
     // Initialize the UI and chase camera around the restored player, or the default taxi on a first visit.
-    selectMode(controllerManager.activeMode);
+    showMode();
     selectCamera("chase", true);
     selectTime("golden");
     renderTexts();
-    // the web fonts change the buttons' widths once they arrive
-    if (document.fonts) document.fonts.ready.then(placeModeIndicator);
     await stepDone("ui");
 
     // The loading screen stays up while the first frame's pipelines are built (see the loop) and until the first frame
@@ -1176,6 +1194,8 @@ async function initApp() {
             elapsed,
             cameraSystem.initialized ? cameraSystem.currentPos : null
         );
+        if (controllerManager.activeMode !== shownMode) showMode();
+        vehiclePrompt.update(dt, interaction(controllerManager));
         cameraSystem.update(dt, elapsed);
         streetDetails.signalClock.value = elapsed;
         trafficSystem.update(
