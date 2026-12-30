@@ -88,8 +88,7 @@ export async function serverStatuses(ownerId: string): Promise<ServerStatus[]> {
         hosts.map(async (host) => {
             const { latencyMs, detail } = await probeTcp(host.address, host.port);
             const up = detail === null;
-            const downSince = up ? null : await markDown(host.id, host.offlineSince);
-            if (up && host.offlineSince) await markUp(host.id);
+            const downSince = await noteProbe(host, up);
             return {
                 id: host.id,
                 state: up ? ("up" as const) : ("down" as const),
@@ -103,6 +102,18 @@ export async function serverStatuses(ownerId: string): Promise<ServerStatus[]> {
         { id: LOCAL_SERVER_ID, state: "up", latencyMs: null, detail: null, downSince: null },
         ...probed
     ];
+}
+
+/** Keep when a server stopped answering current with what a probe just saw, and
+ *  say since when it has been down (null while it answers). Every probe goes
+ *  through here, so one that answers clears the clock at once. */
+export async function noteProbe(
+    host: { id: string; offlineSince: Date | null },
+    up: boolean
+): Promise<string | null> {
+    if (!up) return markDown(host.id, host.offlineSince);
+    if (host.offlineSince) await markUp(host.id);
+    return null;
 }
 
 /** Start the clock on a server that just stopped answering, and say when it

@@ -16,7 +16,7 @@ import { Button, Input } from "@polaris/ui";
 import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
 import type { LocalPath } from "@/lib/server-local-path";
-import { findLocalPathAction, renameServerAction, adoptLocalPathAction } from "./actions";
+import { recoverServerAddressAction, renameServerAction, adoptLocalPathAction } from "./actions";
 import { CopyButton } from "@/components/copy-button";
 import { dropServerOptions } from "@/components/server-picker";
 import type { ServerRow, ServerStatus } from "./types";
@@ -155,13 +155,18 @@ export function LocalPathPanel({ server }: { server: ServerRow }) {
         setBusy(true);
         setError("");
         setPath(null);
-        const result = await runAction(() => findLocalPathAction(hostId), setError);
+        // A server found somewhere else, proven by its host key, is followed
+        // without asking; only a shorter way to one that answers is offered.
+        const result = await runAction(() => recoverServerAddressAction(hostId), setError);
         setBusy(false);
         if (!result || result.error) {
             if (result?.error) setError(result.error);
             return;
         }
-        setPath(result.path ?? null);
+        if (result.found) {
+            setMoved(result.found);
+            router.refresh();
+        } else setPath(result.path ?? null);
     };
 
     const move = async (address: string) => {
@@ -200,10 +205,7 @@ export function LocalPathPanel({ server }: { server: ServerRow }) {
             {path?.kind === "found" ? (
                 <div className="flex flex-wrap items-center gap-2">
                     <p className="text-sm">
-                        {/* Found by looking rather than by asking, which means the
-                            address on record had stopped reaching it - almost always
-                            a DHCP lease that moved. */}
-                        {t.rich(path.moved ? "lan.foundMoved" : "lan.found", {
+                        {t.rich("lan.found", {
                             address: path.address,
                             mono: (chunks) => (
                                 <span key="address" className="font-mono">

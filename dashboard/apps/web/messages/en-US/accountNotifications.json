@@ -223,6 +223,10 @@
         }
     },
     "events": {
+        "serverMoved": {
+            "label": "A server moved to a new address",
+            "description": "One of your servers took a new address on the local network and Polaris found it and follows it."
+        },
         "deployFailed": {
             "label": "Deploy failed",
             "description": "A build or deploy of a service or database did not come up."

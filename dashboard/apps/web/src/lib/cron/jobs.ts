@@ -1367,6 +1367,15 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: async () => (await import("@/lib/storage-whereabouts/follow")).checkWhereabouts()
     },
     {
+        key: "server-moves-address",
+        // Two minutes: a server whose lease moved is followed before anybody
+        // has to notice it, and asking one that is where it was is one connect.
+        everyMs: 2 * MINUTE,
+        // Unleased: two runners each check the host key before writing anything.
+        leaseMs: null,
+        run: async () => (await import("@/lib/server-follow")).followMovedServers()
+    },
+    {
         key: "storage-returns",
         // Five minutes, and also run the moment a storage answers again: this is
         // the pass that catches up with what that moment missed.

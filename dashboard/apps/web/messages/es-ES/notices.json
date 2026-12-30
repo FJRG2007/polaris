@@ -1,4 +1,8 @@
 {
+    "server": {
+        "movedTitle": "{name} cambió de dirección",
+        "movedBody": "Estaba en {from} y ahora responde en {to} con la misma clave de host, así que Polaris usa {to}. Resérvala en tu router para que no cambie."
+    },
     "guestNetwork": {
         "joined": "Tu cuenta se usó para entrar en la red de invitados {network}"
     },

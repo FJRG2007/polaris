@@ -218,7 +218,7 @@ describe("moving a server onto the address it was found at", () => {
 
         expect(await adoptLocalPath(HOST, ADA, "10.0.1.142")).toEqual({});
         expect(updated).toHaveBeenCalledWith(
-            expect.objectContaining({ data: { address: "10.0.1.142" } })
+            expect.objectContaining({ data: { address: "10.0.1.142", offlineSince: null } })
         );
     });
 
