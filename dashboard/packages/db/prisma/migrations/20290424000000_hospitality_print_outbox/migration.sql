@@ -1,9 +1,10 @@
 -- Kitchen paper owed to a station, kept until it is out. Additive: nothing
 -- existing changes, and rounds sent before this are left as they are.
--- Reverse: DROP TABLE "HospitalityPrintJob";
+-- Reverse: DROP TABLE IF EXISTS "HospitalityPrintJob";
+-- Rerunnable: every statement can run again after a failed attempt.
 
 -- CreateTable
-CREATE TABLE "HospitalityPrintJob" (
+CREATE TABLE IF NOT EXISTS "HospitalityPrintJob" (
     "id" UUID NOT NULL,
     "venueId" UUID NOT NULL,
     "orderId" UUID NOT NULL,
@@ -28,13 +29,14 @@ CREATE TABLE "HospitalityPrintJob" (
 );
 
 -- CreateIndex
-CREATE INDEX "HospitalityPrintJob_state_nextAt_idx" ON "HospitalityPrintJob"("state", "nextAt");
+CREATE INDEX IF NOT EXISTS "HospitalityPrintJob_state_nextAt_idx" ON "HospitalityPrintJob"("state", "nextAt");
 
 -- CreateIndex
-CREATE INDEX "HospitalityPrintJob_venueId_state_idx" ON "HospitalityPrintJob"("venueId", "state");
+CREATE INDEX IF NOT EXISTS "HospitalityPrintJob_venueId_state_idx" ON "HospitalityPrintJob"("venueId", "state");
 
 -- CreateIndex
-CREATE INDEX "HospitalityPrintJob_orderId_idx" ON "HospitalityPrintJob"("orderId");
+CREATE INDEX IF NOT EXISTS "HospitalityPrintJob_orderId_idx" ON "HospitalityPrintJob"("orderId");
 
 -- AddForeignKey
+ALTER TABLE "HospitalityPrintJob" DROP CONSTRAINT IF EXISTS "HospitalityPrintJob_venueId_fkey";
 ALTER TABLE "HospitalityPrintJob" ADD CONSTRAINT "HospitalityPrintJob_venueId_fkey" FOREIGN KEY ("venueId") REFERENCES "HospitalityVenue"("id") ON DELETE CASCADE ON UPDATE CASCADE;
