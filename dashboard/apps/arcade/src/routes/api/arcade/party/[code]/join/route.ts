@@ -45,10 +45,14 @@ export async function POST(
         const allowed = await http.addressAllows("miss", MISSES);
         return http.refuse(allowed ? "missing" : "limited");
     }
+    let userId: string | undefined;
     if (!info.guests) {
         const user = await player(true);
         if (user instanceof Response) return user;
+        userId = user.id;
     }
-    const joined = joinByCode(code.data, body.name);
-    return typeof joined === "string" ? http.refuse(joined) : http.answer(joined);
+    const joined = joinByCode(code.data, body.name, userId);
+    if (typeof joined === "string") return http.refuse(joined);
+    // `account`: the seat talks in the chat, which only the dashboard's shell draws
+    return http.answer({ ...joined, account: userId !== undefined && info.kind !== "quiz" });
 }

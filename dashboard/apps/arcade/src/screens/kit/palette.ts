@@ -35,6 +35,17 @@ export const CHECKERS_COLORS = {
     dark: "#475569"
 } as const;
 
+export const CHESS_COLORS = {
+    white: { fill: "#f8fafc", edge: "#1e293b", line: "#334155" },
+    black: { fill: "#1f2937", edge: "#0b1120", line: "#e2e8f0" },
+    light: "#ecdcb8",
+    dark: "#8c6647",
+    last: "#facc15",
+    premove: "#38bdf8",
+    check: "#ef4444",
+    hint: "#14532d"
+} as const;
+
 export const DOTS_COLORS = {
     seats: ["#38bdf8", "#fb923c"],
     paper: "#1e293b",
@@ -56,8 +67,12 @@ export const SEAT_COLORS = {
     gomoku: GOMOKU_COLORS.seats,
     reversi: REVERSI_COLORS.seats,
     checkers: CHECKERS_COLORS.seats,
+    chess: ["#f8fafc", "#94a3b8"],
     dots: DOTS_COLORS.seats,
-    mancala: MANCALA_COLORS.seats
+    mancala: MANCALA_COLORS.seats,
+    // The race games color their seats from the pawns (`kit/race/pawn`)
+    parchis: ["#facc15", "#ef4444"],
+    goose: ["#facc15", "#3b82f6"]
 } as const;
 
 /** One color a ship of the fleet, in the order of `FLEET`. */
@@ -72,8 +87,11 @@ export const ACCENTS = {
     gomoku: "#a16207",
     reversi: "#15803d",
     checkers: "#b91c1c",
+    chess: "#92400e",
     dots: "#0e7490",
-    mancala: "#c2410c"
+    mancala: "#c2410c",
+    parchis: "#a16207",
+    goose: "#166534"
 } as const;
 
 const AVATARS = [

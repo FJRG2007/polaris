@@ -21,6 +21,7 @@ export function followMatch(
         chat?: (message: ChatMessage) => void;
         /** The lines sent before this stream opened. */
         history?: (messages: readonly ChatMessage[]) => void;
+        room?: (room: { guests: boolean; channelId: string | null }) => void;
         lost: () => void;
         closed: () => void;
     }
@@ -53,6 +54,7 @@ export function followMatch(
             const event = JSON.parse(message.data) as PartyEvent;
             if (event.type === "closed") return end();
             tries = 0;
+            if (event.type === "room") return on.room?.(event);
             if (event.type === "chat") return on.chat?.(event.message);
             if (event.type === "history") return on.history?.(event.messages);
             on.view(event.view);

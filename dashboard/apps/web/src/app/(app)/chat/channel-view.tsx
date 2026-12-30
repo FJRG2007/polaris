@@ -337,9 +337,15 @@ const INFO_PANE = { min: 280, max: 520, fallback: 340 };
 
 export function ChannelView({
     channelId,
-    messageId = null
+    messageId = null,
+    embedded = false,
+    onSent
 }: {
     channelId: string;
+    /** Drawn inside another screen (`chat-thread.tsx`): no header, no roster, and
+     *  a thread takes the whole box rather than a column of the window. */
+    embedded?: boolean;
+    onSent?: (body: string) => void;
     /** Arrived at from a link to one message. The conversation opens as it
      *  always does and then walks back to it. */
     messageId?: string | null;
@@ -559,7 +565,7 @@ export function ChannelView({
     useCloseOnEscape(() => {
         if (thread) setThread(null);
         else if (searching) setSearching(false);
-        else router.push("/chat");
+        else if (!embedded) router.push("/chat");
     });
     /** What the call is drawn at now, and the column it is drawn in - the two
      *  numbers the divider has to be held to, because the limit on the panel is a
@@ -2454,10 +2460,12 @@ export function ChannelView({
                 beforePost: () => setReplyingTo(null)
             });
             if (answered !== "sent") return answered;
+            onSent?.(body);
             await load();
             refresh();
             return;
         }
+        onSent?.(body);
         return sendText(body, translation);
     };
 
@@ -3752,9 +3760,10 @@ export function ChannelView({
             <div
                 className={cn(
                     "flex min-h-0 min-w-0 flex-1 flex-col",
-                    (thread || searching) && "hidden md:flex"
+                    (thread || searching) && (embedded ? "hidden" : "hidden md:flex")
                 )}
             >
+                {!embedded && (
                 <ChannelHeader
                     channel={channel}
                     viewerId={viewerId}
@@ -3802,6 +3811,7 @@ export function ChannelView({
                             : undefined
                     }
                 />
+                )}
                 {direct && vanish.rules && (
                     <DeleteChatDialog
                         open={deletingChat}
@@ -4052,7 +4062,7 @@ export function ChannelView({
                 </SidePane>
             )}
 
-            {channel.kind === "dm" && !thread && !searching && !infoBeside && (
+            {!embedded && channel.kind === "dm" && !thread && !searching && !infoBeside && (
                 <DirectProfile
                     person={channel.others[0] ?? null}
                     channel={channel}
@@ -4065,7 +4075,7 @@ export function ChannelView({
                 />
             )}
 
-            {channel.kind !== "dm" && !voiceRoom && !thread && !searching && !infoBeside && (
+            {!embedded && channel.kind !== "dm" && !voiceRoom && !thread && !searching && !infoBeside && (
                 <ChannelMembers
                     channel={channel}
                     open={members.open}
@@ -4101,6 +4111,7 @@ export function ChannelView({
 
             {thread && (
                 <ThreadPanel
+                    fill={embedded}
                     root={thread}
                     emoji={emojiScope}
                     rules={rules}

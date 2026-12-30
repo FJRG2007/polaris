@@ -3,37 +3,41 @@
  * the crews' state machine and the wanted level.
  */
 
+import { NEW_YORK_THEME } from "../../../arcade/game/new-york/engine/theme.js";
+import "../../../arcade/game/new-york/engine/setup.js";
 import { describe, expect, it } from "vitest";
 
-import * as weapons from "../../../arcade/game/new-york/engine/weapons.js";
-import * as hits from "../../../arcade/game/new-york/engine/hit-resolution.js";
-import * as ai from "../../../arcade/game/new-york/engine/combat-ai.js";
+import * as weapons from "../../../arcade/engine/shooter/combat/weapons.js";
+import * as hits from "../../../arcade/engine/shooter/combat/hit-resolution.js";
+import * as ai from "../../../arcade/engine/shooter/combat/combat-ai.js";
 
 const fixed = () => 0.5;
 
+const WEAPONS = NEW_YORK_THEME.weapons;
+
 describe("weapons", () => {
     it("fires once per press with a semi-automatic and holds for an automatic", () => {
-        const pistol = weapons.createWeaponState("pistol");
+        const pistol = weapons.createWeaponState(WEAPONS.pistol);
         expect(weapons.pullTrigger(pistol, 0, { down: true, random: fixed })).not.toBeNull();
         expect(weapons.pullTrigger(pistol, 10, { down: true, random: fixed })).toBeNull();
         weapons.pullTrigger(pistol, 10.1, { down: false });
         expect(weapons.pullTrigger(pistol, 10.2, { down: true, random: fixed })).not.toBeNull();
 
-        const smg = weapons.createWeaponState("smg");
+        const smg = weapons.createWeaponState(WEAPONS.smg);
         let shots = 0;
         for (let t = 0; t < 1; t += 1 / 120) if (weapons.pullTrigger(smg, t, { down: true, random: fixed })) shots++;
         expect(shots).toBe(12);
     });
 
     it("respects the fire rate", () => {
-        const rifle = weapons.createWeaponState("rifle");
+        const rifle = weapons.createWeaponState(WEAPONS.rifle);
         expect(weapons.pullTrigger(rifle, 0, { down: true, random: fixed })).not.toBeNull();
         expect(weapons.pullTrigger(rifle, 0.05, { down: true, random: fixed })).toBeNull();
         expect(weapons.pullTrigger(rifle, 1 / 9 + 0.001, { down: true, random: fixed })).not.toBeNull();
     });
 
     it("reloads from the reserve after the reload time, starting by itself when empty", () => {
-        const s = weapons.createWeaponState("pistol", { magazine: 1, reserve: 5 });
+        const s = weapons.createWeaponState(WEAPONS.pistol, { magazine: 1, reserve: 5 });
         weapons.pullTrigger(s, 0, { down: true, random: fixed });
         expect(s.magazine).toBe(0);
         expect(weapons.isReloading(s, 0.5)).toBe(true);
@@ -45,12 +49,12 @@ describe("weapons", () => {
     });
 
     it("does not reload a full magazine or with no reserve", () => {
-        expect(weapons.startReload(weapons.createWeaponState("smg"), 0)).toBe(false);
-        expect(weapons.startReload(weapons.createWeaponState("smg", { magazine: 3, reserve: 0 }), 0)).toBe(false);
+        expect(weapons.startReload(weapons.createWeaponState(WEAPONS.smg), 0)).toBe(false);
+        expect(weapons.startReload(weapons.createWeaponState(WEAPONS.smg, { magazine: 3, reserve: 0 }), 0)).toBe(false);
     });
 
     it("kicks the view up per shot and recovers it back to zero", () => {
-        const s = weapons.createWeaponState("rifle");
+        const s = weapons.createWeaponState(WEAPONS.rifle);
         weapons.pullTrigger(s, 0, { down: true, random: fixed });
         expect(s.recoilPitch).toBeCloseTo(0.018);
         const back = weapons.recoverRecoil(s, 0.05);
@@ -62,14 +66,14 @@ describe("weapons", () => {
     });
 
     it("narrows the spread when aiming and widens it on the move", () => {
-        const s = weapons.createWeaponState("rifle");
+        const s = weapons.createWeaponState(WEAPONS.rifle);
         const hip = weapons.currentSpread(s);
         expect(weapons.currentSpread(s, { aiming: true })).toBeCloseTo(hip * 0.25);
         expect(weapons.currentSpread(s, { moving: true })).toBeCloseTo(hip * 2);
     });
 
     it("keeps every pellet inside the cone", () => {
-        const s = weapons.createWeaponState("shotgun");
+        const s = weapons.createWeaponState(WEAPONS.shotgun);
         const shot = weapons.pullTrigger(s, 0, { down: true });
         expect(shot.pellets).toHaveLength(9);
         for (const p of shot.pellets) expect(Math.hypot(p.yaw, p.pitch)).toBeLessThanOrEqual(0.075 + 1e-9);

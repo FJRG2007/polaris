@@ -4,6 +4,8 @@
  * lives in the position, since some games give the same player another one.
  */
 
+import type { HouseRules } from "../rules/options";
+
 export type Seat = 0 | 1;
 
 export const EMPTY = -1;
@@ -38,10 +40,14 @@ export interface Position {
     readonly winner: Seat | "draw" | null;
     /** The winning stones of gomoku. */
     readonly line: readonly number[];
+    /** The house rules it is played under. */
+    readonly rules: HouseRules;
+    /** Turns in a row the mover has earned, in dots and boxes. */
+    readonly streak: number;
 }
 
 export interface BoardRules {
-    readonly start: (first: Seat) => Position;
+    readonly start: (first: Seat, rules?: HouseRules) => Position;
     /** The legal moves of the seat to move; none once the game is over. */
     readonly moves: (position: Position) => number[];
     /** The position after `move`, which has to be one of `moves`. */
@@ -56,8 +62,15 @@ export interface BoardRules {
 
 export const otherSeat = (seat: Seat): Seat => (seat === 0 ? 1 : 0);
 
-export function freshPosition(cells: number[], turn: Seat, boxes: number[] = []): Position {
+export function freshPosition(
+    cells: number[],
+    turn: Seat,
+    boxes: number[] = [],
+    rules: HouseRules = {}
+): Position {
     return {
+        rules,
+        streak: 0,
         cells,
         boxes,
         turn,

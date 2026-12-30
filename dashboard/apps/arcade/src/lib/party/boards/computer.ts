@@ -7,7 +7,7 @@
 import { RULES } from "./rules";
 import * as base from "./types";
 import { nearCells } from "./gomoku";
-import { BOX_LINES, drawnSides, givesAway } from "./dots";
+import { boxLines, dotsSide, drawnSides, givesAway } from "./dots";
 
 const WIN = 10_000_000;
 /** Positions looked at under one move of the computer's own. */
@@ -58,13 +58,14 @@ function dotsMove(
     hard: boolean,
     random: () => number
 ): number {
+    const boxes = boxLines(dotsSide(position.cells));
     const closing = moves.filter((line) =>
-        BOX_LINES.some((lines, box) => lines.includes(line) && drawnSides(position.cells, box) === 3)
+        boxes.some((lines, box) => lines.includes(line) && drawnSides(position.cells, box) === 3)
     );
     if (closing.length) return pick(closing, random);
     if (!hard) return pick(moves, random);
     const safe = moves.filter((line) =>
-        BOX_LINES.every((lines, box) => !lines.includes(line) || drawnSides(position.cells, box) < 2)
+        boxes.every((lines, box) => !lines.includes(line) || drawnSides(position.cells, box) < 2)
     );
     if (safe.length) return pick(safe, random);
     const costs = moves.map((line) => givesAway(position.cells, line));
