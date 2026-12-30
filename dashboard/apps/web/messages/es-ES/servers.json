@@ -362,9 +362,9 @@
             "shared": "Memoria compartida y discos en RAM",
             "kernel": "Núcleo",
             "arc": "Caché ZFS mínima",
-            "hugepages": "Páginas grandes reservadas",
+            "hugepages": "Páginas grandes",
             "other": "Controladores y otros",
-            "cache": "Caché de archivos",
+            "cache": "Caché",
             "arcCache": "Caché ZFS",
             "free": "Libre"
         },
