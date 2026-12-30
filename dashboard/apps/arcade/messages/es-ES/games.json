@@ -571,6 +571,104 @@
                         "text": "Los puntos se suman tras cada pregunta. Pulsa Siguiente.",
                         "done": "Gana quien más suma."
                     }
+                },
+                "parchis": {
+                    "leave": {
+                        "text": "Has sacado un 5. El cinco saca ficha. Púlsala.",
+                        "done": "Tu ficha ya está en tu casilla de salida."
+                    },
+                    "move": {
+                        "text": "Has sacado un 3. Pulsa tu ficha para moverla.",
+                        "done": "Las fichas avanzan lo que marca el dado."
+                    },
+                    "capture": {
+                        "text": "Cae sobre la ficha rival para comerla.",
+                        "done": "Vuelve a su casa y tú cuentas 20 casillas."
+                    },
+                    "bonus": {
+                        "text": "Ahora avanza esas 20 casillas con tu ficha.",
+                        "done": "Comer una ficha siempre da 20 casillas."
+                    },
+                    "safe": {
+                        "text": "Mueve al seguro donde está tu rival.",
+                        "done": "En un seguro no se come: se quedan las dos."
+                    },
+                    "barrier": {
+                        "text": "Lleva tu segunda ficha junto a la primera.",
+                        "done": "Dos tuyas forman barrera: nadie pasa."
+                    },
+                    "goal": {
+                        "text": "Mete en la meta tu ficha más adelantada.",
+                        "done": "La meta da 10 casillas. Con cuatro ganas."
+                    }
+                },
+                "goose": {
+                    "roll": {
+                        "text": "Pulsa Tirar para mover tu ficha.",
+                        "done": "Tu ficha avanza lo que marca el dado."
+                    },
+                    "goose": {
+                        "text": "Tira otra vez. Hay una oca a tu alcance.",
+                        "done": "De oca a oca: saltas y tiras de nuevo."
+                    },
+                    "bridge": {
+                        "text": "Tira para llegar al puente.",
+                        "done": "El puente te cruza al otro. Tira de nuevo."
+                    },
+                    "inn": {
+                        "text": "Tira. Tu ficha está cerca de la posada.",
+                        "done": "En la posada pierdes un turno."
+                    },
+                    "prison": {
+                        "text": "Tira. La cárcel está justo delante.",
+                        "done": "En la cárcel pierdes dos turnos."
+                    },
+                    "death": {
+                        "text": "Tira. Cuidado con la calavera.",
+                        "done": "La muerte te devuelve a la casilla 1."
+                    },
+                    "finish": {
+                        "text": "Tira para llegar a la casilla 63.",
+                        "done": "Ganas. Si te pasas de 63, rebotas atrás."
+                    }
+                },
+                "chess": {
+                    "pawn": {
+                        "text": "El peón avanza. Muévelo dos casillas.",
+                        "done": "Después avanza de una en una."
+                    },
+                    "knight": {
+                        "text": "El caballo se mueve en L. Desarróllalo.",
+                        "done": "El caballo es la única pieza que salta."
+                    },
+                    "bishop": {
+                        "text": "El alfil va en diagonal. Saca el tuyo.",
+                        "done": "El alfil no cambia de color en la partida."
+                    },
+                    "capture": {
+                        "text": "El peón come en diagonal. Come ese peón.",
+                        "done": "La pieza comida sale del tablero."
+                    },
+                    "check": {
+                        "text": "Da jaque: apunta tu alfil al rey.",
+                        "done": "El rey está en jaque y debe responder."
+                    },
+                    "castling": {
+                        "text": "Enroca: elige el rey y muévelo dos casillas.",
+                        "done": "El rey queda a salvo y la torre entra."
+                    },
+                    "enPassant": {
+                        "text": "Su peón acaba de pasar el tuyo. Cómelo.",
+                        "done": "Al paso, solo se puede en el acto."
+                    },
+                    "promotion": {
+                        "text": "Come la torre de la esquina y elige dama.",
+                        "done": "Un peón en la última fila se transforma."
+                    },
+                    "mate": {
+                        "text": "Remata: tu dama puede dar jaque mate.",
+                        "done": "Jaque mate: el rey no escapa. Ganas."
+                    }
                 }
             }
         },
