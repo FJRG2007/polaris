@@ -37,7 +37,7 @@ export function ResourceField({
         return (
             <Select
                 id={id}
-                value={value || undefined}
+                value={value}
                 onValueChange={onChange}
                 options={items.map((item) => ({ value: item.id, label: item.name }))}
             />
