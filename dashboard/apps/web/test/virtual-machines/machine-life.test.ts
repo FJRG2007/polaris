@@ -130,7 +130,9 @@ describe("copying", () => {
         await expect(machines.copy(USER, target, "web-2", null)).rejects.toMatchObject({ code: "refused" });
         expect(writes().at(-1)).toMatch(/^DELETE .*\/snapshots\/polaris-copy-/);
         expect(kept.operations).toEqual([expect.objectContaining({ action: "copy", status: "failed", failure: "refused" })]);
-        expect(kept.events).toEqual([]);
+        expect(kept.events).toEqual([
+            expect.objectContaining({ name: "virtual-machines.operation-failed", payload: expect.objectContaining({ instance: "web-1", action: "copy", reason: "refused" }) })
+        ]);
     });
 
     it("copies one that is off, or a snapshot, as it is", async () => {

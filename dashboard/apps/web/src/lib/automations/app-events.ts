@@ -30,13 +30,32 @@ interface AudienceAutomation {
     readonly runAsId: string | null;
 }
 
-/** Whether any automation listens for `name`: a write touching many things asks once. */
+/** Whether any automation or signed webhook waits for `name`: a write touching many things asks once. */
 export async function anyListening(name: string): Promise<boolean> {
     const found = await prisma.automationTrigger.findFirst({
         where: { eventType: "core.event", subjectKey: name },
         select: { id: true }
     });
-    return found !== null;
+    if (found) return true;
+    const { anyHookFor } = await import("@/lib/notifications/outbound-hooks");
+    return anyHookFor(name);
+}
+
+/** Send it to the endpoints people gave to be told, too. Whatever happens there, automations still run. */
+async function tellHooks(
+    name: string,
+    data: Record<string, unknown>,
+    options: { readonly key: string; readonly mayReceive: MayReceive }
+): Promise<boolean> {
+    // Only an app's own events can be picked there: Polaris's have an alert each.
+    if (Object.hasOwn(core.APP_EVENTS, name)) return false;
+    try {
+        const { queueAppEventHooks } = await import("@/lib/notifications/outbound-hooks");
+        return (await queueAppEventHooks(name, data, options)) > 0;
+    } catch (caught) {
+        console.error(`polaris: the ${name} event could not be queued for webhooks:`, caught);
+        return false;
+    }
 }
 
 /** The automations listening for `name` whose runner may receive it, read a page at a time. */
@@ -93,15 +112,16 @@ export async function emitAppEvent<Name extends core.AppEventName>(
             console.error(`polaris: the ${name} event did not match its shape and was not sent`);
             return false;
         }
+        const told = await tellHooks(name, data, options);
         const audience = await audienceFor(name, options.mayReceive);
-        if (audience.length === 0) return false;
+        if (audience.length === 0) return told;
         const id = await emitAutomationEvent("core.event", {
             subjectKey: name,
             payload: { name, payload: data, [AUDIENCE_KEY]: audience },
             dedupeKey: `${name}:${options.key}`
         });
         if (id) void kickIntake().catch(() => undefined);
-        return id !== null;
+        return id !== null || told;
     } catch (caught) {
         console.error(`polaris: the ${name} event could not be sent:`, caught);
         return false;

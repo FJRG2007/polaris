@@ -121,6 +121,18 @@
                     "permission": "virtual-machines.use",
                     "label": { "en-US": "Machine resumed", "es-ES": "Máquina reanudada" },
                     "fields": { "connectionId": "id", "instance": "string", "kind": "string" }
+                },
+                {
+                    "name": "virtual-machines.instance-moved",
+                    "permission": "virtual-machines.use",
+                    "label": { "en-US": "Machine moved", "es-ES": "Máquina trasladada" },
+                    "fields": { "connectionId": "id", "instance": "string", "from": "id" }
+                },
+                {
+                    "name": "virtual-machines.operation-failed",
+                    "permission": "virtual-machines.use",
+                    "label": { "en-US": "Machine action failed", "es-ES": "Acción fallida en una máquina" },
+                    "fields": { "connectionId": "id", "instance": "string", "action": "string", "reason": "string" }
                 }
             ],
             "mcpTools": [

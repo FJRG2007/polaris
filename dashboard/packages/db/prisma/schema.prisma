@@ -4921,7 +4921,7 @@ model OutboundWebhook {
     encryptedSecret     Bytes
     secretNonce         Bytes
     secretKeyId         String?
-    // Catalog event ids this endpoint is sent.
+    // What this endpoint is sent: catalog event ids, and app:<event> for an app's own.
     events              String[]
     // Extra headers and the sign-in sent with every body: names, the auth type
     // and every value not marked secret. Null is no extra headers, no sign-in.
@@ -4943,6 +4943,7 @@ model OutboundWebhook {
     deliveries OutboundWebhookDelivery[]
 
     @@index([userId])
+    @@index([events], type: Gin)
 }
 
 // One event sent, or being sent, to one OutboundWebhook. The body is kept so a
@@ -4964,9 +4965,12 @@ model OutboundWebhookDelivery {
     durationMs     Int?
     deliveredAt    DateTime?
     createdAt      DateTime  @default(now())
+    // Set on an app's event: the same thing reported twice is one delivery.
+    dedupeKey      String?
 
     webhook OutboundWebhook @relation(fields: [webhookId], references: [id], onDelete: Cascade)
 
+    @@unique([webhookId, dedupeKey])
     @@index([webhookId, createdAt])
     @@index([status, nextAttemptAt])
     @@index([createdAt])

@@ -13,7 +13,7 @@
 
 import * as life from "./life-store";
 import * as moving from "./move-store";
-import type { Actor, Target } from "./machines";
+import { announce, type Actor, type Target } from "./machines";
 import type { IncusEngine } from "./engine/incus";
 import { findConnection, moveLicense } from "./store";
 import { refuse, withEngine } from "./reach";
@@ -94,7 +94,7 @@ async function carry(id: string, target: Target, to: string, decided: MovePlan):
             await clean(near, target.name);
             return null;
         });
-        if (failure) await undone(id, failure);
+        if (failure) await undone(id, target, failure);
         else await settle(id, target, to);
     } catch (caught) {
         // A server stopped answering, so nobody knows where the machine is: the
@@ -158,11 +158,13 @@ async function settle(id: string, target: Target, to: string): Promise<void> {
     await life.moveMachine(target.connectionId, target.name, to);
     await moveLicense(target.connectionId, target.name, to);
     await moving.end(id);
+    await announce({ ...target, connectionId: to }, "instance-moved", { from: target.connectionId });
 }
 
-async function undone(id: string, failure: string): Promise<void> {
+async function undone(id: string, target: Target, failure: string): Promise<void> {
     await life.finishOperation(id, failure);
     await moving.end(id);
+    await announce(target, "operation-failed", { action: "move", reason: failure });
 }
 
 /** Finish or undo the moves nobody is carrying any more. */
@@ -177,11 +179,11 @@ export async function recover(): Promise<void> {
                 return "there";
             });
             if (where === "there") await settle(row.id, { connectionId: row.from_connection, name }, row.to_connection);
-            else await undone(row.id, "interrupted");
+            else await undone(row.id, { connectionId: row.from_connection, name }, "interrupted");
         } catch (caught) {
             report("an interrupted move waits", caught);
             // Nothing is removed, and the history says it did not end well.
-            if (caught instanceof EngineError && (caught.code === "conflict" || caught.code === "notFound")) await undone(row.id, caught.code);
+            if (caught instanceof EngineError && (caught.code === "conflict" || caught.code === "notFound")) await undone(row.id, { connectionId: row.from_connection, name }, caught.code);
         }
     }
 }

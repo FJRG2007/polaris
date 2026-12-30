@@ -36,12 +36,13 @@ const EVENTS: Readonly<Record<string, string>> = {
     delete: "instance-deleted"
 };
 
-async function announce(target: Target, event: string, kind: string): Promise<void> {
+/** Tell automations and webhooks what happened to a machine. */
+export async function announce(target: Target, event: string, about: Readonly<Record<string, string>>): Promise<void> {
     await host.automations
         .emitOwnAppEvent({
             app: APP_ID,
             name: `virtual-machines.${event}`,
-            payload: { connectionId: target.connectionId, instance: target.name, kind },
+            payload: { connectionId: target.connectionId, instance: target.name, ...about },
             key: `${target.connectionId}:${target.name}:${event}:${Date.now()}`,
             permission: `${APP_ID}.use`
         })
@@ -57,11 +58,12 @@ async function recorded<T>(actor: Actor, target: Target, action: string, subject
         const result = await withEngine(target.connectionId, work);
         await life.finishOperation(id, null);
         const event = EVENTS[action];
-        if (event) await announce(action === "copy" ? { ...target, name: subject! } : target, event, kind);
+        if (event) await announce(action === "copy" ? { ...target, name: subject! } : target, event, { kind });
         return result;
     } catch (caught) {
         const failure = caught instanceof EngineError ? caught.code : caught instanceof VmRefusal ? "refused" : "error";
         await life.finishOperation(id, failure).catch(() => {});
+        await announce(target, "operation-failed", { action, reason: failure });
         throw caught;
     }
 }

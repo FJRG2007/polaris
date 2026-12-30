@@ -13,6 +13,7 @@
  * that quietly muted its own break-in alert is not a setting anyone wants.
  */
 
+import { hookAppEvent } from "../automation-app-events";
 import { z } from "zod";
 import { toE164 } from "../phone.js";
 import { alertMinLevelSchema } from "./alert-filters.js";
@@ -1999,7 +2000,9 @@ export const outboundWebhookInputSchema = z.object({
         .min(1, "Pick at least one event")
         .max(NOTIFICATION_EVENTS.length + 2_048)
         .refine(
-            (ids) => ids.every((id) => isNotificationEvent(id)),
+            // An app's own event is named by its manifest, which a browser may not have read:
+            // its shape is checked here, and what the account may receive when it is sent.
+            (ids) => ids.every((id) => isNotificationEvent(id) || hookAppEvent(id) !== null),
             "One of those events does not exist"
         )
         .transform((ids) => [...new Set(ids)])
