@@ -12,6 +12,9 @@ import * as sea from "./rules/sea";
 import type { Position } from "./boards/types";
 import { isBoardKind, playMove, RULES } from "./boards/rules";
 import * as race from "./race/rules";
+import * as mines from "./mines/rules";
+import * as memory from "./memory/rules";
+import { freshSeed } from "./puzzle/seeded";
 import type { RaceState } from "./race/types";
 import type { HouseRules } from "./rules/options";
 import * as grid from "./rules/grid";
@@ -70,6 +73,11 @@ export interface Match {
     /** The race games, whose rules live in `race`. */
     race: RaceState | null;
     chess: ChessState | null;
+    /** The puzzle games, whose rules live in `memory` and `mines`. */
+    memory: memory.MemoryState | null;
+    mines: mines.MinesState | null;
+    /** What a puzzle is dealt from; a fresh one each round where left out. */
+    seed?: string;
     phase: Phase;
     players: Player[];
     // Quiz
@@ -112,6 +120,10 @@ export interface Actor {
     readonly playerId: string | null;
 }
 
+/** The games one to four may play, every seat on the same footing. */
+export const isPuzzleKind = (kind: PartyKind): kind is "memory" | "mines" =>
+    kind === "memory" || kind === "mines";
+
 export function shapeOf(kind: PartyKind, rules?: HouseRules): grid.GridShape {
     return grid.gridShape(kind === "four", rules);
 }
@@ -121,19 +133,24 @@ export function maxPlayers(
 ): number {
     if (race.isRaceKind(match.kind))
         return race.raceSeats(match.rules ?? race.raceDefaults(match.kind));
+    if (isPuzzleKind(match.kind))
+        return Number((match.rules ?? defaultRules(match.kind)).players);
     if (match.kind !== "quiz") return 2;
     return match.turns ? MAX_LOCAL_PLAYERS : MAX_QUIZ_PLAYERS;
 }
 
 export function createMatch(
     kind: PartyKind,
-    options: { quiz?: Quiz | null; turns?: boolean; rules?: HouseRules } = {}
+    options: { quiz?: Quiz | null; turns?: boolean; rules?: HouseRules; seed?: string } = {}
 ): Match {
     const rules = options.rules ?? defaultRules(kind);
     return {
         rules,
         kind,
         chess: null,
+        memory: null,
+        mines: null,
+        seed: options.seed,
         turns: options.turns ?? false,
         quiz: options.quiz ?? null,
         race: null,
@@ -244,6 +261,13 @@ function beginRound(match: Match, now: number) {
         chess.beginChess(match);
         match.banks = [match.clockMs, match.clockMs];
     }
+    const deal = [match.rules, match.players.length, match.starter] as const;
+    match.memory =
+        match.kind === "memory"
+            ? memory.startMemory(...deal, match.seed ?? freshSeed(), now)
+            : null;
+    match.mines =
+        match.kind === "mines" ? mines.startMines(...deal, match.seed ?? freshSeed(), now) : null;
     startTurn(match, now);
 }
 
@@ -455,6 +479,28 @@ function advanceRace(
     return next;
 }
 
+/** The match after a puzzle's rules took a move, ended where they say so; null
+ *  where they refused it. */
+function puzzled(
+    match: Match,
+    state: { memory?: memory.MemoryState | null; mines?: mines.MinesState | null }
+): Match | null {
+    const played = state.memory ?? state.mines;
+    if (!played) return null;
+    const next = copy(match);
+    if (state.memory) next.memory = state.memory;
+    else next.mines = state.mines!;
+    if (played.winners) {
+        next.phase = "over";
+        // A win shared around the table counts for each who shares it
+        for (const seat of played.winners) {
+            const player = next.players[seat];
+            if (player) player.score += 1;
+        }
+    }
+    return next;
+}
+
 /** Frees a player's seat. A board game goes back to waiting for its second. */
 function unseat(match: Match, playerId: string, now: number): Match | null {
     const next = copy(match);
@@ -463,6 +509,8 @@ function unseat(match: Match, playerId: string, now: number): Match | null {
     if (next.kind !== "quiz") {
         next.phase = "lobby";
         next.race = null;
+        next.memory = null;
+        next.mines = null;
         next.winner = null;
         next.deadline = null;
         next.timedOut = false;
@@ -549,6 +597,23 @@ export function act(
             next.rules = rules;
             return next;
         }
+        case "flip":
+            if (match.phase !== "playing" || !match.memory) return null;
+            return puzzled(match, {
+                memory: memory.flipCard(match.memory, index, action.card, now)
+            });
+        case "power": {
+            if (match.phase !== "playing" || !match.memory) return null;
+            const { power, card } = action;
+            return puzzled(match, {
+                memory: memory.spendPower(match.memory, index, power, card, now, random)
+            });
+        }
+        case "dig":
+            if (match.phase !== "playing" || !match.mines) return null;
+            return puzzled(match, {
+                mines: mines.digMines(match.mines, index, action.cell, action.do, now)
+            });
         case "place":
             return seat === null ? null : place(match, seat, action.ships, now);
         case "shoot":
@@ -558,7 +623,7 @@ export function act(
             // The race games are not played on a clock, and a chess clock is one
             // of its rules, with an increment
             if (!actor.host || match.kind === "quiz" || match.kind === "chess") return null;
-            if (race.isRaceKind(match.kind)) return null;
+            if (race.isRaceKind(match.kind) || isPuzzleKind(match.kind)) return null;
             if (match.phase !== "lobby" && match.phase !== "over") return null;
             const next = copy(match);
             next.clockMs = action.minutes * 60_000;
@@ -644,6 +709,8 @@ export interface MatchView {
     readonly board: readonly grid.Cell[];
     readonly position: Position | null;
     readonly race: RaceState | null;
+    readonly memory: memory.MemoryView | null;
+    readonly mines: mines.MinesView | null;
     /** How many may play. */
     readonly seats: number;
     readonly sides: readonly [SeaSide, SeaSide] | null;
@@ -725,6 +792,8 @@ export function viewFor(match: Match, actor: Actor, now: number): MatchView {
     const me = match.players[index];
     const seat =
         match.kind !== "quiz" && (index === 0 || index === 1) ? (index as grid.Seat) : null;
+    // A puzzle seats up to four, so its seat is not one of a board game's two
+    const chair = index < 0 ? null : index;
     // A question's points are not known until it closes
     const open = match.phase === "question";
     const placed = me && (match.phase === "reveal" || match.phase === "over");
@@ -755,6 +824,8 @@ export function viewFor(match: Match, actor: Actor, now: number): MatchView {
         board: match.board,
         position: match.position,
         race: match.race,
+        memory: match.memory ? memory.memoryView(match.memory, chair, now) : null,
+        mines: match.mines ? mines.minesView(match.mines, chair, now) : null,
         seats: maxPlayers(match),
         sides: match.kind === "sea" ? [seaSide(match, 0, seat), seaSide(match, 1, seat)] : null,
         turn: match.turn,

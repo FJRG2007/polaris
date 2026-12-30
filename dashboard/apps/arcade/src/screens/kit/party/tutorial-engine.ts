@@ -46,6 +46,14 @@ function asked(expected: Action, action: Action): boolean {
                 // Which way only matters to a torpedo
                 (expected.weapon !== "torpedo" || action.horizontal !== false)
             );
+        case "flip":
+            return expected.type === "flip" && action.card === expected.card;
+        case "dig":
+            return (
+                expected.type === "dig" &&
+                action.cell === expected.cell &&
+                action.do === expected.do
+            );
         case "answer":
             return expected.type === "answer" && action.choice === expected.choice;
         default:

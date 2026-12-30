@@ -10,7 +10,7 @@
 
 import * as engine from "./engine";
 import type { Level } from "./ai";
-import { RACE_THINK_MS, THINK_MS, computerAction } from "./computer";
+import { THINK_MS, computerAction, thinkMs } from "./computer";
 import { isRaceKind } from "./race/rules";
 import { thinkInSlices } from "./chess/bot";
 import * as chessGame from "./chess/game";
@@ -215,15 +215,18 @@ function think(entry: Entry) {
     if (entry.thinking || entry.computers.size === 0) return;
     if (entry.match.kind === "chess") return thinkChess(entry);
     const due = () => {
+        const waiting = [];
         for (const [playerId, level] of entry.computers) {
             const seat = entry.match.players.findIndex((each) => each.id === playerId);
             if (seat < 0) continue;
             const action = computerAction(entry.match, seat, level);
-            if (action) return { playerId, action };
+            if (action) waiting.push({ playerId, level, action });
         }
-        return null;
+        // Several may be waiting at once in a race, and each gets its turn
+        return waiting.length ? waiting[randomInt(0, waiting.length)]! : null;
     };
-    if (!due()) return;
+    const first = due();
+    if (!first) return;
     entry.thinking = setTimeout(() => {
         entry.thinking = null;
         if (matches.get(entry.code) !== entry) return;
@@ -237,7 +240,9 @@ function think(entry: Entry) {
             fair
         );
         if (next) update(entry, next);
-    }, isRaceKind(entry.match.kind) ? RACE_THINK_MS : THINK_MS);
+        // Frozen out of a race: it tries again, as nothing else would wake it
+        else if (engine.isPuzzleKind(entry.match.kind)) think(entry);
+    }, thinkMs(entry.match.kind, first.level));
     entry.thinking.unref?.();
 }
 

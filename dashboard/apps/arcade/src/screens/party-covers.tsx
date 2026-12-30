@@ -11,6 +11,7 @@ import { FOUR_COLORS, THREE_COLORS } from "./kit/palette";
 import * as boards from "./party-covers-boards";
 import { GooseCover, ParchisCover } from "./party-covers-race";
 import { ChessCover } from "./party/chess/cover";
+import { MemoryCover, MinesCover } from "./party-covers-puzzles";
 
 type PartyId = NonNullable<GameDefinition["party"]>;
 
@@ -251,7 +252,9 @@ const COVERS: Readonly<Record<PartyId, () => ReactElement>> = {
     dots: boards.DotsCover,
     mancala: boards.MancalaCover,
     parchis: ParchisCover,
-    goose: GooseCover
+    goose: GooseCover,
+    memory: MemoryCover,
+    mines: MinesCover
 };
 
 /** A party game's cover; decorative, since the card names the game under it. */

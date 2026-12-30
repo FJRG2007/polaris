@@ -8,6 +8,8 @@ import * as sea from "./rules/sea";
 import * as grid from "./rules/grid";
 import type { PartyKind } from "./schema";
 import { RACES } from "./race/rules";
+import { MINES_OPTIONS } from "./mines/rules";
+import { MEMORY_OPTIONS } from "./memory/rules";
 import { CHESS_OPTIONS } from "./chess/options";
 import { DOTS_OPTIONS } from "./boards/dots";
 import { QUIZ_OPTIONS } from "./rules/quiz";
@@ -15,7 +17,7 @@ import { GOMOKU_OPTIONS } from "./boards/gomoku";
 import { MANCALA_OPTIONS } from "./boards/mancala";
 import { REVERSI_OPTIONS } from "./boards/reversi";
 import { CHECKERS_OPTIONS } from "./boards/checkers";
-import type { HouseRules, RuleOption, RuleOptions } from "./rules/options";
+import { offered, type HouseRules, type RuleOption, type RuleOptions } from "./rules/options";
 
 /** Read at the call, never at load: the engine and the schema import each other. */
 export function gameOptions(kind: PartyKind): RuleOptions {
@@ -31,7 +33,9 @@ export function gameOptions(kind: PartyKind): RuleOptions {
         mancala: MANCALA_OPTIONS,
         parchis: RACES.parchis.options,
         goose: RACES.goose.options,
-        chess: CHESS_OPTIONS
+        chess: CHESS_OPTIONS,
+        memory: MEMORY_OPTIONS,
+        mines: MINES_OPTIONS
     };
     return all[kind];
 }
@@ -79,7 +83,7 @@ export function sanitizeRules(kind: PartyKind, stored: unknown): HouseRules {
 export function changedRules(kind: PartyKind, rules: HouseRules): string[] {
     return Object.entries(gameOptions(kind))
         .filter(([key, option]) => {
-            if (option.requires && rules[option.requires] === false) return false;
+            if (!offered(option, rules)) return false;
             return rules[key] !== undefined && rules[key] !== option.default;
         })
         .map(([key]) => key);

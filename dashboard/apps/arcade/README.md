@@ -27,6 +27,11 @@ The board classics keep their rules and computer player in `lib/party/boards`
 and share one screen (`screens/party/board-view.tsx`). Gomoku counts five or
 more in a row as a win unless a house rule says otherwise.
 
+Twin Cards (`lib/party/memory`) and Mine Scout (`lib/party/mines`) seat one to
+four. The server keeps the deal and the mines; a seat's view names no card that
+lies face down and no mine that has not gone off. A daily board is derived from
+the date alone, so it is the same for everybody and not a secret.
+
 Every party game has house rules. Each rules module declares its options
 (`lib/party/rules/options.ts`), `lib/party/house-rules.ts` checks them on both
 sides, the server keeps them with the match, and an account can save its own per

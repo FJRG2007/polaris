@@ -59,6 +59,9 @@ export const MANCALA_COLORS = {
     stones: ["#38bdf8", "#4ade80", "#f472b6", "#facc15", "#c084fc"]
 } as const;
 
+/** One color a seat in the games one to four may play. */
+export const SEAT_PALETTE = ["#38bdf8", "#fb923c", "#4ade80", "#f472b6"] as const;
+
 export const SEAT_COLORS = {
     quiz: ["#a78bfa", "#fbbf24"],
     three: THREE_COLORS.seats,
@@ -72,7 +75,9 @@ export const SEAT_COLORS = {
     mancala: MANCALA_COLORS.seats,
     // The race games color their seats from the pawns (`kit/race/pawn`)
     parchis: ["#facc15", "#ef4444"],
-    goose: ["#facc15", "#3b82f6"]
+    goose: ["#facc15", "#3b82f6"],
+    memory: SEAT_PALETTE,
+    mines: SEAT_PALETTE
 } as const;
 
 /** One color a ship of the fleet, in the order of `FLEET`. */
@@ -91,7 +96,9 @@ export const ACCENTS = {
     dots: "#0e7490",
     mancala: "#c2410c",
     parchis: "#a16207",
-    goose: "#166534"
+    goose: "#166534",
+    memory: "#6d28d9",
+    mines: "#0f766e"
 } as const;
 
 const AVATARS = [

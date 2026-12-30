@@ -13,8 +13,7 @@ import type { HouseRules } from "../../lib/party/rules/options";
 import { MatchBoard } from "./match-view";
 import { useMatchSounds } from "../kit/match-sounds";
 import * as engine from "../../lib/party/engine";
-import { RACE_THINK_MS, THINK_MS, computerAction } from "../../lib/party/computer";
-import { isRaceKind } from "../../lib/party/race/rules";
+import { computerAction, thinkMs } from "../../lib/party/computer";
 import { computerMove } from "./chess/computer-move";
 import * as chessBoard from "../../lib/party/chess/board";
 import { PROMOTIONS, type Promotion } from "../../lib/party/chess/game";
@@ -77,6 +76,8 @@ function seatDue(match: engine.Match, computer: boolean): number {
     if (computer) return 0;
     if (match.kind === "quiz") return match.answering;
     if (match.race) return match.race.turn;
+    if (match.memory) return match.memory.turn;
+    if (match.mines) return match.mines.turn;
     if (match.phase === "placing") return match.fleets[0] ? 1 : 0;
     return match.turn;
 }
@@ -138,7 +139,7 @@ export function LocalMatch(options: LocalOptions) {
     }, [searching, match.chess]);
 
     useEffect(() => {
-        if (options.level === undefined) return;
+        if (options.level === undefined || engine.isPuzzleKind(match.kind)) return;
         const seat = match.race?.turn ?? 1;
         if (!match.players[seat]?.computer) return;
         const action = computerAction(match, seat, options.level);
@@ -146,9 +147,30 @@ export function LocalMatch(options: LocalOptions) {
         const timer = setTimeout(() => {
             const actor = { host: false, playerId: String(seat) };
             setMatch((current) => engine.act(current, actor, action, Date.now()) ?? current);
-        }, isRaceKind(match.kind) ? RACE_THINK_MS : THINK_MS);
+        }, thinkMs(match.kind, options.level));
         return () => clearTimeout(timer);
     }, [match, options.level]);
+
+    // The puzzle computers keep their own pace: in a race a person's quick
+    // presses would otherwise start their wait over each time
+    useEffect(() => {
+        const { kind, level } = options;
+        if (level === undefined || !engine.isPuzzleKind(kind)) return;
+        const timer = setInterval(() => {
+            setMatch((current) => {
+                for (const [seat, player] of current.players.entries()) {
+                    if (!player.computer) continue;
+                    const action = computerAction(current, seat, level);
+                    if (!action) continue;
+                    const actor = { host: false, playerId: String(seat) };
+                    const next = engine.act(current, actor, action, Date.now());
+                    if (next) current = next;
+                }
+                return current;
+            });
+        }, thinkMs(kind, level));
+        return () => clearInterval(timer);
+    }, [options.kind, options.level]);
 
     useEffect(() => {
         const { deadline } = match;
