@@ -462,5 +462,39 @@
         "removeFailed": "No se pudo eliminar",
         "checkDetails": "Revisa lo que has escrito",
         "notFound": "Eso ya no está aquí, o no puedes cambiarlo."
+    },
+    "platform": {
+        "failed": "No se ha podido leer. Prueba otra vez en un momento.",
+        "busy": "Hay otra importación en marcha. Espera a que termine y prueba otra vez.",
+        "none": "Elige al menos una cosa que importar.",
+        "notAllowed": "No puedes crear proyectos en esta organización.",
+        "changed": "Algo ha cambiado allí. Vuelve a leerlo.",
+        "missing": "Rellena primero los valores que faltan.",
+        "copyFrom": "La cadena de conexión de {name} no es de esa base de datos.",
+        "field": {
+            "address": "Escribe la dirección donde lo abres.",
+            "key": "Escribe la clave.",
+            "file": "Elige un archivo de menos de 512 KB.",
+            "repository": "Escribe la dirección del repositorio.",
+            "branch": "Escribe la rama."
+        },
+        "refusal": {
+            "address": "Polaris no puede abrir esa dirección.",
+            "privateAddress": "Esa dirección está en una red privada. Solo un administrador puede importar desde ahí.",
+            "unreachable": "Nadie responde en esa dirección. Comprueba que es correcta y que este servidor llega a ella.",
+            "certificate": "Su certificado no es válido para esa dirección, así que no se envió nada.",
+            "unauthorized": "No ha aceptado esa clave o contraseña.",
+            "codeNeeded": "Pide un código de doble factor. Escríbelo y prueba otra vez.",
+            "forbidden": "Esa clave no puede leer lo que hay allí. Usa una que pueda.",
+            "otherServer": "Algo responde, pero no es la plataforma elegida. Comprueba la dirección.",
+            "moved": "Esa dirección lleva a otra. Usa la que queda al final en tu navegador.",
+            "tooMuch": "Hay demasiado para leerlo de una vez.",
+            "clusterFile": "No es un archivo kubeconfig completo. Tiene que llevar la dirección del clúster y sus credenciales.",
+            "clusterProgram": "Ese archivo inicia sesión con un programa de tu ordenador. Usa uno con un token o un certificado dentro.",
+            "configFile": "No se puede leer su deploy.yml.",
+            "configMissing": "Ese repositorio no tiene config/deploy.yml en esa rama.",
+            "repository": "No se puede leer ese repositorio con tus cuentas conectadas.",
+            "empty": "Allí no hay nada en marcha que importar."
+        }
     }
 }

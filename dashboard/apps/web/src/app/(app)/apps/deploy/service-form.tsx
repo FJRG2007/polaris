@@ -25,7 +25,7 @@ import { Field } from "./form-field";
 
 /** Where the servers a new service can deploy to are read from. */
 export interface DeployServers {
-    readonly environmentId: string;
+    readonly environmentId?: string;
 }
 
 /**
@@ -34,7 +34,7 @@ export interface DeployServers {
  * time, scoped to the environment being deployed into - the project owner's
  * machines rather than those of whoever happens to be filling the form in.
  */
-export function useDeployServers(environmentId: string): {
+export function useDeployServers(environmentId?: string): {
     servers: DeployServers;
     serverId: string;
     setServerId: (id: string) => void;

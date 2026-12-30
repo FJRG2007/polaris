@@ -462,5 +462,39 @@
         "removeFailed": "Could not delete it",
         "checkDetails": "Check what you typed",
         "notFound": "That is not here anymore, or you cannot change it."
+    },
+    "platform": {
+        "failed": "That could not be read. Try again in a moment.",
+        "busy": "Another import is still running. Wait for it to finish, then try again.",
+        "none": "Choose at least one thing to import.",
+        "notAllowed": "You cannot create projects in this organization.",
+        "changed": "Something there has changed. Read it again.",
+        "missing": "Fill in the missing values first.",
+        "copyFrom": "The connection string of {name} is not one for that database.",
+        "field": {
+            "address": "Enter the address you open it at.",
+            "key": "Enter the key.",
+            "file": "Choose a file under 512 KB.",
+            "repository": "Enter the repository's address.",
+            "branch": "Enter the branch."
+        },
+        "refusal": {
+            "address": "That is not an address Polaris can open.",
+            "privateAddress": "That address is on a private network. Only an administrator can import from there.",
+            "unreachable": "Nothing answered at that address. Check it is right and that this server can reach it.",
+            "certificate": "Its certificate is not valid for that address, so nothing was sent.",
+            "unauthorized": "It did not accept that key or password.",
+            "codeNeeded": "It asks for a second-factor code. Enter one and try again.",
+            "forbidden": "That key is not allowed to read what runs there. Use one that is.",
+            "otherServer": "Something answered, but it is not the platform you chose. Check the address.",
+            "moved": "That address sends elsewhere. Use the one you end up at in your browser.",
+            "tooMuch": "There is too much there to read at once.",
+            "clusterFile": "That is not a complete kubeconfig file. It has to hold the cluster's address and its own credentials.",
+            "clusterProgram": "That file signs in by running a program on your computer. Use one with a token or a certificate inside.",
+            "configFile": "Its deploy.yml cannot be read.",
+            "configMissing": "That repository has no config/deploy.yml on that branch.",
+            "repository": "That repository cannot be read with your connected accounts.",
+            "empty": "There is nothing running there to import."
+        }
     }
 }
