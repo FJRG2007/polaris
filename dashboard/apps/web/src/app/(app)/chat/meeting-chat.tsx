@@ -29,19 +29,15 @@
  */
 
 import { FileDropOverlay, FileDropSinkProvider, useFileDropArea } from "@/components/file-drop";
+import { ChatLine } from "./chat-line";
 import { Composer } from "./composer";
 import { ReservedImage } from "@/components/reserved-image";
 import { knownPeopleOf } from "./known-people";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { Avatar } from "@/components/avatar";
-import { PersonPressable } from "@/components/person-press";
 import type { CallState } from "./call-state";
 import { useAppUrl } from "@/components/app-url";
 import { MessageSquare, Download } from "lucide-react";
 import { useFollowBottom } from "@/lib/use-follow-bottom";
-import { MessageTime } from "@/components/message-time";
-import { PersonName } from "@/components/person-name";
-import { RichText } from "@/components/rich-text/rich-text";
 import { MAX_MEETING_LINE } from "@/lib/chat/meeting-limits";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, Skeleton, cn } from "@polaris/ui";
@@ -251,88 +247,36 @@ export function MeetingChat({
                     ) : (
                         <ol className="flex flex-col gap-2">
                             {lines.map((line) => (
-                                <li key={line.id} className="flex gap-2">
-                                    <PersonPressable
-                                        person={{ id: line.userId, name: line.name }}
-                                        className="flex shrink-0 self-start rounded-full"
-                                    >
-                                        <Avatar
-                                            decorated
-                                            size={22}
-                                            // Here or gone from this room, never the
-                                            // presence store's answer: inside a call its
-                                            // "on a call" badge says nothing.
-                                            presence={
-                                                present.has(line.participantId)
-                                                    ? "online"
-                                                    : "offline"
-                                            }
-                                            person={{
-                                                // Null for a guest, deliberately. There
-                                                // is no account behind them, so a face
-                                                // would be one request per line that can
-                                                // only ever be refused - the initials
-                                                // and the color come off the name.
-                                                id: line.userId,
-                                                name: line.name
-                                            }}
+                                <ChatLine
+                                    key={line.id}
+                                    person={{ id: line.userId, name: line.name }}
+                                    // Here or gone from this room, never the presence
+                                    // store's answer: inside a call its "on a call"
+                                    // badge says nothing.
+                                    presence={
+                                        present.has(line.participantId) ? "online" : "offline"
+                                    }
+                                    mine={line.participantId === call.participantId}
+                                    guest={line.guest}
+                                    at={line.at}
+                                    body={line.body}
+                                    origin={baseUrl}
+                                >
+                                    {line.files.length > 0 && (
+                                        <Files meetingId={meetingId} files={line.files} />
+                                    )}
+
+                                    {line.poll && (
+                                        <Poll
+                                            meetingId={meetingId}
+                                            messageId={line.id}
+                                            poll={line.poll}
+                                            mine={line.participantId === call.participantId}
+                                            onChanged={load}
+                                            onError={setError}
                                         />
-                                    </PersonPressable>
-                                    <span className="min-w-0 flex-1">
-                                        <span className="flex items-baseline gap-1.5">
-                                            <span
-                                                className={cn(
-                                                    "truncate text-xs font-medium",
-                                                    line.participantId === call.participantId &&
-                                                        "text-primary"
-                                                )}
-                                            >
-                                                <PersonPressable
-                                                    person={{ id: line.userId, name: line.name }}
-                                                >
-                                                    <PersonName id={line.userId} name={line.name} />
-                                                </PersonPressable>
-                                            </span>
-                                            {/* Said beside the name, because who is
-                                            from outside decides how somebody
-                                            answers them. */}
-                                            {line.guest && (
-                                                <span className="shrink-0 text-[0.625rem] text-muted-foreground">
-                                                    guest
-                                                </span>
-                                            )}
-                                            {/* The clock reading the room will refer to
-                                            afterwards - "she said it at 14:05" - the same
-                                            as every other message, rather than how long
-                                            ago it was. */}
-                                            <MessageTime
-                                                iso={line.at}
-                                                className="shrink-0 text-[0.625rem] text-foreground-subtle"
-                                            />
-                                        </span>
-
-                                        {line.body && (
-                                            <div className="text-sm">
-                                                <RichText value={line.body} origin={baseUrl} />
-                                            </div>
-                                        )}
-
-                                        {line.files.length > 0 && (
-                                            <Files meetingId={meetingId} files={line.files} />
-                                        )}
-
-                                        {line.poll && (
-                                            <Poll
-                                                meetingId={meetingId}
-                                                messageId={line.id}
-                                                poll={line.poll}
-                                                mine={line.participantId === call.participantId}
-                                                onChanged={load}
-                                                onError={setError}
-                                            />
-                                        )}
-                                    </span>
-                                </li>
+                                    )}
+                                </ChatLine>
                             ))}
                         </ol>
                     )}

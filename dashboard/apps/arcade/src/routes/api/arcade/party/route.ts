@@ -8,6 +8,7 @@ import { player } from "../../../../lib/party/player";
 import { ownedQuiz } from "../../../../lib/party/quiz-store";
 import { openMatch } from "../../../../lib/party/match-store";
 import { guestsAllowed, readGuestPolicy } from "../../../../lib/guest-policy";
+import { matchRooms } from "../../../../lib/party/rooms";
 import { nicknameSchema, PARTY_KINDS, type Quiz } from "../../../../lib/party/schema";
 
 export const runtime = "nodejs";
@@ -41,7 +42,8 @@ export async function POST(request: Request): Promise<Response> {
         ownerId: user.id,
         quiz,
         guests: guestsAllowed(await readGuestPolicy(), body.guests),
-        playAs: body.play ? (name.success ? name.data : "1") : null
+        playAs: body.play ? (name.success ? name.data : "1") : null,
+        rooms: matchRooms
     });
     return opened ? http.answer(opened) : http.refuse("full");
 }

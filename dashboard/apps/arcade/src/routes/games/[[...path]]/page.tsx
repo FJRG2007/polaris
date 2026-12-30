@@ -13,6 +13,7 @@ import { PartyHub } from "../../../screens/party/hub";
 import { codeSchema } from "../../../lib/party/schema";
 import { ControllersScreen } from "../../../screens/controllers-screen";
 import { PhonePadScreen } from "../../../screens/phone-pad-screen";
+import { JoinScreen } from "../../../screens/party/join";
 import { GuestSettings } from "../../../screens/guest-settings";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +38,11 @@ export default async function GamesPage({
         const user = await host.session.requireUser();
         if (!user.isAdmin && !(await host.session.sessionCan(user, "settings.manage"))) notFound();
         return <GuestSettings />;
+    }
+    // A seat taken on `/play` by somebody signed in, continued inside the dashboard
+    if (id === "match") {
+        const code = codeSchema.safeParse((await searchParams)?.match);
+        return <JoinScreen code={code.success ? code.data : ""} />;
     }
     const game = id === undefined ? null : findGame(id);
     if (id !== undefined && !game) notFound();

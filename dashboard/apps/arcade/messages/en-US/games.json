@@ -325,6 +325,8 @@
         "chatOpen": "Open chat",
         "chatClose": "Close chat",
         "chatUnread": "Chat, {count} new",
+        "chatFull": "Open in Chat",
+        "chatWaiting": "The chat opens when another player joins",
         "chatEmpty": "No messages yet.",
         "chatMessage": "Message",
         "chatSend": "Send",
