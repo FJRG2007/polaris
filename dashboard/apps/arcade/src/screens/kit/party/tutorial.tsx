@@ -40,7 +40,7 @@ export function Tutorial({
     onPlay?: () => void;
 }) {
     const t = useArcadeT();
-    const steps = TUTORIALS[kind];
+    const steps = TUTORIALS[kind] ?? [];
     const [text] = useState<TutorialText>(() => ({
         you: t("party.you"),
         rival: t("party.computer"),

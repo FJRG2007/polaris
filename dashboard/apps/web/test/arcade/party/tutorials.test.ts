@@ -9,6 +9,7 @@ import * as walk from "../../../../arcade/src/screens/kit/party/tutorial-engine"
 import { PARTY_KINDS, type PartyKind } from "../../../../arcade/src/lib/party/schema";
 import {
     TUTORIALS,
+    hasTutorial,
     TUTORIAL_FLEET,
     type TutorialText
 } from "../../../../arcade/src/lib/party/tutorials";
@@ -27,7 +28,7 @@ const TEXT: TutorialText = {
 
 /** The match once the step's move is made. */
 function solved(kind: PartyKind, id: string): engine.Match {
-    const steps = TUTORIALS[kind];
+    const steps = TUTORIALS[kind]!;
     const index = steps.findIndex((step) => step.id === id);
     const state = walk.openStep(steps, index, TEXT, NOW);
     const next = walk.attempt(state, steps[index]!, steps[index]!.move);
@@ -36,8 +37,8 @@ function solved(kind: PartyKind, id: string): engine.Match {
 }
 
 describe("tutorial steps", () => {
-    it.each(PARTY_KINDS)("%s: every step is legal and worded in both languages", (kind) => {
-        for (const step of TUTORIALS[kind]) {
+    it.each(PARTY_KINDS.filter(hasTutorial))("%s: every step is legal and worded in both languages", (kind) => {
+        for (const step of TUTORIALS[kind]!) {
             expect(step.targets.length).toBeGreaterThan(0);
             expect(solved(kind, step.id)).toBeTruthy();
             for (const messages of [en, es]) {
@@ -94,7 +95,7 @@ describe("tutorial steps", () => {
 });
 
 describe("walking a tutorial", () => {
-    const steps = TUTORIALS.four;
+    const steps = TUTORIALS.four!;
 
     it("hints at a wrong move and leaves the game as it was", () => {
         const state = walk.openStep(steps, 0, TEXT, NOW);
@@ -109,7 +110,7 @@ describe("walking a tutorial", () => {
     });
 
     it("tells a shot from another weapon at the same cell", () => {
-        const sea = TUTORIALS.sea;
+        const sea = TUTORIALS.sea!;
         const index = sea.findIndex((step) => step.id === "torpedo");
         const state = walk.openStep(sea, index, TEXT, NOW);
         const plain = { type: "shoot", cell: 29, weapon: "shot" } as const;

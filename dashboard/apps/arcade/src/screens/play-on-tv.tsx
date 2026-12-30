@@ -117,7 +117,13 @@ export function PlayOnTv({
                             <DialogTitle className="break-words">{name}</DialogTitle>
                             <DialogDescription>{t("tv.intro")}</DialogDescription>
                         </DialogHeader>
-                        <TvPanel gameId={gameId} party={party} rules={rules} name={name} onLive={setLive} />
+                        <TvPanel
+                            gameId={gameId}
+                            party={party}
+                            rules={rules}
+                            name={name}
+                            onLive={setLive}
+                        />
                     </DialogContent>
                 </Dialog>
             )}
@@ -184,7 +190,13 @@ function TvPanel({
         setError(null);
         const kept = readStored(gameId);
         const chosen = JSON.stringify(rules ?? null);
-        if (kept && kept.quizId === quizId && kept.guests === guests && kept.play === play && kept.rules === chosen) {
+        if (
+            kept &&
+            kept.quizId === quizId &&
+            kept.guests === guests &&
+            kept.play === play &&
+            kept.rules === chosen
+        ) {
             const held = await call(`party/${kept.code}?token=${kept.token}`);
             if (held.ok) return { ...source, match: { code: kept.code, token: kept.screen } };
         }

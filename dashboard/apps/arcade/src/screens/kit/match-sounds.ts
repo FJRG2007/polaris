@@ -5,6 +5,24 @@
 import { useEffect, useRef } from "react";
 import { playSound, type Sfx } from "./audio";
 import type { MatchView } from "../../lib/party/engine";
+import type { RaceEvent } from "../../lib/party/race/types";
+
+const RACE_SOUNDS: Partial<Record<RaceEvent, Sfx>> = {
+    roll: "dice",
+    move: "place",
+    leave: "join",
+    capture: "capture",
+    home: "box",
+    goose: "flip",
+    bridge: "flip",
+    dice: "flip",
+    penalty: "miss",
+    inn: "miss",
+    well: "drop",
+    maze: "miss",
+    prison: "miss",
+    death: "sink"
+};
 
 const taken = (view: MatchView) => view.board.filter((cell) => cell !== null).length;
 
@@ -23,6 +41,10 @@ function strike(prev: MatchView, next: MatchView): Sfx[] {
 function ending(view: MatchView, shared: boolean): Sfx {
     if (view.kind === "quiz") return "win";
     if (view.winner === "draw") return "draw";
+    if (view.race) {
+        const mine = view.players.findIndex((player) => player.id === view.you.playerId);
+        return shared || mine < 0 || mine === view.race.winner ? "win" : "lose";
+    }
     return shared || view.you.seat === null || view.you.seat === view.winner ? "win" : "lose";
 }
 
@@ -34,6 +56,11 @@ export function soundsFor(prev: MatchView, next: MatchView, shared = false): Sfx
     if (made?.event && prev.position && made.ply > prev.position.ply)
         sounds.push(made.event === "move" ? "place" : made.event);
     sounds.push(...strike(prev, next));
+    if (next.race && prev.race && next.race.ply > prev.race.ply)
+        for (const event of next.race.events) {
+            const sound = RACE_SOUNDS[event];
+            if (sound) sounds.push(sound);
+        }
     if (next.sides?.some((side, seat) => side.ready && !prev.sides?.[seat]?.ready))
         sounds.push("place");
     if (next.phase === "over") {

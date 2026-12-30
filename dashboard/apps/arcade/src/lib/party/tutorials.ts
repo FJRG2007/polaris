@@ -136,7 +136,7 @@ const special = (
     targets: [`[data-weapon="${id}"]`, target(cell)]
 });
 
-export const TUTORIALS: Readonly<Record<PartyKind, readonly TutorialStep[]>> = {
+export const TUTORIALS: Readonly<Partial<Record<PartyKind, readonly TutorialStep[]>>> = {
     three: [
         pick("mark", after("three", []), 4),
         pick("win", after("three", [0, 3, 1, 4]), 2)
@@ -195,3 +195,6 @@ export const TUTORIALS: Readonly<Record<PartyKind, readonly TutorialStep[]>> = {
         }
     ]
 };
+
+/** The dice race games have no guided tutorial yet. */
+export const hasTutorial = (kind: PartyKind): boolean => kind in TUTORIALS;

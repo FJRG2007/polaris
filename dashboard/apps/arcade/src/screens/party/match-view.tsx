@@ -11,12 +11,15 @@ import { SeaView } from "./sea-view";
 import { Button, SegmentedControl } from "@polaris/ui";
 import { GridView } from "./grid-view";
 import { Tutorial } from "../kit/party/tutorial";
+import { hasTutorial } from "../../lib/party/tutorials";
 import { Avatar } from "../kit/player-header";
 import { QuizView } from "./quiz-view";
 import { RulesSummary } from "../kit/party/rules-summary";
 import { changedRules } from "../../lib/party/house-rules";
 import { BoardView } from "./board-view";
 import { isBoardKind } from "../../lib/party/boards/rules";
+import { isRaceKind } from "../../lib/party/race/rules";
+import { RaceView } from "./race-view";
 import { Bot, GraduationCap, UserMinus, Users } from "lucide-react";
 import type { Level } from "../../lib/party/ai";
 import { hostUi } from "@polaris/app-host/client";
@@ -145,8 +148,16 @@ function ClockChoice({ view, send }: MatchProps) {
     );
 }
 
+/** The first numbered name nobody seated holds: a kick leaves gaps. */
+function freeName(base: string, view: MatchProps["view"]): string {
+    const taken = new Set(view.players.map((player) => player.name));
+    let number = 1;
+    while (taken.has(`${base} ${number}`)) number++;
+    return `${base} ${number}`;
+}
+
 /** The host fills the second seat of a board game with the computer. */
-function AddComputer({ send }: Pick<MatchProps, "send">) {
+function AddComputer({ send, name }: Pick<MatchProps, "send"> & { name: string }) {
     const t = useArcadeT();
     const [level, setLevel] = useState<Level>("easy");
     const [busy, setBusy] = useState(false);
@@ -166,7 +177,7 @@ function AddComputer({ send }: Pick<MatchProps, "send">) {
                 onClick={() => {
                     setBusy(true);
                     void Promise.resolve(
-                        send({ type: "computer", level, name: t("party.computer") })
+                        send({ type: "computer", level, name })
                     ).finally(() => setBusy(false));
                 }}
             >
@@ -191,11 +202,22 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
             <RulesSummary kind={view.kind} rules={view.rules} />
             <p className="font-medium">{t("party.players", { count: view.playerCount })}</p>
             <Roster view={view} send={send} />
-            {view.kind !== "quiz" && <ClockChoice view={view} send={send} />}
+            {view.kind !== "quiz" && !isRaceKind(view.kind) && (
+                <ClockChoice view={view} send={send} />
+            )}
             {host &&
                 view.kind !== "quiz" &&
-                view.playerCount < 2 &&
-                !view.players.some((player) => player.computer) && <AddComputer send={send} />}
+                view.playerCount < view.seats &&
+                (isRaceKind(view.kind) || !view.players.some((player) => player.computer)) && (
+                    <AddComputer
+                        send={send}
+                        name={
+                            isRaceKind(view.kind)
+                                ? freeName(t("party.computer"), view)
+                                : t("party.computer")
+                        }
+                    />
+                )}
             {host && view.kind === "quiz" && (
                 <Button
                     size="lg"
@@ -213,7 +235,7 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
 export function MatchBoard(props: MatchProps & { code?: string }) {
     const t = useArcadeT();
     const [learning, setLearning] = useState(false);
-    if (props.coach || props.onTv) return <Play {...props} />;
+    if (props.coach || props.onTv || !hasTutorial(props.view.kind)) return <Play {...props} />;
     return (
         <>
             {/* First, so its drawings' ids win over those of the hidden game */}
@@ -238,7 +260,9 @@ function Play({ view, send, shared, code, onTv, coach }: MatchProps & { code?: s
     if (view.phase === "lobby") return <Lobby view={view} send={send} code={code} onTv={onTv} />;
     const Game = isBoardKind(view.kind)
         ? BoardView
-        : view.kind === "quiz"
+        : isRaceKind(view.kind)
+          ? RaceView
+          : view.kind === "quiz"
           ? QuizView
           : view.kind === "sea"
             ? SeaView

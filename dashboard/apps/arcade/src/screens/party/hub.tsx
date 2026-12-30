@@ -15,10 +15,12 @@ import { SoundControls } from "../kit/sound-controls";
 import { QuizLibrary } from "./quiz-library";
 import { Tutorial } from "../kit/party/tutorial";
 import { useTutorialOffer } from "../kit/party/use-tutorial-offer";
+import { hasTutorial } from "../../lib/party/tutorials";
 import type { Level } from "../../lib/party/ai";
 import { useGameInput } from "./use-game-input";
 import { isBoardKind } from "../../lib/party/boards/rules";
 import { PARTY_GAMES } from "../../games/party/definitions";
+import { isRaceKind, raceSeats } from "../../lib/party/race/rules";
 import { hostUi } from "@polaris/app-host/client";
 import { PlayOnTv, useHasTv } from "../play-on-tv";
 import { useGuestPolicy } from "../use-guest-policy";
@@ -111,6 +113,8 @@ export function PartyHub({
     const startLocal = (mode: "local" | "computer", quiz?: Quiz, names?: string[]) => {
         dismissOffer();
         const computer = mode === "computer";
+        const seats = isRaceKind(kind) ? raceSeats(house.rules) : 2;
+        const numbers = Array.from({ length: seats }, (_, index) => index + 1);
         setLocal({
             kind,
             quiz,
@@ -119,8 +123,17 @@ export function PartyHub({
             names:
                 names ??
                 (computer
-                    ? [t("party.you"), t("party.computer")]
-                    : [1, 2].map((number) => t("party.playerNumber", { number })))
+                    ? [
+                          t("party.you"),
+                          ...numbers
+                              .slice(1)
+                              .map((each) =>
+                                  seats > 2
+                                      ? `${t("party.computer")} ${each - 1}`
+                                      : t("party.computer")
+                              )
+                      ]
+                    : numbers.map((number) => t("party.playerNumber", { number })))
         });
     };
 
@@ -215,7 +228,7 @@ export function PartyHub({
                             {t(`games.${game}.name` as never)}
                         </h1>
                         <SoundControls />
-                        {!inside && (
+                        {!inside && hasTutorial(kind) && (
                             <Button variant="outline" onClick={learn}>
                                 <GraduationCap className="h-4 w-4" aria-hidden />
                                 {t("party.tutorial.title")}
@@ -227,7 +240,7 @@ export function PartyHub({
                             </Button>
                         )}
                     </div>
-                    {!inside && offered && (
+                    {!inside && offered && hasTutorial(kind) && (
                         <div
                             role="region"
                             aria-label={t("party.tutorial.title")}
@@ -247,7 +260,7 @@ export function PartyHub({
                             <PartyCover party={kind} />
                         </div>
                     )}
-                    {!inside && isBoardKind(kind) && (
+                    {!inside && (isBoardKind(kind) || isRaceKind(kind)) && (
                         <p className="mx-auto max-w-xl text-center text-sm text-muted-foreground">
                             {t(`party.rules.${kind}`)}
                         </p>
@@ -280,6 +293,7 @@ export function PartyHub({
                             rules={house.rules}
                             className="self-start"
                         />
+                    )}
                     )}
                     {!inside && <RulesSetup kind={kind} state={house} />}
                     {kind === "quiz" ? (

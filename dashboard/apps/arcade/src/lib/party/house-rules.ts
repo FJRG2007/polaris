@@ -7,6 +7,7 @@ import { z } from "zod";
 import * as sea from "./rules/sea";
 import * as grid from "./rules/grid";
 import type { PartyKind } from "./schema";
+import { RACES } from "./race/rules";
 import { DOTS_OPTIONS } from "./boards/dots";
 import { QUIZ_OPTIONS } from "./rules/quiz";
 import { GOMOKU_OPTIONS } from "./boards/gomoku";
@@ -26,7 +27,9 @@ export function gameOptions(kind: PartyKind): RuleOptions {
         reversi: REVERSI_OPTIONS,
         checkers: CHECKERS_OPTIONS,
         dots: DOTS_OPTIONS,
-        mancala: MANCALA_OPTIONS
+        mancala: MANCALA_OPTIONS,
+        parchis: RACES.parchis.options,
+        goose: RACES.goose.options
     };
     return all[kind];
 }

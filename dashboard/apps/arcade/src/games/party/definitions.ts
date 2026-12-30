@@ -1,9 +1,11 @@
 import type { GameDefinition } from "../types";
 import {
+    Bird,
     CircleDot,
     CircleHelp,
     Contrast,
     Crown,
+    Dices,
     Grid2x2Check,
     Grid3x3,
     LayoutGrid,
@@ -83,5 +85,21 @@ export const PARTY_GAMES: readonly GameDefinition[] = [
         solo: true,
         genres: ["board", "strategy"],
         party: "mancala"
+    },
+    {
+        id: "parchis",
+        icon: Dices,
+        multiplayer: true,
+        solo: true,
+        genres: ["board", "strategy"],
+        party: "parchis"
+    },
+    {
+        id: "goose",
+        icon: Bird,
+        multiplayer: true,
+        solo: true,
+        genres: ["board"],
+        party: "goose"
     }
 ];

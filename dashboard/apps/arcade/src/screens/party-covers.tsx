@@ -9,6 +9,7 @@ import type { ReactElement } from "react";
 import type { GameDefinition } from "../games/types";
 import { FOUR_COLORS, THREE_COLORS } from "./kit/palette";
 import * as boards from "./party-covers-boards";
+import { GooseCover, ParchisCover } from "./party-covers-race";
 
 type PartyId = NonNullable<GameDefinition["party"]>;
 
@@ -246,7 +247,9 @@ const COVERS: Readonly<Record<PartyId, () => ReactElement>> = {
     reversi: boards.ReversiCover,
     checkers: boards.CheckersCover,
     dots: boards.DotsCover,
-    mancala: boards.MancalaCover
+    mancala: boards.MancalaCover,
+    parchis: ParchisCover,
+    goose: GooseCover
 };
 
 /** A party game's cover; decorative, since the card names the game under it. */

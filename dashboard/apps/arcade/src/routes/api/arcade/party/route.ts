@@ -22,7 +22,7 @@ const bodySchema = z
         play: z.boolean(),
         guests: z.boolean(),
         /** The house rules, checked against the game's own below. */
-        rules: z.record(z.unknown()).optional()
+        rules: z.record(z.string(), z.unknown()).optional()
     })
     .strict();
 
