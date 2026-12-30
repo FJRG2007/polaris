@@ -11,6 +11,7 @@
 import { z } from "zod";
 import { bearer, callJson, callVoid } from "../http";
 import {
+    RUNNER_TAG_KEY,
     isLtsImage,
     type CloudMachine,
     type Credentials,
@@ -76,6 +77,8 @@ function sizeChoice(s: z.infer<typeof sizeSchema>): SizeChoice {
     return {
         id: s.slug,
         label: `${s.vcpus} vCPU, ${s.memory / 1024} GB RAM, ${s.disk} GB`,
+        cpus: s.vcpus,
+        memoryGb: s.memory / 1024,
         priceHourly: s.price_hourly,
         priceMonthly: s.price_monthly,
         currency: "USD"
@@ -126,7 +129,7 @@ export function createAdapter(credentials: Credentials<"digitalocean">): Provide
                     size: spec.size,
                     image: spec.image,
                     user_data: spec.userData,
-                    tags: ["polaris"]
+                    tags: spec.tag ? [`${RUNNER_TAG_KEY}:${spec.tag}`] : ["polaris"]
                 })
             });
             return machine(answer.droplet);
@@ -153,6 +156,15 @@ export function createAdapter(credentials: Credentials<"digitalocean">): Provide
         async resize(ref, size) {
             // `disk: false` keeps the disk, so the resize can be undone.
             await act(ref.providerId, { type: "resize", size, disk: false });
+        },
+        async listTagged(tag) {
+            const name = encodeURIComponent(`${RUNNER_TAG_KEY}:${tag}`);
+            const { droplets } = await callJson(
+                z.object({ droplets: z.array(dropletSchema).max(200) }),
+                `${API}/droplets?tag_name=${name}&${PAGE}`,
+                { headers }
+            );
+            return droplets.map(machine);
         },
         async destroy(ref) {
             await callVoid(dropletPath(ref.providerId), { method: "DELETE", headers });

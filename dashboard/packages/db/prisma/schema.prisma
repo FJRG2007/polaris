@@ -3213,9 +3213,11 @@ model Enrollment {
 model CiBackend {
     id           String @id @default(uuid(7)) @db.Uuid
     ownerId      String @db.Uuid
-    connectionId String @unique @db.Uuid
-    provider     String
-    config       Json
+    // Null on a cloud account, which is named by `cloudAccountId` instead.
+    connectionId   String? @unique @db.Uuid
+    cloudAccountId String? @unique @db.Uuid
+    provider       String
+    config         Json
     // The key each runner's start script is encrypted to. The provider holds a
     // copy as a masked secret, so what travels through its API is ciphertext.
     // Null on a GitHub entry, which boots nothing and so holds no key.
@@ -3232,8 +3234,9 @@ model CiBackend {
     updatedAt      DateTime  @updatedAt
 
     owner      User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-    connection UserConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
-    jobs       RunnerJob[]
+    connection   UserConnection? @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+    cloudAccount CloudAccount?   @relation(fields: [cloudAccountId], references: [id], onDelete: Cascade)
+    jobs         RunnerJob[]
 
     @@index([ownerId])
 }
@@ -3546,6 +3549,12 @@ model RunnerJob {
     backendId      String?   @db.Uuid
     externalId     String?
     externalUrl    String?
+    // A rented VM: where it is, its published hourly price, and when the
+    // provider confirmed it gone. Null `vmDestroyedAt` may still be billing.
+    vmRegion       String?
+    vmHourlyPrice  Float?
+    vmCurrency     String?
+    vmDestroyedAt  DateTime?
     error          String?
     // What the job turned out to be, recorded on the machine by the guard hook and
     // read back when the runner is reaped. It cannot be asked for afterwards: an
@@ -19076,6 +19085,7 @@ model CloudAccount {
     owner        User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
     organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
     servers      CloudServer[]
+    runners      CiBackend?
 
     @@index([ownerId])
     @@index([organizationId])

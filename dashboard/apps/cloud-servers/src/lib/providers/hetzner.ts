@@ -12,6 +12,7 @@
 import { z } from "zod";
 import { bearer, callJson, callVoid, ProviderError } from "../http";
 import {
+    RUNNER_TAG_KEY,
     isLtsImage,
     type CloudMachine,
     type Credentials,
@@ -32,6 +33,7 @@ const typeSchema = z.object({
     cores: z.number(),
     memory: z.number(),
     disk: z.number(),
+    architecture: z.string().optional(),
     deprecated: z.boolean().nullable().optional(),
     prices: z.array(
         z.object({
@@ -90,6 +92,9 @@ function sizeChoice(t: z.infer<typeof typeSchema>, region: string): SizeChoice |
     return {
         id: t.name,
         label: `${t.cores} vCPU, ${t.memory} GB RAM, ${t.disk} GB`,
+        cpus: t.cores,
+        memoryGb: t.memory,
+        arm: t.architecture === "arm",
         priceHourly: Number(price.price_hourly.gross),
         priceMonthly: Number(price.price_monthly.gross),
         currency: "EUR"
@@ -143,7 +148,7 @@ export function createAdapter(credentials: Credentials<"hetzner">): ProviderAdap
                     image: spec.image,
                     location: spec.region,
                     user_data: spec.userData,
-                    labels: { polaris: "cloud-servers" }
+                    labels: spec.tag ? { [RUNNER_TAG_KEY]: spec.tag } : { polaris: "cloud-servers" }
                 })
             });
             return machine(answer.server);
@@ -173,6 +178,15 @@ export function createAdapter(credentials: Credentials<"hetzner">): ProviderAdap
         async resize(ref, size) {
             // `upgrade_disk: false` keeps the disk, so a smaller type stays possible.
             await act(ref.providerId, "change_type", { server_type: size, upgrade_disk: false });
+        },
+        async listTagged(tag) {
+            const selector = encodeURIComponent(`${RUNNER_TAG_KEY}=${tag}`);
+            const { servers } = await callJson(
+                z.object({ servers: z.array(serverSchema).max(50) }),
+                `${API}/servers?label_selector=${selector}&per_page=50`,
+                { headers }
+            );
+            return servers.map(machine);
         },
         async destroy(ref) {
             await callVoid(serverPath(ref.providerId), { method: "DELETE", headers });

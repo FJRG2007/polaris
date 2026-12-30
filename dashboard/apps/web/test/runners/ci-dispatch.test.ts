@@ -7,7 +7,7 @@ const A = "11111111-1111-4111-8111-111111111111";
 const db = vi.hoisted(() => ({
     ciBackendGroup: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     ciBackend: { findMany: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
-    runnerJob: { count: vi.fn(), create: vi.fn(), update: vi.fn(), groupBy: vi.fn() },
+    runnerJob: { count: vi.fn(), create: vi.fn(), update: vi.fn(), groupBy: vi.fn(), findMany: vi.fn() },
     runnerPoolTarget: { update: vi.fn() }
 }));
 const github = vi.hoisted(() => ({
@@ -20,6 +20,7 @@ const secrets = vi.hoisted(() => ({ secretsForTarget: vi.fn() }));
 const demand = vi.hoisted(() => ({ readRepoJobs: vi.fn() }));
 const repos = vi.hoisted(() => ({ publishHosted: vi.fn(async () => undefined) }));
 const usage = vi.hoisted(() => ({ githubMinutes: vi.fn() }));
+const compute = vi.hoisted(() => ({ create: vi.fn(), destroy: vi.fn(), status: vi.fn(), list: vi.fn() }));
 
 vi.mock("@polaris/db", () => ({ prisma: db }));
 vi.mock("@/lib/github-runners", () => github);
@@ -38,8 +39,11 @@ vi.mock("@/lib/runners/backends/store", () => ({
     backendKey: () => "key",
     backendMinutes: async () => new Map(),
     backendToken: async () => "token",
-    driverFor: () => driver
+    driverFor: () => driver,
+    monthStart: () => new Date(Date.UTC(2026, 0, 1))
 }));
+vi.mock("@/lib/app-extensions/registry", () => ({ appRunnerCompute: async () => compute }));
+vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_MASTER_KEY: "k".repeat(64) }) }));
 vi.mock("@/lib/runners/backends/demand", () => demand);
 vi.mock("@/lib/runners/ci-repos", () => repos);
 vi.mock("@/lib/runners/backends/github-usage", () => usage);
@@ -88,6 +92,8 @@ beforeEach(() => {
     github.deleteGithubRunner.mockResolvedValue(undefined);
     driver.start.mockResolvedValue({ externalId: "p", externalUrl: null });
     driver.cancel.mockResolvedValue(undefined);
+    db.runnerJob.findMany.mockResolvedValue([]);
+    compute.destroy.mockResolvedValue(undefined);
 });
 
 describe("placing a queued job", () => {
@@ -137,6 +143,7 @@ describe("following a provider runner", () => {
         backendId: A,
         externalId: "p",
         githubRunnerId: 5,
+        vmRegion: null,
         targetOwner: "a",
         targetRepo: "b",
         startedAt: new Date(NOW),
@@ -216,5 +223,90 @@ describe("GitHub hosted as a group member", () => {
         expect(db.ciBackend.updateMany).toHaveBeenCalledWith(
             expect.objectContaining({ where: { id: { in: [G] }, provider: "github" } })
         );
+    });
+});
+
+describe("a cloud account in a group", () => {
+    const cloud = {
+        id: A,
+        ownerId: "owner",
+        provider: "cloud",
+        connectionId: null,
+        cloudAccountId: "acct",
+        readyAt: new Date(NOW),
+        cooldownUntil: null,
+        monthlyMinutes: 3000,
+        config: { region: "fsn1", size: "", maxVms: 2, lifetimeMinutes: 60, spendCap: 1 }
+    };
+
+    beforeEach(() => db.ciBackend.findMany.mockResolvedValue([cloud]));
+
+    it("rents a machine that runs the job once and powers off", async () => {
+        compute.create.mockResolvedValue({ id: "vm-1", priceHourly: 0.01, currency: "EUR" });
+        await placeGroupedJobs(pool, [target], new Map(), own(), clock);
+        const [ownerId, accountId, spec] = compute.create.mock.calls[0]!;
+        expect([ownerId, accountId, spec.minimum]).toEqual(["owner", "acct", { cpus: 2, memoryGb: 4 }]);
+        expect(spec.userData).toContain("shutdown -h +60");
+        expect(spec.userData).toContain("ACTIONS_RUNNER_HOOK_JOB_STARTED");
+        expect(db.runnerJob.update).toHaveBeenCalledWith({
+            where: { id: "job" },
+            data: { externalId: "vm-1", vmHourlyPrice: 0.01, vmCurrency: "EUR" }
+        });
+    });
+
+    it("rents nothing past the spending cap, and moves on without cooling", async () => {
+        compute.create.mockImplementation(async (_owner: string, _account: string, spec: { admit(price: number): void }) => {
+            spec.admit(5);
+            return { id: "never", priceHourly: 5, currency: "EUR" };
+        });
+        const machine = own();
+        await placeGroupedJobs(pool, [target], new Map(), machine, clock);
+        expect(machine.start).toHaveBeenCalledOnce();
+        expect(db.ciBackend.update).not.toHaveBeenCalled();
+        expect(github.deleteGithubRunner).toHaveBeenCalled();
+    });
+
+    it("passes over an account that already spent its cap", async () => {
+        db.runnerJob.findMany.mockResolvedValue([
+            {
+                backendId: A,
+                externalId: "old",
+                startedAt: new Date(clock - 3_600_000),
+                vmDestroyedAt: new Date(clock),
+                vmHourlyPrice: 2,
+                vmCurrency: "EUR"
+            }
+        ]);
+        await placeGroupedJobs(pool, [target], new Map(), own(), clock);
+        expect(compute.create).not.toHaveBeenCalled();
+    });
+
+    it("gives a cloud machine no pool secrets", async () => {
+        secrets.secretsForTarget.mockResolvedValue({ TOKEN: "x" });
+        await placeGroupedJobs(pool, [target], new Map(), own(), clock);
+        expect(compute.create).not.toHaveBeenCalled();
+    });
+
+    it("destroys the machine once its runner has finished its job", async () => {
+        github.listGithubRunners.mockResolvedValue([]);
+        const job = {
+            id: "job",
+            name: "polaris-ci-1",
+            state: "busy",
+            backendId: A,
+            externalId: "vm-1",
+            vmRegion: "fsn1",
+            githubRunnerId: 5,
+            targetOwner: "a",
+            targetRepo: "b",
+            startedAt: new Date(clock - 60_000),
+            busyAt: new Date(clock - 30_000)
+        };
+        await settleRemoteRunners([job], new Set(["a/b"]), clock);
+        expect(compute.destroy).toHaveBeenCalledWith("acct", { id: "vm-1", region: "fsn1" });
+        expect(db.runnerJob.update).toHaveBeenCalledWith({
+            where: { id: "job" },
+            data: { vmDestroyedAt: expect.any(Date) }
+        });
     });
 });

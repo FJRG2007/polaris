@@ -26,6 +26,7 @@ import {
     CI_BACKEND_CONCURRENT_MOST,
     CI_GROUP_MODES,
     ciMembersSchema,
+    cloudMinimum,
     classifyCiFailure,
     cooldownUntil,
     hostedPayers,
@@ -43,6 +44,16 @@ import {
     type CiProvider
 } from "@polaris/core";
 import { readRepoJobs } from "./demand";
+import {
+    cloudCapped,
+    cloudConfig,
+    cloudFailure,
+    cloudRunState,
+    cloudUsage,
+    CloudCapped,
+    destroyCloudRunner,
+    startCloudRunner
+} from "./cloud";
 import { coolHosted } from "./hosted-jobs";
 import { publishHosted } from "../ci-repos";
 import { githubMinutes } from "./github-usage";
@@ -50,11 +61,13 @@ import { hostedRunning, setHostedNext } from "./hosted-state";
 import { CiProviderError } from "./http";
 import { recordSighting } from "./sightings";
 import { renderBootstrap, sealPayload } from "./payload";
-import { backendKey, backendMinutes, backendToken, driverFor } from "./store";
+import { backendKey, backendMinutes, backendToken, driverFor, monthStart } from "./store";
 
 const MINUTE = 60_000;
 /** A runner that has not reached GitHub by now is not coming. */
 export const START_DEADLINE_MS = 6 * MINUTE;
+/** A rented machine is created and prepared before its runner starts. */
+export const CLOUD_START_DEADLINE_MS = 12 * MINUTE;
 /** A runner online this long without a job was started for work that went
  *  elsewhere. */
 export const IDLE_DEADLINE_MS = 4 * MINUTE;
@@ -127,6 +140,7 @@ export async function settleRemoteRunners(
         state: string;
         backendId: string | null;
         externalId: string | null;
+        vmRegion: string | null;
         githubRunnerId: number | null;
         targetOwner: string;
         targetRepo: string | null;
@@ -156,9 +170,11 @@ export async function settleRemoteRunners(
         const registration = runners.get(job.name);
         const backend = backends.get(job.backendId!);
         const age = now - job.startedAt.getTime();
+        const cloud = backend?.provider === "cloud";
+        const startDeadline = cloud ? CLOUD_START_DEADLINE_MS : START_DEADLINE_MS;
 
         const provider = async () => {
-            if (!backend || !job.externalId) return null;
+            if (!backend?.connectionId || !job.externalId) return null;
             const input = {
                 token: await backendToken(backend.connectionId),
                 config: configOf(backend),
@@ -167,7 +183,9 @@ export async function settleRemoteRunners(
             return { driver: driverFor(backend.provider as CiProvider), input };
         };
         const finish = async (state: "finished" | "failed", error: string | null, stop: boolean) => {
-            if (stop) {
+            // A machine is billed until destroyed, however its job ended.
+            if (cloud) await destroyCloudRunner(backend, job);
+            else if (stop) {
                 const held = await provider().catch(() => null);
                 await held?.driver.cancel(held.input).catch(() => undefined);
             }
@@ -182,7 +200,8 @@ export async function settleRemoteRunners(
             await finish("finished", "The pool no longer serves this repository.", true);
             continue;
         }
-        if (age > RUNNER_JOB_MAX_MINUTES * MINUTE) {
+        const lifetime = cloud ? cloudConfig(backend).lifetimeMinutes : RUNNER_JOB_MAX_MINUTES;
+        if (age > lifetime * MINUTE) {
             await finish("finished", "The job ran past the longest a runner may be held.", true);
             continue;
         }
@@ -194,7 +213,7 @@ export async function settleRemoteRunners(
         }
         if (registration.status === "online") {
             const state = registration.busy ? "busy" : "idle";
-            if (state === "idle" && !job.busyAt && age > START_DEADLINE_MS + IDLE_DEADLINE_MS) {
+            if (state === "idle" && !job.busyAt && age > startDeadline + IDLE_DEADLINE_MS) {
                 await finish("finished", null, true);
             } else if (state !== job.state) {
                 await prisma.runnerJob.update({
@@ -205,14 +224,22 @@ export async function settleRemoteRunners(
             continue;
         }
 
-        const held = await provider().catch(() => null);
-        const run = held ? await held.driver.state(held.input).catch(() => null) : null;
+        let run = null;
+        if (cloud) {
+            const { externalId, vmRegion, startedAt } = job;
+            if (externalId) {
+                run = await cloudRunState(backend, { externalId, vmRegion, startedAt }, now).catch(() => null);
+            }
+        } else {
+            const held = await provider().catch(() => null);
+            run = held ? await held.driver.state(held.input).catch(() => null) : null;
+        }
         const over = run?.phase === "failed" || run?.phase === "done";
         if (job.state !== "starting") {
             if (over) await finish("finished", null, false);
             continue;
         }
-        if (over || age > START_DEADLINE_MS) {
+        if (over || age > startDeadline) {
             const failure =
                 run?.phase === "failed" && classifyCiFailure(400, run.detail ?? "") === "quota" ? "quota" : "start";
             if (backend) await cool(backend.id, failure);
@@ -237,6 +264,8 @@ async function memberStates(
         _count: { _all: true }
     });
     const inFlight = new Map(running.map((row) => [row.backendId!, row._count._all]));
+    const clouds = [...backends.values()].filter((backend) => backend.provider === "cloud");
+    const rented = await cloudUsage(clouds, monthStart());
     const own = await prisma.runnerJob.count({
         where: { poolId: pool.id, backendId: null, state: { in: [...RUNNER_JOB_LIVE_STATES] } }
     });
@@ -244,7 +273,7 @@ async function memberStates(
     const github = [...backends.values()].filter((backend) => backend.provider === "github");
     const payers = new Map(
         hostedPayers(
-            github.map((backend) => ({ id: backend.id, login: backend.connection.label })),
+            github.map((backend) => ({ id: backend.id, login: backend.connection!.label })),
             target.owner
         ).map((payer) => [payer.id, payer.login])
     );
@@ -253,7 +282,7 @@ async function memberStates(
     for (const backend of github) {
         const login = payers.get(backend.id);
         if (backend.monthlyMinutes === null || login?.toLowerCase() !== target.owner.toLowerCase()) continue;
-        const token = await backendToken(backend.connectionId).catch(() => null);
+        const token = await backendToken(backend.connectionId!).catch(() => null);
         used.set(backend.id, token ? ((await githubMinutes(login, token)) ?? 0) : 0);
     }
 
@@ -270,6 +299,20 @@ async function memberStates(
             };
         }
         const backend = backends.get(member.id);
+        if (backend?.provider === "cloud") {
+            const usage = rented.get(member.id)!;
+            const config = cloudConfig(backend);
+            return {
+                member,
+                ready: Boolean(backend.readyAt) && !hasSecrets,
+                inFlight: usage.running,
+                capacity: config.maxVms,
+                minutesUsed: usage.minutes,
+                monthlyMinutes: backend.monthlyMinutes,
+                capped: cloudCapped(usage, config),
+                cooldownUntil: backend.cooldownUntil?.getTime() ?? null
+            };
+        }
         if (backend?.provider === "github") {
             return {
                 member,
@@ -299,11 +342,16 @@ async function memberStates(
 /** Mint a registration and boot it at the provider. Throws a CiProviderError when
  *  the provider refuses, having taken the registration back. */
 async function startRemote(pool: GroupedPool, target: GroupedTarget, backend: Backend): Promise<void> {
-    const config = configOf(backend);
+    const cloud = backend.provider === "cloud";
+    const config = cloud ? null : configOf(backend);
+    // Rented machines are x64 only.
     const arm =
-        "arch" in config ? config.arch === "arm64" : "resourceClass" in config && config.resourceClass.startsWith("arm");
+        config !== null &&
+        ("arch" in config
+            ? config.arch === "arm64"
+            : "resourceClass" in config && config.resourceClass.startsWith("arm"));
     const release = await resolveRunnerRelease(arm ? "linux-arm64" : "linux-x64");
-    const token = await backendToken(backend.connectionId);
+    const token = cloud ? "" : await backendToken(backend.connectionId!);
     const policy = await policyFor(pool.id, target.key);
     const guard = renderJobGuard({ policy, visibility: visibilityOf(target.visibility) });
     const scope: RunnerTarget = { scope: target.kind, owner: target.owner, repo: target.repo ?? undefined };
@@ -326,15 +374,18 @@ async function startRemote(pool: GroupedPool, target: GroupedTarget, backend: Ba
         const jit = await createRunnerJitConfig(scope, { name, labels: parseLabels(pool.labels) });
         runnerId = jit.runnerId;
         await prisma.runnerJob.update({ where: { id: job.id }, data: { githubRunnerId: runnerId } });
-        const sealed = sealPayload(
-            renderBootstrap({ jitConfig: jit.encodedConfig, guard, release }),
-            backendKey(backend)
-        );
-        const run = await driverFor(backend.provider as CiProvider).start({ token, config, sealed });
-        await prisma.runnerJob.update({
-            where: { id: job.id },
-            data: { externalId: run.externalId, externalUrl: run.externalUrl }
-        });
+        const bootstrap = renderBootstrap({ jitConfig: jit.encodedConfig, guard, release });
+        if (!config) {
+            const minimum = cloudMinimum(parseLabels(pool.labels));
+            await startCloudRunner({ backend, jobId: job.id, name, bootstrap, minimum, since: monthStart() });
+        } else {
+            const sealed = sealPayload(bootstrap, backendKey(backend));
+            const run = await driverFor(backend.provider as CiProvider).start({ token, config, sealed });
+            await prisma.runnerJob.update({
+                where: { id: job.id },
+                data: { externalId: run.externalId, externalUrl: run.externalUrl }
+            });
+        }
     } catch (caught) {
         if (runnerId !== null) await deleteGithubRunner(scope, runnerId).catch(() => undefined);
         await prisma.runnerJob.update({
@@ -426,8 +477,11 @@ export async function placeGroupedJobs<Target extends GroupedTarget>(
                     placed = true;
                     break;
                 } catch (caught) {
+                    if (caught instanceof CloudCapped) continue;
                     if (candidate.member.kind === "backend") {
-                        await cool(candidate.member.id, caught instanceof CiProviderError ? caught.failure : "start");
+                        const cloud = backends.get(candidate.member.id)!.provider === "cloud";
+                        const failure = caught instanceof CiProviderError ? caught.failure : "start";
+                        await cool(candidate.member.id, cloud ? cloudFailure(caught) : failure);
                     } else {
                         machineError = caught instanceof Error ? caught.message : "This machine did not start the runner";
                     }

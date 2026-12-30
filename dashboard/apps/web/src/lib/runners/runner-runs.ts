@@ -78,7 +78,13 @@ export async function listRunnerRuns(ownerId: string, filter: RunnerRunFilter = 
         },
         include: {
             pool: { select: { name: true, host: { select: { name: true } } } },
-            backend: { select: { provider: true, connection: { select: { label: true } } } }
+            backend: {
+                select: {
+                    provider: true,
+                    connection: { select: { label: true } },
+                    cloudAccount: { select: { name: true } }
+                }
+            }
         },
         orderBy: { startedAt: "desc" },
         take: Math.min(filter.limit ?? PAGE, 200)
@@ -92,7 +98,8 @@ export async function listRunnerRuns(ownerId: string, filter: RunnerRunFilter = 
             poolId: row.poolId,
             poolName: row.pool.name,
             hostName: row.backend
-                ? `${CI_PROVIDER_NAMES[row.backend.provider as CiProvider]} (${row.backend.connection.label})`
+                ? (row.backend.cloudAccount?.name ??
+                  `${CI_PROVIDER_NAMES[row.backend.provider as CiProvider]} (${row.backend.connection?.label})`)
                 : (row.pool.host?.name ?? "this machine"),
             target: targetKey(row.targetOwner, row.targetRepo),
             workflow: row.workflow,

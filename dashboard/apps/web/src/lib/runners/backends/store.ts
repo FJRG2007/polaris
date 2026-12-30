@@ -18,6 +18,8 @@ import {
     CI_GROUPS_MOST,
     CI_GROUP_MODES,
     CI_PROVIDERS,
+    cloudRunnerConfigSchema,
+    CLOUD_VM_DEFAULTS,
     ciMembersSchema,
     parseBackendConfig,
     type CiAccountProvider,
@@ -26,9 +28,12 @@ import {
     type CiGroupInput,
     type CiGroupMember,
     type CiGroupMode,
-    type CiProvider
+    type CiProvider,
+    type CloudRunnerConfig
 } from "@polaris/core";
 import { CiProviderError } from "./http";
+import { appRunnerCompute } from "@/lib/app-extensions/registry";
+import { cloudCapped, cloudCompute, cloudUsage, sweepCloudBackend } from "./cloud";
 import type { CiDriver } from "./driver";
 import { githubMinutes } from "./github-usage";
 import { circleciDriver } from "./circleci";
@@ -38,11 +43,24 @@ export function driverFor(provider: CiProvider): CiDriver<CiBackendConfig> {
     return (provider === "circleci" ? circleciDriver : buildkiteDriver) as unknown as CiDriver<CiBackendConfig>;
 }
 
+/** How a rented-machine account stands this month. */
+export interface CloudAccountState {
+    /** The provider's own name. */
+    service: string;
+    config: CloudRunnerConfig | null;
+    running: number;
+    spent: number;
+    currency: string | null;
+    capped: boolean;
+}
+
 /** An account linked under Account > Connections, with how Runners uses it. */
 export interface CiAccountView {
     connectionId: string;
     provider: CiAccountProvider;
     label: string;
+    /** Set on a cloud account, whose `connectionId` is the cloud account's id. */
+    cloud: CloudAccountState | null;
     backend: {
         id: string;
         config: CiBackendConfig | null;
@@ -98,13 +116,14 @@ export async function listCiAccounts(ownerId: string): Promise<CiAccountView[]> 
         const token = await backendToken(row.id).catch(() => null);
         hosted.set(row.id, token ? await githubMinutes(row.label, token) : null);
     }
-    return rows.map((row) => {
-        const provider = row.provider as CiAccountProvider;
+    const accounts = rows.map((row): CiAccountView => {
+        const provider = row.provider as CiProvider | "github";
         const backend = row.ciBackend;
         return {
             connectionId: row.id,
             provider,
             label: row.label,
+            cloud: null,
             backend: backend
                 ? {
                       id: backend.id,
@@ -122,6 +141,98 @@ export async function listCiAccounts(ownerId: string): Promise<CiAccountView[]> 
                 : null
         };
     });
+    return [...accounts, ...(await listCloudAccounts(ownerId))];
+}
+
+/** The cloud accounts this person may rent runner machines at. */
+async function listCloudAccounts(ownerId: string): Promise<CiAccountView[]> {
+    const compute = await appRunnerCompute();
+    if (!compute) return [];
+    const [accounts, backends] = await Promise.all([
+        compute.accounts(ownerId),
+        prisma.ciBackend.findMany({ where: { ownerId, provider: "cloud" }, take: CI_BACKENDS_MOST })
+    ]);
+    const usage = await cloudUsage(backends, monthStart());
+    return accounts.map((account) => {
+        const backend = backends.find((entry) => entry.cloudAccountId === account.id);
+        const held = backend ? usage.get(backend.id)! : null;
+        const config = cloudRunnerConfigSchema.safeParse(backend?.config);
+        return {
+            connectionId: account.id,
+            provider: "cloud",
+            label: account.name,
+            cloud: {
+                service: account.service,
+                config: config.success ? config.data : null,
+                running: held?.running ?? 0,
+                spent: held?.spent ?? 0,
+                currency: held?.currency ?? null,
+                capped: held && config.success ? cloudCapped(held, config.data) : false
+            },
+            backend: backend
+                ? {
+                      id: backend.id,
+                      config: null,
+                      monthlyMinutes: backend.monthlyMinutes,
+                      minutesUsed: held!.minutes,
+                      ready: backend.readyAt !== null,
+                      cooldownUntil:
+                          backend.cooldownUntil && backend.cooldownUntil.getTime() > Date.now()
+                              ? backend.cooldownUntil.toISOString()
+                              : null,
+                      lastFailure: backend.lastFailure as CiFailure | null
+                  }
+                : null
+        };
+    });
+}
+
+/** Save how a cloud account rents runner machines, after one read at the
+ *  provider proves the account answers for that region. */
+async function saveCloudBackend(
+    ownerId: string,
+    accountId: string,
+    input: { config: unknown; monthlyMinutes: number | null }
+): Promise<{ ready: boolean; error?: string }> {
+    const config = cloudRunnerConfigSchema.safeParse(input.config);
+    if (!config.success) return { ready: false, error: "invalid" };
+    try {
+        await (await cloudCompute()).options(ownerId, accountId, config.data.region);
+    } catch (caught) {
+        return { ready: false, error: caught instanceof Error ? caught.message : "setup" };
+    }
+    const data = {
+        config: config.data as unknown as Prisma.InputJsonValue,
+        monthlyMinutes: input.monthlyMinutes ?? CLOUD_VM_DEFAULTS.monthlyMinutes,
+        readyAt: new Date(),
+        cooldownUntil: null,
+        lastFailure: null
+    };
+    const held = await prisma.ciBackend.findUnique({
+        where: { cloudAccountId: accountId },
+        select: { ownerId: true }
+    });
+    // One account serves one person's runners, so its caps are counted once.
+    if (held && held.ownerId !== ownerId) return { ready: false, error: "taken" };
+    const row = await prisma.ciBackend.upsert({
+        where: { cloudAccountId: accountId },
+        create: { ownerId, cloudAccountId: accountId, provider: "cloud", ...data },
+        update: data,
+        select: { id: true }
+    });
+    await recordAudit({
+        actorId: ownerId,
+        action: "runner.backend.save",
+        targetType: "ciBackend",
+        targetId: row.id,
+        metadata: { provider: "cloud", region: config.data.region }
+    });
+    return { ready: true };
+}
+
+/** The regions, or a region's sizes, a cloud account can rent from. */
+export async function cloudOptions(ownerId: string, accountId: string, region: string | null) {
+    return (await cloudCompute()).options(ownerId, accountId, region);
 }
 
 const OWN_FILE = "# Written by Polaris.";
@@ -216,7 +327,12 @@ export async function saveCiBackend(
         where: { id: input.connectionId, userId: ownerId, provider: { in: [...ACCOUNT_PROVIDERS] } },
         select: { id: true, provider: true }
     });
-    if (!connection) return { ready: false, error: "unknown" };
+    if (!connection) {
+        const cloud = (await (await appRunnerCompute())?.accounts(ownerId))?.some(
+            (account) => account.id === input.connectionId
+        );
+        return cloud ? saveCloudBackend(ownerId, input.connectionId, input) : { ready: false, error: "unknown" };
+    }
     if (connection.provider === "github") return saveHosted(ownerId, connection.id, input.monthlyMinutes);
     const provider = connection.provider as CiProvider;
     const config = parseBackendConfig(provider, input.config);
@@ -286,6 +402,9 @@ export async function saveCiBackend(
 }
 
 export async function removeCiBackend(ownerId: string, id: string): Promise<boolean> {
+    const rented = await prisma.ciBackend.findFirst({ where: { id, ownerId, provider: "cloud" } });
+    // Its machines go first: with the row gone nothing would look for them.
+    if (rented?.cloudAccountId && !(await sweepCloudBackend(rented, true).catch(() => false))) return false;
     const done = await prisma.ciBackend.deleteMany({ where: { id, ownerId } });
     if (done.count > 0) {
         for (const group of await listCiGroups(ownerId)) {

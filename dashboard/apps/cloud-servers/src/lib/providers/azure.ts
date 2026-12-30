@@ -33,6 +33,7 @@ import type {
     ProviderAdapter,
     SizeChoice
 } from "./types";
+import { RUNNER_TAG_KEY } from "./types";
 
 const ARM = "https://management.azure.com";
 const COMPUTE_API = "2024-07-01";
@@ -317,6 +318,10 @@ export function createAdapter(credentials: Credentials<"azure">): ProviderAdapte
                 .map((s) => ({
                     id: s.name,
                     label: `${s.name} (${s.numberOfCores} vCPU, ${s.memoryInMB / 1024} GB RAM)`,
+                    cpus: s.numberOfCores,
+                    memoryGb: s.memoryInMB / 1024,
+                    // A "p" after the size number is Azure's mark for an Arm processor.
+                    arm: /^Standard_[A-Z]+\d+p/.test(s.name),
                     priceHourly: null,
                     priceMonthly: null,
                     currency: null
@@ -331,7 +336,7 @@ export function createAdapter(credentials: Credentials<"azure">): ProviderAdapte
             const { subnet, nsg } = await ensureNetwork(spec.region);
             await put(`${vmUrl(spec.region, spec.name)}?api-version=${COMPUTE_API}`, {
                 location: spec.region,
-                tags: { polaris: "cloud-servers" },
+                tags: spec.tag ? { [RUNNER_TAG_KEY]: spec.tag } : { polaris: "cloud-servers" },
                 properties: {
                     hardwareProfile: { vmSize: spec.size },
                     storageProfile: {
@@ -429,6 +434,44 @@ export function createAdapter(credentials: Credentials<"azure">): ProviderAdapte
                 headers: await headers(),
                 body: JSON.stringify({ properties: { hardwareProfile: { vmSize: size } } })
             });
+        },
+        async listTagged(tag) {
+            const listed = z.object({
+                value: z
+                    .array(
+                        z.object({
+                            name: z.string(),
+                            location: z.string(),
+                            tags: z.record(z.string()).optional(),
+                            properties: z.object({
+                                hardwareProfile: z.object({ vmSize: z.string() })
+                            })
+                        })
+                    )
+                    .max(5000),
+                nextLink: z.string().startsWith(`${ARM}/`).optional()
+            });
+            const found: CloudMachine[] = [];
+            let url: string | undefined =
+                `${sub}/providers/Microsoft.Compute/virtualMachines?api-version=${COMPUTE_API}`;
+            for (let pages = 0; url && pages < 20; pages += 1) {
+                const answer: z.infer<typeof listed> = await callJson(listed, url, {
+                    headers: await headers()
+                });
+                for (const vm of answer.value) {
+                    if (vm.tags?.[RUNNER_TAG_KEY] !== tag) continue;
+                    found.push({
+                        providerId: `${vm.location}/${vm.name}`,
+                        name: vm.name,
+                        region: vm.location,
+                        size: vm.properties.hardwareProfile.vmSize,
+                        status: "unknown",
+                        ipv4: null
+                    });
+                }
+                url = answer.nextLink;
+            }
+            return found;
         },
         async destroy(machineRef) {
             const { location, name } = ref(machineRef.providerId);

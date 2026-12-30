@@ -36,6 +36,7 @@ import { targetKey } from "./runner-scope";
 import { parseLabels } from "./runner-labels";
 import { callbackRoute, NO_CALLBACK } from "./callback-route";
 import { renewCiLeases } from "./ci-repos";
+import { sweepCloudRunners } from "./backends/cloud";
 import { liveRunnerNames } from "./runner-service";
 import { syncPoolTargets } from "./runner-targets";
 import { secretsForTarget } from "./runner-secrets";
@@ -101,6 +102,8 @@ export async function reconcileRunnerPools(): Promise<void> {
             await prisma.runnerPool.update({ where: { id: pool.id }, data: { error } }).catch(() => undefined);
         }
     }
+    // Outside any pool: a rented machine outlives the pool that asked for it.
+    await sweepCloudRunners().catch((error) => console.error("polaris: could not sweep runner machines:", error));
     // After the pass, so what each pool could reach is what gets reported.
     await renewCiLeases().catch((error) => console.error("polaris: could not report runners to GitHub:", error));
 }

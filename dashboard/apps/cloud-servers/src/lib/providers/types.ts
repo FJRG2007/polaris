@@ -97,6 +97,10 @@ export interface Choice {
 }
 
 export interface SizeChoice extends Choice {
+    /** Absent where the provider's size list does not say. */
+    readonly cpus?: number;
+    readonly memoryGb?: number;
+    readonly arm?: boolean;
     readonly priceHourly: number | null;
     readonly priceMonthly: number | null;
     readonly currency: string | null;
@@ -121,6 +125,8 @@ export interface CreateSpec {
     readonly image: string;
     /** The first-boot script (see `cloud-init.ts`). */
     readonly userData: string;
+    /** Set for a one-job runner VM: the label it is found and swept by. */
+    readonly tag?: string;
 }
 
 /** How a machine is found again: its id, and where it lives. */
@@ -146,6 +152,9 @@ export interface ProviderAdapter {
     /** Absent where the provider's API has no resize. */
     resize?(ref: MachineRef, size: string): Promise<void>;
     destroy(ref: MachineRef): Promise<void>;
+    /** Every machine carrying this runner tag, under the name it was created
+     *  with. `regions` is for providers that are asked one region at a time. */
+    listTagged(tag: string, regions: readonly string[]): Promise<readonly CloudMachine[]>;
     /** The published price of a size in a region; null when the provider has no
      *  price API, which the screen says rather than estimating. */
     monthlyCost(region: string, size: string): Promise<SizeChoice | null>;
@@ -157,6 +166,9 @@ export interface ProviderAdapter {
      */
     syncFirewall?(ref: MachineRef, rules: readonly FirewallRule[]): Promise<void>;
 }
+
+/** The label key (or tag name) a one-job runner VM carries. */
+export const RUNNER_TAG_KEY = "polaris-runner";
 
 /** A machine name every provider accepts: a lowercase hostname label. */
 export const machineNameSchema = z

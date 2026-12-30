@@ -60,6 +60,7 @@ import type {
     ConnectionsViewer,
     RelayedChannelMessage
 } from "@/lib/app-extensions/types";
+import type { RunnerCompute } from "@/lib/app-extensions/types";
 import type { InstallConfig } from "@/lib/apps/install-config";
 import type { McpScope } from "@/lib/mcp/scope-table";
 import type { McpCaller, McpTool, McpToolResult } from "@/lib/mcp/protocol";
@@ -876,6 +877,7 @@ declare module "@polaris/app-host" {
         AppAutomationsFilter: AppAutomationsFilter;
         ApiKeyPrincipal: ApiKeyPrincipal;
         AppExtension: AppExtension;
+        RunnerCompute: RunnerCompute;
         OutsideWeather: OutsideWeather;
         AppLanDevice: AppLanDevice;
         AppTvs: AppTvs;

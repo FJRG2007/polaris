@@ -515,3 +515,33 @@ describe("rate limits", () => {
         expect((error as ProviderError).message).toBe("429: Too many requests");
     });
 });
+
+describe("runner machines", () => {
+    it("Hetzner labels them and lists by that label", async () => {
+        const hetzner = await adapter("hetzner", { token: "fixture-token" });
+        answers.push({ match: /GET .*\/servers\?label_selector/, body: { servers: [] } });
+        await expect(hetzner.listTagged("p123", [])).resolves.toEqual([]);
+        expect(seen[0]!.url).toContain("label_selector=polaris-runner%3Dp123");
+        await hetzner.create({ ...spec, tag: "p123" }).catch(() => undefined);
+        expect(JSON.parse(seen[1]!.body!).labels).toEqual({ "polaris-runner": "p123" });
+    });
+
+    it("Vultr never lists a machine without the tag", async () => {
+        const vultr = await adapter("vultr", { token: "fixture-token" });
+        const instance = {
+            id: "1",
+            label: "a",
+            main_ip: "203.0.113.1",
+            status: "active",
+            power_status: "running",
+            region: "r",
+            plan: "p"
+        };
+        answers.push({
+            match: /instances\?tag=/,
+            body: { instances: [instance, { ...instance, id: "2", tags: ["polaris-runner:p123"] }] }
+        });
+        const listed = await vultr.listTagged("p123", []);
+        expect(listed.map((machine) => machine.providerId)).toEqual(["2"]);
+    });
+});
