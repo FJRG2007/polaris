@@ -247,8 +247,13 @@ const nextConfig = {
     // at /home for the same reason - a path nobody's browser has a stale answer for.
     redirects: async () => [
         // What Next did itself before `skipTrailingSlashRedirect`, everywhere but
-        // a session's preview.
-        { source: "/:path((?!api/agents/preview/).+)/", destination: "/:path", permanent: false },
+        // a session's preview and the addresses error reports are sent to: an SDK
+        // posts to one ending in a slash, and on a server it follows no redirect.
+        {
+            source: "/:path((?!api/agents/preview/|api/telemetry/api/).+)/",
+            destination: "/:path",
+            permanent: false
+        },
         { source: "/notifications", destination: "/account/notifications", permanent: false },
         // Signed webhooks moved into Automations; deploy hooks went to each
         // service's settings in Deploy.
