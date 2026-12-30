@@ -32,6 +32,8 @@ export const MAX_HELD_CHARS = 256 * 1024 * 1024;
 export const ABANDONED_MS = 5 * 60_000;
 /** Actions one player may send in a second. */
 const ACTIONS_PER_SECOND = 10;
+/** How long a seat has to be without a stream before it counts as walked out. */
+export const GONE_MS = 60_000;
 /** Streams one seat may hold: a duplicated tab shares its token. */
 const STREAMS_PER_SEAT = 4;
 /** Chat lines and reactions one seat may send, and a whole match may pass on,
@@ -111,6 +113,8 @@ interface Entry {
     /** Each player's token, and which player it is. */
     readonly players: Map<string, string>;
     readonly listeners: Set<Listener>;
+    /** When each seat token lost its last stream. */
+    readonly away: Map<string, number>;
     readonly recent: Map<string, number[]>;
     /** When each seat last wrote and reacted, and the whole match did. */
     readonly talk: Map<string, number[]>;
@@ -209,7 +213,10 @@ function onlyCounts(before: engine.Match, after: engine.Match): boolean {
 function touch(entry: Entry) {
     entry.touchedAt = Date.now();
     if (entry.idle) clearTimeout(entry.idle);
-    entry.idle = setTimeout(() => drop(entry.code), IDLE_MS);
+    entry.idle = setTimeout(() => {
+        walkOut(entry, null, true);
+        drop(entry.code);
+    }, IDLE_MS);
     entry.idle.unref?.();
 }
 
@@ -220,10 +227,76 @@ function advance(entry: Entry, match: engine.Match) {
     const seats = { accounts: entry.people, computers: entry.computers };
     const { round, results } = progress.follow(entry.round, before, match, seats, Date.now());
     entry.round = round;
+    record(entry, results);
+}
+
+function record(entry: Entry, results: readonly progress.MatchResult[]) {
     for (const result of results)
         void entry
             .record(result)
             .catch((error: unknown) => console.warn("arcade: progress not recorded", error));
+}
+
+const streaming = (entry: Entry, held: string) =>
+    [...entry.listeners].some((listener) => listener.token === held);
+
+/** Whether this player's screen has been closed for long enough to count. */
+function isGone(entry: Entry, playerId: string): boolean {
+    for (const [held, id] of entry.players) {
+        if (id !== playerId) continue;
+        const since = entry.away.get(held);
+        return since !== undefined && Date.now() - since >= GONE_MS && !streaming(entry, held);
+    }
+    return false;
+}
+
+/**
+ * Settles a running round somebody is walking out of, before the match forgets
+ * them. `quitter` is the player whose own act this is, if it is one's: where
+ * everyone else had already gone, it is they who walked out. Where nobody is
+ * left, or nothing has been played, nothing is recorded.
+ */
+function walkOut(entry: Entry, quitter: string | null, ends: boolean) {
+    const { round, match } = entry;
+    if (!round || !progress.hasStarted(match)) return;
+    const people = match.players.filter((each) => !each.computer).map((each) => each.id);
+    if (people.length < 2) return;
+    const others = people.filter((id) => id !== quitter);
+    const gone = others.filter((id) => isGone(entry, id));
+    let leavers: string[];
+    if (quitter) leavers = gone.length === others.length ? others : [quitter];
+    else leavers = gone.length < people.length ? gone : [];
+    forfeitBy(entry, leavers, ends);
+}
+
+/** A loss for each of `leavers`. A quiz that goes on (`ends` false) keeps its
+ *  round for those still in it. */
+function forfeitBy(entry: Entry, leavers: readonly string[], ends: boolean) {
+    const { round, match } = entry;
+    if (!round || !leavers.length) return;
+    const over = ends || match.kind !== "quiz";
+    const staying = match.players.filter((each) => !each.computer && !leavers.includes(each.id));
+    const winner = over && staying.length === 1 ? staying[0]!.id : null;
+    const seats = { accounts: entry.people, computers: entry.computers };
+    record(entry, progress.forfeit(round, match, seats, leavers, winner, Date.now()));
+    if (over) entry.round = null;
+    else for (const id of leavers) round.left.add(id);
+}
+
+/** A host freeing a seat: one that walked out forfeits, one only just cut off
+ *  settles nothing, and removing somebody still there is the host ending the
+ *  game. A quiz's host may remove a player without either. */
+function removed(entry: Entry, playerId: string) {
+    const { round, match } = entry;
+    if (!round || !progress.hasStarted(match)) return;
+    const people = match.players.filter((each) => !each.computer);
+    if (people.length < 2 || !people.some((each) => each.id === playerId)) return;
+    if (isGone(entry, playerId)) return forfeitBy(entry, [playerId], false);
+    const present = [...entry.players].some(
+        ([held, id]) => id === playerId && streaming(entry, held)
+    );
+    const host = entry.players.get(entry.hostToken);
+    if (present && match.kind !== "quiz" && host) forfeitBy(entry, [host], false);
 }
 
 function update(entry: Entry, match: engine.Match) {
@@ -421,7 +494,10 @@ export function openMatch(options: {
 }): { code: string; token: string; screen: string } | null {
     const owned = [...matches.values()].filter((each) => each.ownerId === options.ownerId);
     // The owner's oldest makes way: an abandoned tab leaves one behind
-    if (owned.length >= PER_OWNER && owned[0]) drop(owned[0].code);
+    if (owned.length >= PER_OWNER && owned[0]) {
+        walkOut(owned[0], owned[0].players.get(owned[0].hostToken) ?? null, true);
+        drop(owned[0].code);
+    }
     const held = weigh(options.quiz);
     if (!makeRoom(held)) return null;
     const entry: Entry = {
@@ -441,6 +517,7 @@ export function openMatch(options: {
         match: engine.createMatch(options.kind, { quiz: options.quiz, rules: options.rules }),
         players: new Map(),
         listeners: new Set(),
+        away: new Map(),
         recent: new Map(),
         talk: new Map(),
         messages: [],
@@ -541,6 +618,8 @@ export function actInMatch(
     if (action.type === "chat" || action.type === "react") return talk(entry, actor, action, now);
     const next = engine.act(entry.match, actor, action, now, fair);
     if (!next) return "refused";
+    if (action.type === "leave") walkOut(entry, actor.playerId, false);
+    if (action.type === "kick") removed(entry, action.playerId);
     update(entry, next);
     const freed =
         action.type === "kick" ? action.playerId : action.type === "leave" ? actor.playerId : null;
@@ -627,6 +706,7 @@ function seatComputer(
 export function closeMatch(code: string, held: string): boolean {
     const entry = matches.get(code);
     if (!entry || !isHost(entry, held)) return false;
+    walkOut(entry, entry.players.get(held) ?? null, true);
     drop(code);
     return true;
 }
@@ -648,10 +728,14 @@ export function watchMatch(
     }
     const listener: Listener = { token: held, send, end };
     entry.listeners.add(listener);
+    entry.away.delete(held);
     send({ type: "view", view: viewOf(entry, actor, held) });
     if (entry.match.kind !== "quiz") send(roomEvent(entry));
     if (entry.messages.length) send({ type: "history", messages: [...entry.messages] });
-    return () => void entry.listeners.delete(listener);
+    return () => {
+        if (entry.listeners.delete(listener) && !streaming(entry, held))
+            entry.away.set(held, Date.now());
+    };
 }
 
 /** Whether this token still holds a seat, or the host's place, in the match. */

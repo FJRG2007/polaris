@@ -191,10 +191,10 @@
         "remove": "Remove {name}",
         "end": "End game",
         "endTitle": "End this game?",
-        "endBody": "Everyone in it is sent out.",
+        "endBody": "Everyone in it is sent out. Leaving a started match counts as a loss.",
         "leave": "Leave",
         "leaveTitle": "Leave this game?",
-        "leaveBody": "You lose your place and your points.",
+        "leaveBody": "You lose your place and your points. Leaving a started match counts as a loss.",
         "quitBody": "The game in progress is lost.",
         "signIn": "Sign in",
         "imageMissing": "The image could not be loaded.",
@@ -849,101 +849,14 @@
             "veteran": {
                 "title": "Veteran",
                 "body": "Reach level 10."
-            },
-            "flawless": {
-                "title": "Flawless",
-                "body": "Answer a whole quiz right."
-            },
-            "fullHouse": {
-                "title": "Full house",
-                "body": "Win a quiz of ten or more."
-            },
-            "diagonal": {
-                "title": "Sideways",
-                "body": "Win with a diagonal line."
-            },
-            "quick": {
-                "title": "Lightning",
-                "body": "Win in the fewest moves."
-            },
-            "untouched": {
-                "title": "Untouched",
-                "body": "Win without being hit."
-            },
-            "bombFinish": {
-                "title": "Grand finale",
-                "body": "Finish a fleet with a bomb."
-            },
-            "echo": {
-                "title": "Good ears",
-                "body": "Find two ships by sonar."
-            },
-            "corners": {
-                "title": "Four corners",
-                "body": "Win holding every corner."
-            },
-            "wipeout": {
-                "title": "Wipeout",
-                "body": "Leave no rival discs."
-            },
-            "leaper": {
-                "title": "Leapfrog",
-                "body": "Chain jumps twice in a match."
-            },
-            "royalty": {
-                "title": "Royal court",
-                "body": "Win with three kings."
-            },
-            "chain": {
-                "title": "Box chain",
-                "body": "Close four boxes in a row."
-            },
-            "shutout": {
-                "title": "Shutout",
-                "body": "Leave the rival no boxes."
-            },
-            "harvest": {
-                "title": "Harvest",
-                "body": "Capture six stones at once."
-            },
-            "landslide": {
-                "title": "Landslide",
-                "body": "Win by twenty stones."
-            },
-            "scholar": {
-                "title": "Scholar",
-                "body": "Mate within four moves."
-            },
-            "castleMate": {
-                "title": "Castle mate",
-                "body": "Deliver mate by castling."
-            },
-            "underpromotion": {
-                "title": "Not a queen",
-                "body": "Underpromote and win."
-            },
-            "hunter": {
-                "title": "Hunter",
-                "body": "Capture three pawns in a match."
-            },
-            "unscathed": {
-                "title": "Unscathed",
-                "body": "Win without losing a pawn."
-            },
-            "phoenix": {
-                "title": "Phoenix",
-                "body": "Win after landing on death."
-            },
-            "flock": {
-                "title": "Whole flock",
-                "body": "Land on three geese."
             }
         },
         "locked": "Locked",
-        "secret": "Secret achievement",
+        "secret": "Hidden achievement",
         "secretHint": "Keep playing to find it.",
         "leaderboard": "Leaderboard",
         "leaderboardEmpty": "Friends and people in your organizations appear here once they play.",
+        "leaderboardFailed": "The leaderboard could not be loaded.",
         "share": "Show me on leaderboards",
         "you": "You",
         "more": "Show more",

@@ -28,11 +28,12 @@ export async function GET(request: Request): Promise<Response> {
     const query = querySchema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
     if (!query.success) return refuse("invalid");
     const { game, recent } = query.data;
+    const locale = await host.i18nLocaleService.getUserLocale(user.id);
     if (recent) {
         const since = new Date(Date.now() - recent * 1000);
-        return answer({ unlocked: await unlockedSince(user.id, since) });
+        return answer({ unlocked: await unlockedSince(user.id, since, locale) });
     }
-    return answer(await progressOf(user.id, game ?? null));
+    return answer(await progressOf(user.id, game ?? null, locale));
 }
 
 export async function PUT(request: Request): Promise<Response> {

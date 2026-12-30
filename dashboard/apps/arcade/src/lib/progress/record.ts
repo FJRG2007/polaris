@@ -61,7 +61,7 @@ function write(result: MatchResult): Promise<Achievement[]> {
             streak,
             bestStreak: Math.max(row.bestStreak, streak),
             bestScore: score === null ? row.bestScore : Math.max(row.bestScore ?? score, score),
-            fastestWinMs: won
+            fastestWinMs: won && !result.forfeit
                 ? Math.min(row.fastestWinMs ?? durationMs, durationMs)
                 : row.fastestWinMs
         };
@@ -112,14 +112,17 @@ function write(result: MatchResult): Promise<Achievement[]> {
 
 /** One notice a match, in the player's own language. */
 async function announce(result: MatchResult, fresh: readonly Achievement[]) {
-    const { arcadeCatalogs } = await import("../../../messages");
+    const [{ arcadeCatalogs }, { achievementText }] = await Promise.all([
+        import("../../../messages"),
+        import("./words")
+    ]);
     const locale = await host.i18nLocaleService.getUserLocale(result.userId);
     const t = arcadeCatalogs.translator(locale, "arcade");
     await host.notificationsDispatch.notify({
         userId: result.userId,
         event: "arcade.achievement",
         title: t("progress.notifyTitle", { count: fresh.length }),
-        body: fresh.map((each) => t(`progress.achievements.${each.words}.title` as never)).join(", "),
+        body: fresh.map((each) => achievementText(locale, each).title).join(", "),
         href: "/games",
         level: "success",
         dedupKey: `arcade.achievement:${result.matchId}`

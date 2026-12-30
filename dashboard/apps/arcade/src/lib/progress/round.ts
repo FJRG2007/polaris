@@ -13,6 +13,8 @@ export interface Round {
     readonly id: string;
     readonly startedAt: number;
     readonly tally: Map<string, Record<string, number>>;
+    /** Who walked out of a round that went on without them (a quiz). */
+    readonly left: Set<string>;
 }
 
 export interface MatchResult {
@@ -25,6 +27,8 @@ export interface MatchResult {
     readonly score: number | null;
     readonly durationMs: number;
     readonly events: Record<string, number>;
+    /** Ended by somebody walking out, so it sets no time record. */
+    readonly forfeit?: boolean;
 }
 
 export interface Seats {
@@ -34,6 +38,19 @@ export interface Seats {
 }
 
 const running = (match: Match) => match.phase !== "lobby" && match.phase !== "over";
+
+/** Whether anybody has played yet: leaving before that costs nothing. */
+export function hasStarted(match: Match): boolean {
+    if (match.kind === "quiz")
+        return (
+            match.index > 0 ||
+            match.phase === "reveal" ||
+            match.players.some((player) => player.choice !== null)
+        );
+    return Boolean(
+        match.last !== null || match.strike || match.race?.ply || match.chess?.san.length
+    );
+}
 
 /** Moves the round on with the match; answers the results once it has ended. */
 export function follow(
@@ -46,7 +63,10 @@ export function follow(
     // Back to waiting for a player: that round has no result
     if (after.phase === "lobby") return { round: null, results: [] };
     if (!running(before) && running(after))
-        return { round: { id: randomUUID(), startedAt: now, tally: new Map() }, results: [] };
+        return {
+            round: { id: randomUUID(), startedAt: now, tally: new Map(), left: new Set() },
+            results: []
+        };
     if (!round || before === after) return { round, results: [] };
     const emit: Emit = (playerId, name) => {
         const own = round.tally.get(playerId) ?? {};
@@ -59,44 +79,68 @@ export function follow(
     return { round: null, results: resultsOf(round, after, seats, now) };
 }
 
-function resultsOf(round: Round, match: Match, seats: Seats, now: number): MatchResult[] {
+/** What walking out of a running round settles: a loss for each of `leavers`,
+ *  and a win for `winner` where one side is left to take it. */
+export function forfeit(
+    round: Round,
+    match: Match,
+    seats: Seats,
+    leavers: readonly string[],
+    winner: string | null,
+    now: number
+): MatchResult[] {
+    const outcomes = new Map<string, Outcome>(leavers.map((id) => [id, "loss"]));
+    if (winner) outcomes.set(winner, "win");
+    return match.players.flatMap((player, seat) => {
+        const outcome = outcomes.get(player.id);
+        const result = outcome && resultOf(round, match, seats, seat, outcome, now);
+        // Neither what the match had emitted nor its points are anybody's yet
+        return result ? [{ ...result, score: null, events: {}, forfeit: true }] : [];
+    });
+}
+
+function resultOf(
+    round: Round,
+    match: Match,
+    seats: Seats,
+    seat: number,
+    outcome: Outcome,
+    now: number
+): MatchResult | null {
     const users = match.players.map((player) => seats.accounts.get(player.id));
+    const userId = users[seat];
+    // Somebody playing both sides of a match earns nothing from it
+    if (!userId || users.filter((each) => each === userId).length > 1) return null;
+    const bot = seats.computers.size > 0;
+    const person = users.some((each, other) => other !== seat && each);
+    return {
+        matchId: round.id,
+        userId,
+        game: match.kind,
+        mode: bot ? "bot" : "online",
+        opponent: bot ? "bot" : outcome === "solo" ? "none" : person ? "person" : "guest",
+        outcome,
+        score: scoreOf(match, seat),
+        durationMs: Math.max(0, now - round.startedAt),
+        events: { ...round.tally.get(match.players[seat]!.id) }
+    };
+}
+
+function resultsOf(round: Round, match: Match, seats: Seats, now: number): MatchResult[] {
     const winner = winnerOf(match);
     const top = Math.max(...match.players.map((player) => player.score));
     const tied = match.players.filter((player) => player.score === top).length > 1;
-    const levels = [...seats.computers.values()];
-    const bot = levels.length > 0;
+    const hard = [...seats.computers.values()].includes("hard");
     return match.players.flatMap((player, seat) => {
-        const userId = users[seat];
-        // Somebody playing both sides of a match earns nothing from it
-        if (!userId || users.filter((each) => each === userId).length > 1) return [];
-        const alone = match.players.length === 1;
         let outcome: Outcome;
-        if (alone) outcome = "solo";
+        // Outlasting somebody who walked out is not playing alone
+        if (match.players.length === 1 && !round.left.size) outcome = "solo";
         else if (match.kind === "quiz")
             outcome = player.score < top ? "loss" : tied ? "draw" : "win";
         else outcome = winner === "draw" ? "draw" : winner === seat ? "win" : "loss";
-        const person = users.some((each, other) => other !== seat && each);
-        const events = { ...round.tally.get(player.id) };
-        if (outcome === "win" && levels.includes("hard")) events["beat-hard"] = 1;
-        return [
-            {
-                matchId: round.id,
-                userId,
-                game: match.kind,
-                mode: bot ? ("bot" as const) : ("online" as const),
-                opponent: bot
-                    ? ("bot" as const)
-                    : alone
-                      ? ("none" as const)
-                      : person
-                        ? ("person" as const)
-                        : ("guest" as const),
-                outcome,
-                score: scoreOf(match, seat),
-                durationMs: Math.max(0, now - round.startedAt),
-                events
-            }
-        ];
+        const result = resultOf(round, match, seats, seat, outcome, now);
+        if (!result) return [];
+        if (outcome === "win" && hard) result.events["beat-hard"] = 1;
+        return [result];
     });
 }

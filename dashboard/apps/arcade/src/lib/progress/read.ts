@@ -1,6 +1,7 @@
 /** What a reader is shown of their own progress. */
 
 import { prisma } from "@polaris/db";
+import { achievementText } from "./words";
 import { levelOf, xpForLevel } from "./levels";
 import type { PartyKind } from "../party/schema";
 import { ACHIEVEMENTS, type AchievementIcon } from "./achievements";
@@ -34,7 +35,14 @@ export type ShownAchievement =
           readonly words: string;
           readonly icon: AchievementIcon;
           readonly unlockedAt: string | null;
+          /** A hidden one's words, which the screen does not carry. */
+          readonly text?: { readonly title: string; readonly body: string };
       };
+
+export interface Unlocked {
+    readonly words: string;
+    readonly title: string;
+}
 
 export interface Progress {
     readonly overall: Level & { readonly played: number; readonly wins: number };
@@ -50,7 +58,11 @@ export function levelView(xp: number): Level {
 }
 
 /** The reader's progress in `game`, or across every game where null. */
-export async function progressOf(userId: string, game: PartyKind | null): Promise<Progress> {
+export async function progressOf(
+    userId: string,
+    game: PartyKind | null,
+    locale = "en-US"
+): Promise<Progress> {
     const [rows, held, profile] = await Promise.all([
         prisma.arcadeGameProgress.findMany({ where: { userId } }),
         prisma.arcadeAchievement.findMany({ where: { userId } }),
@@ -87,24 +99,30 @@ export async function progressOf(userId: string, game: PartyKind | null): Promis
                       id: each.id,
                       words: each.words,
                       icon: each.icon,
-                      unlockedAt: at?.toISOString() ?? null
+                      unlockedAt: at?.toISOString() ?? null,
+                      ...(each.hidden ? { text: achievementText(locale, each) } : {})
                   };
         }),
         shared: !profile?.leaderboardHidden
     };
 }
 
-/** The names of what was unlocked since a moment, for the toast at a match's end. */
-export async function unlockedSince(userId: string, since: Date): Promise<string[]> {
+/** What was unlocked since a moment, named for the toast at a match's end. */
+export async function unlockedSince(
+    userId: string,
+    since: Date,
+    locale: string
+): Promise<Unlocked[]> {
     const rows = await prisma.arcadeAchievement.findMany({
         where: { userId, unlockedAt: { gte: since } },
         orderBy: { unlockedAt: "asc" },
         take: 10,
         select: { achievementId: true }
     });
-    return rows.flatMap(
-        (row) => ACHIEVEMENTS.find((each) => each.id === row.achievementId)?.words ?? []
-    );
+    return rows.flatMap((row) => {
+        const found = ACHIEVEMENTS.find((each) => each.id === row.achievementId);
+        return found ? [{ words: found.words, title: achievementText(locale, found).title }] : [];
+    });
 }
 
 export async function setShared(userId: string, shared: boolean): Promise<void> {

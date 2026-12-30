@@ -105,12 +105,12 @@ export function ProgressPanel({ kind }: { kind: PartyKind }) {
                     {data.achievements.map((each, index) => {
                         const open = !each.secret && each.unlockedAt !== null;
                         const Icon = each.secret ? Lock : ICONS[each.icon];
-                        const title = each.secret
-                            ? t("progress.secret")
-                            : t(`progress.achievements.${each.words}.title` as never);
-                        const body = each.secret
-                            ? t("progress.secretHint")
-                            : t(`progress.achievements.${each.words}.body` as never);
+                        const { title, body } = each.secret
+                            ? { title: t("progress.secret"), body: t("progress.secretHint") }
+                            : (each.text ?? {
+                                  title: t(`progress.achievements.${each.words}.title` as never),
+                                  body: t(`progress.achievements.${each.words}.body` as never)
+                              });
                         return (
                             <li
                                 key={each.secret ? `secret-${index}` : each.id}

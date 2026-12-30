@@ -5,7 +5,7 @@
 import { call } from "../party/api";
 import { useArcadeT } from "../i18n";
 import { useEffect, useState } from "react";
-import { Button, Switch } from "@polaris/ui";
+import { Button, Skeleton, Switch } from "@polaris/ui";
 import type { PartyKind } from "../../lib/party/schema";
 import type { Board } from "../../lib/progress/leaderboard";
 
@@ -14,11 +14,14 @@ export function Leaderboard({ kind, shared }: { kind: PartyKind; shared: boolean
     const [board, setBoard] = useState<Board | null>(null);
     const [listed, setListed] = useState(shared);
     useEffect(() => setListed(shared), [shared]);
+    // The page that could not be read: "" for the first one
+    const [failed, setFailed] = useState<string | null>(null);
 
     const load = async (cursor?: string) => {
         const query = cursor ? `&cursor=${encodeURIComponent(cursor)}` : "";
+        setFailed(null);
         const answer = await call<Board>(`progress/leaderboard?game=${kind}${query}`);
-        if (!answer.ok || !answer.data.rows) return;
+        if (!answer.ok || !answer.data.rows) return setFailed(cursor ?? "");
         setBoard((seen) => ({
             rows: cursor && seen ? [...seen.rows, ...answer.data.rows] : answer.data.rows,
             next: answer.data.next
@@ -45,6 +48,19 @@ export function Leaderboard({ kind, shared }: { kind: PartyKind; shared: boolean
                     {t("progress.share")}
                 </label>
             </div>
+            {!board && failed === null && <Skeleton aria-busy="true" className="h-16 w-full" />}
+            {failed !== null && (
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                    <p role="alert">{t("progress.leaderboardFailed")}</p>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void load(failed || undefined)}
+                    >
+                        {t("progress.retry")}
+                    </Button>
+                </div>
+            )}
             {board && !board.rows.some((row) => !row.you) && (
                 <p className="text-sm text-muted-foreground">{t("progress.leaderboardEmpty")}</p>
             )}
@@ -66,7 +82,7 @@ export function Leaderboard({ kind, shared }: { kind: PartyKind; shared: boolean
                     </li>
                 ))}
             </ol>
-            {board?.next && (
+            {board?.next && failed === null && (
                 <Button
                     size="sm"
                     variant="outline"
