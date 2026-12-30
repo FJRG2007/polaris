@@ -131,7 +131,10 @@ fn every_update_runs_silently_and_reports_when_it_starts() {
     }
     assert!(args.contains(&r"/startedmarker=C:\Temp\pterm_update.started".to_owned()));
     // "/SILENT" still draws Setup's progress window; an update shows none.
-    assert!(!args.contains(&"/SILENT".to_owned()), "an update must not show a window");
+    assert!(
+        !args.contains(&"/SILENT".to_owned()),
+        "an update must not show a window"
+    );
 }
 
 #[test]
