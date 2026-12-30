@@ -29,3 +29,34 @@ describe("the desktop bridge", () => {
         expect(answering(target).hosts).toBe(answering(target).hosts);
     });
 });
+
+describe("the bridge Electron hands the page", () => {
+    // contextBridge freezes what it exposes. A Proxy over it that returns a
+    // wrapped nested object throws on read, which took every page down.
+    function frozenBridge() {
+        return Object.freeze({
+            version: "0.1.216",
+            editing: Object.freeze({ copy: () => undefined, onChange: () => () => undefined }),
+            hosts: Object.freeze({ status: () => undefined }),
+            notify: () => undefined
+        });
+    }
+
+    it("reads every property of a frozen bridge without throwing", async () => {
+        const bridge = answering(frozenBridge());
+        expect(() => bridge.editing).not.toThrow();
+        expect(bridge.version).toBe("0.1.216");
+        await expect(bridge.editing.copy()).resolves.toBeUndefined();
+        await expect(bridge.hosts.status()).resolves.toBeUndefined();
+        expect(typeof bridge.editing.onChange()).toBe("function");
+        expect(Object.keys(bridge)).toEqual(["version", "editing", "hosts", "notify"]);
+    });
+
+    it("is never a Proxy, whose rules a frozen target breaks", () => {
+        const target = frozenBridge();
+        const bridge = answering(target);
+        expect(bridge).not.toBe(target);
+        expect(Object.isFrozen(bridge)).toBe(false);
+        expect(answering(target)).toBe(bridge);
+    });
+});
