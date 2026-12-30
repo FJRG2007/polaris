@@ -413,6 +413,9 @@ function usePoseSync({
     const lampsOf = useRef(new Map<string, callGame.Lamps>());
     const lampsHeardAt = useRef(new Map<string, number>());
     const lampsLit = useRef(false);
+    const aimHeardAt = useRef(new Map<string, number>());
+    const aimsRaised = useRef(new Set<string>());
+    const aimSent = useRef(false);
     const listeners = useRef(new Set<PlayersListener>());
     const live = useRef({ session, self, playing, nameOf });
     live.current = { session, self, playing, nameOf };
@@ -446,7 +449,12 @@ function usePoseSync({
                 if (!message) return;
                 const { session: now, self: me } = live.current;
                 const at = Date.now();
-                const heard = message.kind === "pose" ? heardAt : lampsHeardAt;
+                const heard =
+                    message.kind === "pose"
+                        ? heardAt
+                        : message.kind === "lamps"
+                          ? lampsHeardAt
+                          : aimHeardAt;
                 if (!callGame.acceptPose(now, me, from, message, heard.current.get(from), at))
                     return;
                 heard.current.set(from, at);
@@ -455,15 +463,25 @@ function usePoseSync({
                         lampsOf.current.set(from, message.lamps);
                     else lampsOf.current.delete(from);
                 }
-                // Lamps ride on the last position heard; a position takes the
-                // last lamps heard, and never lamps of its own from the wire.
+                if (message.kind === "aim") {
+                    if (message.aiming) aimsRaised.current.add(from);
+                    else aimsRaised.current.delete(from);
+                }
+                // Lamps and a raised weapon ride on the last position heard; a
+                // position takes the last heard, and never its own from the wire.
                 const known = message.kind === "pose" ? message.pose : poses.current.get(from);
                 if (!known) return;
-                const { lamps: _carried, ...position } = known;
+                const { lamps: _carried, aim: _raised, ...position } = known;
                 if (!callGame.lampsCurrent(lampsHeardAt.current.get(from), at))
                     lampsOf.current.delete(from);
                 const lamps = lampsOf.current.get(from);
-                poses.current.set(from, lamps ? { ...position, lamps } : position);
+                if (!callGame.lampsCurrent(aimHeardAt.current.get(from), at))
+                    aimsRaised.current.delete(from);
+                poses.current.set(from, {
+                    ...position,
+                    ...(lamps && { lamps }),
+                    ...(aimsRaised.current.has(from) && { aim: true as const })
+                });
                 pushPlayers();
             }),
         [listenActivity, pushPlayers]
@@ -478,6 +496,8 @@ function usePoseSync({
                 heardAt.current.delete(seat);
                 lampsOf.current.delete(seat);
                 lampsHeardAt.current.delete(seat);
+                aimHeardAt.current.delete(seat);
+                aimsRaised.current.delete(seat);
             }
         }
         if (playing) pushPlayers();
@@ -501,8 +521,14 @@ function usePoseSync({
             const { session: now, self: me, playing: inGame } = live.current;
             if (!pose || !now || !inGame) return;
             const others = now.players.filter((seat) => seat !== me);
-            const wire = callGame.wireMessages(now.game, pose, lampsLit.current);
+            const wire = callGame.wireMessages(
+                now.game,
+                pose,
+                lampsLit.current,
+                aimSent.current
+            );
             lampsLit.current = wire.lit;
+            aimSent.current = wire.aiming === true;
             for (const message of wire.messages) sendActivity(others, message);
         },
         [sendActivity]

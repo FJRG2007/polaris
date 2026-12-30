@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { bryantParkLawn } from './landmarks.js';
 import {
   PERSON_CAMERA, PERSON_MOVE, VEHICLE_CAMERA, clampOrbitPitch, clampSensitivity, clearLength, lookCurve, personCameraPose,
-  springArm, stepArm, stepRecenter, turnLook, wrapAngle
+  lookDirection, springArm, stepArm, tightView, stepRecenter, turnLook, wrapAngle
 } from './player-rules.js';
 
 const DEFAULT_NEAR = 0.35;
@@ -535,7 +535,7 @@ class CameraSystem {
     const vx = l.x - p.x, vz = l.z - p.z;
     if (vx * vx + vz * vz > 1e-6) this.controllerManager.viewYaw = Math.atan2(vx, vz);
 
-    const fov = personView ? PERSON_CAMERA.fov[this.activePresetId === 'pov' ? 'first' : 'third'] : this.getActivePreset().fov;
+    const fov = personView ? PERSON_CAMERA.fov[this.activePresetId === 'pov' ? 'first' : 'third'] + (this.activePresetId === 'pov' ? 0 : this._widen || 0) : this.getActivePreset().fov;
     const near = personView ? PERSON_CAMERA.near : DEFAULT_NEAR;
     if (this.camera.fov !== fov || this.camera.near !== near) {
       this.camera.fov = fov;
@@ -604,27 +604,38 @@ class CameraSystem {
     // Crouched, the whole rig comes down with the body
     const low = (entity.crouch || 0) * PERSON_MOVE.crouchDrop;
     const feetAt = low ? { x: pivot.x, y: pivot.y - low, z: pivot.z } : pivot;
-    const pose = personCameraPose(feetAt, look, view, this.zoomMultiplier);
+    // Aiming eases the lens in over the shoulder, through the same spring arm, so a wall is never cut through
+    const aiming = !first && this.controllerManager.zoomAim ? 1 : 0;
+    this._aim = arriving ? 0 : (this._aim || 0) + (aiming - (this._aim || 0)) * (1 - Math.exp(-PERSON_CAMERA.aimRate * dt));
+    const pose = personCameraPose(feetAt, look, view, this.zoomMultiplier, this._aim);
     let eye = pose.eye;
     let arm = 0;
+    let dir = pose.dir;
     if (!first) {
       const reach = pose.arm + PERSON_CAMERA.shoulder + 2;
       const colliders = this.controllerManager.nearColliders?.(pose.pivot.x, pose.pivot.z, reach) || [];
       const free = springArm(colliders, pose);
-      this._personSide = stepArm(this._personSide, free.side, dt);
+      // Changing shoulders glides across; on one shoulder it follows the arm's rule, by how far out it is
+      this._personSide = free.side * this._personSide < 0
+        ? this._personSide + (free.side - this._personSide) * (1 - Math.exp(-PERSON_CAMERA.aimRate * dt))
+        : (Math.sign(free.side) || 1) * stepArm(Math.abs(this._personSide), Math.abs(free.side), dt);
       this._personArm = stepArm(this._personArm, free.arm, dt);
       arm = this._personArm;
-      const sx = pose.pivot.x + pose.side.x * this._personSide, sz = pose.pivot.z + pose.side.z * this._personSide;
-      eye = { x: sx - pose.dir.x * arm, y: pose.pivot.y - pose.dir.y * arm, z: sz - pose.dir.z * arm };
+      const tight = tightView(arm, this._aim);
+      this._widen = tight.widen;
+      const side = this._personSide * tight.side;
+      const sx = pose.pivot.x + pose.side.x * side, sz = pose.pivot.z + pose.side.z * side;
+      eye = { x: sx - pose.dir.x * arm, y: pose.pivot.y - pose.dir.y * arm + tight.lift, z: sz - pose.dir.z * arm };
+      if (tight.tip) dir = lookDirection({ yaw: look.yaw, pitch: look.pitch - tight.tip });
       // Looking up brings the lens down to the pavement, never under it
       const ground = this.controllerManager.getGroundHeight?.(eye.x, eye.z, 'person') ?? 0;
       eye.y = Math.max(ground + 0.25, eye.y);
     }
     this.currentPos.set(eye.x, eye.y, eye.z);
-    this.currentLookAt.set(eye.x + pose.dir.x * 20, eye.y + pose.dir.y * 20, eye.z + pose.dir.z * 20);
+    this.currentLookAt.set(eye.x + dir.x * 20, eye.y + dir.y * 20, eye.z + dir.z * 20);
     // The body is not drawn from inside its own head
     this.controllerManager.personView = view;
-    this.controllerManager.personHidden = first || arm < 0.6;
+    this.controllerManager.personHidden = first;
   }
 }
 

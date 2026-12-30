@@ -1221,7 +1221,7 @@ async function initApp() {
         gamepadControls.update(dt);
         if (!paused) simulate(dt, now);
         // Behind the menu too: somebody who opens it right after joining is standing there, not gone
-        shareState(now, controllerManager.getActiveEntity(), controllerManager.activeMode);
+        shareState(now, controllerManager.getActiveEntity(), controllerManager.activeMode, controllerManager.aiming);
 
         // Render frame via TSL RenderPipeline (SSR + Bloom)
         viewPosition.copy(cameraSystem.camera.position);

@@ -48,6 +48,8 @@ function crewMaterial(color, emissive = 0x000000) {
 const MAX_CREW_DRAWN = 24;
 // The prone pose of the dive (pedestrians.js) is how somebody taken down lies
 const DOWN_POSE_SECONDS = 0.9;
+// Metres from the lens within which a crew's marker stops growing on screen
+const MARKER_FULL_AT = 9;
 const crewGround = (shooter, x, z) => shooter.groundAt(x, z);
 
 class Shooter {
@@ -96,12 +98,15 @@ class Shooter {
 
     this.materials = {
       marker: new THREE.MeshBasicNodeMaterial({ color: 0xff4438 }),
-      pickup: crewMaterial(0x203040, 0x2aa8ff)
+      pickup: crewMaterial(0x203040, 0x2aa8ff),
+      // Added onto the street, so it glows at any hour
+      glow: new THREE.MeshBasicNodeMaterial({ color: 0x3fb8ff, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
     };
     this.geometry = {
       // Over a crew member's head, so they are told apart from the crowd at a distance
-      marker: new THREE.ConeGeometry(0.14, 0.26, 4).rotateX(Math.PI),
-      pickup: new THREE.CylinderGeometry(0.4, 0.4, 0.03, 16)
+      marker: new THREE.ConeGeometry(0.08, 0.15, 4).rotateX(Math.PI),
+      pickup: new THREE.CylinderGeometry(0.4, 0.4, 0.03, 16),
+      glow: new THREE.CylinderGeometry(0.5, 0.45, 0.16, 24, 1, true)
     };
 
     // In the player's right hand, seen from behind, and on the screen in first person: one model per weapon each
@@ -124,10 +129,11 @@ class Shooter {
     this.root.add(this.playerGun, this.viewRoot);
     this.effects = new ShotEffects(this.root, quality);
     // The crews are people, drawn and animated like the rest of the city's
-    this.crewCrowd = new PersonCrowd(MAX_CREW_DRAWN, { farDistance: 40 });
+    this.crewCrowd = new PersonCrowd(MAX_CREW_DRAWN, { farDistance: 40, outline: true });
     this.root.add(...this.crewCrowd.meshes);
     // Animation: the kick of the last shot, the walk's phase, the sway behind a turning view, the draw of a weapon
-    this.anim = { kick: 0, punch: 0, bob: 0, stride: 0, swayX: 0, swayY: 0, aim: 0, switchAt: -1, shown: null, yaw: 0, pitch: 0 };
+    this.anim = { kick: 0, punch: 0, bob: 0, stride: 0, swayX: 0, swayY: 0, aim: 0, raise: 0, switchAt: -1, shown: null, yaw: 0, pitch: 0 };
+    this.raisedUntil = 0; // the weapon stays up a moment after the last shot
     this.reloadSoundFor = 0;
 
     this.buildHud();
@@ -144,11 +150,11 @@ class Shooter {
       + 'text-shadow:0 1px 2px rgba(0,0,0,.8)';
     hud.innerHTML = `
       <div data-x="cross" style="position:absolute;left:50%;top:50%;width:0;height:0">
-        <span style="position:absolute;left:-1.5px;top:-1.5px;width:3px;height:3px;background:#fff;box-shadow:0 0 2px #000;border-radius:2px"></span>
-        <span data-x="north" style="position:absolute;left:0;top:0;width:2px;height:8px;background:#fff;box-shadow:0 0 2px rgba(0,0,0,.9);border-radius:1px"></span>
-        <span data-x="south" style="position:absolute;left:0;top:0;width:2px;height:8px;background:#fff;box-shadow:0 0 2px rgba(0,0,0,.9);border-radius:1px"></span>
-        <span data-x="west" style="position:absolute;left:0;top:0;width:8px;height:2px;background:#fff;box-shadow:0 0 2px rgba(0,0,0,.9);border-radius:1px"></span>
-        <span data-x="east" style="position:absolute;left:0;top:0;width:8px;height:2px;background:#fff;box-shadow:0 0 2px rgba(0,0,0,.9);border-radius:1px"></span>
+        <span style="position:absolute;left:-1.5px;top:-1.5px;width:3px;height:3px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.6);border-radius:2px"></span>
+        <span data-x="north" style="position:absolute;left:0;top:0;width:2px;height:6px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.55);border-radius:1px"></span>
+        <span data-x="south" style="position:absolute;left:0;top:0;width:2px;height:6px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.55);border-radius:1px"></span>
+        <span data-x="west" style="position:absolute;left:0;top:0;width:6px;height:2px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.55);border-radius:1px"></span>
+        <span data-x="east" style="position:absolute;left:0;top:0;width:6px;height:2px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.55);border-radius:1px"></span>
       </div>
       <div data-x="hit" style="position:absolute;left:50%;top:50%;width:0;height:0;color:#fff;opacity:0">
         <span style="position:absolute;left:-1px;top:-13px;width:2px;height:7px;background:currentColor;transform-origin:1px 13px;transform:rotate(45deg)"></span>
@@ -205,9 +211,9 @@ class Shooter {
     const spread = currentSpread(state, { aiming: this.isAiming(), moving });
     const half = Math.tan((this.cameraSystem.camera.fov * Math.PI) / 360);
     const gap = Math.round(3 + (Math.tan(spread) / half) * (window.innerHeight / 2) + this.anim.kick * 10);
-    this.hud.north.style.transform = `translate(-1px,${-gap - 8}px)`;
+    this.hud.north.style.transform = `translate(-1px,${-gap - 6}px)`;
     this.hud.south.style.transform = `translate(-1px,${gap}px)`;
-    this.hud.west.style.transform = `translate(${-gap - 8}px,-1px)`;
+    this.hud.west.style.transform = `translate(${-gap - 6}px,-1px)`;
     this.hud.east.style.transform = `translate(${gap}px,-1px)`;
   }
 
@@ -369,10 +375,10 @@ class Shooter {
       member.rig = new PersonRig({ seed: member.id * 1.618 + 0.7, scale: 0.98 + Math.random() * 0.08, girth: 1.08 });
       member.group = new THREE.Group();
       member.marker = new THREE.Mesh(this.geometry.marker, this.materials.marker);
-      member.marker.position.y = 2.2;
+      member.marker.position.y = 2.25;
       member.gun = createWeaponModel(member.weapon);
-      member.gun.position.set(-0.28, 1.2, 0.3);
-      member.group.add(member.marker, member.gun);
+      member.group.add(member.marker);
+      this.root.add(member.gun); // held where the rig's hand is (poseCrew)
       member.group.position.set(x, member.y, z);
       this.root.add(member.group);
       this.crew.push(member);
@@ -392,7 +398,17 @@ class Shooter {
       m.group.position.set(m.x, m.y, m.z);
       m.group.rotation.y = m.heading;
       const down = m.alive ? -1 : Math.min(this.time - m.downAt, DOWN_POSE_SECONDS);
+      const dist = Math.hypot(player.x - m.x, player.z - m.z);
+      const up = m.alive && m.state === 'engage' && m.sees ? 1 : 0;
+      m.rig.aim += (up - m.rig.aim) * Math.min(1, dt * 7);
+      m.rig.aimPitch = Math.atan2(player.y - m.y, Math.max(1, dist));
+      m.rig.longGun = m.weapon !== 'pistol';
       m.rig.update(dt, m.x, m.z, m.heading, crewGround, this, 0, true, down);
+      if (m.alive) m.rig.hold(m.gun);
+      // The same size on screen however near, shrinking away once it would only be in the way
+      const near = this.cameraSystem.camera.position.distanceTo(m.group.position);
+      m.marker.scale.setScalar(Math.min(1, near / MARKER_FULL_AT) * Math.min(1, Math.max(0, (near - 4) / 2)));
+      m.marker.visible = m.alive && near > 4;
       this.crewCrowd.add(m.rig, Math.hypot(m.x - player.x, m.z - player.z));
     }
     this.crewCrowd.end();
@@ -472,6 +488,7 @@ class Shooter {
         const member = hit.target.member;
         const amount = weapon.damage * hit.multiplier * falloff(hit.distance, weapon.range);
         member.lastSeen = { x: player.x, z: player.z };
+        member.rig.hit(Math.atan2(_dir.x, _dir.z));
         if (member.state !== 'engage') member.state = 'engage';
         if (damageMember(member, amount)) {
           downed = true;
@@ -499,6 +516,7 @@ class Shooter {
   takedown(member) {
     raiseWanted(this.wanted, 'takedown');
     member.downAt = this.time;
+    member.rig.fallBack = member.rig.hitSide > 0; // shot in the back, they go down on their face
     member.gun.visible = member.marker.visible = false;
     member.removeAt = this.time + 8;
     // What they carried is left where they fell
@@ -511,16 +529,19 @@ class Shooter {
     model.scale.setScalar(1.6);
     const ring = new THREE.Mesh(this.geometry.pickup, this.materials.pickup);
     ring.position.y = -0.38;
-    mesh.add(model, ring);
+    const glow = new THREE.Mesh(this.geometry.glow, this.materials.glow);
+    glow.position.y = -0.3;
+    mesh.add(model, ring, glow);
     mesh.position.set(x, y + 0.4, z);
     this.root.add(mesh);
-    this.pickups.push({ x, z, weapon, mesh });
+    this.pickups.push({ x, z, y: mesh.position.y, weapon, mesh });
   }
 
   collectPickups(player) {
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const p = this.pickups[i];
       p.mesh.rotation.y += 0.04;
+      p.mesh.position.y = p.y + 0.08 * Math.sin(this.time * 2.4 + p.x);
       if (Math.hypot(p.x - player.x, p.z - player.z) > 1.6 || this.controllerManager.activeMode !== 'person') continue;
       if (this.inventory[p.weapon]) addAmmo(this.inventory[p.weapon], WEAPONS[p.weapon].magazine * 2);
       else this.inventory[p.weapon] = createWeaponState(p.weapon);
@@ -582,12 +603,15 @@ class Shooter {
         const weapon = WEAPONS[m.weapon];
         m.nextShotAt = this.time + (1 / weapon.rate) * (2.2 + Math.random() * 1.5);
         const chance = Math.min(0.5, Math.max(0.08, 0.55 - distance / 110)) * (inCar ? 0.55 : 1);
-        const from = _muzzle.set(m.x, m.y + 1.25, m.z);
+        const from = _muzzle.copy(m.rig.gripPos);
         const hit = Math.random() < chance;
         const to = _end.set(player.x + (hit ? 0 : (Math.random() - 0.5) * 3), player.y + 1.2, player.z + (hit ? 0 : (Math.random() - 0.5) * 3));
         this.effects.tracer(from, to);
         this.sound(weapon.id, Math.max(0, 1 - distance / 90) * 0.7);
-        if (hit) this.hurtPlayer(weapon.damage * 0.22 * (inCar ? 0.6 : 1));
+        if (hit) {
+          this.hurtPlayer(weapon.damage * 0.22 * (inCar ? 0.6 : 1));
+          this.controllerManager.entities?.person?.rig?.hit(Math.atan2(dx, dz));
+        }
       }
     }
     // Bodies are cleared after a while; crew too far behind are dropped
@@ -595,7 +619,7 @@ class Shooter {
       const m = this.crew[i];
       const far = Math.hypot(m.x - player.x, m.z - player.z) > NEAR_RADIUS;
       if ((!m.alive && this.time > m.removeAt) || far) {
-        this.root.remove(m.group);
+        this.root.remove(m.group, m.gun);
         this.crew.splice(i, 1);
       }
     }
@@ -616,7 +640,7 @@ class Shooter {
   respawn() {
     this.health = PLAYER_HEALTH;
     this.wanted = createWanted();
-    for (const m of this.crew) this.root.remove(m.group);
+    for (const m of this.crew) this.root.remove(m.group, m.gun);
     this.crew = [];
     this.nextSpawnAt = this.time + 8;
   }
@@ -658,14 +682,14 @@ class Shooter {
     anim.swayX += (Math.max(-0.05, Math.min(0.05, turn * 0.6)) - anim.swayX) * ease;
     anim.swayY += (Math.max(-0.05, Math.min(0.05, -rise * 0.6)) - anim.swayY) * ease;
 
-    const heading = entity.heading ?? 0;
-    this.playerGun.visible = onFoot && !first && !this.controllerManager.personHidden;
-    this.playerGun.position.set(
-      player.x + Math.cos(heading) * -0.28 + Math.sin(heading) * 0.35,
-      player.y + 1.2 - draw * 0.25 - reload * 0.12 - (entity.crouch || 0) * 0.4,
-      player.z - Math.sin(heading) * -0.28 + Math.cos(heading) * 0.35
-    );
-    this.playerGun.rotation.set((this.isAiming() ? -look.pitch : 0) - anim.kick * 0.18 + reload * 0.7, heading, 0, 'YXZ');
+    // In the rig's right hand, which the body raises along the aim (posed this frame, controllers.js)
+    const rig = this.controllerManager.entities?.person?.rig;
+    this.playerGun.visible = onFoot && !first && !this.controllerManager.personHidden && this.deadUntil <= this.time;
+    if (rig) {
+      rig.hold(this.playerGun);
+      this.playerGun.position.y -= draw * 0.2 + reload * 0.1;
+      this.playerGun.rotation.x += reload * 0.7 - anim.kick * 0.18;
+    }
 
     this.viewRoot.visible = first && this.deadUntil <= this.time;
     if (!this.viewRoot.visible) return;
@@ -715,19 +739,16 @@ class Shooter {
 
     // Over the shoulder and narrower while aiming on foot; recoil kicks the view and eases back
     // The body faces the view while aiming or firing (controllers.js)
-    this.controllerManager.aiming = on && (this.isAiming() || this.input.fire || this.input.padFire || this.input.touchFire);
+    const firing = this.input.fire || this.input.padFire || this.input.touchFire;
+    this.controllerManager.aiming = on && (this.isAiming() || firing);
+    this.controllerManager.zoomAim = on && this.isAiming() && this.controllerManager.activeMode === 'person';
+    if (on && (this.isAiming() || firing)) this.raisedUntil = this.time + 0.9;
     const state = this.inventory[this.current];
     const back = recoverRecoil(state, dt);
     if (on) {
-      // Over the shoulder in third person only: from the eyes it would push the view through a wall
-      const zoomed = this.isAiming() && this.controllerManager.activeMode === 'person' && this.cameraSystem.isPersonView?.();
-      if (zoomed && this.cameraSystem.activePresetId !== 'pov') {
-        camera.translateX(0.6);
-        camera.translateZ(-1.4);
-        camera.fov *= state.weapon.aimFov;
-        camera.updateProjectionMatrix();
-      } else if (zoomed) {
-        camera.fov *= state.weapon.aimFov;
+      // Narrower while aiming; the camera itself moves over the shoulder (cameras.js)
+      if (this.anim.aim > 0.001 && this.controllerManager.activeMode === 'person' && this.cameraSystem.isPersonView?.()) {
+        camera.fov *= 1 + (state.weapon.aimFov - 1) * this.anim.aim;
         camera.updateProjectionMatrix();
       }
       camera.rotateX(state.recoilPitch + this.anim.punch);
@@ -735,6 +756,15 @@ class Shooter {
       camera.updateMatrixWorld();
     }
     void back;
+
+    // What the body does with its hands next frame (controllers.js)
+    this.anim.raise += ((on && this.time < this.raisedUntil ? 1 : 0) - this.anim.raise) * Math.min(1, dt * 12);
+    this.controllerManager.weaponPose = {
+      aim: this.anim.raise,
+      pitch: this.cameraSystem.personLook?.pitch ?? 0,
+      long: this.current !== 'pistol'
+    };
+    this.controllerManager.personDown = this.deadUntil ? Math.max(0, 3.5 - (this.deadUntil - this.time)) : -1;
 
     this.placeWeapons(dt, camera, player, entity, on);
 

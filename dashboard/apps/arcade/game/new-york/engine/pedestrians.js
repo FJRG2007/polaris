@@ -23,12 +23,18 @@ import {
   clamp,
   mix,
   step,
-  smoothstep
+  smoothstep,
+  dot,
+  pow,
+  length,
+  normalView,
+  positionViewDirection
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PERSON_MOVE } from './player-rules.js';
 
-// Skinned characters for pedestrian-system.js and the player controllers.
+// Skinned characters for pedestrian-system.js and the player controllers, drawn stylized: a larger head with painted
+// eyes, broad shoulders, big hands and shoes, bright two-tone clothes, caps and backpacks, and a rim of sky light.
 // Each crowd level uses one instanced draw, with 15-bone poses in a storage buffer and seeded appearance.
 // PersonRig plants footsteps in world space and uses two-bone IK to place the legs; it also handles
 // turns, curb steps, running, jumping, evasive dives, cycling and weight shifts while standing.
@@ -79,8 +85,20 @@ const LIMB = {
 };
 
 function shoulderJoint(female) {
-  return female ? [0.165, 1.415, -0.015] : [0.185, 1.43, -0.015];
+  return female ? [0.176, 1.415, -0.015] : [0.202, 1.43, -0.015];
 }
+
+// The stylized head: everything on it grows about the top of the neck, and the shaders paint it in the unscaled space
+const HEAD_SCALE = 1.17;
+const HEAD_PIVOT = [0, 1.5, -0.012];
+const headShape = (v) => v.set(
+  v.x * HEAD_SCALE,
+  HEAD_PIVOT[1] + (v.y - HEAD_PIVOT[1]) * HEAD_SCALE,
+  HEAD_PIVOT[2] + (v.z - HEAD_PIVOT[2]) * HEAD_SCALE
+);
+const LIMB_GIRTH = { arm: 1.16, leg: 1.08, hand: 1.3 };
+// Chest and shoulders out, waist in
+const torsoWidth = (y) => (y > 1.19 && y < 1.485 ? 1.11 : y > 0.98 && y < 1.15 ? 0.93 : 1);
 
 function bindJoints(female) {
   const sh = shoulderJoint(female);
@@ -105,7 +123,7 @@ const BIND = [bindJoints(false), bindJoints(true)];
 // ============================================================================
 // 2. SKINNED LOFTED BODY GEOMETRY
 // ============================================================================
-const PART = { BODY: 0, LEG: 1, SHOE: 2, ARM: 3, HAND: 4, HEAD: 5, HAIR: 6, LONG_HAIR: 7 };
+const PART = { BODY: 0, LEG: 1, SHOE: 2, ARM: 3, HAND: 4, HEAD: 5, HAIR: 6, LONG_HAIR: 7, CAP: 8, PACK: 9 };
 
 // Superellipse ring around a vertical axis (x across, z to the front `rzF` or back `rzB`); `bump(a)` pushes points out
 function ringY(y, rx, rzF, rzB, cz, n, ex = 2, bump = null, cx = 0) {
@@ -215,7 +233,12 @@ class BodyBuilder {
   // rows: { pts, ptsF (female), ptsH (more hair volume), ptsL (long hair), skin: [boneA, boneB, weightB], axis }
   // flattenBelow: normals of vertices lower than this face less downwards (the crotch of the trousers reads as cloth,
   // not as a dark gap between the legs)
-  loft(rows, part, { capStart = false, capEnd = false, flattenBelow = -1 } = {}) {
+  loft(rows, part, { capStart = false, capEnd = false, flattenBelow = -1, shape = null } = {}) {
+    if (shape) {
+      for (const row of rows) {
+        for (const key of ['pts', 'ptsF', 'ptsH', 'ptsL']) row[key] = row[key]?.map((p) => shape(p.clone()));
+      }
+    }
     const lo = loftRings(rows.map((r) => r.pts), capStart, capEnd);
     const variant = (key) => (rows.some((r) => r[key]) ? loftRings(rows.map((r) => r[key] || r.pts), capStart, capEnd).positions : null);
     const fem = variant('ptsF');
@@ -585,8 +608,8 @@ function buildPersonGeometry(detail = 1) {
     const ex = m[0] > 1.5 ? 2 : m[0] > 1.0 ? 2.35 : 2.15;
     const fBump = m[0] < 1.37 && m[0] > 1.25 ? bust : null;
     torsoRows.push({
-      pts: ringY(m[0], m[1], m[2], m[3], m[4], nTorso, ex),
-      ptsF: ringY(f[0], f[1], f[2], f[3], f[4], nTorso, ex, fBump),
+      pts: ringY(m[0], m[1] * torsoWidth(m[0]), m[2], m[3], m[4], nTorso, ex),
+      ptsF: ringY(f[0], f[1] * torsoWidth(f[0]), f[2], f[3], f[4], nTorso, ex, fBump),
       skin: torsoSkin(m[0]),
       axis: new THREE.Vector3(0, m[0], m[4])
     });
@@ -600,9 +623,10 @@ function buildPersonGeometry(detail = 1) {
       if (!keep(m, 5)) return;
       const f = LEG.f[i];
       const cx = side * HIP_X;
+      const g = LIMB_GIRTH.leg;
       rows.push({
-        pts: ringY(m[0], m[1], m[2], m[3], m[4], nLeg, 2, null, cx),
-        ptsF: ringY(f[0], f[1], f[2], f[3], f[4], nLeg, 2, null, cx),
+        pts: ringY(m[0], m[1] * g, m[2] * g, m[3] * g, m[4], nLeg, 2, null, cx),
+        ptsF: ringY(f[0], f[1] * g, f[2] * g, f[3] * g, f[4], nLeg, 2, null, cx),
         skin: legSkin(m[0], k),
         axis: new THREE.Vector3(cx, m[0], m[4])
       });
@@ -624,8 +648,8 @@ function buildPersonGeometry(detail = 1) {
       const [d, rx, rz, ox, oz] = r;
       const c = at(shM, d, ox, oz);
       sleeve.push({
-        pts: limbRing(c, dir, rx, rz, nArm),
-        ptsF: limbRing(at(shF, d, ox * 0.9, oz), dir, rx * 0.84, rz * 0.84, nArm),
+        pts: limbRing(c, dir, rx * LIMB_GIRTH.arm, rz * LIMB_GIRTH.arm, nArm),
+        ptsF: limbRing(at(shF, d, ox * 0.9, oz), dir, rx * 0.95, rz * 0.95, nArm),
         skin: armSkin(d, k),
         axis: c
       });
@@ -636,7 +660,10 @@ function buildPersonGeometry(detail = 1) {
     const twist = -side * HAND_TWIST;
     for (const r of HAND) {
       if (!keep(r, 4)) continue;
-      const [d, rx, rz, oz] = r;
+      const [d0, rx0, rz0, oz] = r;
+      const d = HAND[0][0] + (d0 - HAND[0][0]) * 1.14;
+      const rx = rx0 * LIMB_GIRTH.hand;
+      const rz = rz0 * LIMB_GIRTH.hand;
       hand.push({
         pts: limbRing(at(shM, d, 0, oz), dir, rx, rz, nHand, 2, twist),
         ptsF: limbRing(at(shF, d * 0.985, 0, oz), dir, rx * 0.88, rz * 0.88, nHand, 2, twist),
@@ -677,7 +704,7 @@ function buildPersonGeometry(detail = 1) {
       axis: null
     });
   });
-  B.loft(headRows, PART.HEAD, { capStart: true, capEnd: true });
+  B.loft(headRows, PART.HEAD, { capStart: true, capEnd: true, shape: headShape });
 
   // Hair shell (volume morph) & long hair (length morph, folded away inside the head when short)
   const shell = (hi ? [0.04, 0.22, 0.45, 0.68, 0.86, 1] : [0.04, 0.45, 1]).map((f) => ({
@@ -687,7 +714,31 @@ function buildPersonGeometry(detail = 1) {
     skin: [BONE.HEAD, BONE.HEAD, 0],
     axis: null
   }));
-  B.loft(shell, PART.HAIR, { capStart: true });
+  B.loft(shell, PART.HAIR, { capStart: true, shape: headShape });
+
+  // A cap: its crown over the hair and a brim out in front, folded away on those who wear none (skinPerson)
+  const crown = (hi ? [0.02, 0.22, 0.4, 0.52] : [0.02, 0.52]).map((f) => ({
+    pts: hairShellRing(HEAD.m, f, 0.03, nHead),
+    ptsF: hairShellRing(HEAD.f, f, 0.03, nHead),
+    skin: [BONE.HEAD, BONE.HEAD, 0],
+    axis: null
+  }));
+  B.loft(crown, PART.CAP, { capStart: true, shape: headShape });
+  const brim = [[1.689, 0.096, 0.168], [1.676, 0.09, 0.158]].map(([y, rx, rz]) => ({
+    pts: ringY(y, rx, rz, 0.07, -0.012, nHead),
+    skin: [BONE.HEAD, BONE.HEAD, 0],
+    axis: null
+  }));
+  B.loft(brim, PART.CAP, { capStart: true, capEnd: true, shape: headShape });
+
+  // A backpack, likewise
+  const pack = [[1.45, 0.07, 0.05], [1.4, 0.125, 0.115], [1.24, 0.135, 0.13], [1.12, 0.12, 0.11], [1.08, 0.07, 0.05]]
+    .map(([y, rx, depth]) => ({
+      pts: ringY(y, rx, 0.02, depth, -0.085, hi ? 12 : 6, 3),
+      skin: [BONE.CHEST, BONE.CHEST, 0],
+      axis: null
+    }));
+  B.loft(pack, PART.PACK, { capStart: true, capEnd: true });
   const nLong = hi ? 14 : 6;
   const longRows = (hi ? LONG_HAIR : LONG_HAIR.filter((r, i) => i % 2 === 0)).map(([y, rx, rzF, rzB, cz]) => ({
     pts: ringY(1.64, 0.02, 0.02, 0.02, -0.03, nLong),
@@ -695,7 +746,7 @@ function buildPersonGeometry(detail = 1) {
     skin: y > 1.56 ? [BONE.HEAD, BONE.HEAD, 0] : y > 1.47 ? [BONE.HEAD, BONE.CHEST, 0.4] : [BONE.HEAD, BONE.CHEST, 0.8],
     axis: null
   }));
-  B.loft(longRows, PART.LONG_HAIR, { capEnd: true });
+  B.loft(longRows, PART.LONG_HAIR, { capEnd: true, shape: headShape });
 
   // Shoes, heel to toe (the toes bend at the ball of the foot)
   SIDES.forEach((side, k) => {
@@ -705,7 +756,10 @@ function buildPersonGeometry(detail = 1) {
       skin: shoeSkin(z, k),
       axis: null
     }));
-    B.loft(rows, PART.SHOE, { capStart: true, capEnd: true });
+    // Chunky shoes, grown about the sole so the feet still stand on the ground
+    const cx = side * HIP_X;
+    const chunky = (v) => v.set(cx + (v.x - cx) * 1.22, v.y * 1.18, v.z * 1.1);
+    B.loft(rows, PART.SHOE, { capStart: true, capEnd: true, shape: chunky });
   });
 
   const geo = B.build();
@@ -716,13 +770,21 @@ function buildPersonGeometry(detail = 1) {
 // ============================================================================
 // 3. TSL MATERIAL: GPU SKINNING + PROCEDURAL CLOTHES
 // ============================================================================
-const COAT_COLORS = [0x2b3a52, 0x33332f, 0x8a6a44, 0x5a2f2f, 0x4f5238, 0x6a6a66, 0x222024, 0x7d3f22];
-const COAT_COLORS_F = [0x7a2630, 0xb89a72, 0x2e3e5c, 0x1f1d22, 0xc9c1b2, 0x5b6b4a, 0x8c5a7a, 0x3c3c40];
-const SHIRT_COLORS = [0xe8e6e0, 0xb8c4d8, 0xcfc8b8, 0x9aa7b8];
-const LEG_COLORS = [0x22242c, 0x35485b, 0x51473d, 0x7c7160, 0x252526];
-const LEG_COLORS_F = [0x1c1c22, 0x2f4a6e, 0x46413b, 0xcfc8bb, 0x5a2a2e];
-const SKIN_COLORS = [0xc68863, 0xa96f4c, 0x8a5535, 0x6b3d24, 0xd9a077];
-const HAIR_COLORS = [0x1a1512, 0x3a2a1a, 0x584022, 0x6e6862, 0x2a2624, 0x8f6d43, 0x5e3020];
+const COAT_COLORS = [0x2563d9, 0xc8394e, 0x1f8f82, 0xe8863a, 0x5b3fa8, 0x23414f, 0xd9ad3a, 0x262833];
+const COAT_COLORS_F = [0xd93a6a, 0x2f7ae5, 0x7a35d6, 0x22ad9f, 0xf08c14, 0xe8e0d0, 0x2b2d48, 0x74a84e];
+const ACCENT_COLORS = [0xfff1d0, 0xffbe0b, 0x191a22, 0xff5d5d, 0x3fd0a5, 0x4d9de0];
+const SHIRT_COLORS = [0xf2f0ea, 0xbcd0f0, 0xf6dfae, 0x9fd8cf];
+const LEG_COLORS = [0x1f2430, 0x2f5d8c, 0x6b5436, 0xa8956d, 0x3d4a32];
+const LEG_COLORS_F = [0x1c1c24, 0x3a6ea8, 0x54453c, 0xd8cfbd, 0x6e2c3c];
+const SKIN_COLORS = [0xe0a27a, 0xb97a53, 0x96603c, 0x70422a, 0xefbd96];
+const HAIR_COLORS = [0x1a1512, 0x46301c, 0xd9a648, 0xb8432c, 0x2a2624, 0xa86b35, 0x3c5fa8];
+// Who wears what, as a share of the crowd
+const CAP_SHARE = 0.3;
+const PACK_SHARE = 0.24;
+const OUTLINE = { width: 0.011, color: 0x0a0c14 };
+
+// -1 left of the middle, +1 right of it
+const sign2 = (x) => step(0.0, x).mul(2.0).sub(1.0);
 
 // Branchless TSL palette selector from an array of hex colors and a [0..1) hash value
 function pickColorFromPalette(hexArray, tNode) {
@@ -738,6 +800,62 @@ function pickColorFromPalette(hexArray, tNode) {
 // v rotated by unit quaternion q
 const qrot = (q, v) => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2.0));
 
+// Per-person hash in [0, 1)
+const personLane = (info, salt) => fract(sin(info.x.add(salt).mul(12.9898)).mul(43758.5453));
+
+/**
+ * The vertex stage both materials share: morphs the bind pose (girth, female, hair), folds away the cap and backpack
+ * of those without one, and skins with two bones. `inflate` pushes the surface out along its normal (the outline).
+ */
+function skinPerson(pose, inflate = 0) {
+  const base = int(instanceIndex).mul(STRIDE);
+  const info = pose.element(base.add(STRIDE - 1)); // seed, female, girth, hair
+  return Fn(() => {
+    const skin = attribute('skin', 'vec4');
+    const extra = attribute('extra', 'vec3');
+    const isCap = step(abs(skin.w.sub(PART.CAP)), 0.25);
+    const isPack = step(abs(skin.w.sub(PART.PACK)), 0.25);
+    const hasCap = step(personLane(info, 53.0), CAP_SHARE);
+    const hasPack = step(personLane(info, 67.0), PACK_SHARE);
+    const worn = float(1.0).sub(isCap.mul(float(1.0).sub(hasCap))).sub(isPack.mul(float(1.0).sub(hasPack)));
+    // hair volume on the shell (part 6, flattened under a cap), hair length on the long hair (part 7)
+    const hairAmount = mix(
+      clamp(info.w.mul(2.0), 0.0, 1.0).mul(float(1.0).sub(hasCap)),
+      clamp(info.w.mul(2.0).sub(1.0), 0.0, 1.0),
+      step(PART.LONG_HAIR - 0.5, skin.w)
+    );
+    const n = attribute('normal', 'vec3');
+    const morphed = attribute('position', 'vec3')
+      .add(vec3(extra.x, 0.0, extra.y).mul(info.z.sub(1.0)))
+      .add(attribute('femaleDelta', 'vec3').mul(info.y))
+      .add(attribute('hairDelta', 'vec3').mul(hairAmount))
+      .add(n.mul(inflate));
+    const p = mix(vec3(0.0, 1.2, 0.0), morphed, worn);
+    const w = skin.z;
+    const ia = base.add(int(skin.x).mul(2));
+    const ib = base.add(int(skin.y).mul(2));
+    const qa = pose.element(ia);
+    const ta = pose.element(ia.add(1));
+    const qb = pose.element(ib);
+    const tb = pose.element(ib.add(1));
+    normalLocal.assign(normalize(mix(qrot(qa, n), qrot(qb, n), w)));
+    return mix(qrot(qa, p).mul(ta.w).add(ta.xyz), qrot(qb, p).mul(tb.w).add(tb.xyz), w);
+  })();
+}
+
+/** A dark line around a person, so they read against the city: their back faces, pushed out. */
+function createOutlineMaterial(pose) {
+  const mat = new THREE.MeshBasicNodeMaterial({ color: OUTLINE.color, side: THREE.BackSide });
+  mat.positionNode = skinPerson(pose, OUTLINE.width);
+  return mat;
+}
+
+// A little of the colour lit from within, so nobody turns into a silhouette in shade, and sky light on the edges
+function dressLight(mat, albedo) {
+  const rim = pow(clamp(float(1.0).sub(abs(dot(normalView, positionViewDirection))), 0.0, 1.0), 3.0);
+  mat.emissiveNode = albedo.mul(0.07).add(albedo.add(0.1).mul(color(0x8fb4ff)).mul(rim).mul(0.55));
+}
+
 /**
  * Material for one crowd mesh. `pose` is its storage buffer (STRIDE vec4s per instance). The vertex stage morphs the
  * bind pose (girth, female, hair), skins it with two bones and resolves per-instance palette colours & style flags;
@@ -749,26 +867,7 @@ function createPersonMaterial(pose, detail = 1) {
   const base = int(instanceIndex).mul(STRIDE);
   const info = pose.element(base.add(STRIDE - 1)); // seed, female, girth, hair
 
-  mat.positionNode = Fn(() => {
-    const skin = attribute('skin', 'vec4');
-    const extra = attribute('extra', 'vec3');
-    // hair volume on the shell (part 6), hair length on the long hair (part 7)
-    const hairAmount = mix(clamp(info.w.mul(2.0), 0.0, 1.0), clamp(info.w.mul(2.0).sub(1.0), 0.0, 1.0), step(PART.LONG_HAIR - 0.5, skin.w));
-    const p = attribute('position', 'vec3')
-      .add(vec3(extra.x, 0.0, extra.y).mul(info.z.sub(1.0)))
-      .add(attribute('femaleDelta', 'vec3').mul(info.y))
-      .add(attribute('hairDelta', 'vec3').mul(hairAmount));
-    const n = attribute('normal', 'vec3');
-    const w = skin.z;
-    const ia = base.add(int(skin.x).mul(2));
-    const ib = base.add(int(skin.y).mul(2));
-    const qa = pose.element(ia);
-    const ta = pose.element(ia.add(1));
-    const qb = pose.element(ib);
-    const tb = pose.element(ib.add(1));
-    normalLocal.assign(normalize(mix(qrot(qa, n), qrot(qb, n), w)));
-    return mix(qrot(qa, p).mul(ta.w).add(ta.xyz), qrot(qb, p).mul(tb.w).add(tb.xyz), w);
-  })();
+  mat.positionNode = skinPerson(pose);
 
   const skinAttr = attribute('skin', 'vec4');
   const posAttr = attribute('position', 'vec3');
@@ -780,10 +879,16 @@ function createPersonMaterial(pose, detail = 1) {
   const isArm = isPart(PART.ARM);
   const isHand = isPart(PART.HAND);
   const isHead = isPart(PART.HEAD);
-  const isHairPart = step(PART.HAIR - 0.5, partId);
+  const isCap = isPart(PART.CAP);
+  const isPack = isPart(PART.PACK);
+  const isHairPart = max(isPart(PART.HAIR), isPart(PART.LONG_HAIR));
 
   const female = info.y;
-  const lane = (salt) => fract(sin(info.x.add(salt).mul(12.9898)).mul(43758.5453));
+  const lane = (salt) => personLane(info, salt);
+  const accentCol = vertexStage(pickColorFromPalette(ACCENT_COLORS, lane(97.0))).toVar();
+  const style = vertexStage(lane(13.0)).toVar();
+  // A position in the head's own unscaled space, where its features are painted
+  const headSpace = (q) => q.sub(vec3(...HEAD_PIVOT)).div(HEAD_SCALE).add(vec3(...HEAD_PIVOT));
   const skinCol = vertexStage(pickColorFromPalette(SKIN_COLORS, lane(17.0))).toVar();
   const hairCol = vertexStage(pickColorFromPalette(HAIR_COLORS, lane(3.0))).toVar();
   const coatCol = vertexStage(
@@ -819,10 +924,11 @@ function createPersonMaterial(pose, detail = 1) {
       vertexStage(
         Fn(() => {
           const q = posAttr;
-          const hd = normalize(vec2(q.x, q.z.add(0.01)));
+          const h = headSpace(q);
+          const hd = normalize(vec2(h.x, h.z.add(0.01)));
           const hairline = hd.y.mul(0.055).add(1.62).sub(hd.x.mul(hd.x).sub(hd.y.mul(hd.y)).mul(0.005)).add(bald.mul(0.3));
-          const headCol = mix(skinCol, hairCol, smoothstep(hairline.sub(0.015), hairline.add(0.015), q.y));
-          const hairPartCol = mix(hairCol.mul(0.97), skinCol, bald.mul(step(q.y, 1.755)));
+          const headCol = mix(skinCol, hairCol, smoothstep(hairline.sub(0.015), hairline.add(0.015), h.y));
+          const hairPartCol = mix(hairCol.mul(0.97), skinCol, bald.mul(step(h.y, 1.755)));
           const opening = q.y.sub(1.33).mul(0.42);
           const shirtV = smoothstep(1.33, 1.36, q.y)
             .mul(step(abs(q.x), opening.add(0.01)))
@@ -841,13 +947,14 @@ function createPersonMaterial(pose, detail = 1) {
             hairPartCol,
             isHairPart
           );
-          return vec4(farCol, roughnessVal);
+          return vec4(mix(mix(farCol, accentCol, isCap), accentCol.mul(0.8), isPack), roughnessVal);
         })()
       ),
       'vPersonFarSurface'
     );
     mat.colorNode = vFarSurface.xyz;
     mat.roughnessNode = vFarSurface.w;
+    dressLight(mat, vFarSurface.xyz);
     return mat;
   }
 
@@ -869,12 +976,13 @@ function createPersonMaterial(pose, detail = 1) {
     'vPersonPartB'
   );
   const vPartC = varying(vertexStage(vec4(mix(legsCol, skinCol, step(1.18, posAttr.y)), partId)), 'vPersonPartC');
+  const vPartD = varying(vertexStage(vec4(accentCol, style)), 'vPersonPartD');
   const vLocal = varying(
     vertexStage(vec4(mix(posAttr.x, extraAttr.z, isArm), posAttr.y, posAttr.z, roughnessVal)),
     'vPersonLocal'
   );
 
-  mat.colorNode = Fn(() => {
+  const albedo = Fn(() => {
     const pId = vPartC.w;
     const colA = vPartA.xyz;
     const colB = vPartB.xyz;
@@ -908,7 +1016,13 @@ function createPersonMaterial(pose, detail = 1) {
         colB,
         shirtV
       );
-      outCol.assign(mix(mix(vPartC.xyz, jacketCol, hem), vPartC.xyz, neck));
+      // Casual coats are two-tone: a yoke over the shoulders or a band across the chest; everybody has a belt line
+      const casual = float(1.0).sub(isTailored);
+      const yoke = step(1.385, q.y).mul(step(vPartD.w, 0.4));
+      const band = smoothstep(0.034, 0.028, abs(q.y.sub(1.265))).mul(step(0.4, vPartD.w)).mul(step(vPartD.w, 0.75));
+      const toned = mix(jacketCol, vPartD.xyz, max(yoke, band).mul(casual));
+      const belt = smoothstep(0.022, 0.016, abs(q.y.sub(coatHemY.sub(0.02))));
+      outCol.assign(mix(mix(mix(vPartC.xyz, toned, hem), color(0x1a1512), belt), vPartC.xyz, neck));
     })
       .ElseIf(pId.lessThan(1.5), () => {
         // Trousers: subtle front crease
@@ -931,33 +1045,47 @@ function createPersonMaterial(pose, detail = 1) {
         // Sleeves: cuffs (shirt cuff under a tailored jacket; q.x carries `along`)
         outCol.assign(mix(colA, colB, smoothstep(0.93, 0.96, q.x)));
       })
+      .ElseIf(pId.greaterThan(8.5), () => {
+        // Backpack, with a darker flap
+        outCol.assign(mix(vPartD.xyz.mul(0.8), vPartD.xyz.mul(0.45), smoothstep(1.3, 1.31, q.y)));
+      })
+      .ElseIf(pId.greaterThan(7.5), () => {
+        outCol.assign(vPartD.xyz);
+      })
       .ElseIf(pId.greaterThan(5.5), () => {
         // Hair & long hair: subtle strand variation or bald scalp
-        const hairStrands = colA.mul(sin(q.x.mul(170.0).add(q.z.mul(130.0))).mul(0.06).add(0.97));
-        outCol.assign(mix(hairStrands, colB, param0.mul(step(q.y, 1.755))));
+        const h = headSpace(q);
+        const hairStrands = colA.mul(sin(h.x.mul(170.0).add(h.z.mul(130.0))).mul(0.08).add(1.0));
+        outCol.assign(mix(hairStrands, colB, param0.mul(step(h.y, 1.755))));
       })
       .ElseIf(pId.greaterThan(4.5), () => {
-        // Head: skin, hairline (none for the bald), eyes, brows, lips
+        // Head: skin, hairline (none for the bald), large eyes with a catch light, brows, a smile and warm cheeks
         const isBald = param0;
-        const hd = normalize(vec2(q.x, q.z.add(0.01)));
-        const hairline = hd.y.mul(0.055).add(1.62).sub(hd.x.mul(hd.x).sub(hd.y.mul(hd.y)).mul(0.005)).add(isBald.mul(0.3));
-        const hairMask = smoothstep(hairline.sub(0.004), hairline.add(0.004), q.y);
-        const front = smoothstep(0.06, 0.08, q.z);
-        const eyeX = abs(abs(q.x).sub(0.031));
-        const eyes = smoothstep(0.011, 0.006, eyeX).mul(smoothstep(0.0055, 0.002, abs(q.y.sub(1.627)))).mul(front);
-        const brows = smoothstep(0.016, 0.01, eyeX).mul(smoothstep(0.0035, 0.0012, abs(q.y.sub(1.646)))).mul(front);
-        const mouth = smoothstep(0.022, 0.014, abs(q.x)).mul(smoothstep(0.0045, 0.0015, abs(q.y.sub(1.549)))).mul(front);
-        const faceCol = mix(
-          colA.mul(float(1.0).sub(eyes.mul(0.7)).sub(brows.mul(0.45))),
-          colA.mul(color(0xb06a5c)).mul(1.15),
-          mouth.mul(0.7)
-        );
-        outCol.assign(mix(faceCol, colB, hairMask));
+        const h = headSpace(q);
+        const hd = normalize(vec2(h.x, h.z.add(0.01)));
+        const hairline = hd.y.mul(0.055).add(1.625).sub(hd.x.mul(hd.x).sub(hd.y.mul(hd.y)).mul(0.005)).add(isBald.mul(0.3));
+        const hairMask = smoothstep(hairline.sub(0.003), hairline.add(0.003), h.y);
+        const front = smoothstep(0.055, 0.07, h.z);
+        const ax = abs(h.x);
+        const oval = (cx, cy, rx, ry) => smoothstep(1.0, 0.82, length(vec2(ax.sub(cx).div(rx), h.y.sub(cy).div(ry))));
+        const white = oval(0.032, 1.624, 0.0165, 0.0115);
+        const iris = oval(0.0305, 1.6235, 0.0085, 0.0095);
+        const glint = smoothstep(0.0032, 0.0018, length(vec2(h.x.sub(sign2(h.x).mul(0.0305)).sub(0.003), h.y.sub(1.627))));
+        const brows = smoothstep(0.022, 0.016, abs(ax.sub(0.034)))
+          .mul(smoothstep(0.0052, 0.0028, abs(h.y.sub(1.6445).sub(ax.sub(0.034).mul(0.12)))));
+        const smile = smoothstep(0.025, 0.018, ax).mul(smoothstep(0.0045, 0.002, abs(h.y.sub(1.554).sub(h.x.mul(h.x).mul(9.0)))));
+        const cheeks = oval(0.05, 1.588, 0.02, 0.013).mul(0.22);
+        const skinTone = mix(colA, colA.mul(color(0xff9d90)), cheeks.mul(front));
+        const lined = mix(mix(skinTone, color(0x6e2f2a), smile.mul(front)), colB.mul(0.55), brows.mul(front));
+        const eyed = mix(mix(lined, color(0xf7f5ef), white.mul(front)), color(0x1d1410), iris.mul(front));
+        outCol.assign(mix(mix(eyed, color(0xffffff), glint.mul(front)), colB, hairMask));
       });
     return outCol;
   })();
 
+  mat.colorNode = albedo;
   mat.roughnessNode = vLocal.w;
+  dressLight(mat, albedo);
 
   return mat;
 }
@@ -968,14 +1096,16 @@ function createPersonMaterial(pose, detail = 1) {
 class PersonCrowd {
   /**
    * @param {number} maxCount - most people drawn at once
-   * @param {{ farDistance?: number, castShadow?: boolean }} options - beyond farDistance (m) people use the far LOD
+   * @param {{ farDistance?: number, castShadow?: boolean, outline?: boolean }} options - beyond farDistance (m) people
+   *   use the far LOD; `outline` draws a dark line round the near ones (one draw more, for the few who matter)
    */
-  constructor(maxCount, { farDistance = 34, castShadow = true } = {}) {
+  constructor(maxCount, { farDistance = 34, castShadow = true, outline = false } = {}) {
     this.farDistance = farDistance;
     this.updates = 0;
     const levels = Number.isFinite(farDistance) ? [1, 0] : [1];
     this.lods = levels.map((detail) => {
-      const pose = attributeArray(maxCount * STRIDE, 'vec4').toReadOnly();
+      // As a texture on WebGL 2, which has no storage buffers: without it nobody is drawn on a TV or an older browser
+      const pose = attributeArray(maxCount * STRIDE, 'vec4').setPBO(true).toReadOnly();
       const mesh = new THREE.Mesh(buildPersonGeometry(detail), createPersonMaterial(pose, detail));
       mesh.name = detail ? 'PeopleNear' : 'PeopleFar';
       mesh.count = 1; // one (degenerate) person until warm-up finishes, so the pipelines compile up front
@@ -983,9 +1113,17 @@ class PersonCrowd {
       mesh.castShadow = Boolean(castShadow && detail > 0);
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
-      return { pose, mesh, count: 0, max: maxCount, hasZero: true };
+      let line = null;
+      if (outline && detail > 0) {
+        line = new THREE.Mesh(mesh.geometry, createOutlineMaterial(pose));
+        line.name = 'PeopleOutline';
+        line.count = 1;
+        line.frustumCulled = false;
+        line.matrixAutoUpdate = false;
+      }
+      return { pose, mesh, line, count: 0, max: maxCount, hasZero: true };
     });
-    this.meshes = this.lods.map((l) => l.mesh);
+    this.meshes = this.lods.flatMap((l) => (l.line ? [l.mesh, l.line] : [l.mesh]));
   }
 
   begin() {
@@ -1010,6 +1148,7 @@ class PersonCrowd {
             attr.clearUpdateRanges();
             attr.addUpdateRange(0, STRIDE * 4);
             attr.needsUpdate = true;
+            if (attr.pbo) attr.pbo.needsUpdate = true;
             l.hasZero = true;
           }
           l.mesh.count = 1;
@@ -1018,6 +1157,7 @@ class PersonCrowd {
           l.mesh.count = 0;
           l.mesh.visible = false;
         }
+        syncOutline(l);
         continue;
       }
       l.hasZero = false;
@@ -1027,8 +1167,16 @@ class PersonCrowd {
       attr.clearUpdateRanges();
       attr.addUpdateRange(0, l.count * STRIDE * 4);
       attr.needsUpdate = true;
+      if (attr.pbo) attr.pbo.needsUpdate = true;
+      syncOutline(l);
     }
   }
+}
+
+function syncOutline({ mesh, line }) {
+  if (!line) return;
+  line.count = mesh.count;
+  line.visible = mesh.visible;
 }
 
 // ============================================================================
@@ -1083,6 +1231,24 @@ const DIVE_POSES = [
   [2.20, 0.83,  0.20,  0.30, 0.08, 0.80, 0.20, 0.25, 0.08, 0.03,  0.08, -0.03, 0],
   [PEDESTRIAN_DIVE_DURATION, 0.957, 0.035, 0.05, 0.05, 0.82, 0.03, 0.23, 0.08, 0, 0.08, 0, 0]
 ];
+
+// Shot from the front: the knees buckle and the body goes over backwards, arms flung out
+const FALL_BACK_POSES = [
+  [0,    0.957,  0.035,  0.05,  0.05, 0.82,  0.03, 0.23, 0.08, 0,    0.08,  0,     0],
+  [0.14, 0.9,   -0.24,  -0.42, -0.55, 1.15,  0.16, 0.42, 0.08, 0.05, 0.08, -0.03,  0],
+  [0.38, 0.58,  -0.75,  -0.9,  -0.8,  0.95, -0.06, 0.55, 0.08, 0.34, 0.09,  0.18, -0.2],
+  [0.62, 0.15,  -1.46,  -1.5,  -1.35, 0.11, -0.3,  0.55, 0.11, 0.66, 0.1,   0.5,  -0.9],
+  [0.9,  0.135, -1.52,  -1.53, -1.5,  0.07, -0.28, 0.6,  0.1,  0.7,  0.1,   0.56, -1],
+  [PEDESTRIAN_DIVE_DURATION, 0.135, -1.52, -1.53, -1.5, 0.07, -0.28, 0.6, 0.1, 0.7, 0.1, 0.56, -1]
+];
+const HIT_SECONDS = 0.4;
+// The driver's side of the car, in its own frame: beside the open door, the seat, the wheel and the footwell
+const CAR_SEAT = {
+  door: 1.3,
+  seat: { x: 0.4, y: 0.62, z: -0.1 },
+  wheel: { y: 0.98, z: 0.42, half: 0.17 },
+  floor: { y: 0.36, z: 0.55 }
+};
 
 const wrap = (a) => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
@@ -1149,6 +1315,8 @@ const _by = new THREE.Vector3();
 const _bz = new THREE.Vector3();
 const _m = new THREE.Matrix4();
 const _rootPos = new THREE.Vector3();
+const _natural = new THREE.Vector3();
+const _low = new THREE.Vector3();
 const AX = new THREE.Vector3(1, 0, 0);
 const AY = new THREE.Vector3(0, 1, 0);
 const AZ = new THREE.Vector3(0, 0, 1);
@@ -1224,9 +1392,24 @@ class PersonRig {
     this.leanAt = this.time + IDLE.minHold * hash01(seed + 0.5);
     this.diving = false;
     this.diveGround = 0;
+    this.fallBack = false; // a take-down from the front throws the body onto its back instead
+    this.aim = 0; // 0 hands free .. 1 weapon up, at aimPitch (rad, + up)
+    this.aimPitch = 0;
+    this.longGun = false; // held in both hands, ready across the body when not aiming
+    this.hitAt = -10;
+    this.hitSide = 1; // +1 struck from the front, -1 from behind
+    this.gripPos = new THREE.Vector3(); // the right hand, and how a weapon in it lies
+    this.gunYaw = 0;
+    this.gunPitch = 0;
     this.feet = [makeFoot(1), makeFoot(-1)];
     this.pose = new Float32Array(STRIDE * 4);
     this.pose.set([seed, this.female, girth, hair], (STRIDE - 1) * 4);
+  }
+
+  /** A flinch away from something coming along `fromYaw` (the way the blow travels). */
+  hit(fromYaw) {
+    this.hitAt = this.time;
+    this.hitSide = Math.cos(fromYaw - this.yaw) < 0 ? 1 : -1;
   }
 
   get legLength() {
@@ -1676,10 +1859,11 @@ class PersonRig {
   // Grounded escape animation, independent of the walking gait and evaluated only for visible people.
   solveDive(time, groundY) {
     const s = this.s;
+    const poses = this.fallBack ? FALL_BACK_POSES : DIVE_POSES;
     let frame = 0;
-    while (frame < DIVE_POSES.length - 2 && time > DIVE_POSES[frame + 1][0]) frame++;
-    const a = DIVE_POSES[frame];
-    const b = DIVE_POSES[frame + 1];
+    while (frame < poses.length - 2 && time > poses[frame + 1][0]) frame++;
+    const a = poses[frame];
+    const b = poses[frame + 1];
     const t = smooth(a[0], b[0], time);
     const key = (k) => lerp(a[k], b[k], t);
     const pitch = key(2);
@@ -1734,19 +1918,23 @@ class PersonRig {
 
     // Chest counter-rotates against the pelvis and leans into the walk; the head stays level, looking ahead (and into
     // turns), or around now and then standing
-    const breathe = Math.sin(this.time * 1.7) * 0.008 * idle;
+    const breathe = Math.sin(this.time * 1.7) * 0.014 * idle;
+    const struck = this.time - this.hitAt;
+    const flinch = struck < HIT_SECONDS ? Math.sin((Math.PI * struck) / HIT_SECONDS) * 0.5 * this.hitSide : 0;
+    const raise = this.aim * this.aimPitch;
     _qChest.copy(_qPelvis)
       .multiply(qY(_q, -1.75 * this.pelvisYaw))
-      .multiply(qX(_q, 0.015 + 0.03 * g + 0.14 * run + breathe))
+      .multiply(qX(_q, 0.015 + 0.03 * g + 0.14 * run + breathe - flinch - 0.35 * raise))
       .multiply(qZ(_q, -0.8 * this.pelvisRoll));
     this.writeBone(BONE.CHEST, _qChest, this.jointFrom(BONE.PELVIS, BONE.CHEST, _qPelvis, _pelvis, _chest));
     const look = Math.sin(this.time * 0.37 + this.seed) * 0.25 * idle * idle;
-    qY(_qa, yaw + this.headTurn + look).multiply(qX(_q, 0.05 - 0.1 * run));
+    qY(_qa, yaw + this.headTurn + look * (1 - this.aim)).multiply(qX(_q, 0.05 - 0.1 * run - 1.3 * flinch - 0.7 * raise));
     this.writeBone(BONE.HEAD, _qa, this.jointFrom(BONE.CHEST, BONE.HEAD, _qChest, _chest, _v));
 
     // Arms swing against the legs, a little behind them (elbows bend more on the forward swing, ~90 degrees running)
     const swingAmp = 0.42 * this.armSwing * g * (1 + run * 0.3);
-    for (let i = 0; i < 2; i++) {
+    // The right arm first: the left hand goes to what the right one holds
+    for (let i = 1; i >= 0; i--) {
       const side = SIDES[i];
       const flex = 0.06 - side * this.arm * swingAmp + idle * 0.02;
       const abduction = 0.1 + (this.girth - 1) * 0.35 + run * 0.08;
@@ -1756,6 +1944,7 @@ class PersonRig {
       const elbow = 0.2 + 0.55 * Math.max(0, flex) + 0.1 * g + run * 1.05;
       this.jointFrom(LIMB.upperArm[i], LIMB.forearm[i], _qUpper, _shoulder, _v);
       this.writeBone(LIMB.forearm[i], _q2.copy(_qUpper).multiply(qX(_q, -elbow)), _v);
+      this.holdWeapon(i, _v, _q2);
     }
 
     // Legs: IK to the ankles, then the feet & toes
@@ -1766,6 +1955,95 @@ class PersonRig {
       const ankle = this.solveLeg(i, _hip, _target.set(foot.ax, foot.ay, foot.az), footYaw);
       this.writeFoot(i, ankle, qY(_qa, footYaw).multiply(qX(_q, foot.pitch)), foot.toe);
     }
+  }
+
+  // The arm of the walk, taken over by a weapon: both hands up along the aim, or (a long gun) ready across the body.
+  // `elbow` and `qFore` are the swinging arm just written.
+  holdWeapon(i, elbow, qFore) {
+    const s = this.s;
+    const side = SIDES[i];
+    const aim = this.aim;
+    const long = this.longGun;
+    const hand = (FOREARM + 0.07) * s;
+    _natural.set(side * Math.sin(ARM_BIND_ABDUCTION), -Math.cos(ARM_BIND_ABDUCTION), 0).multiplyScalar(hand).applyQuaternion(qFore).add(elbow);
+    const right = i === 1;
+    if (right) {
+      this.gripPos.copy(_natural);
+      this.gunYaw = this.yaw + (long ? 0.6 * (1 - aim) : 0);
+      this.gunPitch = lerp(long ? 0.4 : 1.2, -this.aimPitch, aim);
+    }
+    if (!long && aim < 0.01) return;
+
+    const sin = Math.sin(this.yaw);
+    const cos = Math.cos(this.yaw);
+    // A point by the shoulders: `ahead` metres forward, `across` to the right, `up` from shoulder height
+    const at = (out, ahead, across, up) => out.set(
+      _chest.x + (sin * ahead - cos * across) * s,
+      _chest.y + (0.29 + up) * s,
+      _chest.z + (cos * ahead + sin * across) * s
+    );
+    const reach = right ? (long ? 0.27 : 0.5) : long ? 0.52 : 0.47;
+    const across = right ? (long ? 0.15 : 0.21) : long ? 0.04 : 0.14;
+    at(_target, reach * Math.cos(this.aimPitch), across, reach * Math.sin(this.aimPitch) - (right ? 0 : 0.035));
+    if (long) at(_low, right ? 0.16 : 0.34, right ? 0.2 : -0.02, right ? -0.34 : -0.27);
+    else _low.copy(_natural);
+    _target.lerpVectors(_low, _target, aim);
+
+    this.jointFrom(BONE.CHEST, LIMB.upperArm[i], _qChest, _chest, _shoulder);
+    _pole.set(side * 0.7, -0.8, -0.25).applyQuaternion(_qChest);
+    _front.set(sin, 0, cos);
+    const end = this.limb(LIMB.upperArm[i], LIMB.forearm[i], _shoulder, _target, UPPER_ARM * s, hand, _pole, _front, side * ARM_BIND_ABDUCTION);
+    if (right) this.gripPos.copy(end);
+  }
+
+  /** Puts a weapon model (grip at its origin, muzzle along +Z) in the right hand. */
+  hold(weapon) {
+    weapon.position.copy(this.gripPos);
+    weapon.rotation.set(this.gunPitch, this.gunYaw, 0, 'YXZ');
+  }
+
+  /**
+   * Getting into or out of a car: `car` (Object3D) is its frame, `k` 0 standing at the driver's door .. 1 sat at the
+   * wheel. The door is on the car's left (+X).
+   */
+  drive(car, k) {
+    const s = this.s;
+    this.gait = this.run = 0;
+    car.updateWorldMatrix(true, false);
+    car.matrixWorld.decompose(_rootPos, _qRoot, _v);
+    const toWorld = (local) => local.applyQuaternion(_qRoot).add(_rootPos);
+    const t = smooth(0, 1, k);
+    const { door, seat, wheel, floor } = CAR_SEAT;
+    // Standing faces the car, sat faces the road; the hips dip as they slide in
+    qY(_qa, lerp(-Math.PI / 2, 0, t)).premultiply(_qRoot);
+    _qPelvis.copy(_qa).multiply(qX(_q, -0.12 * t));
+    toWorld(_pelvis.set(lerp(door, seat.x, t), lerp(PELVIS_Y * s, seat.y, t), lerp(seat.z, seat.z - 0.05, t)));
+    this.writeBone(BONE.PELVIS, _qPelvis, _pelvis);
+    _qChest.copy(_qPelvis).multiply(qX(_q, 0.06 + 0.3 * Math.sin(Math.PI * t)));
+    this.writeBone(BONE.CHEST, _qChest, this.jointFrom(BONE.PELVIS, BONE.CHEST, _qPelvis, _pelvis, _chest));
+    this.writeBone(BONE.HEAD, _qa, this.jointFrom(BONE.CHEST, BONE.HEAD, _qChest, _chest, _v));
+    _fwd.set(0, 0, 1).applyQuaternion(_qa);
+    this.yaw = Math.atan2(_fwd.x, _fwd.z);
+    for (let i = 0; i < 2; i++) {
+      const side = SIDES[i];
+      this.jointFrom(BONE.CHEST, LIMB.upperArm[i], _qChest, _chest, _shoulder);
+      toWorld(_target.set(
+        lerp(door - 0.05, seat.x + side * wheel.half, t),
+        lerp(0.82 * s, wheel.y, t),
+        lerp(seat.z - side * 0.24, wheel.z, t)
+      ));
+      _pole.set(side * 0.7, -0.8, -0.3).applyQuaternion(_qa);
+      this.limb(LIMB.upperArm[i], LIMB.forearm[i], _shoulder, _target, UPPER_ARM * s, (FOREARM + 0.07) * s, _pole, _fwd, side * ARM_BIND_ABDUCTION);
+      toWorld(_target.set(
+        lerp(door, seat.x + side * 0.12, t),
+        lerp(ANKLE_H * s, floor.y, t) + 0.25 * Math.sin(Math.PI * t) * (side > 0 ? 0.3 : 1),
+        lerp(seat.z - side * 0.11, floor.z, t)
+      ));
+      this.jointFrom(BONE.PELVIS, LIMB.thigh[i], _qPelvis, _pelvis, _hip);
+      const ankle = this.solveLeg(i, _hip, _target, this.yaw);
+      this.writeFoot(i, ankle, _q2.copy(_qa), 0);
+    }
+    this.placed = false;
   }
 
   /**
@@ -1819,4 +2097,4 @@ class PersonRig {
 }
 
 
-export { BONE as PERSON_BONES, buildPersonGeometry, createPersonMaterial, PersonCrowd, PersonRig, PEDESTRIAN_DIVE_DURATION };
+export { BONE as PERSON_BONES, CAR_SEAT, buildPersonGeometry, createPersonMaterial, PersonCrowd, PersonRig, PEDESTRIAN_DIVE_DURATION };
