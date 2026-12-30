@@ -7,9 +7,7 @@ Common to all: a push channel is reopened with a backoff (5 s to 5 min,
 `device-push.ts`), WebSockets are pinged and MQTT has its keepalive; commands go
 through one lane per account (`write-batch.ts`); the run-context leak was in the
 shared coordinator and engine, so it affected every driver and is fixed for all.
-A polled driver misses a press that is undone before the next read. Whether a
-polled vendor's device also needs its reads and writes to take turns was not
-checked per protocol.
+A polled driver misses a press that is undone before the next read.
 
 | Driver | Learns state by | Vendor push (source) | Verdict |
 |---|---|---|---|
@@ -35,3 +33,17 @@ checked per protocol.
 | gree-local | Poll | None known | Polling is the way |
 | midea-lan | Poll | None known | Polling is the way |
 | petkit-cloud | Poll | No public API | Polling is the way |
+
+## Do reads and writes have to take turns?
+
+Writes already queue per device (`write-batch.ts`); a read did not wait for them.
+Per protocol, after what its reference library does:
+
+| Driver | Answer |
+|---|---|
+| tapo-local, kasa-local | Yes: python-kasa holds `_query_lock` per device (`smartprotocol.py`, `iotprotocol.py`). Done (`inTurnFor`) |
+| midea-lan | Yes: midea-local holds `_query_lock` per device (`device.py`). Done (`inTurnFor`) |
+| gree-local | No: one datagram each way, nothing held between them |
+| roku, shelly Gen1 | No: stateless HTTP |
+| switchbot-cloud, petkit-cloud, tuya cloud-only | No: a cloud API, not the device |
+

@@ -2,6 +2,7 @@
 
 Newest first. The first item is what Settings -> Apps shows beside an update.
 
+- 0.1.15: A press on a Tapo, Kasa or Midea device no longer collides with a read of it.
 - 0.1.14: A change made on an LG speaker itself now reaches automations as it happens.
 - 0.1.13: A press at a Dynalite wall panel now reaches automations as it happens.
 - 0.1.12: A change made with an Android TV's own remote now reaches automations as it happens.
