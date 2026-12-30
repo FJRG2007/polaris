@@ -1,0 +1,142 @@
+name: Deploy on real servers
+
+# Deploy against two real Linux servers: Polaris adds them over SSH, installs Docker and
+# its edge on them, puts services there, and moves a service and a database from one to
+# the other while somebody keeps using them
+# (dashboard/apps/web/test/e2e/deploy-servers). The unit tests answer for the servers
+# themselves, so none of them could tell that every added server was taken for a
+# cluster and refused all of this.
+#
+# Runs only when what carries a deploy to another server changed, filtered on the
+# trigger, and by hand. No check of this repository is required to merge, so it never
+# leaves a pull request waiting. Free runner only.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "dashboard/apps/web/src/lib/server-moves/**"
+      - "dashboard/apps/web/src/lib/private-paths/**"
+      - "dashboard/apps/web/src/lib/deploy/ports-ssh.ts"
+      - "dashboard/apps/web/src/lib/deploy/server-edge.ts"
+      - "dashboard/apps/web/src/lib/deploy/server-engine.ts"
+      - "dashboard/apps/web/src/lib/deploy/wireguard/**"
+      - "dashboard/apps/web/src/lib/deploy-target-service.ts"
+      - "dashboard/packages/deploy/src/**"
+      - "dashboard/apps/web/test/e2e/deploy-servers/**"
+      - ".github/workflows/deploy-servers-e2e.yml"
+  pull_request:
+    paths:
+      - "dashboard/apps/web/src/lib/server-moves/**"
+      - "dashboard/apps/web/src/lib/private-paths/**"
+      - "dashboard/apps/web/src/lib/deploy/ports-ssh.ts"
+      - "dashboard/apps/web/src/lib/deploy/server-edge.ts"
+      - "dashboard/apps/web/src/lib/deploy/server-engine.ts"
+      - "dashboard/apps/web/src/lib/deploy/wireguard/**"
+      - "dashboard/apps/web/src/lib/deploy-target-service.ts"
+      - "dashboard/packages/deploy/src/**"
+      - "dashboard/apps/web/test/e2e/deploy-servers/**"
+      - ".github/workflows/deploy-servers-e2e.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-servers-e2e-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  NPM_CONFIG_FUND: "false"
+  NPM_CONFIG_AUDIT: "false"
+  # The same downloads and install-script race dashboard-ci.yml explains.
+  PUPPETEER_SKIP_DOWNLOAD: "true"
+  ONNXRUNTIME_NODE_INSTALL: "skip"
+  NPM_CONFIG_FOREGROUND_SCRIPTS: "true"
+  NPM_CONFIG_FETCH_RETRIES: "5"
+  NPM_CONFIG_FETCH_RETRY_MINTIMEOUT: "20000"
+  NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT: "120000"
+  NPM_CONFIG_FETCH_TIMEOUT: "60000"
+  # Throwaway values for a throwaway database; the secrets are made per run.
+  POLARIS_DB_PROVIDER: postgresql
+  POLARIS_DATABASE_URL: postgresql://polaris:polaris@localhost:5432/polaris
+  POLARIS_APP_URL: http://127.0.0.1:3000
+  POLARIS_AUTO_UPDATE: "false"
+
+jobs:
+  servers:
+    name: two servers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: dashboard
+    services:
+      postgres:
+        # The image docker/docker-compose.yml runs in production.
+        image: postgres:16-alpine3.24
+        env:
+          POSTGRES_USER: polaris
+          POSTGRES_PASSWORD: polaris
+          POSTGRES_DB: polaris
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U polaris"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+
+      - run: npm ci --prefer-offline || npm ci --prefer-offline || npm ci --prefer-offline
+      - run: npm run db:generate
+      - uses: ./.github/actions/workspace-packages
+
+      - name: Type-check the test
+        run: npx tsc --noEmit -p apps/web/test/e2e/deploy-servers/tsconfig.json
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+
+      - name: Make this run's secrets
+        run: |
+          auth=$(openssl rand -hex 32)
+          master=$(openssl rand -base64 32)
+          echo "::add-mask::$auth"
+          echo "::add-mask::$master"
+          mkdir -p "$RUNNER_TEMP/polaris-data" "$RUNNER_TEMP/dynamic"
+          {
+            echo "POLARIS_AUTH_SECRET=$auth"
+            echo "POLARIS_MASTER_KEY=$master"
+            echo "POLARIS_DATA_DIR=$RUNNER_TEMP/polaris-data"
+            echo "POLARIS_TRAEFIK_DYNAMIC_DIR=$RUNNER_TEMP/dynamic"
+            echo "E2E_SERVERS_DIR=$RUNNER_TEMP/servers"
+          } >> "$GITHUB_ENV"
+
+      - name: Migrate the database
+        run: npm run db:migrate
+
+      - name: Make two servers
+        run: sh apps/web/test/e2e/deploy-servers/servers.sh "$E2E_SERVERS_DIR"
+
+      - name: Use them
+        run: npx vitest run --config apps/web/test/e2e/deploy-servers/vitest.config.ts
+
+      - name: What the servers have
+        if: failure()
+        run: |
+          for name in one two; do
+            echo "== $name"
+            sudo incus exec "$name" -- docker ps -a || true
+            sudo incus exec "$name" -- docker logs --tail 40 polaris-traefik || true
+            sudo incus exec "$name" -- sh -c 'find /var/lib/polaris -name "*.yml" -path "*dynamic*" -exec tail -n 80 {} +' || true
+            sudo incus exec "$name" -- sh -c 'for one in $(docker ps -aq); do docker logs --tail 15 "$one" 2>&1; done' || true
+          done
