@@ -10,6 +10,7 @@
  * unknown rather than as one that skipped a step.
  */
 
+import { withoutAppMarker, APP_MARKER } from "@/lib/app-marker";
 import { parseSecondFactor, parseSignInMethod, type SignInRecord } from "@polaris/core";
 
 /** Whether a session may be used: let in, waiting on the account, or refused. */
@@ -35,10 +36,6 @@ export function sessionUserAgent(row: {
     return withAppMarker(row.userAgent, row.state?.userAgent ?? null) ?? row.userAgent ?? null;
 }
 
-/** The phone app's word about itself on the end of the WebView's user-agent
- *  (`mobile/android` AppAgent, `mobile/ios` WebViewController). */
-const APP_MARKER = / PolarisMobile\/[\d.]+(?: \([^)]*\))?/;
-
 /**
  * The app's own user-agent where a request of the app's went out without it.
  *
@@ -53,7 +50,7 @@ const APP_MARKER = / PolarisMobile\/[\d.]+(?: \([^)]*\))?/;
 export function withAppMarker(marked: string | null, recorded: string | null): string | null {
     if (!marked || !recorded || marked === recorded || APP_MARKER.test(recorded)) return recorded;
     if (!APP_MARKER.test(marked)) return recorded;
-    return marked.replace(APP_MARKER, "") === recorded ? marked : recorded;
+    return withoutAppMarker(marked) === recorded ? marked : recorded;
 }
 
 /** How a session proved who it was, as its state row holds it. Both halves are

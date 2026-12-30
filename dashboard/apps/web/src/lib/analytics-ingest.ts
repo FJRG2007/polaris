@@ -16,7 +16,7 @@
  * supplies it.
  */
 
-import { isPageView } from "@/lib/analytics-page-request";
+import { appAgentResolver, isPageView } from "@/lib/analytics-page-request";
 import { pruneHeatmaps } from "@/lib/analytics-heatmap";
 import { pruneReplays } from "@/lib/analytics-replay";
 import { pruneRejections } from "@/lib/analytics-rejections";
@@ -65,6 +65,8 @@ export async function ingestEdgeVisits(now = Date.now()): Promise<{ recorded: nu
 
     const cursor = await readCursor();
     const entries = parseHttpLogs(raw);
+    // Read over the whole tail: the marked requests are mostly not page views.
+    const appAgent = appAgentResolver(entries);
 
     let recorded = 0;
     let newest = cursor.at;
@@ -87,7 +89,7 @@ export async function ingestEdgeVisits(now = Date.now()): Promise<{ recorded: nu
                 siteId: route.siteId,
                 at,
                 ip: entry.ip,
-                userAgent: entry.userAgent,
+                userAgent: appAgent(entry),
                 url: entry.path,
                 referrer: entry.referer,
                 self: entry.host,
