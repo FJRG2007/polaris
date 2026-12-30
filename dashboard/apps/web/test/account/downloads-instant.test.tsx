@@ -323,6 +323,12 @@ describe("the phones card's two picks", () => {
     );
     const pick = (name: string | RegExp) => fireEvent.click(screen.getByRole("radio", { name }));
 
+    /** The app link is only drawn on a screen that can open it. */
+    const onIPhone = () =>
+        vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"
+        );
+
     it("starts on Android, and shows Obtainium's address when picked", () => {
         render(card(listed), { wrapper: MessagesWrapper });
         expect(screen.getByText("android files")).toBeTruthy();
@@ -332,6 +338,7 @@ describe("the phones card's two picks", () => {
     });
 
     it("adds this server's source to the app picked for iPhone", () => {
+        onIPhone();
         render(card(listed), { wrapper: MessagesWrapper });
         pick("iOS");
         const source = encodeURIComponent("https://polaris.example.com/api/polaris/ios-source");
@@ -347,6 +354,7 @@ describe("the phones card's two picks", () => {
     });
 
     it("orders the iPhone ways by effort and recommends SideStore, source action included", async () => {
+        onIPhone();
         render(card(listed, true), { wrapper: MessagesWrapper });
         pick("iOS");
         const group = screen.getByRole("radiogroup", { name: "How to install it" });
