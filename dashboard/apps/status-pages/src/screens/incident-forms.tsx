@@ -395,7 +395,7 @@ export function NoteDialog({
 }: {
     note: Note;
     onClose: () => void;
-    send: (input: unknown) => Promise<{ error?: string }>;
+    send: (input: unknown) => Promise<unknown>;
     onSaved: () => void;
 }) {
     const t = useStatusT();

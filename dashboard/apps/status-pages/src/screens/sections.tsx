@@ -199,6 +199,44 @@ export function IncidentsSection({
                         ))}
                     </ul>
                 )}
+            <div className="flex items-center justify-between gap-2 pt-4">
+                    <h3 className="text-sm font-semibold">{t("template.heading")}</h3>
+                    <Button variant="outline" size="sm" onClick={() => onTemplate(null)}>
+                        <Plus aria-hidden /> {t("template.add")}
+                    </Button>
+                </div>
+                {(page.templates ?? []).length > 0 ? (
+                    <ul className="divide-y divide-border rounded-lg border border-border bg-card">
+                        {page.templates.map((template) => (
+                            <li key={template.id} className="flex items-center gap-2 px-4 py-2">
+                                <span
+                                    className="min-w-0 flex-1 truncate text-sm"
+                                    title={template.name}
+                                >
+                                    {template.name}
+                                </span>
+                                <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={t("template.editTitle")}
+                                    title={t("template.editTitle")}
+                                    onClick={() => onTemplate(template)}
+                                >
+                                    <Pencil aria-hidden />
+                                </Button>
+                                <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={t("template.delete")}
+                                    title={t("template.delete")}
+                                    onClick={() => onDeleteTemplate(template)}
+                                >
+                                    <Trash2 aria-hidden />
+                                </Button>
+                            </li>
+                        ))}
+                    </ul>
+                ) : null}
             </section>
     );
 }
@@ -280,45 +318,7 @@ export function MaintenanceSection({
                         ))}
                     </ul>
                 )}
-                <div className="flex items-center justify-between gap-2 pt-4">
-                    <h3 className="text-sm font-semibold">{t("template.heading")}</h3>
-                    <Button variant="outline" size="sm" onClick={() => onTemplate(null)}>
-                        <Plus aria-hidden /> {t("template.add")}
-                    </Button>
-                </div>
-                {(page.templates ?? []).length > 0 ? (
-                    <ul className="divide-y divide-border rounded-lg border border-border bg-card">
-                        {page.templates.map((template) => (
-                            <li key={template.id} className="flex items-center gap-2 px-4 py-2">
-                                <span
-                                    className="min-w-0 flex-1 truncate text-sm"
-                                    title={template.name}
-                                >
-                                    {template.name}
-                                </span>
-                                <Button
-                                    variant="ghost"
-                                    size="icon-sm"
-                                    aria-label={t("template.editTitle")}
-                                    title={t("template.editTitle")}
-                                    onClick={() => onTemplate(template)}
-                                >
-                                    <Pencil aria-hidden />
-                                </Button>
-                                <Button
-                                    variant="ghost"
-                                    size="icon-sm"
-                                    aria-label={t("template.delete")}
-                                    title={t("template.delete")}
-                                    onClick={() => onDeleteTemplate(template)}
-                                >
-                                    <Trash2 aria-hidden />
-                                </Button>
-                            </li>
-                        ))}
-                    </ul>
-                ) : null}
-            </section>
+                </section>
     );
 }
 
