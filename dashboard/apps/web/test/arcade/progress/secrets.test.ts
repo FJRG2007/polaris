@@ -12,8 +12,8 @@ vi.mock("@polaris/db", () => ({
 }));
 vi.mock("@polaris/app-host", () => ({ host: {} }));
 
-import enUS from "../../../../arcade/src/lib/progress/secrets/en-US.json";
-import esES from "../../../../arcade/src/lib/progress/secrets/es-ES.json";
+import enUS from "../../../../arcade/src/lib/progress/hidden-words/en-US.json";
+import esES from "../../../../arcade/src/lib/progress/hidden-words/es-ES.json";
 import { arcadeCatalogs, gameMessages } from "../../../../arcade/messages";
 import { ACHIEVEMENTS } from "../../../../arcade/src/lib/progress/achievements";
 import { progressOf, unlockedSince } from "../../../../arcade/src/lib/progress/read";
@@ -53,7 +53,7 @@ describe("hidden achievements", () => {
             expect(gameMessages(locale, "arcade")).toBeTruthy();
             expect(t("progress.secret")).not.toContain("{");
         }
-        expect(sent).not.toMatch(/progress\/secrets|progress\/words/);
+        expect(sent).not.toMatch(/progress\/hidden-words|progress\/words/);
     });
 
     it("are left out of an answer while locked, and given in the reader's language after", async () => {

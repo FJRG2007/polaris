@@ -6,8 +6,8 @@
 
 import { arcadeCatalogs } from "../../../messages";
 import type { Achievement } from "./achievements";
-import enUS from "./secrets/en-US.json";
-import esES from "./secrets/es-ES.json";
+import enUS from "./hidden-words/en-US.json";
+import esES from "./hidden-words/es-ES.json";
 
 type Secrets = Record<string, { readonly title: string; readonly body: string }>;
 
