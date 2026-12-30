@@ -121,7 +121,7 @@ export function SuspensionsCard({ userId }: { userId: string }) {
                                         className="flex flex-wrap items-center gap-2 px-3 py-2"
                                     >
                                         <span className="min-w-0 flex-[1_1_12rem]">
-                                            <span className="block break-words text-sm">
+                                            <span className={cn(settingType.body, "block break-words")}>
                                                 {nameOf(row)}
                                             </span>
                                             <span className={cn(settingType.hint, "block")}>
