@@ -78,9 +78,9 @@ it), **gap** (not built), **n/a** (does not apply, with the reason).
 
 | Feature | Cachet | openstatus | Kener | maintenant | Polaris today | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| Metrics with points, sum or average, units, decimals | yes | - | value display | - | none | gap |
-| Visibility and chart periods on the public page | yes | - | yes | - | none | gap |
-| Response time chart on the public page | via metrics | per region | yes | - | latency stored (StatusDay.latencySum), not shown publicly | gap |
+| Metrics with points, sum or average, units, decimals | yes | - | value display | - | none | done M (points by API, `SP/lib/metrics.ts`; test `metrics.test.ts`) |
+| Visibility and chart periods on the public page | yes | - | yes | - | none | done M (24 h, 7, 30, 90 days) |
+| Response time chart on the public page | via metrics | per region | yes | - | latency stored (StatusDay.latencySum), not shown publicly | done M (per component; one region) |
 
 ## Public page
 
@@ -106,9 +106,9 @@ it), **gap** (not built), **n/a** (does not apply, with the reason).
 | Feature | Cachet | openstatus | Kener | maintenant | Polaris today | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | Public JSON of a page | yes | yes | yes | yes | none | done P |
-| Management API: components, incidents, schedules, metrics, subscribers | yes | yes | yes | yes | none | done A for pages, components, incidents, maintenance, subscribers, webhooks (`SP/lib/api.ts`; test `api.test.ts`); metrics come with PR M |
+| Management API: components, incidents, schedules, metrics, subscribers | yes | yes | yes | yes | none | done A, metrics in M (`SP/lib/api.ts`; test `api.test.ts`) |
 | API tokens | yes | yes | yes | - | Account > API keys has `status.manage`, no endpoints (`apps/web/src/lib/api-key-scopes.ts`) | done A (Account > API keys, scope `status.manage`) |
-| Outgoing webhooks on component, incident, metric, schedule, subscriber events | yes | yes | yes | yes | subscriber webhooks only | done A (signed, retried; `api.test.ts`); no metric events |
+| Outgoing webhooks on component, incident, metric, schedule, subscriber events | yes | yes | yes | yes | subscriber webhooks only | done A, `metric.point` in M (signed, retried; `api.test.ts`) |
 | Team with roles, per-page sharing | yes | yes | yes | - | `SP/lib/page-access.ts` | has |
 | MCP tools | yes | yes | - | yes | none for status pages | gap |
 

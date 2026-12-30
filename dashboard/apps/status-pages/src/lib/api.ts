@@ -8,6 +8,8 @@
 
 import * as manage from "./manage";
 import * as hooks from "./webhooks";
+import * as metrics from "./metrics";
+import { metricInput, pointInput } from "../model/metrics";
 import { host } from "@polaris/app-host";
 import { StatusRefusal } from "./outcome";
 import { webhookInput } from "../model/hooks";
@@ -98,6 +100,10 @@ async function onPage(
         await subscriptions.addSubscriber({ ...input, pageId, destination }, "en-US");
         return json({}, 201);
     }
+    if (resource === "metrics") {
+        if (method === "GET") return json({ items: await metrics.listMetrics(pageId) });
+        return json(await metrics.saveMetric(null, parse(metricInput, { ...body, pageId })), 201);
+    }
     if (resource === "webhooks") {
         if (method === "GET") return json({ items: await hooks.listWebhooks(pageId) });
         return json(await hooks.addWebhook(parse(webhookInput, { ...body, pageId })), 201);
@@ -135,6 +141,12 @@ async function onItem(
     id: string,
     body: Record<string, unknown>
 ): Promise<Response> {
+    // A point is the one thing posted to a metric itself.
+    if (resource === "metrics" && method === "POST") {
+        const point = parse(pointInput, body);
+        await metrics.addPoint(id, point.value, point.at);
+        return json({}, 201);
+    }
     const { pagesOf } = await import("./page-access");
     const target =
         resource === "components"

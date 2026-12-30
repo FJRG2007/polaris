@@ -44,7 +44,10 @@ export const statusExtension: AppExtension = {
             leaseMs: 10 * MINUTE,
             // Writes the custom-domain routes again, so a file emptied or lost
             // by anything else is back within the hour.
-            run: async () => (await import("./edge")).trySyncStatusEdge()
+            run: async () => {
+                await (await import("./metrics")).prunePoints();
+                await (await import("./edge")).trySyncStatusEdge();
+            }
         }
     ],
 

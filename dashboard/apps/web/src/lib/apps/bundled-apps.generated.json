@@ -2526,7 +2526,7 @@
     },
     {
         "id": "status-pages",
-        "version": "0.8.0",
+        "version": "0.9.0",
         "name": {
             "en-US": "Status pages",
             "es-ES": "Estado público"

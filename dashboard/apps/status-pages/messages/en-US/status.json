@@ -30,7 +30,8 @@
         "subscriptionGone": "This subscription no longer exists.",
         "groupGone": "This group no longer exists.",
         "wrongPassword": "Wrong password.",
-        "passwordNeeded": "Set a password first."
+        "passwordNeeded": "Set a password first.",
+        "metricGone": "This metric no longer exists."
     },
     "list": {
         "title": "Status pages",
@@ -418,5 +419,28 @@
         "secret": "Secret",
         "remove": "Remove webhook",
         "keys": "API keys are made in Account"
+    },
+    "metrics": {
+        "title": "Metrics",
+        "add": "Add metric",
+        "edit": "Edit metric",
+        "remove": "Remove metric",
+        "unit": "Unit",
+        "calc": "Combined as",
+        "calcs": {
+            "average": "Average",
+            "sum": "Sum"
+        },
+        "decimals": "Decimals",
+        "period": "Chart period",
+        "periods": {
+            "day": "24 hours",
+            "week": "7 days",
+            "month": "30 days",
+            "quarter": "90 days"
+        },
+        "visible": "Show on the public page",
+        "peak": "Peak {value}",
+        "latency": "Response time"
     }
 }

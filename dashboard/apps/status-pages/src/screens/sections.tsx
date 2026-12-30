@@ -4,6 +4,7 @@
 
 import { LookSection } from "./look";
 import { IntegrationsSection } from "./integrations";
+import { MetricsSection } from "./metrics";
 import Link from "next/link";
 import type { PageDetail } from "../lib/manage";
 import { SubscribersSection } from "./subscribers";
@@ -353,6 +354,7 @@ export function SettingsSection({
             </div>
             <SubscribersSection page={page} onChanged={onChanged} />
             {manager ? <LookSection page={page} onChanged={onChanged} /> : null}
+            <MetricsSection pageId={page.id} />
             {manager ? <IntegrationsSection pageId={page.id} /> : null}
             {manager ? (
                 <>

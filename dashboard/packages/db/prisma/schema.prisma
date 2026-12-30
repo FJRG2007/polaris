@@ -18647,6 +18647,7 @@ model StatusPage {
     groups      StatusComponentGroup[]
     templates   StatusTemplate[]
     webhooks    StatusWebhook[]
+    metrics     StatusMetric[]
     incidents   StatusIncident[]
     maintenance StatusMaintenance[]
     subscribers StatusSubscriber[]
@@ -18957,6 +18958,39 @@ model StatusHookDelivery {
 
     @@index([doneAt, nextAt])
     @@index([webhookId])
+}
+
+// A number a page charts over time.
+model StatusMetric {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    pageId    String   @db.Uuid
+    name      String
+    unit      String   @default("")
+    // average | sum
+    calc      String   @default("average")
+    decimals  Int      @default(0)
+    visible   Boolean  @default(true)
+    // day | week | month | quarter
+    period    String   @default("day")
+    createdAt DateTime @default(now())
+
+    page   StatusPage          @relation(fields: [pageId], references: [id], onDelete: Cascade)
+    points StatusMetricPoint[]
+
+    @@index([pageId])
+}
+
+// A metric's values over five minutes.
+model StatusMetricPoint {
+    metricId String   @db.Uuid
+    at       DateTime
+    sum      Float
+    count    Int
+
+    metric StatusMetric @relation(fields: [metricId], references: [id], onDelete: Cascade)
+
+    @@id([metricId, at])
+    @@index([at])
 }
 
 // Somebody who asked to hear about a page: an address, a webhook or an account
