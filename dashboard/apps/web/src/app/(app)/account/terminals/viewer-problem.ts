@@ -4,9 +4,9 @@
  * reach the terminal", which named neither the cause nor what to do.
  */
 
-export type ViewerProblem =
-    | { key: "offline" | "busy" | "notFound" | "timeout" | "controlOff" | "notReady" | "failed" }
-    | { key: "refused"; reason: string };
+type PlainKey = "offline" | "busy" | "notFound" | "timeout" | "controlOff" | "notReady" | "failed";
+
+export type ViewerProblem = { key: PlainKey } | { key: "refused"; reason: string };
 
 interface Answer {
     code?: string;
@@ -18,7 +18,7 @@ interface RefusalShape {
     error?: { code?: string; message?: string };
 }
 
-const RELAY_CODES: Record<string, ViewerProblem["key"]> = {
+const RELAY_CODES: Record<string, PlainKey> = {
     offline: "offline",
     busy: "busy",
     not_found: "notFound",
@@ -26,7 +26,7 @@ const RELAY_CODES: Record<string, ViewerProblem["key"]> = {
 };
 
 /** The terminal's own error codes that have a plain next step. */
-const TERMINAL_CODES: Record<string, ViewerProblem["key"]> = {
+const TERMINAL_CODES: Record<string, PlainKey> = {
     local_control_disabled: "controlOff",
     bridge_unavailable: "notReady",
     transport_unavailable: "notReady",
