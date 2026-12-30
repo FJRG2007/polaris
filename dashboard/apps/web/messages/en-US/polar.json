@@ -4874,6 +4874,7 @@
             "noRepos": "No repository is reviewed yet. <link>Add one</link>."
         },
         "agent": {
+            "model": "Model reviews use",
             "perRepo": "Rules and what the agent has learned are set <link>per repository</link>."
         },
         "usage": {

@@ -11,7 +11,10 @@ import { ReviewSetup } from "../review-setup";
 import { getCapabilities } from "@polaris/config";
 import { appBaseUrl } from "@/lib/domain-service";
 import { PreferencesCard } from "../preferences-card";
-import { providersFor } from "@/lib/agents/model-keys";
+import { keySourcesFor } from "@/lib/agents/model-keys";
+import { firstModelOf } from "@/lib/agents/model-default";
+import { modelProviders } from "@/lib/agents/agent-providers";
+import { ModelSummary } from "@/components/agent-defaults-card";
 import { getTranslations } from "@/lib/i18n/request";
 import { isPublicUrl } from "@/lib/agents/agent-repo-service";
 import { readCodeReviewPreferences } from "@/lib/code-review/preferences";
@@ -23,14 +26,19 @@ import {
 
 export const dynamic = "force-dynamic";
 
+/** The `provider/` a provider's model slugs start with. */
+function prefixOf(provider: string): string {
+    return modelProviders().find((entry) => entry.slug === provider)?.modelPrefix ?? provider;
+}
+
 export default async function Page() {
     const [{ user, canManage }, t] = await Promise.all([
         requireCodeReviewAccess(),
         getTranslations("polar")
     ]);
-    const [preferences, providers, tiers, platform, pools, base] = await Promise.all([
+    const [preferences, sources, tiers, platform, pools, base] = await Promise.all([
         readCodeReviewPreferences(user.id),
-        providersFor(user.id),
+        keySourcesFor(user.id),
         listAgentDefaults(user.id),
         getPlatformAgentDefaults(),
         prisma.runnerPool.findMany({
@@ -40,6 +48,10 @@ export default async function Page() {
         }),
         appBaseUrl().catch(() => null)
     ]);
+    const providers = [...sources.keys()];
+    const keys = Object.fromEntries(
+        [...sources].map(([provider, source]) => [prefixOf(provider), source])
+    );
     const tier = tiers.find((row) => row.scope === GENERAL_SCOPE) ?? null;
     const notes = (["private", "public"] as const).map((visibility) => ({
         visibility,
@@ -53,7 +65,6 @@ export default async function Page() {
     return (
         <div className="flex min-w-0 flex-col gap-4">
             {!canManage ? <p className={settingType.hint}>{t("codeReview.readOnly")}</p> : null}
-            <PreferencesCard initial={preferences.own} canManage={canManage} />
             {canManage ? (
                 <ReviewSetup
                     tier={tier}
@@ -61,8 +72,17 @@ export default async function Page() {
                     pools={pools}
                     providers={providers}
                     notes={notes}
+                    fallbackModel={firstModelOf(providers)}
+                    keys={keys}
                 />
-            ) : null}
+            ) : (
+                <ModelSummary
+                    model={tier?.model ?? platform.model ?? (firstModelOf(providers) || null)}
+                    from={t("codeReview.agent.model")}
+                    keys={keys}
+                />
+            )}
+            <PreferencesCard initial={preferences.own} canManage={canManage} />
             <p className={settingType.hint}>
                 {t.rich("codeReview.agent.perRepo", {
                     link: (chunks) => (

@@ -19,6 +19,7 @@
  * the actions are `usePolarSidebar`'s.
  */
 
+import { CodeReviewNav } from "@/components/polar/code-review-nav";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -395,6 +396,7 @@ export function PolarThreads({
                         <span className="min-w-0 truncate">{t("codeReview.nav")}</span>
                     </Link>
                 ) : null}
+                {codeReview && inCodeReview ? <CodeReviewNav /> : null}
                 <NavRow icon={Link2} onClick={() => setManagingShares(true)}>
                     {t("sharing.links")}
                 </NavRow>

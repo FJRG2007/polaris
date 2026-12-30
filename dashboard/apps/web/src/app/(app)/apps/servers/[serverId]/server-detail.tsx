@@ -14,6 +14,7 @@
  * so, rather than hanging on a shell that will not connect.
  */
 
+import { usePageSections } from "@/components/page-sections";
 import { MAXIMIZED_DIALOG, useTerminalLayout } from "@/lib/use-terminal-layout";
 import Link from "next/link";
 import { LOCAL_SERVER_ID } from "@polaris/core";
@@ -42,18 +43,16 @@ import { ServerTerminals } from "@/app/(app)/apps/servers/server-terminals";
 import type { ServerRow, ServerStatus, ServerStatusPayload } from "../types";
 import { EnvironmentDialog, type EnvironmentTarget } from "../environment-dialog";
 import { CONSUMPTION_METRICS, MetricsHistory } from "@/components/metrics-history";
-import { ArrowLeft, Boxes, FolderOpen, MapPin, SquareTerminal, Trash2 } from "lucide-react";
+import { ArrowLeft, Boxes, FolderOpen, MapPin, SquareTerminal, Trash2, HardDrive, KeyRound, LayoutDashboard, Cable, LayoutTemplate, StickyNote, type LucideIcon } from "lucide-react";
 import { Connect, LocalNote, LocalPathPanel, Reachability, RenameForm } from "../server-panels";
 import {
     Badge,
     Button,
-    cn,
     Dialog,
     DialogContent,
     DialogFooter,
     DialogHeader,
     DialogTitle,
-    ScrollRow
 } from "@polaris/ui";
 
 /** The same cadence the table polls at - a server going down is worth noticing
@@ -76,6 +75,15 @@ const TABS = [
     // Checked and fixed over the server's SSH login, so only where there is one.
     { id: "templates", needsHost: true }
 ] as const;
+
+const TAB_ICONS: Record<(typeof TABS)[number]["id"], LucideIcon> = {
+    overview: LayoutDashboard,
+    storage: HardDrive,
+    connection: Cable,
+    keys: KeyRound,
+    notes: StickyNote,
+    templates: LayoutTemplate
+};
 
 type TabId = (typeof TABS)[number]["id"];
 
@@ -117,6 +125,20 @@ export function ServerDetail({
     const terminalLayout = useTerminalLayout();
     const query = useSearchParams();
     const [tab, setTab] = useState<TabId>(() => tabFromQuery(query.get("tab")) ?? "overview");
+    usePageSections("server", {
+        heading: server.name,
+        sections: TABS.filter(
+            (entry) =>
+                (!("needsHost" in entry) || server.hostId) &&
+                (!("needsLocal" in entry) || server.kind === "local")
+        ).map((entry) => ({
+            id: entry.id,
+            icon: TAB_ICONS[entry.id],
+            label: t(`detail.tabs.${entry.id}`)
+        })),
+        current: tab,
+        onSelect: (id) => setTab(id as TabId)
+    });
     const [shellOpen, setShellOpen] = useState(false);
     const [asRoot, setAsRoot] = useState(false);
     const [location, setLocation] = useState<EnvironmentTarget | null>(null);
@@ -202,29 +224,6 @@ export function ServerDetail({
                     ) : null}
                 </div>
             </div>
-
-            <ScrollRow className="no-scrollbar flex gap-1 border-b border-border/60">
-                {TABS.filter(
-                    (entry) =>
-                        (!("needsHost" in entry) || server.hostId) &&
-                        (!("needsLocal" in entry) || server.kind === "local")
-                ).map((entry) => (
-                    <button
-                        key={entry.id}
-                        type="button"
-                        onClick={() => setTab(entry.id)}
-                        aria-current={tab === entry.id ? "page" : undefined}
-                        className={cn(
-                            "-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-1.5 text-sm transition-colors",
-                            tab === entry.id
-                                ? "border-primary font-medium text-foreground"
-                                : "border-transparent text-muted-foreground hover:text-foreground"
-                        )}
-                    >
-                        {t(`detail.tabs.${entry.id}`)}
-                    </button>
-                ))}
-            </ScrollRow>
 
             {tab === "notes" && server.hostId ? (
                 <ServerNotesPanel hostId={server.hostId} />

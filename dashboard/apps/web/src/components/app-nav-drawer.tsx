@@ -6,6 +6,7 @@
  *  screen; between a phone and the width the rail fits beside the page, it
  *  stays a drawer. */
 
+import { usePageSectionEntries } from "@/components/page-sections";
 import { Menu } from "lucide-react";
 import { MobileNav, useUiStrings } from "@polaris/ui";
 import { usePageNavOpener } from "@/components/page-nav-drawer";
@@ -42,6 +43,7 @@ export function AppNavDrawer({
     isAdmin?: boolean;
 }) {
     const pathname = usePathname();
+    const pageSections = usePageSectionEntries();
     const pageOpener = usePageNavOpener();
     const words = useUiStrings();
     const phone = usePhone();
@@ -57,11 +59,12 @@ export function AppNavDrawer({
     // The Overview's rail is the apps rather than a section list (see AppSidebar),
     // so it has one to open whenever this account can open anything else.
     const hasRail =
-        !subapp && app.id === OVERVIEW_APP_ID
+        pageSections.length > 0 ||
+        (!subapp && app.id === OVERVIEW_APP_ID
             ? appIds.some((id) => id !== OVERVIEW_APP_ID)
             : sections.some(
                   (section) => !section.hidden && sectionOffered(section, { isAdmin, held, installed, limited, desktop, phone: phoneApp })
-              );
+              ));
     // A page with a sidebar of its own (Polar's chats) opens that from here.
     if (pageOpener)
         return (

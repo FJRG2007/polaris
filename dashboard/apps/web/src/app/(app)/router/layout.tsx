@@ -4,6 +4,7 @@
  *  and the connectivity record for somebody they were shared with; each other screen requires an administrator
  *  itself. */
 
+import { RouterRail } from "./router-rail";
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@polaris/ui";
@@ -27,6 +28,7 @@ export default async function RouterLayout({ children }: { children: ReactNode }
         <Messages namespaces={["router"]}>
             <div className="mx-auto flex w-full max-w-5xl flex-col">
                 <PageHeader title={t("title")} description={t("description")} />
+                <RouterRail />
                 {children}
             </div>
         </Messages>

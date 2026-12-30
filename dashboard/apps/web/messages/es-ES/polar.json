@@ -4874,6 +4874,7 @@
             "noRepos": "Aún no se revisa ningún repositorio. <link>Añade uno</link>."
         },
         "agent": {
+            "model": "Modelo en uso",
             "perRepo": "Las reglas y lo aprendido por el agente van <link>por repositorio</link>."
         },
         "usage": {

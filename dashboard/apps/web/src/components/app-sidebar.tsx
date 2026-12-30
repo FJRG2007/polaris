@@ -28,6 +28,7 @@
  * whole screen rather than a column beside the page.
  */
 
+import { usePageSectionEntries } from "@/components/page-sections";
 import { IntentLink } from "@/components/intent-link";
 import { AppLogo, cn } from "@polaris/ui";
 import * as nav from "@/lib/apps";
@@ -82,6 +83,7 @@ export function AppSidebar({
     sheetTitle?: string;
 }) {
     const pathname = usePathname();
+    const pageGroups = usePageSectionEntries();
     const label = useNavLabel();
     const t = useTranslations("nav");
     const app = nav.resolveActiveApp(pathname);
@@ -154,7 +156,7 @@ export function AppSidebar({
         if (section.orgDeleter === true && org.canDelete) return true;
         return hasOrgPermission(org.permissions, section.permission ?? "org.read");
     });
-    if (items.length === 0) return null;
+    if (items.length === 0 && pageGroups.length === 0) return null;
 
     // The ungrouped screens keep the list's own heading; each named group follows
     // in the order it first appears, so the rail reads in the order it is declared.
@@ -171,6 +173,25 @@ export function AppSidebar({
           ? t("switcher.favorites")
           : label(app.id === nav.OVERVIEW_APP_ID ? "Apps" : app.label);
     const groups = nav.sectionGroups(items, heading, label);
+    // The sections of the page on screen, under the app's own screens.
+    const pageRows = (group: (typeof pageGroups)[number], isSheet: boolean) =>
+        group.sections.map((section) => {
+            const tab = !section.href;
+            const href = section.href ?? `${pathname}?tab=${section.id}`;
+            return (
+                <RailLink
+                    key={`${group.key}:${section.id}`}
+                    item={{ label: section.label, href, icon: section.icon }}
+                    named
+                    pathname={pathname}
+                    sections={[]}
+                    inApp
+                    sheet={isSheet}
+                    current={tab ? group.current === section.id : pathname === href}
+                    onSelect={tab ? () => group.onSelect?.(section.id) : undefined}
+                />
+            );
+        });
 
     // Drawn unless the way back leads somewhere this account cannot go.
     const showParent =
@@ -202,6 +223,11 @@ export function AppSidebar({
                                 sheet
                             />
                         ))}
+                    </SheetGroup>
+                ))}
+                {pageGroups.map((group) => (
+                    <SheetGroup key={group.key} title={group.heading}>
+                        {pageRows(group, true)}
                     </SheetGroup>
                 ))}
                 {pinned.length > 0 ? (
@@ -264,6 +290,17 @@ export function AppSidebar({
                             mark={marks.markAction}
                         />
                     ))}
+                </div>
+            ))}
+            {pageGroups.map((group, index) => (
+                <div key={group.key} className={cn("flex flex-col gap-0.5", groups.length + index > 0 && "mt-4")}>
+                    <p
+                        className="truncate px-2 pb-1 text-[0.6875rem] font-medium uppercase tracking-wider text-foreground-subtle"
+                        title={group.heading}
+                    >
+                        {group.heading}
+                    </p>
+                    {pageRows(group, false)}
                 </div>
             ))}
             {pinned.length > 0 ? (
@@ -344,7 +381,9 @@ function RailLink({
     inApp,
     mark,
     sheet = false,
-    inPlaceBase
+    inPlaceBase,
+    current,
+    onSelect
 }: {
     item: nav.AppSection;
     /** A name somebody chose, drawn as it is rather than translated. */
@@ -359,8 +398,12 @@ function RailLink({
     sheet?: boolean;
     /** The page whose screens this row switches between without a navigation. */
     inPlaceBase?: string;
+    /** Whether this row is where the reader is, when the path alone cannot say. */
+    current?: boolean;
+    /** A tab of the page on screen: shown in place, without a navigation. */
+    onSelect?: () => void;
 }) {
-    const active = nav.isSectionActive(pathname, item.href, sections);
+    const active = current ?? nav.isSectionActive(pathname, item.href, sections);
     const Icon = item.icon;
     const t = useTranslations("nav");
     const translate = useNavLabel();
@@ -387,7 +430,19 @@ function RailLink({
     const link = (
         <IntentLink
             href={href}
-            onClick={inPlaceBase ? (event) => switchInPlace(event, inPlaceBase, href, pathname) : undefined}
+            data-closes-nav={onSelect ? "" : undefined}
+            onClick={
+                onSelect
+                    ? (event) => {
+                          if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+                          event.preventDefault();
+                          onSelect();
+                          window.history.replaceState(null, "", href);
+                      }
+                    : inPlaceBase
+                      ? (event) => switchInPlace(event, inPlaceBase, href, pathname)
+                      : undefined
+            }
             aria-current={active ? "page" : undefined}
             className={cn(
                 sheet

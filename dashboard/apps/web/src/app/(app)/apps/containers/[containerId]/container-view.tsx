@@ -18,6 +18,7 @@
  * them as fresh ones land.
  */
 
+import { usePageSections } from "@/components/page-sections";
 import { containerDepartures } from "../container-departures";
 import { saveFile } from "@/components/transfers/move-file";
 import Link from "next/link";
@@ -43,7 +44,6 @@ import {
     Card,
     CardBody,
     cn,
-    ScrollRow,
     Skeleton,
     TimeSeriesChart,
     useToast,
@@ -56,25 +56,7 @@ import type {
     DockerConnectionSummary,
     HostInfo
 } from "../types";
-import {
-    ArrowLeft,
-    ChevronRight,
-    Cpu,
-    Download,
-    FileText,
-    Folder,
-    HardDrive,
-    MemoryStick,
-    Network,
-    Play,
-    RefreshCw,
-    RotateCw,
-    ScrollText,
-    Server,
-    Square,
-    TerminalSquare,
-    Trash2
-} from "lucide-react";
+import { ArrowLeft, ChevronRight, Cpu, Download, FileText, Folder, HardDrive, MemoryStick, Network, Play, RefreshCw, RotateCw, ScrollText, Server, Square, TerminalSquare, Trash2, type LucideIcon } from "lucide-react";
 import * as polls from "../containers-polls";
 
 export type ContainerTab = "details" | "logs" | "files" | "console";
@@ -82,11 +64,11 @@ export type ContainerTab = "details" | "logs" | "files" | "console";
 type Words = NamespaceTranslator<"containers">;
 
 /** The tabs, in order; each one's name is `tabs.<id>` in the catalog. */
-const TABS: Array<{ id: ContainerTab; icon: ReactNode }> = [
-    { id: "details", icon: <FileText className="size-4" /> },
-    { id: "logs", icon: <ScrollText className="size-4" /> },
-    { id: "files", icon: <Folder className="size-4" /> },
-    { id: "console", icon: <TerminalSquare className="size-4" /> }
+const TABS: Array<{ id: ContainerTab; icon: LucideIcon }> = [
+    { id: "details", icon: FileText },
+    { id: "logs", icon: ScrollText },
+    { id: "files", icon: Folder },
+    { id: "console", icon: TerminalSquare }
 ];
 
 /** What a container's stored history charts. Storage is left out: what a
@@ -158,6 +140,12 @@ export function ContainerView({
         intervalMs: 15_000,
         enabled: !gone,
         select: (body) => (body as { detail: ContainerDetailData }).detail
+    });
+    usePageSections("container", {
+        heading: detail?.name ?? containerRef,
+        sections: TABS.map((entry) => ({ ...entry, label: t(`tabs.${entry.id}`) })),
+        current: tab,
+        onSelect: (id) => setTab(id as ContainerTab)
     });
 
     // The machine it runs on. It does not change while a page is open, so this
@@ -454,24 +442,7 @@ export function ContainerView({
             </div>
 
             <Card>
-                <ScrollRow className="flex gap-1 border-b border-border px-2 py-2" role="tablist">
-                    {TABS.map((entry) => (
-                        <button
-                            key={entry.id}
-                            type="button"
-                            role="tab"
-                            aria-selected={tab === entry.id}
-                            onClick={() => setTab(entry.id)}
-                            className={cn(
-                                "flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-3 py-1.5 text-sm transition-colors hover:bg-muted",
-                                tab === entry.id ? "bg-muted font-medium" : "text-muted-foreground"
-                            )}
-                        >
-                            {entry.icon}
-                            {t(`tabs.${entry.id}`)}
-                        </button>
-                    ))}
-                </ScrollRow>
+
                 <CardBody className="min-h-[24rem]">
                     {tab === "details" ? <DetailsTab detail={detail} /> : null}
                     {tab === "logs" ? <LogsTab query={query} /> : null}

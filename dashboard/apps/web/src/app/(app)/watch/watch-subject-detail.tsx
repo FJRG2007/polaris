@@ -9,12 +9,13 @@
  * crossed.
  */
 
+import { usePageSections } from "@/components/page-sections";
 import Link from "next/link";
-import { Button, cn, ScrollRow } from "@polaris/ui";
+import { Button, cn } from "@polaris/ui";
 import { useEffect, useMemo, useState } from "react";
 import { LINKED_RECORD_CLASS, useLinkedRecord } from "@/components/use-linked-record";
 import type { AlarmView } from "@/lib/watch-service";
-import { ArrowLeft, Bell, ExternalLink } from "lucide-react";
+import { ArrowLeft, Bell, ExternalLink, Activity, Webhook } from "lucide-react";
 import { useDisplayFormat } from "@/components/display-format";
 import { ProjectWebhooks } from "@/components/project-webhooks";
 import type { BreakdownMetric } from "@/lib/watch/breakdown-shape";
@@ -27,6 +28,8 @@ import {
     MetricBreakdownDialog,
     type OpenBreakdown
 } from "@/components/metrics/metric-breakdown";
+
+const TAB_ICONS = { metrics: Activity, alarms: Bell, webhooks: Webhook } as const;
 
 export function WatchSubjectDetail({
     kind,
@@ -70,6 +73,12 @@ export function WatchSubjectDetail({
         { id: "alarms", label: t("subject.alarms", { count: alarms.length }) },
         ...(projectId ? [{ id: "webhooks" as const, label: t("webhooks.title") }] : [])
     ];
+    usePageSections("watch-subject", {
+        heading: name,
+        sections: tabs.map((entry) => ({ ...entry, icon: TAB_ICONS[entry.id] })),
+        current: tab,
+        onSelect: (id) => setTab(id as typeof tab)
+    });
 
     // A server's series is keyed by host id under a subject of its own; a service
     // reuses the endpoint the Deploy panel already reads.
@@ -134,25 +143,6 @@ export function WatchSubjectDetail({
                     </Button>
                 )}
             </div>
-
-            <ScrollRow className="no-scrollbar flex gap-1 border-b border-border/60">
-                {tabs.map((entry) => (
-                    <button
-                        key={entry.id}
-                        type="button"
-                        onClick={() => setTab(entry.id)}
-                        aria-current={tab === entry.id ? "page" : undefined}
-                        className={cn(
-                            "-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-1.5 text-sm transition-colors",
-                            tab === entry.id
-                                ? "border-primary font-medium text-foreground"
-                                : "border-transparent text-muted-foreground hover:text-foreground"
-                        )}
-                    >
-                        {entry.label}
-                    </button>
-                ))}
-            </ScrollRow>
 
             {tab === "metrics" && (
                 <div className="flex flex-col gap-2">

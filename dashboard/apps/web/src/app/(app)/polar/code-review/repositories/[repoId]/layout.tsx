@@ -6,7 +6,6 @@
 
 import Link from "next/link";
 import { cn, settingType } from "@polaris/ui";
-import { RepoNav } from "./repo-nav";
 import type { ReactNode } from "react";
 import { loadRepo } from "./repo-data";
 import { ChevronLeft, Lock } from "lucide-react";
@@ -54,7 +53,6 @@ export default async function RepoLayout({
                         ) : null}
                     </div>
                 </div>
-                <RepoNav repoId={repo.id} />
                 {children}
             </div>
         </Messages>

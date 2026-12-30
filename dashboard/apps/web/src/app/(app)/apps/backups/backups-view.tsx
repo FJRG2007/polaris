@@ -16,6 +16,7 @@
  * it showed nothing at all until the slowest game server had answered.
  */
 
+import { usePageSections } from "@/components/page-sections";
 import Link from "next/link";
 import { KeysPanel } from "./keys-panel";
 import { readJson } from "@/lib/read-json";
@@ -32,16 +33,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { BackupOverview, DestinationSummary, PlanSummary, ResourceRow } from "./types";
 import { backUpNowAction, setPausedAction, setPlanAction, unprotectAction } from "./actions";
-import {
-    AlertTriangle,
-    Clock,
-    HardDriveDownload,
-    Loader2,
-    Pause,
-    Play,
-    Plus,
-    Search
-} from "lucide-react";
+import { AlertTriangle, Clock, HardDriveDownload, Loader2, Pause, Play, Plus, Search, ShieldCheck, CalendarClock, HardDrive, KeyRound, History, type LucideIcon } from "lucide-react";
 import {
     Badge,
     Button,
@@ -75,6 +67,14 @@ type Tab = "protected" | "plans" | "destinations" | "keys" | "activity";
 /** The tabs, in order; each one's name is `tabs.<id>` in the catalog. */
 const TABS: readonly Tab[] = ["protected", "plans", "destinations", "keys", "activity"];
 
+const TAB_ICONS: Record<Tab, LucideIcon> = {
+    protected: ShieldCheck,
+    plans: CalendarClock,
+    destinations: HardDrive,
+    keys: KeyRound,
+    activity: History
+};
+
 export function BackupsView({
     appKinds = []
 }: {
@@ -83,6 +83,12 @@ export function BackupsView({
     const t = useTranslations("backups");
     const tc = useTranslations("components");
     const [tab, setTab] = useState<Tab>("protected");
+    usePageSections("backups", {
+        heading: t("page.title"),
+        sections: TABS.map((id) => ({ id, icon: TAB_ICONS[id], label: t(`tabs.${id}`) })),
+        current: tab,
+        onSelect: (id) => setTab(id as Tab)
+    });
     const [overview, setOverview] = useState<BackupOverview | null>(null);
     // Why the console has nothing to draw, when that is the answer. Held apart
     // from the data so a refresh that fails does not blank what is already on
@@ -115,24 +121,6 @@ export function BackupsView({
                 </Card>
             ) : null}
             <SummaryStrip overview={overview} failed={unread !== null} />
-
-            <div className="flex flex-wrap items-center gap-1 border-b border-border">
-                {TABS.map((entry) => (
-                    <button
-                        key={entry}
-                        type="button"
-                        onClick={() => setTab(entry)}
-                        className={cn(
-                            "-mb-px border-b-2 px-3 py-2 text-sm transition-colors",
-                            tab === entry
-                                ? "border-primary font-medium text-foreground"
-                                : "border-transparent text-muted-foreground hover:text-foreground"
-                        )}
-                    >
-                        {t(`tabs.${entry}`)}
-                    </button>
-                ))}
-            </div>
 
             {tab === "protected" ? (
                 <ProtectedTable
