@@ -865,7 +865,7 @@ export async function callPartySeat(
     appId: string,
     key: string,
     gameId: string,
-    person: { readonly id: string; readonly name: string }
+    person: { readonly id: string; readonly name: string; readonly locale?: string }
 ): Promise<CallPartySeat> {
     const extension = (await installedWith("callPartySeat")).find((each) => each.id === appId);
     if (!extension) return { refused: "busy" };

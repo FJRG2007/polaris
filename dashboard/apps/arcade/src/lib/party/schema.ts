@@ -4,16 +4,21 @@
 import { z } from "zod";
 import { BOARD_KINDS } from "./boards/types";
 import { RACE_KINDS } from "./race/types";
+import { MEMORY_POWERS } from "./memory/rules";
 import { MAX_SHIPS, SEA_SIZE, WEAPONS } from "./rules/sea";
 
 export const PARTY_KINDS = [
     "quiz",
+    "trivia",
     "three",
     "four",
     "sea",
     "chess",
+    "shed",
     ...BOARD_KINDS,
-    ...RACE_KINDS
+    ...RACE_KINDS,
+    "memory",
+    "mines"
 ] as const;
 export type PartyKind = (typeof PARTY_KINDS)[number];
 
@@ -126,6 +131,16 @@ export const actionSchema = z.discriminatedUnion("type", [
     /** Throws the dice of a race game: the server decides what they show. */
     z.object({ type: z.literal("roll") }).strict(),
     z.object({ type: z.literal("ready") }).strict(),
+    /** What a card game's player does. */
+    z
+        .object({
+            type: z.literal("card"),
+            do: z.enum(["play", "draw", "pass", "take", "challenge", "call", "catch", "next"]),
+            card: z.number().int().min(0).max(255).optional(),
+            color: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]).optional(),
+            target: z.number().int().min(0).max(15).optional()
+        })
+        .strict(),
     z.object({ type: z.literal("leave") }).strict(),
     z.object({ type: z.literal("kick"), playerId: z.string().min(1).max(64) }).strict(),
     z.object({ type: z.literal("answer"), choice: z.number().int().min(0).max(3) }).strict(),
@@ -174,6 +189,24 @@ export const actionSchema = z.discriminatedUnion("type", [
         .object({
             type: z.literal("clock"),
             minutes: z.union([z.literal(0), z.literal(1), z.literal(3), z.literal(5)])
+        })
+        .strict(),
+    /** Turns a memory card over. */
+    z.object({ type: z.literal("flip"), card: z.number().int().min(0).max(63) }).strict(),
+    z
+        .object({
+            type: z.literal("power"),
+            power: z.enum(MEMORY_POWERS),
+            /** The card a peek looks at. */
+            card: z.number().int().min(0).max(63).optional()
+        })
+        .strict(),
+    /** Digs, chords or marks a cell of a minefield. */
+    z
+        .object({
+            type: z.literal("dig"),
+            cell: z.number().int().min(0).max(719),
+            do: z.enum(["open", "mark", "chord"])
         })
         .strict(),
     z.object({ type: z.literal("chat"), text: chatTextSchema }).strict(),

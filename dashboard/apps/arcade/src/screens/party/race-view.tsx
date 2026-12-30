@@ -100,6 +100,7 @@ function Race({ view, send, shared, race }: MatchProps & { race: RaceState }) {
                         size="lg"
                         data-cursor
                         data-quiet
+                        data-action="roll"
                         disabled={!due}
                         onClick={() => void send({ type: "roll" })}
                     >
