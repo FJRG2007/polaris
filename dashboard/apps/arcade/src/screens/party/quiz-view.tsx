@@ -10,6 +10,7 @@ import { CountUp } from "../kit/count-up";
 import { Confetti } from "../kit/celebrate";
 import { Avatar } from "../kit/player-header";
 import type { MatchProps } from "./match-view";
+import * as wheel from "./trivia-wheel";
 import { QuestionImage } from "./question-image";
 import { Check, Hexagon, Moon, Star, Zap } from "lucide-react";
 
@@ -151,9 +152,25 @@ function Standings({ view, final }: { view: MatchProps["view"]; final: boolean }
         </div>
     );
 }
+/** Whether the wheel is still turning for the question now open. */
+function useSpinning(spinMs: number, step: string): boolean {
+    const [spun, setSpun] = useState<string | null>(null);
+    useEffect(() => {
+        if (spinMs <= 0) return;
+        const timer = setTimeout(() => setSpun(step), spinMs);
+        return () => clearTimeout(timer);
+    }, [spinMs, step]);
+    return spinMs > 0 && spun !== step;
+}
+
 export function QuizView({ view, send, coach }: MatchProps) {
     const t = useArcadeT();
-    const { question, you } = view;
+    const { question, you, trivia } = view;
+    const sideName = wheel.useSideName();
+    const spinning = useSpinning(
+        trivia?.spinMs ?? 0,
+        `${question?.index}:${view.players.length}`
+    );
     const [picked, setPicked] = useState<{ index: number; choice: number } | null>(null);
     // A choice belongs to the question it was made in, never to the next game
     useEffect(() => {
@@ -163,7 +180,15 @@ export function QuizView({ view, send, coach }: MatchProps) {
         return (
             <div className="m-auto flex w-full flex-col items-center gap-4">
                 <Confetti />
-                <Standings view={view} final />
+                {trivia ? (
+                    <wheel.TriviaStandings
+                        trivia={trivia}
+                        tokens={view.rules.goal === "tokens"}
+                        final
+                    />
+                ) : (
+                    <Standings view={view} final />
+                )}
                 {you.host && !coach && (
                     <Button size="lg" data-cursor onClick={() => send({ type: "rematch" })}>{t("party.again")}</Button>
                 )}
@@ -173,15 +198,45 @@ export function QuizView({ view, send, coach }: MatchProps) {
     const open = view.phase === "question";
     // A tap shows as chosen at once, before the server says so
     const choice = you.choice ?? (picked?.index === question.index ? picked.choice : null);
-    const canAnswer = open && you.playerId !== null && choice === null;
+    const canAnswer =
+        open && you.playerId !== null && choice === null && (!trivia || trivia.mayAnswer);
     const answer = async (index: number) => {
         const mine = { index: question.index, choice: index };
         setPicked(mine);
         const sent = await send({ type: "answer", choice: index });
         if (sent === false) setPicked((current) => (current === mine ? null : current));
     };
+    const turnSide = trivia?.sides.find((side) => side.id === trivia.turnSide);
+    // One device: whoever answers next takes it, and spins
+    if (trivia && view.turns && open && question.remainingMs === null)
+        return (
+            <div className="kit-rise m-auto flex flex-col items-center gap-4 py-8 text-center">
+                <p className="max-w-full break-words text-xl font-semibold" aria-live="polite">
+                    {t("party.passTo", { name: trivia.answerer ?? "" })}
+                </p>
+                <Button size="lg" data-cursor onClick={() => void send({ type: "ready" })}>
+                    {t("party.ready")}
+                </Button>
+            </div>
+        );
+    if (trivia?.category && open && spinning)
+        return (
+            <div className="m-auto flex w-full min-w-0 max-w-md flex-col items-center gap-4">
+                {turnSide && (
+                    <p className="max-w-full break-words text-center text-xl font-semibold">
+                        {t("party.turnOf", { name: sideName(turnSide) })}
+                    </p>
+                )}
+                <wheel.TriviaWheel
+                    categories={trivia.categories}
+                    category={trivia.category}
+                    round={question.index}
+                />
+            </div>
+        );
     return (
         <div className="m-auto flex w-full min-w-0 max-w-5xl flex-col items-center gap-4">
+            {trivia?.category && <wheel.CategoryBadge category={trivia.category} />}
             <p className="text-sm text-muted-foreground">
                 {t("party.questionOf", { number: question.index + 1, total: question.total })}
             </p>
@@ -243,7 +298,13 @@ export function QuizView({ view, send, coach }: MatchProps) {
             </div>
             <div aria-live="polite" className="text-center">
                 {open && choice !== null && <p>{t("party.answerSent")}</p>}
-                {!open && you.playerId !== null && !view.turns && (
+                {open && choice === null && trivia && you.playerId !== null && !trivia.mayAnswer && (
+                    <p>{t("party.trivia.notYourAnswer")}</p>
+                )}
+                {trivia?.note && (
+                    <p className="max-w-xl break-words text-muted-foreground">{trivia.note}</p>
+                )}
+                {!open && you.playerId !== null && !view.turns && !trivia && (
                     <p className="kit-pop text-2xl font-bold">
                         {choice === null
                             ? t("party.noAnswer")
@@ -251,6 +312,11 @@ export function QuizView({ view, send, coach }: MatchProps) {
                               ? t("party.correct")
                               : t("party.wrong")}
                         {" - "}
+                        {t("party.points", { points: you.gain })}
+                    </p>
+                )}
+                {!open && trivia && trivia.sides.some((side) => side.id === trivia.yourSide) && (
+                    <p className="kit-pop text-2xl font-bold">
                         {t("party.points", { points: you.gain })}
                     </p>
                 )}
@@ -263,7 +329,14 @@ export function QuizView({ view, send, coach }: MatchProps) {
                     })}
                 </p>
             )}
-            {!open && <Standings view={view} final={false} />}
+            {!open && !trivia && <Standings view={view} final={false} />}
+            {trivia && (!open || view.rules.goal === "tokens") && (
+                <wheel.TriviaStandings
+                    trivia={trivia}
+                    tokens={view.rules.goal === "tokens"}
+                    final={false}
+                />
+            )}
             {you.host && (
                 <Button
                     data-action={open ? "skip" : "next"}

@@ -4,6 +4,7 @@
 const CSS = `
 @keyframes kit-pop { 0% { opacity: 0; transform: scale(.6) } 70% { opacity: 1; transform: scale(1.08) } 100% { opacity: 1; transform: scale(1) } }
 @keyframes kit-rise { from { opacity: 0; transform: translateY(1.5rem) } to { opacity: 1; transform: none } }
+@keyframes kit-deal { from { opacity: 0; transform: translateY(-4rem) rotate(-12deg) scale(.7) } to { opacity: 1; transform: none } }
 @keyframes kit-slide { from { opacity: 0; transform: translateY(-.6rem) } to { opacity: 1; transform: none } }
 @keyframes kit-drop { 0% { transform: translateY(var(--kit-from)) } 60% { transform: translateY(0) } 75% { transform: translateY(-22px) } 88% { transform: translateY(0) } 94% { transform: translateY(-6px) } 100% { transform: translateY(0) } }
 @keyframes kit-draw { from { stroke-dashoffset: 1 } to { stroke-dashoffset: 0 } }
@@ -33,6 +34,7 @@ const CSS = `
 .kit-float { animation: kit-float 3s ease-out both }
 .kit-pop { animation: kit-pop .45s cubic-bezier(.2,.8,.3,1.2) both }
 .kit-rise { animation: kit-rise .45s ease-out both }
+.kit-deal { animation: kit-deal .35s ease-out both }
 .kit-slide { animation: kit-slide .3s ease-out both }
 .kit-drop { animation: kit-drop .65s cubic-bezier(.45,0,.9,.6) both }
 .kit-draw { stroke-dasharray: 1; animation: kit-draw .4s ease-out both }

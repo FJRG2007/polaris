@@ -53,7 +53,7 @@ function Taken({ pieces, color, lead }: { pieces: number[]; color: board.Color; 
 }
 
 export function ChessView(props: MatchProps) {
-    const { view, send, shared, onTv } = props;
+    const { view, send, shared, onTv, coach } = props;
     const t = useArcadeT();
     const state = view.chess;
     const plies = state?.moves.length ?? 0;
@@ -228,6 +228,7 @@ export function ChessView(props: MatchProps) {
                         drop={attempt}
                         marks={{
                             selected: chosen,
+                            promoting: promoting?.to ?? null,
                             reach: new Set(reach.keys()),
                             last:
                                 last === undefined ? [] : [board.fromOf(last), board.toOf(last)],
@@ -268,6 +269,7 @@ export function ChessView(props: MatchProps) {
                                     <Button
                                         key={letter}
                                         variant="outline"
+                                        data-promote={letter}
                                         data-cursor={letter === "q" || undefined}
                                         aria-label={label}
                                         title={label}
@@ -298,7 +300,7 @@ export function ChessView(props: MatchProps) {
                         >
                             {t("party.chess.flip")}
                         </Button>
-                        {playing && seated && (
+                        {playing && seated && !coach && (
                             <>
                                 <Button
                                     size="sm"

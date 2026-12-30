@@ -14,6 +14,8 @@ import { codeSchema } from "../../../lib/party/schema";
 import { ControllersScreen } from "../../../screens/controllers-screen";
 import { PhonePadScreen } from "../../../screens/phone-pad-screen";
 import { JoinScreen } from "../../../screens/party/join";
+import { LiveScreen } from "../../../screens/live/screen";
+import { roomCodeSchema } from "../../../lib/live/schema";
 import { GuestSettings } from "../../../screens/guest-settings";
 
 export const dynamic = "force-dynamic";
@@ -55,6 +57,18 @@ export default async function GamesPage({
         const match = codeSchema.safeParse((await searchParams)?.match);
         const code = match.success ? match.data : null;
         return <PartyHub kind={game.party} together={together} match={code} />;
+    }
+    if (game?.live) {
+        // `?room=<code>`: an invite, or the room this tab was in before a reload
+        const room = roomCodeSchema.safeParse((await searchParams)?.room);
+        return (
+            <LiveScreen
+                key={game.id}
+                gameId={game.id}
+                together={together}
+                room={room.success ? room.data : null}
+            />
+        );
     }
     // `?screen=tv`: a television's page, the game alone with the pairing QR first
     const tv = (await searchParams)?.screen === "tv";
