@@ -512,7 +512,7 @@ export interface AppExtension {
     readonly callPartySeat?: (
         key: string,
         gameId: string,
-        person: { readonly id: string; readonly name: string }
+        person: { readonly id: string; readonly name: string; readonly locale?: string }
     ) => Promise<CallPartySeat>;
 
     /** The ports the router has to forward for it. */

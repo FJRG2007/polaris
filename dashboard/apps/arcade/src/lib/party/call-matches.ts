@@ -35,7 +35,7 @@ export type CallSeat =
 export function callSeat(
     key: string,
     kind: PartyKind,
-    person: { readonly id: string; readonly name: string }
+    person: { readonly id: string; readonly name: string; readonly locale?: string }
 ): CallSeat {
     let room = rooms.get(key);
     // Its match ended, or is another game's under the same key
@@ -48,6 +48,7 @@ export function callSeat(
             kind,
             ownerId: person.id,
             quiz: null,
+            locale: person.locale,
             guests: false,
             playAs: person.name
         });
@@ -60,7 +61,7 @@ export function callSeat(
     if (held && holdsSeat(room.code, held)) return { code: room.code, token: held };
     for (let attempt = 1; attempt <= NAME_TRIES; attempt += 1) {
         const name = attempt === 1 ? person.name : `${person.name} ${attempt}`;
-        const joined = joinByCode(room.code, name);
+        const joined = joinByCode(room.code, name, undefined, person.id);
         if (joined === "taken") continue;
         if (joined === "missing") return { refused: "busy" };
         if (joined === "full") return { refused: "full" };
