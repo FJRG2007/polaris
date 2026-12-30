@@ -2296,5 +2296,134 @@
         "hours": "{hours} h {minutes} min",
         "more": "{count, plural, one {# corte anterior} other {# cortes anteriores}}",
         "notPerLine": "La latencia, la pérdida, la velocidad y el historial de IP pública se miden en la conexión que usa Polaris, no en cada línea o red."
+    },
+    "recommendations": {
+        "title": "Recomendado",
+        "checkNow": "Revisar ya",
+        "checking": "Comprobando tu red...",
+        "none": "No hay nada que recomendar ahora.",
+        "fix": "Arreglar",
+        "working": "Arreglando...",
+        "open": "Abrir",
+        "restore": "Mostrar",
+        "dismiss": "Descartar",
+        "snooze": "En {days} días",
+        "dismissed": "Aplazadas ({count})",
+        "severity": {
+            "high": "Alta",
+            "medium": "Media",
+            "low": "Baja"
+        },
+        "noticeTitle": "{count, plural, one {Algo que arreglar en {router}} other {# cosas que arreglar en {router}}}",
+        "items": {
+            "noPassword": {
+                "title": "La cuenta del router no tiene contraseña",
+                "why": "Cualquiera que llegue al router puede entrar como {names}.",
+                "change": "Se pone una contraseña a {names}.",
+                "how": "Pon una contraseña a {names} en el router, quítalo aquí y vuelve a añadirlo con ella."
+            },
+            "wanManagement": {
+                "title": "El router se puede administrar desde internet",
+                "why": "Abierto desde internet: {names}.",
+                "change": "Una regla del firewall bloquea {names} desde internet. Siguen funcionando desde tu red. Para entrar desde fuera, usa una VPN.",
+                "how": "Bloquea estos servicios desde internet en el firewall del router: {names}."
+            },
+            "wanDns": {
+                "title": "El router responde DNS a internet",
+                "why": "Otros pueden usarlo para atacar a terceros, y eso llena tu línea.",
+                "change": "Dos reglas del firewall bloquean el DNS desde internet. Tu red lo sigue usando.",
+                "how": "Bloquea el puerto 53 desde internet en el firewall del router."
+            },
+            "noInputFirewall": {
+                "title": "El router no tiene firewall propio",
+                "why": "Todo lo que nada más bloquee llega al router desde internet.",
+                "change": "El firewall descarta lo no permitido.",
+                "how": "Añade las reglas que permitas (conexiones establecidas, tu red, VPN) y al final una que descarte el resto de la cadena input desde internet."
+            },
+            "defaultAdmin": {
+                "title": "La cuenta admin por defecto está activa",
+                "why": "Los ataques prueban primero el nombre admin.",
+                "change": "La cuenta admin se desactiva. Polaris sigue usando la suya.",
+                "how": "Crea en Sistema otra cuenta con acceso completo, añade el router a Polaris con ella y desactiva admin."
+            },
+            "openProxy": {
+                "title": "Hay un proxy activado",
+                "why": "Activado: {names}. Un router casi nunca lo necesita, y los intrusos los activan.",
+                "change": "Se desactivan: {names}.",
+                "how": "Desactiva en el router: {names}."
+            },
+            "upnp": {
+                "title": "UPnP activo",
+                "why": "Cualquier equipo de tu red puede abrir puertos a internet por su cuenta.",
+                "change": "Se desactiva UPnP. Un juego o app que dependiera de él puede necesitar un puerto abierto.",
+                "how": "Desactiva UPnP."
+            },
+            "weakWifi": {
+                "title": "Wi-Fi con seguridad débil",
+                "why": "A estas redes se puede entrar fácilmente: {names}.",
+                "change": "Estas redes usan WPA2 o WPA3.",
+                "how": "Pon WPA2 o WPA3 con contraseña y desactiva WPS en: {names}. Una red de invitados abierta está bien si es intencionado."
+            },
+            "routerosUpdate": {
+                "title": "RouterOS está desactualizado",
+                "why": "Está instalada la versión {installed} y hay disponible la {latest}.",
+                "change": "Se actualiza RouterOS y el router se reinicia. La red se corta unos minutos.",
+                "how": "Instala la actualización en Sistema."
+            },
+            "firmwareUpdate": {
+                "title": "Firmware del router atrasado",
+                "why": "La placa usa el firmware {installed} y está listo el {latest}.",
+                "change": "Se graba el firmware y el router se reinicia. La red se corta alrededor de un minuto.",
+                "how": "Actualiza el firmware en Sistema."
+            },
+            "ntpOff": {
+                "title": "El router no ajusta su hora solo",
+                "why": "Una hora incorrecta rompe certificados, horarios y registros.",
+                "change": "Se activa la sincronización de hora.",
+                "how": "Activa la sincronización de hora en Sistema."
+            },
+            "clockWrong": {
+                "title": "La hora del router es incorrecta",
+                "why": "Se desvía {minutes} minutos.",
+                "change": "Se corrige la hora.",
+                "how": "Revisa la zona horaria y los servidores de hora en Sistema."
+            },
+            "lineDown": {
+                "title": "Una línea de internet no funciona",
+                "why": "Sin ella no hay respaldo: {names}.",
+                "change": "La línea vuelve a funcionar.",
+                "how": "Revisa el cable y el equipo del proveedor en: {names}."
+            },
+            "filterPaused": {
+                "title": "El filtro DNS está en pausa",
+                "why": "Los equipos llegan a nombres que el filtro bloquearía.",
+                "change": "El filtro se vuelve a activar.",
+                "how": "Vuelve a activar el filtro."
+            },
+            "diskFull": {
+                "title": "El almacenamiento del router está casi lleno",
+                "why": "Solo queda libre el {percent}%, así que las actualizaciones y copias pueden fallar.",
+                "change": "Se libera espacio.",
+                "how": "Borra copias y archivos antiguos en Sistema."
+            },
+            "memoryFull": {
+                "title": "Al router le queda poca memoria",
+                "why": "Solo queda libre el {percent}%.",
+                "change": "Se libera memoria.",
+                "how": "Reinicia el router en Sistema. Si se repite, desactiva lo que no uses."
+            },
+            "cleartextServices": {
+                "title": "Administración sin cifrar activa",
+                "why": "Las contraseñas enviadas por estos servicios se pueden leer por el camino: {names}.",
+                "change": "Se desactivan: {names}.",
+                "how": "Desactiva en el router: {names}."
+            },
+            "noBackup": {
+                "title": "No hay copia de seguridad de este router",
+                "why": "Si falla o se restablece, se pierde su configuración.",
+                "change": "Se guarda una copia en el router.",
+                "how": "Crea una copia en Sistema."
+            }
+        }
     }
 }

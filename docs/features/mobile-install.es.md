@@ -27,11 +27,15 @@ Obtainium sigue archivos de releases de GitHub en general; estos pasos no se han
 
 La app de iPhone es un archivo sin firmar, `polaris-ios.ipa`, en las releases `ios-v*` de [GitHub Releases](https://github.com/FJRG2007/polaris/releases?q=ios-v&expanded=true). iOS solo ejecuta apps firmadas, así que una herramienta la firma con tu Apple ID al instalarla. Para actualizar, descarga el archivo nuevo e instálalo igual.
 
+### App web
+
+En Safari en el iPhone, abre tu Polaris, toca **Compartir** y **Añadir a pantalla de inicio**, activa **Abrir como app web** si sale y toca **Añadir** ([guía de Apple](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios)). No hay nada que firmar ni renovar. Las notificaciones requieren iOS 16.4 o posterior ([WebKit](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)). A diferencia de la app, cada icono abre un solo Polaris y no configura WireGuard.
+
 ### SideStore (recomendado)
 
 [SideStore](https://sidestore.io) firma con un Apple ID gratuito.
 
-- La primera configuración necesita un ordenador.
+- La primera configuración necesita un ordenador ([guía de instalación de SideStore](https://docs.sidestore.io/docs/installation/prerequisites)). El archivo de emparejamiento puede caducar, por ejemplo tras actualizar iOS; sustituirlo vuelve a necesitar el ordenador.
 - Después renueva la firma de 7 días desde el propio teléfono, por Wi-Fi. Necesita el archivo de emparejamiento creado al configurarlo y su app VPN de bucle local activa.
 
 ### AltStore
@@ -39,6 +43,7 @@ La app de iPhone es un archivo sin firmar, `polaris-ios.ipa`, en las releases `i
 [AltStore](https://altstore.io) (clásico) firma con un Apple ID gratuito.
 
 - AltServer tiene que estar en marcha en un ordenador de la misma red para renovar la app cada 7 días.
+- AltStore PAL, la tienda alternativa, solo instala apps notarizadas, así que no puede instalar este archivo.
 
 ### Límites con un Apple ID gratuito
 

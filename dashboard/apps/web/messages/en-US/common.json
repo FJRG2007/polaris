@@ -126,6 +126,7 @@
             "terminal.instance": "a terminal",
             "agents.artifact": "a session file",
             "polar.project": "a Polar project",
+            "polar.board": "a review board",
             "task.task": "one task",
             "place.place": "a place",
             "mail.mailbox": "a mailbox"

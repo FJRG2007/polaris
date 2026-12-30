@@ -7,12 +7,13 @@
  * from the catalog would be drawn as the key itself.
  */
 
+import "../../../arcade/game/new-york/engine/setup.js";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { gameMessages } from "../../../arcade/messages";
 import { flattenCatalog, type Catalog } from "@polaris/core";
-import { fill, readCatalog } from "../../../arcade/game/new-york/engine/i18n.js";
+import { fill, readCatalog } from "../../../arcade/engine/shooter/i18n.js";
 import * as markers from "../../../arcade/game/new-york/engine/player-markers.js";
 
 const GAME = resolve(__dirname, "../../../arcade/game/new-york");
@@ -28,9 +29,12 @@ function usedKeys(): Set<string> {
     const page = readFileSync(join(GAME, "index.html"), "utf8");
     for (const match of page.matchAll(/data-t(?:-title|-aria|-placeholder)?="([^"]+)"/g))
         keys.add(match[1]!);
-    for (const file of readdirSync(join(GAME, "engine")).filter((name) => name.endsWith(".js"))) {
-        const code = readFileSync(join(GAME, "engine", file), "utf8");
-        for (const match of code.matchAll(/\bt\('([\w.-]+)'/g)) keys.add(match[1]!);
+    for (const folder of [join(GAME, "engine"), join(GAME, "..", "..", "engine", "shooter")]) {
+        for (const file of readdirSync(folder, { recursive: true, encoding: "utf8" })) {
+            if (!file.endsWith(".js")) continue;
+            const code = readFileSync(join(folder, file), "utf8");
+            for (const match of code.matchAll(/\bt\('([\w.-]+)'/g)) keys.add(match[1]!);
+        }
     }
     return keys;
 }

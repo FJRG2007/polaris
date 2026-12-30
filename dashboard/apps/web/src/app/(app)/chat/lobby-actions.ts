@@ -63,8 +63,9 @@ async function admit(
         inGame || session.isPublic || (await mayReach(user.id, session.channelId, session.id, now));
     if (!reachable) return { ok: false, reason: "access" };
     if (!inGame && playing.length >= MAX_PLAYERS) return { ok: false, reason: "full" };
+    // A party game is the call's own match, which a lobby has no seat in
     const games = (await callActivityGames(await getUserLocale(user.id))).filter(
-        (game) => game.id === session.game
+        (game) => game.id === session.game && !game.party
     );
     if (games.length === 0) return { ok: false, reason: "missing" };
     return { ok: true, session, games };

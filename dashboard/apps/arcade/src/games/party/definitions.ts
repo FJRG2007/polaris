@@ -1,9 +1,12 @@
 import type { GameDefinition } from "../types";
 import {
+    Bird,
     CircleDot,
     CircleHelp,
     Contrast,
     Crown,
+    Castle,
+    Dices,
     Grid2x2Check,
     Grid3x3,
     LayoutGrid,
@@ -12,13 +15,100 @@ import {
 } from "lucide-react";
 
 export const PARTY_GAMES: readonly GameDefinition[] = [
-    { id: "quiz", icon: CircleHelp, multiplayer: true, party: "quiz" },
-    { id: "three-in-a-row", icon: Grid3x3, multiplayer: true, party: "three" },
-    { id: "four-in-a-row", icon: LayoutGrid, multiplayer: true, party: "four" },
-    { id: "sea-battle", icon: Sailboat, multiplayer: true, party: "sea" },
-    { id: "gomoku", icon: CircleDot, multiplayer: true, party: "gomoku" },
-    { id: "reversi", icon: Contrast, multiplayer: true, party: "reversi" },
-    { id: "checkers", icon: Crown, multiplayer: true, party: "checkers" },
-    { id: "dots-and-boxes", icon: Grid2x2Check, multiplayer: true, party: "dots" },
-    { id: "mancala", icon: Shell, multiplayer: true, party: "mancala" }
+    {
+        id: "quiz",
+        icon: CircleHelp,
+        multiplayer: true,
+        solo: false,
+        genres: ["quiz"],
+        party: "quiz"
+    },
+    {
+        id: "three-in-a-row",
+        icon: Grid3x3,
+        multiplayer: true,
+        solo: true,
+        genres: ["board"],
+        party: "three"
+    },
+    {
+        id: "four-in-a-row",
+        icon: LayoutGrid,
+        multiplayer: true,
+        solo: true,
+        genres: ["board", "strategy"],
+        party: "four"
+    },
+    {
+        id: "sea-battle",
+        icon: Sailboat,
+        multiplayer: true,
+        solo: true,
+        genres: ["strategy"],
+        party: "sea"
+    },
+    {
+        id: "gomoku",
+        icon: CircleDot,
+        multiplayer: true,
+        solo: true,
+        genres: ["board", "strategy"],
+        party: "gomoku"
+    },
+    {
+        id: "reversi",
+        icon: Contrast,
+        multiplayer: true,
+        solo: true,
+        genres: ["board", "strategy"],
+        party: "reversi"
+    },
+    {
+        id: "chess",
+        icon: Castle,
+        multiplayer: true,
+        solo: true,
+        genres: ["board", "strategy"],
+        party: "chess"
+    },
+    {
+        id: "checkers",
+        icon: Crown,
+        multiplayer: true,
+        solo: true,
+        genres: ["board", "strategy"],
+        party: "checkers"
+    },
+    {
+        id: "dots-and-boxes",
+        icon: Grid2x2Check,
+        multiplayer: true,
+        solo: true,
+        genres: ["board"],
+        party: "dots"
+    },
+    {
+        id: "mancala",
+        icon: Shell,
+        multiplayer: true,
+        solo: true,
+        genres: ["board", "strategy"],
+        party: "mancala"
+    },
+    {
+        id: "parchis",
+        icon: Dices,
+        multiplayer: true,
+        solo: true,
+        genres: ["board", "strategy"],
+        party: "parchis"
+    },
+    {
+        id: "goose",
+        icon: Bird,
+        multiplayer: true,
+        solo: true,
+        genres: ["board"],
+        party: "goose"
+    }
 ];

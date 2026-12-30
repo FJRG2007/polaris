@@ -46,6 +46,8 @@ import { driftKey, forgetDrift } from "./wifi-drift-state";
 
 export const EQUIPMENT_KEY = "router.equipment";
 
+/** What the last scan recommended for a device, and what was put off. */
+export const recommendationsKey = (routerId: string) => `router.recommendations.${routerId}`;
 export const planKey = (routerId: string) => `router.equipment.networks.${routerId}`;
 export const wanKey = (routerId: string) => `router.equipment.wan.${routerId}`;
 /** The sealed PPPoE passwords of one router's lines. */
@@ -385,6 +387,7 @@ export async function removeEquipment(id: string): Promise<StoredEquipment> {
                       devicesKey(id)
                   ]
                 : [];
+        owned.push(recommendationsKey(id));
         await Promise.all([...owned, ...maps].map((key) => setSetting(key, null)));
         // Loaded here: the store reads this module's keys.
         if (found.kind === "routeros")

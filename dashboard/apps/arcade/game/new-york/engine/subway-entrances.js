@@ -1,7 +1,7 @@
 import { BLOCKS, blockAt } from './city-config.js';
 import { getStreetGroundHeight } from './city-grid.js';
 import { SUBWAY_ENTRANCES } from './subway-geodata.js';
-import { polygonBoxOverlaps } from './building-collision.js';
+import { polygonBoxOverlaps } from '../../../engine/shooter/world/building-collision.js';
 import { buildSlice } from './build-slice.js';
 
 const HALF_WIDTH = 1.26;

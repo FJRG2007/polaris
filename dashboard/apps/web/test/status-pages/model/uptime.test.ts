@@ -2,14 +2,14 @@
  * The uptime arithmetic behind the bars and the headline.
  */
 
+import { uptimePercent } from "@polaris/core";
 import { describe, expect, it } from "vitest";
 import {
     componentState,
     dayBars,
     dayTone,
     foldRun,
-    pageState,
-    uptimePercent
+    pageState
 } from "@polaris-app/status-pages/src/model/uptime";
 
 const now = new Date("2026-03-10T15:00:00Z");

@@ -154,12 +154,24 @@ export interface CallActivityGame {
      *  how many may sit in one. Absent for a game played together only in a
      *  call. */
     readonly rooms?: { readonly maxPlayers: number };
+    /** One line on what it is, for the picker's card. */
+    readonly summary?: string;
+    /** A party game: played as one match the whole call sits in, through
+     *  `callPartySeat`, rather than as a page in a frame. */
+    readonly party?: boolean;
 }
+
+/** The reader's seat in the match a call plays a party game in, or why there is none. */
+export type CallPartySeat =
+    | { readonly code: string; readonly token: string }
+    | { readonly refused: "full" | "busy" };
 
 /** A call game as a call offers it: with the slot that draws it. */
 export interface CallActivityOffer extends CallActivityGame {
     /** Kind `call-activity`, props `{ gameId }`, drawn with a `CallActivityHost`. */
     readonly slot: AppSlot;
+    /** Kind `game-cover`, props `{ gameId }`: its cover, for the picker. */
+    readonly cover: AppSlot;
 }
 
 /** What a call hands the game it draws in its `call-activity` slot. */
@@ -172,6 +184,9 @@ export interface CallActivityHost {
     /** Where the reader is, as the game's frame said it (`polaris-game:state`).
      *  Checked by the call before it is passed on. */
     readonly onState: (state: unknown) => void;
+    /** For a party game: the reader's seat in the call's match of it, asked
+     *  again whenever the game is drawn. */
+    readonly partySeat?: () => Promise<CallPartySeat | null>;
     /** The call's own controls, for the game to offer inside its frame, where
      *  the keyboard, a gamepad or a touch screen can reach them while the
      *  call's bar cannot. Absent where there is no call to control (a lobby). */
@@ -240,6 +255,12 @@ export interface AppExtension {
     /** Which of its node types a scene can switch off again: an automation
      *  with one of them may be offered as a scene. */
     readonly sceneSteps?: readonly string[];
+
+    /**
+     * It draws a simple "When / Only if / Do" editor for graphs made of its
+     * nodes: its slot of kind `automation-builder`, given the whole graph.
+     */
+    readonly automationBuilder?: boolean;
 
     /**
      * What does each automation step its manifest declares (`automationSteps`),
@@ -484,6 +505,15 @@ export interface AppExtension {
     /** The games people in a call can play together. Asked only when somebody
      *  in a call opens the games button. */
     readonly callActivities?: (locale: Locale) => Promise<readonly CallActivityGame[]>;
+
+    /** The reader's seat in the match a call (`key`) plays one of its party
+     *  games in. Asked only after the dashboard checked the reader is admitted
+     *  to that call and may play there. */
+    readonly callPartySeat?: (
+        key: string,
+        gameId: string,
+        person: { readonly id: string; readonly name: string }
+    ) => Promise<CallPartySeat>;
 
     /** The ports the router has to forward for it. */
     readonly forwardedPorts?: () => Promise<readonly GamePortRow[]>;

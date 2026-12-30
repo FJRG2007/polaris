@@ -5,9 +5,10 @@
  * view direction.
  */
 
+import "../../../arcade/game/new-york/engine/setup.js";
 import { describe, expect, it } from "vitest";
 
-import * as rules from "../../../arcade/game/new-york/engine/player-rules.js";
+import * as rules from "../../../arcade/engine/shooter/player/player-rules.js";
 
 const { PERSON_CAMERA, PERSON_MOVE } = rules;
 
@@ -49,6 +50,27 @@ describe("spring arm", () => {
         const pose = rules.personCameraPose(feet, look, "third");
         const { side } = rules.springArm([wall], pose);
         expect(side).toBeCloseTo(0.4 - PERSON_CAMERA.probe, 5);
+    });
+
+    it("changes shoulders when a wall just ahead blocks only this one", () => {
+        // the camera's right at yaw 0 is -x: a wall a step ahead, covering only that side
+        const corner = { minX: -30, maxX: -0.2, minZ: 1, maxZ: 3, minY: 0, maxY: 20 };
+        const pose = rules.personCameraPose(feet, look, "third");
+        expect(rules.springArm([corner], pose).side).toBeCloseTo(-PERSON_CAMERA.shoulder);
+    });
+
+    it("keeps its shoulder when both see the same wall", () => {
+        const across = { minX: -30, maxX: 30, minZ: 1, maxZ: 3, minY: 0, maxY: 20 };
+        const pose = rules.personCameraPose(feet, look, "third");
+        expect(rules.springArm([across], pose).side).toBeCloseTo(PERSON_CAMERA.shoulder);
+    });
+
+    it("comes over the head and tips down only when the arm is short, less while aiming", () => {
+        expect(rules.tightView(PERSON_CAMERA.distance)).toEqual({ side: 1, lift: 0, tip: 0, widen: 0 });
+        const tight = rules.tightView(PERSON_CAMERA.minArm);
+        expect(tight.lift).toBeCloseTo(PERSON_CAMERA.tightLift);
+        expect(tight.widen).toBeCloseTo(PERSON_CAMERA.tightWiden);
+        expect(rules.tightView(PERSON_CAMERA.minArm, 1).tip).toBeLessThan(tight.tip);
     });
 
     it("ignores a building the ray passes over", () => {

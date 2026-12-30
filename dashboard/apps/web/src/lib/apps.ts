@@ -10,6 +10,7 @@
 import type { GrantSubject, NotificationGroup, OrgPermission, Permission } from "@polaris/core";
 import {
     Activity,
+    HeartPulse,
     Archive,
     Bell,
     Bot,
@@ -1628,6 +1629,14 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             needs: "deploy.read",
             icon: Rocket,
             keywords: ["apps", "deploys", "cpu", "memory"]
+        },
+        {
+            label: "Monitors", // i18n-ignore
+            href: "/watch/monitors",
+            needs: "deploy.read",
+            reachedBy: "status.page",
+            icon: HeartPulse,
+            keywords: ["uptime", "heartbeat", "ping", "http", "certificate"]
         },
         {
             label: "Containers", // i18n-ignore

@@ -157,6 +157,8 @@ export function DownloadsPage({
                         }
                         ios={iosFiles}
                         paid={iosPaid}
+                        serverUrl={serverUrl}
+                        webApp={Boolean(webApp)}
                     />
                 </DownloadCard>
 

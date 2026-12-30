@@ -71,6 +71,16 @@ function checkOffline(file, text) {
     }
 }
 
+/** The engine under `engine/` is shared by games, so nothing of it may come to depend on one. */
+function checkEngine(inputs) {
+    const inside = (file, folder) => file.startsWith(`${folder}/`) || file.includes(`/${folder}/`);
+    for (const [file, { imports }] of Object.entries(inputs)) {
+        if (!inside(file, "engine/shooter")) continue;
+        const game = imports.find((entry) => !entry.external && /(^|\/)game\/(?!shared\/)/.test(entry.path));
+        if (game) throw new Error(`${file} imports from a game: ${game.path}`);
+    }
+}
+
 /**
  * three.js carries a few addresses in its text - an issue linked from an error
  * message, the page a shader was adapted from - that nothing fetches. They are
@@ -116,6 +126,7 @@ async function buildNewYork() {
         logLevel: "silent"
     });
     checkThree(bundled.metafile.inputs);
+    checkEngine(bundled.metafile.inputs);
     const game = hashed("game", "js", bundled.outputFiles[0].contents);
     write(game, bundled.outputFiles[0].contents);
 

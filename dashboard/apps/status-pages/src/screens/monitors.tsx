@@ -7,20 +7,22 @@ import type { PageDetail } from "../lib/manage";
 import { Button, EmptyState } from "@polaris/ui";
 import { useStatusLocale, useStatusT } from "./i18n";
 import { MonitorDot, monitorLine } from "./monitor-line";
-import { ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
+import { ChevronRight, Pencil, Plus, Trash2, X } from "lucide-react";
 
 export function MonitorsSection({
     page,
     onAddMonitor,
     onAddService,
     onEditService,
-    onDeleteService
+    onDeleteService,
+    onRemoveMonitor
 }: {
     page: PageDetail;
     onAddMonitor: (componentId: string) => void;
     onAddService: () => void;
     onEditService: (service: { id: string; name: string; description: string }) => void;
     onDeleteService: (service: { id: string; name: string }) => void;
+    onRemoveMonitor: (componentId: string, checkId: string) => void;
 }) {
     const t = useStatusT();
     const locale = useStatusLocale();
@@ -101,10 +103,10 @@ export function MonitorsSection({
                                         row.target ? ` - ${row.target}` : ""
                                     }${row.port ? `:${row.port}` : ""}`;
                                     return (
-                                        <li key={row.id}>
+                                        <li key={row.id} className="flex items-center gap-1 pe-2">
                                             <Link
-                                                href={`/status-pages/${page.id}/monitors/${row.id}`}
-                                                className="flex items-center gap-2 px-4 py-2 hover:bg-card-hover"
+                                                href={`/watch/monitors/${row.id}`}
+                                                className="flex min-w-0 flex-1 items-center gap-2 px-4 py-2 hover:bg-card-hover"
                                             >
                                                 <MonitorDot check={row} />
                                                 <span className="min-w-0 flex-1">
@@ -123,6 +125,15 @@ export function MonitorsSection({
                                                     aria-hidden
                                                 />
                                             </Link>
+                                            <Button
+                                                variant="ghost"
+                                                size="icon-sm"
+                                                aria-label={t("monitor.remove")}
+                                                title={t("monitor.remove")}
+                                                onClick={() => onRemoveMonitor(service.id, row.id)}
+                                            >
+                                                <X aria-hidden />
+                                            </Button>
                                         </li>
                                     );
                                 })}

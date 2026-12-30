@@ -87,6 +87,7 @@ import { queuePosition } from "@/lib/agents/session-queue";
 import { capacityRefusal, sessionCapacity } from "@/lib/agents/session-capacity";
 import { pendingPermission, type PendingPermission } from "@/lib/agents/session-permissions";
 import { storedTodos, type SessionTodo } from "@/lib/agents/session-asks";
+import { awaitingSignIn } from "@/lib/agents/signin-prompts";
 import { lastTurnRefused, refusedAccountName } from "@/lib/agents/signin-refusal";
 import {
     forkSessionAction,
@@ -186,6 +187,9 @@ export interface PolarCodeThread {
      *  agent signs in with: what to call that account (null when the session
      *  picked none). Only for somebody who may steer it; null otherwise. */
     readonly refusedSignIn: { readonly account: string | null } | null;
+    /** The agent's name when its tool is sitting on its own sign-in screen, so
+     *  the first prompt never reached it. Only for somebody who may steer it. */
+    readonly signInNeeded?: string | null;
     /** Why a session that has not started is still waiting, and where it stands:
      *  the screen says so, with a Cancel, instead of a bare "Queued". Only for
      *  somebody who may steer it; null for a session that is not queued. */
@@ -451,6 +455,12 @@ export async function polarCodeThread(
         refusedSignIn:
             access === "manage" && lastTurnRefused(detail.events)
                 ? { account: await refusedAccountName(detail.session.accountId) }
+                : null,
+        signInNeeded:
+            access === "manage" &&
+            !core.isSessionOver(detail.session.state) &&
+            awaitingSignIn(detail.events)
+                ? (core.agentCliById(detail.session.cli)?.label ?? detail.session.cli)
                 : null,
         queued:
             access === "manage" && core.isSessionQueued(detail.session.state)

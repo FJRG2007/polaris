@@ -9,14 +9,11 @@
 
 import { z } from "zod";
 import * as manage from "../lib/manage";
-import { runCheckNow } from "../lib/runner";
-import { monitorHistory, type MonitorHistory } from "../lib/monitors";
 import { StatusRefusal, invalid, outcome, settle, type Outcome } from "../lib/outcome";
 import { host } from "@polaris/app-host";
 import { editablePageIds, isStatusManager, pageOutcome } from "../lib/page-access";
 import { publicStatusPage, type PublicStatusPage } from "../lib/public";
 import {
-    checkInput,
     componentInput,
     customDomainInput,
     idInput,
@@ -51,8 +48,7 @@ export async function pageDetailAction(
     const parsed = idInput.safeParse(input);
     if (!parsed.success) return invalid();
     return pageOutcome([{ page: parsed.data.id }], async () => {
-        const manager = await isStatusManager(await host.session.requireUser());
-        return { page: await manage.pageDetail(parsed.data.id, manager) };
+        return { page: await manage.pageDetail(parsed.data.id) };
     });
 }
 
@@ -112,55 +108,62 @@ export async function deleteComponentAction(input: unknown): Promise<Outcome<obj
     });
 }
 
-export async function saveCheckAction(input: unknown): Promise<Outcome<{ id: string }>> {
-    const id = optionalId.safeParse(input);
-    const check = checkInput.safeParse(input);
-    if (!id.success || !check.success) return invalid();
-    const checkId = id.data.id;
-    const { componentId, pageId } = check.data;
-    if (!componentId && !pageId) return invalid();
-    const targets = [
-        componentId ? { components: [componentId] } : { page: pageId! },
-        ...(checkId ? [{ check: checkId }] : [])
-    ];
+const attachInput = z.object({
+    pageId: z.string().uuid(),
+    componentId: z.string().uuid().nullable(),
+    checkId: z.string().uuid()
+});
+
+/** The pages the caller's monitor picker is held to; null is every monitor. */
+async function monitorScope(): Promise<string[] | null> {
+    const user = await host.session.requireUser();
+    return (await isStatusManager(user)) ? null : editablePageIds(user.id);
+}
+
+export async function attachMonitorAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = attachInput.safeParse(input);
+    if (!parsed.success) return invalid();
+    const { pageId, componentId, checkId } = parsed.data;
+    const targets = [{ page: pageId }, ...(componentId ? [{ components: [componentId] }] : [])];
     return pageOutcome(targets, async () => {
-        // Writing to an address - another method, headers or a body - from inside
-        // the network stays with whoever runs status pages.
-        const advanced =
-            (check.data.kind === "http" && manage.isAdvanced(check.data)) ||
-            (checkId !== null && (await manage.storedAdvanced(checkId)));
-        if (advanced && !(await isStatusManager(await host.session.requireUser()))) {
-            throw new StatusRefusal("errors.advancedManagerOnly");
+        if (!(await manage.monitorWithin(await monitorScope(), checkId))) {
+            throw new StatusRefusal("errors.notAllowed");
         }
-        return manage.saveCheck(checkId, check.data);
-    });
-}
-
-export async function checkNowAction(input: unknown): Promise<Outcome<object>> {
-    const parsed = idInput.safeParse(input);
-    if (!parsed.success) return invalid();
-    return pageOutcome([{ check: parsed.data.id }], async () => {
-        await runCheckNow(parsed.data.id);
+        await manage.attachMonitor(parsed.data);
         return {};
     });
 }
 
-export async function monitorHistoryAction(
+export async function detachMonitorAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = z
+        .object({ componentId: z.string().uuid(), checkId: z.string().uuid() })
+        .safeParse(input);
+    if (!parsed.success) return invalid();
+    return pageOutcome([{ components: [parsed.data.componentId] }], async () => {
+        await manage.detachMonitor(parsed.data.componentId, parsed.data.checkId);
+        return {};
+    });
+}
+
+const pickerInput = z
+    .object({
+        query: z.string().trim().max(120).default(""),
+        cursor: z.string().uuid().nullable().default(null),
+        limit: z.number().int().min(1).max(50).default(50)
+    })
+    .strict();
+
+/** A page of the monitors the caller may show, in the shape a paged picker reads. */
+export async function monitorOptionsAction(
     input: unknown
-): Promise<Outcome<{ history: MonitorHistory }>> {
-    const parsed = idInput.safeParse(input);
-    if (!parsed.success) return invalid();
-    return pageOutcome([{ check: parsed.data.id }], async () => ({
-        history: await monitorHistory(parsed.data.id)
-    }));
-}
-export async function deleteCheckAction(input: unknown): Promise<Outcome<object>> {
-    const parsed = idInput.safeParse(input);
-    if (!parsed.success) return invalid();
-    return pageOutcome([{ check: parsed.data.id }], async () => {
-        await manage.deleteCheck(parsed.data.id);
-        return {};
-    });
+): Promise<{ items: { id: string; name: string }[]; next: string | null } | { error: string }> {
+    const parsed = pickerInput.safeParse(input ?? {});
+    if (!parsed.success) return { error: "invalid" };
+    const answer = await settle(
+        () => host.session.requireUser(),
+        async () => manage.attachableMonitors(await monitorScope(), parsed.data)
+    );
+    return answer.ok ? { items: answer.items, next: answer.next } : { error: answer.error };
 }
 
 export async function openIncidentAction(input: unknown): Promise<Outcome<{ id: string }>> {
@@ -224,22 +227,4 @@ export async function checkCustomDomainAction(
     const parsed = idInput.safeParse(input);
     if (!parsed.success) return invalid();
     return outcome(async () => ({ status: await manage.checkCustomDomain(parsed.data.id) }));
-}
-
-const deployedTargetsInput = z
-    .object({
-        query: z.string().trim().max(120).default(""),
-        cursor: z.string().max(253).nullable().default(null),
-        limit: z.number().int().min(1).max(50).default(50)
-    })
-    .strict();
-
-/** A page of Polaris's own deployed addresses, in the shape a paged picker reads. */
-export async function deployedTargetsAction(
-    input: unknown
-): Promise<{ items: manage.DeployedTarget[]; next: string | null } | { error: string }> {
-    const parsed = deployedTargetsInput.safeParse(input ?? {});
-    if (!parsed.success) return { error: "invalid" };
-    const answer = await outcome(async () => manage.deployedTargets(parsed.data));
-    return answer.ok ? { items: answer.items, next: answer.next } : { error: answer.error };
 }

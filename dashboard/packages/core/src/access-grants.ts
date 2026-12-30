@@ -90,6 +90,7 @@ export const GRANT_SUBJECTS = [
     "agents.session",
     "agents.artifact",
     "polar.project",
+    "polar.board",
     "task.task",
     "place.place",
     "mail.mailbox",
@@ -334,6 +335,9 @@ export const GRANT_CAPABILITIES = {
     // One file a session's agent delivered: read it, at any of its versions.
     // The session itself, its conversation and its other files stay unshared.
     "agents.artifact": ["view"],
+    // One review board and the boards under it: read it as it is written. The
+    // session that writes it and its repository stay unshared.
+    "polar.board": ["view"],
     // One Polar project: its name and its instructions, to read and to copy into a
     // project of one's own. Its chats stay private; a chat is shared on its own.
     "polar.project": ["view"],
@@ -412,6 +416,7 @@ export const GRANT_ACTIONS = {
     "dns.filter": [],
     "agents.session": [],
     "agents.artifact": [],
+    "polar.board": [],
     "polar.project": [],
     "task.task": [],
     "place.place": ["watch", "open", "close", "operate"],
@@ -842,6 +847,7 @@ export type GrantLinkInput = z.infer<typeof grantLinkSchema>;
  * `LINK_WATCH_ONLY_SUBJECTS`.
  */
 export const GRANT_LINK_SUBJECTS = [
+    "polar.board",
     "place.device",
     "place.camera",
     "place.ups",
@@ -868,6 +874,7 @@ export function isGrantLinkSubject(value: unknown): value is GrantLinkSubject {
  * other people depend on. A terminal's link watches its output and never types.
  */
 export const LINK_WATCH_ONLY_SUBJECTS = [
+    "polar.board",
     "place.nas",
     "place.server",
     "place.domain",
