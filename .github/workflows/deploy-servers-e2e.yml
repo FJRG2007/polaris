@@ -23,6 +23,7 @@ on:
       - "dashboard/apps/web/src/lib/deploy/wireguard/**"
       - "dashboard/apps/web/src/lib/deploy-target-service.ts"
       - "dashboard/packages/deploy/src/**"
+      - "crates/polaris-tunnel/**"
       - "dashboard/apps/web/test/e2e/deploy-servers/**"
       - ".github/workflows/deploy-servers-e2e.yml"
   pull_request:
@@ -35,6 +36,7 @@ on:
       - "dashboard/apps/web/src/lib/deploy/wireguard/**"
       - "dashboard/apps/web/src/lib/deploy-target-service.ts"
       - "dashboard/packages/deploy/src/**"
+      - "crates/polaris-tunnel/**"
       - "dashboard/apps/web/test/e2e/deploy-servers/**"
       - ".github/workflows/deploy-servers-e2e.yml"
   workflow_dispatch:
@@ -123,6 +125,22 @@ jobs:
 
       - name: Migrate the database
         run: npm run db:migrate
+
+      # The servers download the tunnel daemon by its version. A version this branch is
+      # the first to have is published only once it is on main, so it is made here and
+      # handed to them.
+      - name: Build the tunnel daemon when its version is not published yet
+        working-directory: .
+        run: |
+          image=$(sed -n 's/^export const WIREGUARD_IMAGE = "\(.*\)";$/\1/p' dashboard/apps/web/src/lib/deploy/wireguard/tunnel-config.ts)
+          [ -n "$image" ] || { echo "::error::no tunnel image named in tunnel-config.ts"; exit 1; }
+          if docker manifest inspect "$image" > /dev/null 2>&1; then
+            echo "$image is published"
+            exit 0
+          fi
+          docker build -f crates/polaris-tunnel/Dockerfile -t "$image" .
+          docker save "$image" -o "$RUNNER_TEMP/tunnel.tar"
+          echo "E2E_TUNNEL_IMAGE=$RUNNER_TEMP/tunnel.tar" >> "$GITHUB_ENV"
 
       - name: Make two servers
         run: sh apps/web/test/e2e/deploy-servers/servers.sh "$E2E_SERVERS_DIR"

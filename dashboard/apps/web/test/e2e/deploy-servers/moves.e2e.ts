@@ -12,6 +12,7 @@ import { request } from "node:http";
 import { prisma } from "@polaris/db";
 import { readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import * as hosts from "@/lib/host-service";
 import { getPorts } from "@/lib/deploy/runtime";
 import * as deploys from "@/lib/deploy-service";
@@ -30,6 +31,15 @@ import { createAuth, provisionUser, seedDefaultRoles } from "@polaris/auth";
 const dir = process.env.E2E_SERVERS_DIR ?? "";
 const addressOf = (name: string) => readFileSync(join(dir, `${name}.address`), "utf8").trim();
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Give a server the tunnel daemon this branch builds, when nobody can download it yet. */
+function handOverTunnel(name: string): void {
+    const image = process.env.E2E_TUNNEL_IMAGE;
+    if (!image) return;
+    const incus = (...args: string[]) => execFileSync("sudo", ["incus", ...args], { stdio: "inherit" });
+    incus("file", "push", image, `${name}/root/tunnel.tar`);
+    incus("exec", name, "--", "docker", "load", "-i", "/root/tunnel.tar");
+}
 
 /** Writes down each id it is given before saying so, and lists them all. */
 const SITE = [
@@ -218,6 +228,7 @@ describe("two servers", () => {
         target[name] = row.id;
         expect(row.runtime).toBe("compose");
         expect(await setUpNewServer(id, ownerId, name)).toEqual({ ok: true });
+        handOverTunnel(name);
     });
 });
 
