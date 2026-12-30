@@ -94,7 +94,7 @@ describe("the dashboard image's build context", () => {
                 return [];
             }
         });
-        expect(files).toContain("apps/web/src/app/(app)/apps/runners/secrets/page.tsx");
+        expect(files).toContain("apps/web/src/app/(app)/apps/runners/secrets/secrets-view.tsx");
         expect(files.filter((file) => excluded(file, list))).toEqual([]);
     });
 });

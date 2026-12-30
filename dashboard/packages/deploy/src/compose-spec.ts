@@ -135,6 +135,11 @@ export interface ComposeSpecService {
      *  no limit. */
     readonly cpus?: number;
     readonly memoryMb?: number;
+    /** A CI job runner cut off from the private network. Read by the host daemon
+     *  only, which adds the sidecar that does it (`crates/polaris-hostd`). */
+    readonly fenced?: boolean;
+    /** Private addresses a fenced service may still reach. */
+    readonly fenceAllow?: string[];
     /** NVIDIA cards handed to the container, every one or a count. Absent is
      *  none. */
     readonly gpus?: GpuCount;

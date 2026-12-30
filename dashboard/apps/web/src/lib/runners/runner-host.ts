@@ -29,7 +29,17 @@ import { sshMachine, withImageUse } from "@/lib/deploy/image-store-lock";
 import type { SshLease } from "@polaris/ssh";
 import type { RunnerRelease } from "./runner-release";
 import { getHostConnection, type HostConnection } from "@/lib/host-service";
-import { factsFromLog, JOB_FACTS_FILE, parseJobFacts, type RunnerIsolation } from "@polaris/core";
+import {
+    factsFromLog,
+    JOB_FACTS_FILE,
+    parseJobFacts,
+    RUNNER_FENCE_DNS,
+    RUNNER_FENCE_IMAGE,
+    runnerFenceScript,
+    RUNNER_FENCE_WAIT,
+    RUNNER_PIDS_LIMIT,
+    type RunnerIsolation
+} from "@polaris/core";
 import {
     CONTAINER_RUNNER_ROOT,
     type RunnerHandle,
@@ -179,7 +189,7 @@ echo "disk=$(df -Pk "$HOME" 2>/dev/null | awk 'NR == 2 {print $4 * 1024}')"`);
         // Held open so a sweep of this machine cannot prune the layers mid-pull.
         return withImageUse(this.machine, () =>
             this.runWithTimeout(
-                `docker pull ${quoteArg(release.image)} >/dev/null`,
+                `docker pull ${quoteArg(release.image)} >/dev/null && docker pull ${quoteArg(RUNNER_FENCE_IMAGE)} >/dev/null`,
                 PREPARE_TIMEOUT_MS
             )
         );
@@ -269,12 +279,24 @@ mv "$FILE".part "$FILE"`;
         // Written, made executable and pointed at; then the runner replaces this
         // shell, so nothing of the bootstrap survives into the job.
         const boot = [
+            // Nothing of the job's can start until the fence is up.
+            RUNNER_FENCE_WAIT,
             `printf '%s' "$POLARIS_JOB_GUARD" | base64 -d > ${guardPath}`,
             `chmod 700 ${guardPath}`,
             "unset POLARIS_JOB_GUARD",
             `export ACTIONS_RUNNER_HOOK_JOB_STARTED=${guardPath}`,
             "exec ./run.sh"
         ].join("; ");
+        const memory = `${input.limits.memoryMb}m`;
+        const caps = [
+            `--cpus ${input.limits.cpus}`,
+            `--memory ${memory} --memory-swap ${memory}`,
+            `--pids-limit ${RUNNER_PIDS_LIMIT}`,
+            "--cap-drop NET_RAW",
+            "--sysctl net.ipv6.conf.all.disable_ipv6=1",
+            ...RUNNER_FENCE_DNS.map((server) => `--dns ${server}`),
+            ...input.callback.hosts.map((entry) => `--add-host ${quoteArg(entry)}`)
+        ].join(" ");
 
         const script = `set -eu
 ${READ_PAYLOAD}
@@ -285,10 +307,12 @@ mkdir -p ${ROOT}/live
 # machine other people can usually log in to.
 (umask 077 && printf '%s' "$POLARIS_JOB_ENV" | base64 $B64 > "$ENVF")
 docker rm -f ${quoteArg(input.name)} >/dev/null 2>&1 || true
-docker run -d --name ${quoteArg(input.name)} --label ${quoteArg(RUNNER_LABEL)} \\
+docker run -d --name ${quoteArg(input.name)} --label ${quoteArg(RUNNER_LABEL)} ${caps} \\
     -e ACTIONS_RUNNER_INPUT_JITCONFIG -e POLARIS_JOB_GUARD --env-file "$ENVF" \\
     ${quoteArg(input.release.image)} sh -c ${quoteArg(boot)} >/dev/null 2>&1 || { rm -f "$ENVF"; echo "the container engine would not start the runner" >&2; exit 1; }
 rm -f "$ENVF"
+docker run --rm --network ${quoteArg(`container:${input.name}`)} --cap-drop ALL --cap-add NET_ADMIN \\
+    ${quoteArg(RUNNER_FENCE_IMAGE)} sh -c ${quoteArg(runnerFenceScript(input.callback.allow))} >/dev/null 2>&1 || { docker rm -f ${quoteArg(input.name)} >/dev/null 2>&1; echo "the network fence could not be put up, so the runner was not started" >&2; exit 1; }
 printf '%s' ${quoteArg(input.name)}`;
         return this.run(script, payload(input.jitConfig, input.guard, envFile(input.secrets)));
     }
@@ -339,6 +363,14 @@ printf '%s' "$!"`;
         if (!/^\d+$/.test(runner.handle)) return false;
         const result = await this.run(`kill -0 ${runner.handle} 2>/dev/null && echo alive || true`);
         return result.stdout === "alive";
+    }
+
+    public async diskBytes(runner: RunnerHandle): Promise<number | null> {
+        if (runner.isolation !== "container") return null;
+        const result = await this.run(
+            `docker inspect --size -f '{{.SizeRw}}' ${quoteArg(runner.handle)} 2>/dev/null || true`
+        );
+        return /^\d+$/.test(result.stdout) ? Number(result.stdout) : null;
     }
 
     /**
