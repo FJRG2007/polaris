@@ -728,7 +728,9 @@ export function isRangeTest(op: Comparison): boolean {
 
 // --- the schema -------------------------------------------------------------
 
-const nodeId = z.string().regex(/^[a-z0-9]{4,24}$/, "automations.errors.broken");
+// Any id the central engine accepts for a node: a trigger's is its node's, and a
+// narrower rule here drops that trigger unread, so it never fires.
+const nodeId = z.string().regex(/^[\w-]{1,64}$/, "automations.errors.broken");
 const clock = z
     .string({ required_error: "automations.errors.time" })
     .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "automations.errors.time");
@@ -921,11 +923,24 @@ export const triggerSchema = z.discriminatedUnion("kind", [
         kind: z.literal("change"),
         deviceId: deviceRef,
         ...targetFields,
+        targets: targetsSchema.describe(
+            // i18n-ignore read by the calling model, not shown to a person
+            'More devices this same trigger watches, as [{kind: "device", id}]: a change to any of them fires it. Use one trigger for several devices, never one per device.'
+        ),
         /** For a set: each device's change, the first one's, or the last one's. */
         behaviour: behaviourSchema.optional(),
-        attribute,
-        from: word,
-        to: word,
+        attribute: attribute.describe(
+            // i18n-ignore read by the calling model, not shown to a person
+            'What is watched. "state" is power or lock state, with the words "on", "off", "locked", "unlocked" and the like.'
+        ),
+        from: word.default("").describe(
+            // i18n-ignore read by the calling model, not shown to a person
+            'The word it changes from. "" (or left out) is any.'
+        ),
+        to: word.default("").describe(
+            // i18n-ignore read by the calling model, not shown to a person
+            'The word it changes to. "" (or left out) is any: on and off both fire it.'
+        ),
         /** Fires only once the change has lasted this long, not the moment it happens. */
         forMinutes: count(1, LIMITS.minutes).optional()
     }),
@@ -1048,7 +1063,7 @@ export const actionSchema = z.discriminatedUnion("kind", [
             })
             .describe(
                 // i18n-ignore read by the calling model, not shown to a person
-                'What each device is told. backlight-on and backlight-off switch the backlight (indicator light) of a wall switch or socket that has one, without touching its power. Name several devices in targets. For all but some, use targets [{kind: "place", id: "all"}] with only and exclude.'
+                'What each device is told. mirror keeps devices the same: every device named is switched to whatever the device that fired the run is now (on or off), those already there are left alone, and it does not set itself off again. To keep several switches or lights together use exactly two nodes: one change trigger on all of them (attribute "state", from "", to "") and one mirror step naming all of them. backlight-on and backlight-off switch the backlight (indicator light) of a wall switch or socket that has one, without touching its power. Name several devices in targets. For all but some, use targets [{kind: "place", id: "all"}] with only and exclude.'
             ),
         /** What to set, for the actions that set something. */
         setting: settingSchema
@@ -1306,7 +1321,7 @@ function checkRange(
 
 /** A state or door word has to be one this app knows; a reading is whatever the
  *  sensor sends. Empty is allowed where "any" is meant. */
-function checkWord(
+export function checkWord(
     context: z.RefinementCtx,
     attribute: AutomationAttribute,
     value: string,
