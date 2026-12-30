@@ -115,7 +115,7 @@ describe("chess on one device", () => {
 
     it("holds a dragged piece on its lines, so a sideways drag still lands on the file", () => {
         render(<LocalMatch kind="chess" names={["Ana", "Ben"]} />);
-        // An 800-pixel board: e2's centre is at (450, 650), e4's at (450, 450).
+        // An 800-pixel board: e2's center is at (450, 650), e4's at (450, 450).
         const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
             ...{ left: 0, top: 0, right: 800, bottom: 800, x: 0, y: 0 },
             ...{ width: 800, height: 800, toJSON: () => ({}) }
