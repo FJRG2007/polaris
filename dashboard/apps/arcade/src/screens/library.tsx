@@ -6,6 +6,7 @@
  *  only that it has them and how many public ones are open. */
 
 import Link from "next/link";
+import { useProgress } from "./progress/use-progress";
 import { useArcadeT } from "./i18n";
 import { GameCover } from "./game-cover";
 import { PlayOnTv, useHasTv } from "./play-on-tv";
@@ -28,6 +29,15 @@ function matches(haystack: string, query: string): boolean {
     const words = fold(query).split(/\s+/).filter(Boolean);
     const folded = fold(haystack);
     return words.every((word) => folded.includes(word));
+}
+
+/** The reader's level across every game, once there is something to show. */
+function ProfileSummary() {
+    const t = useArcadeT();
+    const { data } = useProgress(null);
+    if (!data?.overall.played) return null;
+    const { level, wins } = data.overall;
+    return <p className="mt-1 text-sm font-medium">{t("progress.profile", { level, wins })}</p>;
 }
 
 export function GamesScreen({ together }: { together: boolean }) {
@@ -76,6 +86,7 @@ export function GamesScreen({ together }: { together: boolean }) {
                 <div className="min-w-0 flex-[1_1_16rem]">
                     <h1 className="text-xl font-semibold">{t("title")}</h1>
                     <p className="mt-1 text-sm text-muted-foreground">{t("intro")}</p>
+                    <ProfileSummary />
                 </div>
                 <Button asChild variant="outline" className="ms-auto max-sm:w-full">
                     <Link href="/games/controllers">

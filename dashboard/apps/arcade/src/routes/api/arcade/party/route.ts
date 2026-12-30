@@ -21,16 +21,25 @@ const bodySchema = z
         /** The opener plays on this device too, rather than only showing the game. */
         play: z.boolean(),
         guests: z.boolean(),
+        /** One person against the computer, which holds every other seat. */
+        computer: z
+            .object({ level: z.enum(["easy", "hard"]), name: z.string().trim().min(1).max(30) })
+            .strict()
+            .optional(),
         /** The house rules, checked against the game's own below. */
         rules: z.record(z.string(), z.unknown()).optional()
     })
     .strict();
 
 export async function POST(request: Request): Promise<Response> {
-    const user = await player(true);
+    const user = await player(false);
     if (user instanceof Response) return user;
     const body = await http.readBody(request, bodySchema);
     if (!body) return http.refuse("invalid");
+    // Playing with others needs its own permission; the computer is nobody else
+    const alone = body.computer !== undefined && body.kind !== "quiz";
+    if (!alone && !(await host.session.sessionCan(user, "arcade.calls")))
+        return http.refuse("denied");
     const rules = parseRules(body.kind, body.rules ?? {});
     if (!rules) return http.refuse("invalid");
     const key = `arcade-party:open:${user.id}`;
@@ -46,9 +55,10 @@ export async function POST(request: Request): Promise<Response> {
         kind: body.kind,
         ownerId: user.id,
         quiz,
-        guests: guestsAllowed(await readGuestPolicy(), body.guests),
-        playAs: body.play ? (name.success ? name.data : "1") : null,
-        rooms: matchRooms,
+        guests: !alone && guestsAllowed(await readGuestPolicy(), body.guests),
+        playAs: body.play || alone ? (name.success ? name.data : "1") : null,
+        rooms: alone ? undefined : matchRooms,
+        computer: alone ? body.computer : undefined,
         rules
     });
     return opened ? http.answer(opened) : http.refuse("full");

@@ -9,6 +9,7 @@
  */
 
 import * as engine from "./engine";
+import * as progress from "../progress/round";
 import type { Level } from "./ai";
 import { RACE_THINK_MS, THINK_MS, computerAction } from "./computer";
 import { isRaceKind } from "./race/rules";
@@ -61,6 +62,13 @@ export interface MatchRooms {
     close(channelId: string): Promise<void>;
 }
 
+/** Where a finished match's results go, one per account that played it. */
+export type MatchRecorder = (result: progress.MatchResult) => Promise<void>;
+
+// Loaded when a match ends, so holding matches needs no database
+const recordProgress: MatchRecorder = async (result) =>
+    (await import("../progress/record")).recordMatch(result);
+
 export type PartyEvent =
     | { type: "view"; view: engine.MatchView }
     | { type: "chat"; message: ChatMessage }
@@ -89,6 +97,11 @@ interface Entry {
     readonly rooms: MatchRooms | null;
     /** The account behind each seat token that has one. */
     readonly accounts: Map<string, string>;
+    /** The account each player is, for progress; a guest has none. */
+    readonly people: Map<string, string>;
+    readonly record: MatchRecorder;
+    /** The round being played, for its result. */
+    round: progress.Round | null;
     channelId: string | null;
     /** The conversation's writes, one after another. */
     roomWork: Promise<void>;
@@ -175,7 +188,7 @@ function wind(entry: Entry) {
     entry.clock = setTimeout(
         () => {
             const next = engine.tick(entry.match, Date.now());
-            if (next) entry.match = next;
+            if (next) advance(entry, next);
             wind(entry);
             broadcast(entry);
         },
@@ -200,9 +213,22 @@ function touch(entry: Entry) {
     entry.idle.unref?.();
 }
 
+/** Puts the match forward, recording its result where this ends it. */
+function advance(entry: Entry, match: engine.Match) {
+    const before = entry.match;
+    entry.match = match;
+    const seats = { accounts: entry.people, computers: entry.computers };
+    const { round, results } = progress.follow(entry.round, before, match, seats, Date.now());
+    entry.round = round;
+    for (const result of results)
+        void entry
+            .record(result)
+            .catch((error: unknown) => console.warn("arcade: progress not recorded", error));
+}
+
 function update(entry: Entry, match: engine.Match) {
     const wait = onlyCounts(entry.match, match) ? QUIET_BROADCAST_MS : BROADCAST_MS;
-    entry.match = match;
+    advance(entry, match);
     touch(entry);
     wind(entry);
     broadcast(entry, wait);
@@ -389,6 +415,9 @@ export function openMatch(options: {
     rooms?: MatchRooms;
     /** Checked by whoever opens it; the standard ones where left out. */
     rules?: HouseRules;
+    /** The computer takes every other seat at once: one person's own match. */
+    computer?: { level: Level; name: string };
+    record?: MatchRecorder;
 }): { code: string; token: string; screen: string } | null {
     const owned = [...matches.values()].filter((each) => each.ownerId === options.ownerId);
     // The owner's oldest makes way: an abandoned tab leaves one behind
@@ -403,6 +432,9 @@ export function openMatch(options: {
         guests: options.guests,
         rooms: options.guests || options.kind === "quiz" ? null : (options.rooms ?? null),
         accounts: new Map(),
+        people: new Map(),
+        record: options.record ?? recordProgress,
+        round: null,
         channelId: null,
         roomWork: Promise.resolve(),
         held,
@@ -426,9 +458,11 @@ export function openMatch(options: {
         if (joined) {
             entry.match = joined;
             entry.players.set(entry.hostToken, id);
+            entry.people.set(id, options.ownerId);
         }
     }
     matches.set(entry.code, entry);
+    if (options.computer) seatComputers(entry, options.computer);
     touch(entry);
     return { code: entry.code, token: entry.hostToken, screen: entry.screenToken };
 }
@@ -436,6 +470,15 @@ export function openMatch(options: {
 export function matchInfo(code: string): { kind: PartyKind; guests: boolean } | null {
     const entry = matches.get(code);
     return entry ? { kind: entry.match.kind, guests: entry.guests } : null;
+}
+
+function seatComputers(entry: Entry, computer: { level: Level; name: string }) {
+    const seats = engine.maxPlayers(entry.match);
+    for (let number = 1; entry.match.players.length < seats; number += 1) {
+        const name = seats > 2 ? `${computer.name} ${number}` : computer.name;
+        const action = { type: "computer" as const, level: computer.level, name };
+        if (!seatComputer(entry, { host: true, playerId: null }, action)) return;
+    }
 }
 
 /** What a chat invite to a match is checked against, or null once it is gone or
@@ -457,7 +500,9 @@ export function hostsMatch(code: string, held: string, ownerId: string): PartyKi
 export function joinByCode(
     code: string,
     name: string,
-    userId?: string
+    userId?: string,
+    /** The account progress is recorded for, where it differs from the chat's. */
+    recordAs = userId
 ): { token: string } | "missing" | "full" | "taken" {
     const entry = matches.get(code);
     if (!entry) return "missing";
@@ -471,6 +516,7 @@ export function joinByCode(
     }
     const held = token();
     entry.players.set(held, id);
+    if (recordAs) entry.people.set(id, recordAs);
     update(entry, next);
     if (userId) {
         entry.accounts.set(held, userId);

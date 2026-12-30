@@ -805,5 +805,152 @@
         "strategy": "Estrategia",
         "quiz": "Trivia",
         "open-world": "Mundo abierto"
+    },
+    "progress": {
+        "title": "Tu progreso",
+        "level": "Nivel {level}",
+        "xp": "{xp} de {to} XP",
+        "notifyTitle": "{count, plural, one {Logro desbloqueado} other {# logros desbloqueados}}",
+        "played": "Jugadas",
+        "wins": "Ganadas",
+        "losses": "Derrotas",
+        "draws": "Empates",
+        "winRate": "% victorias",
+        "streak": "Racha",
+        "bestStreak": "Mejor racha",
+        "bestScore": "Mejor marca",
+        "fastestWin": "Más rápida",
+        "serverOnly": "Cuentan las partidas en tele, en línea o contra la máquina. Las de un solo dispositivo por turnos, no.",
+        "achievements": {
+            "firstWin": {
+                "title": "Estreno",
+                "body": "Gana una partida."
+            },
+            "tenWins": {
+                "title": "Van diez",
+                "body": "Gana diez partidas."
+            },
+            "regular": {
+                "title": "Habitual",
+                "body": "Juega 25 partidas."
+            },
+            "streak": {
+                "title": "En racha",
+                "body": "Gana tres seguidas."
+            },
+            "beatHard": {
+                "title": "Máquina vencida",
+                "body": "Vence a la máquina difícil."
+            },
+            "allRounder": {
+                "title": "Todoterreno",
+                "body": "Gana en cinco juegos distintos."
+            },
+            "veteran": {
+                "title": "Veterano",
+                "body": "Llega al nivel 10."
+            },
+            "flawless": {
+                "title": "Impecable",
+                "body": "Acierta un cuestionario entero."
+            },
+            "fullHouse": {
+                "title": "Sala llena",
+                "body": "Gana un cuestionario de diez o más."
+            },
+            "diagonal": {
+                "title": "En diagonal",
+                "body": "Gana con una línea diagonal."
+            },
+            "quick": {
+                "title": "Relámpago",
+                "body": "Gana con las menos jugadas."
+            },
+            "untouched": {
+                "title": "Intacto",
+                "body": "Gana sin recibir impactos."
+            },
+            "bombFinish": {
+                "title": "Gran final",
+                "body": "Remata la flota con una bomba."
+            },
+            "echo": {
+                "title": "Buen oído",
+                "body": "Halla dos barcos por sónar."
+            },
+            "corners": {
+                "title": "Cuatro esquinas",
+                "body": "Gana con todas las esquinas."
+            },
+            "wipeout": {
+                "title": "Arrasada",
+                "body": "No dejes fichas rivales."
+            },
+            "leaper": {
+                "title": "Saltarín",
+                "body": "Encadena saltos dos veces."
+            },
+            "royalty": {
+                "title": "Corte real",
+                "body": "Gana con tres damas."
+            },
+            "chain": {
+                "title": "En cadena",
+                "body": "Cierra cuatro cajas seguidas."
+            },
+            "shutout": {
+                "title": "En blanco",
+                "body": "Deja al rival sin cajas."
+            },
+            "harvest": {
+                "title": "Cosecha",
+                "body": "Captura seis piedras de golpe."
+            },
+            "landslide": {
+                "title": "Paliza",
+                "body": "Gana por veinte piedras."
+            },
+            "scholar": {
+                "title": "Del pastor",
+                "body": "Mate en cuatro jugadas o menos."
+            },
+            "castleMate": {
+                "title": "Mate enroque",
+                "body": "Da mate al enrocar."
+            },
+            "underpromotion": {
+                "title": "Nada de dama",
+                "body": "Corona otra pieza y gana."
+            },
+            "hunter": {
+                "title": "Cazador",
+                "body": "Come tres fichas en una partida."
+            },
+            "unscathed": {
+                "title": "Ileso",
+                "body": "Gana sin que te coman."
+            },
+            "phoenix": {
+                "title": "Fénix",
+                "body": "Gana tras caer en la muerte."
+            },
+            "flock": {
+                "title": "Bandada",
+                "body": "Cae en tres ocas."
+            }
+        },
+        "locked": "Bloqueado",
+        "secret": "Logro secreto",
+        "secretHint": "Sigue jugando para hallarlo.",
+        "leaderboard": "Clasificación",
+        "leaderboardEmpty": "Aquí salen amigos y gente de tus organizaciones cuando jueguen.",
+        "share": "Mostrarme en clasificaciones",
+        "you": "Tú",
+        "more": "Ver más",
+        "failed": "No se pudo cargar tu progreso.",
+        "retry": "Reintentar",
+        "rowWins": "{wins} ganadas",
+        "profile": "Nivel {level} - {wins} victorias",
+        "heading": "Logros"
     }
 }

@@ -1,0 +1,127 @@
+/**
+ * Writes a finished match into an account's progress. Only the server calls
+ * this, with results it read off its own match: no route takes a result.
+ * Recording the same match twice for the same account changes nothing.
+ */
+
+import { prisma } from "@polaris/db";
+import { host } from "@polaris/app-host";
+import type { MatchResult } from "./round";
+import { levelOf, matchXp, XP } from "./levels";
+import { ACHIEVEMENTS, met, type Achievement } from "./achievements";
+
+export async function recordMatch(result: MatchResult): Promise<void> {
+    const fresh = await write(result);
+    if (fresh.length) await announce(result, fresh);
+}
+
+function write(result: MatchResult): Promise<Achievement[]> {
+    const { userId, game, matchId, outcome, score, durationMs } = result;
+    const won = outcome === "win";
+    const xp = matchXp(outcome, result.mode);
+    return prisma.$transaction(async (tx) => {
+        const added = await tx.arcadeMatchResult.createMany({
+            data: [
+                {
+                    matchId,
+                    userId,
+                    game,
+                    mode: result.mode,
+                    opponent: result.opponent,
+                    outcome,
+                    score,
+                    durationMs,
+                    xp
+                }
+            ],
+            skipDuplicates: true
+        });
+        if (added.count === 0) return [];
+        const counts = {
+            played: 1,
+            wins: won ? 1 : 0,
+            losses: outcome === "loss" ? 1 : 0,
+            draws: outcome === "draw" ? 1 : 0,
+            xp
+        };
+        // The upsert locks the row, so nobody else changes the streak meanwhile
+        const row = await tx.arcadeGameProgress.upsert({
+            where: { userId_game: { userId, game } },
+            create: { userId, game, ...counts },
+            update: {
+                played: { increment: counts.played },
+                wins: { increment: counts.wins },
+                losses: { increment: counts.losses },
+                draws: { increment: counts.draws },
+                xp: { increment: counts.xp }
+            }
+        });
+        const streak = won ? row.streak + 1 : outcome === "solo" ? row.streak : 0;
+        const bests = {
+            streak,
+            bestStreak: Math.max(row.bestStreak, streak),
+            bestScore: score === null ? row.bestScore : Math.max(row.bestScore ?? score, score),
+            fastestWinMs: won
+                ? Math.min(row.fastestWinMs ?? durationMs, durationMs)
+                : row.fastestWinMs
+        };
+        await tx.arcadeGameProgress.update({
+            where: { userId_game: { userId, game } },
+            data: bests
+        });
+
+        const [all, held] = await Promise.all([
+            // One row a game, so this is never more than a handful
+            tx.arcadeGameProgress.findMany({
+                where: { userId },
+                select: { wins: true, xp: true }
+            }),
+            tx.arcadeAchievement.findMany({ where: { userId }, select: { achievementId: true } })
+        ]);
+        const facts = {
+            stats: {
+                played: row.played,
+                wins: row.wins,
+                bestStreak: bests.bestStreak,
+                level: levelOf(all.reduce((sum, each) => sum + each.xp, 0)),
+                gamesWon: all.filter((each) => each.wins > 0).length
+            },
+            events: result.events,
+            won
+        };
+        const unlocked = new Set(held.map((each) => each.achievementId));
+        const fresh = ACHIEVEMENTS.filter(
+            (each) =>
+                (each.game === null || each.game === game) &&
+                !unlocked.has(each.id) &&
+                met(each.condition, facts)
+        );
+        if (fresh.length) {
+            await tx.arcadeAchievement.createMany({
+                data: fresh.map((each) => ({ userId, achievementId: each.id })),
+                skipDuplicates: true
+            });
+            await tx.arcadeGameProgress.update({
+                where: { userId_game: { userId, game } },
+                data: { xp: { increment: fresh.length * XP.achievement } }
+            });
+        }
+        return fresh;
+    });
+}
+
+/** One notice a match, in the player's own language. */
+async function announce(result: MatchResult, fresh: readonly Achievement[]) {
+    const { arcadeCatalogs } = await import("../../../messages");
+    const locale = await host.i18nLocaleService.getUserLocale(result.userId);
+    const t = arcadeCatalogs.translator(locale, "arcade");
+    await host.notificationsDispatch.notify({
+        userId: result.userId,
+        event: "arcade.achievement",
+        title: t("progress.notifyTitle", { count: fresh.length }),
+        body: fresh.map((each) => t(`progress.achievements.${each.words}.title` as never)).join(", "),
+        href: "/games",
+        level: "success",
+        dedupKey: `arcade.achievement:${result.matchId}`
+    });
+}

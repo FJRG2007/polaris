@@ -1,6 +1,6 @@
 {
     "name": "@polaris-app/arcade",
-    "version": "0.1.4",
+    "version": "0.1.8",
     "private": true,
     "type": "module",
     "description": "Games: games people play on their own or together in a call. An installable Polaris app.",
@@ -98,7 +98,25 @@
             "events": [],
             "automationSteps": [],
             "automationNodes": [],
-            "notificationKinds": [],
+            "notificationKinds": [
+                {
+                    "id": "arcade.achievement",
+                    "label": {
+                        "en-US": "Achievement unlocked",
+                        "es-ES": "Logro desbloqueado"
+                    },
+                    "description": {
+                        "en-US": "An achievement you unlocked in a match.",
+                        "es-ES": "Un logro que has desbloqueado en una partida."
+                    },
+                    "level": "success",
+                    "target": "/games",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                }
+            ],
             "mcpTools": [],
             "mcpSearch": [],
             "mcpResources": [],

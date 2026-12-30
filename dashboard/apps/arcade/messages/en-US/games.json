@@ -805,5 +805,152 @@
         "strategy": "Strategy",
         "quiz": "Quiz",
         "open-world": "Open world"
+    },
+    "progress": {
+        "title": "Your progress",
+        "level": "Level {level}",
+        "xp": "{xp} of {to} XP",
+        "notifyTitle": "{count, plural, one {Achievement unlocked} other {# achievements unlocked}}",
+        "played": "Played",
+        "wins": "Wins",
+        "losses": "Losses",
+        "draws": "Draws",
+        "winRate": "Win rate",
+        "streak": "Streak",
+        "bestStreak": "Best streak",
+        "bestScore": "Best score",
+        "fastestWin": "Fastest win",
+        "serverOnly": "Matches on a TV, online or against the computer count. Games passed around one device do not.",
+        "achievements": {
+            "firstWin": {
+                "title": "First win",
+                "body": "Win a match."
+            },
+            "tenWins": {
+                "title": "Ten wins",
+                "body": "Win ten matches."
+            },
+            "regular": {
+                "title": "Regular",
+                "body": "Play 25 matches."
+            },
+            "streak": {
+                "title": "On a roll",
+                "body": "Win three in a row."
+            },
+            "beatHard": {
+                "title": "Machine beaten",
+                "body": "Beat the hard computer."
+            },
+            "allRounder": {
+                "title": "All-rounder",
+                "body": "Win in five different games."
+            },
+            "veteran": {
+                "title": "Veteran",
+                "body": "Reach level 10."
+            },
+            "flawless": {
+                "title": "Flawless",
+                "body": "Answer a whole quiz right."
+            },
+            "fullHouse": {
+                "title": "Full house",
+                "body": "Win a quiz of ten or more."
+            },
+            "diagonal": {
+                "title": "Sideways",
+                "body": "Win with a diagonal line."
+            },
+            "quick": {
+                "title": "Lightning",
+                "body": "Win in the fewest moves."
+            },
+            "untouched": {
+                "title": "Untouched",
+                "body": "Win without being hit."
+            },
+            "bombFinish": {
+                "title": "Grand finale",
+                "body": "Finish a fleet with a bomb."
+            },
+            "echo": {
+                "title": "Good ears",
+                "body": "Find two ships by sonar."
+            },
+            "corners": {
+                "title": "Four corners",
+                "body": "Win holding every corner."
+            },
+            "wipeout": {
+                "title": "Wipeout",
+                "body": "Leave no rival discs."
+            },
+            "leaper": {
+                "title": "Leapfrog",
+                "body": "Chain jumps twice in a match."
+            },
+            "royalty": {
+                "title": "Royal court",
+                "body": "Win with three kings."
+            },
+            "chain": {
+                "title": "Box chain",
+                "body": "Close four boxes in a row."
+            },
+            "shutout": {
+                "title": "Shutout",
+                "body": "Leave the rival no boxes."
+            },
+            "harvest": {
+                "title": "Harvest",
+                "body": "Capture six stones at once."
+            },
+            "landslide": {
+                "title": "Landslide",
+                "body": "Win by twenty stones."
+            },
+            "scholar": {
+                "title": "Scholar",
+                "body": "Mate within four moves."
+            },
+            "castleMate": {
+                "title": "Castle mate",
+                "body": "Deliver mate by castling."
+            },
+            "underpromotion": {
+                "title": "Not a queen",
+                "body": "Underpromote and win."
+            },
+            "hunter": {
+                "title": "Hunter",
+                "body": "Capture three pawns in a match."
+            },
+            "unscathed": {
+                "title": "Unscathed",
+                "body": "Win without losing a pawn."
+            },
+            "phoenix": {
+                "title": "Phoenix",
+                "body": "Win after landing on death."
+            },
+            "flock": {
+                "title": "Whole flock",
+                "body": "Land on three geese."
+            }
+        },
+        "locked": "Locked",
+        "secret": "Secret achievement",
+        "secretHint": "Keep playing to find it.",
+        "leaderboard": "Leaderboard",
+        "leaderboardEmpty": "Friends and people in your organizations appear here once they play.",
+        "share": "Show me on leaderboards",
+        "you": "You",
+        "more": "Show more",
+        "failed": "Your progress could not be loaded.",
+        "retry": "Try again",
+        "rowWins": "{wins} wins",
+        "profile": "Level {level} - {wins} wins",
+        "heading": "Achievements"
     }
 }

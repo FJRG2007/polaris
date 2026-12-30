@@ -542,6 +542,11 @@ model User {
     // The @ picker in a large room walks people in name order up to its limit.
     @@index([name])
     arcadeQuizzes ArcadeQuiz[]
+
+    arcadeResults      ArcadeMatchResult[]
+    arcadeProgress     ArcadeGameProgress[]
+    arcadeAchievements ArcadeAchievement[]
+    arcadeProfile      ArcadeProfile?
 }
 
 // What somebody last searched for, so the panel opens on their own work.
@@ -24888,4 +24893,66 @@ model ResourceScope {
     updatedAt     DateTime @updatedAt
 
     @@unique([principalType, principalId, app])
+}
+
+// One finished match as one account played it, written by the server that ran
+// the match. Unique per match and account, so recording it again adds nothing.
+model ArcadeMatchResult {
+    id         String   @id @default(uuid(7)) @db.Uuid
+    matchId    String   @db.Uuid
+    userId     String   @db.Uuid
+    game       String
+    // online | bot
+    mode       String
+    // person | guest | bot | none
+    opponent   String
+    // win | loss | draw | solo
+    outcome    String
+    score      Int?
+    durationMs Int
+    xp         Int
+    createdAt  DateTime @default(now())
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@unique([matchId, userId])
+    @@index([userId, game, createdAt])
+}
+
+// The running totals of one account in one game, kept so a leaderboard page is
+// one indexed read rather than a sum over every match.
+model ArcadeGameProgress {
+    userId       String @db.Uuid
+    game         String
+    played       Int    @default(0)
+    wins         Int    @default(0)
+    losses       Int    @default(0)
+    draws        Int    @default(0)
+    streak       Int    @default(0)
+    bestStreak   Int    @default(0)
+    bestScore    Int?
+    fastestWinMs Int?
+    xp           Int    @default(0)
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@id([userId, game])
+    @@index([game, xp(sort: Desc), userId])
+}
+
+model ArcadeAchievement {
+    userId        String   @db.Uuid
+    achievementId String
+    unlockedAt    DateTime @default(now())
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@id([userId, achievementId])
+}
+
+model ArcadeProfile {
+    userId            String  @id @db.Uuid
+    leaderboardHidden Boolean @default(false)
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
