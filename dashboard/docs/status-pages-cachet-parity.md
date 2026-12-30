@@ -55,15 +55,15 @@ it), **gap** (not built), **n/a** (does not apply, with the reason).
 | --- | --- | --- | --- | --- | --- | --- |
 | Investigating, identified, monitoring, resolved | yes | yes | yes | yes | `SP/model/incidents.ts` | has |
 | Updates timeline | yes | yes | yes | yes | `SP/screens/status-view.tsx` | has |
-| Affected components | with a status each | with an impact each | with an impact | yes | list only (StatusIncident.componentIds) | gap: per-component impact |
-| Markdown in messages | yes | yes | yes | - | plain text | gap |
-| Incident templates | yes (variables) | - | alert templates | - | none | gap |
-| Past or retroactive incident, edit and backdate | yes | yes | yes | - | start is "now" (`SP/lib/manage.ts` openIncident) | gap |
-| Opened and resolved automatically by checks | - | yes | yes (alerts) | yes | alerts only, no public incident (`MON/alerts.ts`) | gap |
-| Link to one incident | yes | yes | yes | - | none | gap |
-| History beyond 14 days, by date | yes | yes | yes | 30 days | 14 days (`SP/lib/public.ts`) | gap |
-| Long-running incident reminder | yes | yes | - | escalation | none | gap |
-| Commander, severity, postmortem, Slack channel | - | yes | acknowledge | - | impact only | gap |
+| Affected components | with a status each | with an impact each | with an impact | yes | list only (StatusIncident.componentIds) | done I (impact per component, test `incidents.test.ts`) |
+| Markdown in messages | yes | yes | yes | - | plain text | done I (`SP/screens/markdown.tsx`, `marked` lexer, no HTML; test `incidents.test.ts`) |
+| Incident templates | yes (variables) | - | alert templates | - | none | done I (`{components}`, `{date}`, `{time}`) |
+| Past or retroactive incident, edit and backdate | yes | yes | yes | - | start is "now" (`SP/lib/manage.ts` openIncident) | done I (incident and update editing; test `incidents.test.ts`) |
+| Opened and resolved automatically by checks | - | yes | yes (alerts) | yes | alerts only, no public incident (`MON/alerts.ts`) | done I (per page, off by default; `SP/lib/automation.ts`; test `incidents.test.ts`) |
+| Link to one incident | yes | yes | yes | - | none | done I (`/status/<slug>/incident/<id>`) |
+| History beyond 14 days, by date | yes | yes | yes | 30 days | 14 days (`SP/lib/public.ts`) | done I (`/status/<slug>/history`, newest first, 20 a page) |
+| Long-running incident reminder | yes | yes | - | escalation | none | done I (to the page's author, 4/24/72 h or never) |
+| Commander, severity, postmortem, Slack channel | - | yes | acknowledge | - | impact only | done I for commander, severity (impact) and postmortem; Slack channel per incident needs a Slack app of the operator's: gap |
 
 ## Maintenance
 
@@ -71,8 +71,8 @@ it), **gap** (not built), **n/a** (does not apply, with the reason).
 | --- | --- | --- | --- | --- | --- | --- |
 | Scheduled window with affected components | yes | yes | yes | yes | StatusMaintenance, `SP/screens/forms.tsx` | has |
 | Window pauses alerts | - | yes (pause or continue) | yes | yes | `MON/runner.ts` inMaintenance | has |
-| Edit or reschedule, with updates | yes | yes | yes | yes | create and delete only | gap |
-| Recurring windows | - | - | yes (RRULE) | - | none | gap |
+| Edit or reschedule, with updates | yes | yes | yes | yes | create and delete only | done I |
+| Recurring windows | - | - | yes (RRULE) | - | none | done I (daily, weekly, monthly in UTC, until a date; alerts pause as for any window; test `incidents.test.ts`) |
 
 ## Metrics
 

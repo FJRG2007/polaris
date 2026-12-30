@@ -25,6 +25,8 @@ export type PageTarget =
     | { readonly slug: string }
     | { readonly components: readonly string[] }
     | { readonly group: string }
+    | { readonly template: string }
+    | { readonly update: string }
     | { readonly incident: string }
     | { readonly maintenance: string };
 
@@ -59,6 +61,20 @@ async function pageIdsOf(target: PageTarget): Promise<(string | null)[]> {
             select: { pageId: true }
         });
         return [group?.pageId ?? null];
+    }
+    if ("template" in target) {
+        const template = await prisma.statusTemplate.findUnique({
+            where: { id: target.template },
+            select: { pageId: true }
+        });
+        return [template?.pageId ?? null];
+    }
+    if ("update" in target) {
+        const update = await prisma.statusIncidentUpdate.findUnique({
+            where: { id: target.update },
+            select: { incident: { select: { pageId: true } } }
+        });
+        return [update?.incident.pageId ?? null];
     }
     if ("incident" in target) {
         const incident = await prisma.statusIncident.findUnique({

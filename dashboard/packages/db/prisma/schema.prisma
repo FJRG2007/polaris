@@ -18616,11 +18616,18 @@ model StatusPage {
     subscribersEnabled Boolean @default(true)
     // How many days of uptime the public page draws: 30, 60 or 90.
     historyDays Int      @default(90)
+    // Whether the monitors open and resolve incidents on their own, and the
+    // language those are written in.
+    autoIncidents      Boolean @default(false)
+    autoIncidentLocale String  @default("en-US")
+    // Hours an open incident may go without news before its author is told; 0 never.
+    remindHours Int      @default(24)
     createdAt   DateTime @default(now())
     updatedAt   DateTime @updatedAt
 
     components  StatusComponent[]
     groups      StatusComponentGroup[]
+    templates   StatusTemplate[]
     incidents   StatusIncident[]
     maintenance StatusMaintenance[]
     subscribers StatusSubscriber[]
@@ -18814,6 +18821,14 @@ model StatusIncident {
     componentIds String[]  @db.Uuid
     startedAt    DateTime  @default(now())
     resolvedAt   DateTime?
+    // { componentId: degraded | partial | down } while the incident is open.
+    componentImpacts Json    @default("{}")
+    // Who is running it; never shown publicly.
+    commander    String    @default("")
+    postmortem   String    @default("")
+    // Set on an incident the monitors opened, to the component that failed.
+    autoComponentId String? @db.Uuid
+    remindedAt   DateTime?
     createdAt    DateTime  @default(now())
     updatedAt    DateTime  @updatedAt
 
@@ -18850,12 +18865,45 @@ model StatusMaintenance {
     notify          Boolean   @default(true)
     startNotifiedAt DateTime?
     endNotifiedAt   DateTime?
+    // "" | daily | weekly | monthly, counted from the anchor until `until`.
+    recurrence       String    @default("")
+    recurrenceAnchor DateTime?
+    recurrenceUntil  DateTime?
+
+    updates StatusMaintenanceUpdate[]
 
     page StatusPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
 
     @@index([pageId, endsAt])
     @@index([startNotifiedAt, startsAt])
     @@index([endNotifiedAt, endsAt])
+}
+
+// News posted on a maintenance window.
+model StatusMaintenanceUpdate {
+    id            String   @id @default(uuid(7)) @db.Uuid
+    maintenanceId String   @db.Uuid
+    body          String
+    createdAt     DateTime @default(now())
+
+    maintenance StatusMaintenance @relation(fields: [maintenanceId], references: [id], onDelete: Cascade)
+
+    @@index([maintenanceId, createdAt])
+}
+
+// A ready-written incident for a page.
+model StatusTemplate {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    pageId    String   @db.Uuid
+    name      String
+    title     String
+    body      String
+    impact    String   @default("minor")
+    createdAt DateTime @default(now())
+
+    page StatusPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+    @@index([pageId, createdAt])
 }
 
 // Somebody who asked to hear about a page: an address, a webhook or an account

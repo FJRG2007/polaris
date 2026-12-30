@@ -70,7 +70,12 @@
         "deleteBody": "Removes the page, its components, checks, history and incidents. This cannot be undone.",
         "delete": "Delete page",
         "history": "Uptime history",
-        "historyDays": "{days} days"
+        "historyDays": "{days} days",
+        "remind": "Remind me",
+        "remindAfter": "After {hours} h without news",
+        "remindNever": "Never",
+        "auto": "Automatic incidents",
+        "autoHint": "Monitors open and resolve incidents on their own."
     },
     "public": {
         "openIncidents": "Current incidents",
@@ -88,7 +93,9 @@
         "uptime": "{percent}% uptime",
         "today": "Today",
         "pastIncidents": "Past incidents",
-        "noPastIncidents": "No incidents in the last 14 days."
+        "noPastIncidents": "No incidents in the last 14 days.",
+        "history": "Incident history",
+        "older": "Older incidents"
     },
     "state": {
         "operational": "Operational",
@@ -183,7 +190,16 @@
         "none": "No incidents.",
         "postUpdate": "Post update",
         "reopen": "Reopen",
-        "delete": "Delete incident"
+        "delete": "Delete incident",
+        "editTitle": "Edit incident",
+        "editUpdate": "Edit update",
+        "started": "Started",
+        "startedHint": "Empty means now.",
+        "ended": "Ended",
+        "commander": "Run by",
+        "postmortem": "Postmortem",
+        "markdown": "Markdown works.",
+        "noChange": "No change"
     },
     "maintenance": {
         "heading": "Maintenance",
@@ -195,7 +211,16 @@
         "ends": "Ends",
         "details": "Details",
         "none": "Nothing scheduled.",
-        "delete": "Delete maintenance"
+        "delete": "Delete maintenance",
+        "editTitle": "Edit maintenance",
+        "repeat": "Repeats",
+        "repeats": {
+            "none": "Never",
+            "daily": "Every day",
+            "weekly": "Every 7 days",
+            "monthly": "Monthly"
+        },
+        "until": "Until"
     },
     "deleteKind": {
         "page": "status page",
@@ -203,7 +228,8 @@
         "check": "check",
         "incident": "incident",
         "maintenance": "maintenance",
-        "group": "group"
+        "group": "group",
+        "template": "template"
     },
     "domain": {
         "heading": "Custom domain",
@@ -315,5 +341,22 @@
             "collapsed": "Collapsed",
             "incident": "Expanded during incidents"
         }
+    },
+    "template": {
+        "heading": "Templates",
+        "add": "New template",
+        "newTitle": "New template",
+        "editTitle": "Edit template",
+        "delete": "Delete template",
+        "use": "Template",
+        "blank": "None",
+        "variables": "{components}, {date} and {time} are filled in."
+    },
+    "auto": {
+        "title": "{name} is not responding",
+        "opened": "Monitoring detected that {name} is down.",
+        "recovered": "{name} is responding again.",
+        "staleTitle": "No news on: {title}",
+        "staleBody": "Open for {hours} h without an update."
     }
 }

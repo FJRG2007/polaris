@@ -21,7 +21,9 @@ describe("pageInput", () => {
             description: "",
             published: false,
             subscribersEnabled: true,
-            historyDays: 90
+            historyDays: 90,
+            autoIncidents: false,
+            remindHours: 24
         });
         expect(normalizeSlug("My__Page  Two")).toBe("my-page-two");
     });

@@ -21,7 +21,10 @@ import {
     groupInput,
     moveInput,
     idInput,
+    incidentEditInput,
     incidentInput,
+    noteInput,
+    templateInput,
     incidentUpdateInput,
     maintenanceInput,
     pageInput
@@ -73,8 +76,11 @@ export async function savePageAction(input: unknown): Promise<Outcome<{ id: stri
     // A new page is made by whoever runs status pages; an existing one is
     // also kept by the people it was shared with.
     const pageId = id.data.id;
-    if (!pageId) return outcome((userId) => manage.savePage(null, page.data, userId));
-    return pageOutcome([{ page: pageId }], (userId) => manage.savePage(pageId, page.data, userId));
+    const locale = await host.i18nRequest.getLocale();
+    if (!pageId) return outcome((userId) => manage.savePage(null, page.data, userId, locale));
+    return pageOutcome([{ page: pageId }], (userId) =>
+        manage.savePage(pageId, page.data, userId, locale)
+    );
 }
 
 export async function deletePageAction(input: unknown): Promise<Outcome<object>> {
@@ -234,12 +240,69 @@ export async function deleteIncidentAction(input: unknown): Promise<Outcome<obje
 }
 
 export async function saveMaintenanceAction(input: unknown): Promise<Outcome<{ id: string }>> {
+    const id = optionalId.safeParse(input);
     const parsed = maintenanceInput.safeParse(input);
     if (!parsed.success) return invalid();
+    const windowId = id.success ? id.data.id : null;
     return pageOutcome(
-        [{ page: parsed.data.pageId }, { components: parsed.data.componentIds }],
-        () => manage.saveMaintenance(parsed.data)
+        [
+            { page: parsed.data.pageId },
+            { components: parsed.data.componentIds },
+            ...(windowId ? [{ maintenance: windowId }] : [])
+        ],
+        () => manage.saveMaintenance(parsed.data, windowId)
     );
+}
+
+export async function postMaintenanceUpdateAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = noteInput.safeParse(input);
+    if (!parsed.success) return invalid();
+    const { id, body, notify } = parsed.data;
+    return pageOutcome([{ maintenance: id }], async () => {
+        await manage.postMaintenanceUpdate(id, body, notify);
+        return {};
+    });
+}
+
+export async function editIncidentAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = incidentEditInput.safeParse(input);
+    if (!parsed.success) return invalid();
+    return pageOutcome(
+        [{ incident: parsed.data.id }, { components: parsed.data.componentIds }],
+        async () => {
+            await manage.editIncident(parsed.data);
+            return {};
+        }
+    );
+}
+
+export async function editIncidentUpdateAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = noteInput.safeParse(input);
+    if (!parsed.success) return invalid();
+    return pageOutcome([{ update: parsed.data.id }], async () => {
+        await manage.editIncidentUpdate(parsed.data.id, parsed.data.body);
+        return {};
+    });
+}
+
+export async function saveTemplateAction(input: unknown): Promise<Outcome<{ id: string }>> {
+    const id = optionalId.safeParse(input);
+    const template = templateInput.safeParse(input);
+    if (!template.success) return invalid();
+    const templateId = id.success ? id.data.id : null;
+    return pageOutcome(
+        [{ page: template.data.pageId }, ...(templateId ? [{ template: templateId }] : [])],
+        () => manage.saveTemplate(templateId, template.data)
+    );
+}
+
+export async function deleteTemplateAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = idInput.safeParse(input);
+    if (!parsed.success) return invalid();
+    return pageOutcome([{ template: parsed.data.id }], async () => {
+        await manage.deleteTemplate(parsed.data.id);
+        return {};
+    });
 }
 
 export async function deleteMaintenanceAction(input: unknown): Promise<Outcome<object>> {

@@ -9,10 +9,11 @@
  * Server-only.
  */
 
-import { prisma } from "@polaris/db";
+import { prisma, type Prisma } from "@polaris/db";
 import {
     isOpen,
     maintenanceActive,
+    readImpacts,
     type IncidentImpact,
     type IncidentState
 } from "../model/incidents";
@@ -28,6 +29,23 @@ import type { GroupCollapse } from "../model/components";
 
 /** How far back resolved incidents are listed. */
 const INCIDENT_WINDOW_DAYS = 14;
+
+const INCIDENT_SELECT = {
+    id: true,
+    title: true,
+    state: true,
+    impact: true,
+    componentIds: true,
+    componentImpacts: true,
+    postmortem: true,
+    startedAt: true,
+    resolvedAt: true,
+    updates: {
+        orderBy: { createdAt: "desc" },
+        take: 20,
+        select: { id: true, state: true, body: true, createdAt: true }
+    }
+} as const;
 
 export interface PublicComponent {
     readonly id: string;
@@ -55,6 +73,7 @@ export interface PublicIncident {
     readonly startedAt: string;
     readonly resolvedAt: string | null;
     readonly components: readonly string[];
+    readonly postmortem: string;
     readonly updates: readonly {
         readonly id: string;
         readonly state: IncidentState;
@@ -72,6 +91,7 @@ export interface PublicMaintenance {
     readonly active: boolean;
     readonly createdAt: string;
     readonly components: readonly string[];
+    readonly updates: readonly { readonly body: string; readonly at: string }[];
 }
 
 export interface PublicStatusPage {
@@ -140,20 +160,7 @@ export async function publicStatusPage(
                 where: { OR: [{ resolvedAt: null }, { startedAt: { gte: incidentsSince } }] },
                 orderBy: { startedAt: "desc" },
                 take: 20,
-                select: {
-                    id: true,
-                    title: true,
-                    state: true,
-                    impact: true,
-                    componentIds: true,
-                    startedAt: true,
-                    resolvedAt: true,
-                    updates: {
-                        orderBy: { createdAt: "desc" },
-                        take: 20,
-                        select: { id: true, state: true, body: true, createdAt: true }
-                    }
-                }
+                select: INCIDENT_SELECT
             },
             maintenance: {
                 where: { endsAt: { gte: now } },
@@ -166,7 +173,12 @@ export async function publicStatusPage(
                     componentIds: true,
                     startsAt: true,
                     endsAt: true,
-                    createdAt: true
+                    createdAt: true,
+                    updates: {
+                        orderBy: { createdAt: "desc" },
+                        take: 20,
+                        select: { body: true, createdAt: true }
+                    }
                 }
             }
         }
@@ -180,6 +192,15 @@ export async function publicStatusPage(
     const named = (ids: readonly string[]) =>
         ids.map((id) => names.get(id)).filter((name): name is string => Boolean(name));
     const activeWindows = page.maintenance.filter((window) => maintenanceActive(window, now));
+
+    // What open incidents say about each component.
+    const impacted = new Map<string, ComponentState[]>();
+    for (const incident of page.incidents) {
+        if (incident.resolvedAt) continue;
+        for (const [id, impact] of Object.entries(readImpacts(incident.componentImpacts))) {
+            impacted.set(id, [...(impacted.get(id) ?? []), impact]);
+        }
+    }
 
     const components = page.components.map((component): PublicComponent => {
         const checks = component.monitors.map((link) => link.check);
@@ -195,11 +216,14 @@ export async function publicStatusPage(
             id: component.id,
             name: component.name,
             description: component.description,
-            state: componentState(
-                checks.map((check) => check.lastStatus),
-                inMaintenance,
-                component.statusOverride
-            ),
+            state: pageState([
+                componentState(
+                    checks.map((check) => check.lastStatus),
+                    inMaintenance,
+                    component.statusOverride
+                ),
+                ...(impacted.get(component.id) ?? [])
+            ]),
             uptime: uptimePercent(rollups),
             bars: dayBars(rollups, now, historyDays),
             groupId: component.groupId,
@@ -223,21 +247,7 @@ export async function publicStatusPage(
                 collapse: group.collapse as GroupCollapse
             })),
         components,
-        incidents: page.incidents.map((incident) => ({
-            id: incident.id,
-            title: incident.title,
-            state: incident.state as IncidentState,
-            impact: incident.impact as IncidentImpact,
-            startedAt: incident.startedAt.toISOString(),
-            resolvedAt: incident.resolvedAt?.toISOString() ?? null,
-            components: named(incident.componentIds),
-            updates: incident.updates.map((update) => ({
-                id: update.id,
-                state: update.state as IncidentState,
-                body: update.body,
-                at: update.createdAt.toISOString()
-            }))
-        })),
+        incidents: page.incidents.map((incident) => publicIncident(incident, named)),
         maintenance: page.maintenance.map((window) => ({
             id: window.id,
             title: window.title,
@@ -246,8 +256,82 @@ export async function publicStatusPage(
             endsAt: window.endsAt.toISOString(),
             active: maintenanceActive(window, now),
             createdAt: window.createdAt.toISOString(),
-            components: named(window.componentIds)
+            components: named(window.componentIds),
+            updates: (window.updates ?? []).map((update) => ({
+                body: update.body,
+                at: update.createdAt.toISOString()
+            }))
         }))
+    };
+}
+
+type IncidentRow = Prisma.StatusIncidentGetPayload<{ select: typeof INCIDENT_SELECT }>;
+
+/** One incident as visitors see it: who runs it stays inside. */
+function publicIncident(
+    incident: IncidentRow,
+    named: (ids: readonly string[]) => string[]
+): PublicIncident {
+    return {
+        id: incident.id,
+        title: incident.title,
+        state: incident.state as IncidentState,
+        impact: incident.impact as IncidentImpact,
+        startedAt: incident.startedAt.toISOString(),
+        resolvedAt: incident.resolvedAt?.toISOString() ?? null,
+        components: named(incident.componentIds),
+        postmortem: incident.postmortem ?? "",
+        updates: incident.updates.map((update) => ({
+            id: update.id,
+            state: update.state as IncidentState,
+            body: update.body,
+            at: update.createdAt.toISOString()
+        }))
+    };
+}
+
+export interface PublicHistory {
+    readonly title: string;
+    readonly incidents: readonly PublicIncident[];
+    /** Pass back as `before` for older ones; null when there are none. */
+    readonly older: string | null;
+}
+
+const HISTORY_PAGE = 20;
+
+/**
+ * A published page's incidents, newest first: all of them a page at a time, or
+ * the one named by `only`. Null when there is nothing to show.
+ */
+export async function publicIncidents(
+    slug: string,
+    options: { readonly before?: string | null; readonly only?: string } = {}
+): Promise<PublicHistory | null> {
+    const page = await prisma.statusPage.findFirst({
+        where: { slug, published: true },
+        select: {
+            id: true,
+            title: true,
+            components: { where: { hidden: false }, select: { id: true, name: true } }
+        }
+    });
+    if (!page) return null;
+    const rows = await prisma.statusIncident.findMany({
+        where: { pageId: page.id, ...(options.only ? { id: options.only } : {}) },
+        orderBy: [{ startedAt: "desc" }, { id: "desc" }],
+        take: HISTORY_PAGE + 1,
+        ...(options.before ? { cursor: { id: options.before }, skip: 1 } : {}),
+        select: INCIDENT_SELECT
+    });
+    if (options.only && rows.length === 0) return null;
+    const names = new Map(page.components.map((component) => [component.id, component.name]));
+    const named = (ids: readonly string[]) =>
+        ids.map((id) => names.get(id)).filter((name): name is string => Boolean(name));
+    const shown = rows.slice(0, HISTORY_PAGE);
+    return {
+        title: page.title,
+        incidents: shown.map((incident) => publicIncident(incident, named)),
+        older: rows.length > HISTORY_PAGE ? shown[shown.length - 1]!.id : null
     };
 }
 
