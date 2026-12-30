@@ -92,5 +92,12 @@
         "provider": "La configuración no terminó: {reason}",
         "gone": "Eso ya no está. Recarga la página.",
         "groupRefused": "No se pudo guardar el grupo. Puede que se haya eliminado una de sus cuentas."
+    },
+    "rerun": {
+        "label": "Relanzar trabajos fallidos",
+        "asked": "Relanzamiento pedido",
+        "unknown": "Esta ejecución ya no se puede relanzar desde aquí.",
+        "refused": "GitHub lo rechazó. Puede que no haya trabajos fallidos, que siga en marcha o que la GitHub App no tenga escritura en Actions.",
+        "github": "GitHub no respondió. Inténtalo de nuevo."
     }
 }

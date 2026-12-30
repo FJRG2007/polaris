@@ -70,7 +70,7 @@ page for this ledger. Check the linked page before building from one.
 | Which account ran each job, in Runs | now | Needed to read the above. |
 | arm64 | now | Buildkite processor and CircleCI `arm.*` sizes; own machines already follow their CPU. |
 | Audit of provider and group changes | now | |
-| Rerun failed jobs from Runs | later | Next: one GitHub call, needs the Actions write permission. |
+| Rerun failed jobs from Runs | now | Uses the Actions write access the GitHub App already asks for. |
 | Live logs and log search | later | GitHub already streams them; storing them needs a log store. |
 | Cache server compatible with `actions/cache` | later | The stock runner overwrites the cache address, so redirecting it means [patching the runner binary](https://github.com/falcondev-oss/github-actions-cache-server) on every release. Worth doing only for own machines, as its own change. |
 | Docker layer cache, sticky disks | later | Belongs with the VM pools being built separately. |

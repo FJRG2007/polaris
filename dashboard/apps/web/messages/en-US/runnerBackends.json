@@ -92,5 +92,12 @@
         "provider": "The setup did not finish: {reason}",
         "gone": "That is no longer there. Reload the page.",
         "groupRefused": "The group could not be saved. An account in it may have been removed."
+    },
+    "rerun": {
+        "label": "Rerun failed jobs",
+        "asked": "Rerun asked for",
+        "unknown": "This run can no longer be rerun from here.",
+        "refused": "GitHub refused. The run may have no failed jobs, still be running, or the GitHub App lacks Actions write access.",
+        "github": "GitHub did not answer. Try again."
     }
 }
