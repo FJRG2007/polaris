@@ -88,6 +88,9 @@ export const codeSchema = z
     .transform(normalizeCode)
     .pipe(z.string().regex(new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`)));
 
+/** A seat's color as asked for; each game refuses one it does not have. */
+export const colorWishSchema = z.union([z.number().int().min(0).max(31), z.literal("random")]);
+
 /** A board game's time per player, in minutes; 0 is no clock. */
 export const CLOCK_MINUTES = [0, 1, 3, 5] as const;
 
@@ -131,6 +134,8 @@ export const actionSchema = z.discriminatedUnion("type", [
     /** Throws the dice of a race game: the server decides what they show. */
     z.object({ type: z.literal("roll") }).strict(),
     z.object({ type: z.literal("ready") }).strict(),
+    /** Picks the sender's own color, or a random one, for the next round. */
+    z.object({ type: z.literal("color"), color: colorWishSchema }).strict(),
     /** What a card game's player does. */
     z
         .object({

@@ -9,6 +9,7 @@
 import { useArcadeT } from "../i18n";
 import { Button } from "@polaris/ui";
 import * as ai from "../../lib/party/ai";
+import type { ColorWish } from "../../lib/party/colors";
 import type { HouseRules } from "../../lib/party/rules/options";
 import { MatchBoard } from "./match-view";
 import { useMatchSounds } from "../kit/match-sounds";
@@ -33,17 +34,25 @@ export interface LocalOptions {
     readonly names: readonly string[];
     readonly quiz?: Quiz;
     readonly rules?: HouseRules;
+    /** The color the first player asked for. */
+    readonly color?: ColorWish;
     /** Set where every seat but the first is the computer's. */
     readonly level?: ai.Level;
     /** Told whether the match has ended, so leaving it can skip the question. */
     readonly onOver?: (over: boolean) => void;
 }
 
-function begin({ kind, names, quiz, level, rules }: LocalOptions): engine.Match {
-    let match = engine.createMatch(kind, { quiz, turns: kind === "quiz", rules });
+function begin({ kind, names, quiz, level, rules, color }: LocalOptions): engine.Match {
+    let match = engine.createMatch(kind, {
+        quiz,
+        turns: kind === "quiz",
+        rules,
+        drawColors: level !== undefined
+    });
     for (const [index, name] of names.entries()) {
         const computer = level !== undefined && index > 0;
-        match = engine.joinMatch(match, { id: String(index), name, computer }) ?? match;
+        const player = { id: String(index), name, computer, color: index ? undefined : color };
+        match = engine.joinMatch(match, player) ?? match;
     }
     if (kind !== "quiz") return match;
     return (
