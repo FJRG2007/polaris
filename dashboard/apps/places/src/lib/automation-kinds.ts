@@ -1048,7 +1048,7 @@ export const actionSchema = z.discriminatedUnion("kind", [
             })
             .describe(
                 // i18n-ignore read by the calling model, not shown to a person
-                'What each device is told. To keep devices in sync (the same on or off), use one change trigger with all of them in targets, attribute state, from and to empty, and one device step with do mirror over the same targets: never a step or a trigger per device or per pair. backlight-on and backlight-off switch the backlight (indicator light) of a wall switch or socket that has one, without touching its power. Name several devices in targets. For all but some, use targets [{kind: "place", id: "all"}] with only and exclude.'
+                'What each device is told. backlight-on and backlight-off switch the backlight (indicator light) of a wall switch or socket that has one, without touching its power. Name several devices in targets. For all but some, use targets [{kind: "place", id: "all"}] with only and exclude.'
             ),
         /** What to set, for the actions that set something. */
         setting: settingSchema
