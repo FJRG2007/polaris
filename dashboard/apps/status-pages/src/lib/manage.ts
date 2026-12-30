@@ -9,6 +9,7 @@
 import "./share-subjects";
 import { prisma } from "@polaris/db";
 import { host } from "@polaris/app-host";
+import { announce } from "./notices";
 import { StatusRefusal } from "./outcome";
 import { trySyncStatusEdge } from "./edge";
 import type { PageInput } from "../model/schemas";
@@ -82,6 +83,7 @@ export interface PageDetail {
     readonly title: string;
     readonly description: string;
     readonly published: boolean;
+    readonly subscribersEnabled: boolean;
     readonly customDomain: string | null;
     readonly components: readonly {
         readonly id: string;
@@ -123,6 +125,7 @@ export async function pageDetail(id: string): Promise<PageDetail> {
             title: true,
             description: true,
             published: true,
+            subscribersEnabled: true,
             customDomain: true,
             components: {
                 orderBy: [{ position: "asc" }, { createdAt: "asc" }],
@@ -426,9 +429,10 @@ export async function openIncident(input: {
     state: IncidentState;
     body: string;
     componentIds: string[];
+    notify: boolean;
 }) {
     const now = new Date();
-    return prisma.statusIncident.create({
+    const incident = await prisma.statusIncident.create({
         data: {
             pageId: input.pageId,
             title: input.title,
@@ -441,16 +445,34 @@ export async function openIncident(input: {
         },
         select: { id: true }
     });
+    if (input.notify) {
+        await announce({
+            pageId: input.pageId,
+            kind: "incident",
+            state: input.state,
+            title: input.title,
+            body: input.body,
+            componentIds: input.componentIds
+        });
+    }
+    return incident;
 }
 
 export async function postIncidentUpdate(input: {
     incidentId: string;
     state: IncidentState;
     body: string;
+    notify: boolean;
 }) {
     const incident = await prisma.statusIncident.findUnique({
         where: { id: input.incidentId },
-        select: { state: true, resolvedAt: true }
+        select: {
+            state: true,
+            resolvedAt: true,
+            pageId: true,
+            title: true,
+            componentIds: true
+        }
     });
     if (!incident) throw new StatusRefusal("errors.incidentGone");
     const next = transition(
@@ -467,6 +489,16 @@ export async function postIncidentUpdate(input: {
             updates: { create: { state: input.state, body: input.body } }
         }
     });
+    if (input.notify) {
+        await announce({
+            pageId: incident.pageId,
+            kind: "incident",
+            state: input.state,
+            title: incident.title,
+            body: input.body,
+            componentIds: incident.componentIds
+        });
+    }
 }
 
 export async function deleteIncident(id: string) {
@@ -480,8 +512,20 @@ export async function saveMaintenance(input: {
     componentIds: string[];
     startsAt: Date;
     endsAt: Date;
+    notify: boolean;
 }) {
-    return prisma.statusMaintenance.create({ data: input, select: { id: true } });
+    const window = await prisma.statusMaintenance.create({ data: input, select: { id: true } });
+    if (input.notify) {
+        await announce({
+            pageId: input.pageId,
+            kind: "maintenance",
+            state: "scheduled",
+            title: input.title,
+            body: `${input.startsAt.toISOString()} - ${input.endsAt.toISOString()}\n${input.body}`.trim(),
+            componentIds: input.componentIds
+        });
+    }
+    return window;
 }
 
 export async function deleteMaintenance(id: string) {

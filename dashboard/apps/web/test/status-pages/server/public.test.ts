@@ -57,7 +57,8 @@ const row = {
             body: "",
             componentIds: ["c2"],
             startsAt: new Date("2026-03-10T11:00:00Z"),
-            endsAt: new Date("2026-03-10T13:00:00Z")
+            endsAt: new Date("2026-03-10T13:00:00Z"),
+            createdAt: new Date("2026-03-01T00:00:00Z")
         }
     ]
 };
@@ -132,6 +133,7 @@ describe("publicStatusPage", () => {
             "incidents",
             "maintenance",
             "state",
+            "subscribers",
             "title"
         ]);
     });

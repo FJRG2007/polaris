@@ -174,6 +174,7 @@ const load = {
     terminalService: once(() => import("@/lib/terminal-service")),
     domainDns: once(() => import("@/lib/domain-dns")),
     appEdge: once(() => import("@/lib/app-edge")),
+    authMail: once(() => import("@/lib/auth-mail")),
     domainService: once(() => import("@/lib/domain-service")),
     domainZones: once(() => import("@/lib/domain-zones")),
     envVarService: once(() => import("@/lib/env-var-service")),
@@ -752,6 +753,12 @@ export const serverHost = {
         vapidPublicKey: later(load.webPush, "vapidPublicKey"),
         pushToSubscriptions: later(load.webPush, "pushToSubscriptions")
     },
+    // Host API 1.35: the instance's own outgoing mail, for what an app sends
+    // to people with no account.
+    authMail: {
+        getAuthMailStatus: later(load.authMail, "getAuthMailStatus"),
+        sendAuthEmail: later(load.authMail, "sendAuthEmail")
+    },
     automationsNotice: {
         deliverAutomationNotice: later(load.automationsNotice, "deliverAutomationNotice")
     },
@@ -818,6 +825,8 @@ export const serverHost = {
         requirePermission: later(load.session, "requirePermission"),
         requirePermissionAny: later(load.session, "requirePermissionAny"),
         requireUser: later(load.session, "requireUser"),
+        // Host API 1.35: who is reading a public page, if anybody.
+        guardedUser: later(load.session, "guardedUser"),
         sessionCan: later(load.session, "sessionCan"),
         sessionCanAny: later(load.session, "sessionCanAny"),
         userHasManage: later(load.session, "userHasManage")

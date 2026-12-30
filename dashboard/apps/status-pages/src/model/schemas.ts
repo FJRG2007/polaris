@@ -31,7 +31,8 @@ export const pageInput = z.object({
     title: required(80),
     slug,
     description: trimmed(500).default(""),
-    published: z.boolean().default(false)
+    published: z.boolean().default(false),
+    subscribersEnabled: z.boolean().default(true)
 });
 export type PageInput = z.infer<typeof pageInput>;
 
@@ -47,13 +48,15 @@ export const incidentInput = z.object({
     impact: z.enum(INCIDENT_IMPACTS),
     state: z.enum(INCIDENT_STATES).default("investigating"),
     body: required(2000),
-    componentIds: z.array(id).max(50).default([])
+    componentIds: z.array(id).max(50).default([]),
+    notify: z.boolean().default(true)
 });
 
 export const incidentUpdateInput = z.object({
     incidentId: id,
     state: z.enum(INCIDENT_STATES),
-    body: required(2000)
+    body: required(2000),
+    notify: z.boolean().default(true)
 });
 
 export const maintenanceInput = z
@@ -63,7 +66,8 @@ export const maintenanceInput = z
         body: trimmed(2000).default(""),
         componentIds: z.array(id).max(50).default([]),
         startsAt: z.coerce.date(),
-        endsAt: z.coerce.date()
+        endsAt: z.coerce.date(),
+        notify: z.boolean().default(true)
     })
     .refine((value) => value.endsAt.getTime() > value.startsAt.getTime(), {
         path: ["endsAt"],

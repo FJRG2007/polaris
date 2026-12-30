@@ -1,0 +1,124 @@
+# Status pages: feature parity ledger
+
+Sources: Cachet (2.x and `cachethq/core` 3.x), openstatus, Kener and maintenant,
+read on 2026-12-30. User-facing features only. "-" means the source does not
+offer it.
+
+Paths are under `dashboard/`. `SP` = `apps/status-pages/src`, `MON` =
+`apps/web/src/lib/monitors`.
+
+Status: **done** (in the named PR, with a test), **has** (Polaris already did
+it), **gap** (not built), **n/a** (does not apply, with the reason).
+
+## Subscriptions (PR S)
+
+| Feature | Cachet | openstatus | Kener | maintenant | Polaris before | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| Email subscription | yes | yes | yes | yes | none | done S (`SP/lib/subscriptions.ts`) |
+| Double opt-in | yes | yes | yes | yes | none | done S (email, webhook, Slack, Discord) |
+| Unsubscribe link, one-click (RFC 8058) | link | yes | yes | yes | none | done S (`SP/routes/api/status-pages/unsubscribe`) |
+| Per-component subscription | yes | yes | - | - | none | done S |
+| Manage a subscription from its link | yes | yes | - | - | none | done S |
+| Webhook subscription | - | yes | - | - | none | done S |
+| Slack / Discord subscription | - | yes (incoming webhook or app) | - | - | none | done S (incoming webhooks) |
+| Telegram subscription | - | - | - | - | none | n/a: no source offers it to visitors |
+| Slack `/subscribe` command | - | yes | - | - | none | gap (needs a Slack app of the operator's) |
+| Follow from inside Polaris | - | - | - | - | none | done S (notification `status-pages.update`) |
+| RSS and Atom feeds | yes (RSS, Atom) | yes (+ JSON) | RSS | Atom | none | done S (`SP/routes/api/status-pages/feed`) |
+| JSON feed | - | yes | - | yes (`/status/api`) | none | gap (API PR) |
+| Operator adds, lists, removes subscribers | yes | yes | yes | list | none | done S (`SP/screens/subscribers.tsx`) |
+| Allow or block sign-ups | yes | per channel | yes | with SMTP | none | done S (per page) |
+| Choose which updates are sent | yes | yes | incidents, maintenance | - | none | done S (per incident, update, window) |
+| Notice on incident and update | yes | yes | yes | yes | none | done S |
+| Notice on maintenance scheduled, started, completed | scheduled, completed | scheduled, notes | yes | at start and end | none | done S |
+| Import subscribers, subscriber labels | - | yes | - | - | none | gap |
+
+## Components
+
+| Feature | Cachet | openstatus | Kener | maintenant | Polaris today | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| Components with name, description, order | yes | yes | monitors | yes | `packages/db/prisma/schema.prisma` StatusComponent | has |
+| Reorder components by hand | yes | yes | yes | yes | position is append-only (`SP/lib/manage.ts` addComponent) | gap |
+| Component groups, collapsed / expanded / expand on incident | yes | groups | page sections | - | none | gap |
+| Statuses: operational, performance issues, partial, major, maintenance | yes | yes | up/degraded/down | yes | operational, degraded, down, maintenance, unknown (`SP/model/uptime.ts`) | gap: partial vs major |
+| Status set by hand, override of the automatic one | yes | via reports | yes | yes | none | gap |
+| Component without monitors (third party) | yes | static | yes | - | component with no monitor reads "unknown" | gap (needs manual status) |
+| Component link, tags | yes | - | tags | - | none | gap |
+| Hidden component | yes | - | yes | yes | none | gap |
+| Automatic status from checks | yes | yes | yes | yes | `SP/model/uptime.ts` componentState, `SP/lib/public.ts` | has |
+| Uptime history bars | 90 days | configurable | configurable, per device | - | 90 days (`SP/screens/status-view.tsx`) | has |
+| History window and calculation settings | yes | yes | yes | - | fixed | gap |
+
+## Incidents
+
+| Feature | Cachet | openstatus | Kener | maintenant | Polaris today | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| Investigating, identified, monitoring, resolved | yes | yes | yes | yes | `SP/model/incidents.ts` | has |
+| Updates timeline | yes | yes | yes | yes | `SP/screens/status-view.tsx` | has |
+| Affected components | with a status each | with an impact each | with an impact | yes | list only (StatusIncident.componentIds) | gap: per-component impact |
+| Markdown in messages | yes | yes | yes | - | plain text | gap |
+| Incident templates | yes (variables) | - | alert templates | - | none | gap |
+| Past or retroactive incident, edit and backdate | yes | yes | yes | - | start is "now" (`SP/lib/manage.ts` openIncident) | gap |
+| Opened and resolved automatically by checks | - | yes | yes (alerts) | yes | alerts only, no public incident (`MON/alerts.ts`) | gap |
+| Link to one incident | yes | yes | yes | - | none | gap |
+| History beyond 14 days, by date | yes | yes | yes | 30 days | 14 days (`SP/lib/public.ts`) | gap |
+| Long-running incident reminder | yes | yes | - | escalation | none | gap |
+| Commander, severity, postmortem, Slack channel | - | yes | acknowledge | - | impact only | gap |
+
+## Maintenance
+
+| Feature | Cachet | openstatus | Kener | maintenant | Polaris today | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| Scheduled window with affected components | yes | yes | yes | yes | StatusMaintenance, `SP/screens/forms.tsx` | has |
+| Window pauses alerts | - | yes (pause or continue) | yes | yes | `MON/runner.ts` inMaintenance | has |
+| Edit or reschedule, with updates | yes | yes | yes | yes | create and delete only | gap |
+| Recurring windows | - | - | yes (RRULE) | - | none | gap |
+
+## Metrics
+
+| Feature | Cachet | openstatus | Kener | maintenant | Polaris today | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| Metrics with points, sum or average, units, decimals | yes | - | value display | - | none | gap |
+| Visibility and chart periods on the public page | yes | - | yes | - | none | gap |
+| Response time chart on the public page | via metrics | per region | yes | - | latency stored (StatusDay.latencySum), not shown publicly | gap |
+
+## Public page
+
+| Feature | Cachet | openstatus | Kener | maintenant | Polaris today | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| Custom domain | - | yes | per site | own host | `SP/lib/edge.ts` | has |
+| Publish / unpublish | - | yes | yes | yes | StatusPage.published | has |
+| Several pages | - | yes | yes | - | yes | has |
+| Password, allowlist of emails or IPs, sign-in only | - | yes | - | proxy | public or unpublished | gap |
+| Logo, favicon, colors, theme, custom CSS / header / footer | yes | yes | yes | yes | none | gap |
+| Forced light or dark | yes | yes | yes | - | follows the viewer | gap |
+| About text | yes | yes | yes | FAQ | description, 500 characters | has |
+| Timezone shown or chosen | yes | - | yes | - | viewer locale, server time zone | gap |
+| Page in several languages, visitor's switcher | one | yes | yes | - | visitor's locale, en-US and es-ES | gap: switcher |
+| Embeddable badge (status, uptime, latency) | - | yes | yes | - | none | gap |
+| Embeddable widget / iframe | - | yes | yes | - | none | gap |
+| Live refresh | yes | - | yes | stream | on reload | gap |
+| SEO and social preview | yes | yes | yes | - | title, kind preview | has |
+| Analytics integrations | - | - | yes | - | none | gap |
+
+## API, webhooks, access
+
+| Feature | Cachet | openstatus | Kener | maintenant | Polaris today | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| Public JSON of a page | yes | yes | yes | yes | none | gap |
+| Management API: components, incidents, schedules, metrics, subscribers | yes | yes | yes | yes | none | gap |
+| API tokens | yes | yes | yes | - | Account > API keys has `status.manage`, no endpoints (`apps/web/src/lib/api-key-scopes.ts`) | gap |
+| Outgoing webhooks on component, incident, metric, schedule, subscriber events | yes | yes | yes | yes | subscriber webhooks only | gap |
+| Team with roles, per-page sharing | yes | yes | yes | - | `SP/lib/page-access.ts` | has |
+| MCP tools | yes | yes | - | yes | none for status pages | gap |
+
+## Monitoring (also in Watch's UptimeRobot list)
+
+| Feature | Cachet | openstatus | Kener | maintenant | Polaris today | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| HTTP, TCP, DNS, ping, ICMP, TLS, heartbeat | - | yes | yes | yes | `MON/checks.ts`, `MON/probe.ts` | has |
+| gRPC, SQL, game server, Docker, Prometheus, group checks | - | gRPC | yes | containers | none | gap |
+| Several regions and private locations | - | yes | - | agents | one (this server) | gap |
+| Synthetic assertions (status, header, body, latency) | - | yes | custom eval | - | status, keyword, JSON path, latency | gap: header assertions |
+| Monitors as code (YAML import, Terraform, CLI) | - | yes | - | Docker labels | none | gap |
+| Import from another status page | Oh Dear | yes | - | - | none | gap |

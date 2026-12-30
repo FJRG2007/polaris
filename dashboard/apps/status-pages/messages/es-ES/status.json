@@ -24,7 +24,10 @@
         "hostname": "Escribe un nombre público completo, como status.example.com. Sin comodines ni direcciones IP.",
         "edgeWrite": "El dominio se ha guardado, pero no se ha podido escribir su ruta. Polaris lo reintenta en menos de una hora.",
         "pageNotDeleted": "No se pudo eliminar {title}",
-        "monitorGone": "Este monitor ya no existe."
+        "monitorGone": "Este monitor ya no existe.",
+        "tooMany": "Demasiados intentos. Prueba en una hora.",
+        "notDelivered": "No se pudo enviar la confirmación. Revisa la dirección.",
+        "subscriptionGone": "Esta suscripción ya no existe."
     },
     "list": {
         "title": "Estado público",
@@ -235,5 +238,50 @@
     },
     "detail": {
         "up": "OK"
+    },
+    "subscribe": {
+        "open": "Suscribirse a avisos",
+        "follow": "Seguir en Polaris",
+        "following": "Siguiendo",
+        "channel": "Recibir por",
+        "channels": {
+            "email": "Email",
+            "webhook": "Webhook",
+            "slack": "Slack",
+            "discord": "Discord",
+            "user": "Polaris"
+        },
+        "submit": "Suscribir",
+        "only": "Solo estos (sin marcar, todo)",
+        "sent": "Busca el enlace de confirmación en tu correo o canal.",
+        "confirm": "Confirmar alta",
+        "saved": "Guardado. Recibirás avisos.",
+        "unsubscribe": "Dar de baja",
+        "stopped": "No recibirás más avisos.",
+        "back": "Volver al estado"
+    },
+    "subscribers": {
+        "heading": "Suscritos",
+        "hint": "Los visitantes pueden pedir avisos de estado.",
+        "allow": "Permitir altas",
+        "notify": "Avisar suscritos",
+        "none": "Aún no hay suscriptores.",
+        "total": "{count} en total",
+        "pending": "Sin confirmar",
+        "remove": "Quitar {who}",
+        "more": "Ver más"
+    },
+    "notice": {
+        "confirmSubject": "Confirma tu suscripción a {page}",
+        "confirmBody": "Abre este enlace para recibir avisos de {page}. Si no lo pediste, ignóralo.",
+        "manageSubject": "Tu suscripción a {page}",
+        "manageBody": "Ya sigues {page}. Abre este enlace para cambiarlo o dejarlo.",
+        "affects": "Afecta",
+        "stop": "Cambiar o dar de baja",
+        "maintenance": {
+            "scheduled": "Mantenimiento fijado",
+            "started": "En mantenimiento",
+            "completed": "Fin del mantenimiento"
+        }
     }
 }
