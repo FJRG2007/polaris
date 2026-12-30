@@ -15,6 +15,7 @@
  * sentence anybody should be shown.
  */
 
+import type { ManageOutcome, ManageRequest, RecoveryAction, RecoveryState } from "@/main/manage-requests";
 import type { AppKeyPress, AppSettingChange } from "@polaris/core/app-settings";
 import type { MarkInput, StrokeInput } from "./annotate";
 import type { ServerRow } from "./servers";
@@ -663,6 +664,28 @@ export const PREFERENCE_TOGGLES = [
 export type PreferenceToggle = (typeof PREFERENCE_TOGGLES)[number];
 
 export interface PolarisLocal {
+    /** The Manage window: hosts, app settings and updates, the app's own screen
+     *  (`main/manage-requests.ts` checks every request). */
+    readonly manage: {
+        call(request: ManageRequest): Promise<unknown>;
+        onChanged(listener: () => void): () => void;
+    };
+    /** Device plugins, the same calls the dashboard makes, from the Manage window. */
+    readonly plugins: {
+        get(): Promise<unknown>;
+        refresh(): Promise<unknown>;
+        install(id: string, accepted: readonly string[], requires: readonly string[]): Promise<unknown>;
+        uninstall(id: string): Promise<unknown>;
+        setEnabled(id: string, enabled: boolean): Promise<unknown>;
+        runAction(id: string, action: string): Promise<unknown>;
+        onChanged(listener: () => void): () => void;
+    };
+    /** The recovery screen over a Polaris page that failed. */
+    readonly recovery: {
+        state(): Promise<RecoveryState | null>;
+        act(action: RecoveryAction): Promise<ManageOutcome>;
+        onChanged(listener: () => void): () => void;
+    };
     /** The season the main process drew the Polaris mark in for this window,
      *  as it came (`SEASON_ARGUMENT`); null for the plain mark. */
     readonly season: string | null;
@@ -685,6 +708,8 @@ export interface PolarisLocal {
         switchTo(origin: string): Promise<Outcome>;
         /** Put the hosts window away. */
         close(): Promise<void>;
+        /** The Manage window: every host, the plugins and the app. */
+        manage(): Promise<void>;
         /** Ask somebody for help with this computer, with or without a Polaris set up. */
         getHelp(): Promise<void>;
         /** Heard each time the page, kept open between visits, is shown again. */
@@ -1056,6 +1081,12 @@ export const CHANNELS = {
     offerUpdate: "desktop:offer-update",
     reportBusy: "desktop:report-busy",
     overlayStroke: "desktop:overlay-stroke",
+    manage: "local:manage",
+    manageChanged: "local:manage-changed",
+    recoveryState: "local:recovery-state",
+    recoveryAct: "local:recovery-act",
+    recoveryChanged: "local:recovery-changed",
+    connectManage: "local:connect-manage",
     connectState: "local:connect-state",
     connectSubmit: "local:connect-submit",
     connectSwitch: "local:connect-switch",

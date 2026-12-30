@@ -108,7 +108,7 @@ export default function GlobalError({
     const quiet = recovery === "checking" || recovery === "reloading" || network === "retrying";
 
     return (
-        <html lang="en" dir="ltr" className={FONT_CLASSES} suppressHydrationWarning>
+        <html data-polaris-crash lang="en" dir="ltr" className={FONT_CLASSES} suppressHydrationWarning>
             <body>
                 <div className="flex min-h-dvh items-center justify-center safe-p-6">
                     {restart.state !== "none" ? (

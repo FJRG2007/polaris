@@ -101,6 +101,7 @@ import {
 } from "electron";
 import { ICON_ACCEPT, iconAcceptable } from "./notice-layout";
 import { recordPageReport } from "./perf-watch";
+import { handleManage, recoveryActionSchema, type ManageHost, type ManageOutcome, type RecoveryAction, type RecoveryState } from "./manage-requests";
 import { openInPage, setRouterListening } from "./page-router";
 import { storeReports } from "./launcher-apps";
 import { launcherQuery } from "@/shared/launcher";
@@ -153,6 +154,11 @@ export interface IpcHost extends PushHost {
     /** Manage the hosts, asked by a Polaris page: its own Hosts when it draws them,
      *  else the hosts window saying the host is older than this app. */
     readonly manageHosts: (sender: WebContents) => void;
+    /** The app's own screens (`manage-requests.ts`). */
+    readonly manage: ManageHost;
+    readonly openManage: () => void;
+    readonly recoveryState: () => RecoveryState | null;
+    readonly recoveryAct: (action: RecoveryAction) => Promise<ManageOutcome>;
     /** The update waiting for a restart, and the restart into it. */
     readonly updates: Pick<UpdateReadyState, "current" | "install" | "offer">;
     /** Why this run began, for a page of this origin, with its call once. */
@@ -351,7 +357,8 @@ export function registerIpc(host: IpcHost): void {
         );
     };
     const from = (event: IpcMainInvokeEvent, kind: WindowKind): boolean => kindOf(event.sender) === kind;
-    registerPluginIpc(fromPolaris, (path) => host.showPolaris(path));
+    // The dashboard's page, and the app's own Manage window, which has to work when that page cannot.
+    registerPluginIpc((event) => fromPolaris(event) || from(event, "manage"), (path) => host.showPolaris(path));
     registerReceiptPrinterIpc(fromPolaris);
     registerRemoteDesktopIpc(fromPolaris);
     registerDiscordIpc(fromPolaris);
@@ -927,6 +934,15 @@ export function registerIpc(host: IpcHost): void {
         sender.once("destroyed", forget);
     });
 
+    ipcMain.handle(CHANNELS.manage, (event, raw: unknown) => (from(event, "manage") ? handleManage(raw, host.manage) : null));
+    ipcMain.handle(CHANNELS.recoveryState, (event) => (from(event, "recovery") ? host.recoveryState() : null));
+    ipcMain.handle(CHANNELS.recoveryAct, (event, raw: unknown) => {
+        const action = recoveryActionSchema.safeParse(raw);
+        return from(event, "recovery") && action.success ? host.recoveryAct(action.data) : REFUSED;
+    });
+    ipcMain.handle(CHANNELS.connectManage, (event) => {
+        if (from(event, "connect")) host.openManage();
+    });
     ipcMain.handle(CHANNELS.connectState, (event) => (from(event, "connect") ? host.connectState() : null));
     ipcMain.handle(CHANNELS.connectSubmit, (event, raw: unknown) => {
         const input = submitSchema.safeParse(raw);

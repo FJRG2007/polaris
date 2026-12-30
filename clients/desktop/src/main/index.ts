@@ -21,8 +21,8 @@
 // First: its first line is when the bundle began to run.
 import { markStartup, startupMarked, writeStartupLog } from "./startup-log";
 import { join } from "node:path";
-import { pluginShortcutsNow, pluginsSnapshotNow, registerPluginViewScheme, startDevicePlugins, stopDevicePlugins } from "./plugins/electron";
-import { HOST_UPDATE_ACCESS_PATH, hostsRoute, readSettingsProbe, readUpdateAccess, settingsRoute, type HostPageOutcome, type LocalSettingsState, type SettingsPlace, type SettingsProbe } from "@/shared/settings-route";
+import { pluginLogTail, pluginShortcutsNow, pluginsSnapshotNow, registerPluginViewScheme, startDevicePlugins, stopDevicePlugins } from "./plugins/electron";
+import { HOST_PLUGINS_PATH, HOST_UPDATE_ACCESS_PATH, hostsRoute, readSettingsProbe, readUpdateAccess, settingsRoute, type HostPageOutcome, type LocalSettingsState, type SettingsPlace, type SettingsProbe } from "@/shared/settings-route";
 import { openTvInstall } from "./tv-install";
 import { anyPageBusy, registerIpc } from "./ipc";
 import { runner } from "./runner";
@@ -52,7 +52,7 @@ import { safeToApply } from "./idle-apply";
 import { remoteDesktopsOpen } from "./remote-desktop-gateway";
 import { openBeforeChecking } from "./open-first";
 import { RESTART_BEFORE_OPENING_MS, UpdateReadyState } from "./update-ready";
-import { CHANNELS, type AddressCheck, type HostStatus, type Outcome } from "@/shared/bridge";
+import { CHANNELS, type AddressCheck, type HostStatus, type Outcome, type PreferenceToggle } from "@/shared/bridge";
 import { allowPermission } from "./permissions";
 import { installBluetoothChooser, installDeviceChoosers } from "./receipt-printers-electron";
 import * as hostTransfer from "./host-transfer";
@@ -74,7 +74,7 @@ import { savedServers, serverAddress, setSavedServers, setServerAddress } from "
 import { backIndex, isDashboardPage, serverPath } from "./navigation";
 import { openInPage } from "./page-router";
 import { kindOf, openLocalSheet, openLocalWindow, openPolarisWindow, warmLocalSheet, type LocalSheet } from "./windows";
-import { app, autoUpdater, BrowserWindow, clipboard, dialog, ipcMain, net, powerMonitor, screen, session, type WebContents } from "electron";
+import { app, autoUpdater, BrowserWindow, clipboard, dialog, ipcMain, net, powerMonitor, screen, session, webContents, type WebContents } from "electron";
 import { describeNetError, describeOfflinePage, errorText, finishedLoad, isCertificateError, netErrorCode, RECONNECTS_WORDS } from "./reachability";
 import { createReconnector, RECONNECT_PROBE_MS } from "./reconnect";
 import { sameInstanceAs } from "./same-instance";
@@ -99,7 +99,8 @@ import { perfEvent, startPerfWatch } from "./perf-watch";
 import { channelLabel, watchIpc } from "./ipc-watch";
 import { release } from "node:os";
 import { recoveryWords } from "./page-recovery";
-import { watchPageHealth } from "./page-health";
+import { watchPageHealth, type PageHealth } from "./page-health";
+import type { ManageHost, ManageSection, RecoveryAction, RecoveryState } from "./manage-requests";
 import { diagnosticsReport } from "./diagnostics";
 import { antivirusHelpUrl, antivirusNotice } from "./antivirus-help";
 import { onSpawnDenied } from "./spawn-guard";
@@ -107,6 +108,9 @@ import { installDeviceHeaders } from "./device-headers";
 import { startNativeHost } from "./native-host/service";
 import { DEFAULT_HOLD_MS, UNTRUSTED_WORDS } from "../../../../dashboard/packages/core/src/instance-fallback";
 import { createServerCheck, describeVerdict, probeServer, type ServerVerdict } from "@/shared/server-identity";
+
+/** Where "Send a report" opens a new report: the project's own tracker. */
+const REPORT_URL = "https://github.com/FJRG2007/polaris/issues/new";
 
 /** Where the dashboard opens, the same as the installable app's start page. */
 const START = "/home";
@@ -219,6 +223,8 @@ const updates = new UpdateReadyState((state) => {
 
 /** Show the Polaris - at a path when one is given - in the main window. */
 function showPolaris(path?: string): void {
+    // A failed page cannot draw its plugins screen: the app's own does.
+    if (path?.startsWith(HOST_PLUGINS_PATH) && health?.watch.failure()) return openManage("plugins");
     const origin = server();
     if (!origin) {
         openConnect();
@@ -553,7 +559,24 @@ function openMain(url: string): void {
     installBluetoothChooser(window.webContents, server);
     main = window;
     rememberPlace(window);
-    watchPageHealth(window, copyDiagnostics);
+    const pageHealth = watchPageHealth(window, {
+        home: () => {
+            const origin = server();
+            return origin ? `${origin}${START}` : null;
+        },
+        changed: (failure) => {
+            if (current) {
+                if (failure) broken.add(current);
+                else broken.delete(current);
+            }
+            tellOwnScreens();
+        }
+    });
+    health = pageHealth;
+    window.on("closed", () => {
+        if (health === pageHealth) health = null;
+    });
+    const { watch } = pageHealth;
     // A start that shows no window says once that it happened, or it reads as
     // Polaris not having opened with the computer at all.
     if (hidden) {
@@ -581,14 +604,13 @@ function openMain(url: string): void {
     });
     let offline = false;
     let failingOver = false;
+    let loadFailed = false;
 
-    /** Say why in the servers window, in place of this one. */
+    /** Say why on the recovery screen, and keep asking until the host answers. */
     const giveUp = (error: string) => {
         loadError = `${error} ${RECONNECTS_WORDS}`;
         dropAlternate();
-        if (main === window) main = null;
-        window.close();
-        openConnect();
+        watch.failedLoad(loadError);
         reconnect();
     };
 
@@ -602,7 +624,9 @@ function openMain(url: string): void {
         if (hostsPage === pageId) hostsPage = null;
     };
     window.webContents.on("did-start-navigation", (details) => {
-        if (details.isMainFrame && !details.isSameDocument) forgetSettingsPage();
+        if (!details.isMainFrame || details.isSameDocument) return;
+        loadFailed = false;
+        forgetSettingsPage();
     });
     window.webContents.on("render-process-gone", forgetSettingsPage);
     window.on("closed", forgetSettingsPage);
@@ -612,6 +636,8 @@ function openMain(url: string): void {
         const step = failedLoadStep(code, description, failedUrl, origin);
         if (step === "ignore") return;
         offline = false;
+        loadFailed = true;
+        watch.failedLoad(null);
         const error = describeNetError(netErrorCode(description), new URL(origin).host);
         if (step === "error") return giveUp(error);
         if (failingOver) return;
@@ -635,9 +661,11 @@ function openMain(url: string): void {
         // The app's own settings page, loaded out of sight now that this one is
         // in, so opening it from here (offline included) draws at once.
         warmLocalSheet(window, "connect");
-        if (!current) return;
+        if (!current || loadFailed) return;
         const load = finishedLoad(window.webContents.getTitle(), offline, mainStatus);
         offline = load === "offline";
+        // A gateway page or the worker's offline page loads fine and is still not Polaris.
+        if (offline || mainStatus >= 500) watch.failedLoad(null);
         if (load === "recovered") loadError = null;
         // A Polaris page on the usual address: whatever said it was not
         // answering is out of date, whoever reloaded it.
@@ -687,7 +715,7 @@ function openMain(url: string): void {
             // something is there: most often it is restarting for an update.
             loadError = describeOfflinePage(host);
             if (outcome === "untrusted") loadError = `${loadError} ${UNTRUSTED_WORDS}`;
-            openConnect();
+            watch.failedLoad(loadError);
             reconnect();
         });
     });
@@ -791,6 +819,8 @@ async function canUpdateHost(window: BrowserWindow | null, origin: string): Prom
 const DOWNLOADS_PATH = "/account/downloads";
 
 async function openSettings(place: SettingsPlace = "general"): Promise<void> {
+    // A page that failed cannot draw its own settings: the app's screen instead.
+    if (health?.watch.failure()) return openManage(place === "plugins" ? "plugins" : place === "hosts" ? "hosts" : "app");
     const page = main && !main.isDestroyed() ? main : null;
     const origin = current;
     const state = {
@@ -1155,6 +1185,8 @@ async function moveToDomain(from: string, to: string): Promise<void> {
 }
 /** Put the windows on a server already kept as the one in use. */
 function openServer(origin: string): void {
+    // Opened afresh: whether its page still fails is found out again.
+    broken.delete(origin);
     if (origin !== current) leaveServer();
     stopReconnecting();
     dropAlternate();
@@ -1199,7 +1231,7 @@ function leaveServer(): void {
     stopReconnecting();
     sheet?.close();
     main = null;
-    for (const window of BrowserWindow.getAllWindows()) if (window !== connect) window.close();
+    for (const window of BrowserWindow.getAllWindows()) if (window !== connect && window !== manage) window.close();
 }
 
 function servers() {
@@ -1258,6 +1290,87 @@ function removeServer(origin: string): Outcome {
     }
     setSavedServers(withoutServer(savedServers(), origin));
     refreshMenu();
+    return { ok: true };
+}
+
+// --- The app's own screens: nothing in them depends on a host's page -----------
+
+let manage: BrowserWindow | null = null;
+let health: PageHealth | null = null;
+let manageSection: ManageSection = "hosts";
+/** Hosts whose page failed here and has not come back. */
+const broken = new Set<string>();
+
+function tellOwnScreens(): void {
+    for (const contents of webContents.getAllWebContents()) {
+        if (contents.isDestroyed()) continue;
+        const kind = kindOf(contents);
+        if (kind === "manage") contents.send(CHANNELS.manageChanged);
+        else if (kind === "recovery") contents.send(CHANNELS.recoveryChanged);
+    }
+}
+
+function openManage(section: ManageSection = "hosts"): void {
+    manageSection = section;
+    if (manage && !manage.isDestroyed()) {
+        if (manage.isMinimized()) manage.restore();
+        manage.show();
+        manage.focus();
+        manage.webContents.send(CHANNELS.manageChanged);
+        return;
+    }
+    const window = openLocalWindow("manage", { title: "Manage Polaris", width: 720, height: 680 });
+    manage = window;
+    window.on("closed", () => {
+        if (manage === window) manage = null;
+    });
+}
+
+/** Copy the diagnostics (they hold no addresses or names) and open a new report to paste them into. */
+async function sendReport(): Promise<void> {
+    await copyDiagnostics();
+    openExternal(REPORT_URL);
+}
+
+function recoveryState(): RecoveryState | null {
+    const failure = health?.watch.failure();
+    if (!failure) return null;
+    const words = recoveryWords(app.getLocale());
+    const listed = servers();
+    const active = listed.find((row) => row.active);
+    return {
+        title: words.titles[failure.kind],
+        detail: words.details[failure.kind],
+        note: [active ? describeServer(active) : "", failure.detail].filter(Boolean).join(" - "),
+        canWait: failure.kind === "hung",
+        servers: listed.filter((row) => !row.active).map((row) => ({ origin: row.origin, label: describeServer(row) })),
+        words
+    };
+}
+
+async function recoveryAct(action: RecoveryAction): Promise<Outcome> {
+    switch (action.kind) {
+        case "reload":
+            health?.reload();
+            break;
+        case "wait":
+            health?.watch.dismiss();
+            break;
+        case "browser":
+            if (current) openExternal(current);
+            break;
+        case "manage":
+            openManage("hosts");
+            break;
+        case "plugins":
+            openManage("plugins");
+            break;
+        case "report":
+            await sendReport();
+            break;
+        case "switch":
+            return switchServer(action.origin);
+    }
     return { ok: true };
 }
 
@@ -1324,6 +1437,7 @@ function start(): void {
         const menu: MenuActions = {
             changeServer: () => void openSettings(),
             manageHosts: () => void openSettings("hosts"),
+            manageApp: () => openManage(),
             switchServer: (origin) => void switchOrSayWhy(origin),
             back: goBack,
             reload: () => BrowserWindow.getFocusedWindow()?.webContents.reload(),
@@ -1423,7 +1537,92 @@ function start(): void {
             const game = games.running();
             return game ? [game.key] : [];
         }, server), 3_000).unref();
+        const preferences = () => {
+            const hardwareAcceleration = settings.hardwareAcceleration();
+            return {
+                openAtLogin: settings.openAtLogin(),
+                hardwareAcceleration,
+                restartPending: hardwareAcceleration !== accelerated,
+                minimizeToTray: settings.toggle("minimizeToTray"),
+                startMinimized: settings.toggle("startMinimized"),
+                voiceWidget: settings.toggle("voiceWidget"),
+                voiceWidgetGameOnly: settings.toggle("voiceWidgetGameOnly"),
+                overlayQuickActions: settings.toggle("overlayQuickActions"),
+                overlayClickable: settings.toggle("overlayClickable"),
+                voiceWidgetPinned: settings.toggle("voiceWidgetPinned"),
+                voiceWidgetLook: settings.voiceWidgetLook(),
+                launcher: settings.toggle("launcher"),
+                launcherClipboard: settings.toggle("launcherClipboard"),
+                launcherGameMode: settings.toggle("launcherGameMode"),
+                launcherClipboardKeep: settings.launcherClipboardKeep(),
+                launcherClipboardPersists: launcher.clipboardPersists(),
+                launcherEngine: settings.launcherEngine(),
+                updateAutomatically: settings.toggle("updateAutomatically"),
+                version: app.getVersion()
+            };
+        };
+        const openAtLogin = async (open: boolean) => {
+            if (!(await setOpenAtLogin(open))) return false;
+            settings.rememberOpenAtLogin(open);
+            return true;
+        };
+        const setHardwareAcceleration = (on: boolean) => {
+            settings.rememberHardwareAcceleration(on);
+            return true;
+        };
+        const setToggle = (name: PreferenceToggle, on: boolean) => {
+            settings.rememberToggle(name, on);
+            refreshVoiceWidget();
+            if (name === "launcher" || name === "launcherClipboard" || name === "launcherGameMode") launcher.followLauncherSettings();
+            return true;
+        };
+        const restartApp = (): Outcome => {
+            if (pushRunning()) return { ok: false, error: "A push is still running. Restart once it finishes." };
+            const appImage = process.env.APPIMAGE;
+            markRelaunch("relaunch");
+            app.relaunch(appImage ? { execPath: appImage, args: process.argv.slice(1) } : undefined);
+            app.exit(0);
+            return { ok: true };
+        };
+        const checkUpdates = () =>
+            updateWatch?.checkNow() ??
+            Promise.resolve({ kind: "failed", reason: "Polaris is still starting. Try again in a moment." } as const);
+        const manageHost: ManageHost = {
+            state: () => {
+                const start = serverAddress();
+                return {
+                    servers: servers().map((row) => ({ ...row, isDefault: row.origin === start })),
+                    version: app.getVersion(),
+                    updateReady: updates.current()?.version ?? null,
+                    preferences: preferences(),
+                    section: manageSection
+                };
+            },
+            health: async (origin) => (broken.has(origin) ? "broken" : hostStatus(origin)),
+            add: addServer,
+            edit: editServer,
+            remove: removeServer,
+            open: switchServer,
+            makeDefault: (origin) => {
+                setServerAddress(origin);
+                return { ok: true };
+            },
+            browser: (origin) => openExternal(origin),
+            toggle: setToggle,
+            openAtLogin,
+            hardwareAcceleration: setHardwareAcceleration,
+            restart: restartApp,
+            checkUpdates,
+            installUpdate: () => updates.install(),
+            report: sendReport,
+            diagnostics: copyDiagnostics,
+            pluginLog: pluginLogTail
+        };
         registerIpc({
+            manage: manageHost,
+            openManage: () => openManage(),
+            recoveryState,
+            recoveryAct,
             server,
             signInInBrowser,
             showPolaris,
@@ -1433,53 +1632,11 @@ function start(): void {
             setCustomGames: (list) => games.setCustomGames(list),
             connectState: () => ({ address: current, error: loadError, servers: servers(), settings: localSettings }),
             openOnHost,
-            preferences: () => {
-                const hardwareAcceleration = settings.hardwareAcceleration();
-                return {
-                    openAtLogin: settings.openAtLogin(),
-                    hardwareAcceleration,
-                    restartPending: hardwareAcceleration !== accelerated,
-                    minimizeToTray: settings.toggle("minimizeToTray"),
-                    startMinimized: settings.toggle("startMinimized"),
-                    voiceWidget: settings.toggle("voiceWidget"),
-                    voiceWidgetGameOnly: settings.toggle("voiceWidgetGameOnly"),
-                    overlayQuickActions: settings.toggle("overlayQuickActions"),
-                    overlayClickable: settings.toggle("overlayClickable"),
-                    voiceWidgetPinned: settings.toggle("voiceWidgetPinned"),
-                    voiceWidgetLook: settings.voiceWidgetLook(),
-                    launcher: settings.toggle("launcher"),
-                    launcherClipboard: settings.toggle("launcherClipboard"),
-                    launcherGameMode: settings.toggle("launcherGameMode"),
-                    launcherClipboardKeep: settings.launcherClipboardKeep(),
-                    launcherClipboardPersists: launcher.clipboardPersists(),
-                    launcherEngine: settings.launcherEngine(),
-                    updateAutomatically: settings.toggle("updateAutomatically"),
-                    version: app.getVersion()
-                };
-            },
-            setOpenAtLogin: async (open) => {
-                if (!(await setOpenAtLogin(open))) return false;
-                settings.rememberOpenAtLogin(open);
-                return true;
-            },
-            setHardwareAcceleration: (on) => {
-                settings.rememberHardwareAcceleration(on);
-                return true;
-            },
-            setToggle: (name, on) => {
-                settings.rememberToggle(name, on);
-                refreshVoiceWidget();
-                if (name === "launcher" || name === "launcherClipboard" || name === "launcherGameMode") launcher.followLauncherSettings();
-                return true;
-            },
-            relaunch: () => {
-                if (pushRunning()) return { ok: false, error: "A push is still running. Restart once it finishes." };
-                const appImage = process.env.APPIMAGE;
-                markRelaunch("relaunch");
-                app.relaunch(appImage ? { execPath: appImage, args: process.argv.slice(1) } : undefined);
-                app.exit(0);
-                return { ok: true };
-            },
+            preferences,
+            setOpenAtLogin: openAtLogin,
+            setHardwareAcceleration,
+            setToggle,
+            relaunch: restartApp,
             connectSubmit,
             connectCheck,
             switchServer,
@@ -1505,9 +1662,7 @@ function start(): void {
             updates,
             relaunched,
             holdCall,
-            checkUpdates: () =>
-                updateWatch?.checkNow() ??
-                Promise.resolve({ kind: "failed", reason: "Polaris is still starting. Try again in a moment." } as const),
+            checkUpdates
         });
 
         installScreenShare(server);

@@ -1181,3 +1181,105 @@ body.support-bar {
     white-space: nowrap;
     font-weight: 600;
 }
+
+/* The app's own Manage window and the recovery screen over a failed page. */
+.manage-page,
+.recovery-page {
+    margin: 0;
+    min-height: 100vh;
+    overflow-y: auto;
+    background: var(--ground);
+    color: var(--text);
+}
+
+.manage-page {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px;
+}
+
+.manage-page section:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.tabs [aria-selected="true"] {
+    border-color: var(--accent);
+}
+
+.cards {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+}
+
+.card .spread {
+    overflow-wrap: anywhere;
+}
+
+.card .badge {
+    flex-shrink: 0;
+    padding: 0 8px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--muted);
+}
+
+.card .badge[data-health="online"] {
+    color: var(--success);
+}
+
+.card .badge[data-health="offline"],
+.card .badge[data-health="broken"] {
+    color: var(--danger);
+}
+
+.card pre.log {
+    height: auto;
+    max-height: 160px;
+    overflow: auto;
+    white-space: pre-wrap;
+}
+
+/* The window has no title bar on Windows and Linux: something to drag it by. */
+.drag-strip {
+    position: fixed;
+    inset: 0 0 auto 0;
+    height: 40px;
+    -webkit-app-region: drag;
+}
+
+.recovery {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    max-width: 34rem;
+    margin: 0 auto;
+    padding: 56px 24px 24px;
+    text-align: center;
+}
+
+.recovery .row {
+    justify-content: center;
+}
+
+.recovery .stack {
+    width: 100%;
+}

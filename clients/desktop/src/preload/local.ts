@@ -12,9 +12,35 @@ import type { WidgetView } from "@/shared/voice-widget";
 import { followTextSize } from "./own-text-size";
 import { CHANNELS, SEASON_ARGUMENT, type PolarisLocal, type PushEvent, type TvInstallState } from "@/shared/bridge";
 
+/** Hear a channel that carries nothing; returns the way to stop. */
+function heard(channel: string, listener: () => void): () => void {
+    const handler = () => listener();
+    ipcRenderer.on(channel, handler);
+    return () => void ipcRenderer.removeListener(channel, handler);
+}
+
 const bridge: PolarisLocal = {
     season: process.argv.find((arg) => arg.startsWith(SEASON_ARGUMENT))?.slice(SEASON_ARGUMENT.length) ?? null,
+    manage: {
+        call: (request) => ipcRenderer.invoke(CHANNELS.manage, request),
+        onChanged: (listener) => heard(CHANNELS.manageChanged, listener)
+    },
+    plugins: {
+        get: () => ipcRenderer.invoke(CHANNELS.pluginsGet),
+        refresh: () => ipcRenderer.invoke(CHANNELS.pluginsRefresh),
+        install: (id, accepted, requires) => ipcRenderer.invoke(CHANNELS.pluginsInstall, id, accepted, requires),
+        uninstall: (id) => ipcRenderer.invoke(CHANNELS.pluginsUninstall, id),
+        setEnabled: (id, enabled) => ipcRenderer.invoke(CHANNELS.pluginsEnable, id, enabled),
+        runAction: (id, action) => ipcRenderer.invoke(CHANNELS.pluginsAction, id, action),
+        onChanged: (listener) => heard(CHANNELS.pluginsChanged, listener)
+    },
+    recovery: {
+        state: () => ipcRenderer.invoke(CHANNELS.recoveryState),
+        act: (action) => ipcRenderer.invoke(CHANNELS.recoveryAct, action),
+        onChanged: (listener) => heard(CHANNELS.recoveryChanged, listener)
+    },
     connect: {
+        manage: () => ipcRenderer.invoke(CHANNELS.connectManage),
         state: () => ipcRenderer.invoke(CHANNELS.connectState),
         submit: (address, name) => ipcRenderer.invoke(CHANNELS.connectSubmit, { address, name: name ?? "" }),
         check: (address) => ipcRenderer.invoke(CHANNELS.connectCheck, address),

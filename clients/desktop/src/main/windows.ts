@@ -40,7 +40,7 @@ import {
     type WebPreferences
 } from "electron";
 
-export type WindowKind = "polaris" | "page" | "connect" | "api-key" | "push" | "tv" | "overlay" | "voice-widget" | "support" | "support-bar" | "support-stream";
+export type WindowKind = "polaris" | "page" | "connect" | "api-key" | "push" | "tv" | "overlay" | "voice-widget" | "support" | "support-bar" | "support-stream" | "recovery" | "manage";
 
 const kinds = new Map<number, WindowKind>();
 
@@ -513,6 +513,41 @@ export function openLocalSheet(parent: BrowserWindow, kind: "connect", onClosed:
         contents.focus();
     }
     return { focus: () => contents.focus(), close, isDestroyed: () => closed };
+}
+
+/**
+ * The app's recovery screen over a Polaris window whose page failed. Its own
+ * page in its own renderer, so a crashed or hung page beneath does not stop it
+ * drawing. Returns the way to take it off.
+ */
+export function attachRecoveryView(parent: BrowserWindow): () => void {
+    const view = new WebContentsView({ webPreferences: localPreferences() });
+    const contents = view.webContents;
+    register(contents, "recovery");
+    contents.on("will-navigate", (event) => event.preventDefault());
+    contents.setWindowOpenHandler(() => ({ action: "deny" }));
+    const fit = () => {
+        if (parent.isDestroyed()) return;
+        const [width = 0, height = 0] = parent.getContentSize();
+        view.setBounds({ x: 0, y: 0, width, height });
+    };
+    const RESIZES = ["resize", "maximize", "unmaximize", "enter-full-screen", "leave-full-screen"] as const;
+    let closed = false;
+    const close = () => {
+        if (closed) return;
+        closed = true;
+        if (!parent.isDestroyed()) {
+            for (const event of RESIZES) parent.off(event as "resize", fit);
+            parent.contentView.removeChildView(view);
+        }
+        if (!contents.isDestroyed()) contents.close();
+    };
+    fit();
+    for (const event of RESIZES) parent.on(event as "resize", fit);
+    parent.once("closed", close);
+    void contents.loadFile(join(__dirname, "..", "renderer", "recovery.html"));
+    parent.contentView.addChildView(view);
+    return close;
 }
 
 /** A window showing one of this app's own pages. */

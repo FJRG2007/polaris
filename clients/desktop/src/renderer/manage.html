@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta
+            http-equiv="Content-Security-Policy"
+            content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'"
+        />
+        <title>Manage Polaris</title>
+        <link rel="stylesheet" href="styles.css" />
+    </head>
+    <body class="manage-page">
+        <nav class="row tabs" role="tablist" aria-label="Manage Polaris">
+            <button type="button" role="tab" data-section="hosts">Hosts</button>
+            <button type="button" role="tab" data-section="plugins">Device plugins</button>
+            <button type="button" role="tab" data-section="app">App and updates</button>
+        </nav>
+        <p id="message" class="banner" role="status" hidden></p>
+
+        <section data-panel="hosts" hidden>
+            <ul id="hosts" class="cards" aria-label="Your hosts"></ul>
+            <form id="host-form" class="stack" novalidate>
+                <p id="form-title" class="section-title">Add a host</p>
+                <label class="field-label">
+                    <span>Address *</span>
+                    <input id="address" type="url" spellcheck="false" placeholder="https://polaris.example.com" />
+                </label>
+                <label class="field-label">
+                    <span>Name</span>
+                    <input id="name" type="text" spellcheck="false" placeholder="Home, Work..." />
+                </label>
+                <div class="row end">
+                    <button id="cancel-edit" type="button" hidden>Cancel</button>
+                    <button id="save-host" class="primary" type="submit" aria-disabled="true">Add host</button>
+                </div>
+            </form>
+        </section>
+
+        <section data-panel="plugins" hidden>
+            <div class="row end"><button id="refresh-plugins" type="button">Check for plugin updates</button></div>
+            <p id="plugins-note" class="hint" hidden></p>
+            <ul id="plugins" class="cards" aria-label="Device plugins"></ul>
+        </section>
+
+        <section data-panel="app" hidden>
+            <div id="preferences" class="stack"></div>
+            <p id="version" class="hint"></p>
+            <div class="row">
+                <button id="check-update" type="button">Check for updates</button>
+                <button id="install-update" class="primary" type="button" hidden></button>
+                <button id="restart" type="button" hidden>Restart Polaris to apply</button>
+            </div>
+            <div class="row">
+                <button id="diagnostics" type="button">Copy diagnostics</button>
+                <button id="report" type="button">Send a report</button>
+            </div>
+            <p class="hint">A report copies diagnostics and opens a new report on GitHub. Nothing is sent until you submit it.</p>
+        </section>
+
+        <script src="manage.js"></script>
+    </body>
+</html>
