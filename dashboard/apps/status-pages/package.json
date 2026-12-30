@@ -1,6 +1,6 @@
 {
     "name": "@polaris-app/status-pages",
-    "version": "0.10.0",
+    "version": "0.11.0",
     "private": true,
     "type": "module",
     "description": "Status pages: public pages that show whether a set of services is up, from checks Polaris runs, with incidents and maintenance. An installable Polaris app.",
@@ -126,7 +126,419 @@
                     }
                 }
             ],
-            "mcpTools": [],
+            "mcpTools": [
+                {
+                    "name": "status_pages_list",
+                    "title": {
+                        "en-US": "Status pages",
+                        "es-ES": "Estado público"
+                    },
+                    "description": {
+                        "en-US": "Lists the status pages with their ids and open incidents.",
+                        "es-ES": "Lista las páginas de estado y sus incidencias."
+                    },
+                    "permission": "status.manage",
+                    "readOnly": true,
+                    "fields": [],
+                    "output": {
+                        "count": "number"
+                    },
+                    "items": {
+                        "pageId": "id",
+                        "slug": "string",
+                        "title": "string",
+                        "published": "boolean",
+                        "openIncidents": "number"
+                    }
+                },
+                {
+                    "name": "status_pages_get",
+                    "title": {
+                        "en-US": "Status page",
+                        "es-ES": "Página de estado"
+                    },
+                    "description": {
+                        "en-US": "The components and open incidents of one page, with their ids and states.",
+                        "es-ES": "Componentes e incidencias abiertas de una página."
+                    },
+                    "permission": "status.manage",
+                    "readOnly": true,
+                    "fields": [
+                        {
+                            "key": "pageId",
+                            "kind": "id",
+                            "label": {
+                                "en-US": "Page",
+                                "es-ES": "Página"
+                            },
+                            "required": true
+                        }
+                    ],
+                    "output": {
+                        "count": "number"
+                    },
+                    "items": {
+                        "kind": "string",
+                        "id": "id",
+                        "name": "string",
+                        "state": "string"
+                    }
+                },
+                {
+                    "name": "status_pages_open_incident",
+                    "title": {
+                        "en-US": "Open incident",
+                        "es-ES": "Abrir incidencia"
+                    },
+                    "description": {
+                        "en-US": "Posts a new incident on a status page.",
+                        "es-ES": "Publica una incidencia nueva."
+                    },
+                    "permission": "status.manage",
+                    "readOnly": false,
+                    "fields": [
+                        {
+                            "key": "pageId",
+                            "kind": "id",
+                            "label": {
+                                "en-US": "Page",
+                                "es-ES": "Página"
+                            },
+                            "required": true
+                        },
+                        {
+                            "key": "title",
+                            "kind": "string",
+                            "label": {
+                                "en-US": "Title",
+                                "es-ES": "Título"
+                            },
+                            "required": true,
+                            "max": 120
+                        },
+                        {
+                            "key": "impact",
+                            "kind": "choice",
+                            "label": {
+                                "en-US": "Impact",
+                                "es-ES": "Impacto"
+                            },
+                            "required": true,
+                            "options": [
+                                {
+                                    "value": "minor",
+                                    "label": {
+                                        "en-US": "minor",
+                                        "es-ES": "minor"
+                                    }
+                                },
+                                {
+                                    "value": "major",
+                                    "label": {
+                                        "en-US": "major",
+                                        "es-ES": "major"
+                                    }
+                                },
+                                {
+                                    "value": "critical",
+                                    "label": {
+                                        "en-US": "critical",
+                                        "es-ES": "critical"
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "key": "message",
+                            "kind": "text",
+                            "label": {
+                                "en-US": "Message",
+                                "es-ES": "Mensaje"
+                            },
+                            "required": true,
+                            "max": 2000
+                        },
+                        {
+                            "key": "componentIds",
+                            "kind": "string",
+                            "label": {
+                                "en-US": "Component ids, comma separated",
+                                "es-ES": "Ids de componentes"
+                            },
+                            "required": false,
+                            "max": 1900
+                        },
+                        {
+                            "key": "notify",
+                            "kind": "boolean",
+                            "label": {
+                                "en-US": "Notify subscribers",
+                                "es-ES": "Avisar suscritos"
+                            },
+                            "required": false
+                        }
+                    ],
+                    "output": {
+                        "incidentId": "id"
+                    },
+                    "destructive": false
+                },
+                {
+                    "name": "status_pages_post_update",
+                    "title": {
+                        "en-US": "Update incident",
+                        "es-ES": "Actualizar incidencia"
+                    },
+                    "description": {
+                        "en-US": "Adds an update to an incident; the state resolved closes it.",
+                        "es-ES": "Añade una novedad; el estado resolved la cierra."
+                    },
+                    "permission": "status.manage",
+                    "readOnly": false,
+                    "fields": [
+                        {
+                            "key": "incidentId",
+                            "kind": "id",
+                            "label": {
+                                "en-US": "Incident",
+                                "es-ES": "Incidencia"
+                            },
+                            "required": true
+                        },
+                        {
+                            "key": "state",
+                            "kind": "choice",
+                            "label": {
+                                "en-US": "State",
+                                "es-ES": "Estado"
+                            },
+                            "required": true,
+                            "options": [
+                                {
+                                    "value": "investigating",
+                                    "label": {
+                                        "en-US": "investigating",
+                                        "es-ES": "investigating"
+                                    }
+                                },
+                                {
+                                    "value": "identified",
+                                    "label": {
+                                        "en-US": "identified",
+                                        "es-ES": "identified"
+                                    }
+                                },
+                                {
+                                    "value": "monitoring",
+                                    "label": {
+                                        "en-US": "monitoring",
+                                        "es-ES": "monitoring"
+                                    }
+                                },
+                                {
+                                    "value": "resolved",
+                                    "label": {
+                                        "en-US": "resolved",
+                                        "es-ES": "resolved"
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "key": "message",
+                            "kind": "text",
+                            "label": {
+                                "en-US": "Message",
+                                "es-ES": "Mensaje"
+                            },
+                            "required": true,
+                            "max": 2000
+                        },
+                        {
+                            "key": "notify",
+                            "kind": "boolean",
+                            "label": {
+                                "en-US": "Notify subscribers",
+                                "es-ES": "Avisar suscritos"
+                            },
+                            "required": false
+                        }
+                    ],
+                    "output": {
+                        "incidentId": "id",
+                        "state": "string"
+                    },
+                    "destructive": false
+                },
+                {
+                    "name": "status_pages_set_component_status",
+                    "title": {
+                        "en-US": "Set component status",
+                        "es-ES": "Fijar estado"
+                    },
+                    "description": {
+                        "en-US": "Sets a component's status by hand; automatic follows its monitors again.",
+                        "es-ES": "Fija a mano el estado; automatic vuelve a los monitores."
+                    },
+                    "permission": "status.manage",
+                    "readOnly": false,
+                    "fields": [
+                        {
+                            "key": "componentId",
+                            "kind": "id",
+                            "label": {
+                                "en-US": "Component",
+                                "es-ES": "Componente"
+                            },
+                            "required": true
+                        },
+                        {
+                            "key": "status",
+                            "kind": "choice",
+                            "label": {
+                                "en-US": "Status",
+                                "es-ES": "Estado"
+                            },
+                            "required": true,
+                            "options": [
+                                {
+                                    "value": "automatic",
+                                    "label": {
+                                        "en-US": "automatic",
+                                        "es-ES": "automatic"
+                                    }
+                                },
+                                {
+                                    "value": "operational",
+                                    "label": {
+                                        "en-US": "operational",
+                                        "es-ES": "operational"
+                                    }
+                                },
+                                {
+                                    "value": "degraded",
+                                    "label": {
+                                        "en-US": "degraded",
+                                        "es-ES": "degraded"
+                                    }
+                                },
+                                {
+                                    "value": "partial",
+                                    "label": {
+                                        "en-US": "partial",
+                                        "es-ES": "partial"
+                                    }
+                                },
+                                {
+                                    "value": "down",
+                                    "label": {
+                                        "en-US": "down",
+                                        "es-ES": "down"
+                                    }
+                                },
+                                {
+                                    "value": "maintenance",
+                                    "label": {
+                                        "en-US": "maintenance",
+                                        "es-ES": "maintenance"
+                                    }
+                                }
+                            ]
+                        }
+                    ],
+                    "output": {
+                        "componentId": "id",
+                        "status": "string"
+                    }
+                },
+                {
+                    "name": "status_pages_schedule_maintenance",
+                    "title": {
+                        "en-US": "Schedule maintenance",
+                        "es-ES": "Programar parada"
+                    },
+                    "description": {
+                        "en-US": "Announces a maintenance window; times are ISO 8601.",
+                        "es-ES": "Anuncia un mantenimiento; horas en ISO 8601."
+                    },
+                    "permission": "status.manage",
+                    "readOnly": false,
+                    "fields": [
+                        {
+                            "key": "pageId",
+                            "kind": "id",
+                            "label": {
+                                "en-US": "Page",
+                                "es-ES": "Página"
+                            },
+                            "required": true
+                        },
+                        {
+                            "key": "title",
+                            "kind": "string",
+                            "label": {
+                                "en-US": "Title",
+                                "es-ES": "Título"
+                            },
+                            "required": true,
+                            "max": 120
+                        },
+                        {
+                            "key": "startsAt",
+                            "kind": "string",
+                            "label": {
+                                "en-US": "Starts",
+                                "es-ES": "Inicio"
+                            },
+                            "required": true,
+                            "max": 40
+                        },
+                        {
+                            "key": "endsAt",
+                            "kind": "string",
+                            "label": {
+                                "en-US": "Ends",
+                                "es-ES": "Fin"
+                            },
+                            "required": true,
+                            "max": 40
+                        },
+                        {
+                            "key": "message",
+                            "kind": "text",
+                            "label": {
+                                "en-US": "Message",
+                                "es-ES": "Mensaje"
+                            },
+                            "required": false,
+                            "max": 2000
+                        },
+                        {
+                            "key": "componentIds",
+                            "kind": "string",
+                            "label": {
+                                "en-US": "Component ids, comma separated",
+                                "es-ES": "Ids de componentes"
+                            },
+                            "required": false,
+                            "max": 1900
+                        },
+                        {
+                            "key": "notify",
+                            "kind": "boolean",
+                            "label": {
+                                "en-US": "Notify subscribers",
+                                "es-ES": "Avisar suscritos"
+                            },
+                            "required": false
+                        }
+                    ],
+                    "output": {
+                        "maintenanceId": "id"
+                    },
+                    "destructive": false
+                }
+            ],
             "mcpSearch": [],
             "mcpResources": [],
             "mcpPrompts": [],

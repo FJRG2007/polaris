@@ -6,6 +6,7 @@
  * Server-only.
  */
 
+import type { ImportedSubscriber } from "../model/subscriber-import";
 import { emit } from "./webhooks";
 import { prisma } from "@polaris/db";
 import { host } from "@polaris/app-host";
@@ -228,6 +229,7 @@ export async function setFollow(
 }
 
 export interface SubscriberRow {
+    readonly labels: readonly string[];
     readonly id: string;
     readonly channel: string;
     readonly destination: string;
@@ -240,11 +242,13 @@ const PAGE_SIZE = 50;
 /** A page of one status page's subscribers, newest first, for whoever edits it. */
 export async function listSubscribers(
     pageId: string,
-    cursor: string | null
+    cursor: string | null,
+    label = ""
 ): Promise<{ items: SubscriberRow[]; next: string | null; total: number }> {
+    const where = { pageId, ...(label ? { labels: { has: label } } : {}) };
     const [rows, total] = await Promise.all([
         prisma.statusSubscriber.findMany({
-            where: { pageId, ...(cursor ? { id: { lt: cursor } } : {}) },
+            where: { ...where, ...(cursor ? { id: { lt: cursor } } : {}) },
             orderBy: { id: "desc" },
             take: PAGE_SIZE + 1,
             select: {
@@ -253,10 +257,11 @@ export async function listSubscribers(
                 destination: true,
                 verifiedAt: true,
                 componentIds: true,
+                labels: true,
                 user: { select: { name: true } }
             }
         }),
-        prisma.statusSubscriber.count({ where: { pageId } })
+        prisma.statusSubscriber.count({ where })
     ]);
     const shown = rows.slice(0, PAGE_SIZE);
     return {
@@ -264,6 +269,7 @@ export async function listSubscribers(
         next: rows.length > PAGE_SIZE ? (shown[shown.length - 1]?.id ?? null) : null,
         items: shown.map((row) => ({
             id: row.id,
+            labels: row.labels ?? [],
             channel: row.channel,
             destination:
                 row.channel === "user"
@@ -286,6 +292,36 @@ export async function addSubscriber(
         create: { ...input, componentIds: [], token: newToken(), locale, verifiedAt: new Date() },
         update: { verifiedAt: new Date() }
     });
+}
+
+/** Adds the rows not on the page yet, already confirmed: whoever keeps the page
+ *  brings a list they hold the consent for. */
+export async function importSubscribers(
+    pageId: string,
+    rows: readonly ImportedSubscriber[],
+    locale: string
+): Promise<number> {
+    const held = await prisma.statusSubscriber.findMany({
+        where: { pageId, destination: { in: rows.map((row) => row.destination) } },
+        select: { channel: true, destination: true }
+    });
+    const known = new Set(held.map((row) => `${row.channel} ${row.destination}`));
+    const fresh = rows.filter((row) => !known.has(`${row.channel} ${row.destination}`));
+    const { count } = await prisma.statusSubscriber.createMany({
+        data: fresh.map((row) => ({
+            ...row,
+            pageId,
+            componentIds: [],
+            token: newToken(),
+            locale,
+            verifiedAt: new Date()
+        }))
+    });
+    return count;
+}
+
+export async function labelSubscriber(pageId: string, id: string, labels: string[]): Promise<void> {
+    await prisma.statusSubscriber.updateMany({ where: { id, pageId }, data: { labels } });
 }
 
 export async function removeSubscriber(pageId: string, id: string): Promise<void> {

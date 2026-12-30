@@ -57,11 +57,17 @@ export function appMcpToolPrefix(app: string): string {
  * prefix, behind a permission that is not the app's, or with an unreadable
  * field or answer is left out.
  */
-export function registerAppMcpTools(app: string, definitions: readonly AppMcpToolDefinition[]): void {
+export function registerAppMcpTools(
+    app: string,
+    definitions: readonly AppMcpToolDefinition[],
+    /** The permissions the app's catalog entry declares, for one whose keys do
+     *  not start with its id (`status.manage` for `status-pages`). */
+    declared: readonly string[] = []
+): void {
     for (const [name, tool] of registry) if (tool.app === app) registry.delete(name);
     for (const definition of definitions.slice(0, MAX_TOOLS)) {
         if (!TOOL_NAME.test(definition.name) || !definition.name.startsWith(appMcpToolPrefix(app))) continue;
-        if (!definition.permission.startsWith(`${app}.`)) continue;
+        if (!definition.permission.startsWith(`${app}.`) && !declared.includes(definition.permission)) continue;
         if (!appFieldsReadable(definition.fields) || !appOutputReadable(definition.output)) continue;
         if (definition.items && (!appOutputReadable(definition.items) || "items" in definition.output)) continue;
         registry.set(definition.name, {

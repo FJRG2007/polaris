@@ -7,6 +7,7 @@
  * (inside `pageOutcome`, `lib/page-access`).
  */
 
+import { normalizeLabels, parseSubscriberImport } from "../model/subscriber-import";
 import { z } from "zod";
 import * as manage from "../lib/manage";
 import { StatusRefusal, invalid, outcome, settle, type Outcome } from "../lib/outcome";
@@ -412,7 +413,8 @@ export async function checkCustomDomainAction(
 
 const subscriberPage = z.object({
     pageId: z.string().uuid(),
-    cursor: z.string().uuid().nullable().default(null)
+    cursor: z.string().uuid().nullable().default(null),
+    label: z.string().max(30).default("")
 });
 
 export async function listSubscribersAction(
@@ -420,8 +422,10 @@ export async function listSubscribersAction(
 ): Promise<Outcome<{ items: subscriptions.SubscriberRow[]; next: string | null; total: number }>> {
     const parsed = subscriberPage.safeParse(input);
     if (!parsed.success) return invalid();
-    const { pageId, cursor } = parsed.data;
-    return pageOutcome([{ page: pageId }], () => subscriptions.listSubscribers(pageId, cursor));
+    const { pageId, cursor, label } = parsed.data;
+    return pageOutcome([{ page: pageId }], () =>
+        subscriptions.listSubscribers(pageId, cursor, normalizeLabels(label)[0] ?? "")
+    );
 }
 
 const subscriberInput = z.object({
@@ -440,6 +444,42 @@ export async function addSubscriberAction(input: unknown): Promise<Outcome<objec
             { ...parsed.data, destination },
             await host.i18nRequest.getLocale()
         );
+        return {};
+    });
+}
+
+const importInput = z.object({ pageId: z.string().uuid(), text: z.string().max(200_000) });
+
+export async function importSubscribersAction(
+    input: unknown
+): Promise<Outcome<{ added: number; refused: number[] }>> {
+    const parsed = importInput.safeParse(input);
+    if (!parsed.success) return invalid();
+    const { rows, refused } = parseSubscriberImport(parsed.data.text);
+    if (rows.length === 0) return invalid();
+    const { pageId } = parsed.data;
+    return pageOutcome([{ page: pageId }], async () => ({
+        added: await subscriptions.importSubscribers(
+            pageId,
+            rows,
+            await host.i18nRequest.getLocale()
+        ),
+        refused: refused.slice(0, 20)
+    }));
+}
+
+const labelInput = z.object({
+    pageId: z.string().uuid(),
+    id: z.string().uuid(),
+    labels: z.string().max(400)
+});
+
+export async function labelSubscriberAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = labelInput.safeParse(input);
+    if (!parsed.success) return invalid();
+    const { pageId, id, labels } = parsed.data;
+    return pageOutcome([{ page: pageId }], async () => {
+        await subscriptions.labelSubscriber(pageId, id, normalizeLabels(labels));
         return {};
     });
 }
