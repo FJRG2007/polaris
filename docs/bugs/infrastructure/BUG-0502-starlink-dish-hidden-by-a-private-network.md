@@ -37,6 +37,9 @@ own.
   means disconnecting the service, which breaks its open connections.
 - The Starlink card says when the address is covered. Line outages through the
   dish carry its cause and duration.
+- On the router, a `/32` to the dish goes through the Starlink line's gateway on
+  its own port, so it is reached while another line carries the internet. No
+  default route changes.
 - Netwatch `thr-stdev` raised from its 250 ms default to the probe timeout.
 
 ## Guard
@@ -55,6 +58,6 @@ server, the router or a dish.
 ## If it happens again
 
 On the server: the route to 192.168.100.1, the subnets of the `polaris-net-`
-networks, and `router.starlink.state` (`shadowed`, `misses`). Where the Starlink
-line is not the router's active default route, also check that the router sends
-192.168.100.1 out of that line: Polaris adds no such route on the router.
+networks, and `router.starlink.state` (`shadowed`, `misses`). On the router,
+check the route to 192.168.100.1: it is added for the line named Starlink, or
+else one behind carrier-grade NAT.

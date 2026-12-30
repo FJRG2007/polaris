@@ -212,3 +212,36 @@ describe("records the router made itself", () => {
         expect(ops.filter((op) => op.kind !== "add")).toEqual([]);
     });
 });
+
+describe("the route to a Starlink dish", () => {
+    const plan = (name: string): WanPlan =>
+        wanPlanSchema.parse({
+            mode: "failover",
+            lines: [
+                { ...line("a", "ether1", "208.67.222.222"), name: "Fiber" },
+                { ...line("b", "ether2", "208.67.220.220"), name, addressing: "dhcp", gateway: null }
+            ]
+        });
+    // Both providers handing out the same gateway: only the port tells them apart.
+    const leases = new Map([["ether2", "192.168.1.1"]]);
+    const toDish = (state: ReturnType<typeof wanDesiredState>) =>
+        state.owned.filter((one) => one.fields["dst-address"] === "192.168.100.1/32");
+
+    it("goes through the Starlink line's own port, and follows its lease", () => {
+        const state = wanDesiredState(plan("Starlink"), leases);
+        expect(toDish(state).map((one) => [one.key, one.fields.gateway])).toEqual([
+            ["wan:b:dish", "192.168.1.1%ether2"]
+        ]);
+        const client = state.foreign.find((one) => one.value === "ether2")!;
+        expect(client.fields.script).toContain('comment="polaris:wan:b:dish"');
+    });
+
+    it("adds no default route and leaves a plan with no Starlink line alone", () => {
+        const defaults = (name: string) =>
+            wanDesiredState(plan(name), leases).owned.filter(
+                (one) => one.fields["dst-address"] === "0.0.0.0/0"
+            );
+        expect(defaults("Starlink")).toEqual(defaults("Cable"));
+        expect(toDish(wanDesiredState(plan("Cable"), leases))).toEqual([]);
+    });
+});
