@@ -424,6 +424,14 @@ export function planForce(
 export const FILTER_PREFIX = "polaris:dns-filter:";
 const FILTER_COMMENT = /^polaris:dns-filter:([a-z0-9-]+):[a-z0-9.-]+$/;
 
+/** Rules that answer for the filter while it is down: the watch turns them on. */
+export const FALLBACK_PREFIX = "polaris:dns-fallback:";
+const isFallback = (rule: { comment?: string }) =>
+    (rule.comment ?? "").startsWith(FALLBACK_PREFIX);
+/** A rule Polaris wrote for the filter, its fallback included. */
+export const isFilterOwned = (rule: { comment?: string }) =>
+    (rule.comment ?? "").startsWith(FILTER_PREFIX) || isFallback(rule);
+
 /** The public resolvers a device would reach over HTTPS to get round the filter. */
 export const ENCRYPTED_RESOLVERS: readonly string[] = [
     ...new Set(
@@ -463,7 +471,11 @@ export function filterWatchSupported(version: string): boolean {
  * What sends a network's DNS to the Polaris filter at `address` and closes the
  * ways round it (DNS over TLS and QUIC, and HTTPS to known resolvers). The router
  * watches the filter itself and switches every one of these rules off while it
- * does not answer, so the network keeps resolving with Polaris stopped.
+ * does not answer, so the network keeps resolving with Polaris stopped. Devices
+ * that were handed the filter's address and reach it through the router are
+ * answered by the router meanwhile (the fallback rules, off while it answers).
+ * A device on the filter's own network reaches it without the router, and falls
+ * back on the second server its lease carries.
  *
  * The watch asks the filter a real DNS question, so these rules are only for a
  * router `filterWatchSupported` accepts.
@@ -496,6 +508,17 @@ export function filterRules(networks: readonly LanNetwork[], address: string): F
                 "to-ports": "53",
                 comment: mark(protocol)
             });
+            if (!inside)
+                nat.push({
+                    chain: "dstnat",
+                    action: "redirect",
+                    ...port53,
+                    "src-address": net.cidr,
+                    "dst-address": address,
+                    "to-ports": "53",
+                    disabled: "yes",
+                    comment: `${FALLBACK_PREFIX}${net.id}:${protocol}`
+                });
             // Where the filter is a neighbor it would answer the device directly,
             // from an address the device never asked: answer through the router.
             if (inside || net.legged)
@@ -538,16 +561,26 @@ export function filterRules(networks: readonly LanNetwork[], address: string): F
         }
     }
     // Only the rules not already there, so a repeated check writes nothing.
-    const toggle = (verb: "enable" | "disable") =>
-        ["nat", "filter"]
-            .map(
-                (menu) =>
-                    `/ip firewall ${menu} ${verb} [find comment~"^${FILTER_PREFIX}" disabled=${verb === "enable" ? "yes" : "no"}]`
-            )
-            .join(";");
+    const toggle = (menu: string, verb: "enable" | "disable", prefix = FILTER_PREFIX) =>
+        `/ip firewall ${menu} ${verb} [find comment~"^${prefix}" disabled=${verb === "enable" ? "yes" : "no"}]`;
+    // The router answers for the filter before the forcing rules stop, and stops after.
+    const bypass = [
+        toggle("nat", "enable", FALLBACK_PREFIX),
+        toggle("nat", "disable"),
+        toggle("filter", "disable")
+    ].join(";");
+    const resume = [
+        toggle("nat", "disable", FALLBACK_PREFIX),
+        toggle("nat", "enable"),
+        toggle("filter", "enable")
+    ].join(";");
     // Disabling a rule leaves what it already translated: those devices would
     // keep reaching the stopped filter until their connections timed out.
-    const forget = `/ip firewall connection remove [find dstnat=yes reply-src-address~"^${address.replaceAll(".", "[.]")}:53"]`;
+    const pattern = `${address.replaceAll(".", "[.]")}:53`;
+    const forget = `/ip firewall connection remove [find dstnat=yes reply-src-address~"^${pattern}"]`;
+    // Once, on the change: lookups sent straight to the filter's address before it.
+    const reroute = `/ip firewall connection remove [find dst-address~"^${pattern}"]`;
+    const log = (words: string) => `:log warning "polaris: ${words}"`;
     return {
         nat,
         filter,
@@ -561,11 +594,11 @@ export function filterRules(networks: readonly LanNetwork[], address: string): F
                       interval: "10s",
                       // The default waits five minutes after a reboot.
                       "startup-delay": "10s",
-                      "down-script": `${toggle("disable")};${forget}`,
-                      "up-script": toggle("enable"),
+                      "down-script": `${bypass};${forget};${reroute};${log("network filter down, DNS goes round it")}`,
+                      "up-script": `${resume};${reroute};${log("network filter back, filtering again")}`,
                       // The scripts above run on a change only. This one brings
                       // rules written since the last change in line with it.
-                      "test-script": `:if ($status = "down") do={${toggle("disable")};${forget}};:if ($status = "up") do={${toggle("enable")}}`,
+                      "test-script": `:if ($status = "down") do={${bypass};${forget}};:if ($status = "up") do={${resume}}`,
                       comment: `${FILTER_PREFIX}watch`
                   }
               ]
@@ -594,18 +627,69 @@ export function planFilter(
     existing: readonly RosRecord[],
     wanted: readonly Record<string, string>[]
 ): { add: Record<string, string>[]; remove: string[] } {
-    const mine = existing.filter((one) => (one.comment ?? "").startsWith(FILTER_PREFIX));
+    const mine = existing.filter(isFilterOwned);
     const same =
         mine.length === wanted.length &&
         wanted.every((rule, at) => {
             const found = mine[at]!;
             return (
-                !bool(found.disabled) &&
-                Object.entries(rule).every(([field, value]) => found[field] === value)
+                // The watch turns the fallback on and off: its state is not a difference.
+                (isFallback(rule) || !bool(found.disabled)) &&
+                Object.entries(rule).every(
+                    ([field, value]) => field === "disabled" || found[field] === value
+                )
             );
         });
     if (same) return { add: [], remove: [] };
     return { add: [...wanted], remove: mine.flatMap((one) => (one[".id"] ? [one[".id"]] : [])) };
+}
+
+/** Whether a watch written by an earlier Polaris lacks the fallback. */
+export function watchOutdated(watches: readonly RosRecord[]): boolean {
+    return watches.some(
+        (one) =>
+            one.comment === `${FILTER_PREFIX}watch` &&
+            !(one["down-script"] ?? "").includes(FALLBACK_PREFIX)
+    );
+}
+
+/** "2026-12-29 10:00:00" (or "dec/29/2026 10:00:00") on the router's own clock, as ms. */
+function routerTime(text: string): number | null {
+    const match = /^(?:(\d{4})-(\d\d)-(\d\d)|([a-z]{3})\/(\d\d)\/(\d{4})) (\d\d):(\d\d):(\d\d)/.exec(
+        text
+    );
+    if (!match) return null;
+    const [, year, month, day, name, namedDay, namedYear, hour, minute, second] = match;
+    const at = name
+        ? "jan feb mar apr may jun jul aug sep oct nov dec".split(" ").indexOf(name)
+        : Number(month) - 1;
+    if (at < 0) return null;
+    return Date.UTC(
+        Number(year ?? namedYear),
+        at,
+        Number(day ?? namedDay),
+        Number(hour),
+        Number(minute),
+        Number(second)
+    );
+}
+
+/** What the router's watch on the filter says; null without one. `downForMs` is
+ *  null when the router's times cannot be read. */
+export function readFilterWatch(
+    watches: readonly RosRecord[],
+    clock: RosRecord
+): { down: boolean; downForMs: number | null } | null {
+    const watch = watches.find((one) => one.comment === `${FILTER_PREFIX}watch`);
+    // Not probed yet (just written, or the router just started) says nothing.
+    if (!watch || (watch.status !== "up" && watch.status !== "down")) return null;
+    if (watch.status === "up") return { down: false, downForMs: null };
+    const since = routerTime(watch.since ?? "");
+    const now = routerTime(`${clock.date ?? ""} ${clock.time ?? ""}`);
+    return {
+        down: true,
+        downForMs: since === null || now === null ? null : Math.max(0, now - since)
+    };
 }
 
 export const forceSchema = z.object({

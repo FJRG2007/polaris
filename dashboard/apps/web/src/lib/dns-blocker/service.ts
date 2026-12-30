@@ -238,6 +238,19 @@ export async function saveLogCursor(cursor: unknown): Promise<void> {
 }
 
 /** The send records as stored; null when the app is not installed. */
+const BYPASS_KEY = "bypass";
+
+/** The stored record of routers bypassing the filter; null without the app. */
+export async function readStoredBypass(): Promise<unknown> {
+    const row = await appRow();
+    return row ? (readInstallConfig(row.config)[BYPASS_KEY] ?? {}) : null;
+}
+
+export async function writeStoredBypass(value: unknown): Promise<void> {
+    const row = await appRow();
+    if (row) await patchInstallConfig(row.id, () => ({ [BYPASS_KEY]: value }));
+}
+
 export async function readStoredSends(): Promise<unknown> {
     const row = await appRow();
     return row ? (readInstallConfig(row.config)[SENDS_KEY] ?? {}) : null;

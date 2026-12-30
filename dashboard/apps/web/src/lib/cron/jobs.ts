@@ -367,6 +367,16 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: async () => (await import("@/lib/dns-blocker/auto-send")).sendDevicesToFilter()
     },
     {
+        key: "dns-blocker-bypass",
+        // Every minute: tells the administrators when a router stops sending
+        // devices to the filter because it is down, and when it starts again. The
+        // router switches by itself; this only reads what it did.
+        everyMs: MINUTE,
+        // Leased: two runners would announce the same change twice.
+        leaseMs: 10 * MINUTE,
+        run: async () => (await import("@/lib/dns-blocker/bypass")).watchFilterBypass()
+    },
+    {
         key: "dns-blocker-clock",
         // Every fifteen minutes, so a daylight-saving change has moved the ad
         // blocker's schedules within minutes of the clock moving. A pass that

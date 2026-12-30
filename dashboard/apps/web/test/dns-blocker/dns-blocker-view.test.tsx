@@ -33,6 +33,7 @@ vi.mock("../../src/app/(app)/router/filter/actions", () => ({
     turnOffDnsBlockerAction: async () => ({}),
     turnOnDnsBlockerAction,
     dnsSendDevicesAction,
+    dnsBypassAction: async () => ({ routers: [] }),
     dnsInsightsAction,
     dnsClientsAction: async () => ({ clients: [], logOff: false }),
     dnsHistoryAction: async () => ({

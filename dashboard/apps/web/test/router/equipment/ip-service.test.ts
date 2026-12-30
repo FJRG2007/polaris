@@ -231,6 +231,42 @@ describe("forcing the filter", () => {
         networkIds
     });
 
+    it("rewrites rules from before the fallback once, and nothing after", async () => {
+        const current = router([office]);
+        expect(await ip.refreshFilterRules(ROUTER_ID, current, answers("192.0.2.9"))).toBe(false);
+        expect(writes(current.sent)).toEqual([]);
+
+        const held = dns.filterRules([office], "192.0.2.9");
+        const earlier = router(
+            [office],
+            false,
+            undefined,
+            fx.on("GET", "/rest/tool/netwatch", {
+                body: marked(held.watch.map((one) => ({ ...one, "down-script": "old" })))
+            })
+        );
+        expect(await ip.refreshFilterRules(ROUTER_ID, earlier, answers("192.0.2.9"))).toBe(true);
+        const sent = writes(earlier.sent);
+        expect(sent).toContain("PUT /tool/netwatch");
+        expect(sent.indexOf("PUT /tool/netwatch")).toBeLessThan(
+            sent.indexOf("DELETE /tool/netwatch/*1")
+        );
+    });
+
+    it("puts a public resolver behind a router whose only upstream is the filter", async () => {
+        const transport = router(
+            [office],
+            false,
+            undefined,
+            fx.on("GET", "/rest/ip/dns", {
+                body: { "allow-remote-requests": "true", servers: "192.0.2.9" }
+            })
+        );
+        await ip.setForceDns(force([office.id]), transport, answers("192.0.2.9"));
+        const set = transport.sent.find((one) => path(one) === "/ip/dns/set");
+        expect(JSON.parse(set!.body!).servers).toMatch(/^192\.0\.2\.9,./);
+    });
+
     it("keeps the old watch when the new one cannot be written", async () => {
         const transport = router([office], true);
         await expect(
