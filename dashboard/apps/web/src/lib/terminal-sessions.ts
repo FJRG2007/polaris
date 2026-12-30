@@ -1,12 +1,13 @@
 /**
  * The web app's side of long-lived server shells. The sessions themselves live
- * in the terminal sidecar (`terminal-sessions.mjs`), the only process that holds
- * the SSH channels; this reaches it over loopback with the shared internal key.
- * The user id always comes from the caller's session here, never from the
- * browser, and the sidecar filters every answer by it.
+ * in the process holding the SSH channels (`terminal-sessions.mjs`): the shell
+ * host, or the sidecar beside this app. The user id always comes from the
+ * caller's session here, never from the browser, and each filters every answer
+ * by it.
  */
 
 import { z } from "zod";
+import { ensureDesktopGatewayKey } from "@/lib/remote-desktops-gateway-key";
 
 /** One session as the terminal screen lists it. */
 export const terminalSessionSchema = z.object({
@@ -32,16 +33,37 @@ export type TerminalSessionList = z.infer<typeof listSchema>;
 /** The sidecar could not be reached or answered something unexpected. */
 export class SidecarUnavailable extends Error {}
 
-function sidecarUrl(query = ""): string {
-    const port = Number(process.env.POLARIS_WS_PORT || 3001);
-    return `http://127.0.0.1:${port}/internal/terminal-sessions${query}`;
+/** A process holding shells, and the key it is asked with. */
+interface Holder {
+    url: string;
+    key: string;
 }
 
-function headers(): Record<string, string> {
-    return {
-        "content-type": "application/json",
-        "x-internal-key": process.env.POLARIS_AUTH_SECRET ?? ""
-    };
+/**
+ * The two places shells live: the shell host, in a container an update leaves
+ * alone, and the sidecar inside this one, which takes them where that container
+ * is missing (the limited edition) or not yet healthy. The shell host never
+ * holds the auth secret: it is asked with the key on the volume they share.
+ */
+async function holders(): Promise<Holder[]> {
+    const secret = process.env.POLARIS_AUTH_SECRET ?? "";
+    const shared = await ensureDesktopGatewayKey();
+    const host = process.env.POLARIS_SHELL_HOST_URL || "http://shell-host:3003";
+    const port = Number(process.env.POLARIS_WS_PORT || 3001);
+    return [
+        ...(shared ? [{ url: host, key: shared }] : []),
+        { url: `http://127.0.0.1:${port}`, key: secret }
+    ];
+}
+
+function call(holder: Holder, query: string, body?: unknown): Promise<Response | null> {
+    return fetch(`${holder.url}/internal/terminal-sessions${query}`, {
+        method: body === undefined ? "GET" : "POST",
+        headers: { "content-type": "application/json", "x-internal-key": holder.key },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(3_000)
+    }).catch(() => null);
 }
 
 export async function listTerminalSessions(
@@ -49,15 +71,24 @@ export async function listTerminalSessions(
     hostId: string
 ): Promise<TerminalSessionList> {
     const query = `?${new URLSearchParams({ userId, hostId })}`;
-    const res = await fetch(sidecarUrl(query), {
-        headers: headers(),
-        cache: "no-store",
-        signal: AbortSignal.timeout(5_000)
-    }).catch(() => null);
-    if (!res?.ok) throw new SidecarUnavailable();
-    const parsed = listSchema.safeParse(await res.json().catch(() => null));
-    if (!parsed.success) throw new SidecarUnavailable();
-    return parsed.data;
+    const lists = await Promise.all(
+        (await holders()).map(async (holder) => {
+            const res = await call(holder, query);
+            if (!res?.ok) return null;
+            const parsed = listSchema.safeParse(await res.json().catch(() => null));
+            return parsed.success ? parsed.data : null;
+        })
+    );
+    const answered = lists.filter((list): list is TerminalSessionList => list !== null);
+    const first = answered[0];
+    if (!first) throw new SidecarUnavailable();
+    return {
+        ...first,
+        sessions: answered
+            .flatMap((list) => list.sessions)
+            .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+        used: answered.reduce((total, list) => total + list.used, 0)
+    };
 }
 
 /** Rename or close one of this user's sessions. False when it is not theirs or
@@ -68,30 +99,25 @@ export async function changeTerminalSession(
         | { action: "rename"; hostId: string; id: string; name: string }
         | { action: "close"; hostId: string; id: string }
 ): Promise<boolean> {
-    const res = await fetch(sidecarUrl(), {
-        method: "POST",
-        headers: headers(),
-        body: JSON.stringify({ userId, ...change }),
-        signal: AbortSignal.timeout(5_000)
-    }).catch(() => null);
-    if (!res) throw new SidecarUnavailable();
-    if (res.status === 404) return false;
-    if (!res.ok) throw new SidecarUnavailable();
-    return true;
+    let answered = false;
+    for (const holder of await holders()) {
+        const res = await call(holder, "", { userId, ...change });
+        if (res?.ok) return true;
+        if (res?.status === 404) answered = true;
+    }
+    if (!answered) throw new SidecarUnavailable();
+    return false;
 }
 
 /**
  * Close every terminal this account has open, of every kind - its account was
- * banned or its sessions ended (VULN-0038). Best effort: a sidecar that cannot
+ * banned or its sessions ended (VULN-0038). Best effort: a process that cannot
  * be reached finds out on its own within a minute (`endedTerminalAccounts`).
  */
 export async function endTerminalSessions(userId: string): Promise<void> {
-    await fetch(sidecarUrl(), {
-        method: "POST",
-        headers: headers(),
-        body: JSON.stringify({ action: "end-user", userId }),
-        signal: AbortSignal.timeout(5_000)
-    }).catch(() => null);
+    await Promise.all(
+        (await holders()).map((holder) => call(holder, "", { action: "end-user", userId }))
+    );
 }
 
 /** Which of these accounts may no longer hold a terminal: banned, or gone. */

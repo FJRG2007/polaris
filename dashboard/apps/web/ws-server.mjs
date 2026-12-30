@@ -20,14 +20,8 @@
 import { createServer } from "node:http";
 import { WebSocketServer } from "ws";
 import { HostdClient } from "@polaris/hostd-client";
-import {
-    clampDim,
-    classifySshFailure,
-    openCommandPty,
-    openRootShell,
-    openShell,
-    openSshClient
-} from "@polaris/ssh";
+import { clampDim } from "@polaris/ssh";
+import { openSshSession, redeemTicket } from "./ssh-shell.mjs";
 import {
     DockerDriver,
     socketTransport,
@@ -347,7 +341,9 @@ wss.on("connection", async (ws, req) => {
     }
 
     if (ticket.mode === "ssh" || ticket.mode === "ssh-root") {
-        await attachServerShell(sessions, openSshSession, ticket, ws);
+        // A panel that says it can restore a screen is sent its size with it.
+        const restore = new URL(req.url ?? "/", "http://sidecar").searchParams.get("shell") === "1";
+        await attachServerShell(sessions, openSshSession, ticket, ws, { restore });
         return;
     }
 
@@ -665,96 +661,8 @@ function dockerTransport(target) {
     });
 }
 
-/**
- * A shell on a registered server. The pinned host key travels with the ticket, so
- * the sidecar verifies the server exactly as the rest of Polaris does rather than
- * connecting blind - a terminal is the one place where trusting the wrong machine
- * means typing at it.
- */
-async function openSshSession(ticket, ws) {
-    const target = ticket.ssh;
-    if (!target) {
-        ws.close(4004, "server unavailable");
-        return null;
-    }
-    let client;
-    try {
-        client = await openSshClient({
-            host: target.host,
-            port: target.port,
-            username: target.username,
-            auth: target.privateKey
-                ? { method: "key", privateKey: target.privateKey, passphrase: target.passphrase }
-                : { method: "password", password: target.password },
-            // An empty array means "pinning required, nothing known", which the
-            // client refuses. A host with no pinned key is a bug, and a terminal
-            // is the last place to paper over it by trusting whatever answers.
-            pinnedHostKey: target.hostKey ?? []
-        });
-        // Which of the two the ticket says, never what the client asked for: the
-        // web app already refused a root ticket for a server that was never granted
-        // sudo, and that decision is not one to re-take here on weaker information.
-        const asRoot = ticket.mode === "ssh-root";
-        // One program the web app named in the ticket (a virtual machine's
-        // console), each word quoted, run as root: through sudo unless the login is root.
-        const channel =
-            ticket.mode === "host-command"
-                ? await openCommandPty(client, ticket.argv ?? [], { root: target.username !== "root" })
-                : asRoot
-                  ? await openRootShell(client)
-                  : await openShell(client);
-        console.error(
-            `polaris ws: ${asRoot ? "root shell" : "shell"} open on ${target.username}@${target.host}`
-        );
-        return {
-            stream: channel,
-            resize: (cols, rows) =>
-                channel.setWindow(clampDim(rows, 24, 300), clampDim(cols, 80, 500), 0, 0),
-            close: () => {
-                channel.end();
-                client.end();
-            }
-        };
-    } catch (error) {
-        // Signed in but no shell (sudo refused, channel limit): the connection
-        // itself is still up, and nothing else would ever end it.
-        try {
-            client?.end();
-        } catch {
-            // Already gone.
-        }
-        console.error(`polaris ws: ssh failed for ${target.host}:`, error?.message ?? error);
-        // The reason is a word the panel turns into a sentence, never the error
-        // itself, which names addresses and internals. The upgrade has already
-        // been accepted by now, so this close is the only thing the browser
-        // learns - a bare close read as "disconnected" with nothing to act on.
-        ws.close(4003, SSH_CLOSE_REASONS[classifySshFailure(error)]);
-        return null;
-    }
-}
-
-/** What a failed server shell closes with, by `classifySshFailure` kind. Read
- *  by the terminal panel, which owns the words; "could not open a shell on the
- *  server" is what this said for every kind before they were told apart. */
-const SSH_CLOSE_REASONS = {
-    unreachable: "server unreachable",
-    identity: "server identity changed",
-    login: "server refused the login",
-    other: "could not open a shell on the server"
-};
-
-async function redeem(token) {
-    // Redeem via the web app's internal loopback route: this process runs outside
-    // the Next standalone bundle and cannot resolve @polaris/db to query Prisma.
-    try {
-        const res = await fetch(`http://127.0.0.1:${appPort}/api/deploy/terminal/redeem`, {
-            method: "POST",
-            headers: { "content-type": "application/json", "x-internal-key": internalKey },
-            body: JSON.stringify({ token })
-        });
-        if (!res.ok) return null;
-        return await res.json();
-    } catch {
-        return null;
-    }
+function redeem(token) {
+    // Over the web app's loopback route: this process runs outside the Next
+    // standalone bundle and cannot resolve @polaris/db to query Prisma.
+    return redeemTicket({ base: `http://127.0.0.1:${appPort}`, key: internalKey, token });
 }

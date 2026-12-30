@@ -1,18 +1,24 @@
 /**
- * Long-lived server shells for the terminal sidecar.
+ * Long-lived server shells.
  *
  * A server terminal used to be one SSH channel per WebSocket: closing the tab,
  * reloading, or a dropped connection ended the shell and whatever was running in
- * it. Here the sidecar owns the channel instead, and a socket only attaches to
- * it. Output keeps flowing into a bounded scrollback buffer while nobody is
- * watching, and attaching again replays that buffer before the live stream - the
- * "reconnecting PTY" technique Coder's agent uses (a server-held PTY keyed by an
- * id, a ring buffer replayed on reconnect, ended after a period detached).
+ * it. Here this process owns the channel instead, and a socket only attaches to
+ * it - the "reconnecting PTY" technique Coder's agent uses (a server-held PTY
+ * keyed by an id, ended after a period detached). It runs in a container of its
+ * own (`shell-host-service.mjs`) that an update does not recreate, so an update
+ * neither drops the socket nor ends the command; the dashboard's sidecar holds
+ * the same registry as the fallback where that container is missing.
  *
  * It is chosen over a tmux/screen session on the server because it needs
- * nothing installed there: a registered server is any machine with SSH, and the
- * shell has to survive a closed tab on all of them. What it does not survive is
- * the sidecar itself restarting, which happens when Polaris is updated.
+ * nothing installed there: a registered server is any machine with SSH.
+ *
+ * What a returning viewer is sent is the screen itself, not the bytes that drew
+ * it: every session feeds a headless xterm at the PTY's size, and attaching
+ * serializes that terminal - scrollback, colors, cursor, alternate screen - the
+ * way VS Code's pty host revives a terminal (`@xterm/headless` with
+ * `@xterm/addon-serialize`). Raw bytes replayed into a terminal of another size
+ * came out garbled, and a replayed device query was answered into the shell.
  *
  * Every session has a designed end: its shell exiting, an explicit close, or
  * being left detached for longer than the idle limit. The limit counts from
@@ -24,6 +30,8 @@
  * Pure apart from the streams it is handed, so the lifecycle is unit-tested.
  */
 
+import xterm from "@xterm/headless";
+import serialize from "@xterm/addon-serialize";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 
 /** Defaults used when the environment says nothing - an existing install never
@@ -31,6 +39,14 @@ import { randomUUID, timingSafeEqual } from "node:crypto";
 export const DEFAULT_SESSION_CAP = 10;
 export const DEFAULT_IDLE_MINUTES = 60;
 export const DEFAULT_SCROLLBACK_BYTES = 256 * 1024;
+/** Lines of scrollback kept per session, as many as the browser keeps. */
+export const DEFAULT_SCROLLBACK_LINES = 5000;
+/** A PTY's size until its viewer says otherwise. */
+const INITIAL_SIZE = { cols: 80, rows: 24 };
+/** Output waiting to be drawn into the headless screen past which the shell is
+ *  paused, and below which it goes on: xterm queues it without a limit. */
+const DRAW_HIGH = 4 * 1024 * 1024;
+const DRAW_LOW = 512 * 1024;
 export const MAX_NAME_LENGTH = 60;
 
 /**
@@ -109,11 +125,19 @@ export function cleanName(value) {
 
 /**
  * @param {{ cap?: number, idleMs?: number, scrollbackBytes?: number, now?: () => number }} [options]
+ * `scrollbackBytes` is the older byte budget; a smaller one than the default
+ * keeps proportionally fewer lines.
  */
 export function createSessionRegistry(options = {}) {
     const cap = options.cap ?? DEFAULT_SESSION_CAP;
     const idleMs = options.idleMs ?? DEFAULT_IDLE_MINUTES * 60_000;
-    const scrollbackBytes = options.scrollbackBytes ?? DEFAULT_SCROLLBACK_BYTES;
+    const scrollback = Math.max(
+        100,
+        Math.round(
+            ((options.scrollbackBytes ?? DEFAULT_SCROLLBACK_BYTES) / DEFAULT_SCROLLBACK_BYTES) *
+                DEFAULT_SCROLLBACK_LINES
+        )
+    );
     const now = options.now ?? Date.now;
     /** @type {Map<string, any>} */
     const sessions = new Map();
@@ -127,19 +151,18 @@ export function createSessionRegistry(options = {}) {
         return n;
     };
 
-    function append(session, chunk) {
-        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-        session.chunks.push(buf);
-        session.size += buf.length;
-        while (session.size > scrollbackBytes && session.chunks.length > 1) {
-            session.size -= session.chunks.shift().length;
-        }
-        if (session.size > scrollbackBytes) {
-            // One chunk larger than the whole buffer: keep its tail.
-            const only = session.chunks[0];
-            session.chunks[0] = only.subarray(only.length - scrollbackBytes);
-            session.size = scrollbackBytes;
-        }
+    /** Draw output into the session's screen, pausing a shell that prints
+     *  faster than it can be drawn. */
+    function draw(session, chunk) {
+        session.undrawn += chunk.length;
+        if (session.undrawn > DRAW_HIGH) session.stream.pause?.();
+        session.screen.write(chunk, () => {
+            const before = session.undrawn;
+            session.undrawn -= chunk.length;
+            if (before >= DRAW_LOW && session.undrawn < DRAW_LOW && !session.sink?.held?.()) {
+                if (session.stream.isPaused?.()) session.stream.resume();
+            }
+        });
     }
 
     function end(session, code = 1000, reason = "") {
@@ -151,6 +174,7 @@ export function createSessionRegistry(options = {}) {
         } catch {
             // Already gone; ending it is what was asked for either way.
         }
+        session.screen.dispose();
         sink?.close(code, reason);
     }
 
@@ -178,6 +202,9 @@ export function createSessionRegistry(options = {}) {
             const counterKey = `${userId}\u0000${hostId}`;
             const number = (counters.get(counterKey) ?? 0) + 1;
             counters.set(counterKey, number);
+            const screen = new xterm.Terminal({ ...INITIAL_SIZE, scrollback, allowProposedApi: true });
+            const serializer = new serialize.SerializeAddon();
+            screen.loadAddon(serializer);
             const session = {
                 id: randomUUID(),
                 userId,
@@ -189,8 +216,11 @@ export function createSessionRegistry(options = {}) {
                 lastActiveAt: now(),
                 // Detached from birth until the opening socket attaches.
                 detachedAt: now(),
-                chunks: [],
-                size: 0,
+                screen,
+                serializer,
+                undrawn: 0,
+                /** Output held back while a viewer's snapshot is being taken. */
+                queue: null,
                 sink: null,
                 stream,
                 resize,
@@ -198,9 +228,10 @@ export function createSessionRegistry(options = {}) {
             };
             sessions.set(session.id, session);
             stream.on("data", (chunk) => {
-                append(session, chunk);
+                draw(session, chunk);
                 session.lastActiveAt = now();
-                session.sink?.send(chunk);
+                if (session.queue) session.queue.push(chunk);
+                else session.sink?.send(chunk);
             });
             stream.on("close", () => end(session));
             stream.on("error", () => end(session));
@@ -219,21 +250,47 @@ export function createSessionRegistry(options = {}) {
         /**
          * Attach a viewer. One viewer at a time: a second attach takes the
          * session over, and the first is told so rather than left typing into a
-         * shell somebody else is now driving. Returns the scrollback to replay.
+         * shell somebody else is now driving. `replay` is handed the screen as
+         * text to write into a terminal of `size`, once everything already
+         * printed is drawn; what is printed meanwhile follows it.
          */
-        attach(session, sink) {
+        attach(session, sink, replay) {
             const previous = session.sink;
             session.sink = sink;
+            const queue = [];
+            session.queue = queue;
             session.detachedAt = null;
             session.lastActiveAt = now();
             previous?.close(4007, "session opened elsewhere");
-            return Buffer.concat(session.chunks);
+            session.screen.write("", () => {
+                // Taken over, or gone, while the screen was drawing.
+                if (session.sink !== sink || session.queue !== queue) return;
+                session.queue = null;
+                const { cols, rows } = session.screen;
+                replay?.(session.serializer.serialize(), { cols, rows });
+                for (const chunk of queue) sink.send(chunk);
+            });
+        },
+
+        /** The viewer's window changed: the PTY and the kept screen follow. */
+        resize(session, cols, rows) {
+            if (!Number.isInteger(cols) || !Number.isInteger(rows)) return;
+            const width = Math.min(Math.max(cols, 2), 500);
+            const height = Math.min(Math.max(rows, 1), 300);
+            session.screen.resize(width, height);
+            session.resize(width, height);
+        },
+
+        /** The viewer cleared its screen: so is what a return would replay. */
+        clear(session) {
+            session.screen.write("", () => session.screen.clear());
         },
 
         /** The viewer went away; the shell keeps running. */
         detach(session, sink) {
             if (session.sink !== sink) return;
             session.sink = null;
+            session.queue = null;
             session.detachedAt = now();
             // Paused for a slow viewer, it would never resume: with nobody
             // watching, the output goes to the bounded scrollback.
@@ -332,13 +389,15 @@ export function safeEqual(a, b) {
  * same user opened it on the same server in the same mode, so a foreign or
  * finished id reads the same: ended. A new one is refused past the user's cap.
  *
- * The first text frame tells the panel which session it is on, then the
- * scrollback is replayed, then the live stream follows.
+ * The first text frame tells the panel which session it is on, then the screen
+ * is replayed - after a `{ restore }` frame with its size when the panel asked
+ * for one (`restore`) - then the live stream follows.
  *
  * @param {ReturnType<typeof createSessionRegistry>} sessions
  * @param {(ticket: any, ws: any) => Promise<any>} openSshSession
+ * @param {{ restore?: boolean }} [options]
  */
-export async function attachServerShell(sessions, openSshSession, ticket, ws) {
+export async function attachServerShell(sessions, openSshSession, ticket, ws, options = {}) {
     let session = ticket.containerRef
         ? sessions.find(ticket.userId, ticket.targetId, ticket.mode, ticket.containerRef)
         : null;
@@ -378,22 +437,31 @@ export async function attachServerShell(sessions, openSshSession, ticket, ws) {
     const flow = viewerFlow(ws, session.stream);
     const sink = {
         send: (chunk) => sendPaced(ws, session.stream, chunk, flow.held),
-        close: (code, reason) => ws.close(code, reason)
+        close: (code, reason) => ws.close(code, reason),
+        held: flow.held
     };
     ws.send(JSON.stringify({ session: { id: session.id, number: session.number } }));
-    const replay = sessions.attach(session, sink);
-    if (replay.length) ws.send(replay);
+    sessions.attach(session, sink, (screen, size) => {
+        if (ws.readyState !== ws.OPEN) return;
+        if (options.restore) ws.send(JSON.stringify({ restore: size }));
+        // As bytes, like all output: text frames are control messages.
+        if (screen || options.restore) ws.send(Buffer.from(screen));
+    });
 
     ws.on("message", (data, isBinary) => {
         if (!isBinary) {
             try {
                 const msg = JSON.parse(data.toString());
                 if (msg && msg.resize) {
-                    session.resize(msg.resize.cols, msg.resize.rows);
+                    sessions.resize(session, msg.resize.cols, msg.resize.rows);
                     return;
                 }
                 if (msg && msg.ping) return;
+                if (msg && msg.clear === true) return sessions.clear(session);
                 if (flow.control(msg)) return;
+                // A control this build does not know - a newer panel talking to
+                // a shell host still holding sessions - is never typed.
+                if (msg && typeof msg === "object") return;
             } catch {
                 // Not JSON: input bytes.
             }

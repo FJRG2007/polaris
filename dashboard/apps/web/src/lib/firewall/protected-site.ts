@@ -227,6 +227,7 @@ const INTERNAL_NAMES: ReadonlySet<string> = new Set([
     "mdns",
     "hostd",
     "desktop-gateway",
+    "shell-host",
     "traefik",
     "edge-guard",
     "mc-router",
