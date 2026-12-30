@@ -963,6 +963,19 @@ export function SignInRefusedNotice({ account }: { account: string | null }) {
     );
 }
 
+/** The agent's tool is asking to sign in on its own screen. */
+export function SignInNeededNotice({ agent }: { agent: string }) {
+    const t = useTranslations("polar");
+    return (
+        <Notice error>
+            {t("code.signInNeeded", { agent })}{" "}
+            <Button asChild size="sm" variant="outline" className="ms-1 align-middle">
+                <Link href="/polar/settings/providers">{t("code.connectAccount")}</Link>
+            </Button>
+        </Notice>
+    );
+}
+
 /** Chat's composer as Code takes it: the same files (copied into the session's
  *  working directory) and the same microphone. A voice call needs a session to
  *  talk to, so a task that has not started says so on the button. */
@@ -2790,6 +2803,9 @@ function CodeThread({
                         {thread.error ? <Notice error>{thread.error}</Notice> : null}
                         {thread.refusedSignIn ? (
                             <SignInRefusedNotice account={thread.refusedSignIn.account} />
+                        ) : null}
+                        {thread.signInNeeded ? (
+                            <SignInNeededNotice agent={thread.signInNeeded} />
                         ) : null}
                         {thread.stopped &&
                         live &&
