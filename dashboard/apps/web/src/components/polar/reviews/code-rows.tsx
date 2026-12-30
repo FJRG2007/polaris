@@ -9,9 +9,9 @@ import type { DiffRow, Span } from "@/lib/review-boards/diff/structural";
 
 const TONE: Record<DiffRow["kind"], string> = {
     same: "",
-    changed: "bg-warning/10",
-    added: "bg-success/10",
-    removed: "bg-danger/10"
+    changed: "bg-warning-soft",
+    added: "bg-success-soft",
+    removed: "bg-danger-soft"
 };
 
 /** A highlighter for a file by its extension, or none for one it does not know. */
@@ -92,16 +92,16 @@ export function CodeRows({
                                     data-row={index}
                                     className={cn(tone, focused && "outline outline-1 -outline-offset-1 outline-ring/60")}
                                 >
-                                    <td className="w-10 select-none px-1 text-right text-foreground-subtle">
+                                    <td className="w-10 select-none px-1 text-end text-foreground-subtle">
                                         {side === "base" || row.kind === "same" ? (row.base ?? "") : ""}
                                     </td>
-                                    <td className="w-10 select-none px-1 text-right text-foreground-subtle">
+                                    <td className="w-10 select-none px-1 text-end text-foreground-subtle">
                                         {side === "head" ? (row.head ?? "") : ""}
                                     </td>
                                     <td className="select-none px-1 text-foreground-subtle">
                                         {row.kind === "same" ? " " : side === "base" ? "-" : "+"}
                                     </td>
-                                    <td className="whitespace-pre pr-3">
+                                    <td className="whitespace-pre pe-3">
                                         {html !== null ? (
                                             // Highlight.js escaped the line; only its spans are markup.
                                             <span className="hljs bg-transparent" dangerouslySetInnerHTML={{ __html: html }} />

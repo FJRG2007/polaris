@@ -252,6 +252,16 @@
         "account": "Account and administration"
     },
     "tools": {
+        "review_instructions": "Read review board instructions",
+        "review_boards_list": "List review boards",
+        "review_board_create": "Create a review board",
+        "review_board_get": "Read a review board",
+        "review_board_edit": "Edit a review board",
+        "review_board_files": "Read review board files",
+        "review_board_refresh": "Refresh a review board",
+        "review_board_lenses": "Set review board lenses",
+        "review_board_decisions": "Read review board decisions",
+        "review_board_stack": "Stack review boards",
         "polar_gateway_infer": "Ask a model through Polar",
         "polar_gateway_models": "List Polar's models",
         "polar_gateway_health": "Read Polar provider health",

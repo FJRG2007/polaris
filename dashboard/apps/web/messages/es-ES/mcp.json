@@ -252,6 +252,16 @@
         "account": "Cuenta y administración"
     },
     "tools": {
+        "review_instructions": "Leer las pautas de revisión",
+        "review_boards_list": "Ver las pizarras",
+        "review_board_create": "Crear una pizarra",
+        "review_board_get": "Leer una pizarra",
+        "review_board_edit": "Editar una pizarra",
+        "review_board_files": "Ver archivos de pizarra",
+        "review_board_refresh": "Actualizar una pizarra",
+        "review_board_lenses": "Usar lentes de revisión",
+        "review_board_decisions": "Ver decisiones de pizarra",
+        "review_board_stack": "Apilar pizarras",
         "polar_gateway_infer": "Preguntar a un modelo con Polar",
         "polar_gateway_models": "Ver los modelos de Polar",
         "polar_gateway_health": "Ver el estado de proveedores",

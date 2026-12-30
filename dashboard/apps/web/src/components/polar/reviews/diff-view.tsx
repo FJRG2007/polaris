@@ -84,7 +84,7 @@ function FileDiff({
                         type="button"
                         aria-expanded={false}
                         onClick={() => setOpen(new Set([...open, segment.from]))}
-                        className="block w-full border-y border-border bg-muted/50 px-3 py-1 text-left text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="block w-full border-y border-border bg-muted/50 px-3 py-1 text-start text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                         {t(`reviews.diff.fold.${segment.reason}`, { count: segment.to - segment.from + 1 })}
                         {segment.text ? (
@@ -168,7 +168,7 @@ export function DiffView({ onName }: { onName: (name: string) => void }) {
                                     if (!next.delete(entry.path)) next.add(entry.path);
                                     setToggled(next);
                                 }}
-                                className="flex min-w-0 flex-1 items-center gap-1 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                className="flex min-w-0 flex-1 items-center gap-1 rounded text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             >
                                 {open ? <ChevronDown className="size-4 shrink-0" /> : <ChevronRight className="size-4 shrink-0" />}
                                 <span className="truncate font-mono text-xs" title={entry.path}>

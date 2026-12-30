@@ -52,9 +52,9 @@ export function Sequence({ block }: { block: BlockOf<"sequence"> }) {
                                 aria-expanded={open === item.id}
                                 aria-label={t("reviews.diagram.step", { n: index + 1, label: item.label })}
                                 onClick={() => setOpen(open === item.id ? null : item.id!)}
-                                className={cn("block w-full py-1 text-left", PRESS, open === item.id && "bg-muted")}
+                                className={cn("block w-full py-1 text-start", PRESS, open === item.id && "bg-muted")}
                             >
-                                <span className="block" style={{ marginLeft: `${left}%`, width: `${width}%` }}>
+                                <span className="block" style={{ marginInlineStart: `${left}%`, width: `${width}%` }}>
                                     <span className="block whitespace-nowrap text-center text-[0.6875rem]">
                                         {index + 1}. {item.label}
                                     </span>
@@ -69,7 +69,7 @@ export function Sequence({ block }: { block: BlockOf<"sequence"> }) {
                                             aria-hidden
                                             className={cn(
                                                 "absolute -top-1.5 size-3 text-foreground-subtle",
-                                                to < from ? "-left-1 rotate-180" : "-right-1"
+                                                to < from ? "-start-1 rotate-180 rtl:rotate-0" : "-end-1 rtl:rotate-180"
                                             )}
                                         />
                                     </span>
@@ -227,7 +227,7 @@ export function CallStackDiff({ block }: { block: BlockOf<"call_stack_diff"> }) 
                                 type="button"
                                 title={frame.source}
                                 onClick={() => openSource(frame.source)}
-                                className={cn("block w-full truncate border border-border px-2 py-1 text-left font-mono text-xs", PRESS, only && tone)}
+                                className={cn("block w-full truncate border border-border px-2 py-1 text-start font-mono text-xs", PRESS, only && tone)}
                             >
                                 {frame.label ?? frame.key ?? frame.source}
                             </button>
@@ -239,8 +239,8 @@ export function CallStackDiff({ block }: { block: BlockOf<"call_stack_diff"> }) 
     };
     return (
         <div className="grid gap-3 sm:grid-cols-2">
-            {column(t("reviews.diagram.before"), block.base, inHead, "border-danger bg-danger/10")}
-            {column(t("reviews.diagram.after"), block.head, inBase, "border-success bg-success/10")}
+            {column(t("reviews.diagram.before"), block.base, inHead, "border-danger bg-danger-soft")}
+            {column(t("reviews.diagram.after"), block.head, inBase, "border-success bg-success-soft")}
         </div>
     );
 }
@@ -264,7 +264,7 @@ export function SoftwareMap({ block }: { block: BlockOf<"software_map"> }) {
                             type="button"
                             aria-expanded={open === module.key}
                             onClick={() => setOpen(open === module.key ? null : module.key)}
-                            className={cn("flex w-full items-center justify-between gap-2 text-left text-sm font-medium", PRESS)}
+                            className={cn("flex w-full items-center justify-between gap-2 text-start text-sm font-medium", PRESS)}
                         >
                             <span className="min-w-0 truncate" title={module.label}>{module.label}</span>
                             <span className="shrink-0 font-mono text-xs">
@@ -274,7 +274,7 @@ export function SoftwareMap({ block }: { block: BlockOf<"software_map"> }) {
                         </button>
                         {links.map((link) => (
                             <p key={link.to} className="truncate text-xs text-muted-foreground">
-                                <ArrowRight className="mr-1 inline size-3" aria-hidden />
+                                <ArrowRight className="me-1 inline size-3 rtl:rotate-180" aria-hidden />
                                 {label(link.to)}
                                 {link.label ? ` (${link.label})` : ""}
                             </p>
@@ -313,7 +313,7 @@ function Fields({ fields, mark }: { fields: Record<string, DatabaseField>; mark:
                         {field.example !== undefined ? ` = ${JSON.stringify(field.example)}` : ""}
                     </span>
                 </div>
-                {field.fields ? <ul className="pl-3">{walk(field.fields, `${prefix}${key}.`)}</ul> : null}
+                {field.fields ? <ul className="ps-3">{walk(field.fields, `${prefix}${key}.`)}</ul> : null}
             </li>
         ));
     return <ul>{walk(fields, "")}</ul>;
@@ -355,7 +355,7 @@ export function DatabaseLens({ block }: { block: BlockOf<"database_lens"> }) {
                                         mark={(path) => {
                                             const hit = touching.find((o) => o.field === path);
                                             if (!hit) return undefined;
-                                            return hit.kind === "write" ? "bg-warning/20" : "bg-primary/20";
+                                            return hit.kind === "write" ? "bg-warning-soft" : "bg-primary/20";
                                         }}
                                     />
                                 </div>
@@ -371,7 +371,7 @@ export function DatabaseLens({ block }: { block: BlockOf<"database_lens"> }) {
                             type="button"
                             aria-pressed={item.id === active.id}
                             onClick={() => setOperation(item.id!)}
-                            className={cn("flex w-full items-center gap-2 px-1 py-0.5 text-left text-xs", PRESS, item.id === active.id && "bg-muted")}
+                            className={cn("flex w-full items-center gap-2 px-1 py-0.5 text-start text-xs", PRESS, item.id === active.id && "bg-muted")}
                         >
                             <Badge>{t(`reviews.diagram.${item.kind}`)}</Badge>
                             <span className="min-w-0 truncate">

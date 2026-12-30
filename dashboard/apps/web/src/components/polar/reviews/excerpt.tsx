@@ -46,7 +46,7 @@ export function SourceExcerpt({
                 type="button"
                 onClick={() => openSource(anchor)}
                 title={t("reviews.code.open", { file: path })}
-                className="block w-full truncate border-b border-border px-2.5 py-1 text-left font-mono text-[0.6875rem] text-foreground-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="block w-full truncate border-b border-border px-2.5 py-1 text-start font-mono text-[0.6875rem] text-foreground-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
                 {anchor}
             </button>

@@ -21,6 +21,7 @@ const ROUTE_TREE = "host plumbing: a mirror of the image's route tree (firewall 
 const HOME = "not told apart yet: `home` is the Places app's id and also the Overview's own id, `/home`, a rail category and the phone's Home tab";
 const LIMIT_CLOSES = "the app is closed to an account whose access limit on it names nothing, as Analytics is; until limits come from the manifest";
 const PLACES_CORE = "not the app: core's own UPS, NAS and machine pages under `/places`, which outlive the Places app";
+const GUEST_LINK = "not the app: `/k` is also core's own guest-link address, where somebody with a review board link reads it (`app/k`)";
 const TRANSLATE_WORD = "not the app: the editors' and Chat's own Translate command, and Polar's `translate` usage surface";
 const CALENDAR_WORD = "not the app: a connection flow, a provider API id, a mail invite, a task view, a rail category or a search word named `calendar`";
 const WORD = "not the app: the same word for something else - a private DNS suffix, a sub-agent role, a connector category, a home directory, a sign-in flag";
@@ -128,6 +129,7 @@ export const CORE_MENTIONS: Readonly<Record<string, Readonly<Record<string, read
     "apps/web/src/components/model-keys/connection-hub.tsx": { "id:home": [1, HOME] },
     "apps/web/src/components/model-keys/model-keys-view.tsx": { "id:home": [2, HOME] },
     "apps/web/src/components/phone-tabs.tsx": { "id:calendar": [1, PHONE], "id:home": [1, HOME] },
+    "apps/web/src/components/polar/reviews/board-screen.tsx": { "route:/k": [1, GUEST_LINK] },
     "apps/web/src/lib/access/sharing-service.ts": { "perm:home.manage": [1, PERMISSION], "route:/places": [2, PLACES_CORE] },
     "apps/web/src/lib/agents/connect-options.ts": { "id:home": [1, WORD] },
     "apps/web/src/lib/api-key-scopes.ts": { "id:arcade": [1, SCOPES], "id:calendar": [1, SCOPES], "id:crm": [1, SCOPES], "id:home": [1, HOME], "id:status-pages": [1, SCOPES], "id:translate": [1, SCOPES], "perm:arcade.calls": [3, PERMISSION], "perm:arcade.open": [3, PERMISSION], "perm:calendar.use": [3, PERMISSION], "perm:crm.use": [3, PERMISSION], "perm:games.console": [4, PERMISSION], "perm:games.manage": [4, PERMISSION], "perm:games.moderate": [4, PERMISSION], "perm:games.read": [5, PERMISSION], "perm:home.control": [4, PERMISSION], "perm:home.manage": [4, PERMISSION], "perm:home.read": [5, PERMISSION], "perm:status.manage": [3, PERMISSION], "perm:translate.use": [3, PERMISSION] },

@@ -6,6 +6,7 @@
  * is looked at, so a board is read while it is written.
  */
 
+import { writeClipboardText } from "@polaris/ui/clipboard";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useConfirm } from "@/components/confirm-dialog";
@@ -294,7 +295,7 @@ export function BoardScreen({ initial, guest = null }: { initial: BoardView; gue
                     ) : null}
                     <main className="min-w-0 flex-1 space-y-4">
                         {board.children.length && tab === "board" ? (
-                            <ol className="list-decimal space-y-1 pl-5 text-sm">
+                            <ol className="list-decimal space-y-1 ps-5 text-sm">
                                 {board.children.map((child) => (
                                     <li key={child.id}>
                                         <Link href={boardHref(child.id)} prefetch={false} className="underline">
@@ -323,8 +324,7 @@ export function BoardScreen({ initial, guest = null }: { initial: BoardView; gue
                                             size="sm"
                                             variant="outline"
                                             onClick={() =>
-                                                void navigator.clipboard
-                                                    ?.writeText(t("reviews.ask.prompt", { id: board.id }))
+                                                void writeClipboardText(t("reviews.ask.prompt", { id: board.id }))
                                                     .then(() => setNote(t("reviews.ask.copied")))
                                                     .catch(() => setNote(t("reviews.failed")))
                                             }
@@ -421,7 +421,7 @@ export function BoardScreen({ initial, guest = null }: { initial: BoardView; gue
                                                 setSource(`head/${item.path}#L${item.line}`);
                                                 setName(null);
                                             }}
-                                            className="block w-full truncate rounded px-1 text-left font-mono hover:bg-card-hover"
+                                            className="block w-full truncate rounded px-1 text-start font-mono hover:bg-card-hover"
                                         >
                                             {item.path}:{item.line} {item.text}
                                         </button>

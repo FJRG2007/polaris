@@ -156,7 +156,7 @@ function Row({ board }: { board: BoardSummary }) {
                 ) : null}
             </div>
             {open && children ? (
-                <ul className="pl-5">
+                <ul className="ps-5">
                     {children.map((child) => (
                         <Row key={child.id} board={child} />
                     ))}

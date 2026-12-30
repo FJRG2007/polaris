@@ -2,6 +2,7 @@
 
 /** A board's blocks as they are read, each with its anchor and viewed mark. */
 
+import { writeClipboardText } from "@polaris/ui/clipboard";
 import Link from "next/link";
 import { useState } from "react";
 import { SourceExcerpt } from "./excerpt";
@@ -19,9 +20,9 @@ import { CallStackDiff, DatabaseLens, FlowDiagram, Sequence, SoftwareMap } from 
 
 const CALLOUT = {
     info: "border-primary/50 bg-primary/10",
-    warning: "border-warning/50 bg-warning/10",
-    danger: "border-danger/50 bg-danger/10",
-    success: "border-success/50 bg-success/10"
+    warning: "border-warning-edge bg-warning-soft",
+    danger: "border-danger-edge bg-danger-soft",
+    success: "border-success-edge bg-success-soft"
 } as const;
 
 const VERDICT = { verified: "text-success-ink", unverified: "text-warning-ink", failed: "text-danger-ink" } as const;
@@ -129,7 +130,7 @@ function Body({ block }: { block: Exclude<Block, { type: "section" | "callout" }
             );
         case "trace_quote":
             return (
-                <blockquote className="border-l-2 border-border pl-3 text-sm">
+                <blockquote className="border-s-2 border-border ps-3 text-sm">
                     <p className="whitespace-pre-wrap">{block.text}</p>
                     {guest ? null : (
                     <Link href={`/polar?session=${encodeURIComponent(block.traceId)}`} prefetch={false} className="text-xs text-muted-foreground underline">
@@ -183,7 +184,7 @@ function HeadingLink({ item }: { item: OutlineItem }) {
             onClick={() => {
                 const url = new URL(window.location.href);
                 url.hash = item.anchor;
-                void navigator.clipboard?.writeText(url.toString()).catch(() => undefined);
+                void writeClipboardText(url.toString()).catch(() => undefined);
             }}
             className="text-foreground-subtle opacity-0 focus-visible:opacity-100 group-hover/block:opacity-100 [@media(pointer:coarse)]:opacity-100"
         >
@@ -212,7 +213,7 @@ export function BoardBlock({ block, outline }: { block: Block; outline: readonly
                             type="button"
                             aria-expanded={open}
                             onClick={() => setOpen(!open)}
-                            className="flex min-w-0 items-center gap-1 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            className="flex min-w-0 items-center gap-1 rounded text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                             {open ? <ChevronDown className="size-4 shrink-0" /> : <ChevronRight className="size-4 shrink-0" />}
                             <span className="min-w-0 break-words">{block.title}</span>
