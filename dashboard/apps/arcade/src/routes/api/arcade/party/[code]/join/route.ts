@@ -20,6 +20,11 @@ const bodySchema = z.object({ name: nicknameSchema }).strict();
 const JOINS = 120;
 const MISSES = 20;
 
+async function signedIn(): Promise<string | undefined> {
+    const user = await player(false).catch(() => null);
+    return !user || user instanceof Response ? undefined : user.id;
+}
+
 /** Whether joining this match needs an account the reader is not signed in
  *  with: GET, so the join screen sends them to sign in before they type. */
 export async function GET(
@@ -52,7 +57,9 @@ export async function POST(
         if (user instanceof Response) return user;
         userId = user.id;
     }
-    const joined = joinByCode(code.data, body.name, userId);
+    // A match open to guests still counts for whoever takes a seat signed in
+    const known = userId ?? (await signedIn());
+    const joined = joinByCode(code.data, body.name, userId, known);
     if (typeof joined === "string") return http.refuse(joined);
     // `account`: the seat talks in the chat, which only the dashboard's shell draws
     return http.answer({ ...joined, account: userId !== undefined && !isAsking(info.kind) });

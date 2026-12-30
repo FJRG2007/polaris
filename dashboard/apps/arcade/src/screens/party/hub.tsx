@@ -10,6 +10,7 @@ import { KitStyles } from "../kit/styles";
 import { ACCENTS } from "../kit/palette";
 import { PartyCover } from "../party-covers";
 import { RemoteMatch } from "./remote-match";
+import { ProgressPanel } from "../progress/progress-panel";
 import { GameStage, pressSound } from "../kit/stage";
 import { SoundControls } from "../kit/sound-controls";
 import { QuizLibrary } from "./quiz-library";
@@ -41,6 +42,7 @@ export type Mode = "screen" | "online" | "local" | "computer";
 
 const ICONS = { screen: Tv, online: MonitorSmartphone, local: Users, computer: Bot };
 const seatKey = (code: string) => `polaris.arcade.host.${code}`;
+const soloKey = (code: string) => `polaris.arcade.solo.${code}`;
 /** What inside a mode's card is a control of its own rather than the card. */
 const CONTROLS = "button, a, input, [role=radiogroup], [role=tablist]";
 
@@ -61,6 +63,8 @@ export function PartyHub({
     const [confirm, confirmNode] = hostUi.confirmDialog.useConfirm();
     const [remote, setRemote] = useState<{ code: string; token: string } | null>(null);
     const [local, setLocal] = useState<LocalOptions | null>(null);
+    /** The server match is the reader against the computer alone. */
+    const [solo, setSolo] = useState(false);
     const [localOver, setLocalOver] = useState(false);
     const [guests, setGuests] = useState(isAsking(kind));
     /** A quiz of theirs added to the trivia wheel. */
@@ -100,10 +104,17 @@ export function PartyHub({
 
     useEffect(() => {
         const token = match ? sessionStorage.getItem(seatKey(match)) : null;
-        if (match && token) setRemote({ code: match, token });
+        if (!match || !token) return;
+        setSolo(sessionStorage.getItem(soloKey(match)) !== null);
+        setRemote({ code: match, token });
     }, [match]);
 
-    const open = async (play: boolean, quizId?: string, names?: string[]) => {
+    const open = async (
+        play: boolean,
+        quizId?: string,
+        names?: string[],
+        against?: () => void
+    ) => {
         if (busy) return;
         dismissOffer();
         setBusy(true);
@@ -115,14 +126,24 @@ export function PartyHub({
             guests,
             rules,
             locale,
-            names
+            names,
+            computer: against && { level, name: t("party.computer") }
         });
         setBusy(false);
-        if (!answer.ok) return setError(answer.error);
+        // The computer also plays on this device, where nothing is recorded
+        if (!answer.ok) return against ? against() : setError(answer.error);
+        if (against) sessionStorage.setItem(soloKey(answer.data.code), "1");
+        setSolo(Boolean(against));
         sessionStorage.setItem(seatKey(answer.data.code), answer.data.token);
         address(answer.data.code);
         setRemote(answer.data);
         setNaming(false);
+    };
+
+    /** Against the computer the server holds the match, so it counts. */
+    const play = (mode: "local" | "computer") => {
+        if (mode === "local") return startLocal(mode);
+        void open(true, undefined, undefined, () => startLocal(mode));
     };
 
     const startLocal = (mode: "local" | "computer", quiz?: Quiz, names?: string[]) => {
@@ -168,9 +189,9 @@ export function PartyHub({
         }
         if (remote) {
             const sure = await confirm({
-                title: t("party.endTitle"),
-                description: t("party.endBody"),
-                confirmLabel: t("party.end"),
+                title: t(solo ? "party.leaveTitle" : "party.endTitle"),
+                description: t(solo ? "party.quitBody" : "party.endBody"),
+                confirmLabel: t(solo ? "party.leave" : "party.end"),
                 danger: true
             });
             if (!sure) return;
@@ -185,7 +206,7 @@ export function PartyHub({
 
     const choose = (mode: Mode) => {
         if (mode === "local" && kind === "trivia") setNaming(true);
-        else if (mode === "local" || mode === "computer") startLocal(mode);
+        else if (mode === "local" || mode === "computer") play(mode);
         else void open(mode === "online", ownQuiz || undefined);
     };
 
@@ -216,7 +237,7 @@ export function PartyHub({
                                 ? undefined
                                 : () => {
                                       setLearning(false);
-                                      startLocal("computer");
+                                      play("computer");
                                   }
                         }
                     />
@@ -229,14 +250,16 @@ export function PartyHub({
                     exit={
                         <Button variant="ghost" size="sm" data-back onClick={() => void leave()}>
                             <ArrowLeft className="h-4 w-4" aria-hidden />
-                            {remote ? t("party.end") : t("party.back")}
+                            {remote && !solo ? t("party.end") : t("party.back")}
                         </Button>
                     }
                 >
                     <p role="alert" className="text-center text-sm text-danger">
                         {error && t(`party.errors.${error}`)}
                     </p>
-                    {remote && <RemoteMatch code={remote.code} token={remote.token} />}
+                    {remote && (
+                        <RemoteMatch code={remote.code} token={remote.token} solo={solo} />
+                    )}
                     {local && <LocalMatch {...local} onOver={setLocalOver} />}
                 </GameStage>
             ) : (
@@ -413,6 +436,7 @@ export function PartyHub({
                             className="self-center text-muted-foreground"
                         />
                     )}
+                    {!inside && <ProgressPanel kind={kind} />}
                 </>
             )}
         </div>

@@ -1,7 +1,7 @@
 [
     {
         "id": "arcade",
-        "version": "0.1.7",
+        "version": "0.1.8",
         "name": {
             "en-US": "Games",
             "es-ES": "Juegos"
@@ -22,8 +22,7 @@
             "activities",
             "chess",
             "ajedrez",
-            "chess960",
-            "trivia"
+            "chess960"
         ],
         "settingsAt": "/games/admin",
         "nav": {

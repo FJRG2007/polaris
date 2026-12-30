@@ -6,6 +6,7 @@ import { host } from "@polaris/app-host";
 import * as http from "../../../../lib/party/http";
 import { player } from "../../../../lib/party/player";
 import { ownedQuiz } from "../../../../lib/party/quiz-store";
+import { isAsking } from "../../../../lib/party/engine";
 import { openMatch } from "../../../../lib/party/match-store";
 import { parseRules } from "../../../../lib/party/house-rules";
 import { guestsAllowed, readGuestPolicy } from "../../../../lib/guest-policy";
@@ -27,6 +28,11 @@ const bodySchema = z
         /** The opener plays on this device too, rather than only showing the game. */
         play: z.boolean(),
         guests: z.boolean(),
+        /** One person against the computer, which holds every other seat. */
+        computer: z
+            .object({ level: z.enum(["easy", "hard"]), name: z.string().trim().min(1).max(30) })
+            .strict()
+            .optional(),
         /** The house rules, checked against the game's own below. */
         rules: z.record(z.string(), z.unknown()).optional(),
         /** The language of the trivia wheel's built-in questions. */
@@ -42,13 +48,15 @@ const bodySchema = z
     .strict();
 
 export async function POST(request: Request): Promise<Response> {
-    const signed = await player(false);
-    if (signed instanceof Response) return signed;
+    const user = await player(false);
+    if (user instanceof Response) return user;
     const body = await http.readBody(request, bodySchema);
     if (!body || (body.names && body.kind !== "trivia")) return http.refuse("invalid");
-    // One device needs no permission to play with others
-    const user = body.names ? signed : await player(true);
-    if (user instanceof Response) return user;
+    // Playing with others needs its own permission; one device and the computer
+    // are nobody else
+    const alone = body.computer !== undefined && !isAsking(body.kind);
+    if (!body.names && !alone && !(await host.session.sessionCan(user, "arcade.calls")))
+        return http.refuse("denied");
     const rules = parseRules(body.kind, body.rules ?? {});
     if (!rules) return http.refuse("invalid");
     const key = `arcade-party:open:${user.id}`;
@@ -66,11 +74,12 @@ export async function POST(request: Request): Promise<Response> {
         kind: body.kind,
         ownerId: user.id,
         quiz,
-        guests: !body.names && guestsAllowed(await readGuestPolicy(), body.guests),
+        guests: !body.names && !alone && guestsAllowed(await readGuestPolicy(), body.guests),
         locale: body.locale,
         names: body.names,
-        playAs: body.play ? (name.success ? name.data : "1") : null,
-        rooms: matchRooms,
+        playAs: body.play || alone ? (name.success ? name.data : "1") : null,
+        rooms: alone ? undefined : matchRooms,
+        computer: alone ? body.computer : undefined,
         rules
     });
     return opened ? http.answer(opened) : http.refuse("full");

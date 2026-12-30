@@ -201,10 +201,10 @@
         "remove": "Remove {name}",
         "end": "End game",
         "endTitle": "End this game?",
-        "endBody": "Everyone in it is sent out.",
+        "endBody": "Everyone in it is sent out. Leaving a started match counts as a loss.",
         "leave": "Leave",
         "leaveTitle": "Leave this game?",
-        "leaveBody": "You lose your place and your points.",
+        "leaveBody": "You lose your place and your points. Leaving a started match counts as a loss.",
         "quitBody": "The game in progress is lost.",
         "signIn": "Sign in",
         "imageMissing": "The image could not be loaded.",
@@ -1087,5 +1087,65 @@
         "quiz": "Quiz",
         "open-world": "Open world",
         "cards": "Cards"
+    },
+    "progress": {
+        "title": "Your progress",
+        "level": "Level {level}",
+        "xp": "{xp} of {to} XP",
+        "notifyTitle": "{count, plural, one {Achievement unlocked} other {# achievements unlocked}}",
+        "played": "Played",
+        "wins": "Wins",
+        "losses": "Losses",
+        "draws": "Draws",
+        "winRate": "Win rate",
+        "streak": "Streak",
+        "bestStreak": "Best streak",
+        "bestScore": "Best score",
+        "fastestWin": "Fastest win",
+        "serverOnly": "Matches on a TV, online or against the computer count. Games passed around one device do not.",
+        "achievements": {
+            "firstWin": {
+                "title": "First win",
+                "body": "Win a match."
+            },
+            "tenWins": {
+                "title": "Ten wins",
+                "body": "Win ten matches."
+            },
+            "regular": {
+                "title": "Regular",
+                "body": "Play 25 matches."
+            },
+            "streak": {
+                "title": "On a roll",
+                "body": "Win three in a row."
+            },
+            "beatHard": {
+                "title": "Machine beaten",
+                "body": "Beat the hard computer."
+            },
+            "allRounder": {
+                "title": "All-rounder",
+                "body": "Win in five different games."
+            },
+            "veteran": {
+                "title": "Veteran",
+                "body": "Reach level 10."
+            }
+        },
+        "locked": "Locked",
+        "secret": "Hidden achievement",
+        "secretHint": "Keep playing to find it.",
+        "leaderboard": "Leaderboard",
+        "leaderboardEmpty": "Friends and people in your organizations appear here once they play.",
+        "leaderboardFailed": "The leaderboard could not be loaded.",
+        "share": "Show me on leaderboards",
+        "you": "You",
+        "more": "Show more",
+        "failed": "Your progress could not be loaded.",
+        "retry": "Try again",
+        "rowWins": "{wins} wins",
+        "profile": "Level {level} - {wins} wins",
+        "heading": "Achievements"
     }
 }

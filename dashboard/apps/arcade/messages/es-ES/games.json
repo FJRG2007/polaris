@@ -201,10 +201,10 @@
         "remove": "Quitar a {name}",
         "end": "Terminar",
         "endTitle": "¿Terminar la partida?",
-        "endBody": "Todos los que están dentro salen.",
+        "endBody": "Todos los que están dentro salen. Salir de una partida empezada cuenta como derrota.",
         "leave": "Salir",
         "leaveTitle": "¿Salir de la partida?",
-        "leaveBody": "Pierdes tu sitio y tus puntos.",
+        "leaveBody": "Pierdes tu sitio y tus puntos. Salir de una partida empezada cuenta como derrota.",
         "quitBody": "Se pierde la partida en curso.",
         "signIn": "Entrar",
         "imageMissing": "No se ha podido cargar la imagen.",
@@ -1087,5 +1087,65 @@
         "quiz": "Trivia",
         "open-world": "Mundo abierto",
         "cards": "Cartas"
+    },
+    "progress": {
+        "title": "Tu progreso",
+        "level": "Nivel {level}",
+        "xp": "{xp} de {to} XP",
+        "notifyTitle": "{count, plural, one {Logro desbloqueado} other {# logros desbloqueados}}",
+        "played": "Jugadas",
+        "wins": "Ganadas",
+        "losses": "Derrotas",
+        "draws": "Empates",
+        "winRate": "% victorias",
+        "streak": "Racha",
+        "bestStreak": "Mejor racha",
+        "bestScore": "Mejor marca",
+        "fastestWin": "Más rápida",
+        "serverOnly": "Cuentan las partidas en tele, en línea o contra la máquina. Las de un solo dispositivo por turnos, no.",
+        "achievements": {
+            "firstWin": {
+                "title": "Estreno",
+                "body": "Gana una partida."
+            },
+            "tenWins": {
+                "title": "Van diez",
+                "body": "Gana diez partidas."
+            },
+            "regular": {
+                "title": "Habitual",
+                "body": "Juega 25 partidas."
+            },
+            "streak": {
+                "title": "En racha",
+                "body": "Gana tres seguidas."
+            },
+            "beatHard": {
+                "title": "Máquina vencida",
+                "body": "Vence a la máquina difícil."
+            },
+            "allRounder": {
+                "title": "Todoterreno",
+                "body": "Gana en cinco juegos distintos."
+            },
+            "veteran": {
+                "title": "Veterano",
+                "body": "Llega al nivel 10."
+            }
+        },
+        "locked": "Bloqueado",
+        "secret": "Logro oculto",
+        "secretHint": "Sigue jugando para hallarlo.",
+        "leaderboard": "Clasificación",
+        "leaderboardEmpty": "Aquí salen amigos y gente de tus organizaciones cuando jueguen.",
+        "leaderboardFailed": "No se ha podido cargar la clasificación.",
+        "share": "Mostrarme en clasificaciones",
+        "you": "Tú",
+        "more": "Ver más",
+        "failed": "No se pudo cargar tu progreso.",
+        "retry": "Reintentar",
+        "rowWins": "{wins} ganadas",
+        "profile": "Nivel {level} - {wins} victorias",
+        "heading": "Logros"
     }
 }

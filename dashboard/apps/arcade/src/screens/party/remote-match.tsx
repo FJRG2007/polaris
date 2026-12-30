@@ -12,6 +12,7 @@ import { Bubbles, ChatDock, type Room } from "./chat";
 import type { ChatMessage } from "../../lib/party/match-store";
 import { useMatchSounds } from "../kit/match-sounds";
 import { useEffect, useState } from "react";
+import { useUnlockToasts } from "../progress/use-unlock-toasts";
 import type { Action } from "../../lib/party/schema";
 import { isAsking, type MatchView } from "../../lib/party/engine";
 
@@ -25,7 +26,8 @@ export function RemoteMatch({
     token,
     onClosed,
     onTv,
-    stacked
+    stacked,
+    solo
 }: {
     code: string;
     token: string;
@@ -34,6 +36,8 @@ export function RemoteMatch({
     onTv?: boolean;
     /** Inside something narrow: the chat stays under the board at any width. */
     stacked?: boolean;
+    /** Against the computer alone: there is nobody to talk to. */
+    solo?: boolean;
 }) {
     const t = useArcadeT();
     const [view, setView] = useState<MatchView | null>(null);
@@ -69,6 +73,7 @@ export function RemoteMatch({
     }, [code, token, onClosed]);
 
     useMatchSounds(view);
+    useUnlockToasts(view?.phase === "over");
 
     const say = async (action: Extract<Action, { type: "chat" | "react" }>) => {
         const answer = await call(`party/${code}/act`, "POST", { token, action });
@@ -109,7 +114,7 @@ export function RemoteMatch({
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
                     <MatchBoard view={view} send={send} code={code} onTv={onTv} />
                 </div>
-                {!onTv && !isAsking(view.kind) && (
+                {!onTv && !solo && !isAsking(view.kind) && (
                     <ChatDock
                         code={code}
                         room={room}

@@ -2,6 +2,7 @@
 
 Newest first. The first item is what Settings -> Apps shows beside an update.
 
+- 0.1.8: Your games are now remembered: levels, win rates, streaks, personal bests, achievements with hidden ones to find, and a leaderboard among friends and your organizations that you can opt out of. Matches on a TV, online or against the computer count, and leaving a started match against people counts as a loss.
 - 0.1.7: Trivia wheel, a new party game: spin the wheel over six categories of built-in questions in English and Spanish, and collect every token or score the most points. Play all at once or in turns, alone or in teams from three players, on one device, online, on a TV or in a call, and add one of your own quizzes as a slice of the wheel.
 - 0.1.6: Prism Rush, a card game for two to ten: match colors and marks, call your last card, and catch whoever forgets. Play against the computer, pass one device around, play online, or put the table on a TV and hold your hand on your phone, with house rules for stacking, jumping in, swapping hands and more, and a guided tutorial.
 - 0.1.5: Parchis, the Game of the Goose and chess have a guided tutorial too. Play on a TV is now a small button after the ways to play.

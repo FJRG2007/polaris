@@ -61,7 +61,7 @@ export function callSeat(
     if (held && holdsSeat(room.code, held)) return { code: room.code, token: held };
     for (let attempt = 1; attempt <= NAME_TRIES; attempt += 1) {
         const name = attempt === 1 ? person.name : `${person.name} ${attempt}`;
-        const joined = joinByCode(room.code, name);
+        const joined = joinByCode(room.code, name, undefined, person.id);
         if (joined === "taken") continue;
         if (joined === "missing") return { refused: "busy" };
         if (joined === "full") return { refused: "full" };
