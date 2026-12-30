@@ -55,7 +55,9 @@ export function httpOverStream(stream: Duplex, request: DockerHttpRequest): Prom
                 try {
                     resolve(parseResponse(Buffer.concat(chunks)));
                 } catch (error) {
-                    reject(error instanceof Error ? error : new Error(String(error)));
+                    const said = remoteErrorOf(stream);
+                    if (said) reject(new Error(bridgeFailure(said)));
+                    else reject(error instanceof Error ? error : new Error(String(error)));
                 }
             });
 
@@ -173,4 +175,35 @@ function decodeChunked(input: Buffer): Buffer {
         offset = start + size + 2;
     }
     return Buffer.concat(out);
+}
+
+const REMOTE_ERROR = Symbol("remoteError");
+
+/** Mark a stream with a way to read what its far side reported on stderr. */
+export function withRemoteError<T extends object>(stream: T, read: () => string): T {
+    Object.defineProperty(stream, REMOTE_ERROR, { value: read });
+    return stream;
+}
+
+function remoteErrorOf(stream: object): string {
+    const read = (stream as { [REMOTE_ERROR]?: () => string })[REMOTE_ERROR];
+    return typeof read === "function" ? read().trim() : "";
+}
+
+/**
+ * Why a Docker bridge that answered no HTTP at all failed, in words a reader can
+ * act on. "Malformed HTTP response" named the symptom: the bridge never started,
+ * and what it printed on stderr says why.
+ */
+export function bridgeFailure(stderr: string): string {
+    const text = stderr.replace(/\s+/g, " ").trim();
+    if (/permission denied/i.test(text))
+        return "The account Polaris signs in with may not use Docker on this server (it is not in the docker group)";
+    if (/cannot connect to the docker daemon|is the docker daemon running/i.test(text))
+        return "Docker is installed on this server but not running";
+    if (/unknown command|is not a docker command/i.test(text))
+        return `This server's docker command cannot bridge to Docker: ${text.slice(0, 160)}`;
+    if (/command not found|not found|no such file/i.test(text))
+        return "Docker is not installed for the account Polaris signs in with on this server";
+    return `Docker on this server answered: ${text.slice(0, 160)}`;
 }

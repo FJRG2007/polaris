@@ -13,6 +13,7 @@ import { connect as tlsConnect } from "node:tls";
 import type { Duplex } from "node:stream";
 import { openSshClient, type SshAuth } from "@polaris/ssh";
 import type { Client } from "ssh2";
+import { withRemoteError } from "./http";
 
 export interface DockerTransportConn {
     /** Open a fresh HTTP-capable stream to the Docker API. */
@@ -106,8 +107,14 @@ export function sshTransport(options: SshTransportOptions): DockerTransportConn 
                 // Ignored when the install key is locked to a forced command; the
                 // correct command for an unlocked remote host or a global Host.
                 conn.exec("docker system dial-stdio", (error, channel) => {
-                    if (error) reject(error);
-                    else resolve(channel);
+                    if (error) return reject(error);
+                    // What the far side said on stderr, kept short: when the bridge
+                    // cannot start it is the only account of why.
+                    let said = "";
+                    channel.stderr.on("data", (chunk: Buffer) => {
+                        if (said.length < 2048) said += chunk.toString("utf8");
+                    });
+                    resolve(withRemoteError(channel, () => said));
                 });
             });
         },
