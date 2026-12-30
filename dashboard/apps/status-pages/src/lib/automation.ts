@@ -8,6 +8,7 @@
  */
 
 import { prisma } from "@polaris/db";
+import { emit } from "./webhooks";
 import { announce } from "./notices";
 import { host } from "@polaris/app-host";
 import { statusCatalogs, statusLocale } from "../../messages";
@@ -95,6 +96,7 @@ async function autoPage(page: Awaited<ReturnType<typeof autoPages>>[number], now
                 }
             });
             if (!component.hidden) {
+                await emit(page.id, "incident.resolved", { id: open.id, body });
                 await announce({
                     pageId: page.id,
                     kind: "incident",
@@ -130,6 +132,7 @@ async function autoPage(page: Awaited<ReturnType<typeof autoPages>>[number], now
                 updates: { create: { state: "investigating", body } }
             }
         });
+        await emit(page.id, "incident.created", { title, body, componentIds: [component.id] });
         await announce({
             pageId: page.id,
             kind: "incident",

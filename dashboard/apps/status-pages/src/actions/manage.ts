@@ -30,6 +30,8 @@ import {
     pageInput
 } from "../model/schemas";
 import { accessInput, brandingInput } from "../model/access";
+import * as hooks from "../lib/webhooks";
+import { webhookInput } from "../model/hooks";
 
 const optionalId = z.object({ id: z.string().uuid().nullable() });
 
@@ -331,6 +333,30 @@ export async function saveAccessAction(input: unknown): Promise<Outcome<object>>
     if (!parsed.success) return invalid();
     return outcome(async () => {
         await manage.saveAccess(parsed.data);
+        return {};
+    });
+}
+
+// A webhook reaches addresses on this network, so only the manager sets one.
+export async function listWebhooksAction(
+    input: unknown
+): Promise<Outcome<{ items: hooks.WebhookRow[] }>> {
+    const parsed = idInput.safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(async () => ({ items: await hooks.listWebhooks(parsed.data.id) }));
+}
+
+export async function addWebhookAction(input: unknown): Promise<Outcome<{ id: string }>> {
+    const parsed = webhookInput.safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(() => hooks.addWebhook(parsed.data));
+}
+
+export async function removeWebhookAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = z.object({ pageId: z.string().uuid(), id: z.string().uuid() }).safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(async () => {
+        await hooks.removeWebhook(parsed.data.pageId, parsed.data.id);
         return {};
     });
 }

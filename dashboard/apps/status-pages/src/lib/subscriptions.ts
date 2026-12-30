@@ -6,6 +6,7 @@
  * Server-only.
  */
 
+import { emit } from "./webhooks";
 import { prisma } from "@polaris/db";
 import { host } from "@polaris/app-host";
 import { randomBytes } from "node:crypto";
@@ -162,9 +163,11 @@ export async function confirmSubscription(
 ): Promise<void> {
     const row = await prisma.statusSubscriber.findUnique({
         where: { token },
-        select: { pageId: true, verifiedAt: true }
+        select: { pageId: true, verifiedAt: true, channel: true }
     });
     if (!row) throw new StatusRefusal("errors.subscriptionGone");
+    // The channel only: an address is not a webhook's to hear.
+    if (!row.verifiedAt) await emit(row.pageId, "subscriber.added", { channel: row.channel });
     await prisma.statusSubscriber.update({
         where: { token },
         data: {
@@ -175,6 +178,11 @@ export async function confirmSubscription(
 }
 
 export async function unsubscribe(token: string): Promise<void> {
+    const row = await prisma.statusSubscriber.findUnique({
+        where: { token },
+        select: { pageId: true, channel: true, verifiedAt: true }
+    });
+    if (row?.verifiedAt) await emit(row.pageId, "subscriber.removed", { channel: row.channel });
     await prisma.statusSubscriber.deleteMany({ where: { token } });
 }
 

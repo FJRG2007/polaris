@@ -410,5 +410,13 @@
         "badge": "Sello",
         "widget": "Widget",
         "private": "Las privadas no dan JSON, sello ni widget."
+    },
+    "hooks": {
+        "title": "Webhooks",
+        "add": "+ Webhook",
+        "events": "Avisos",
+        "secret": "Clave",
+        "remove": "Quitar webhook",
+        "keys": "Claves de API: en Cuenta"
     }
 }

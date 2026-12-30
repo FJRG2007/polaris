@@ -410,5 +410,13 @@
         "badge": "Badge",
         "widget": "Widget",
         "private": "Private pages have no public JSON, badge or widget."
+    },
+    "hooks": {
+        "title": "Webhooks",
+        "add": "Add webhook",
+        "events": "Events",
+        "secret": "Secret",
+        "remove": "Remove webhook",
+        "keys": "API keys are made in Account"
     }
 }
