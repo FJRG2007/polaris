@@ -28,7 +28,7 @@ checked per protocol.
 | lg-thinq | ThinQ Connect events over MQTT | MQTT (pythinqconnect; HA lg_thinq) | Fixed, BUG-0517 |
 | androidtv | The TV's messages on the held remote connection | Remote v2 (androidtvremote2) | Fixed, BUG-0518 |
 | roku | Poll | None: ECP only answers (HA `roku` is `local_polling`, `rokuecp`) | Polling is the way, not a bug |
-| philips-dynalite | Poll | Gateway broadcast (python-dynalite-devices) | Wrong, BUG-0519 |
+| philips-dynalite | One held link to the gateway | Gateway broadcast (python-dynalite-devices) | Fixed, BUG-0519 |
 | lg-speaker | Poll | Socket notifications (python-temescal) | Wrong, BUG-0520 |
 | switchbot-cloud | Poll | Webhook to a public address (SwitchBotAPI) | Open: needs a public address |
 | tapo-local, kasa-local | Poll | None known | Polling is the way |
