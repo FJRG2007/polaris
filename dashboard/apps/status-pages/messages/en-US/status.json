@@ -176,7 +176,8 @@
         "redirects": "too many redirects",
         "pingUnavailable": "ping not available here; use a port check",
         "noBeat": "no report in time",
-        "reportedDown": "the job reported a failure"
+        "reportedDown": "the job reported a failure",
+        "header": "expected header missing"
     },
     "incident": {
         "heading": "Incidents",

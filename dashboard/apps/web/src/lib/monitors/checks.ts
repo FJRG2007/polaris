@@ -54,6 +54,8 @@ export interface CheckSpec {
     readonly keywordAbsent?: boolean;
     readonly jsonPath?: string;
     readonly jsonExpect?: string;
+    /** `Name` or `Name: text` the response must carry. */
+    readonly expectHeader?: string;
     readonly maxLatencyMs?: number | null;
 }
 
@@ -63,6 +65,8 @@ export type ProbeResult =
           readonly kind: "http";
           readonly status: number;
           readonly body: string;
+          /** The response's headers, names in lower case. */
+          readonly headers?: Readonly<Record<string, string | string[] | undefined>>;
           readonly latencyMs: number;
           readonly certExpiresAt?: Date | null;
           /** Where a redirect led (followed) or points (not followed). */
@@ -85,6 +89,7 @@ export type CheckError =
     | "keyword"
     | "keywordPresent"
     | "json"
+    | "header"
     | "slow"
     | "redirects"
     | "pingUnavailable"
@@ -174,6 +179,20 @@ export function parseHeaders(text: string): Record<string, string> | null {
     return headers;
 }
 
+/** Whether the response carries the header, and the text when one is given.
+ *  The name is compared without case, the text as written. */
+export function headerMatches(
+    headers: Readonly<Record<string, string | string[] | undefined>>,
+    expected: string
+): boolean {
+    const at = expected.indexOf(":");
+    const name = (at < 0 ? expected : expected.slice(0, at)).trim().toLowerCase();
+    const text = at < 0 ? "" : expected.slice(at + 1).trim();
+    const value = headers[name];
+    if (value === undefined) return false;
+    return [value].flat().join(", ").includes(text);
+}
+
 /** Whole days until a certificate expires; negative once it has. */
 export function certDaysLeft(expiresAt: Date, now: Date): number {
     return Math.floor((expiresAt.getTime() - now.getTime()) / 86_400_000);
@@ -191,6 +210,9 @@ function judge(spec: CheckSpec, result: ProbeResult): CheckError | null {
         }
         if (spec.jsonPath && !jsonMatches(result.body, spec.jsonPath, spec.jsonExpect ?? "")) {
             return "json";
+        }
+        if (spec.expectHeader && !headerMatches(result.headers ?? {}, spec.expectHeader)) {
+            return "header";
         }
     }
     if (result.kind === "dns") {

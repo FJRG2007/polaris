@@ -570,7 +570,8 @@
             "redirects": "too many redirects",
             "pingUnavailable": "ping not available here; use a port check",
             "noBeat": "no report in time",
-            "reportedDown": "the job reported a failure"
+            "reportedDown": "the job reported a failure",
+            "header": "expected header missing"
         },
         "monitor": {
             "newTitle": "What do you want to watch?",
@@ -619,7 +620,9 @@
             "beatEveryHint": "How often your job reports.",
             "grace": "Grace (seconds)",
             "graceHint": "Extra wait before down.",
-            "pushAfterSave": "Save it to get the address your job calls."
+            "pushAfterSave": "Save it to get the address your job calls.",
+            "expectHeader": "Required header",
+            "expectHeaderHint": "Name, or Name: text."
         },
         "detail": {
             "checkNow": "Check now",

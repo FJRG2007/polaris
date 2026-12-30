@@ -44,6 +44,7 @@ export interface MonitorValues {
     keywordAbsent: boolean;
     jsonPath: string;
     jsonExpect: string;
+    expectHeader: string;
     method: string;
     headers: string;
     requestBody: string;
@@ -79,6 +80,7 @@ export function monitorValues(
         keywordAbsent: check?.keywordAbsent ?? false,
         jsonPath: check?.jsonPath ?? "",
         jsonExpect: check?.jsonExpect ?? "",
+        expectHeader: check?.expectHeader ?? "",
         method: check?.method ?? "GET",
         headers: check?.headers ?? "",
         requestBody: check?.requestBody ?? "",
@@ -142,6 +144,7 @@ export function monitorPayload(
                 keywordAbsent: values.keywordAbsent,
                 jsonPath: values.jsonPath,
                 jsonExpect: values.jsonExpect,
+                expectHeader: values.expectHeader,
                 method: values.method,
                 headers: values.headers,
                 requestBody: values.requestBody,

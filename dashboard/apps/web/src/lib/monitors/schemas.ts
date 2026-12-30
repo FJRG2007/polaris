@@ -113,6 +113,9 @@ const byKind = z.discriminatedUnion("kind", [
         keywordAbsent: z.boolean().default(false),
         jsonPath: trimmed(200).default(""),
         jsonExpect: trimmed(200).default(""),
+        expectHeader: trimmed(300)
+            .default("")
+            .refine((value) => value === "" || /^[A-Za-z0-9!#$%&'*+.^_`|~-]+(\s*:.*)?$/.test(value)),
         method: z.enum(HTTP_METHODS).default("GET"),
         headers: trimmed(4000)
             .default("")

@@ -28,6 +28,7 @@ const DUE_SELECT = {
     keywordAbsent: true,
     jsonPath: true,
     jsonExpect: true,
+    expectHeader: true,
     method: true,
     headers: true,
     requestBody: true,
@@ -67,6 +68,7 @@ export interface DueCheck {
     keywordAbsent?: boolean;
     jsonPath?: string;
     jsonExpect?: string;
+    expectHeader?: string;
     method?: string;
     headers?: string;
     requestBody?: string;
@@ -105,6 +107,7 @@ export function specOf(row: DueCheck): checks.CheckSpec {
         keywordAbsent: row.keywordAbsent,
         jsonPath: row.jsonPath,
         jsonExpect: row.jsonExpect,
+        expectHeader: row.expectHeader,
         method: row.method,
         headers: row.headers,
         requestBody: row.requestBody,

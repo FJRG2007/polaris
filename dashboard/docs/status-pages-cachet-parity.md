@@ -10,6 +10,9 @@ Paths are under `dashboard/`. `SP` = `apps/status-pages/src`, `MON` =
 Status: **done** (in the named PR, with a test), **has** (Polaris already did
 it), **gap** (not built), **n/a** (does not apply, with the reason).
 
+PRs: S #2186, C #2187, I #2188, P #2189, A #2190, M #2191, X the monitoring PR
+stacked on #2191.
+
 ## Subscriptions (PR S)
 
 | Feature | Cachet | openstatus | Kener | maintenant | Polaris before | Status |
@@ -119,6 +122,6 @@ it), **gap** (not built), **n/a** (does not apply, with the reason).
 | HTTP, TCP, DNS, ping, ICMP, TLS, heartbeat | - | yes | yes | yes | `MON/checks.ts`, `MON/probe.ts` | has |
 | gRPC, SQL, game server, Docker, Prometheus, group checks | - | gRPC | yes | containers | none | gap |
 | Several regions and private locations | - | yes | - | agents | one (this server) | gap |
-| Synthetic assertions (status, header, body, latency) | - | yes | custom eval | - | status, keyword, JSON path, latency | gap: header assertions |
+| Synthetic assertions (status, header, body, latency) | - | yes | custom eval | - | status, keyword, JSON path, latency | done X (required response header, `MON/checks.ts`; test `header-assertion.test.ts`) |
 | Monitors as code (YAML import, Terraform, CLI) | - | yes | - | Docker labels | none | gap |
 | Import from another status page | Oh Dear | yes | - | - | none | gap |

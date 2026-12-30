@@ -372,6 +372,10 @@ export function MonitorDialog({
                                         error: errors.jsonExpect,
                                         hint: t("monitors.monitor.jsonExpectHint")
                                     })}
+                                    {text("expectHeader", t("monitors.monitor.expectHeader"), {
+                                        error: errors.expectHeader,
+                                        hint: t("monitors.monitor.expectHeaderHint")
+                                    })}
                                 </div>
                                 {toggle(t("monitors.monitor.follow"), values.followRedirects, (on) =>
                                     set({ followRedirects: on })

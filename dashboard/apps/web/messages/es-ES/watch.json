@@ -570,7 +570,8 @@
             "redirects": "redirige demasiado",
             "pingUnavailable": "ping no disponible; comprueba un puerto",
             "noBeat": "sin informe a tiempo",
-            "reportedDown": "la tarea informó de un fallo"
+            "reportedDown": "la tarea informó de un fallo",
+            "header": "falta la cabecera"
         },
         "monitor": {
             "newTitle": "¿Qué quieres vigilar?",
@@ -619,7 +620,9 @@
             "beatEveryHint": "Cada cuánto informa tu tarea.",
             "grace": "Margen (segundos)",
             "graceHint": "Espera extra antes de caído.",
-            "pushAfterSave": "Guárdalo para obtener la dirección que llama tu tarea."
+            "pushAfterSave": "Guárdalo para obtener la dirección que llama tu tarea.",
+            "expectHeader": "Cabecera fija",
+            "expectHeaderHint": "Nombre o Nombre: x."
         },
         "detail": {
             "checkNow": "Probar ya",

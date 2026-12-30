@@ -193,6 +193,7 @@ function probeHttp(spec: CheckSpec, timeoutMs: number, started: number): Promise
                             kind: "http",
                             status,
                             body,
+                            headers: response.headers,
                             latencyMs,
                             certExpiresAt,
                             redirectedTo
