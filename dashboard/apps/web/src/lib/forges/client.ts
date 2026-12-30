@@ -1,57 +1,22 @@
 /**
  * What Deploy asks a Git server that is not GitHub: GitLab's REST v4
- * (docs.gitlab.com/api) and the v1 API Gitea and Forgejo share
- * (docs.gitea.com/api). One shape out, whichever it was.
- *
- * Every answer goes through a schema, and an address on a private network is
- * reached only for a connection an administrator made (`allowPrivate`).
+ * (docs.gitlab.com/api), the v1 API Gitea and Forgejo share
+ * (docs.gitea.com/api), and Bitbucket's (`bitbucket`). One shape out, whichever
+ * it was.
  *
  * Server-only.
  */
 
 import { z } from "zod";
 import type { CommitStatus } from "@/lib/deploy/ci-wait";
-import { configuredRequest, readCapped } from "@/lib/safe-fetch";
-import { repositoryKey, repositoryUrl, type ForgeAddress, type ForgeKind } from "./address";
+import * as bitbucket from "./bitbucket";
+import { readCapped } from "@/lib/safe-fetch";
+import { repositoryKey, repositoryUrl } from "./address";
+import { call, ForgeError, read, secureUrl, unreadable, type Forge, type ForgeAccount, type ForgeRepo } from "./request";
 import type { CommitDistance, CommitInfo, OpenPullRequest, RepoReader } from "@/lib/github-service";
 
-/** A server, and who it is being asked as. */
-export interface Forge extends ForgeAddress {
-    /** Null reads what anybody can. */
-    readonly token: string | null;
-    readonly allowPrivate: boolean;
-}
+export { ForgeError, type Forge, type ForgeAccount, type ForgeRepo } from "./request";
 
-export interface ForgeAccount {
-    readonly id: string;
-    readonly login: string;
-    readonly avatarUrl: string | null;
-}
-
-export interface ForgeRepo {
-    /** `group/app`, as the server writes it. */
-    readonly fullName: string;
-    readonly defaultBranch: string;
-    readonly private: boolean;
-    readonly url: string;
-    readonly host: ForgeKind;
-}
-
-export class ForgeError extends Error {
-    public constructor(
-        message: string,
-        /** The HTTP status, or null when nothing answered. */
-        public readonly status: number | null,
-        /** The address is on a private network this connection may not reach. */
-        public readonly refusedAddress = false
-    ) {
-        super(message);
-        this.name = "ForgeError";
-    }
-}
-
-const TIMEOUT_MS = 15_000;
-const JSON_MOST = 8 * 1024 * 1024;
 const FILE_MOST = 64 * 1024;
 const GITLAB_PAGE = 100;
 /** Gitea answers 50 rows at most unless its operator raised it. */
@@ -62,76 +27,8 @@ const ROW_PAGES = 10;
 const TREE_PAGES = 20;
 
 const enc = encodeURIComponent;
-const hostOf = (forge: Forge) => forge.base.replace(/^https?:\/\//, "");
 const project = (path: string) => `/projects/${enc(path)}`;
 const repo = (path: string) => `/repos/${path.split("/").map(enc).join("/")}`;
-const unreadable = (forge: Forge, status: number) =>
-    new ForgeError(`${hostOf(forge)} sent an answer that could not be read.`, status);
-
-function headersOf(forge: Forge): Record<string, string> {
-    if (!forge.token) return {};
-    return forge.kind === "gitlab"
-        ? { "PRIVATE-TOKEN": forge.token }
-        : { Authorization: `token ${forge.token}` };
-}
-
-async function call(forge: Forge, path: string, sent?: unknown): Promise<Response> {
-    let address = `${forge.base}${forge.kind === "gitlab" ? "/api/v4" : "/api/v1"}${path}`;
-    // A renamed project answers with a redirect to its new place. Followed on
-    // the same server only: the token goes with it.
-    for (let hop = 0; hop < 3; hop += 1) {
-        let response: Response;
-        try {
-            response = await configuredRequest(
-                address,
-                {
-                    ...(sent === undefined ? {} : { method: "POST", body: JSON.stringify(sent) }),
-                    headers: {
-                        Accept: "application/json",
-                        ...(sent === undefined ? {} : { "Content-Type": "application/json" }),
-                        ...headersOf(forge)
-                    },
-                    timeoutMs: TIMEOUT_MS
-                },
-                { allowPrivate: forge.allowPrivate }
-            );
-        } catch (error) {
-            const refused = error instanceof Error && error.name === "RefusedAddressError";
-            throw new ForgeError(`${hostOf(forge)} could not be reached.`, null, refused);
-        }
-        const location =
-            sent === undefined && response.status >= 300 && response.status < 400
-                ? response.headers.get("location")
-                : null;
-        if (!location && response.ok) return response;
-        await response.body?.cancel().catch(() => undefined);
-        if (!location)
-            throw new ForgeError(`${hostOf(forge)} answered ${response.status}.`, response.status);
-        const next = new URL(location, address);
-        if (next.origin !== new URL(forge.base).origin) break;
-        address = next.href;
-    }
-    throw new ForgeError(`${hostOf(forge)} sent the request somewhere else.`, null);
-}
-
-async function read<S extends z.ZodType>(
-    forge: Forge,
-    path: string,
-    schema: S,
-    sent?: unknown
-): Promise<{ data: z.output<S>; headers: Headers }> {
-    const response = await call(forge, path, sent);
-    const bytes = await readCapped(response as never, JSON_MOST);
-    let body: unknown;
-    try {
-        body = bytes ? JSON.parse(new TextDecoder().decode(bytes)) : undefined;
-    } catch {
-        body = undefined;
-    }
-    const parsed = schema.safeParse(body);
-    if (!parsed.success) throw unreadable(forge, response.status);
-    return { data: parsed.data, headers: response.headers };
-}
 
 /** Rows page after page, until the last one or `most` pages. */
 async function pages<S extends z.ZodType>(
@@ -162,11 +59,9 @@ async function pages<S extends z.ZodType>(
     return rows;
 }
 
-/** An avatar only when a page served over HTTPS can show it. */
-const picture = (url: string | null | undefined) => (url?.startsWith("https://") ? url : null);
-
 /** Whose token it is. */
 export async function readAccount(forge: Forge): Promise<ForgeAccount> {
+    if (forge.kind === "bitbucket") return bitbucket.account(forge);
     const { data } = await read(
         forge,
         "/user",
@@ -179,7 +74,7 @@ export async function readAccount(forge: Forge): Promise<ForgeAccount> {
     );
     const login = forge.kind === "gitlab" ? data.username : data.login;
     if (!login) throw unreadable(forge, 200);
-    return { id: String(data.id), login, avatarUrl: picture(data.avatar_url) };
+    return { id: String(data.id), login, avatarUrl: secureUrl(data.avatar_url) };
 }
 
 const gitlabProject = z.object({
@@ -219,6 +114,7 @@ const GITLAB_MINE =
 
 /** The repositories this account reaches, the most recently active first on GitLab. */
 export async function listRepos(forge: Forge): Promise<ForgeRepo[]> {
+    if (forge.kind === "bitbucket") return bitbucket.list(forge);
     if (forge.kind === "gitlab")
         return (await pages(forge, GITLAB_MINE, gitlabProject, REPO_PAGES)).map((row) =>
             fromGitlab(forge, row)
@@ -230,6 +126,7 @@ export async function listRepos(forge: Forge): Promise<ForgeRepo[]> {
 
 /** The account's repositories matching what was typed. */
 export async function searchRepos(forge: Forge, term: string): Promise<ForgeRepo[]> {
+    if (forge.kind === "bitbucket") return bitbucket.search(forge, term);
     if (forge.kind === "gitlab") {
         const { data } = await read(
             forge,
@@ -251,6 +148,7 @@ export async function searchRepos(forge: Forge, term: string): Promise<ForgeRepo
  *  refuses the question may still hand over the code. */
 export async function readRepo(forge: Forge, path: string): Promise<ForgeRepo | null> {
     try {
+        if (forge.kind === "bitbucket") return await bitbucket.one(forge, path);
         return forge.kind === "gitlab"
             ? fromGitlab(forge, (await read(forge, project(path), gitlabProject)).data)
             : fromGitea(forge, (await read(forge, repo(path), giteaRepo)).data);
@@ -282,6 +180,7 @@ export async function latestCommit(
     ref: string
 ): Promise<CommitInfo | null> {
     try {
+        if (forge.kind === "bitbucket") return await bitbucket.latest(forge, path, ref);
         if (forge.kind === "gitlab") {
             const { data } = await read(
                 forge,
@@ -307,7 +206,7 @@ export async function latestCommit(
             sha: commit.sha,
             message: commit.commit.message,
             authorName: commit.author?.login || commit.commit.author?.name || null,
-            authorAvatarUrl: picture(commit.author?.avatar_url)
+            authorAvatarUrl: secureUrl(commit.author?.avatar_url)
         };
     } catch {
         return null;
@@ -321,6 +220,7 @@ export async function listTags(
     path: string
 ): Promise<{ name: string; sha: string }[] | null> {
     try {
+        if (forge.kind === "bitbucket") return await bitbucket.tags(forge, path);
         if (forge.kind === "gitlab") {
             const row = z.object({ name: z.string(), commit: z.object({ id: z.string() }) });
             const rows = await pages(forge, `${project(path)}/repository/tags`, row, ROW_PAGES);
@@ -351,6 +251,7 @@ async function compare(
     const range = `${enc(base)}...${enc(head)}`;
     const url = `${repositoryUrl(forge, path)}${page}${range}`;
     try {
+        if (forge.kind === "bitbucket") return await bitbucket.comparison(forge, path, base, head);
         if (forge.kind === "gitlab") {
             const { data } = await read(
                 forge,
@@ -440,6 +341,7 @@ const giteaPull = z.object({
 export async function openPulls(forge: Forge, path: string): Promise<OpenPullRequest[] | null> {
     const own = repositoryKey(forge, path);
     try {
+        if (forge.kind === "bitbucket") return await bitbucket.pulls(forge, path);
         if (forge.kind === "gitlab") {
             const at = `${project(path)}/merge_requests?state=opened`;
             return (await pages(forge, at, gitlabPull, ROW_PAGES)).flatMap((row) =>
@@ -452,7 +354,7 @@ export async function openPulls(forge: Forge, path: string): Promise<OpenPullReq
                           headRepo: row.source_project_id === row.target_project_id ? own : null,
                           openedAt: row.created_at ?? null,
                           authorName: row.author?.username ?? null,
-                          authorAvatarUrl: picture(row.author?.avatar_url)
+                          authorAvatarUrl: secureUrl(row.author?.avatar_url)
                       }
                     : []
             );
@@ -470,7 +372,7 @@ export async function openPulls(forge: Forge, path: string): Promise<OpenPullReq
                           : null,
                       openedAt: row.created_at ?? null,
                       authorName: row.user?.login ?? null,
-                      authorAvatarUrl: picture(row.user?.avatar_url)
+                      authorAvatarUrl: secureUrl(row.user?.avatar_url)
                   }
                 : []
         );
@@ -490,6 +392,8 @@ export async function pullIsOpen(
             ? `${project(path)}/merge_requests/${number}`
             : `${repo(path)}/pulls/${number}`;
     try {
+        if (forge.kind === "bitbucket")
+            return (await bitbucket.pullState(forge, path, number)) === "open";
         const { data } = await read(forge, at, z.object({ state: z.string() }));
         // GitLab locks one for the moment it takes to merge it.
         return ["open", "opened", "locked"].includes(data.state);
@@ -515,6 +419,8 @@ export async function commitChecks(
     sha: string
 ): Promise<{ status: number; statuses: CommitStatus[] }> {
     try {
+        if (forge.kind === "bitbucket")
+            return { status: 200, statuses: await bitbucket.checks(forge, path, sha) };
         if (forge.kind === "gitlab") {
             const row = z.object({
                 name: z.string(),
@@ -561,6 +467,10 @@ export function forgeReader(forge: Forge, path: string, branch: string): RepoRea
                     if (row.type === "blob" || row.type === "tree") entries.set(row.path, row.type);
             };
             try {
+                if (forge.kind === "bitbucket") {
+                    await bitbucket.tree(forge, path, branch, entries);
+                    return entries;
+                }
                 if (forge.kind === "gitlab") {
                     const at = `${project(path)}/repository/tree?ref=${enc(branch)}`;
                     // The top level first: the walk below stops at a ceiling, and
@@ -593,7 +503,10 @@ export function forgeReader(forge: Forge, path: string, branch: string): RepoRea
                     ? `${project(path)}/repository/files/${enc(file)}/raw`
                     : `${repo(path)}/raw/${file.split("/").map(enc).join("/")}`;
             try {
-                const response = await call(forge, `${at}?ref=${enc(branch)}`);
+                const response =
+                    forge.kind === "bitbucket"
+                        ? await bitbucket.file(forge, path, branch, file)
+                        : await call(forge, `${at}?ref=${enc(branch)}`);
                 const bytes = await readCapped(response as never, FILE_MOST);
                 return bytes ? new TextDecoder().decode(bytes) : undefined;
             } catch {
@@ -605,8 +518,9 @@ export function forgeReader(forge: Forge, path: string, branch: string): RepoRea
 
 const createdIssue = z.object({ html_url: z.string().url().optional(), web_url: z.string().url().optional() });
 
-/** File an issue on a GitLab or Gitea repository and return its address. */
+/** File an issue and return its address. Bitbucket no longer has any. */
 export async function createForgeIssue(forge: Forge, path: string, title: string, body: string): Promise<string> {
+    if (forge.kind === "bitbucket") throw new ForgeError("Bitbucket has no issues.", null);
     const gitlab = forge.kind === "gitlab";
     const { data } = await read(
         forge,

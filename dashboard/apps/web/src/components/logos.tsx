@@ -261,6 +261,9 @@ const SERVICE_IMAGES: Record<string, string> = {
     gitlab: "/logos/gitlab.svg",
     // Simple Icons 13.21.0 `gitea.svg` (CC0), in Gitea's own green.
     gitea: "/logos/gitea.svg",
+    // Simple Icons 13.21.0 `bitbucket.svg` (CC0), in the lighter of Atlassian's two
+    // blues: the darker one is lost on a dark surface.
+    bitbucket: "/logos/bitbucket.svg",
     // Simple Icons 13.21.0 `porkbun.svg` (CC0), in Porkbun's own pink.
     porkbun: "/logos/porkbun.svg",
     // Tuya publish no vector mark anywhere that is theirs to take one from, so

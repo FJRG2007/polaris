@@ -34,7 +34,8 @@ export async function issueRepos(userId: string): Promise<IssueRepo[]> {
     ]);
     return [
         ...github.map((repo) => ({ name: repo.fullName, url: `https://github.com/${repo.fullName}` })),
-        ...forges.repos.map((repo) => ({ name: repo.fullName, url: repo.url }))
+        // Bitbucket no longer has issues to file.
+        ...forges.repos.filter((repo) => repo.host !== "bitbucket").map((repo) => ({ name: repo.fullName, url: repo.url }))
     ];
 }
 
