@@ -1145,6 +1145,7 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // out to be none and are never asked again.
         everyMs: 10 * MINUTE,
         // Unleased: two passes would write the same answer.
+        leaseMs: null,
         run: settleEngines
     },
     {
