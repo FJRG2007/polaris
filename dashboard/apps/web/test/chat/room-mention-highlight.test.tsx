@@ -189,7 +189,7 @@ describe("the list", () => {
     afterEach(cleanup);
 
     const rowClass = (id: string, container: HTMLElement) =>
-        container.querySelector(`#message-${id}`)?.className ?? "";
+        container.querySelector(`#message-${id} > [data-message-body]`)?.className ?? "";
 
     it("marks a room mention exactly like a mention by name", () => {
         const { container } = render(
@@ -221,5 +221,26 @@ describe("the list", () => {
         expect(rowClass("room", container)).toBe(named);
         expect(rowClass("here", container)).toBe(named);
         expect(rowClass("plain", container)).not.toContain("bg-warning-soft");
+    });
+
+    it("leaves the day line above a mention out of its highlight", () => {
+        const { container } = render(
+            <MessageList
+                messages={[message("named", "@everyone look", true)] as never}
+                viewerId={READER}
+                canPost
+                canModerate={false}
+                onReact={() => undefined}
+                onStar={() => undefined}
+                onDelete={() => undefined}
+            />,
+            { wrapper: MessagesWrapper }
+        );
+        const row = container.querySelector("#message-named")!;
+        expect(row.className).not.toContain("bg-warning-soft");
+        expect(row.querySelector("[data-message-body]")!.className).toContain("bg-warning-soft");
+        // The first message of a day carries the day line, outside the highlight.
+        expect(row.children.length).toBe(2);
+        expect(row.children[0]!.hasAttribute("data-message-body")).toBe(false);
     });
 });
