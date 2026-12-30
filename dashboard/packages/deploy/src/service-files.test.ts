@@ -20,7 +20,7 @@ const quote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
 
 const plan = (content: string): AppDeployPlan => ({
     ref: { name: "web", project: "polaris-1" },
-    build: { method: "image", name: "web", imageRef: "nginx" },
+    build: { method: "image", name: "web", imageRef: "nginx", contextPath: "" },
     env: {},
     replicas: 1,
     domains: [],
