@@ -1,6 +1,6 @@
 /** `/api/status-pages/v1/pages`: see `lib/api`. */
 
-import { handleApi } from "../../../../lib/api";
+import { handleApi } from "../../../../../lib/api";
 
 async function serve(request: Request): Promise<Response> {
     return handleApi(request, ["pages"]);

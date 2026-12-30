@@ -1,6 +1,6 @@
 /** `/api/status-pages/v1/pages/[pageId]`: see `lib/api`. */
 
-import { handleApi } from "../../../../../lib/api";
+import { handleApi } from "../../../../../../lib/api";
 
 async function serve(
     request: Request,
