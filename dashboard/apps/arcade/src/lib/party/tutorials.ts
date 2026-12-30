@@ -8,6 +8,7 @@ import * as sea from "./rules/sea";
 import * as engine from "./engine";
 import { mancala } from "./boards/mancala";
 import { freshPosition } from "./boards/types";
+import { CARD_TUTORIAL } from "./shed/tutorial";
 import type { Action, PartyKind, Quiz } from "./schema";
 
 export const LEARNER = { host: true, playerId: "0" } as const;
@@ -137,6 +138,7 @@ const special = (
 });
 
 export const TUTORIALS: Readonly<Partial<Record<PartyKind, readonly TutorialStep[]>>> = {
+    shed: CARD_TUTORIAL,
     three: [
         pick("mark", after("three", []), 4),
         pick("win", after("three", [0, 3, 1, 4]), 2)

@@ -76,13 +76,15 @@ export function PlayerHeader({
     players,
     turn,
     colors,
-    clock
+    clock,
+    note
 }: {
     players: readonly PublicPlayer[];
     /** The seat to move, or null once nobody is. */
     turn: number | null;
     colors: readonly string[];
     clock?: Clock | null;
+    note?: (seat: number) => string;
 }) {
     const t = useArcadeT();
     return (
@@ -109,6 +111,11 @@ export function PlayerHeader({
                         <span className="block truncate font-medium" title={player.name}>
                             {player.name}
                         </span>
+                        {note && (
+                            <span className="block truncate text-sm text-muted-foreground">
+                                {note(seat)}
+                            </span>
+                        )}
                         {clock && !player.computer && (
                             <Time clock={clock} seat={seat as 0 | 1} name={player.name} />
                         )}

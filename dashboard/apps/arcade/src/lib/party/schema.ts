@@ -12,6 +12,7 @@ export const PARTY_KINDS = [
     "four",
     "sea",
     "chess",
+    "shed",
     ...BOARD_KINDS,
     ...RACE_KINDS
 ] as const;
@@ -126,6 +127,16 @@ export const actionSchema = z.discriminatedUnion("type", [
     /** Throws the dice of a race game: the server decides what they show. */
     z.object({ type: z.literal("roll") }).strict(),
     z.object({ type: z.literal("ready") }).strict(),
+    /** What a card game's player does. */
+    z
+        .object({
+            type: z.literal("card"),
+            do: z.enum(["play", "draw", "pass", "take", "challenge", "call", "catch", "next"]),
+            card: z.number().int().min(0).max(255).optional(),
+            color: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]).optional(),
+            target: z.number().int().min(0).max(15).optional()
+        })
+        .strict(),
     z.object({ type: z.literal("leave") }).strict(),
     z.object({ type: z.literal("kick"), playerId: z.string().min(1).max(64) }).strict(),
     z.object({ type: z.literal("answer"), choice: z.number().int().min(0).max(3) }).strict(),

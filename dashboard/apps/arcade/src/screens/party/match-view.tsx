@@ -22,6 +22,7 @@ import { ChessSetup } from "./chess/chess-setup";
 import { isBoardKind } from "../../lib/party/boards/rules";
 import { isRaceKind } from "../../lib/party/race/rules";
 import { RaceView } from "./race-view";
+import { ShedView } from "./shed-view";
 import { Bot, GraduationCap, UserMinus, Users } from "lucide-react";
 import type { Level } from "../../lib/party/ai";
 import { hostUi } from "@polaris/app-host/client";
@@ -218,27 +219,31 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
                     }
                 />
             ) : (
-                view.kind !== "quiz" && !isRaceKind(view.kind) && <ClockChoice view={view} send={send} />
+                view.kind !== "quiz" &&
+                view.kind !== "shed" &&
+                !isRaceKind(view.kind) && <ClockChoice view={view} send={send} />
             )}
             {host &&
                 view.kind !== "quiz" &&
                 view.playerCount < view.seats &&
-                (isRaceKind(view.kind) || !view.players.some((player) => player.computer)) && (
+                (isRaceKind(view.kind) ||
+                    view.kind === "shed" ||
+                    !view.players.some((player) => player.computer)) && (
                     <AddComputer
                         send={send}
                         // Chess sets its own strength with the rest of the match
                         levels={view.kind !== "chess"}
                         name={
-                            isRaceKind(view.kind)
+                            isRaceKind(view.kind) || view.kind === "shed"
                                 ? freeName(t("party.computer"), view)
                                 : t("party.computer")
                         }
                     />
                 )}
-            {host && view.kind === "quiz" && (
+            {host && (view.kind === "quiz" || view.kind === "shed") && (
                 <Button
                     size="lg"
-                    disabled={view.playerCount === 0}
+                    disabled={view.playerCount < (view.kind === "shed" ? 2 : 1)}
                     onClick={() => send({ type: "start" })}
                 >
                     {t("party.start")}
@@ -279,6 +284,8 @@ function Play({ view, send, shared, code, onTv, coach }: MatchProps & { code?: s
         ? BoardView
         : isRaceKind(view.kind)
           ? RaceView
+          : view.kind === "shed"
+          ? ShedView
           : view.kind === "quiz"
           ? QuizView
           : view.kind === "chess"

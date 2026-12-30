@@ -2,9 +2,9 @@ import type { LucideIcon } from "lucide-react";
 import type { PartyKind } from "../lib/party/schema";
 
 /** What kind of game it is, for the library's filters. */
-export type Genre = "board" | "strategy" | "quiz" | "open-world";
+export type Genre = "board" | "strategy" | "quiz" | "cards" | "open-world";
 
-export const GENRES: readonly Genre[] = ["board", "strategy", "quiz", "open-world"];
+export const GENRES: readonly Genre[] = ["board", "strategy", "quiz", "cards", "open-world"];
 
 export interface GameDefinition {
     /** Its folder, its asset directory and its key in the messages. */

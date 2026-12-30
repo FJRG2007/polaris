@@ -10,7 +10,7 @@
 
 import * as engine from "./engine";
 import type { Level } from "./ai";
-import { RACE_THINK_MS, THINK_MS, computerAction } from "./computer";
+import { THINK_MS, computerAction, thinkMs } from "./computer";
 import { isRaceKind } from "./race/rules";
 import { thinkInSlices } from "./chess/bot";
 import * as chessGame from "./chess/game";
@@ -237,7 +237,7 @@ function think(entry: Entry) {
             fair
         );
         if (next) update(entry, next);
-    }, isRaceKind(entry.match.kind) ? RACE_THINK_MS : THINK_MS);
+    }, thinkMs(entry.match));
     entry.thinking.unref?.();
 }
 
@@ -567,8 +567,9 @@ function seatComputer(
     action: Extract<Action, { type: "computer" }>
 ): boolean {
     if (!actor.host || entry.match.kind === "quiz" || entry.match.phase !== "lobby") return false;
-    // A race has room for several; the other games take one
-    if (entry.computers.size > 0 && !isRaceKind(entry.match.kind)) return false;
+    // A race and a card table have room for several; the other games take one
+    const { kind } = entry.match;
+    if (entry.computers.size > 0 && !isRaceKind(kind) && kind !== "shed") return false;
     const id = token();
     const next = engine.joinMatch(entry.match, { id, name: action.name, computer: true });
     if (!next) return false;
