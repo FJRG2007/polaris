@@ -45,5 +45,5 @@ Per protocol, after what its reference library does:
 | midea-lan | Yes: midea-local holds `_query_lock` per device (`device.py`). Done (`inTurnFor`) |
 | gree-local | No: one datagram each way, nothing held between them |
 | roku, shelly Gen1 | No: stateless HTTP |
-| switchbot-cloud, petkit-cloud, tuya cloud-only | No: a cloud API, not the device |
+| switchbot-cloud, petkit-cloud, nuki-web, tuya cloud-only | No: a cloud API, not the device |
 
