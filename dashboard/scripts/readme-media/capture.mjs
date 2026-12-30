@@ -264,18 +264,23 @@ async function ticking(page, work, first, what) {
     // Read after a variant that passed its limit is closed under it.
     settled.catch(() => undefined);
     await page.clock.runFor(first);
-    for (let ticks = 0; !finished && ticks < STEP_TICKS; ticks++) {
+    // A scene drawn out of other scenes loads each of them in real time, which
+    // the frozen clock does not count: past the usual ticks, wait for that too.
+    for (let ticks = 0; !finished && ticks < 2 * STEP_TICKS; ticks++) {
         await page.clock.runFor(250);
-        await page.waitForTimeout(20);
+        await page.waitForTimeout(ticks < STEP_TICKS ? 20 : 500);
     }
     if (!finished) throw new Error(`${what} never finished`);
     await settled;
 }
 
+/** The size one variant of a scene is drawn at. */
+const sizeOf = (scene, viewport) => scene.frame?.[viewport] ?? VIEWPORTS[viewport];
+
 async function picture(page, scene, viewport) {
     const shot = await page.screenshot({
         type: "png",
-        clip: { x: 0, y: 0, ...VIEWPORTS[viewport] }
+        clip: { x: 0, y: 0, ...sizeOf(scene, viewport) }
     });
     return sharp(shot);
 }
@@ -415,7 +420,7 @@ async function run() {
                     await (
                         await picture(page, scene, viewport)
                     )
-                        .resize(VIEWPORTS[viewport].width)
+                        .resize(sizeOf(scene, viewport).width)
                         .png()
                         .toBuffer()
                 );
@@ -438,7 +443,7 @@ async function run() {
             const file = mediaName(scene.id, theme, short, viewport);
             const name = file.replace(/\.webp$/, "");
             const context = await browser.newContext({
-                viewport: VIEWPORTS[viewport],
+                viewport: sizeOf(scene, viewport),
                 deviceScaleFactor: play ? PLAY.scale : SCALE,
                 colorScheme: theme,
                 locale,

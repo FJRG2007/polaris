@@ -5,14 +5,15 @@ import { Chrome } from "../runtime/chrome";
 import { label, once } from "../runtime/interact";
 import { defineScene } from "../runtime/scene";
 import { NewNoteButton, NotesView } from "@/app/(app)/notes/notes-view";
-import { noteShelves, openNote } from "../fixtures/notes";
+import { OPEN_NOTE_ID, noteShelves, openNote } from "../fixtures/notes";
 
 /** The page `/notes` draws, with what it would have read: a note open, or none yet. */
 function notesPage(open: boolean) {
     return defineScene({
         id: "notes",
         app: "notes",
-        path: "/notes",
+        // The note on screen is the one the address names.
+        path: open ? `/notes?note=${OPEN_NOTE_ID}` : "/notes",
         render: (ctx) => (
             <Chrome>
                 <div className="flex w-full flex-col gap-4">
@@ -54,7 +55,7 @@ async function noteInView(ctx: Parameters<typeof openNote>[0]) {
 export const notes = tourScene(
     [notesPage(true), notesPage(false)],
     [
-        { view: 1, hold: 1600 },
-        { view: 0, run: (ctx) => noteInView(ctx), hold: 3400 }
+        { view: 0, run: (ctx) => noteInView(ctx), hold: 3400 },
+        { view: 1, hold: 1600 }
     ]
 );

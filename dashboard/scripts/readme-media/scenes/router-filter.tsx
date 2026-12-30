@@ -1,4 +1,4 @@
-/** Network filter: the DNS server for the whole network, blocking ads and trackers. */
+/** Router's Filter section: the DNS server for the whole network, blocking ads and trackers. */
 
 import { PageHeader } from "@polaris/ui";
 import { Chrome } from "../runtime/chrome";
@@ -136,7 +136,7 @@ function history(ctx: SceneContext) {
 const wire = (value: unknown) => ({ value: toWire(value) });
 
 /** The page `/router/filter` draws once the filter is blocking. */
-function NetworkFilter() {
+function RouterFilter() {
     const t = useTranslations("dnsBlocker");
     const tAdmin = useTranslations("admin");
     const brands = routerBrandsFor("dns").map((entry) => ({
@@ -153,8 +153,8 @@ function NetworkFilter() {
     );
 }
 
-export const networkFilter = defineScene({
-    id: "network-filter",
+export const routerFilter = defineScene({
+    id: "router-filter",
     app: "dns-blocker",
     path: "/router/filter",
     api: (ctx) => ({
@@ -189,7 +189,7 @@ export const networkFilter = defineScene({
     }),
     render: () => (
         <Chrome>
-            <NetworkFilter />
+            <RouterFilter />
         </Chrome>
     )
 });

@@ -68,6 +68,8 @@ export function chatApi(ctx: SceneContext) {
         "GET /api/chat/channels/:id/live-call": () => ({ live: null }),
         // A conversation opened is marked read; nothing to remember.
         "POST /api/chat/channels/:id/read": () => ({}),
+        // The same for one left behind as the next is opened.
+        "POST /api/chat/channels-read": () => ({}),
         // What reached this device is acknowledged; nothing waits on the answer.
         "POST /api/chat/delivered": () => ({ moved: 0 }),
         // A conversation's pages (`message-reads.ts`): the newest one with the
