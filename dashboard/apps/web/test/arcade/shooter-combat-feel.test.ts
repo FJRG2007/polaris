@@ -6,8 +6,10 @@
 import { describe, expect, it } from "vitest";
 
 import { hudState } from "../../../arcade/engine/shooter/ui/hud-state.js";
+import { screenPoint } from "../../../arcade/engine/shooter/ui/screen-point.js";
 import { NEW_YORK_THEME } from "../../../arcade/game/new-york/engine/theme.js";
 import * as numbers from "../../../arcade/engine/shooter/combat/damage-numbers.js";
+import * as THREE from "../../../arcade/node_modules/three/build/three.webgpu.js";
 import { crouchProfile, staysCrouched } from "../../../arcade/engine/shooter/player/player-rules.js";
 import { damageAt, falloffAt, isCritical } from "../../../arcade/engine/shooter/combat/ballistics.js";
 import { createVitals, applyDamage, regenerate } from "../../../arcade/engine/shooter/combat/vitals.js";
@@ -85,6 +87,20 @@ describe("damage numbers", () => {
         expect(later.y).toBeGreaterThan(2);
         expect(later.opacity).toBeLessThan(1);
         expect(numbers.liveDamageNumbers(list, 1)).toEqual([]);
+    });
+});
+
+describe("screen point", () => {
+    it("places what is ahead and drops what is behind, whichever way depth runs", () => {
+        for (const reversed of [false, true]) {
+            const camera = {
+                matrixWorldInverse: new THREE.Matrix4(),
+                projectionMatrix: new THREE.Matrix4().makePerspective(-0.1, 0.1, 0.05, -0.05, 0.1, 1000, THREE.WebGPUCoordinateSystem, reversed)
+            };
+            const at = (z: number) => screenPoint({ x: 0, y: 0, z }, camera, 800, 400, new THREE.Vector3());
+            expect(at(-10)).toEqual({ x: 400, y: 200 });
+            expect(at(10)).toBeNull();
+        }
     });
 });
 

@@ -73,6 +73,13 @@ describe("mouse", () => {
         expect(cameras.lockRefused).toBe(true);
     });
 
+    it("lets clicks shoot in a browser that has no pointer lock at all", () => {
+        const { cameras, canvas } = build();
+        canvas.requestPointerLock = undefined as never;
+        cameras.requestLock(true);
+        expect(cameras.lockRefused).toBe(true);
+    });
+
     it("keeps a refused click's mousedown, which is the shot", () => {
         const { cameras, canvas } = build();
         canvas.setPointerCapture = vi.fn();

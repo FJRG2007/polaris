@@ -1,11 +1,9 @@
 // js/hit-resolution.js
 // Where a bullet stops: the nearest of the city's colliders (axis-aligned boxes: { minX, maxX, minZ, maxZ, minY?,
-// maxY }) and the targets' hit spheres. World first, so nobody is shot through a wall; then the body part hit sets
-// the damage multiplier (the head is the weak point). Slab test after Kay & Kajiya 1986; ray-sphere in closed form.
+// maxY }) and the targets' hit spheres. World first, so nobody is shot through a wall; then the body part hit,
+// whose damage ballistics.js decides. Slab test after Kay & Kajiya 1986; ray-sphere in closed form.
 
 import { castVehicles } from '../vehicles/hull.js';
-
-const PART_MULTIPLIER = { head: 2.5, body: 1, legs: 0.7, limb: 0.7 };
 
 /** Distance along a unit ray to an axis-aligned box, or Infinity. */
 function rayBox(ox, oy, oz, dx, dy, dz, box, maxDistance = Infinity) {
@@ -60,7 +58,7 @@ function castWorld(origin, dir, maxDistance, colliders) {
 
 /**
  * Resolves one bullet. `targets`: [{ id, alive, parts: [{ part, x, y, z, radius }] }].
- * Returns { kind: 'target' | 'world' | 'none', distance, target?, part?, multiplier?, point }.
+ * Returns { kind: 'target' | 'world' | 'none', distance, target?, part?, point }.
  */
 function resolveShot(origin, dir, maxDistance, colliders, targets, vehicles = []) {
   const wall = castWorld(origin, dir, maxDistance, colliders);
@@ -80,10 +78,7 @@ function resolveShot(origin, dir, maxDistance, colliders, targets, vehicles = []
   }
   const point = (t) => ({ x: origin.x + dir.x * t, y: origin.y + dir.y * t, z: origin.z + dir.z * t });
   if (best) {
-    return {
-      kind: 'target', distance: limit, target: best.target, part: best.part,
-      multiplier: PART_MULTIPLIER[best.part] ?? 1, point: point(limit)
-    };
+    return { kind: 'target', distance: limit, target: best.target, part: best.part, point: point(limit) };
   }
   if (car) return { kind: 'world', ...car, point: point(car.distance) };
   if (world) return { kind: 'world', distance: world.distance, collider: world.collider, point: point(world.distance) };
@@ -98,4 +93,4 @@ function lineOfSight(a, b, colliders) {
   return !castWorld(a, { x: dx / length, y: dy / length, z: dz / length }, length, colliders);
 }
 
-export { PART_MULTIPLIER, castWorld, lineOfSight, rayBox, raySphere, resolveShot };
+export { castWorld, lineOfSight, rayBox, raySphere, resolveShot };

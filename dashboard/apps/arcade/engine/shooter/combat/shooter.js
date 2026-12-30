@@ -6,6 +6,7 @@ import { applyDamage, createVitals, regenerate } from './vitals.js';
 import { addDamageNumber, createDamageNumbers, liveDamageNumbers } from './damage-numbers.js';
 import { CombatHud } from '../ui/combat-hud.js';
 import { hudState } from '../ui/hud-state.js';
+import { screenPoint } from '../ui/screen-point.js';
 import { crouchProfile } from '../player/player-rules.js';
 import { addAmmo, createWeaponState, currentSpread, isReloading, pullTrigger, recoverRecoil, startReload } from './weapons.js';
 import {
@@ -195,7 +196,7 @@ class Shooter {
       </div>
       <div data-x="look" style="position:absolute;left:50%;top:58%;transform:translateX(-50%);max-width:90vw;text-align:center;display:none"></div>
       <div data-x="message" style="position:absolute;left:50%;top:38%;transform:translateX(-50%);font-size:40px;letter-spacing:1px;opacity:0;max-width:90vw;text-align:center"></div>
-      <div data-x="hint" style="position:absolute;left:50%;bottom:150px;transform:translateX(-50%);font-size:13px;opacity:.85;max-width:90vw;text-align:center"></div>`;
+      <div data-x="hint" style="position:absolute;left:50%;transform:translateX(-50%);font-size:13px;opacity:.85;max-width:90vw;text-align:center"></div>`;
     document.body.appendChild(hud);
     this.hud = Object.fromEntries([...hud.querySelectorAll('[data-x]')].map((el) => [el.dataset.x, el]));
     this.hudRoot = hud;
@@ -236,11 +237,8 @@ class Shooter {
 
   renderDamageNumbers() {
     const camera = this.cameraSystem.camera;
-    this.combatHud.renderNumbers(liveDamageNumbers(this.damageNumbers, this.time), (n) => {
-      _screen.set(n.x, n.y, n.z).project(camera);
-      if (_screen.z > 1) return null;
-      return { x: (_screen.x + 1) * 0.5 * window.innerWidth, y: (1 - _screen.y) * 0.5 * window.innerHeight };
-    });
+    this.combatHud.renderNumbers(liveDamageNumbers(this.damageNumbers, this.time),
+      (n) => screenPoint(n, camera, window.innerWidth, window.innerHeight, _screen));
   }
 
   /** The player's health, the shield not counted. */

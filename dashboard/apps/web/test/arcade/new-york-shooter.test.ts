@@ -99,11 +99,10 @@ describe("hit resolution", () => {
         expect(hit.distance).toBeCloseTo(10);
     });
 
-    it("hits a target in front of the wall, the head with its multiplier", () => {
+    it("hits a target in front of the wall, and says it was the head", () => {
         const hit = hits.resolveShot(origin, east, 100, [wall], [target(5)]);
         expect(hit.kind).toBe("target");
         expect(hit.part).toBe("head");
-        expect(hit.multiplier).toBe(2.5);
     });
 
     it("ignores the dead and misses past the range", () => {

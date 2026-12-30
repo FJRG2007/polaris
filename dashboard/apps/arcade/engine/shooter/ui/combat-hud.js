@@ -17,11 +17,30 @@ const CSS = `
 .shooter-slot>span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .shooter-slot>b{font-variant-numeric:tabular-nums;white-space:nowrap}
 .shooter-number{position:absolute;left:0;top:0;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
-@media (max-width:1100px){.shooter-bars{bottom:88px}}
-@media (max-width:620px){.shooter-slots{right:8px;gap:4px}.shooter-slot{width:54px}}
-body.touch-enabled .shooter-bars{bottom:auto;top:64px;width:min(220px,48vw)}
-body.touch-enabled .shooter-slots{right:auto;left:50%;top:124px;bottom:auto;transform:translateX(-50%)}
+.shooter-reload{position:absolute;left:50%;top:62%;transform:translateX(-50%);white-space:nowrap}
+.shooter-hud [data-x="hint"]{bottom:150px}
+/* Narrower windows: over the slots, and between a game's bottom corner panels (up to 308px a side, then 232px) */
+@media (max-width:1100px){.shooter-bars{bottom:88px;width:min(320px,calc(100vw - 648px))}}
+@media (max-width:820px){.shooter-bars{width:min(320px,calc(100vw - 496px))}}
+@media (max-width:620px){
+  .shooter-bars{bottom:142px;width:min(320px,86vw)}
+  .shooter-hud [data-x="hint"]{bottom:206px}
+  .shooter-slots{right:8px;gap:4px}
+  .shooter-slot{width:54px}
+}
+/* Touch: the bars and the slot in hand side by side, under the panels at the top right */
+body.touch-enabled .shooter-hud{--bars:min(220px,48vw);--top:calc(max(var(--edge,16px),env(safe-area-inset-top)) + 146px)}
+body.touch-enabled .shooter-bars{left:calc(50% - 35px);top:var(--top);bottom:auto;width:var(--bars)}
+body.touch-enabled .shooter-slots{left:calc(50% - 29px + var(--bars) / 2);right:auto;top:var(--top);bottom:auto}
+body.touch-enabled .shooter-slot{width:64px}
 body.touch-enabled .shooter-slot:not(.on){display:none}
+@media (max-width:360px){body.touch-enabled .shooter-hud{--top:calc(max(var(--edge,16px),env(safe-area-inset-top)) + 198px)}}
+/* A phone on its side has no height to spare: left of the 230px camera panel instead */
+@media (max-height:500px) and (min-width:500px){
+  body.touch-enabled .shooter-hud{--bars:min(180px,24vw);--top:calc(max(var(--edge,16px),env(safe-area-inset-top)) + 62px);--side:calc(max(var(--edge,16px),env(safe-area-inset-right)) + 242px)}
+  body.touch-enabled .shooter-bars{left:auto;right:calc(var(--side) + 70px);transform:none}
+  body.touch-enabled .shooter-slots{left:auto;right:var(--side)}
+}
 `;
 
 function make(tag, className, parent) {
@@ -56,6 +75,7 @@ class CombatHud {
       const el = make('div', 'shooter-slot', slots);
       return { el, key: make('kbd', '', el), name: make('span', '', el), ammo: make('b', '', el) };
     });
+    this.reload = make('div', 'shooter-reload', root);
     this.numbers = make('div', '', root);
     this.numbers.setAttribute('aria-hidden', 'true');
   }
@@ -80,8 +100,8 @@ class CombatHud {
       write(view.name, slot.id ? t(`shooter.weapons.${slot.id}`) : '');
       const ammo = `${formatNumber(slot.magazine)} / ${formatNumber(slot.reserve)}`;
       write(view.ammo, !slot.id ? '' : slot.reloading ? '...' : ammo);
-      view.el.title = slot.reloading ? t('shooter.reloading') : '';
     });
+    write(this.reload, state.slots.some((slot) => slot.selected && slot.reloading) ? t('shooter.reloading') : '');
   }
 
   /**

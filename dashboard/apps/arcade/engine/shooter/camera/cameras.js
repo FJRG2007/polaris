@@ -246,7 +246,8 @@ class CameraSystem {
     this.mouseFree = false;
     this.askedByClick = clicked;
     if (clicked ? this.isLocked() || !this.canLockPointer() : !this.needsLock()) return;
-    const ask = (options) => this.domElement.requestPointerLock?.(options);
+    if (typeof this.domElement.requestPointerLock !== 'function') return this.refuseLock();
+    const ask = (options) => this.domElement.requestPointerLock(options);
     try {
       // Raw mouse where the system offers it; where that is turned down for any reason, the ordinary lock
       ask({ unadjustedMovement: true })?.catch?.(() => ask()?.catch?.(() => this.refuseLock()));

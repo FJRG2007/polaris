@@ -557,11 +557,11 @@ function crouchProfile(crouch, eye) {
 }
 
 /**
- * Whether a crouched walker stays down this frame. Starting to sprint stands them up; a sprint already on (Shift held
- * while crouch is pressed) does not, or the crouch would be undone the frame it began.
+ * Whether a crouched walker stays down this frame. Sprinting stands them up, unless the sprint input has been held
+ * since before the crouch began (`heldSinceCrouch`): it must be let go and pressed again first.
  */
-function staysCrouched(crouching, sprinting, wasSprinting) {
-  return Boolean(crouching) && !(sprinting && !wasSprinting);
+function staysCrouched(crouching, sprinting, heldSinceCrouch) {
+  return Boolean(crouching) && !(sprinting && !heldSinceCrouch);
 }
 
 export {

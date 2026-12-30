@@ -354,6 +354,7 @@ class PlayerController {
       this._keyboardKeys.turbo = false;
       this._blendInput('turbo');
     }
+    this._sprintHeld = Boolean(this.keys.turbo);
   }
 
   _blendInput(action) {
@@ -935,8 +936,8 @@ class PlayerController {
     const move = cameraRelativeMove(Number(k.forward || 0) - Number(k.backward || 0), Number(k.right || 0) - Number(k.left || 0), yaw);
     // Sprinting stands up; aiming or firing (shooter.js sets `aiming`) holds the pace to a run
     const sprinting = Boolean(k.turbo) && move.amount > 0.05;
-    p.crouching = staysCrouched(p.crouching, sprinting, this._wasSprinting);
-    this._wasSprinting = sprinting;
+    if (!k.turbo) this._sprintHeld = false;
+    p.crouching = staysCrouched(p.crouching, sprinting, this._sprintHeld);
     const top = p.crouching ? PERSON_MOVE.crouch : k.turbo && !this.aiming ? PERSON_MOVE.sprint : PERSON_MOVE.run;
     p.crouch = (p.crouch || 0) + (Number(Boolean(p.crouching)) - (p.crouch || 0)) * (1 - Math.exp(-PERSON_MOVE.crouchRate * dt));
     if (p.rig) p.rig.crouch = p.crouch;
