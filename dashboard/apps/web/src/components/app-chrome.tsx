@@ -120,7 +120,9 @@ import { buildStamp } from "@/lib/build-stamp";
 import { DEFAULT_NEW_YEAR_DESIGN, DEFAULT_SEASON_CALENDAR, SEASONAL_DEFAULTS } from "@polaris/core";
 import { seasonPreviewFor } from "@/lib/seasonal-preview";
 import {
+    countdownHiddenBy,
     getSeasonalChoice,
+    newYearChipAllowed,
     newYearDesign,
     newYearSeenBy,
     seasonCalendar,
@@ -128,6 +130,7 @@ import {
 } from "@/lib/seasonal-service";
 import { SeasonalBadge, SeasonalFrame } from "@/components/seasonal/seasonal-frame";
 import { NewYearMomentLayer } from "@/components/seasonal/new-year-moment";
+import { NewYearChip } from "@/components/seasonal/new-year-chip";
 import { NewBuildBanner } from "@/components/new-build-banner";
 import { OpenInApp } from "@/components/open-in-app";
 import { SnapshotBuild } from "@/components/snapshot-build";
@@ -233,6 +236,8 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
         calendar,
         newYear,
         newYearSeen,
+        countdownChip,
+        countdownHidden,
         seasonPreview,
         polarAccess,
         rail
@@ -279,6 +284,8 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
         newYearDesign().catch(() => DEFAULT_NEW_YEAR_DESIGN),
         // Unread, it is as if greeted: better none than one that comes back.
         newYearSeenBy(user.id).catch(() => Number.MAX_SAFE_INTEGER),
+        newYearChipAllowed().catch(() => false),
+        countdownHiddenBy(user.id).catch(() => 0),
         // An admin trying a season on, on this session only (see the Settings list).
         user.isAdmin ? seasonPreviewFor(user.sessionId).catch(() => null) : null,
         // The same check every Polar route makes, so the header follows it.
@@ -634,6 +641,14 @@ export async function AppChrome({ user, children }: { user: SessionUser; childre
                                                                                                                         <YearBanner userId={user.id} />
                                                                                                                     </Suspense>
                                                                                                                 )}
+                                                                                                                {seasonsOn && countdownChip && !user.viewingAs ? (
+                                                                                                                    <NewYearChip
+                                                                                                                        design={newYear}
+                                                                                                                        hiddenYear={countdownHidden}
+                                                                                                                        mutedPacks={seasonal.mutedPacks}
+                                                                                                                        calendar={calendar}
+                                                                                                                    />
+                                                                                                                ) : null}
                                                                                                                 <HeaderCastButton />
                                                                                                                 <PolarToggle />
                                                                                                                 <DesktopUpdateButton />
