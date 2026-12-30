@@ -91,6 +91,32 @@ describe("tutorial steps", () => {
         expect(answered.phase).toBe("reveal");
         expect(answered.players[0]!.score).toBeGreaterThan(900);
         expect(solved("quiz", "score").phase).toBe("over");
+
+        const pawns = (kind: PartyKind, id: string) => solved(kind, id).race!.pawns;
+        expect(pawns("parchis", "leave")[0]![0]).toBe(0);
+        expect(pawns("parchis", "move")[0]![0]).toBe(3);
+        expect(pawns("parchis", "capture")[1]![0]).toBe(-1);
+        expect(solved("parchis", "capture").race!.bonus).toEqual([20]);
+        expect(pawns("parchis", "bonus")[0]![0]).toBe(25);
+        expect(solved("parchis", "safe").race!.events).not.toContain("capture");
+        expect(pawns("parchis", "safe")[1]![0]).toBe(41);
+        expect(pawns("parchis", "barrier")[0]!.slice(0, 2)).toEqual([10, 10]);
+        expect(solved("parchis", "goal").race!.events).toContain("home");
+
+        expect(pawns("goose", "roll")[0]).toEqual([3]);
+        expect(pawns("goose", "goose")[0]).toEqual([9]);
+        expect(pawns("goose", "bridge")[0]).toEqual([12]);
+        expect(solved("goose", "inn").race!.skips[0]).toBe(1);
+        expect(solved("goose", "prison").race!.skips[0]).toBe(2);
+        expect(pawns("goose", "death")[0]).toEqual([1]);
+        expect(solved("goose", "finish").race!.winner).toBe(0);
+
+        const san = (id: string) => solved("chess", id).chess!.san.at(-1);
+        expect(["pawn", "knight", "bishop", "capture", "check", "castling"].map(san)).toEqual(
+            ["e4", "Nf3", "Bc4", "exd5", "Bb5+", "O-O"]
+        );
+        expect(["enPassant", "promotion", "mate"].map(san)).toEqual(["exd6", "gxh8=Q", "Qxf7#"]);
+        expect(solved("chess", "mate")).toMatchObject({ phase: "over", winner: 0 });
     });
 });
 
@@ -115,6 +141,14 @@ describe("walking a tutorial", () => {
         const state = walk.openStep(sea, index, TEXT, NOW);
         const plain = { type: "shoot", cell: 29, weapon: "shot" } as const;
         expect(walk.attempt(state, sea[index]!, plain).done).toBe(false);
+    });
+
+    it("refuses another piece at a promotion", () => {
+        const chess = TUTORIALS.chess!;
+        const index = chess.findIndex((step) => step.id === "promotion");
+        const state = walk.openStep(chess, index, TEXT, NOW);
+        const knight = { type: "move", move: 54 * 64 + 63, promotion: "n" } as const;
+        expect(walk.attempt(state, chess[index]!, knight).done).toBe(false);
     });
 
     it("ends after the last step", () => {

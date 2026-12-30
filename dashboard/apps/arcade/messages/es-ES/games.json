@@ -77,6 +77,36 @@
             "name": "La Oca",
             "summary": "De oca a oca hasta llegar a la casilla 63.",
             "aliases": "oca, goose, juego de la oca, game of the goose, dados"
+        },
+        "prism-rush": {
+            "name": "Prism Rush",
+            "summary": "Combina colores y números y quédate sin cartas.",
+            "aliases": "uno, ocho loco, crazy eights, cartas, juego de cartas, descarte, última carta"
+        },
+        "trivia": {
+            "name": "Rueda del saber",
+            "summary": "Gira la rueda, responde y reúne todas las fichas.",
+            "aliases": "trivia, trivial, rueda, ruleta, categorias, preguntas, concurso"
+        },
+        "twin-cards": {
+            "name": "Dúo de cartas",
+            "summary": "Levanta cartas y encuentra las parejas.",
+            "aliases": "memoria, parejas, memory, concentration, pairs"
+        },
+        "mine-scout": {
+            "name": "Rastreaminas",
+            "summary": "Despeja el campo sin pisar una mina.",
+            "aliases": "buscaminas, minas, minesweeper, mines"
+        },
+        "tidepool": {
+            "name": "Charca viva",
+            "summary": "Come, crece y divídete en una charca llena de criaturas hambrientas, contra la máquina o en sala.",
+            "aliases": "agar, comer y crecer, crecer, células, eat and grow, tide pool"
+        },
+        "firefly-maze": {
+            "name": "Luciérnagas",
+            "summary": "Recoge el rocío de un laberinto mientras los sapos te cazan. Solo, en equipo o versus.",
+            "aliases": "pacman, pac, comecocos, laberinto, persecución, firefly maze"
         }
     },
     "invite": "Invitar a jugar",
@@ -169,6 +199,10 @@
             "computer": {
                 "title": "Contra la máquina",
                 "body": "Juega solo."
+            },
+            "solo": {
+                "title": "En solitario",
+                "body": "Supera tu mejor tiempo."
             }
         },
         "guests": "Permitir que se una gente sin cuenta",
@@ -191,10 +225,10 @@
         "remove": "Quitar a {name}",
         "end": "Terminar",
         "endTitle": "¿Terminar la partida?",
-        "endBody": "Todos los que están dentro salen.",
+        "endBody": "Todos los que están dentro salen. Salir de una partida empezada cuenta como derrota.",
         "leave": "Salir",
         "leaveTitle": "¿Salir de la partida?",
-        "leaveBody": "Pierdes tu sitio y tus puntos.",
+        "leaveBody": "Pierdes tu sitio y tus puntos. Salir de una partida empezada cuenta como derrota.",
         "quitBody": "Se pierde la partida en curso.",
         "signIn": "Entrar",
         "imageMissing": "No se ha podido cargar la imagen.",
@@ -306,7 +340,10 @@
             "mancala": "Elige uno de tus hoyos y sus piedras se siembran una a una alrededor. Si acabas en tu granero, repites. Si acabas en un hoyo tuyo vacío, capturas las de enfrente. Gana quien guarde más.",
             "chess": "Empiezan las blancas. Cada pieza se mueve a su manera; da jaque al rey de forma que no pueda escapar y ganas. Hay enroque, captura al paso y coronación. Son tablas el ahogado, repetir tres veces la misma posición, cincuenta jugadas sin capturas ni avances de peón, o no tener material para dar mate.",
             "parchis": "Saca un cinco para salir. Al comer una ficha rival la mandas a casa y cuentas 20; al llegar a la meta cuentas 10. Las casillas grises son seguras, dos fichas del mismo color cierran el paso y el tercer seis seguido devuelve tu última ficha a casa.",
-            "goose": "Los dados mueven tu ficha. De oca a oca saltas y vuelves a tirar. Puentes y dados te llevan al otro, la posada, el pozo y la cárcel te hacen esperar, el laberinto y la muerte te devuelven atrás. Gana quien llegue antes a la casilla 63."
+            "goose": "Los dados mueven tu ficha. De oca a oca saltas y vuelves a tirar. Puentes y dados te llevan al otro, la posada, el pozo y la cárcel te hacen esperar, el laberinto y la muerte te devuelven atrás. Gana quien llegue antes a la casilla 63.",
+            "shed": "Echa una carta del mismo color o marca que la de arriba, o un comodín. Si no puedes, roba. Avisa cuando te quede la última carta: quien te pille antes te hace robar dos. Quien se quede sin cartas gana la ronda y suma lo que tengan los demás.",
+            "memory": "Levanta dos cartas. Si son iguales, te las quedas; si no, recuerda dónde estaban. Gana quien más parejas tenga o, en carrera, quien las encuentre antes.",
+            "mines": "Cada número cuenta las minas que tocan su casilla. Destapa las demás. Marca con el botón derecho, pulsación larga o F; pulsa un número con sus banderas puestas para abrir el resto."
         },
         "noTouch": "Los barcos no pueden tocarse, ni en las esquinas.",
         "shipName": "Barco de {length} casillas",
@@ -571,6 +608,156 @@
                         "text": "Los puntos se suman tras cada pregunta. Pulsa Siguiente.",
                         "done": "Gana quien más suma."
                     }
+                },
+                "parchis": {
+                    "leave": {
+                        "text": "Has sacado un 5. El cinco saca ficha. Púlsala.",
+                        "done": "Tu ficha ya está en tu casilla de salida."
+                    },
+                    "move": {
+                        "text": "Has sacado un 3. Pulsa tu ficha para moverla.",
+                        "done": "Las fichas avanzan lo que marca el dado."
+                    },
+                    "capture": {
+                        "text": "Cae sobre la ficha rival para comerla.",
+                        "done": "Vuelve a su casa y tú cuentas 20 casillas."
+                    },
+                    "bonus": {
+                        "text": "Ahora avanza esas 20 casillas con tu ficha.",
+                        "done": "Comer una ficha siempre da 20 casillas."
+                    },
+                    "safe": {
+                        "text": "Mueve al seguro donde está tu rival.",
+                        "done": "En un seguro no se come: se quedan las dos."
+                    },
+                    "barrier": {
+                        "text": "Lleva tu segunda ficha junto a la primera.",
+                        "done": "Dos tuyas forman barrera: nadie pasa."
+                    },
+                    "goal": {
+                        "text": "Mete en la meta tu ficha más adelantada.",
+                        "done": "La meta da 10 casillas. Con cuatro ganas."
+                    }
+                },
+                "goose": {
+                    "roll": {
+                        "text": "Pulsa Tirar para mover tu ficha.",
+                        "done": "Tu ficha avanza lo que marca el dado."
+                    },
+                    "goose": {
+                        "text": "Tira otra vez. Hay una oca a tu alcance.",
+                        "done": "De oca a oca: saltas y tiras de nuevo."
+                    },
+                    "bridge": {
+                        "text": "Tira para llegar al puente.",
+                        "done": "El puente te cruza al otro. Tira de nuevo."
+                    },
+                    "inn": {
+                        "text": "Tira. Tu ficha está cerca de la posada.",
+                        "done": "En la posada pierdes un turno."
+                    },
+                    "prison": {
+                        "text": "Tira. La cárcel está justo delante.",
+                        "done": "En la cárcel pierdes dos turnos."
+                    },
+                    "death": {
+                        "text": "Tira. Cuidado con la calavera.",
+                        "done": "La muerte te devuelve a la casilla 1."
+                    },
+                    "finish": {
+                        "text": "Tira para llegar a la casilla 63.",
+                        "done": "Ganas. Si te pasas de 63, rebotas atrás."
+                    }
+                },
+                "chess": {
+                    "pawn": {
+                        "text": "El peón avanza. Muévelo dos casillas.",
+                        "done": "Después avanza de una en una."
+                    },
+                    "knight": {
+                        "text": "El caballo se mueve en L. Desarróllalo.",
+                        "done": "El caballo es la única pieza que salta."
+                    },
+                    "bishop": {
+                        "text": "El alfil va en diagonal. Saca el tuyo.",
+                        "done": "El alfil no cambia de color en la partida."
+                    },
+                    "capture": {
+                        "text": "El peón come en diagonal. Come ese peón.",
+                        "done": "La pieza comida sale del tablero."
+                    },
+                    "check": {
+                        "text": "Da jaque: apunta tu alfil al rey.",
+                        "done": "El rey está en jaque y debe responder."
+                    },
+                    "castling": {
+                        "text": "Enroca: elige el rey y muévelo dos casillas.",
+                        "done": "El rey queda a salvo y la torre entra."
+                    },
+                    "enPassant": {
+                        "text": "Su peón acaba de pasar el tuyo. Cómelo.",
+                        "done": "Al paso, solo se puede en el acto."
+                    },
+                    "promotion": {
+                        "text": "Come la torre de la esquina y elige dama.",
+                        "done": "Un peón en la última fila se transforma."
+                    },
+                    "mate": {
+                        "text": "Remata: tu dama puede dar jaque mate.",
+                        "done": "Jaque mate: el rey no escapa. Ganas."
+                    }
+                },
+                "shed": {
+                    "match": {
+                        "text": "Una carta va encima si coincide el color o el número. Juega tu 8 de Rubí.",
+                        "done": "Eso es. Quédate sin cartas antes que nadie."
+                    },
+                    "draw": {
+                        "text": "Nada coincide. Pulsa el mazo boca abajo para robar.",
+                        "done": "Si la carta robada encaja, puedes jugarla ya."
+                    },
+                    "wild": {
+                        "text": "Un comodín va sobre cualquiera. Juégalo y elige Sol.",
+                        "done": "Ahora todos tienen que seguir el Sol."
+                    },
+                    "call": {
+                        "text": "Tienes dos cartas y una encaja. Avisa de tu última carta antes de jugarla.",
+                        "done": "Si se te olvida, quien te pille te hace robar dos."
+                    }
+                },
+                "trivia": {
+                    "answer": {
+                        "text": "La rueda ha elegido categoría. Pulsa la respuesta correcta.",
+                        "done": "Acertar puntúa y gana la ficha de esa categoría."
+                    },
+                    "token": {
+                        "text": "Reúne todas las fichas para ganar. Pulsa Siguiente.",
+                        "done": "La rueda vuelve a girar para la siguiente pregunta."
+                    }
+                },
+                "memory": {
+                    "flip": {
+                        "text": "Levanta una carta para ver qué esconde.",
+                        "done": "Recuerda qué es y dónde está."
+                    },
+                    "pair": {
+                        "text": "Esta carta es su gemela. Levántala también.",
+                        "done": "¡Pareja! Es tuya y vuelves a jugar."
+                    }
+                },
+                "mines": {
+                    "dig": {
+                        "text": "Cava donde quieras: la primera siempre es segura.",
+                        "done": "Cada número cuenta las minas que toca."
+                    },
+                    "flag": {
+                        "text": "Aquí hay una mina. Elige Marcar y señálala.",
+                        "done": "La bandera evita que la caves sin querer."
+                    },
+                    "chord": {
+                        "text": "Este 1 ya tiene su bandera. Púlsalo para abrir alrededor.",
+                        "done": "Así se abre de golpe todo lo demás."
+                    }
                 }
             }
         },
@@ -642,6 +829,58 @@
                     "dice": "Dados",
                     "death": "La muerte manda a la salida",
                     "bounce": "Rebotar si te pasas"
+                },
+                "shed": {
+                    "players": "Jugadores",
+                    "cards": "Reparto",
+                    "scoring": "Duración",
+                    "challenge": "Desafiar un comodín +4",
+                    "stackTwo": "Apilar +2 en +2",
+                    "stackFour": "Apilar +4 en +4",
+                    "twoOnFour": "Apilar +2 en +4",
+                    "fourOnTwo": "Apilar +4 en +2",
+                    "jumpIn": "Colarse con carta idéntica",
+                    "sevenZero": "7 cambia y 0 rota las manos",
+                    "drawUntil": "Robar hasta poder jugar",
+                    "forcePlay": "La carta robada se juega"
+                },
+                "trivia": {
+                    "goal": "Meta",
+                    "play": "Turnos",
+                    "rounds": "Máximo de preguntas",
+                    "seconds": "Segundos por pregunta",
+                    "difficulty": "Dificultad",
+                    "teams": "Equipos",
+                    "teamAnswer": "Voto del equipo",
+                    "speedBonus": "Responder antes puntúa más",
+                    "geography": "Geografía",
+                    "history": "Historia",
+                    "science": "Ciencia",
+                    "sports": "Deportes",
+                    "entertainment": "Arte y ocio",
+                    "general": "Cultura general"
+                },
+                "memory": {
+                    "players": "Jugadores",
+                    "mode": "Modo",
+                    "size": "Cartas",
+                    "theme": "Baraja",
+                    "keepTurn": "Acertar repite turno",
+                    "powers": "Poderes",
+                    "daily": "Tablero diario"
+                },
+                "mines": {
+                    "players": "Jugadores",
+                    "mode": "Modo",
+                    "difficulty": "Dificultad",
+                    "width": "Ancho",
+                    "height": "Alto",
+                    "mines": "Minas",
+                    "lives": "Vidas",
+                    "hex": "Celdas hexagonales",
+                    "noGuess": "Nunca exige adivinar",
+                    "questions": "Interrogaciones",
+                    "daily": "Campo del día"
                 }
             },
             "values": {
@@ -723,6 +962,85 @@
                         "one": "Un dado",
                         "two": "Dos dados"
                     }
+                },
+                "shed": {
+                    "scoring": {
+                        "match": "A 500 puntos",
+                        "round": "Una ronda"
+                    }
+                },
+                "trivia": {
+                    "goal": {
+                        "tokens": "Cada ficha",
+                        "points": "Más puntos"
+                    },
+                    "play": {
+                        "all": "Todos a la vez",
+                        "takeTurns": "Por turnos"
+                    },
+                    "rounds": {
+                        "10": "10",
+                        "20": "20",
+                        "30": "30",
+                        "40": "40"
+                    },
+                    "seconds": {
+                        "10": "10",
+                        "20": "20",
+                        "30": "30",
+                        "60": "60"
+                    },
+                    "difficulty": {
+                        "mixed": "Mezclada",
+                        "easy": "Fácil",
+                        "medium": "Media",
+                        "hard": "Difícil"
+                    },
+                    "teams": {
+                        "off": "Sin equipos",
+                        "2": "2 equipos",
+                        "3": "3 equipos",
+                        "4": "4 equipos"
+                    },
+                    "teamAnswer": {
+                        "first": "La primera",
+                        "majority": "La más votada"
+                    }
+                },
+                "memory": {
+                    "mode": {
+                        "turns": "Por turnos",
+                        "race": "Carrera"
+                    },
+                    "size": {
+                        "4x4": "16",
+                        "4x3": "12",
+                        "6x4": "24",
+                        "6x6": "36"
+                    },
+                    "theme": {
+                        "animals": "Animales",
+                        "food": "Comida",
+                        "space": "Espacio",
+                        "shapes": "Formas"
+                    }
+                },
+                "mines": {
+                    "mode": {
+                        "coop": "En equipo",
+                        "race": "Carrera",
+                        "battle": "Batalla"
+                    },
+                    "difficulty": {
+                        "beginner": "Novato",
+                        "intermediate": "Intermedio",
+                        "expert": "Experto",
+                        "custom": "A medida"
+                    },
+                    "lives": {
+                        "one": "1",
+                        "three": "3"
+                    }
                 }
             }
         },
@@ -736,6 +1054,202 @@
             "busy": "La partida no ha podido empezar en esta llamada. Vuelve a intentarlo.",
             "old": "Este Polaris necesita una actualización para jugar a este juego en una llamada.",
             "retry": "Reintentar"
+        },
+        "shed": {
+            "card": "{face} de {color}",
+            "faces": {
+                "skip": "Salto",
+                "reverse": "Cambio",
+                "two": "+2",
+                "wild": "Comodín",
+                "four": "Comodín +4"
+            },
+            "colors": {
+                "ruby": "Rubí",
+                "sun": "Sol",
+                "leaf": "Hoja",
+                "wave": "Ola"
+            },
+            "drawPile": "Robar carta, quedan {count}",
+            "top": "Arriba: {card}",
+            "colorNow": "Color: {color}",
+            "clockwise": "Sentido horario",
+            "counterclockwise": "Sentido antihorario",
+            "cards": "Cartas: {count}",
+            "points": "Puntos: {count}",
+            "owed": "Cartas por robar: {count}.",
+            "call": "¡Última carta!",
+            "catch": "Pillar a {name}",
+            "take": "Robar {count}",
+            "challenge": "Desafiar",
+            "pass": "Guardarla",
+            "nextRound": "Otra ronda",
+            "pickColor": "Elige un color",
+            "pickPlayer": "¿Con quién cambias?",
+            "cancel": "Cancelar",
+            "yourHand": "Tu mano, cartas: {count}",
+            "events": {
+                "deal": "Cartas repartidas.",
+                "play": "{name} ha jugado.",
+                "jump": "¡{name} se ha colado!",
+                "skip": "{target} pierde turno.",
+                "reverse": "Cambia el sentido.",
+                "penalty": "{target} roba y pierde turno.",
+                "draw": "{name} ha robado.",
+                "pass": "{name} se la guarda.",
+                "reshuffle": "Se barajan los descartes.",
+                "swap": "{name} cambia cartas con {target}.",
+                "rotate": "Las manos pasan un puesto.",
+                "call": "{name}: ¡última carta!",
+                "catch": "{target} no avisó y roba dos.",
+                "bluff": "Farol descubierto: {target} roba.",
+                "honest": "Sin farol: dos cartas más.",
+                "round": "{name} gana la ronda."
+            }
+        },
+        "trivia": {
+            "spinning": "Girando la rueda…",
+            "tokens": "{count} de {total} fichas",
+            "team": "Equipo {number}",
+            "notYourAnswer": "Esta vez no te toca responder.",
+            "needPlayers": "Para jugar por equipos hacen falta {count}.",
+            "ownQuestions": "Añadir tus preguntas",
+            "noOwn": "Solo las incluidas",
+            "categories": {
+                "geography": "Geografía",
+                "history": "Historia",
+                "science": "Ciencia",
+                "sports": "Deportes",
+                "entertainment": "Arte y ocio",
+                "general": "Cultura general",
+                "custom": "Tus preguntas"
+            }
+        },
+        "puzzle": {
+            "allPlay": "Juegan todos",
+            "cleared": "¡Completado!",
+            "time": "Tiempo {time}",
+            "best": "Mejor {time}",
+            "watching": "Aquí cada jugador ve solo su tablero."
+        },
+        "memory": {
+            "find": "Busca las parejas",
+            "moves": "Jugadas: {count}",
+            "bestMoves": "Menos jugadas: {count}",
+            "pairs": "{name}: {count} parejas",
+            "card": "Carta {number}",
+            "frozen": "Estás congelado un momento.",
+            "powers": {
+                "peek": "Mirar",
+                "shuffle": "Barajar",
+                "freeze": "Congelar"
+            },
+            "powerHints": {
+                "peek": "Ve una carta que solo tú verás.",
+                "shuffle": "Cambia de sitio las cartas en juego.",
+                "freeze": "Haz esperar a tus rivales."
+            },
+            "faces": {
+                "animals": {
+                    "0": "Zorro",
+                    "1": "Gato",
+                    "2": "Perro",
+                    "3": "Oso",
+                    "4": "Panda",
+                    "5": "Conejo",
+                    "6": "León",
+                    "7": "Tigre",
+                    "8": "Rana",
+                    "9": "Búho",
+                    "10": "Pingüino",
+                    "11": "Pollito",
+                    "12": "Cerdo",
+                    "13": "Vaca",
+                    "14": "Koala",
+                    "15": "Mapache",
+                    "16": "Ratón",
+                    "17": "Mono"
+                },
+                "food": {
+                    "0": "Manzana",
+                    "1": "Plátano",
+                    "2": "Cerezas",
+                    "3": "Zanahoria",
+                    "4": "Sandía",
+                    "5": "Uvas",
+                    "6": "Fresa",
+                    "7": "Pan",
+                    "8": "Queso",
+                    "9": "Huevo frito",
+                    "10": "Helado",
+                    "11": "Magdalena",
+                    "12": "Pizza",
+                    "13": "Limón",
+                    "14": "Seta",
+                    "15": "Pescado",
+                    "16": "Aguacate",
+                    "17": "Dónut"
+                },
+                "space": {
+                    "0": "Cohete",
+                    "1": "Planeta anillado",
+                    "2": "Planeta azul",
+                    "3": "Planeta rojo",
+                    "4": "Media luna",
+                    "5": "Sol",
+                    "6": "Cometa",
+                    "7": "Platillo volante",
+                    "8": "Marciano",
+                    "9": "Casco",
+                    "10": "Satélite",
+                    "11": "Astros",
+                    "12": "Galaxia",
+                    "13": "Telescopio",
+                    "14": "Meteorito",
+                    "15": "Robot",
+                    "16": "Agujero negro",
+                    "17": "Bandera"
+                },
+                "shapes": {
+                    "0": "Círculo rojo",
+                    "1": "Cuadrado rojo",
+                    "2": "Triángulo rojo",
+                    "3": "Rombo rojo",
+                    "4": "Astro rojo",
+                    "5": "Cruce rojo",
+                    "6": "Círculo verde",
+                    "7": "Cuadrado verde",
+                    "8": "Triángulo verde",
+                    "9": "Rombo verde",
+                    "10": "Astro verde",
+                    "11": "Cruce verde",
+                    "12": "Círculo azul",
+                    "13": "Cuadrado azul",
+                    "14": "Triángulo azul",
+                    "15": "Rombo azul",
+                    "16": "Astro azul",
+                    "17": "Cruce azul"
+                }
+            }
+        },
+        "mines": {
+            "mine": "mina",
+            "number": "{count} minas alrededor",
+            "flag": "bandera",
+            "question": "interrogación",
+            "hidden": "oculta",
+            "boom": "¡Bum! Era una mina.",
+            "find": "Despeja el campo",
+            "teamWon": "¡Campo despejado en equipo!",
+            "together": "Un campo, un equipo",
+            "left": "Minas: {count}",
+            "lives": "Vidas: {count}",
+            "points": "{name}: {count} puntos",
+            "progress": "{name}: {percent}%",
+            "guessing": "Este campo puede exigir adivinar.",
+            "out": "Has quedado fuera de la carrera.",
+            "digMode": "Cavar",
+            "markMode": "Marcar"
         }
     },
     "controllers": {
@@ -804,6 +1318,183 @@
         "board": "Tablero",
         "strategy": "Estrategia",
         "quiz": "Trivia",
-        "open-world": "Mundo abierto"
+        "open-world": "Mundo abierto",
+        "cards": "Cartas",
+        "action": "Acción"
+    },
+    "progress": {
+        "title": "Tu progreso",
+        "level": "Nivel {level}",
+        "xp": "{xp} de {to} XP",
+        "notifyTitle": "{count, plural, one {Logro desbloqueado} other {# logros desbloqueados}}",
+        "played": "Jugadas",
+        "wins": "Ganadas",
+        "losses": "Derrotas",
+        "draws": "Empates",
+        "winRate": "% victorias",
+        "streak": "Racha",
+        "bestStreak": "Mejor racha",
+        "bestScore": "Mejor marca",
+        "fastestWin": "Más rápida",
+        "serverOnly": "Cuentan las partidas en tele, en línea o contra la máquina. Las de un solo dispositivo por turnos, no.",
+        "achievements": {
+            "firstWin": {
+                "title": "Estreno",
+                "body": "Gana una partida."
+            },
+            "tenWins": {
+                "title": "Van diez",
+                "body": "Gana diez partidas."
+            },
+            "regular": {
+                "title": "Habitual",
+                "body": "Juega 25 partidas."
+            },
+            "streak": {
+                "title": "En racha",
+                "body": "Gana tres seguidas."
+            },
+            "beatHard": {
+                "title": "Máquina vencida",
+                "body": "Vence a la máquina difícil."
+            },
+            "allRounder": {
+                "title": "Todoterreno",
+                "body": "Gana en cinco juegos distintos."
+            },
+            "veteran": {
+                "title": "Veterano",
+                "body": "Llega al nivel 10."
+            }
+        },
+        "locked": "Bloqueado",
+        "secret": "Logro oculto",
+        "secretHint": "Sigue jugando para hallarlo.",
+        "leaderboard": "Clasificación",
+        "leaderboardEmpty": "Aquí salen amigos y gente de tus organizaciones cuando jueguen.",
+        "leaderboardFailed": "No se ha podido cargar la clasificación.",
+        "share": "Mostrarme en clasificaciones",
+        "you": "Tú",
+        "more": "Ver más",
+        "failed": "No se pudo cargar tu progreso.",
+        "retry": "Reintentar",
+        "rowWins": "{wins} ganadas",
+        "profile": "Nivel {level} - {wins} victorias",
+        "heading": "Logros"
+    },
+    "live": {
+        "card": "En tiempo real: solo o en sala",
+        "back": "Juegos",
+        "you": "Tú",
+        "playerName": "Jugador {number}",
+        "playHere": "Jugar en este aparato",
+        "openRoom": "Abrir una sala",
+        "join": "Entrar con código",
+        "asPad": "Usar esta pantalla solo como mando",
+        "asToad": "Jugar como sapo (versus)",
+        "noRooms": "No puedes jugar con otros, así que no hay salas.",
+        "onThisDevice": "Personas en este aparato",
+        "menu": "Menú",
+        "resume": "Seguir",
+        "leave": "Salir",
+        "again": "Otra partida",
+        "split": "Dividir",
+        "eject": "Escupir",
+        "mass": "Tamaño {mass}",
+        "rank": "Puesto {rank}",
+        "timeLeft": "Tiempo {time}",
+        "score": "Puntos {score}",
+        "lives": "Vidas {lives}",
+        "level": "Nivel {level}",
+        "ready": "Preparados",
+        "eaten": "Te han tragado. Vuelves enseguida.",
+        "winner": "Gana {name}",
+        "over": {
+            "fireflies": "Ganan las luciérnagas",
+            "toads": "Ganan los sapos"
+        },
+        "link": {
+            "live": "Conectado",
+            "reconnecting": "Reconectando",
+            "closed": "Esta sala ha terminado"
+        },
+        "teams": {
+            "0": "Equipo rojo",
+            "1": "Equipo verde",
+            "2": "Equipo azul"
+        },
+        "ways": {
+            "0": "Sube",
+            "1": "Oeste",
+            "2": "Baja",
+            "3": "Este"
+        },
+        "poolScene": "La charca",
+        "mazeScene": "El laberinto",
+        "poolKeys": "Nada con ratón, dedo, flechas, WASD o stick. Espacio divide, E escupe.",
+        "mazeKeys": "Guía con flechas, WASD, deslizando, con mando a distancia o gamepad.",
+        "roomCode": "Código",
+        "copyLink": "Copiar",
+        "copied": "Copiado",
+        "tvIntro": "La tele muestra la partida. Los móviles entran con el código como mandos.",
+        "tvCode": "Entra con {code}",
+        "howTo": "Cómo se juega",
+        "step": "Paso {at} de {total}",
+        "previous": "Anterior",
+        "next": "Más",
+        "done": "Entendido",
+        "tutorial": {
+            "swim": "Apunta, arrastra o pulsa una dirección y tu criatura nada hacia allí. Cuanto más grande, más lenta.",
+            "eat": "Come las motas para crecer. Puedes tragar criaturas claramente más pequeñas que tú.",
+            "split": "Divídete para saltar sobre una presa: media parte sale disparada y vuelve. Escupe para alimentar o empujar erizos.",
+            "hazards": "Los erizos revientan a las criaturas grandes. Los remolinos desgastan a quien se queda dentro.",
+            "gather": "Eres una luciérnaga. Recoge todas las gotas de rocío para completar el laberinto.",
+            "toads": "Los sapos te cazan, cada uno a su manera: uno persigue, uno se adelanta, uno vigila, uno vaga.",
+            "flare": "Un destello asusta a los sapos un rato y puedes mandarlos de vuelta al estanque.",
+            "together": "Recoge con otros o toma un sapo en versus. Una semilla estrella vale puntos extra."
+        },
+        "options": {
+            "mode": "Modo",
+            "minutes": "Minutos por ronda",
+            "teams": "Equipos",
+            "bots": "Bots",
+            "size": "Tamaño",
+            "hazards": "Erizos y remolinos",
+            "maze": "Mapa",
+            "pace": "Ritmo",
+            "lives": "Vidas",
+            "bonus": "Estrellas",
+            "partners": "Luciérnagas automáticas"
+        },
+        "values": {
+            "endless": "Sin fin",
+            "rounds": "Rondas",
+            "small": "Pequeña",
+            "medium": "Mediana",
+            "large": "Grande",
+            "classic": "Clásico solo",
+            "coop": "En equipo",
+            "versus": "Versus",
+            "orchard": "Huerto",
+            "lanterns": "Faroles",
+            "marsh": "Pantano",
+            "normal": "Normal",
+            "calm": "Lenta",
+            "brisk": "Rápida"
+        },
+        "errors": {
+            "invalid": "No se ha aceptado. Prueba otra vez.",
+            "signin": "Inicia sesión para jugar en sala.",
+            "denied": "No puedes jugar con otros.",
+            "missing": "No hay ninguna sala con ese código.",
+            "full": "No quedan sitios ahora.",
+            "taken": "Ese sitio está ocupado.",
+            "limited": "Demasiados intentos. Espera un minuto.",
+            "refused": "Ahora no se puede.",
+            "failed": "Algo ha fallado. Prueba otra vez."
+        },
+        "leaveTitle": "¿Salir de la partida?",
+        "leaveBody": "Dejas libre tu sitio.",
+        "leaveOwner": "La sala termina para todos."
     }
 }
