@@ -14,8 +14,8 @@
         "tip": "Truco",
         "tips": {
             "menu": "Pulsa Esc para abrir el menú: gráficos, controles y sonido.",
-            "modes": "Pulsa del 1 al 4 para andar, conducir, ir en bici o volar.",
-            "map": "Pulsa M para ver el mapa y haz clic en una calle para ir allí.",
+            "vehicles": "Acércate a un coche, una bici o un helicóptero y pulsa E para subir.",
+            "map": "Pulsa M para ver en el mapa los vehículos y marcar un lugar.",
             "camera": "Pulsa V para cambiar de cámara.",
             "hud": "Pulsa H para ocultarlo todo menos la ciudad.",
             "gamepad": "Con un mando, Start abre el menú."
@@ -23,7 +23,7 @@
         "touchTips": {
             "stick": "Arrastra el joystick para moverte y girar.",
             "look": "Arrastra en cualquier otro sitio para mirar y pellizca para acercar.",
-            "map": "Abre el mapa y toca una calle para ir allí.",
+            "map": "Abre el mapa y toca una calle para marcarla.",
             "menu": "El botón de menú de arriba tiene gráficos y sonido."
         },
         "failure": {
@@ -51,8 +51,6 @@
         "midnight": "Noche"
     },
     "toolbar": {
-        "teleport": "Viajar",
-        "teleportHint": "Lleva al jugador a un lugar",
         "map": "Mapa",
         "mapHint": "Callejero",
         "graphics": "Gráficos",
@@ -62,9 +60,6 @@
         "hideHud": "Ocultar HUD",
         "showHud": "Mostrar HUD",
         "menu": "Menú"
-    },
-    "teleport": {
-        "title": "Ir a"
     },
     "quality": {
         "title": "Gráficos",
@@ -82,7 +77,6 @@
         "restart": "Al cambiarla, la ciudad se reinicia donde estás."
     },
     "modes": {
-        "group": "Forma de moverse",
         "person": "Andar",
         "car": "Conducir",
         "cyclist": "Bici",
@@ -150,9 +144,9 @@
         "zoomOut": "Alejar",
         "center": "Centrar en ti",
         "fit": "Todo Manhattan",
-        "hint": "Haz clic para ir · Arrastra para mover · Rueda para acercar",
-        "touchHint": "Toca para ir · Arrastra para mover · Usa + y − para acercar",
-        "hover": "{place} · Haz clic para ir",
+        "hint": "Haz clic para marcar un lugar · Arrastra para moverte · Rueda para acercar",
+        "touchHint": "Toca para marcar un lugar · Arrastra para moverte · Usa + y − para acercar",
+        "hover": "{place} · Haz clic para marcarlo",
         "legend": {
             "you": "Tú",
             "landmark": "Lugar",
@@ -171,7 +165,8 @@
             "lock": "Mirar con el ratón",
             "crouch": "Agacharse",
             "aim": "Mira",
-            "fire": "Tiro"
+            "fire": "Tiro",
+            "enter": "Subir"
         },
         "car": {
             "move": "Avanzar / Atrás",
@@ -182,13 +177,15 @@
             "orbit": "Mirar",
             "handbrake": "Freno",
             "aim": "Mira",
-            "fire": "Tiro"
+            "fire": "Tiro",
+            "exit": "Bajar"
         },
         "cyclist": {
             "move": "Pedalear / Frenar",
             "turn": "Girar",
             "orbit": "Mirar",
-            "handbrake": "Frenar"
+            "handbrake": "Frenar",
+            "exit": "Bajar"
         },
         "helicopter": {
             "move": "Cabeceo",
@@ -197,12 +194,12 @@
             "down": "Bajar",
             "turbo": "Turbo",
             "lock": "Mirar con el ratón",
-            "orbit": "Mirar"
+            "orbit": "Mirar",
+            "exit": "Bajar"
         },
         "drag": "Ratón",
         "click": "Clic",
         "general": "Siempre",
-        "modes": "Cambiar modo",
         "camera": "Cambiar cámara",
         "cameraBack": "Cámara anterior",
         "map": "Callejero",
@@ -217,8 +214,7 @@
         "padLook": "Mirar",
         "padThrottle": "Acelerar y frenar",
         "padJump": "Saltar",
-        "padCamera": "Cambiar cámara",
-        "padModes": "Cambiar modo",
+        "padCamera": "Cambiar de cámara",
         "padZoom": "Zoom",
         "padMap": "Callejero",
         "padMenu": "Menú",
@@ -242,15 +238,19 @@
             "left": "Izquierda",
             "right": "Derecha"
         },
-        "rightClick": "Clic derecho"
+        "rightClick": "Clic derecho",
+        "weapons": "Armas",
+        "enter": "Subir",
+        "exit": "Subir o bajar",
+        "padUse": "Subir o bajar"
     },
     "menu": {
+        "toolbar": "Usar la barra",
         "title": "En pausa",
         "resume": "Seguir",
         "graphics": "Gráficos",
         "controls": "Controles",
         "sound": "Sonido",
-        "mode": "Modo",
         "exit": "Salir",
         "back": "Volver",
         "on": "Sí",
@@ -265,7 +265,32 @@
         "callBack": "Volver a la llamada",
         "callLeave": "Colgar la llamada",
         "phone": "Mando en el móvil",
-        "none": "Ninguno"
+        "none": "Ninguno",
+        "crouchMode": "Agacharse",
+        "sprintMode": "Correr",
+        "aimMode": "Mira",
+        "toggle": "Alternar",
+        "hold": "Mantén",
+        "pressKey": "Pulsa tecla",
+        "swapped": "Cambiada con {action}",
+        "resetKeys": "Restablecer teclas",
+        "actions": {
+            "forward": "Avanzar",
+            "backward": "Retroceder",
+            "left": "Izquierda",
+            "right": "Derecha",
+            "sprint": "Correr",
+            "jump": "Saltar",
+            "crouch": "Agacharse",
+            "fire": "Tiro",
+            "aim": "Mira",
+            "reload": "Recargar",
+            "interact": "Subir o bajar",
+            "exit": "Bajar",
+            "map": "Callejero",
+            "menu": "Menú",
+            "weapon": "Arma {number}"
+        }
     },
     "start": {
         "title": "¿Cómo quieres jugar?",
@@ -292,9 +317,9 @@
         "tvRemote": "Mando TV"
     },
     "shooter": {
-        "hint": "Clic derecho para apuntar, izquierdo para disparar, R recarga, rueda o G cambia de arma",
+        "hint": "Clic derecho para apuntar, izquierdo para disparar, R recarga, rueda o 1-4 cambia de arma",
         "reloading": "Recargando",
-        "lookHint": "Clic para mirar con el ratón, Esc para soltarlo",
+        "lookHint": "Clic para mirar",
         "wasted": "Has caído",
         "picked": "{weapon} recogida",
         "wanted": "Nivel de búsqueda {level} de 5",
@@ -303,6 +328,16 @@
             "smg": "SMG",
             "rifle": "Fusil",
             "shotgun": "Escopeta"
+        },
+        "outOfAmmo": "Sin munición",
+        "vehicle": {
+            "drive": "Conducir",
+            "ride": "Montar",
+            "fly": "Volar",
+            "take": "Quitar el coche",
+            "leave": "Bajar",
+            "fast": "Frena para bajar",
+            "airborne": "Aterriza para bajar"
         }
     }
 }

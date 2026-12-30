@@ -16,6 +16,7 @@ const seen = vi.hoisted(() => ({ frame: null as null | Record<string, unknown> }
 
 vi.mock("@polaris/app-host/client", () => ({
     hostUi: {
+        confirmDialog: { useConfirm: () => [async () => true, null] },
         i18nProvider: { useClient: () => "browser", useLocale: () => "en-US" },
         arcadeRooms: {
             GameRooms: ({ game }: { game: { id: string } }) => (
@@ -55,8 +56,8 @@ vi.mock("../../../../arcade/src/screens/game-frame", () => ({
 vi.mock("../../../../arcade/src/games/registry", async () => {
     const { Building2, Puzzle } = await import("lucide-react");
     const GAMES = [
-        { id: "new-york", icon: Building2, multiplayer: true, rooms: { maxPlayers: 32 } },
-        { id: "fixture-solo", icon: Puzzle, multiplayer: false }
+        { id: "new-york", icon: Building2, multiplayer: true, genres: [], rooms: { maxPlayers: 32 } },
+        { id: "fixture-solo", icon: Puzzle, multiplayer: false, genres: [] }
     ];
     return {
         GAMES,

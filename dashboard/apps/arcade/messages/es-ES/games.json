@@ -3,6 +3,8 @@
     "intro": "Juega solo, o con otros desde una llamada.",
     "play": "Jugar",
     "close": "Cerrar juego",
+    "closeTitle": "¿Cerrar el juego?",
+    "closeBody": "Se pierde lo que no esté guardado.",
     "multiplayer": "Para jugar en llamadas",
     "solo": "En solitario",
     "loading": "Cargando {game}",
@@ -13,43 +15,68 @@
     "games": {
         "new-york": {
             "name": "Skyline libre",
-            "summary": "Recorre Manhattan a pie, en coche, en bici o en helicóptero."
+            "summary": "Recorre Manhattan a pie, en coche, en bici o en helicóptero.",
+            "aliases": "open world, city, sandbox, driving, cars, mundo abierto, ciudad, coches, conducir"
         },
         "quiz": {
             "name": "Quiz",
-            "summary": "Haz tus preguntas; cada uno responde en su móvil."
+            "summary": "Haz tus preguntas; cada uno responde en su móvil.",
+            "aliases": "trivia, questions, preguntas, cuestionario, concurso"
         },
         "three-in-a-row": {
             "name": "Tres en raya",
-            "summary": "El rápido, en un tablero de 3x3."
+            "summary": "El rápido, en un tablero de 3x3.",
+            "aliases": "tic tac toe, tic-tac-toe, noughts and crosses, xo, tres en raya, tres en línea, gato"
         },
         "four-in-a-row": {
             "name": "Cuatro en raya",
-            "summary": "Deja caer fichas y alinea cuatro."
+            "summary": "Deja caer fichas y alinea cuatro.",
+            "aliases": "four in a line, 4 in a row, cuatro en línea, 4 en raya, conecta"
         },
         "sea-battle": {
             "name": "Batalla naval",
-            "summary": "Esconde tu flota y encuentra la otra."
+            "summary": "Esconde tu flota y encuentra la otra.",
+            "aliases": "ships, naval, fleet, hundir la flota, barcos, flota"
         },
         "gomoku": {
             "name": "Gomoku",
-            "summary": "Cinco piedras en raya en un tablero amplio."
+            "summary": "Cinco piedras en raya en un tablero amplio.",
+            "aliases": "five in a row, renju, cinco en raya, cinco en línea"
         },
         "reversi": {
             "name": "Reversi",
-            "summary": "Encierra fichas y ponlas de tu color."
+            "summary": "Encierra fichas y ponlas de tu color.",
+            "aliases": "discs, flip, fichas, voltear"
         },
         "checkers": {
             "name": "Damas",
-            "summary": "Salta, captura y corona tus fichas."
+            "summary": "Salta, captura y corona tus fichas.",
+            "aliases": "draughts, damas"
         },
         "dots-and-boxes": {
-            "name": "Puntos y cajas",
-            "summary": "Traza líneas y cierra más cajas."
+            "name": "Timbiriche",
+            "summary": "Traza líneas y cierra más cajas.",
+            "aliases": "dots, boxes, puntos, cajas, timbiriche, puntos y cajas, cuadritos, cuadraditos, cuadrito, los puntitos, dots and boxes"
         },
         "mancala": {
             "name": "Mancala",
-            "summary": "Siembra piedras y llena tu granero."
+            "summary": "Siembra piedras y llena tu granero.",
+            "aliases": "kalah, oware, seeds, stones, semillas, piedras"
+        },
+        "chess": {
+            "name": "Ajedrez",
+            "summary": "Da jaque mate al rey, con relojes y Chess960.",
+            "aliases": "ajedrez, chess, chess960"
+        },
+        "parchis": {
+            "name": "Parchís",
+            "summary": "Lleva tus cuatro fichas a casa y come las rivales.",
+            "aliases": "ludo, parcheesi, parchis, parqués, dados, carrera"
+        },
+        "goose": {
+            "name": "La Oca",
+            "summary": "De oca a oca hasta llegar a la casilla 63.",
+            "aliases": "oca, goose, juego de la oca, game of the goose, dados"
         }
     },
     "invite": "Invitar a jugar",
@@ -168,6 +195,7 @@
         "leave": "Salir",
         "leaveTitle": "¿Salir de la partida?",
         "leaveBody": "Pierdes tu sitio y tus puntos.",
+        "quitBody": "Se pierde la partida en curso.",
         "signIn": "Entrar",
         "imageMissing": "No se ha podido cargar la imagen.",
         "closed": "La partida ha terminado o te han quitado de ella.",
@@ -275,7 +303,10 @@
             "reversi": "Coloca una ficha que encierre una línea del otro color contra las tuyas; las encerradas se voltean. Sin jugada posible, pasas. Gana quien tenga más fichas al final.",
             "checkers": "Las fichas avanzan en diagonal por las casillas oscuras. Si puedes saltar, debes hacerlo y seguir saltando. La ficha que llega al fondo es dama y mueve en ambos sentidos. Quien no puede mover pierde.",
             "dots": "Por turnos, traza una línea entre dos puntos. Cierra el cuarto lado de una caja para quedártela y jugar otra vez. Gana quien tenga más cajas.",
-            "mancala": "Elige uno de tus hoyos y sus piedras se siembran una a una alrededor. Si acabas en tu granero, repites. Si acabas en un hoyo tuyo vacío, capturas las de enfrente. Gana quien guarde más."
+            "mancala": "Elige uno de tus hoyos y sus piedras se siembran una a una alrededor. Si acabas en tu granero, repites. Si acabas en un hoyo tuyo vacío, capturas las de enfrente. Gana quien guarde más.",
+            "chess": "Empiezan las blancas. Cada pieza se mueve a su manera; da jaque al rey de forma que no pueda escapar y ganas. Hay enroque, captura al paso y coronación. Son tablas el ahogado, repetir tres veces la misma posición, cincuenta jugadas sin capturas ni avances de peón, o no tener material para dar mate.",
+            "parchis": "Saca un cinco para salir. Al comer una ficha rival la mandas a casa y cuentas 20; al llegar a la meta cuentas 10. Las casillas grises son seguras, dos fichas del mismo color cierran el paso y el tercer seis seguido devuelve tu última ficha a casa.",
+            "goose": "Los dados mueven tu ficha. De oca a oca saltas y vuelves a tirar. Puentes y dados te llevan al otro, la posada, el pozo y la cárcel te hacen esperar, el laberinto y la muerte te devuelven atrás. Gana quien llegue antes a la casilla 63."
         },
         "noTouch": "Los barcos no pueden tocarse, ni en las esquinas.",
         "shipName": "Barco de {length} casillas",
@@ -312,6 +343,8 @@
         "chatOpen": "Abrir chat",
         "chatClose": "Cerrar chat",
         "chatUnread": "Chat, {count} nuevos",
+        "chatFull": "Abrir en Chat",
+        "chatWaiting": "El chat se abre cuando se une otro jugador",
         "chatEmpty": "Aún no hay mensajes.",
         "chatMessage": "Mensaje",
         "chatSend": "Enviar",
@@ -323,6 +356,386 @@
             "sad": "Triste",
             "fire": "En racha",
             "heart": "Me encanta"
+        },
+        "chess": {
+            "clock": "Reloj",
+            "variant": "Variante",
+            "strength": "Ordenador",
+            "values": {
+                "noClock": "Sin reloj",
+                "standard": "Clásico",
+                "chess960": "Chess960",
+                "easy": "Fácil",
+                "medium": "Medio",
+                "hard": "Difícil"
+            },
+            "pieces": {
+                "w1": "peón blanco",
+                "w2": "caballo blanco",
+                "w3": "alfil blanco",
+                "w4": "torre blanca",
+                "w5": "dama blanca",
+                "w6": "rey blanco",
+                "b1": "peón negro",
+                "b2": "caballo negro",
+                "b3": "alfil negro",
+                "b4": "torre negra",
+                "b5": "dama negra",
+                "b6": "rey negro"
+            },
+            "reason": {
+                "checkmate": "Jaque mate",
+                "stalemate": "Rey ahogado",
+                "repetition": "La misma posición tres veces",
+                "fifty": "Cincuenta jugadas sin capturas ni avances de peón",
+                "material": "No quedan piezas para dar mate",
+                "agreement": "Acordadas por ambos",
+                "resign": "Por abandono",
+                "time": "Por tiempo",
+                "timeMaterial": "Se acabó el tiempo, pero no había forma de dar mate"
+            },
+            "canMove": "destino",
+            "promote": "Coronar el peón como",
+            "looking": "Viendo una jugada anterior",
+            "offersDraw": "{name} ofrece tablas",
+            "asksTakeback": "{name} pide deshacer una jugada",
+            "accept": "Aceptar",
+            "decline": "Rechazar",
+            "offerSent": "Esperando respuesta",
+            "drawDeclined": "El ordenador rechaza las tablas",
+            "flip": "Girar tablero",
+            "takeback": "Deshacer",
+            "offerDraw": "Tablas",
+            "resign": "Abandonar",
+            "confirmResign": "Sí, abandonar",
+            "moveList": "Jugadas",
+            "first": "Al inicio",
+            "previous": "Anterior",
+            "next": "Siguiente",
+            "latest": "Última jugada",
+            "pgn": "PGN",
+            "download": "Descargar"
+        },
+        "race": {
+            "roll": "Tirar",
+            "die": "Dado con un {value}",
+            "pickValue": "Qué número mover",
+            "movePawn": "Mover la ficha {number}: {count}",
+            "choose": "Elige una ficha.",
+            "threw": "{name} sacó {dice}.",
+            "waiting": "{name} espera {count, plural, one {# turno} other {# turnos}}.",
+            "standing": "{name}: {squares}",
+            "events": {
+                "penalty": "Tercer seis: la última ficha a casa.",
+                "capture": "¡Comida!",
+                "home": "¡Ha llegado a la meta!",
+                "death": "La muerte: vuelta a la salida.",
+                "prison": "Cárcel: dos turnos sin tirar.",
+                "well": "En el pozo hasta que alguien pase.",
+                "maze": "Perdido en el laberinto: al 30.",
+                "inn": "En la posada: un turno sin tirar.",
+                "goose": "¡De oca a oca y tiro otra vez!",
+                "bridge": "¡De puente a puente y tiro otra vez!",
+                "dice": "¡De dado a dado y tiro otra vez!",
+                "leave": "Una ficha sale de casa.",
+                "stuck": "No hay jugada posible."
+            }
+        },
+        "tutorial": {
+            "title": "Tutorial",
+            "offer": "¿Es tu primera vez? Un tutorial corto enseña a jugar.",
+            "start": "Empezar tutorial",
+            "skip": "Saltar",
+            "close": "Cerrar",
+            "step": "Paso {number} de {total}",
+            "next": "Continuar",
+            "replay": "Repetir",
+            "playComputer": "Jugar contra PC",
+            "finished": "Ya sabes lo necesario para jugar.",
+            "hint": "Ahí no. Pulsa el punto resaltado.",
+            "quiz": {
+                "title": "Test de prueba",
+                "question": "¿Cuántos lados tiene un hexágono?",
+                "a": "Cinco",
+                "b": "Seis",
+                "c": "Siete",
+                "d": "Ocho"
+            },
+            "steps": {
+                "three": {
+                    "mark": {
+                        "text": "Se marca una casilla por turno. Empieza en el centro.",
+                        "done": "El centro forma parte de más líneas."
+                    },
+                    "win": {
+                        "text": "Tres en línea ganan. Termina tu fila de arriba.",
+                        "done": "Tres en raya: ganas."
+                    }
+                },
+                "four": {
+                    "drop": {
+                        "text": "Suelta una ficha en la columna central.",
+                        "done": "Las fichas caen al hueco libre más bajo."
+                    },
+                    "win": {
+                        "text": "Cuatro en línea ganan. Completa la fila de abajo.",
+                        "done": "Cuatro en raya: ganas."
+                    }
+                },
+                "sea": {
+                    "place": {
+                        "text": "Estos son tus barcos. Muévelos si quieres y pulsa Flota lista.",
+                        "done": "Tu rival no ve tu flota."
+                    },
+                    "shot": {
+                        "text": "Dispara a la casilla resaltada.",
+                        "done": "Tocado. Cada disparo gasta tu turno."
+                    },
+                    "sonar": {
+                        "text": "Elige Sónar y explora la zona resaltada.",
+                        "done": "El sónar dice si hay un barco. No dispara."
+                    },
+                    "torpedo": {
+                        "text": "Elige Torpedo y lánzalo por la fila resaltada.",
+                        "done": "Avanza hasta dar en un barco."
+                    },
+                    "bomb": {
+                        "text": "Con dos barcos hundidos se abre la bomba. Elígela y suéltala.",
+                        "done": "La bomba golpea toda una zona de 3x3."
+                    }
+                },
+                "gomoku": {
+                    "stone": {
+                        "text": "Las piedras van en los cruces. Pon una en el centro.",
+                        "done": "Después se pone una piedra por turno."
+                    },
+                    "five": {
+                        "text": "Cinco en línea ganan. Completa la tuya.",
+                        "done": "Cinco en raya: ganas."
+                    }
+                },
+                "reversi": {
+                    "flip": {
+                        "text": "Encierra una ficha entre la nueva y otra tuya.",
+                        "done": "La ficha encerrada pasa a tu color."
+                    },
+                    "corner": {
+                        "text": "Toma la esquina.",
+                        "done": "Una esquina nunca se puede voltear."
+                    }
+                },
+                "checkers": {
+                    "move": {
+                        "text": "Coge la pieza resaltada y muévela en diagonal.",
+                        "done": "Las piezas avanzan por casillas oscuras."
+                    },
+                    "capture": {
+                        "text": "Salta sobre la otra pieza para capturarla.",
+                        "done": "Si puedes saltar, es obligatorio."
+                    },
+                    "king": {
+                        "text": "Llega a la última fila con esta pieza.",
+                        "done": "Ahora es dama y se mueve en ambos sentidos."
+                    }
+                },
+                "dots": {
+                    "line": {
+                        "text": "Traza la línea resaltada entre dos puntos.",
+                        "done": "Cada turno se traza una línea."
+                    },
+                    "box": {
+                        "text": "Cierra el cuarto lado de la caja.",
+                        "done": "La caja es tuya y vuelves a jugar."
+                    }
+                },
+                "mancala": {
+                    "sow": {
+                        "text": "Elige el hoyo resaltado para sembrar sus piedras.",
+                        "done": "Cae una piedra en cada hoyo siguiente."
+                    },
+                    "again": {
+                        "text": "Siembra este hoyo para acabar en tu almacén.",
+                        "done": "Acabar en tu almacén da otro turno."
+                    },
+                    "capture": {
+                        "text": "Deja la última piedra en un hoyo tuyo vacío.",
+                        "done": "Capturas las piedras del hoyo de enfrente."
+                    }
+                },
+                "quiz": {
+                    "answer": {
+                        "text": "Pulsa la respuesta correcta. Responder antes da más puntos.",
+                        "done": "Acertar puntúa, con un extra por rapidez."
+                    },
+                    "score": {
+                        "text": "Los puntos se suman tras cada pregunta. Pulsa Siguiente.",
+                        "done": "Gana quien más suma."
+                    }
+                }
+            }
+        },
+        "house": {
+            "title": "Reglas",
+            "standard": "Reglas estándar",
+            "reset": "Volver al estándar",
+            "save": "Guardar como mías",
+            "saved": "Guardadas como tuyas",
+            "saveFailed": "No se pudieron guardar tus reglas.",
+            "on": "Sí",
+            "off": "No",
+            "noLimit": "Sin límite",
+            "entry": "{label}: {value}",
+            "options": {
+                "quiz": {
+                    "speedBonus": "Responder antes puntúa más"
+                },
+                "three": {
+                    "board": "Tablero",
+                    "misere": "Hacer línea pierde"
+                },
+                "four": {
+                    "board": "Tablero",
+                    "popOut": "Sacar tus fichas de abajo"
+                },
+                "sea": {
+                    "hitAgain": "Si aciertas, repites",
+                    "weapons": "Armas especiales",
+                    "fleet": "Flota",
+                    "touching": "Pueden tocarse"
+                },
+                "gomoku": {
+                    "size": "Tablero",
+                    "line": "Línea ganadora"
+                },
+                "reversi": {
+                    "opening": "Apertura",
+                    "fewest": "Gana quien tenga menos"
+                },
+                "checkers": {
+                    "forcedCapture": "Capturar es obligatorio",
+                    "flyingKings": "Dama voladora",
+                    "backwardCapture": "Comen hacia atrás",
+                    "giveaway": "Pierde: gana quien se queda sin"
+                },
+                "dots": {
+                    "extraTurn": "Cerrar una caja repite turno",
+                    "maxExtra": "Turnos extra seguidos",
+                    "size": "Cajas por lado",
+                    "border": "Empezar con el borde trazado"
+                },
+                "mancala": {
+                    "stones": "Piedras por hoyo",
+                    "emptyCapture": "Capturar aunque enfrente esté vacío",
+                    "leftovers": "Piedras sobrantes"
+                },
+                "parchis": {
+                    "players": "Jugadores",
+                    "dice": "Dados",
+                    "leave": "Salir de casa con",
+                    "captureBonus": "Comer cuenta 20",
+                    "homeBonus": "Llegar a la meta cuenta 10",
+                    "barriers": "Dos fichas cierran el paso",
+                    "threeSixes": "El tercer seis se castiga"
+                },
+                "goose": {
+                    "players": "Jugadores",
+                    "dice": "Dados",
+                    "death": "La muerte manda a la salida",
+                    "bounce": "Rebotar si te pasas"
+                }
+            },
+            "values": {
+                "three": {
+                    "board": {
+                        "3": "3x3",
+                        "4": "4x4, cuatro en raya",
+                        "5": "5x5, cuatro en raya"
+                    }
+                },
+                "four": {
+                    "board": {
+                        "7x6": "7x6",
+                        "6x5": "6x5",
+                        "8x7": "8x7",
+                        "9x7": "9x7"
+                    }
+                },
+                "sea": {
+                    "fleet": {
+                        "classic": "5 barcos",
+                        "paper": "10 barcos pequeños"
+                    }
+                },
+                "gomoku": {
+                    "size": {
+                        "15": "15x15",
+                        "19": "19x19"
+                    },
+                    "line": {
+                        "free": "Cinco o más",
+                        "exact": "Cinco exactas",
+                        "caro": "Caro: sin cerrar ambos lados"
+                    }
+                },
+                "reversi": {
+                    "opening": {
+                        "set": "4 ya puestas",
+                        "classic": "Las ponen los jugadores"
+                    }
+                },
+                "dots": {
+                    "size": {
+                        "5": "5",
+                        "3": "3",
+                        "4": "4",
+                        "6": "6",
+                        "8": "8"
+                    }
+                },
+                "mancala": {
+                    "leftovers": {
+                        "owner": "Para su dueño",
+                        "finisher": "Para quien vació"
+                    }
+                },
+                "parchis": {
+                    "players": {
+                        "2": "2",
+                        "3": "3",
+                        "4": "4"
+                    },
+                    "dice": {
+                        "one": "Un dado",
+                        "two": "Dos dados"
+                    },
+                    "leave": {
+                        "five": "Un 5",
+                        "fiveOrSix": "Un 5 o un 6"
+                    }
+                },
+                "goose": {
+                    "players": {
+                        "2": "2",
+                        "3": "3",
+                        "4": "4"
+                    },
+                    "dice": {
+                        "one": "Un dado",
+                        "two": "Dos dados"
+                    }
+                }
+            }
+        },
+        "popOut": "Sacar",
+        "popColumn": "Sacar de la columna {column}",
+        "noOverlap": "Los barcos no pueden solaparse.",
+        "borderLine": "borde",
+        "call": {
+            "asking": "Buscando tu sitio…",
+            "full": "Todos los sitios están ocupados. Puedes entrar en la siguiente partida.",
+            "busy": "La partida no ha podido empezar en esta llamada. Vuelve a intentarlo.",
+            "old": "Este Polaris necesita una actualización para jugar a este juego en una llamada.",
+            "retry": "Reintentar"
         }
     },
     "controllers": {
@@ -380,5 +793,17 @@
             "never": "Nunca",
             "failed": "No se pudo guardar. Inténtalo de nuevo."
         }
+    },
+    "search": "Buscar juegos",
+    "filterAll": "Todos",
+    "filterSolo": "Solo",
+    "filterTogether": "Con otros",
+    "noMatch": "Ningún juego coincide. Prueba otra palabra o quita los filtros.",
+    "clearFilters": "Quitar filtros",
+    "genres": {
+        "board": "Tablero",
+        "strategy": "Estrategia",
+        "quiz": "Trivia",
+        "open-world": "Mundo abierto"
     }
 }

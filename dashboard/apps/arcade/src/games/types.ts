@@ -1,12 +1,20 @@
 import type { LucideIcon } from "lucide-react";
 import type { PartyKind } from "../lib/party/schema";
 
+/** What kind of game it is, for the library's filters. */
+export type Genre = "board" | "strategy" | "quiz" | "open-world";
+
+export const GENRES: readonly Genre[] = ["board", "strategy", "quiz", "open-world"];
+
 export interface GameDefinition {
     /** Its folder, its asset directory and its key in the messages. */
     readonly id: string;
     readonly icon: LucideIcon;
     /** Whether people in a call can play it together. */
     readonly multiplayer: boolean;
+    /** Whether one person can play it alone, against the computer or on their own. */
+    readonly solo: boolean;
+    readonly genres: readonly Genre[];
     /**
      * A party game: the app's own screens (`screens/party`) rather than a page
      * in a frame, played on a shared screen with phones, online, on one device

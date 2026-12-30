@@ -7,6 +7,7 @@
  * the game could not start once its page has gone quiet mid-load.
  */
 
+import "../../../arcade/game/new-york/engine/setup.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { GameFrame, STALLED_MS } from "../../../arcade/src/screens/game-frame";

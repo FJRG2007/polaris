@@ -221,6 +221,21 @@ the feature, not a follow-up.
   for reading) and is entered with the shared `CodeInput`, so a complete code
   submits by itself as a 2FA code does, and a paste fills every box.
 
+## Every chat is Polaris's chat
+
+Anywhere people write to each other - a game's match, a call, a document's
+side panel, a support thread, an app of our own - the conversation is drawn
+with the chat's own components, with everything the chat already does
+(mentions, reactions, replies, edits, attachments, emoji, read state, the
+composer's shortcuts, moderation). A chat written for one screen is the cheap
+copy that misses half of that and drifts from the rest.
+
+- **An app reaches them through `hostUi`**, the way it reaches the avatar or
+  the file picker: when a piece of the chat it needs is not offered there yet,
+  offer it there, never redraw it in the app.
+- **What only that place adds** (a game's quick reactions, bubbles over a
+  table) is built on top of the chat's components, not beside them.
+
 ## Polaris works with no internet
 
 Polaris runs on the operator's own network and must keep working when that

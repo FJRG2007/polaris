@@ -10,11 +10,19 @@ import { useState } from "react";
 import { SeaView } from "./sea-view";
 import { Button, SegmentedControl } from "@polaris/ui";
 import { GridView } from "./grid-view";
+import { Tutorial } from "../kit/party/tutorial";
+import { hasTutorial } from "../../lib/party/tutorials";
 import { Avatar } from "../kit/player-header";
 import { QuizView } from "./quiz-view";
+import { RulesSummary } from "../kit/party/rules-summary";
+import { changedRules } from "../../lib/party/house-rules";
 import { BoardView } from "./board-view";
+import { ChessView } from "./chess/chess-view";
+import { ChessSetup } from "./chess/chess-setup";
 import { isBoardKind } from "../../lib/party/boards/rules";
-import { Bot, UserMinus, Users } from "lucide-react";
+import { isRaceKind } from "../../lib/party/race/rules";
+import { RaceView } from "./race-view";
+import { Bot, GraduationCap, UserMinus, Users } from "lucide-react";
 import type { Level } from "../../lib/party/ai";
 import { hostUi } from "@polaris/app-host/client";
 import { CLOCK_MINUTES, type Action } from "../../lib/party/schema";
@@ -28,6 +36,8 @@ export interface MatchProps {
     readonly shared?: boolean;
     /** On a TV, which has no account: nothing that needs one is offered. */
     readonly onTv?: boolean;
+    /** A tutorial step: it leads, so nothing here offers another game. */
+    readonly coach?: boolean;
 }
 
 /** Where to join, for a match other devices can enter. */
@@ -140,28 +150,40 @@ function ClockChoice({ view, send }: MatchProps) {
     );
 }
 
+/** The first numbered name nobody seated holds: a kick leaves gaps. */
+function freeName(base: string, view: MatchProps["view"]): string {
+    const taken = new Set(view.players.map((player) => player.name));
+    let number = 1;
+    while (taken.has(`${base} ${number}`)) number++;
+    return `${base} ${number}`;
+}
+
 /** The host fills the second seat of a board game with the computer. */
-function AddComputer({ send }: Pick<MatchProps, "send">) {
+function AddComputer({
+    send,
+    name,
+    levels
+}: Pick<MatchProps, "send"> & { name: string; levels: boolean }) {
     const t = useArcadeT();
     const [level, setLevel] = useState<Level>("easy");
     const [busy, setBusy] = useState(false);
     return (
         <div className="flex min-w-0 flex-wrap items-center justify-center gap-2">
-            <SegmentedControl
+            {levels && <SegmentedControl
                 value={level}
                 onValueChange={(value) => setLevel(value as Level)}
                 options={[
                     { value: "easy", label: t("party.easy") },
                     { value: "hard", label: t("party.hard") }
                 ]}
-            />
+            />}
             <Button
                 variant="outline"
                 disabled={busy}
                 onClick={() => {
                     setBusy(true);
                     void Promise.resolve(
-                        send({ type: "computer", level, name: t("party.computer") })
+                        send({ type: "computer", level, name })
                     ).finally(() => setBusy(false));
                 }}
             >
@@ -183,13 +205,36 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
             <p className="kit-bob text-lg text-muted-foreground" aria-live="polite">
                 {!host && view.kind === "quiz" ? t("party.waitingHost") : t("party.waitingPlayers")}
             </p>
+            {view.kind !== "chess" && <RulesSummary kind={view.kind} rules={view.rules} />}
             <p className="font-medium">{t("party.players", { count: view.playerCount })}</p>
             <Roster view={view} send={send} />
-            {view.kind !== "quiz" && <ClockChoice view={view} send={send} />}
+            {view.kind === "chess" ? (
+                <ChessSetup
+                    rules={view.rules}
+                    onChange={
+                        host
+                            ? (rules) => void send({ type: "rules", rules: rules as Record<string, string> })
+                            : undefined
+                    }
+                />
+            ) : (
+                view.kind !== "quiz" && !isRaceKind(view.kind) && <ClockChoice view={view} send={send} />
+            )}
             {host &&
                 view.kind !== "quiz" &&
-                view.playerCount < 2 &&
-                !view.players.some((player) => player.computer) && <AddComputer send={send} />}
+                view.playerCount < view.seats &&
+                (isRaceKind(view.kind) || !view.players.some((player) => player.computer)) && (
+                    <AddComputer
+                        send={send}
+                        // Chess sets its own strength with the rest of the match
+                        levels={view.kind !== "chess"}
+                        name={
+                            isRaceKind(view.kind)
+                                ? freeName(t("party.computer"), view)
+                                : t("party.computer")
+                        }
+                    />
+                )}
             {host && view.kind === "quiz" && (
                 <Button
                     size="lg"
@@ -203,18 +248,50 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
     );
 }
 
-export function MatchBoard({ view, send, shared, code, onTv }: MatchProps & { code?: string }) {
+/** A match with its tutorial one press away, the game kept as it was meanwhile. */
+export function MatchBoard(props: MatchProps & { code?: string }) {
+    const t = useArcadeT();
+    const [learning, setLearning] = useState(false);
+    if (props.coach || props.onTv || !hasTutorial(props.view.kind)) return <Play {...props} />;
+    return (
+        <>
+            {/* First, so its drawings' ids win over those of the hidden game */}
+            {learning && <Tutorial kind={props.view.kind} onClose={() => setLearning(false)} />}
+            <div className={learning ? "hidden" : "contents"}>
+                <Play {...props} />
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    className="shrink-0 self-center"
+                    onClick={() => setLearning(true)}
+                >
+                    <GraduationCap className="h-4 w-4" aria-hidden />
+                    {t("party.tutorial.title")}
+                </Button>
+            </div>
+        </>
+    );
+}
+
+function Play({ view, send, shared, code, onTv, coach }: MatchProps & { code?: string }) {
     if (view.phase === "lobby") return <Lobby view={view} send={send} code={code} onTv={onTv} />;
     const Game = isBoardKind(view.kind)
         ? BoardView
-        : view.kind === "quiz"
+        : isRaceKind(view.kind)
+          ? RaceView
+          : view.kind === "quiz"
           ? QuizView
-          : view.kind === "sea"
+          : view.kind === "chess"
+            ? ChessView
+            : view.kind === "sea"
             ? SeaView
             : GridView;
     return (
         <>
-            <Game view={view} send={send} shared={shared} />
+            <Game view={view} send={send} shared={shared} coach={coach} />
+            {view.kind !== "chess" && changedRules(view.kind, view.rules).length > 0 && (
+                <RulesSummary kind={view.kind} rules={view.rules} />
+            )}
             {code && view.you.host && <Seats view={view} send={send} />}
         </>
     );

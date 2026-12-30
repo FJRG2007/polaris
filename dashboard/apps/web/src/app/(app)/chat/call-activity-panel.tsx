@@ -27,6 +27,7 @@ import {
     Shrink,
     UserPlus
 } from "lucide-react";
+import { CallGamesPicker } from "./call-games-picker";
 import { onActivityJoin, takeActivityJoin } from "./activity-join";
 import * as actions from "./call-activity-actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -86,7 +87,9 @@ export type ActivityTransport = Pick<
 export type ActivityApi = Pick<
     typeof actions,
     "callGames" | "claimCallGame" | "renewCallGame" | "leaveCallGame" | "vouchCallGames"
->;
+> &
+    // A lobby has no call match to sit in, so its party games are not offered
+    Partial<Pick<typeof actions, "joinCallParty">>;
 
 /** How long a claim the server did not vouch for waits to be asked about
  *  again, and how many times: one that is really forged is not asked forever. */
@@ -357,7 +360,27 @@ export function useCallActivity(
         [answer]
     );
 
-    const host = usePoseSync({ call, self, session, playing, nameOf });
+    const synced = usePoseSync({ call, self, session, playing, nameOf });
+    const runningGame = session?.game ?? null;
+    // A module mock or an older host may not carry it, and reading an absent export can throw.
+    const joinCallParty = "joinCallParty" in api ? api.joinCallParty : undefined;
+    const host = useMemo(
+        () =>
+            synced && runningGame && joinCallParty
+                ? {
+                      ...synced,
+                      partySeat: async () => {
+                          const seat = await joinCallParty(meetingId, runningGame);
+                          return seat.ok
+                              ? { code: seat.code, token: seat.token }
+                              : seat.reason === "full" || seat.reason === "busy"
+                                ? { refused: seat.reason }
+                                : null;
+                      }
+                  }
+                : synced,
+        [synced, runningGame, joinCallParty, meetingId]
+    );
 
     return {
         session,
@@ -413,6 +436,9 @@ function usePoseSync({
     const lampsOf = useRef(new Map<string, callGame.Lamps>());
     const lampsHeardAt = useRef(new Map<string, number>());
     const lampsLit = useRef(false);
+    const aimHeardAt = useRef(new Map<string, number>());
+    const aimsRaised = useRef(new Set<string>());
+    const aimSent = useRef(false);
     const listeners = useRef(new Set<PlayersListener>());
     const live = useRef({ session, self, playing, nameOf });
     live.current = { session, self, playing, nameOf };
@@ -446,7 +472,12 @@ function usePoseSync({
                 if (!message) return;
                 const { session: now, self: me } = live.current;
                 const at = Date.now();
-                const heard = message.kind === "pose" ? heardAt : lampsHeardAt;
+                const heard =
+                    message.kind === "pose"
+                        ? heardAt
+                        : message.kind === "lamps"
+                          ? lampsHeardAt
+                          : aimHeardAt;
                 if (!callGame.acceptPose(now, me, from, message, heard.current.get(from), at))
                     return;
                 heard.current.set(from, at);
@@ -455,15 +486,25 @@ function usePoseSync({
                         lampsOf.current.set(from, message.lamps);
                     else lampsOf.current.delete(from);
                 }
-                // Lamps ride on the last position heard; a position takes the
-                // last lamps heard, and never lamps of its own from the wire.
+                if (message.kind === "aim") {
+                    if (message.aiming) aimsRaised.current.add(from);
+                    else aimsRaised.current.delete(from);
+                }
+                // Lamps and a raised weapon ride on the last position heard; a
+                // position takes the last heard, and never its own from the wire.
                 const known = message.kind === "pose" ? message.pose : poses.current.get(from);
                 if (!known) return;
-                const { lamps: _carried, ...position } = known;
+                const { lamps: _carried, aim: _raised, ...position } = known;
                 if (!callGame.lampsCurrent(lampsHeardAt.current.get(from), at))
                     lampsOf.current.delete(from);
                 const lamps = lampsOf.current.get(from);
-                poses.current.set(from, lamps ? { ...position, lamps } : position);
+                if (!callGame.lampsCurrent(aimHeardAt.current.get(from), at))
+                    aimsRaised.current.delete(from);
+                poses.current.set(from, {
+                    ...position,
+                    ...(lamps && { lamps }),
+                    ...(aimsRaised.current.has(from) && { aim: true as const })
+                });
                 pushPlayers();
             }),
         [listenActivity, pushPlayers]
@@ -478,6 +519,8 @@ function usePoseSync({
                 heardAt.current.delete(seat);
                 lampsOf.current.delete(seat);
                 lampsHeardAt.current.delete(seat);
+                aimHeardAt.current.delete(seat);
+                aimsRaised.current.delete(seat);
             }
         }
         if (playing) pushPlayers();
@@ -501,8 +544,14 @@ function usePoseSync({
             const { session: now, self: me, playing: inGame } = live.current;
             if (!pose || !now || !inGame) return;
             const others = now.players.filter((seat) => seat !== me);
-            const wire = callGame.wireMessages(now.game, pose, lampsLit.current);
+            const wire = callGame.wireMessages(
+                now.game,
+                pose,
+                lampsLit.current,
+                aimSent.current
+            );
             lampsLit.current = wire.lit;
+            aimSent.current = wire.aiming === true;
             for (const message of wire.messages) sendActivity(others, message);
         },
         [sendActivity]
@@ -547,7 +596,7 @@ export function CallGamesButton({ activity }: { activity: CallActivity }) {
             </button>
             {open && (
                 <Dialog open onOpenChange={setOpen}>
-                    <DialogContent className="max-h-[85vh] max-w-md overflow-y-auto overscroll-contain">
+                    <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto overscroll-contain">
                         <DialogHeader>
                             <DialogTitle>{t("callGames.title")}</DialogTitle>
                             <DialogDescription>{t("callGames.synced")}</DialogDescription>
@@ -561,54 +610,16 @@ export function CallGamesButton({ activity }: { activity: CallActivity }) {
                                 {refusal(t, answer.reason)}
                             </p>
                         ) : (
-                            <ul className="flex flex-col gap-2">
-                                {answer.games.map((game) => {
-                                    const running = session?.game === game.id;
-                                    const other = session !== null && !running;
-                                    return (
-                                        <li
-                                            key={game.id}
-                                            className="flex min-w-0 items-center gap-3 rounded-md border p-3"
-                                        >
-                                            <Joystick className="size-5 shrink-0 text-muted-foreground" />
-                                            <div className="min-w-0 flex-1">
-                                                <p
-                                                    className="truncate font-medium"
-                                                    title={game.name}
-                                                >
-                                                    {game.name}
-                                                </p>
-                                                {running && session && (
-                                                    <p className="text-xs text-muted-foreground">
-                                                        {t("callGames.playing", {
-                                                            count: session.players.length
-                                                        })}
-                                                    </p>
-                                                )}
-                                                {other && (
-                                                    <p className="text-xs text-muted-foreground">
-                                                        {t("callGames.oneAtATime")}
-                                                    </p>
-                                                )}
-                                            </div>
-                                            <Button
-                                                size="sm"
-                                                disabled={
-                                                    activity.busy || other || (running && playing)
-                                                }
-                                                onClick={() => {
-                                                    activity.play(game.id);
-                                                    setOpen(false);
-                                                }}
-                                            >
-                                                {running
-                                                    ? t("callGames.join")
-                                                    : t("callGames.start")}
-                                            </Button>
-                                        </li>
-                                    );
-                                })}
-                            </ul>
+                            <CallGamesPicker
+                                games={answer.games}
+                                session={session}
+                                playing={playing}
+                                busy={activity.busy}
+                                onPick={(id) => {
+                                    activity.play(id);
+                                    setOpen(false);
+                                }}
+                            />
                         )}
                     </DialogContent>
                 </Dialog>

@@ -10,9 +10,15 @@
 
 import * as engine from "./engine";
 import type { Level } from "./ai";
-import { THINK_MS, computerAction } from "./computer";
+import { RACE_THINK_MS, THINK_MS, computerAction } from "./computer";
+import { isRaceKind } from "./race/rules";
+import { thinkInSlices } from "./chess/bot";
+import * as chessGame from "./chess/game";
+import * as chessBoard from "./chess/board";
+import type { ChessStrength } from "./chess/options";
 import { randomBytes, randomInt } from "node:crypto";
 import { CODE_ALPHABET, CODE_LENGTH } from "./schema";
+import type { HouseRules } from "./rules/options";
 import type { Action, PartyKind, Quiz, Reaction } from "./schema";
 
 /** How long a match nobody does anything in is kept. */
@@ -47,10 +53,21 @@ export type ChatMessage = {
     readonly name: string;
 } & ({ readonly text: string } | { readonly reaction: Reaction });
 
+/** The dashboard's conversation for a match whose seats all have accounts. */
+export interface MatchRooms {
+    open(code: string, userIds: readonly string[]): Promise<string>;
+    add(channelId: string, userId: string): Promise<void>;
+    remove(channelId: string, userId: string): Promise<void>;
+    close(channelId: string): Promise<void>;
+}
+
 export type PartyEvent =
     | { type: "view"; view: engine.MatchView }
     | { type: "chat"; message: ChatMessage }
     | { type: "history"; messages: readonly ChatMessage[] }
+    /** How the seats talk: the chat's own conversation (`guests` false, null
+     *  until a second account is seated), or lines between seats. */
+    | { type: "room"; guests: boolean; channelId: string | null }
     | { type: "closed" };
 
 interface Listener {
@@ -68,6 +85,13 @@ interface Entry {
     readonly screenToken: string;
     /** Whether somebody without an account may take a seat. */
     readonly guests: boolean;
+    /** Null where the match has no conversation: guests may sit, or a quiz. */
+    readonly rooms: MatchRooms | null;
+    /** The account behind each seat token that has one. */
+    readonly accounts: Map<string, string>;
+    channelId: string | null;
+    /** The conversation's writes, one after another. */
+    roomWork: Promise<void>;
     /** How much its quiz weighs in memory. */
     readonly held: number;
     match: engine.Match;
@@ -95,6 +119,8 @@ const store = globalThis as unknown as Record<symbol, Map<string, Entry> | undef
 const matches: Map<string, Entry> = (store[KEY] ??= new Map());
 
 const token = () => randomBytes(16).toString("hex");
+/** Dice nobody can guess. */
+const fair = () => randomInt(0, 2 ** 32) / 2 ** 32;
 
 const isHost = (entry: Entry, held: string) =>
     held === entry.hostToken || held === entry.screenToken;
@@ -187,10 +213,11 @@ function update(entry: Entry, match: engine.Match) {
  *  stands then: a move made meanwhile, or a rematch, is never answered twice. */
 function think(entry: Entry) {
     if (entry.thinking || entry.computers.size === 0) return;
+    if (entry.match.kind === "chess") return thinkChess(entry);
     const due = () => {
         for (const [playerId, level] of entry.computers) {
             const seat = entry.match.players.findIndex((each) => each.id === playerId);
-            if (seat !== 0 && seat !== 1) continue;
+            if (seat < 0) continue;
             const action = computerAction(entry.match, seat, level);
             if (action) return { playerId, action };
         }
@@ -206,17 +233,108 @@ function think(entry: Entry) {
             entry.match,
             { host: false, playerId: move.playerId },
             move.action,
-            Date.now()
+            Date.now(),
+            fair
         );
         if (next) update(entry, next);
+    }, isRaceKind(entry.match.kind) ? RACE_THINK_MS : THINK_MS);
+    entry.thinking.unref?.();
+}
+
+function onRoom(entry: Entry, work: (rooms: MatchRooms) => Promise<void>) {
+    const { rooms } = entry;
+    if (!rooms) return;
+    // The match is played whatever becomes of its conversation
+    entry.roomWork = entry.roomWork
+        .then(() => work(rooms))
+        .catch((error: unknown) => console.warn("arcade: match conversation failed", error));
+}
+
+/** Puts a newly seated account in the conversation, opening it on the second one. */
+function enterRoom(entry: Entry, userId: string) {
+    onRoom(entry, async (rooms) => {
+        if (entry.channelId) return rooms.add(entry.channelId, userId);
+        const ids = [...new Set([entry.ownerId, ...entry.accounts.values()])];
+        if (ids.length < 2) return;
+        entry.channelId = await rooms.open(entry.code, ids);
+        for (const listener of entry.listeners) deliver(listener, roomEvent(entry));
+    });
+}
+
+function roomEvent(entry: Entry): PartyEvent {
+    return { type: "room", guests: entry.rooms === null, channelId: entry.channelId };
+}
+
+/** For tests: the conversation writes asked for so far. */
+export function roomSettled(code: string): Promise<void> {
+    return matches.get(code)?.roomWork ?? Promise.resolve();
+}
+
+/** The computer's seat in a chess match, where it is the one to move. */
+function chessDue(match: engine.Match, computers: Map<string, Level>): string | null {
+    const id = match.players[match.turn]?.id;
+    return match.phase === "playing" && id && computers.has(id) ? id : null;
+}
+
+/** Searches in slices, so nobody else's request waits for a chess move, and
+ *  plays it only if the game is still the one that was searched. */
+function thinkChess(entry: Entry) {
+    if (!chessDue(entry.match, entry.computers)) return;
+    entry.thinking = setTimeout(async () => {
+        const state = entry.match.chess;
+        const playerId = chessDue(entry.match, entry.computers);
+        const current = () => matches.get(entry.code) === entry && entry.match.chess === state;
+        let move: number | null = null;
+        try {
+            if (state && playerId)
+                move = await thinkInSlices(
+                    state,
+                    entry.match.rules.strength as ChessStrength,
+                    current
+                );
+        } catch (error) {
+            console.error("arcade: the chess computer failed", error);
+            entry.thinking = null;
+            return;
+        }
+        entry.thinking = null;
+        if (matches.get(entry.code) !== entry) return;
+        const next =
+            move !== null && playerId && current()
+                ? engine.act(
+                      entry.match,
+                      { host: false, playerId },
+                      chessAnswer(move),
+                      Date.now()
+                  )
+                : null;
+        if (next) update(entry, next);
+        // Taken back or started again while searching: the new position is due
+        else if (!current()) think(entry);
     }, THINK_MS);
     entry.thinking.unref?.();
+}
+
+/** A searched move as the action a player would send. */
+function chessAnswer(move: number): Extract<Action, { type: "move" }> {
+    const promotion = chessBoard.promotionOf(move);
+    const letter = (Object.keys(chessGame.PROMOTIONS) as chessGame.Promotion[]).find(
+        (each) => chessGame.PROMOTIONS[each] === promotion
+    );
+    return {
+        type: "move",
+        move: chessBoard.fromOf(move) * 64 + chessBoard.toOf(move),
+        ...(letter ? { promotion: letter } : {})
+    };
 }
 
 function drop(code: string) {
     const entry = matches.get(code);
     if (!entry) return;
     matches.delete(code);
+    onRoom(entry, async (rooms) => {
+        if (entry.channelId) await rooms.close(entry.channelId);
+    });
     if (entry.clock) clearTimeout(entry.clock);
     if (entry.thinking) clearTimeout(entry.thinking);
     if (entry.pending) clearTimeout(entry.pending.timer);
@@ -268,6 +386,9 @@ export function openMatch(options: {
     quiz: Quiz | null;
     guests: boolean;
     playAs: string | null;
+    rooms?: MatchRooms;
+    /** Checked by whoever opens it; the standard ones where left out. */
+    rules?: HouseRules;
 }): { code: string; token: string; screen: string } | null {
     const owned = [...matches.values()].filter((each) => each.ownerId === options.ownerId);
     // The owner's oldest makes way: an abandoned tab leaves one behind
@@ -280,8 +401,12 @@ export function openMatch(options: {
         hostToken: token(),
         screenToken: token(),
         guests: options.guests,
+        rooms: options.guests || options.kind === "quiz" ? null : (options.rooms ?? null),
+        accounts: new Map(),
+        channelId: null,
+        roomWork: Promise.resolve(),
         held,
-        match: engine.createMatch(options.kind, { quiz: options.quiz }),
+        match: engine.createMatch(options.kind, { quiz: options.quiz, rules: options.rules }),
         players: new Map(),
         listeners: new Set(),
         recent: new Map(),
@@ -331,7 +456,8 @@ export function hostsMatch(code: string, held: string, ownerId: string): PartyKi
 
 export function joinByCode(
     code: string,
-    name: string
+    name: string,
+    userId?: string
 ): { token: string } | "missing" | "full" | "taken" {
     const entry = matches.get(code);
     if (!entry) return "missing";
@@ -346,6 +472,10 @@ export function joinByCode(
     const held = token();
     entry.players.set(held, id);
     update(entry, next);
+    if (userId) {
+        entry.accounts.set(held, userId);
+        enterRoom(entry, userId);
+    }
     return { token: held };
 }
 
@@ -363,7 +493,7 @@ export function actInMatch(
     entry.recent.set(held, [...recent, now]);
     if (action.type === "computer") return seatComputer(entry, actor, action) ? "ok" : "refused";
     if (action.type === "chat" || action.type === "react") return talk(entry, actor, action, now);
-    const next = engine.act(entry.match, actor, action, now);
+    const next = engine.act(entry.match, actor, action, now, fair);
     if (!next) return "refused";
     update(entry, next);
     const freed =
@@ -373,6 +503,17 @@ export function actInMatch(
         for (const [other, playerId] of entry.players) {
             if (playerId !== freed) continue;
             entry.players.delete(other);
+            const userId = entry.accounts.get(other);
+            entry.accounts.delete(other);
+            // Out of the conversation once no seat of theirs is left
+            if (
+                userId &&
+                userId !== entry.ownerId &&
+                ![...entry.accounts.values()].includes(userId)
+            )
+                onRoom(entry, async (rooms) => {
+                    if (entry.channelId) await rooms.remove(entry.channelId, userId);
+                });
             for (const listener of entry.listeners) {
                 if (listener.token !== other) continue;
                 deliver(listener, { type: "closed" });
@@ -426,7 +567,8 @@ function seatComputer(
     action: Extract<Action, { type: "computer" }>
 ): boolean {
     if (!actor.host || entry.match.kind === "quiz" || entry.match.phase !== "lobby") return false;
-    if (entry.computers.size > 0) return false;
+    // A race has room for several; the other games take one
+    if (entry.computers.size > 0 && !isRaceKind(entry.match.kind)) return false;
     const id = token();
     const next = engine.joinMatch(entry.match, { id, name: action.name, computer: true });
     if (!next) return false;
@@ -461,6 +603,7 @@ export function watchMatch(
     const listener: Listener = { token: held, send, end };
     entry.listeners.add(listener);
     send({ type: "view", view: viewOf(entry, actor, held) });
+    if (entry.match.kind !== "quiz") send(roomEvent(entry));
     if (entry.messages.length) send({ type: "history", messages: [...entry.messages] });
     return () => void entry.listeners.delete(listener);
 }

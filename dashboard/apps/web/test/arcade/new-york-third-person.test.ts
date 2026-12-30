@@ -3,9 +3,10 @@
  * orbit's pitch limits and recenter timer, and the spring arm's length for a hit.
  */
 
+import "../../../arcade/game/new-york/engine/setup.js";
 import { describe, expect, it } from "vitest";
 
-import * as rules from "../../../arcade/game/new-york/engine/player-rules.js";
+import * as rules from "../../../arcade/engine/shooter/player/player-rules.js";
 
 const { VEHICLE_CAMERA } = rules;
 
