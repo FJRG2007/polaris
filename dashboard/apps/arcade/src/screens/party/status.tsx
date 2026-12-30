@@ -8,6 +8,8 @@ import { Confetti } from "../kit/celebrate";
 import { SEAT_COLORS } from "../kit/palette";
 import type { MatchProps } from "./match-view";
 import { PlayerHeader } from "../kit/player-header";
+import { useState } from "react";
+import { GameOverBanner, type GameOutcome } from "../kit/game-over-banner";
 
 /** For games with more than two seats, which the view's own fields cannot say. */
 export interface Seats {
@@ -27,6 +29,8 @@ export function BoardStatus({
     seats
 }: MatchProps & { seats?: Seats }) {
     const t = useArcadeT();
+    // One line per ending, kept for as long as the ending is shown
+    const [pick] = useState(() => Math.floor(Math.random() * 3));
     const { you } = view;
     const winner = seats ? seats.winner : view.winner;
     const turn = seats ? seats.turn : view.turn;
@@ -56,6 +60,25 @@ export function BoardStatus({
     const colors =
         seats?.colors ??
         (view.chess?.white === 1 ? [...SEAT_COLORS.chess].reverse() : SEAT_COLORS[view.kind]);
+    const champion = over && typeof winner === "number" ? winner : null;
+    const outcome: GameOutcome =
+        champion === null ? "draw" : mine === null ? "winner" : lost ? "lost" : "won";
+    const winnerName = champion === null ? "" : name(champion);
+    const lines: Record<GameOutcome, readonly string[]> = {
+        won: [t("party.over.won1"), t("party.over.won2"), t("party.over.won3")],
+        lost: [t("party.over.lost1"), t("party.over.lost2"), t("party.over.lost3")],
+        winner: [
+            t("party.over.winner1", { name: winnerName }),
+            t("party.over.winner2", { name: winnerName }),
+            t("party.over.winner3", { name: winnerName })
+        ],
+        draw: [t("party.over.draw1"), t("party.over.draw2"), t("party.over.draw3")]
+    };
+    const rematch = over && !coach && (you.host || seated) && (
+        <Button size="lg" className="kit-rise" data-cursor onClick={() => send({ type: "rematch" })}>
+            {t("party.again")}
+        </Button>
+    );
     return (
         <div className="flex w-full min-w-0 shrink-0 flex-col items-center gap-2 text-center">
             <PlayerHeader
@@ -64,28 +87,25 @@ export function BoardStatus({
                 colors={colors}
                 clock={view.clock}
             />
-            <p
-                key={line}
-                className={cn(
-                    "max-w-full break-words font-bold",
-                    over ? "kit-pop text-3xl sm:text-4xl" : "kit-slide text-xl",
-                    lost && "text-muted-foreground"
-                )}
-                aria-live="polite"
-            >
-                {line}
-            </p>
-            {over && winner !== "draw" && winner !== null && !lost && <Confetti />}
-            {over && !coach && (you.host || seated) && (
-                <Button
-                    size="lg"
-                    className="kit-rise"
-                    data-cursor
-                    onClick={() => send({ type: "rematch" })}
+            {over && line ? (
+                <GameOverBanner
+                    outcome={outcome}
+                    title={line}
+                    line={lines[outcome][pick]}
+                    winner={champion === null ? undefined : winnerName}
+                    color={champion === null ? undefined : colors[champion]}
                 >
-                    {t("party.again")}
-                </Button>
+                    {rematch}
+                </GameOverBanner>
+            ) : (
+                <>
+                    <p key={line} className="kit-slide max-w-full break-words text-xl font-bold" aria-live="polite">
+                        {line}
+                    </p>
+                    {rematch}
+                </>
             )}
+            {champion !== null && !lost && <Confetti />}
         </div>
     );
 }
