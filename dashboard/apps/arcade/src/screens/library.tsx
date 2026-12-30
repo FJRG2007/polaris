@@ -8,6 +8,7 @@
 import Link from "next/link";
 import { useArcadeT } from "./i18n";
 import { GameCover } from "./game-cover";
+import { LiveTvCard } from "./live/tv";
 import { PlayOnTv, useHasTv } from "./play-on-tv";
 import { GAMES } from "../games/registry";
 import { useEffect, useMemo, useState } from "react";
@@ -171,8 +172,8 @@ export function GamesScreen({ together }: { together: boolean }) {
                                                     {t(`games.${game.id}.name` as never)}
                                                 </p>
                                                 <p className="text-xs text-muted-foreground">
-                                                    {game.party
-                                                        ? t("party.card")
+                                                    {game.party || game.live
+                                                        ? t(game.live ? "live.card" : "party.card")
                                                         : game.multiplayer
                                                           ? t("multiplayer")
                                                           : t("solo")}
@@ -199,7 +200,10 @@ export function GamesScreen({ together }: { together: boolean }) {
                                                     {t("play")}
                                                 </Link>
                                             </Button>
-                                            {hasTv && (!game.party || together) && (
+                                            {hasTv && together && game.live && (
+                                                <LiveTvCard gameId={game.id} kind={game.live} />
+                                            )}
+                                            {hasTv && !game.live && (!game.party || together) && (
                                                 <PlayOnTv gameId={game.id} party={game.party} />
                                             )}
                                         </div>
