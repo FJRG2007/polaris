@@ -16,7 +16,7 @@
  * and time out.
  */
 
-import { MAXIMIZED_DIALOG, useTerminalLayout } from "@/lib/use-terminal-layout";
+import { MAXIMIZED_DIALOG, SHELL_DIALOG, keepEscapeInTerminal, useTerminalLayout } from "@/lib/use-terminal-layout";
 import Link from "next/link";
 import { HostDialog } from "./host-dialog";
 import { listedRowId } from "@/components/already-listed";
@@ -820,7 +820,8 @@ function ShellDialog({ server, onClose }: { server: ServerRow | null; onClose: (
     return (
         <Dialog open={server !== null} onOpenChange={(next) => !next && onClose()}>
             <DialogContent
-                className={terminalLayout.layout.maximized ? MAXIMIZED_DIALOG : "max-w-3xl"}
+                className={terminalLayout.layout.maximized ? MAXIMIZED_DIALOG : SHELL_DIALOG}
+                    onEscapeKeyDown={keepEscapeInTerminal}
             >
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">

@@ -86,7 +86,6 @@ export function ServerTerminals({
     const dialogOf = (): Element | null =>
         rootRef.current?.closest("[role=dialog]") ?? rootRef.current;
     const isFullscreen = fullscreen !== null && fullscreen === dialogOf();
-    const filled = Boolean(maximize?.on) || isFullscreen;
     // Read through a ref so a new translator identity never refetches the list.
     const tRef = useRef(t);
     tRef.current = t;
@@ -213,7 +212,7 @@ export function ServerTerminals({
     const panelRoot = active === PENDING ? pendingRoot : activeSession?.mode === "ssh-root";
 
     return (
-        <div ref={rootRef} className={cn("flex min-w-0 flex-col gap-2", filled && "min-h-0 flex-1")}>
+        <div ref={rootRef} className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
             <div className="flex min-w-0 items-center gap-1">
                 <div
                     className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
@@ -352,7 +351,7 @@ export function ServerTerminals({
                             : undefined
                     }
                     onMoved={setMovedTo}
-                    fill={filled}
+                    fill
                     menuContainer={isFullscreen ? (fullscreen as HTMLElement) : null}
                     toolbar={
                         <>
@@ -388,12 +387,7 @@ export function ServerTerminals({
                     findServer={findServer}
                 />
             ) : listing ? (
-                <div
-                    className={cn(
-                        "flex flex-col items-center justify-center gap-3 rounded-md border border-dashed text-center text-xs text-muted-foreground",
-                        filled ? "min-h-40 flex-1" : "h-80"
-                    )}
-                >
+                <div className="flex min-h-40 flex-1 flex-col items-center justify-center gap-3 rounded-md border border-dashed text-center text-xs text-muted-foreground">
                     <p className="max-w-sm px-4">
                         {atCap
                             ? t("terminal.sessions.limit", { cap: listing.cap })
@@ -406,7 +400,7 @@ export function ServerTerminals({
                     )}
                 </div>
             ) : (
-                <Skeleton className={cn("w-full", filled ? "min-h-40 flex-1" : "h-80")} />
+                <Skeleton className="min-h-40 w-full flex-1" />
             )}
 
             {listing ? (

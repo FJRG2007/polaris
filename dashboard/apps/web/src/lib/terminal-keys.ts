@@ -160,6 +160,27 @@ export function clipboardShortcut(
     return key === "v" ? "paste" : null;
 }
 
+/**
+ * The key that opens the find bar, as VS Code's terminal reads it: Ctrl+F (Cmd+F
+ * on a Mac), and Ctrl+Shift+F everywhere. While a full-screen program holds the
+ * screen (`alternate`), plain Ctrl+F is its own.
+ */
+export function isFindShortcut(event: ShortcutEvent, mac: boolean, alternate = false): boolean {
+    if (event.altKey || event.key.toLowerCase() !== "f" || !(event.ctrlKey || event.metaKey)) return false;
+    if (event.shiftKey) return true;
+    return mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey && !alternate;
+}
+
+/**
+ * Select all, as Windows Terminal binds it: Ctrl+Shift+A, or Cmd+A on a Mac.
+ * Plain Ctrl+A is the shell's (start of the line in readline, tmux's and
+ * screen's prefix), which is why VS Code leaves it unbound too.
+ */
+export function isSelectAllShortcut(event: ShortcutEvent, mac: boolean): boolean {
+    if (event.altKey || event.key.toLowerCase() !== "a") return false;
+    return mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && event.shiftKey && !event.metaKey;
+}
+
 /** Whether this device's shortcuts use Cmd rather than Ctrl. */
 export function isMacPlatform(platform: string): boolean {
     return /Mac|iPhone|iPad|iPod/i.test(platform);

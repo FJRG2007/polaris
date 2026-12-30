@@ -25,6 +25,7 @@ import {
     DropdownMenuTrigger,
     MenuShortcut
 } from "@polaris/ui";
+import { createPortal } from "react-dom";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
     ArrowDown,
@@ -115,11 +116,23 @@ function bufferLines(term: Terminal): string[] {
     return lines;
 }
 
-/** Ctrl+Shift+F (Cmd+Shift+F on a Mac): open the find bar. Plain Ctrl+F stays
- *  with the shell, where it is a key readline and editors use. */
-export function isFindShortcut(event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey">): boolean {
-    return (event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey && event.key.toLowerCase() === "f";
+/**
+ * Waits for the animations moving `node` - a dialog zooming open - to end. xterm
+ * measures its character cell from the screen, so a terminal opened inside a
+ * scaled box keeps the wrong cell size and reflows under the reader's eyes.
+ */
+async function settled(node: Element): Promise<void> {
+    const moving = (document.getAnimations?.() ?? []).filter((animation) => {
+        const effect = animation.effect as KeyframeEffect | null;
+        // An endless one (a skeleton's pulse) would never let it open.
+        return Boolean(effect?.target?.contains(node)) && effect?.getComputedTiming().endTime !== Infinity;
+    });
+    await Promise.all(moving.map((animation) => animation.finished.catch(() => undefined)));
 }
+
+/** How long the box must hold still before the terminal is fitted to it again:
+ *  every fit reflows the text and tells the shell its size changed. */
+const REFIT_DELAY_MS = 80;
 
 /** Whether this is a touch screen, kept current. */
 function useCoarsePointer(): boolean {
@@ -239,6 +252,8 @@ export function TerminalView({
             term.loadAddon(finder);
             setSearch(finder);
             undo.push(() => setSearch(null));
+            await settled(mount);
+            if (disposed) return;
             term.open(mount);
             drawOnGpu(term, WebglAddon);
             const refit = (): void => {
@@ -256,10 +271,19 @@ export function TerminalView({
             // shell asked for it - with no clipboard permission to ask for.
             const mac = keys.isMacPlatform(navigator.platform ?? "");
             term.attachCustomKeyEventHandler((event) => {
-                if (isFindShortcut(event)) {
+                // A full-screen program (vim, less) keeps its own Ctrl+F.
+                const alternate = term.buffer.active.type === "alternate";
+                if (keys.isFindShortcut(event, mac, alternate)) {
                     if (event.type === "keydown") {
                         event.preventDefault();
                         setFinding(true);
+                    }
+                    return false;
+                }
+                if (keys.isSelectAllShortcut(event, mac)) {
+                    if (event.type === "keydown") {
+                        event.preventDefault();
+                        term.selectAll();
                     }
                     return false;
                 }
@@ -289,17 +313,27 @@ export function TerminalView({
             });
             undo.push(() => onData.dispose());
             // Every size change - the window, the dialog filling it, full screen,
-            // a phone's keyboard - refits.
-            let frame = 0;
+            // a phone's keyboard - refits, once the box has held still.
+            let timer: ReturnType<typeof setTimeout> | undefined;
             const observer = new ResizeObserver(() => {
-                cancelAnimationFrame(frame);
-                frame = requestAnimationFrame(refit);
+                clearTimeout(timer);
+                timer = setTimeout(refit, REFIT_DELAY_MS);
             });
             observer.observe(mount);
             undo.push(() => {
-                cancelAnimationFrame(frame);
+                clearTimeout(timer);
                 observer.disconnect();
             });
+            // Opened in a dialog, what is typed goes to the shell without a click
+            // first - unless somebody is already in a field of it.
+            if (
+                !readOnly &&
+                mount.closest("[role=dialog]") &&
+                !document.activeElement?.closest("input, textarea") &&
+                !window.matchMedia?.("(pointer: coarse)").matches
+            ) {
+                term.focus();
+            }
 
             const stop = transportRef.current({
                 write: (data, drawn) => term.write(data, drawn),
@@ -448,14 +482,23 @@ export function TerminalView({
                 <div ref={mountRef} data-terminal-mount className="size-full min-w-0 overflow-hidden" />
             </div>
             <DropdownMenu open={menu !== null} onOpenChange={(open) => (open ? undefined : setMenu(null))}>
-                <DropdownMenuTrigger asChild>
-                    <span
-                        aria-hidden
-                        tabIndex={-1}
-                        className="pointer-events-none fixed size-0"
-                        style={{ left: menu?.x ?? 0, top: menu?.y ?? 0 }}
-                    />
-                </DropdownMenuTrigger>
+                {/* The anchor sits outside any dialog: a dialog is moved with a
+                    transform, which would make `fixed` count from its corner and
+                    open the menu away from the pointer. */}
+                {menu
+                    ? createPortal(
+                          <DropdownMenuTrigger asChild>
+                              <span
+                                  aria-hidden
+                                  tabIndex={-1}
+                                  data-terminal-menu-anchor
+                                  className="pointer-events-none fixed size-0"
+                                  style={{ left: menu.x, top: menu.y }}
+                              />
+                          </DropdownMenuTrigger>,
+                          menuContainer ?? document.body
+                      )
+                    : null}
                 {menu ? (
                     <DropdownMenuContent
                         align="start"
@@ -492,11 +535,12 @@ export function TerminalView({
                         >
                             <Search />
                             {t("terminal.menu.find")}
-                            <MenuShortcut keys="Mod+Shift+F" />
+                            <MenuShortcut keys="Mod+F" />
                         </DropdownMenuItem>
                         <DropdownMenuItem onSelect={() => live.current?.term.selectAll()}>
                             <TextSelect />
                             {t("terminal.menu.selectAll")}
+                            <MenuShortcut keys="Mod+Shift+A" />
                         </DropdownMenuItem>
                         <DropdownMenuItem onSelect={() => live.current?.term.clear()}>
                             <Eraser />

@@ -14,7 +14,7 @@
  * so, rather than hanging on a shell that will not connect.
  */
 
-import { MAXIMIZED_DIALOG, useTerminalLayout } from "@/lib/use-terminal-layout";
+import { MAXIMIZED_DIALOG, SHELL_DIALOG, keepEscapeInTerminal, useTerminalLayout } from "@/lib/use-terminal-layout";
 import Link from "next/link";
 import { LOCAL_SERVER_ID } from "@polaris/core";
 import { useState } from "react";
@@ -450,7 +450,8 @@ export function ServerDetail({
                 rather than leaving one attached in the background. */}
             <Dialog open={shellOpen} onOpenChange={setShellOpen}>
                 <DialogContent
-                    className={terminalLayout.layout.maximized ? MAXIMIZED_DIALOG : "max-w-3xl"}
+                    className={terminalLayout.layout.maximized ? MAXIMIZED_DIALOG : SHELL_DIALOG}
+                    onEscapeKeyDown={keepEscapeInTerminal}
                 >
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">

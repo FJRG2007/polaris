@@ -15,7 +15,7 @@ vi.mock("@/components/i18n/i18n-provider", () => ({
 }));
 
 const { TerminalFindBar } = await import("@/app/(app)/apps/deploy/terminal-find-bar");
-const { isFindShortcut } = await import("@/app/(app)/apps/deploy/terminal-view");
+const { isFindShortcut, isSelectAllShortcut } = await import("@/lib/terminal-keys");
 
 function fakeSearch() {
     let listener: ((results: { resultIndex: number; resultCount: number }) => void) | null = null;
@@ -91,11 +91,26 @@ describe("terminal find bar", () => {
         expect(search.clearDecorations).toHaveBeenCalled();
     });
 
-    it("opens on Ctrl+Shift+F or Cmd+Shift+F, never on a plain Ctrl+F the shell uses", () => {
-        const key = (over: Partial<KeyboardEvent>) => ({ key: "F", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...over });
-        expect(isFindShortcut(key({ ctrlKey: true, shiftKey: true }))).toBe(true);
-        expect(isFindShortcut(key({ metaKey: true, shiftKey: true, key: "f" }))).toBe(true);
-        expect(isFindShortcut(key({ ctrlKey: true, key: "f" }))).toBe(false);
-        expect(isFindShortcut(key({ ctrlKey: true, shiftKey: true, altKey: true }))).toBe(false);
+    const press = (over: Partial<KeyboardEvent>) => ({ type: "keydown", key: "f", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...over });
+
+    it("opens on Ctrl+F, Cmd+F and their Shift forms", () => {
+        expect(isFindShortcut(press({ ctrlKey: true }), false)).toBe(true);
+        expect(isFindShortcut(press({ metaKey: true }), true)).toBe(true);
+        expect(isFindShortcut(press({ ctrlKey: true, shiftKey: true, key: "F" }), false)).toBe(true);
+        expect(isFindShortcut(press({ ctrlKey: true, altKey: true }), false)).toBe(false);
+        // On a Mac, Ctrl+F is still the shell's.
+        expect(isFindShortcut(press({ ctrlKey: true }), true)).toBe(false);
+    });
+
+    it("leaves Ctrl+F to a full-screen program, and keeps Ctrl+Shift+F", () => {
+        expect(isFindShortcut(press({ ctrlKey: true }), false, true)).toBe(false);
+        expect(isFindShortcut(press({ ctrlKey: true, shiftKey: true }), false, true)).toBe(true);
+    });
+
+    it("selects all on Ctrl+Shift+A or Cmd+A, never on the shell's Ctrl+A", () => {
+        expect(isSelectAllShortcut(press({ key: "A", ctrlKey: true, shiftKey: true }), false)).toBe(true);
+        expect(isSelectAllShortcut(press({ key: "a", metaKey: true }), true)).toBe(true);
+        expect(isSelectAllShortcut(press({ key: "a", ctrlKey: true }), false)).toBe(false);
+        expect(isSelectAllShortcut(press({ key: "a", ctrlKey: true }), true)).toBe(false);
     });
 });
