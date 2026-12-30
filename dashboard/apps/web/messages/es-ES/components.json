@@ -2506,6 +2506,17 @@
         "dismiss": "Descartar"
     },
     "diskHealth": {
+        "repair": {
+            "button": "Reparar",
+            "title": "¿Reiniciar {name} para reparar su disco?",
+            "description": "Se reinicia en un minuto y revisa todo el disco antes de arrancar; si es grande puede tardar varios minutos. Mientras tanto se para todo lo que tiene: haz antes una copia o mueve sus servicios a otro servidor.",
+            "confirm": "Reiniciar y reparar",
+            "scheduled": "Se reinicia en un minuto. Este aviso desaparece cuando el disco quede reparado.",
+            "notNow": "Una revisión no arreglaría esto. Copia los datos a otro disco.",
+            "read-only": "El disco ya no admite cambios. Copia los datos a otro disco.",
+            "unsupported": "Polaris no puede reparar el disco de este tipo de servidor.",
+            "unreachable": "El servidor no respondió. Vuelve a probar."
+        },
         "copy": "Copiar ahora",
         "copying": "Copiando",
         "copied": "Polaris está copiando sus propios datos fuera de esta máquina.",

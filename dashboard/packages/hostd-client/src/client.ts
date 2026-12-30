@@ -296,7 +296,8 @@ export class HostdClient {
             | "reserve-on"
             | "reserve-off"
             | "watchdog-on"
-            | "watchdog-off",
+            | "watchdog-off"
+            | "disk-repair",
         target: { package?: string; version?: string; apply?: string; ports?: string[] } = {}
     ): Promise<{ exitCode: number; output: string } | "busy" | "timeout" | null> {
         const response = await this.call(

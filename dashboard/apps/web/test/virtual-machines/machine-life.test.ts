@@ -108,6 +108,23 @@ describe("copying", () => {
         expect(kept.events).toEqual([expect.objectContaining({ name: "virtual-machines.instance-created", payload: expect.objectContaining({ instance: "web-2" }) })]);
     });
 
+    it("has a virtual machine write down what it holds before its disk is copied", async () => {
+        incus.instances = [{ ...machine("web-1", "Running"), type: "virtual-machine" }];
+        await machines.copy(USER, target, "web-2", null);
+        const asked = writes();
+        const exec = incus.seen.find((one) => one.path === "/1.0/instances/web-1/exec");
+        expect(JSON.parse(exec!.body.toString()).command).toEqual(["sync"]);
+        expect(asked[0]).toBe("POST /1.0/instances/web-1/exec");
+        expect(asked.indexOf("POST /1.0/instances/web-1/snapshots")).toBeGreaterThan(0);
+        expect(statusOf("web-2")).toBe("Running");
+    });
+
+    it("copies one that is off as it is", async () => {
+        incus.instances = [{ ...machine("web-1", "Stopped"), type: "virtual-machine" }];
+        await machines.copy(USER, target, "web-2", null);
+        expect(writes()).toEqual(["POST /1.0/instances"]);
+    });
+
     it("removes the snapshot it took when the copy fails, and says so in the history", async () => {
         incus.failOperationOf = "POST /1.0/instances";
         await expect(machines.copy(USER, target, "web-2", null)).rejects.toMatchObject({ code: "refused" });

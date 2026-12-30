@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import { connect as tcpConnect } from "node:net";
 import { spawnSync } from "node:child_process";
 import { installSteps } from "../../../../virtual-machines/src/lib/install-plan";
+import { DISK_REPAIR_SCRIPT } from "../../../src/lib/disk-health/repair-script";
 import { WATCHDOG_SCRIPTS } from "../../../src/lib/overload-guard/watchdog-scripts";
 import { decodeTrustToken } from "../../../../virtual-machines/src/model/catalog";
 import { IncusEngine } from "../../../../virtual-machines/src/lib/engine/incus";
@@ -128,7 +129,7 @@ async function liveMove(one: IncusEngine, two: IncusEngine): Promise<void> {
     step("live move: a machine writing its clock");
 
     let bytes = 0;
-    await one.moveTo(two, name, { live: true, whileRunning: false, refresh: false }, (count) => (bytes += count));
+    await one.moveTo(two, name, { live: true, whileRunning: false, refresh: false, without: [] }, (count) => (bytes += count));
     step(`live move: moved, ${(bytes / 1024 / 1024).toFixed(0)} MiB`);
     assert.equal(await status(two, name), "Running");
     const left = await status(one, name);
@@ -151,16 +152,29 @@ async function liveMove(one: IncusEngine, two: IncusEngine): Promise<void> {
 /** One that cannot move while it runs: copied running, then the rest while it is off. */
 async function shortStop(one: IncusEngine, two: IncusEngine, name: string): Promise<void> {
     await sh(one, name, "echo first > /root/kept; sync");
-    await one.moveTo(two, name, { live: false, whileRunning: true, refresh: false }, () => {});
+    await one.moveTo(two, name, { live: false, whileRunning: true, refresh: false, without: [] }, () => {});
     step(`${name}: copied while it runs`);
     await sh(one, name, "echo second > /root/kept; sync");
     const off = Date.now();
     await one.power(name, "stop", false);
-    await one.moveTo(two, name, { live: false, whileRunning: false, refresh: true }, () => {});
+    await one.moveTo(two, name, { live: false, whileRunning: false, refresh: true, without: [] }, () => {});
     await two.power(name, "start", false);
     console.log(`${name}: off for ${((Date.now() - off) / 1000).toFixed(1)}s`);
     assert.equal(await sh(two, name, "cat /root/kept"), "second");
     step(`${name}: moved with a short stop`);
+}
+
+/** Wait for a machine to come back from a restart. Answers how long it took. */
+async function restarted(one: IncusEngine, name: string, boot: string): Promise<number> {
+    const at = Date.now();
+    for (let now = boot; now === boot; ) {
+        assert.ok(Date.now() - at < 8 * 60_000, "it came back");
+        await sleep(5000);
+        now = await one
+            .exec(name, { argv: ["cat", "/proc/sys/kernel/random/boot_id"] })
+            .then((done) => done.stdout.trim() || boot, () => boot);
+    }
+    return Math.round((Date.now() - at) / 1000);
 }
 
 /** A server that freezes comes back by itself, and would again: its first process is
@@ -172,17 +186,8 @@ async function frozen(one: IncusEngine): Promise<void> {
     const boot = await sh(one, name, "cat /proc/sys/kernel/random/boot_id", 120);
     assert.match(await sh(one, name, WATCHDOG_SCRIPTS["watchdog-on"]), /POLARIS_WATCHDOG=own/);
     assert.match(await sh(one, name, WATCHDOG_SCRIPTS["watchdog-on"]), /POLARIS_WATCHDOG=own/);
-    const at = Date.now();
     await sh(one, name, "kill -SEGV 1", 0);
-    let now = boot;
-    while (now === boot) {
-        assert.ok(Date.now() - at < 8 * 60_000, "it came back");
-        await sleep(5000);
-        now = await one
-            .exec(name, { argv: ["cat", "/proc/sys/kernel/random/boot_id"] })
-            .then((done) => done.stdout.trim() || boot, () => boot);
-    }
-    console.log(`back ${Math.round((Date.now() - at) / 1000)} s after it froze`);
+    console.log(`back ${await restarted(one, name, boot)} s after it froze`);
     let held = "0";
     for (let tries = 0; held === "0" && tries < 30; tries += 1) {
         await sleep(2000);
@@ -191,9 +196,28 @@ async function frozen(one: IncusEngine): Promise<void> {
     assert.equal(held, "1", "and it is watched again after the restart");
     assert.match(await sh(one, name, WATCHDOG_SCRIPTS["watchdog-off"]), /POLARIS_WATCHDOG=off/);
     assert.equal(await sh(one, name, holds), "0");
+    step("a frozen server restarted by itself");
+
+    // The same server with a damaged disk: mended before it is used, once.
+    const damage = "cat /sys/fs/ext4/*/errors_count | sort -n | tail -1";
+    await sh(one, name, "for f in /sys/fs/ext4/*/trigger_fs_error; do echo test > $f; done; sync; sleep 6");
+    assert.notEqual(await sh(one, name, damage), "0");
+    const before = await sh(one, name, "cat /proc/sys/kernel/random/boot_id");
+    const said = await sh(one, name, DISK_REPAIR_SCRIPT);
+    console.log(`with a damaged disk: ${said}`);
+    assert.match(said, /POLARIS_DISK_REPAIR=scheduled/);
+    console.log(`back ${await restarted(one, name, before)} s after it was asked to`);
+    assert.match(await sh(one, name, "cat /proc/cmdline"), /fsck.repair=yes/);
+    assert.equal(await sh(one, name, damage), "0", "the disk is mended");
+    let left = "1";
+    for (let tries = 0; left !== "0" && tries < 60; tries += 1) {
+        await sleep(2000);
+        left = await sh(one, name, "ls /etc/default/grub.d/*polaris* /etc/systemd/system/polaris-disk* 2>/dev/null | wc -l; ! grep -q fsck.repair /boot/grub/grub.cfg || echo 1");
+    }
+    assert.equal(left, "0", "and the next restart is an ordinary one");
     await one.power(name, "stop", true);
     await one.deleteInstance(name);
-    step("a frozen server restarted by itself");
+    step("a damaged disk was mended");
 }
 
 /** The distribution's old Incus brought up to date under a machine that is on. */

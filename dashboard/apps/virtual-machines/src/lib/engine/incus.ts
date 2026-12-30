@@ -142,6 +142,9 @@ export function scheduleOf(config: Readonly<Record<string, unknown>>): SnapshotS
     return { every: known ?? (text === "@midnight" ? "daily" : "other"), keepDays: days ? Number(days) : null };
 }
 
+/** Longest a snapshot waits for the machine to write down what it holds. */
+const SETTLE_MS = 20_000;
+
 /** The most of a command's output that is kept, of each stream. */
 const MAX_OUTPUT = 256 * 1024;
 
@@ -616,7 +619,26 @@ export class IncusEngine implements VmEngine {
         return rows.data.map((row) => ({ name: row.name, createdAt: row.created_at ?? null, stateful: row.stateful }));
     }
 
+    /**
+     * Have a running virtual machine write down what it still holds in memory. A
+     * snapshot is of its disk alone, so without this a file saved a moment before is
+     * missing from it. As much as the machine allows: one that does not answer, or has
+     * no such program, is snapshotted as its disk is.
+     */
+    private async settleDisk(name: string): Promise<void> {
+        const machine = z
+            .object({ type: z.string(), status: z.string() })
+            .safeParse(await this.call("GET", this.instance(name)).catch(() => null));
+        if (!machine.success || machine.data.type !== "virtual-machine" || machine.data.status !== "Running") return;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([
+            this.exec(name, { argv: ["sync"] }).catch(() => {}),
+            new Promise((done) => (timer = setTimeout(done, SETTLE_MS)))
+        ]).finally(() => clearTimeout(timer));
+    }
+
     async createSnapshot(name: string, snapshot: string, expiresAt?: Date): Promise<void> {
+        await this.settleDisk(name);
         await this.call("POST", `${this.instance(name)}/snapshots`, {
             name: snapshot,
             stateful: false,

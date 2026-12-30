@@ -24,6 +24,7 @@ const FILES = [
     "service-source-cards.tsx",
     "edge-settings.tsx",
     "maintenance-cards.tsx",
+    "password-card.tsx",
     "service-login.tsx",
     "deploy-behaviour-section.tsx",
     "scaling-section.tsx",

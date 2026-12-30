@@ -977,6 +977,7 @@
     "server.command.queue": "Queued a server command",
     "server.command.run": "Ran a server command",
     "server.container.removed": "Removed a container from a server",
+    "server.disk-health.repair": "Repaired a server's disk",
     "server.disk-health.copied": "Copied Polaris's own data off a failing disk",
     "server.edge.prepare": "Prepared a server's edge",
     "server.environment": "Changed a server's environment",

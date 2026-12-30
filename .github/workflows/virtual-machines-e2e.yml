@@ -16,6 +16,7 @@ on:
     paths:
       - "dashboard/apps/virtual-machines/src/lib/engine/**"
       - "dashboard/apps/virtual-machines/src/lib/install-plan.ts"
+      - "dashboard/apps/web/src/lib/disk-health/repair-script.ts"
       - "dashboard/apps/web/src/lib/overload-guard/watchdog-scripts.ts"
       - "dashboard/apps/web/test/e2e/virtual-machines/**"
       - ".github/workflows/virtual-machines-e2e.yml"
@@ -23,6 +24,7 @@ on:
     paths:
       - "dashboard/apps/virtual-machines/src/lib/engine/**"
       - "dashboard/apps/virtual-machines/src/lib/install-plan.ts"
+      - "dashboard/apps/web/src/lib/disk-health/repair-script.ts"
       - "dashboard/apps/web/src/lib/overload-guard/watchdog-scripts.ts"
       - "dashboard/apps/web/test/e2e/virtual-machines/**"
       - ".github/workflows/virtual-machines-e2e.yml"

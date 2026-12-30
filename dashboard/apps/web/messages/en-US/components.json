@@ -2506,6 +2506,17 @@
         "dismiss": "Dismiss"
     },
     "diskHealth": {
+        "repair": {
+            "button": "Repair",
+            "title": "Restart {name} to repair its disk?",
+            "description": "It restarts in a minute and checks the whole disk before starting, which can take several minutes on a large one. Everything on it is stopped meanwhile: back it up first, or move its services to another server.",
+            "confirm": "Restart and repair",
+            "scheduled": "It restarts in a minute. This warning goes away once the disk is mended.",
+            "notNow": "A check would not mend this. Copy the data to another disk.",
+            "read-only": "The disk no longer takes any changes. Copy the data to another disk.",
+            "unsupported": "Polaris cannot repair the disk of this kind of server.",
+            "unreachable": "The server did not answer. Try again."
+        },
         "copy": "Back up now",
         "copying": "Copying",
         "copied": "Polaris is copying its own data off this machine.",
