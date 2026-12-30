@@ -114,8 +114,8 @@ export function registerRuntimeApps(views: readonly RuntimeAppView[]): void {
     for (const view of views)
         if (view.chatCommands) registerAppChatCommands(view.id, view.name, view.chatCommands);
     // Its MCP tools: their shape and gate known before its bundle loads.
-    retainAppMcpTools(views.filter((view) => view.mcpTools).map((view) => view.id));
-    for (const view of views) if (view.mcpTools) registerAppMcpTools(view.id, view.mcpTools);
+    retainAppMcpTools(views.filter((view) => view.mcpTools, view.permissions).map((view) => view.id));
+    for (const view of views) if (view.mcpTools, view.permissions) registerAppMcpTools(view.id, view.mcpTools);
     // Its `polaris_search` providers: their gate known before its bundle loads.
     retainAppMcpSearch(views.filter((view) => view.mcpSearch).map((view) => view.id));
     for (const view of views) if (view.mcpSearch) registerAppMcpSearch(view.id, view.mcpSearch);

@@ -310,6 +310,14 @@
         "back": "Volver al estado"
     },
     "subscribers": {
+        "import": "Importar lista",
+        "importHint": "Uno por línea: dirección o canal,dirección,etiqueta. Solo con permiso.",
+        "importCount": "Importar {count}",
+        "imported": "{count} altas",
+        "refused": "Líneas no leídas: {lines}",
+        "filter": "Filtrar etiqueta",
+        "labels": "Etiquetas",
+        "labelsOf": "Etiquetas: {who}",
         "heading": "Suscritos",
         "hint": "Los visitantes pueden pedir avisos de estado.",
         "allow": "Permitir altas",

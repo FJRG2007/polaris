@@ -23,6 +23,8 @@ export const statusExtension: AppExtension = {
     // `status.manage`, and sees that page and nothing else.
     reaches: async (userId) => (await import("./page-access")).reachesAnyPage(userId),
 
+    mcpToolHandlers: async () => (await import("./mcp-tools")).statusMcpTools,
+
     jobs: () => [
         {
             key: "status-notices",

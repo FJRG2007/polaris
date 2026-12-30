@@ -310,6 +310,14 @@
         "back": "Back to the status page"
     },
     "subscribers": {
+        "import": "Import a list",
+        "importHint": "One per line: address, or channel,address,label;label. Only add people who agreed.",
+        "importCount": "Import {count}",
+        "imported": "{count} added",
+        "refused": "Lines not read: {lines}",
+        "filter": "Filter by label",
+        "labels": "Labels",
+        "labelsOf": "Labels of {who}",
         "heading": "Subscribers",
         "hint": "Visitors can sign up for incidents and maintenance.",
         "allow": "Allow sign-ups",

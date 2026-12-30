@@ -2,6 +2,7 @@
 
 /** Who follows a page, for whoever keeps it: the list, add and remove. */
 
+import { SubscriberImportForm } from "./subscriber-import";
 import { Trash2 } from "lucide-react";
 import type { SubscriberRow } from "../lib/subscriptions";
 import { readCache, unwrap, useStatusT, writeCache } from "./i18n";
@@ -10,6 +11,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { normalizeDestination, PUBLIC_CHANNELS, type PublicChannel } from "../model/subscriptions";
 import {
     addSubscriberAction,
+    labelSubscriberAction,
     listSubscribersAction,
     removeSubscriberAction,
     savePageAction
@@ -42,13 +44,14 @@ export function SubscribersSection({
     const [channel, setChannel] = useState<PublicChannel>("email");
     const [destination, setDestination] = useState("");
     const [error, setError] = useState<string | null>(null);
+    const [label, setLabel] = useState("");
     const valid = normalizeDestination(channel, destination) !== null;
 
     const load = useCallback(
         async (cursor: string | null) => {
             try {
                 const answer = await unwrap(
-                    () => listSubscribersAction({ pageId: page.id, cursor }),
+                    () => listSubscribersAction({ pageId: page.id, cursor, label }),
                     t("errors.generic")
                 );
                 setList((current) => ({
@@ -56,17 +59,17 @@ export function SubscribersSection({
                     next: answer.next,
                     items: cursor && current ? [...current.items, ...answer.items] : answer.items
                 }));
-                if (!cursor) writeCache(key, answer);
+                if (!cursor && !label) writeCache(key, answer);
             } catch (caught) {
                 setError((caught as Error).message);
             }
         },
-        [key, page.id, t]
+        [key, label, page.id, t]
     );
     useEffect(() => {
-        setList(readCache<Listed>(key));
+        if (!label) setList(readCache<Listed>(key));
         void load(null);
-    }, [key, load]);
+    }, [key, label, load]);
     useEffect(() => setEnabled(page.subscribersEnabled), [page.subscribersEnabled]);
 
     async function act(call: () => Promise<{ ok: boolean }>, undo?: () => void) {
@@ -140,6 +143,14 @@ export function SubscribersSection({
                     {t("actions.add")}
                 </Button>
             </form>
+            <SubscriberImportForm pageId={page.id} onDone={() => void load(null)} />
+            <Input
+                value={label}
+                maxLength={30}
+                aria-label={t("subscribers.filter")}
+                placeholder={t("subscribers.filter")}
+                onChange={(event) => setLabel(event.target.value)}
+            />
             {error ? <p className="text-xs text-danger">{error}</p> : null}
             {list === null ? (
                 <Skeleton className="h-16 w-full" />
@@ -166,6 +177,25 @@ export function SubscribersSection({
                                             .join(" - ")}
                                     </p>
                                 </div>
+                                <Input
+                                    key={row.labels.join(";")}
+                                    className="w-32 shrink-0"
+                                    defaultValue={row.labels.join("; ")}
+                                    maxLength={400}
+                                    aria-label={t("subscribers.labelsOf", { who: row.destination })}
+                                    placeholder={t("subscribers.labels")}
+                                    onBlur={(event) => {
+                                        const labels = event.target.value;
+                                        if (labels === row.labels.join("; ")) return;
+                                        void act(() =>
+                                            labelSubscriberAction({
+                                                pageId: page.id,
+                                                id: row.id,
+                                                labels
+                                            })
+                                        );
+                                    }}
+                                />
                                 <Button
                                     variant="ghost"
                                     aria-label={t("subscribers.remove", { who: row.destination })}

@@ -11,7 +11,7 @@ Status: **done** (in the named PR, with a test), **has** (Polaris already did
 it), **gap** (not built), **n/a** (does not apply, with the reason).
 
 PRs: S #2186, C #2187, I #2188, P #2189, A #2190, M #2191, X the monitoring PR
-stacked on #2191.
+stacked on #2191, U subscriber lists and MCP stacked on X, U subscriber lists and MCP stacked on X.
 
 ## Subscriptions (PR S)
 
@@ -34,7 +34,7 @@ stacked on #2191.
 | Choose which updates are sent | yes | yes | incidents, maintenance | - | none | done S (per incident, update, window) |
 | Notice on incident and update | yes | yes | yes | yes | none | done S |
 | Notice on maintenance scheduled, started, completed | scheduled, completed | scheduled, notes | yes | at start and end | none | done S |
-| Import subscribers, subscriber labels | - | yes | - | - | none | gap |
+| Import subscribers, subscriber labels | - | yes | - | - | none | done U (paste a list, label and filter; test `subscriber-import.test.ts`) |
 
 ## Components
 
@@ -113,7 +113,7 @@ stacked on #2191.
 | API tokens | yes | yes | yes | - | Account > API keys has `status.manage`, no endpoints (`apps/web/src/lib/api-key-scopes.ts`) | done A (Account > API keys, scope `status.manage`) |
 | Outgoing webhooks on component, incident, metric, schedule, subscriber events | yes | yes | yes | yes | subscriber webhooks only | done A, `metric.point` in M (signed, retried; `api.test.ts`) |
 | Team with roles, per-page sharing | yes | yes | yes | - | `SP/lib/page-access.ts` | has |
-| MCP tools | yes | yes | - | yes | none for status pages | gap |
+| MCP tools | yes | yes | - | yes | none for status pages | done U (manifest tools behind `status.manage`, `SP/lib/mcp-tools.ts`; test `mcp-tools.test.ts`) |
 
 ## Monitoring (also in Watch's UptimeRobot list)
 
