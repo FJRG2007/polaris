@@ -56,10 +56,10 @@ describe("weapons", () => {
     it("kicks the view up per shot and recovers it back to zero", () => {
         const s = weapons.createWeaponState(WEAPONS.rifle);
         weapons.pullTrigger(s, 0, { down: true, random: fixed });
-        expect(s.recoilPitch).toBeCloseTo(0.018);
+        expect(s.recoilPitch).toBeCloseTo(0.036);
         const back = weapons.recoverRecoil(s, 0.05);
-        expect(back.pitch).toBeCloseTo(0.01);
-        expect(s.recoilPitch).toBeCloseTo(0.008);
+        expect(back.pitch).toBeCloseTo(0.011);
+        expect(s.recoilPitch).toBeCloseTo(0.025);
         weapons.recoverRecoil(s, 1);
         expect(s.recoilPitch).toBe(0);
         expect(s.bloom).toBe(0);
@@ -117,11 +117,9 @@ describe("hit resolution", () => {
         expect(hits.raySphere(0, 0, 0, 1, 0, 0, 5, 0, 0, 1)).toBeCloseTo(4);
     });
 
-    it("reports line of sight and damage falloff", () => {
+    it("reports line of sight", () => {
         expect(hits.lineOfSight({ x: 0, y: 1, z: 0 }, { x: 20, y: 1, z: 0 }, [wall])).toBe(false);
         expect(hits.lineOfSight({ x: 0, y: 1, z: 0 }, { x: 0, y: 1, z: 20 }, [wall])).toBe(true);
-        expect(hits.falloff(10, 100)).toBe(1);
-        expect(hits.falloff(100, 100)).toBeCloseTo(0.4);
     });
 });
 

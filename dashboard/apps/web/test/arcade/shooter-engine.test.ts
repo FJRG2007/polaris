@@ -115,7 +115,14 @@ describe("the menu and the cursor", () => {
         HTMLDialogElement.prototype.showModal = function () { this.open = true; };
         HTMLDialogElement.prototype.close = function () { this.open = false; };
         const canvas = [...document.querySelectorAll("canvas")].at(-1)!;
-        canvas.requestPointerLock = vi.fn(async () => {});
+        let locked = false;
+        Object.defineProperty(document, "pointerLockElement", { configurable: true, get: () => (locked ? canvas : null) });
+        document.exitPointerLock = () => {
+            locked = false;
+        };
+        canvas.requestPointerLock = vi.fn(async () => {
+            locked = true;
+        });
         window.matchMedia = vi.fn(() => ({ matches: true })) as never;
         const cameras = new CameraSystem(canvas, { getActiveEntity: () => ({ type: "person", heading: 0 }) });
         let paused = false;
