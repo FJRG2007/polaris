@@ -531,7 +531,13 @@
                 "ping": "Connection time",
                 "icmp": "Ping",
                 "tls": "Certificate",
-                "push": "Heartbeat"
+                "push": "Heartbeat",
+                "grpc": "gRPC",
+                "prometheus": "Metrics",
+                "game": "Game server",
+                "group": "Group",
+                "database": "Database",
+                "container": "Container"
             },
             "deployed": "Deployed app",
             "deployedHint": "Fills in the address of one of your apps.",
@@ -559,7 +565,31 @@
             "edit": "Edit check",
             "delete": "Delete check",
             "waiting": "Waiting for the first run",
-            "icmpHint": "Some firewalls drop pings; use a port then."
+            "icmpHint": "Some firewalls drop pings; use a port then.",
+            "watched": {
+                "group": "Monitors",
+                "database": "Database",
+                "container": "App"
+            },
+            "noResources": "Nothing to pick yet.",
+            "variant": {
+                "grpc": "Connection",
+                "game": "Game",
+                "group": "Down when"
+            },
+            "variants": {
+                "tls": "TLS",
+                "plain": "Plain",
+                "java": "Minecraft Java",
+                "bedrock": "Minecraft Bedrock",
+                "steam": "Steam query",
+                "all": "Any member is down",
+                "any": "Every member is down"
+            },
+            "service": "Service",
+            "serviceHint": "Empty asks about the whole server.",
+            "metric": "Metric",
+            "rule": "Must be"
         },
         "checkError": {
             "timeout": "no answer in time",
@@ -580,7 +610,12 @@
             "pingUnavailable": "ping not available here; use a port check",
             "noBeat": "no report in time",
             "reportedDown": "the job reported a failure",
-            "header": "expected header missing"
+            "header": "expected header missing",
+            "notServing": "service not serving",
+            "metric": "metric off limits",
+            "noGame": "Game servers is not installed",
+            "membersDown": "members down",
+            "notRunning": "not running"
         },
         "monitor": {
             "newTitle": "What do you want to watch?",
@@ -601,7 +636,19 @@
                 "certificate": "A TLS certificate",
                 "certificateHint": "Warns you before it expires.",
                 "job": "A scheduled job or service",
-                "jobHint": "It reports to Polaris; silence means down."
+                "jobHint": "It reports to Polaris; silence means down.",
+                "grpc": "A gRPC service",
+                "metrics": "A metric",
+                "game": "A game server",
+                "database": "A database",
+                "container": "An app's container",
+                "group": "A group",
+                "grpcHint": "Its standard health check",
+                "metricsHint": "A Prometheus value",
+                "gameHint": "Its own status query",
+                "databaseHint": "One Polaris runs",
+                "containerHint": "Whether it is running",
+                "groupHint": "Several monitors as one"
             },
             "method": "How to check it",
             "methodPing": "Ping",

@@ -11,7 +11,24 @@
  * stored name); `icmp` is a real ping; `push` is a heartbeat the watched
  * service sends to Polaris, so nothing is dialed.
  */
-export const CHECK_KINDS = ["http", "tcp", "dns", "ping", "icmp", "tls", "push"] as const;
+import { metricHolds } from "./kinds";
+export const CHECK_KINDS = [
+    "http",
+    "tcp",
+    "dns",
+    "ping",
+    "icmp",
+    "tls",
+    "push",
+    // gRPC health, a Prometheus figure, a game server's own status query, and
+    // three judged from what Polaris runs (`lib/monitors/internal.ts`).
+    "grpc",
+    "prometheus",
+    "game",
+    "group",
+    "database",
+    "container"
+] as const;
 export type CheckKind = (typeof CHECK_KINDS)[number];
 
 export const DNS_TYPES = ["A", "AAAA", "CNAME", "MX", "TXT"] as const;
@@ -54,6 +71,8 @@ export interface CheckSpec {
     readonly keywordAbsent?: boolean;
     readonly jsonPath?: string;
     readonly jsonExpect?: string;
+    /** game: the edition. group: the rule. */
+    readonly variant?: string;
     /** `Name` or `Name: text` the response must carry. */
     readonly expectHeader?: string;
     readonly maxLatencyMs?: number | null;
@@ -96,7 +115,12 @@ export type CheckError =
     | "noBeat"
     | "reportedDown"
     | "dnsMismatch"
-    | "dnsEmpty";
+    | "dnsEmpty"
+    | "notServing"
+    | "metric"
+    | "noGame"
+    | "membersDown"
+    | "notRunning";
 
 export interface CheckOutcome {
     readonly ok: boolean;
@@ -200,6 +224,12 @@ export function certDaysLeft(expiresAt: Date, now: Date): number {
 
 function judge(spec: CheckSpec, result: ProbeResult): CheckError | null {
     if (result.kind === "error") return result.error;
+    if (spec.kind === "prometheus") {
+        if (result.kind !== "http" || result.status >= 400) return "status";
+        return metricHolds(result.body, spec.jsonPath ?? "", spec.jsonExpect ?? "")
+            ? null
+            : "metric";
+    }
     if (result.kind === "http") {
         if (!statusMatches(result.status, spec.expectStatus)) return "status";
         if (spec.keyword) {

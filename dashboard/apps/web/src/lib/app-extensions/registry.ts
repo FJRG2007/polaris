@@ -744,6 +744,15 @@ export async function appTelevisions(user: SessionUser): Promise<OwnTv[]> {
 }
 
 /** The installed apps that have a say about this hook. */
+/** The installed app that can ask a game server of this edition how it is. */
+export async function gamePinger(edition: string) {
+    for (const extension of await installedWith("gamePings")) {
+        const pings = await extension.gamePings!().catch(() => null);
+        if (pings && Object.hasOwn(pings, edition)) return pings[edition]!;
+    }
+    return null;
+}
+
 async function installedWith(hook: keyof AppExtension): Promise<AppExtension[]> {
     const offering = extensions().filter((extension) => extension[hook]);
     const installed = await Promise.all(offering.map((extension) => isAppInstalled(extension.id)));

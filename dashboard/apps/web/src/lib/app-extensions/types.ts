@@ -502,6 +502,18 @@ export interface AppExtension {
      */
     readonly deckActions?: () => Promise<readonly AppDeckAction[]>;
 
+    /** Asks a game server for its status, per edition (`java`, `bedrock`,
+     *  `steam`), for Watch's game monitors. `host` is an address already vetted;
+     *  `name` is what was typed, for protocols that send it. */
+    readonly gamePings?: () => Promise<
+        Readonly<
+            Record<
+                string,
+                (host: string, port: number, timeoutMs: number, name: string) => Promise<boolean>
+            >
+        >
+    >;
+
     /** The games people in a call can play together. Asked only when somebody
      *  in a call opens the games button. */
     readonly callActivities?: (locale: Locale) => Promise<readonly CallActivityGame[]>;

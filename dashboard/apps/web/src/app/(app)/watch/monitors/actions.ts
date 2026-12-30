@@ -5,6 +5,7 @@
  * answers with data or one sentence; the service holds every row to the access.
  */
 
+import { monitorResources, type Resource } from "@/lib/monitors/resources";
 import { exportMonitors, importMonitors, type ImportedMonitors } from "@/lib/monitors/code-service";
 import { MAX_DOCUMENT } from "@/lib/monitors/code";
 import { z } from "zod";
@@ -82,6 +83,16 @@ export async function importMonitorsAction(
     input: unknown
 ): Promise<Answer<ImportedMonitors>> {
     return answer(documentInput, input, (access, data) => importMonitors(access, data.text));
+}
+
+const resourceInput = z.object({ kind: z.enum(["database", "container", "group"]) }).strict();
+
+export async function monitorResourcesAction(
+    input: unknown
+): Promise<Answer<{ items: Resource[] }>> {
+    return answer(resourceInput, input, async (access, data) => ({
+        items: await monitorResources(access, data.kind)
+    }));
 }
 
 export async function saveMonitorAction(input: unknown): Promise<Answer<{ id: string }>> {

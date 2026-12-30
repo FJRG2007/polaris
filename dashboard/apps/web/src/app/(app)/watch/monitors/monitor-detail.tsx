@@ -5,6 +5,7 @@
  * the runs behind them, and for a heartbeat the address to call.
  */
 
+import { isInternal } from "@/lib/monitors/kinds";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -131,7 +132,7 @@ export function MonitorDetail({ id }: { id: string }) {
                     <p className="break-all text-xs text-muted-foreground">
                         {[
                             t(`monitors.check.kinds.${monitor.kind as "http"}`),
-                            monitor.target,
+                            isInternal(monitor.kind) ? "" : monitor.target,
                             waiting
                                 ? t("monitors.check.waiting")
                                 : t(`monitors.state.${state}`),

@@ -14,6 +14,8 @@
  */
 
 import * as net from "node:net";
+import * as http2 from "node:http2";
+import { grpcHealthRequest, grpcServing } from "./kinds";
 import * as dns from "node:dns";
 import * as http from "node:http";
 import * as https from "node:https";
@@ -31,6 +33,8 @@ import {
 
 /** How much of a body is read to look for a keyword. */
 const BODY_CEILING = 256 * 1024;
+/** A metrics page is longer than a page read for a keyword. */
+const METRICS_CEILING = 4 * 1024 * 1024;
 
 const USER_AGENT = "Polaris-Monitor/1";
 
@@ -135,7 +139,12 @@ export function redirected(
     };
 }
 
-function probeHttp(spec: CheckSpec, timeoutMs: number, started: number): Promise<ProbeResult> {
+function probeHttp(
+    spec: CheckSpec,
+    timeoutMs: number,
+    started: number,
+    ceiling = BODY_CEILING
+): Promise<ProbeResult> {
     return new Promise((resolve) => {
         let settled = false;
         let current: http.ClientRequest | null = null;
@@ -208,10 +217,10 @@ function probeHttp(spec: CheckSpec, timeoutMs: number, started: number): Promise
                     response.on("data", (chunk: Buffer) => {
                         chunks.push(chunk);
                         size += chunk.length;
-                        if (size >= BODY_CEILING) response.destroy();
+                        if (size >= ceiling) response.destroy();
                     });
                     const done = () =>
-                        answer(Buffer.concat(chunks).subarray(0, BODY_CEILING).toString("utf8"));
+                        answer(Buffer.concat(chunks).subarray(0, ceiling).toString("utf8"));
                     response.on("end", done);
                     response.on("close", done);
                     response.on("error", done);
@@ -379,7 +388,7 @@ async function probeDns(spec: CheckSpec, timeoutMs: number, started: number): Pr
  *  A name is checked at connect time by `guardedLookup` instead. */
 export function literalAllowed(spec: Pick<CheckSpec, "kind" | "target">): boolean {
     let host = spec.target;
-    if (spec.kind === "http") {
+    if (spec.kind === "http" || spec.kind === "prometheus") {
         try {
             host = new URL(spec.target).hostname;
         } catch {
@@ -388,6 +397,64 @@ export function literalAllowed(spec: Pick<CheckSpec, "kind" | "target">): boolea
     }
     const bare = host.replace(/^\[|\]$/g, "");
     return !net.isIP(bare) || addressAllowed(bare);
+}
+
+/** `grpc.health.v1.Health/Check`, over TLS unless the port is checked plain. */
+function probeGrpc(spec: CheckSpec, timeoutMs: number, started: number): Promise<ProbeResult> {
+    return new Promise((resolve) => {
+        const port = spec.port ?? 443;
+        const host = spec.target.includes(":") ? `[${spec.target.replace(/^\[|\]$/g, "")}]` : spec.target;
+        const scheme = spec.variant === "plain" ? "http" : "https";
+        const session = http2.connect(`${scheme}://${host}:${port}`, { lookup: guardedLookup });
+        let settled = false;
+        const finish = (result: ProbeResult) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            session.destroy();
+            resolve(result);
+        };
+        const failed = (error: CheckError) => finish({ kind: "error", error, latencyMs: null });
+        const timer = setTimeout(() => failed("timeout"), timeoutMs);
+        session.on("error", (caught) => failed(errorCode(caught)));
+        const stream = session.request({
+            ":method": "POST",
+            ":path": "/grpc.health.v1.Health/Check",
+            "content-type": "application/grpc",
+            te: "trailers",
+            "user-agent": USER_AGENT
+        });
+        const chunks: Buffer[] = [];
+        let held = 0;
+        stream.on("data", (chunk: Buffer) => {
+            held += chunk.length;
+            if (held > 1024) return failed("notServing");
+            chunks.push(chunk);
+        });
+        stream.on("error", (caught) => failed(errorCode(caught)));
+        stream.on("end", () =>
+            grpcServing(Buffer.concat(chunks))
+                ? finish({ kind: "tcp", latencyMs: Date.now() - started })
+                : failed("notServing")
+        );
+        stream.end(grpcHealthRequest(spec.keyword));
+    });
+}
+
+/** A game's own status query, from the app that knows the protocols. */
+async function probeGame(
+    spec: CheckSpec,
+    timeoutMs: number,
+    started: number
+): Promise<ProbeResult> {
+    const { gamePinger } = await import("@/lib/app-extensions/registry");
+    const ping = await gamePinger(spec.variant ?? "java");
+    if (!ping) return { kind: "error", error: "noGame", latencyMs: null };
+    const [address] = await vetted(spec.target);
+    const answered = await ping(address!.address, spec.port ?? 25565, timeoutMs, spec.target);
+    return answered
+        ? { kind: "tcp", latencyMs: Date.now() - started }
+        : { kind: "error", error: "refused", latencyMs: null };
 }
 
 /** Runs one check once. Never throws: every failure is a result. */
@@ -415,6 +482,22 @@ export async function probe(spec: CheckSpec): Promise<ProbeResult> {
             case "tcp":
             case "ping":
                 return await probeTcp(spec.target, spec.port ?? 443, timeoutMs, started);
+            case "grpc":
+                return await probeGrpc(spec, timeoutMs, started);
+            case "prometheus":
+                return await probeHttp(
+                    { ...spec, kind: "http", method: "GET", followRedirects: true },
+                    timeoutMs,
+                    started,
+                    METRICS_CEILING
+                );
+            case "game":
+                return await probeGame(spec, timeoutMs, started);
+            case "group":
+            case "database":
+            case "container":
+                // Judged from what Polaris holds, never dialed (`internal.ts`).
+                return { kind: "error", error: "network", latencyMs: null };
         }
     } catch (caught) {
         return { kind: "error", error: errorCode(caught), latencyMs: null };
