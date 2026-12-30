@@ -339,6 +339,139 @@
             "fire": "En racha",
             "heart": "Me encanta"
         },
+        "tutorial": {
+            "title": "Tutorial",
+            "offer": "¿Es tu primera vez? Un tutorial corto enseña a jugar.",
+            "start": "Empezar tutorial",
+            "skip": "Saltar",
+            "close": "Cerrar",
+            "step": "Paso {number} de {total}",
+            "next": "Continuar",
+            "replay": "Repetir",
+            "playComputer": "Jugar contra PC",
+            "finished": "Ya sabes lo necesario para jugar.",
+            "hint": "Ahí no. Pulsa el punto resaltado.",
+            "quiz": {
+                "title": "Test de prueba",
+                "question": "¿Cuántos lados tiene un hexágono?",
+                "a": "Cinco",
+                "b": "Seis",
+                "c": "Siete",
+                "d": "Ocho"
+            },
+            "steps": {
+                "three": {
+                    "mark": {
+                        "text": "Se marca una casilla por turno. Empieza en el centro.",
+                        "done": "El centro forma parte de más líneas."
+                    },
+                    "win": {
+                        "text": "Tres en línea ganan. Termina tu fila de arriba.",
+                        "done": "Tres en raya: ganas."
+                    }
+                },
+                "four": {
+                    "drop": {
+                        "text": "Suelta una ficha en la columna central.",
+                        "done": "Las fichas caen al hueco libre más bajo."
+                    },
+                    "win": {
+                        "text": "Cuatro en línea ganan. Completa la fila de abajo.",
+                        "done": "Cuatro en raya: ganas."
+                    }
+                },
+                "sea": {
+                    "place": {
+                        "text": "Estos son tus barcos. Muévelos si quieres y pulsa Flota lista.",
+                        "done": "Tu rival no ve tu flota."
+                    },
+                    "shot": {
+                        "text": "Dispara a la casilla resaltada.",
+                        "done": "Tocado. Cada disparo gasta tu turno."
+                    },
+                    "sonar": {
+                        "text": "Elige Sónar y explora la zona resaltada.",
+                        "done": "El sónar dice si hay un barco. No dispara."
+                    },
+                    "torpedo": {
+                        "text": "Elige Torpedo y lánzalo por la fila resaltada.",
+                        "done": "Avanza hasta dar en un barco."
+                    },
+                    "bomb": {
+                        "text": "Con dos barcos hundidos se abre la bomba. Elígela y suéltala.",
+                        "done": "La bomba golpea toda una zona de 3x3."
+                    }
+                },
+                "gomoku": {
+                    "stone": {
+                        "text": "Las piedras van en los cruces. Pon una en el centro.",
+                        "done": "Después se pone una piedra por turno."
+                    },
+                    "five": {
+                        "text": "Cinco en línea ganan. Completa la tuya.",
+                        "done": "Cinco en raya: ganas."
+                    }
+                },
+                "reversi": {
+                    "flip": {
+                        "text": "Encierra una ficha entre la nueva y otra tuya.",
+                        "done": "La ficha encerrada pasa a tu color."
+                    },
+                    "corner": {
+                        "text": "Toma la esquina.",
+                        "done": "Una esquina nunca se puede voltear."
+                    }
+                },
+                "checkers": {
+                    "move": {
+                        "text": "Coge la pieza resaltada y muévela en diagonal.",
+                        "done": "Las piezas avanzan por casillas oscuras."
+                    },
+                    "capture": {
+                        "text": "Salta sobre la otra pieza para capturarla.",
+                        "done": "Si puedes saltar, es obligatorio."
+                    },
+                    "king": {
+                        "text": "Llega a la última fila con esta pieza.",
+                        "done": "Ahora es dama y se mueve en ambos sentidos."
+                    }
+                },
+                "dots": {
+                    "line": {
+                        "text": "Traza la línea resaltada entre dos puntos.",
+                        "done": "Cada turno se traza una línea."
+                    },
+                    "box": {
+                        "text": "Cierra el cuarto lado de la caja.",
+                        "done": "La caja es tuya y vuelves a jugar."
+                    }
+                },
+                "mancala": {
+                    "sow": {
+                        "text": "Elige el hoyo resaltado para sembrar sus piedras.",
+                        "done": "Cae una piedra en cada hoyo siguiente."
+                    },
+                    "again": {
+                        "text": "Siembra este hoyo para acabar en tu almacén.",
+                        "done": "Acabar en tu almacén da otro turno."
+                    },
+                    "capture": {
+                        "text": "Deja la última piedra en un hoyo tuyo vacío.",
+                        "done": "Capturas las piedras del hoyo de enfrente."
+                    }
+                },
+                "quiz": {
+                    "answer": {
+                        "text": "Pulsa la respuesta correcta. Responder antes da más puntos.",
+                        "done": "Acertar puntúa, con un extra por rapidez."
+                    },
+                    "score": {
+                        "text": "Los puntos se suman tras cada pregunta. Pulsa Siguiente.",
+                        "done": "Gana quien más suma."
+                    }
+                }
+            }
+        },
         "house": {
             "title": "Reglas",
             "standard": "Reglas estándar",

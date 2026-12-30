@@ -84,6 +84,7 @@ function Waters({
                             ? `${name}, ${t(`party.weapons.${attack.weapon}`)}`
                             : name,
                     "data-cursor": cell === 44 && attack !== null ? true : undefined,
+                    "data-target": attack ? cell : undefined,
                     className: open ? "cursor-crosshair hover:bg-white/15" : undefined,
                     onClick: () => {
                         if (!open) return;
@@ -130,6 +131,7 @@ function Weapons({
                         <button
                             key={weapon}
                             type="button"
+                            data-weapon={weapon}
                             aria-pressed={armed === weapon}
                             aria-disabled={why !== null}
                             title={t(`party.weaponHints.${weapon}`)}
@@ -169,7 +171,7 @@ function Weapons({
     );
 }
 
-export function SeaView({ view, send, shared }: MatchProps) {
+export function SeaView({ view, send, shared, coach }: MatchProps) {
     const t = useArcadeT();
     const [weapon, setWeapon] = useState<sea.Weapon>("shot");
     const [horizontal, setHorizontal] = useState(true);
@@ -217,7 +219,7 @@ export function SeaView({ view, send, shared }: MatchProps) {
                 if (event.key.toLowerCase() === "r" && armed === "torpedo") turnTorpedo();
             }}
         >
-            <BoardStatus view={view} send={send} shared={shared} />
+            <BoardStatus view={view} send={send} shared={shared} coach={coach} />
             {view.strike && (
                 <p
                     key={view.strike.seq}

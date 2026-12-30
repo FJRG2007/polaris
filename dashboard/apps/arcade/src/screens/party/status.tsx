@@ -9,7 +9,7 @@ import { SEAT_COLORS } from "../kit/palette";
 import type { MatchProps } from "./match-view";
 import { PlayerHeader } from "../kit/player-header";
 
-export function BoardStatus({ view, send, shared }: MatchProps) {
+export function BoardStatus({ view, send, shared, coach }: MatchProps) {
     const t = useArcadeT();
     const { winner, you } = view;
     const mine = shared ? null : you.seat;
@@ -54,7 +54,7 @@ export function BoardStatus({ view, send, shared }: MatchProps) {
                 {line}
             </p>
             {over && winner !== "draw" && winner !== null && !lost && <Confetti />}
-            {over && (you.host || you.seat !== null) && (
+            {over && !coach && (you.host || you.seat !== null) && (
                 <Button
                     size="lg"
                     className="kit-rise"

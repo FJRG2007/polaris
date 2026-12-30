@@ -10,13 +10,14 @@ import { useState } from "react";
 import { SeaView } from "./sea-view";
 import { Button, SegmentedControl } from "@polaris/ui";
 import { GridView } from "./grid-view";
+import { Tutorial } from "../kit/party/tutorial";
 import { Avatar } from "../kit/player-header";
 import { QuizView } from "./quiz-view";
 import { RulesSummary } from "../kit/party/rules-summary";
 import { changedRules } from "../../lib/party/house-rules";
 import { BoardView } from "./board-view";
 import { isBoardKind } from "../../lib/party/boards/rules";
-import { Bot, UserMinus, Users } from "lucide-react";
+import { Bot, GraduationCap, UserMinus, Users } from "lucide-react";
 import type { Level } from "../../lib/party/ai";
 import { hostUi } from "@polaris/app-host/client";
 import { CLOCK_MINUTES, type Action } from "../../lib/party/schema";
@@ -30,6 +31,8 @@ export interface MatchProps {
     readonly shared?: boolean;
     /** On a TV, which has no account: nothing that needs one is offered. */
     readonly onTv?: boolean;
+    /** A tutorial step: it leads, so nothing here offers another game. */
+    readonly coach?: boolean;
 }
 
 /** Where to join, for a match other devices can enter. */
@@ -206,7 +209,32 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
     );
 }
 
-export function MatchBoard({ view, send, shared, code, onTv }: MatchProps & { code?: string }) {
+/** A match with its tutorial one press away, the game kept as it was meanwhile. */
+export function MatchBoard(props: MatchProps & { code?: string }) {
+    const t = useArcadeT();
+    const [learning, setLearning] = useState(false);
+    if (props.coach || props.onTv) return <Play {...props} />;
+    return (
+        <>
+            {/* First, so its drawings' ids win over those of the hidden game */}
+            {learning && <Tutorial kind={props.view.kind} onClose={() => setLearning(false)} />}
+            <div className={learning ? "hidden" : "contents"}>
+                <Play {...props} />
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    className="shrink-0 self-center"
+                    onClick={() => setLearning(true)}
+                >
+                    <GraduationCap className="h-4 w-4" aria-hidden />
+                    {t("party.tutorial.title")}
+                </Button>
+            </div>
+        </>
+    );
+}
+
+function Play({ view, send, shared, code, onTv, coach }: MatchProps & { code?: string }) {
     if (view.phase === "lobby") return <Lobby view={view} send={send} code={code} onTv={onTv} />;
     const Game = isBoardKind(view.kind)
         ? BoardView
@@ -217,7 +245,7 @@ export function MatchBoard({ view, send, shared, code, onTv }: MatchProps & { co
             : GridView;
     return (
         <>
-            <Game view={view} send={send} shared={shared} />
+            <Game view={view} send={send} shared={shared} coach={coach} />
             {changedRules(view.kind, view.rules).length > 0 && (
                 <RulesSummary kind={view.kind} rules={view.rules} />
             )}
