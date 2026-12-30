@@ -21,6 +21,8 @@ function build() {
     document.body.appendChild(canvas);
     Object.defineProperty(document, "pointerLockElement", { configurable: true, get: () => null });
     canvas.requestPointerLock = vi.fn(async () => {});
+    // jsdom has no pointer capture
+    Object.assign(canvas, { setPointerCapture: vi.fn(), hasPointerCapture: vi.fn(() => false), releasePointerCapture: vi.fn() });
     window.matchMedia = vi.fn(() => ({ matches: true })) as never;
     const cameras = new CameraSystem(canvas, { getActiveEntity: () => ({ type: "person", heading: 0 }) });
     return { cameras, canvas };
@@ -82,7 +84,6 @@ describe("mouse", () => {
 
     it("keeps a refused click's mousedown, which is the shot", () => {
         const { cameras, canvas } = build();
-        canvas.setPointerCapture = vi.fn();
         const press = () => {
             const event = Object.assign(new MouseEvent("pointerdown", { button: 0, cancelable: true }), { pointerType: "mouse", pointerId: 1 });
             canvas.dispatchEvent(event);
