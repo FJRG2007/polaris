@@ -22,6 +22,8 @@ const { tx, $transaction } = vi.hoisted(() => {
 
 vi.mock("@polaris/db", () => ({ prisma: { $transaction, analyticsSite: tx.analyticsSite } }));
 
+vi.mock("@polaris/auth", () => ({ quotasFor: async () => new Map() }));
+
 const { createExternalSite, updateExternalSite, EXTERNAL_SITE_CAP } =
     await import("@/lib/analytics-service");
 

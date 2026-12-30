@@ -71,6 +71,7 @@ vi.mock("@polaris/db", () => ({
         // Nobody here has a capability switched on or off on their account: what
         // this file pins is roles against written grants, and an override would
         // only be a third answer to a question neither of them is being asked.
+        appSuspension: { findMany: async () => [] },
         userPermission: { findMany: async () => [] },
         policyAttachment: { findMany: async () => [] },
         policy: { findMany: async () => [] },

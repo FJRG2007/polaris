@@ -21,6 +21,7 @@ import {
     type PrincipalType
 } from "./policies.js";
 import { perRequest } from "./request-cache.js";
+import { suspensionOf, suspensionStatements } from "./suspensions.js";
 import { holdsAnyGrantCarrying, resourceGrantStatements } from "./resource-grants.js";
 import {
     ALL_PERMISSIONS,
@@ -90,12 +91,13 @@ async function overrideStatements(userId: string): Promise<PolicyStatement[]> {
 export const resolveGlobalStatements = perRequest(async function resolveGlobalStatements(
     userId: string
 ): Promise<PolicyStatement[]> {
-    const [roles, policies, overrides] = await Promise.all([
+    const [roles, policies, overrides, suspensions] = await Promise.all([
         roleStatements(userId),
         resolvePrincipalPolicyStatements(userId),
-        overrideStatements(userId)
+        overrideStatements(userId),
+        suspensionStatements(userId)
     ]);
-    return [...roles, ...policies, ...overrides];
+    return [...roles, ...policies, ...overrides, ...suspensions];
 });
 
 /** Whether the account is an administrator, which short-circuits every check. */
@@ -208,11 +210,12 @@ export async function can(
 export const resolveResourceStatements = perRequest(async function resolveResourceStatements(
     userId: string
 ): Promise<PolicyStatement[]> {
-    const [policies, grants] = await Promise.all([
+    const [policies, grants, suspensions] = await Promise.all([
         resolvePrincipalPolicyStatements(userId),
-        resourceGrantStatements(userId)
+        resourceGrantStatements(userId),
+        suspensionStatements(userId)
     ]);
-    return [...policies, ...grants];
+    return [...policies, ...grants, ...suspensions];
 });
 
 /**
@@ -260,6 +263,7 @@ export async function canOn(
  */
 export async function canAny(userId: string, permission: Permission): Promise<boolean> {
     if (await can(userId, permission)) return true;
+    if (await suspensionOf(userId, permission)) return false;
     return holdsAnyGrantCarrying(userId, permission);
 }
 

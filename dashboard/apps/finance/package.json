@@ -1,6 +1,6 @@
 {
     "name": "@polaris-app/finance",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "private": true,
     "type": "module",
     "description": "Finance: accounts, movements, invoices, subscriptions and budgets, personal or for a business. An installable Polaris app.",
@@ -11,6 +11,7 @@
             "migrations": "migrations"
         },
         "catalog": {
+            "suspendable": { "areas": [], "scopes": [] },
             "minPolaris": "0.4.5",
             "name": {
                 "en-US": "Finance",

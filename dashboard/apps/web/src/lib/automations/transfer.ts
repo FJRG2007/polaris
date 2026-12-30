@@ -6,6 +6,8 @@
  * checked against whoever publishes.
  */
 
+import { madeBy } from "./quota";
+import { withRoom } from "@/lib/limits/room";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import type { RunActor } from "./types";
@@ -179,14 +181,15 @@ export async function importAutomations(
     const written: { id: string; graph: core.AutomationGraph }[] = [];
     for (const { entry, graph } of readable) {
         const filled = core.withoutPins(core.fillSecrets(graph, chosen));
-        const row = await prisma.automation.create({
+        const folder = await folderId(entry.folder);
+        const row = await withRoom(actor.id, [madeBy(actor.id)], (db) => db.automation.create({
             data: {
                 orgId: shelf.orgId,
                 userId: shelf.userId,
                 createdById: actor.id,
                 name: entry.name,
                 description: entry.description,
-                folderId: await folderId(entry.folder),
+                folderId: folder,
                 tags: [...new Set(entry.tags)],
                 draft: filled as object,
                 mode: entry.mode,
@@ -194,7 +197,7 @@ export async function importAutomations(
                 rateLimit: entry.rateLimit
             },
             select: { id: true }
-        });
+        }));
         if (entry.key) ids.set(entry.key, row.id);
         written.push({ id: row.id, graph: filled });
     }

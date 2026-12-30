@@ -19,6 +19,7 @@ import {
 import * as restorePoints from "@/lib/restore-points/service";
 import type { Front } from "@/lib/private-paths/service";
 import { prisma, type Prisma } from "@polaris/db";
+import { withRoom } from "@/lib/limits/room";
 import { polarisProjectIds } from "@/lib/deploy/managed-projects";
 import * as dnsCutover from "./deploy/dns-cutover";
 import { copyGroupLinks, groupLayers } from "@/lib/deploy/variable-groups";
@@ -628,7 +629,10 @@ export async function createProject(
     const slug = slugify(name);
     if (!slug) throw new Error("Project name must contain letters or digits");
     await quota.assertOrgRoom(orgId, "projects");
-    return prisma.project.create({
+    return withRoom(
+        ownerId,
+        [{ limit: "deploy.projects", used: (db) => db.project.count({ where: { ownerId } }) }],
+        (db) => db.project.create({
         data: {
             ownerId,
             orgId,
@@ -644,7 +648,7 @@ export async function createProject(
             }
         },
         include: { environments: true }
-    });
+    }));
 }
 
 /** Delete a project the caller owns, and take down everything it was running.

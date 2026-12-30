@@ -121,6 +121,8 @@ const ACCESS_MODELS = new Set([
     "AccessGrant",
     "ResourceGrant",
     "ResourceScope",
+    "ResourceQuota",
+    "AppSuspension",
     "InstalledApp",
     "Organization",
     "OrganizationMember",

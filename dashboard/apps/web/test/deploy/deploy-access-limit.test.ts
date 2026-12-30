@@ -43,7 +43,7 @@ vi.mock("@polaris/db", () => ({
         policyAttachment: { findMany: async () => [] },
         resourceScope: {
             findMany: async () =>
-                state.entries ? [{ entries: JSON.stringify(state.entries) }] : []
+                state.entries ? [{ app: "deploy", entries: JSON.stringify(state.entries) }] : []
         },
         project: {
             findUnique: async ({ where }: { where: { id: string } }) =>

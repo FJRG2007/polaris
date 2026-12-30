@@ -69,6 +69,10 @@ export async function deleteGroup(id: string): Promise<void> {
         await prisma.resourceScope.deleteMany({
             where: { principalType: "group", principalId: id }
         });
+    if (removed.count > 0)
+        await prisma.resourceQuota.deleteMany({
+            where: { principalType: "group", principalId: id }
+        });
     if (removed.count > 0) await markPrincipalsMoved(members.map((member) => member.userId));
 }
 

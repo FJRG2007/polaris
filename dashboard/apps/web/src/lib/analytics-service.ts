@@ -14,6 +14,8 @@
 
 import { recordRejection } from "@/lib/analytics-rejections";
 import { prisma } from "@polaris/db";
+import { quotasFor } from "@polaris/auth";
+import { LimitReached, withRoom, type LimitDb } from "@/lib/limits/room";
 import type { WebVitalsInput } from "@polaris/core";
 import { forgetSubject } from "@/lib/access/forget";
 import { sessionWhere } from "@/lib/analytics-reports";
@@ -192,7 +194,27 @@ export async function setSiteRules(siteId: string, rules: AnalyticsSiteSettings)
 }
 
 export async function setTrackerEnabled(siteId: string, enabled: boolean): Promise<void> {
-    await prisma.analyticsSite.update({ where: { id: siteId }, data: { trackerEnabled: enabled } });
+    const site = enabled
+        ? await prisma.analyticsSite.findUnique({
+              where: { id: siteId },
+              select: { scopeType: true, scopeId: true, trackerEnabled: true }
+          })
+        : null;
+    const owner =
+        site?.scopeType === "external" && !site.trackerEnabled
+            ? externalSiteOwner(site.scopeId)
+            : null;
+    const write = async (db: Pick<typeof prisma, "analyticsSite">) => {
+        await db.analyticsSite.update({ where: { id: siteId }, data: { trackerEnabled: enabled } });
+    };
+    // Only switching on a site somebody added takes one of their active places.
+    if (owner)
+        await withRoom(
+            owner,
+            [{ limit: "analytics.activeSites", used: (db) => activeSites(db, owner) }],
+            write
+        );
+    else await write(prisma);
     forgetOwnTracker();
 }
 
@@ -247,6 +269,20 @@ export function externalSiteOwner(scopeId: string): string | null {
     return match ? match[1]!.toLowerCase() : null;
 }
 
+/** The sites an account added. */
+export function heldSites(db: Pick<LimitDb, "analyticsSite">, ownerId: string): Promise<number> {
+    return db.analyticsSite.count({
+        where: { scopeType: "external", scopeId: { startsWith: `${ownerId}:` } }
+    });
+}
+
+/** The sites an account added and has switched on. */
+export function activeSites(db: Pick<LimitDb, "analyticsSite">, ownerId: string): Promise<number> {
+    return db.analyticsSite.count({
+        where: { scopeType: "external", scopeId: { startsWith: `${ownerId}:` }, trackerEnabled: true }
+    });
+}
+
 /** How many external sites one account may hold. A backstop, not a plan limit. */
 export const EXTERNAL_SITE_CAP = 200;
 
@@ -267,12 +303,14 @@ export async function createExternalSite(
 ): Promise<
     { site: AnalyticsSiteView } | { refused: "tooMany" } | { refused: "taken"; name: string }
 > {
+    const quotas = await quotasFor(ownerId);
     return prisma.$transaction(async (tx) => {
         await lockOwnerSites(tx, ownerId);
-        const held = await tx.analyticsSite.count({
-            where: { scopeType: "external", scopeId: { startsWith: `${ownerId}:` } }
-        });
+        const held = await heldSites(tx, ownerId);
         if (held >= EXTERNAL_SITE_CAP) return { refused: "tooMany" as const };
+        const allowed = quotas.get("analytics.sites");
+        if (allowed !== undefined && held >= allowed)
+            throw new LimitReached("analytics.sites", allowed);
         const taken = await externalSiteWithHost(ownerId, hostname, undefined, tx);
         if (taken !== null) return { refused: "taken" as const, name: taken };
         const created = await tx.analyticsSite.create({
@@ -282,7 +320,11 @@ export async function createExternalSite(
                 name,
                 hostnames: JSON.stringify(hostname ? [hostname] : []),
                 publicKey: randomBytes(16).toString("hex"),
-                trackerEnabled: true
+                // Added paused when every active place is taken: the site is
+                // theirs to hold, and to switch on once one is free.
+                trackerEnabled:
+                    !quotas.has("analytics.activeSites") ||
+                    (await activeSites(tx, ownerId)) < quotas.get("analytics.activeSites")!
             }
         });
         return { site: toSiteView(created) };

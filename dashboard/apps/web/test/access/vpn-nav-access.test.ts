@@ -14,6 +14,7 @@ vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("@/lib/session-guard", () => ({ guardSession: vi.fn() }));
 vi.mock("@/lib/view-as-service", () => ({ resolveViewAs: vi.fn() }));
 vi.mock("@polaris/auth", () => ({
+    activeSuspensions: vi.fn(async () => []),
     canAny: vi.fn(async () => true),
     scopeFor: vi.fn(async () => null),
     userHasPermission: vi.fn(async () => true)

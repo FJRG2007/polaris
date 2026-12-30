@@ -1,6 +1,6 @@
 {
     "name": "@polaris-app/places",
-    "version": "0.1.1",
+    "version": "0.1.4",
     "private": true,
     "type": "module",
     "description": "Places: cameras, devices, people and alerts for the places somebody looks after. An installable Polaris app.",
@@ -314,6 +314,7 @@
             ]
         },
         "catalog": {
+            "suspendable": { "areas": ["home"], "scopes": [] },
             "name": {
                 "en-US": "Places",
                 "es-ES": "Lugares"

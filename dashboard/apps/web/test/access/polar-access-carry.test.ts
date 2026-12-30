@@ -82,6 +82,7 @@ vi.mock("@polaris/db", () => ({
                 if (!db.attachments.some(same)) db.attachments.push(create);
             }
         },
+        appSuspension: { findMany: async () => [] },
         userPermission: {
             upsert: async ({ create }: { create: (typeof db.overrides)[number] }) => {
                 const same = (row: (typeof db.overrides)[number]) =>

@@ -347,5 +347,8 @@
     "alreadyListed": {
         "named": "Ya está en tu lista como {name}.",
         "show": "Mostrarlo"
+    },
+    "limits": {
+        "reached": "Has llegado a tu límite ({max}). Lo fija un administrador."
     }
 }

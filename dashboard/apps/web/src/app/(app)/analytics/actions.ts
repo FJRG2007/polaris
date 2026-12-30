@@ -50,6 +50,7 @@ import {
     updateExternalSite
 } from "@/lib/analytics-service";
 import { getTranslations } from "@/lib/i18n/request";
+import { limitRefusal } from "@/lib/limits/message";
 import type { NamespaceKey } from "@/lib/i18n/types";
 
 /** A reply in the reader's language. */
@@ -419,7 +420,12 @@ export async function createExternalSiteAction(
     if (lent) return { error: await say("errors.notYoursToChange") };
     const parsed = externalSiteSchema.safeParse(input);
     if (!parsed.success) return { error: await say("errors.siteInput") };
-    const result = await createExternalSite(user.id, parsed.data.name, parsed.data.hostname);
+    const result = await createExternalSite(
+        user.id,
+        parsed.data.name,
+        parsed.data.hostname
+    ).catch(async (caught: unknown) => ({ error: await limitRefusal(caught) }));
+    if ("error" in result) return result;
     if ("refused" in result)
         return {
             error:
@@ -778,7 +784,11 @@ export async function setTrackerEnabledAction(input: {
     const reached = await reach(input, "edit");
     if ("error" in reached) return reached;
     const { access, userId } = reached;
-    await setTrackerEnabled(access.site.id, input.enabled === true);
+    try {
+        await setTrackerEnabled(access.site.id, input.enabled === true);
+    } catch (caught) {
+        return { error: await limitRefusal(caught) };
+    }
     await recordAudit({
         actorId: userId,
         action: input.enabled ? "analytics.tracker.enable" : "analytics.tracker.disable",

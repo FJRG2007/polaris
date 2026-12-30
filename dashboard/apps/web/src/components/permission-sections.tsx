@@ -44,7 +44,8 @@ export function PermissionSections<T extends SectionItem>({
     trail,
     keep,
     toolbar,
-    storageKey
+    storageKey,
+    searchLabel
 }: {
     sections: readonly Section<T>[];
     /** The entries of one open section, already narrowed by the search. */
@@ -62,6 +63,8 @@ export function PermissionSections<T extends SectionItem>({
     toolbar?: ReactNode;
     /** Where the reader's open and folded areas are remembered; none without. */
     storageKey?: string;
+    /** What the search field says when the list is not of permissions. */
+    searchLabel?: string;
 }) {
     const tc = useTranslations("common");
     const locale = useLocale();
@@ -125,8 +128,8 @@ export function PermissionSections<T extends SectionItem>({
                     <Input
                         type="search"
                         className="ps-9"
-                        placeholder={tc("permissionSections.search")}
-                        aria-label={tc("permissionSections.search")}
+                        placeholder={searchLabel ?? tc("permissionSections.search")}
+                        aria-label={searchLabel ?? tc("permissionSections.search")}
                         value={query}
                         onChange={(event) => setQuery(event.target.value)}
                     />

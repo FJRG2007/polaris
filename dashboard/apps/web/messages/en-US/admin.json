@@ -4174,7 +4174,9 @@
             "security": "Sign-in & security",
             "sessions": "Sessions",
             "access": "Access",
-            "danger": "Danger zone"
+            "danger": "Danger zone",
+            "limits": "Limits",
+            "suspensions": "Suspensions"
         },
         "credentials": {
             "self": "This is your account. Change your password and address from your security page.",
@@ -4905,7 +4907,7 @@
         "some": "Only chosen",
         "none": "Nothing chosen: they reach nothing here.",
         "search": {
-                "places": "Add a place...",
+            "places": "Add a place...",
             "deploy": "Add a project...",
             "analytics": "Add a site...",
             "notes": "Add a notebook..."
@@ -4918,14 +4920,26 @@
         "failed": "That did not work. Try again.",
         "modeLabel": "{app} limit",
         "apps": {
-                "places": "Places",
+            "places": "Places",
             "deploy": "Deploy",
             "analytics": "Analytics",
             "notes": "Notes"
         },
         "features": {
-                "places": { "view": "View", "live": "Live cameras", "recordings": "Events and recordings", "control": "Operate devices", "edit": "Devices, rooms and automations", "manage": "Place settings and sharing" },
-            "deploy": { "view": "View", "export": "Logs and downloads", "edit": "Deploy and configure", "manage": "Settings, members, delete" },
+            "places": {
+                "view": "View",
+                "live": "Live cameras",
+                "recordings": "Events and recordings",
+                "control": "Operate devices",
+                "edit": "Devices, rooms and automations",
+                "manage": "Place settings and sharing"
+            },
+            "deploy": {
+                "view": "View",
+                "export": "Logs and downloads",
+                "edit": "Deploy and configure",
+                "manage": "Settings, members, delete"
+            },
             "analytics": {
                 "view": "View",
                 "export": "Export",
@@ -4938,6 +4952,47 @@
                 "edit": "Write and delete notes",
                 "manage": "Share and administer"
             }
+        }
+    },
+    "appLimits": {
+        "hint": "Which of each app they reach, and how many of its things they may hold. Administrators are never limited.",
+        "search": "Search limits",
+        "allowlist": "Which ones they reach",
+        "onlySet": "Only limited",
+        "setCount": "{count} set",
+        "used": "Using {count}",
+        "save": "Save",
+        "builtIn": {
+            "analytics-sites": "Websites",
+            "analytics-activeSites": "Active websites",
+            "automations-automations": "Automations",
+            "automations-activeAutomations": "Active automations",
+            "deploy-projects": "Projects"
+        },
+        "scopes": {
+            "chat-calls": "Calls and meetings",
+            "chat-uploads": "Attaching files",
+            "chat-creating": "Creating spaces and groups",
+            "drive-sharing": "Sharing",
+            "drive-writing": "Changing files",
+            "tasks-managing": "Managing tasks"
+        },
+        "suspensions": {
+            "title": "App suspensions",
+            "hint": "Take one app away for a while or until lifted. The rest of the account keeps working.",
+            "none": "Not suspended from any app.",
+            "noAdmins": "Administrators cannot be suspended from an app.",
+            "app": "App",
+            "scope": "What to suspend",
+            "wholeApp": "The whole app",
+            "length": "Length",
+            "reason": "Reason (they see it)",
+            "submit": "Suspend",
+            "lift": "Remove",
+            "liftTitle": "Lift the suspension from {app}?",
+            "liftDescription": "They get it back at once.",
+            "until": "Until {time}",
+            "untilLifted": "Until lifted"
         }
     }
 }

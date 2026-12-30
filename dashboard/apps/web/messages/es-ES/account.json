@@ -1528,13 +1528,15 @@
         "countedSince": "Se cuenta desde el {date}. Las decisiones anteriores ya no cuentan.",
         "inForce": {
             "title": "En vigor ahora",
-            "description": "Una expulsión temporal termina sola. Un veto lo levanta quien gestiona ese espacio.",
+            "description": "Una expulsión temporal acaba sola. Un veto lo levanta quien lo puso.",
             "none": "Nada. Puedes publicar en todos los sitios de los que eres miembro.",
             "banned": "Vetado en <where>{place}</where>",
             "timedOut": "Expulsado temporalmente de <where>{place}</where>",
             "until": "hasta el {time}",
             "untilLifted": "hasta que se levante",
-            "spamRestricted": "No puedes iniciar chats, crear grupos ni añadir gente ({people} personas te bloquearon o denunciaron)"
+            "spamRestricted": "No puedes iniciar chats, crear grupos ni añadir gente ({people} personas te bloquearon o denunciaron)",
+            "suspendedApp": "Suspensión en <where>{place}</where>",
+            "reason": "Motivo: {reason}"
         },
         "games": {
             "title": "Sanciones en juegos",

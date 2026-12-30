@@ -1,6 +1,6 @@
 {
     "name": "@polaris-app/calendar",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "private": true,
     "type": "module",
     "description": "Calendar: Polaris's own calendars and the ones people link from Google, Microsoft and CalDAV, with invitations and booking pages. An installable Polaris app.",
@@ -710,6 +710,7 @@
             }
         },
         "catalog": {
+            "suspendable": { "areas": [], "scopes": [] },
             "name": {
                 "en-US": "Calendar",
                 "es-ES": "Calendario"

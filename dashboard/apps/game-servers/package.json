@@ -1,6 +1,6 @@
 {
     "name": "@polaris-app/game-servers",
-    "version": "0.1.7",
+    "version": "0.1.8",
     "private": true,
     "type": "module",
     "description": "Game servers: Minecraft, ARK and FiveM servers, their players, worlds and settings. An installable Polaris app.",
@@ -43,6 +43,7 @@
             "minecraft-worlds": ".assets/minecraft-worlds"
         },
         "catalog": {
+            "suspendable": { "areas": ["games"], "scopes": [] },
             "name": "%catalog.name%",
             "summary": "%catalog.summary%",
             "description": "%catalog.description%",

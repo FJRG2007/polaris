@@ -27,9 +27,10 @@ import {
 /** Something in force, as the page is handed it - moments as strings, since it
  *  crosses from a server component. */
 interface Restriction {
-    readonly kind: "timeout" | "ban" | "spam";
+    readonly kind: "timeout" | "ban" | "spam" | "app";
     readonly where: string;
     readonly until: string | null;
+    readonly reason?: string;
 }
 
 /** The color a step is drawn in when it is the one in force. Three tokens for
@@ -184,10 +185,10 @@ export function StandingView({
                                     key={`${restriction.kind}-${restriction.where}-${index}`}
                                     className={cn(settingType.body, "flex items-center justify-between gap-3 rounded-md border border-border bg-muted/30 px-3 py-2")}
                                 >
-                                    <span className="min-w-0 truncate">
+                                    <span className="min-w-0 break-words">
                                         {restriction.kind === "spam"
                                             ? t("standing.inForce.spamRestricted", { people: Number(restriction.where) })
-                                            : t.rich(restriction.kind === "ban" ? "standing.inForce.banned" : "standing.inForce.timedOut", {
+                                            : t.rich(restriction.kind === "app" ? "standing.inForce.suspendedApp" : restriction.kind === "ban" ? "standing.inForce.banned" : "standing.inForce.timedOut", {
                                             where: (chunks) => (
                                                 <span key="where" className="font-medium">
                                                     {chunks}
@@ -195,6 +196,11 @@ export function StandingView({
                                             ),
                                             place: restriction.where
                                         })}
+                                        {restriction.reason && (
+                                            <span className={cn(settingType.hint, "block")}>
+                                                {t("standing.inForce.reason", { reason: restriction.reason })}
+                                            </span>
+                                        )}
                                     </span>
                                     <span className={cn(settingType.hint, "shrink-0")}>
                                         {restriction.until

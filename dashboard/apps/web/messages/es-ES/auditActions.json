@@ -11,6 +11,8 @@
     "*.ai-key.renamed": "Renombró una clave de proveedor de IA",
     "*.ai-key.replaced": "Sustituyó el secreto de una clave de proveedor de IA",
     "*.ai-key.strategy": "Cambió cómo se eligen las claves de proveedores de IA",
+    "access.app.lift": "Levantó una suspensión de app",
+    "access.app.suspend": "Suspendió una cuenta en una app",
     "access.changed": "Cambió quién tiene acceso",
     "access.limit.lift": "Quitó un límite de acceso",
     "access.limit.set": "Fijó un límite de acceso",

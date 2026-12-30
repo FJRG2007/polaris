@@ -62,6 +62,8 @@ export {
     type SetResourceGrantInput
 } from "./resource-grants.js";
 export { scopeFor, scopesOn, setScope } from "./resource-scopes.js";
+export { quotasFor, quotasOn, setQuota } from "./quotas.js";
+export { activeSuspensions, suspensionOf, type ActiveSuspension } from "./suspensions.js";
 export {
     createGroup,
     deleteGroup,

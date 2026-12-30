@@ -13,6 +13,11 @@ const db = vi.hoisted(() => ({
     count: 0
 }));
 
+// No quota on anybody here: the write runs as it stands.
+vi.mock("@/lib/limits/room", () => ({
+    withRoom: async (_user: string, _checks: unknown, write: (db: unknown) => unknown) =>
+        write((await import("@polaris/db")).prisma)
+}));
 vi.mock("@polaris/db", () => ({
     prisma: {
         automation: {

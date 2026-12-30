@@ -11,6 +11,11 @@ const db = vi.hoisted(() => ({ current: null as ReturnType<typeof createFakeDb> 
 const sent = vi.hoisted(() => ({ requests: [] as string[] }));
 const access = vi.hoisted(() => ({ edit: true }));
 
+// No quota on anybody here: the write runs as it stands.
+vi.mock("@/lib/limits/room", () => ({
+    withRoom: async (_user: string, _checks: unknown, write: (db: unknown) => unknown) =>
+        write((await import("@polaris/db")).prisma)
+}));
 vi.mock("@polaris/db", async () => {
     const { createFakeDb: make } = await import("./fixtures/fake-prisma");
     db.current = make();
