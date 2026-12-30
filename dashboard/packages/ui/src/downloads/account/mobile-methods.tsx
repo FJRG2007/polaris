@@ -3,7 +3,8 @@
 /**
  * The phones card: which phone, then how - the same two picks as the browser
  * extension's card. Android has the files (the stores, once one lists the app,
- * and the APK) or Obtainium; iPhone has each way of signing the unsigned IPA.
+ * and the APK) or Obtainium; iPhone has the Home Screen web app and each way of
+ * signing the unsigned IPA, from least to most effort, each saying its cost.
  * The long version is the public guide, `docs/features/mobile-install.md`.
  *
  * The phone starts on the one the page is open on and stays a picker, because
@@ -15,7 +16,7 @@ import { StepsDialog } from "../steps-dialog";
 import { AndroidMark, AppleMark } from "./client-marks";
 import { publicDocHref } from "../../lib/public-docs";
 import { IosChoice, type IosWay } from "./ios-choice";
-import { Badge, SegmentedControl } from "../../index";
+import { Badge, RadioGroup, SegmentedControl, type RadioOption } from "../../index";
 import { useLocale, useTranslations } from "../../i18n";
 import { useEffect, useState, type ReactNode } from "react";
 
@@ -30,6 +31,9 @@ export const MOBILE_GUIDE = "mobile-install";
 
 const LINK = "self-start text-primary underline";
 
+/** SideStore's own setup guide. */
+const SIDESTORE_GUIDE = "https://docs.sidestore.io/docs/installation/prerequisites";
+
 type Phone = "android" | "ios";
 type AndroidWay = "apk" | "obtainium";
 
@@ -41,13 +45,21 @@ function isApplePhone(agent: string, touchPoints: number): boolean {
 export function MobileMethods({
     repo,
     android,
-    ios
+    ios,
+    paid,
+    webApp = false
 }: {
     repo: string;
     /** The Android files, which wait on GitHub and the stores on their own. */
     android: ReactNode;
     /** The iPhone release (`IosFilesOffer`), likewise. */
     ios: ReactNode;
+    /** Installing with the operator's own Apple account, which only a Polaris
+     *  can do; the public site has none and shows the IPA instead. */
+    paid?: ReactNode;
+    /** Whether this page is served by a Polaris, which can then be added to the
+     *  Home Screen; the public site cannot. */
+    webApp?: boolean;
 }) {
     const t = useTranslations("account");
     const locale = useLocale();
@@ -55,7 +67,10 @@ export function MobileMethods({
     const [androidWay, setAndroidWay] = useState<AndroidWay>("apk");
     const [iosWay, setIosWay] = useState<IosWay>("sidestore");
 
+    const [address, setAddress] = useState("");
+
     useEffect(() => {
+        setAddress(window.location.origin);
         if (isApplePhone(navigator.userAgent, navigator.maxTouchPoints ?? 0)) setPhone("ios");
     }, []);
 
@@ -66,6 +81,27 @@ export function MobileMethods({
     );
     const tool = iosWay === "altstore" ? "AltStore" : "SideStore";
     const limits = ["freeExpiry", "freeApps", "freePush", "freeVpn"] as const;
+    const web: RadioOption<IosWay> = {
+        value: "web",
+        label: t("downloads.mobile.wayWeb"),
+        description: t("downloads.mobile.web")
+    };
+    // Least effort first.
+    const ways: RadioOption<IosWay>[] = [
+        ...(webApp ? [web] : []),
+        {
+            value: "paid",
+            label: t("downloads.mobile.wayPaid"),
+            description: t("downloads.mobile.paidCost")
+        },
+        {
+            value: "sidestore",
+            label: "SideStore",
+            description: t("downloads.mobile.sidestore"),
+            trailing: <Badge variant="neutral">{t("downloads.mobile.recommended")}</Badge>
+        },
+        { value: "altstore", label: "AltStore", description: t("downloads.mobile.altstore") }
+    ];
 
     return (
         <div className="flex min-w-0 flex-col gap-3">
@@ -125,62 +161,84 @@ export function MobileMethods({
                 </>
             ) : (
                 <>
-                    <SegmentedControl<IosWay>
+                    <RadioGroup<IosWay>
                         aria-label={t("downloads.mobile.how")}
                         value={iosWay}
                         onValueChange={setIosWay}
-                        className="self-start"
-                        options={[
-                            { value: "sidestore", label: "SideStore" },
-                            { value: "altstore", label: "AltStore" },
-                            { value: "paid", label: t("downloads.mobile.wayPaid") }
-                        ]}
+                        variant="card"
+                        options={ways}
                     />
-                    <p className="flex min-w-0 flex-wrap items-center gap-2 text-muted-foreground">
-                        {iosWay === "sidestore" ? (
-                            <Badge variant="neutral">{t("downloads.mobile.recommended")}</Badge>
-                        ) : null}
-                        <span className="min-w-0">{t(`downloads.mobile.${iosWay}`)}</span>
-                    </p>
-                    <IosChoice.Provider value={iosWay}>{ios}</IosChoice.Provider>
-                    <div>
-                        <StepsDialog
-                            label={t("downloads.mobile.iosOpen")}
-                            title={t("downloads.mobile.iosTitle")}
-                        >
-                            {iosWay === "paid" ? (
-                                <p className="text-muted-foreground">{t("downloads.mobile.paid")}</p>
+                    {iosWay === "web" ? (
+                        <>
+                            <p className="text-muted-foreground">{t("downloads.mobile.webSteps")}</p>
+                            {address ? <CopyLine value={address} /> : null}
+                            <p className="text-xs text-muted-foreground">
+                                {t("downloads.mobile.webNotifications")}
+                            </p>
+                            <div className="flex flex-col text-xs">{guide}</div>
+                        </>
+                    ) : (
+                        <>
+                            {iosWay === "paid" && paid ? (
+                                paid
                             ) : (
-                                <>
-                                    <ol className="list-decimal ps-5">
-                                        <li>
-                                            {t("downloads.mobile.stepTool")}{" "}
-                                            <a
-                                                href={`https://${tool.toLowerCase()}.io`}
-                                                target="_blank"
-                                                rel="noreferrer"
-                                                className="text-primary underline"
-                                            >
-                                                {tool}
-                                            </a>
-                                        </li>
-                                        <li>{t("downloads.mobile.stepSource", { tool })}</li>
-                                        <li>{t("downloads.mobile.stepInstall", { tool })}</li>
-                                    </ol>
-                                    <div className="min-w-0">
-                                        <p className="font-medium">{t("downloads.mobile.freeTitle")}</p>
-                                        <ul className="list-disc ps-5 text-muted-foreground">
-                                            {limits.map((limit) => (
-                                                <li key={limit}>{t(`downloads.mobile.${limit}`)}</li>
-                                            ))}
-                                        </ul>
-                                    </div>
-                                </>
+                                <IosChoice.Provider value={iosWay}>{ios}</IosChoice.Provider>
                             )}
-                            <p className="text-muted-foreground">{t("downloads.mobile.eu")}</p>
-                            {guide}
-                        </StepsDialog>
-                    </div>
+                            {iosWay === "sidestore" ? (
+                                <a
+                                    href={SIDESTORE_GUIDE}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className={`${LINK} text-xs`}
+                                >
+                                    {t("downloads.mobile.sidestoreGuide")}
+                                </a>
+                            ) : null}
+                            {iosWay === "altstore" ? (
+                                <p className="text-xs text-muted-foreground">
+                                    {t("downloads.mobile.altstorePal")}
+                                </p>
+                            ) : null}
+                        <div>
+                            <StepsDialog
+                                label={t("downloads.mobile.iosOpen")}
+                                title={t("downloads.mobile.iosTitle")}
+                            >
+                                {iosWay === "paid" ? (
+                                    <p className="text-muted-foreground">{t("downloads.mobile.paid")}</p>
+                                ) : (
+                                    <>
+                                        <ol className="list-decimal ps-5">
+                                            <li>
+                                                {t("downloads.mobile.stepTool")}{" "}
+                                                <a
+                                                    href={tool === "SideStore" ? SIDESTORE_GUIDE : "https://altstore.io"}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                    className="text-primary underline"
+                                                >
+                                                    {tool}
+                                                </a>
+                                            </li>
+                                            <li>{t("downloads.mobile.stepSource", { tool })}</li>
+                                            <li>{t("downloads.mobile.stepInstall", { tool })}</li>
+                                        </ol>
+                                        <div className="min-w-0">
+                                            <p className="font-medium">{t("downloads.mobile.freeTitle")}</p>
+                                            <ul className="list-disc ps-5 text-muted-foreground">
+                                                {limits.map((limit) => (
+                                                    <li key={limit}>{t(`downloads.mobile.${limit}`)}</li>
+                                                ))}
+                                            </ul>
+                                        </div>
+                                    </>
+                                )}
+                                <p className="text-muted-foreground">{t("downloads.mobile.eu")}</p>
+                                {guide}
+                            </StepsDialog>
+                        </div>
+                        </>
+                    )}
                 </>
             )}
         </div>
