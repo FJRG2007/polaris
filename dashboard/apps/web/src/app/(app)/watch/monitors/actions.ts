@@ -5,6 +5,8 @@
  * answers with data or one sentence; the service holds every row to the access.
  */
 
+import { exportMonitors, importMonitors, type ImportedMonitors } from "@/lib/monitors/code-service";
+import { MAX_DOCUMENT } from "@/lib/monitors/code";
 import { z } from "zod";
 import { after } from "next/server";
 import * as service from "@/lib/monitors/service";
@@ -65,6 +67,22 @@ export async function monitorDetailAction(
 }
 
 const saveInput = z.object({ id: z.string().uuid().nullable() });
+
+export async function exportMonitorsAction(
+    input: unknown
+): Promise<Answer<{ yaml: string }>> {
+    return answer(z.object({}).strict(), input, async (access) => ({
+        yaml: await exportMonitors(access)
+    }));
+}
+
+const documentInput = z.object({ text: z.string().min(1).max(MAX_DOCUMENT) });
+
+export async function importMonitorsAction(
+    input: unknown
+): Promise<Answer<ImportedMonitors>> {
+    return answer(documentInput, input, (access, data) => importMonitors(access, data.text));
+}
 
 export async function saveMonitorAction(input: unknown): Promise<Answer<{ id: string }>> {
     const id = saveInput.safeParse(input);

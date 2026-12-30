@@ -472,6 +472,15 @@
         }
     },
     "monitors": {
+        "code": {
+            "open": "Código",
+            "title": "Monitores en código",
+            "hint": "YAML. Importar añade y cambia por tipo y nombre; no borra. Las claves de cabecera no se exportan.",
+            "export": "Exportar",
+            "import": "Importar",
+            "done": "{created} nuevos, {updated} cambiados.",
+            "refused": "Sin leer: {entries}"
+        },
         "actions": {
             "cancel": "Cancelar",
             "save": "Guardar",

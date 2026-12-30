@@ -309,6 +309,13 @@
         "stopped": "You will not get any more updates.",
         "back": "Back to the status page"
     },
+    "import": {
+        "heading": "Import from another page",
+        "hint": "Paste the JSON from Statuspage, openstatus or Cachet.",
+        "unread": "This is not JSON from a page Polaris reads.",
+        "action": "Import {components} components, {incidents} incidents",
+        "done": "{components} components and {incidents} incidents added"
+    },
     "subscribers": {
         "import": "Import a list",
         "importHint": "One per line: address, or channel,address,label;label. Only add people who agreed.",

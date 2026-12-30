@@ -7,6 +7,8 @@
  * (inside `pageOutcome`, `lib/page-access`).
  */
 
+import { parsePageImport } from "../model/page-import";
+import { importPage } from "../lib/page-import";
 import { normalizeLabels, parseSubscriberImport } from "../model/subscriber-import";
 import { z } from "zod";
 import * as manage from "../lib/manage";
@@ -482,6 +484,20 @@ export async function labelSubscriberAction(input: unknown): Promise<Outcome<obj
         await subscriptions.labelSubscriber(pageId, id, normalizeLabels(labels));
         return {};
     });
+}
+
+const pageImport = z.object({ pageId: z.string().uuid(), text: z.string().max(900_000) });
+
+export async function importPageAction(
+    input: unknown
+): Promise<Outcome<{ components: number; incidents: number }>> {
+    const parsed = pageImport.safeParse(input);
+    if (!parsed.success) return invalid();
+    const found = parsePageImport(parsed.data.text);
+    if (!found) return invalid();
+    return pageOutcome([{ page: parsed.data.pageId }], () =>
+        importPage(parsed.data.pageId, found)
+    );
 }
 
 export async function removeSubscriberAction(input: unknown): Promise<Outcome<object>> {

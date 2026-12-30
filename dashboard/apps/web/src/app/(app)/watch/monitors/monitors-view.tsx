@@ -6,6 +6,7 @@
  * first result appears where it was added.
  */
 
+import { CodeDialog } from "./code-dialog";
 import Link from "next/link";
 import { Activity, Plus } from "lucide-react";
 import { MonitorDialog } from "./monitor-dialog";
@@ -35,6 +36,7 @@ export function MonitorsView() {
     const params = useSearchParams();
     const component = params.get("component") ?? "";
     const [adding, setAdding] = useState(() => params.get("new") === "1");
+    const [coding, setCoding] = useState(false);
     const [typed, setTyped] = useState("");
     const [query, setQuery] = useState("");
     const [tag, setTag] = useState("");
@@ -74,11 +76,18 @@ export function MonitorsView() {
                     title={t("monitors.list.title")}
                     description={t("monitors.list.description")}
                 />
-                {canAdd ? (
-                    <Button size="sm" onClick={() => setAdding(true)}>
-                        <Plus aria-hidden /> {t("monitors.list.add")}
-                    </Button>
-                ) : null}
+                <div className="flex flex-wrap gap-2">
+                    {data?.manager ? (
+                        <Button variant="outline" size="sm" onClick={() => setCoding(true)}>
+                            {t("monitors.code.open")}
+                        </Button>
+                    ) : null}
+                    {canAdd ? (
+                        <Button size="sm" onClick={() => setAdding(true)}>
+                            <Plus aria-hidden /> {t("monitors.list.add")}
+                        </Button>
+                    ) : null}
+                </div>
             </div>
 
             {data && (data.monitors.length > 0 || filtering) ? (
@@ -206,6 +215,10 @@ export function MonitorsView() {
                 >
                     {t("monitors.list.more")}
                 </Button>
+            ) : null}
+
+            {coding ? (
+                <CodeDialog open onClose={() => setCoding(false)} onImported={() => refresh()} />
             ) : null}
 
             {adding && data && canAdd ? (
