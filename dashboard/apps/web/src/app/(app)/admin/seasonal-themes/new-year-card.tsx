@@ -8,7 +8,7 @@
  */
 
 import * as core from "@polaris/core";
-import { saveNewYearDesignAction } from "./seasonal-actions";
+import { saveNewYearDesignAction, setNewYearChipAction } from "./seasonal-actions";
 import { NewYearArt } from "@/components/seasonal/new-year-art";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useCallback, useEffect, useState, useTransition } from "react";
@@ -23,13 +23,21 @@ import {
     ColorField,
     Input,
     Select,
-    settingType
+    settingType,
+    Switch
 } from "@polaris/ui";
 
 /** How many seconds the previewed countdown runs before its greeting. */
 const PREVIEW_SECONDS = 10;
 
-export function NewYearAdminCard({ initial }: { initial: core.NewYearDesign }) {
+export function NewYearAdminCard({
+    initial,
+    initialChip
+}: {
+    initial: core.NewYearDesign;
+    /** Whether the countdown shows all season long. */
+    initialChip: boolean;
+}) {
     const t = useTranslations("admin");
     const [saved, setSaved] = useState(initial);
     const [draft, setDraft] = useState(initial);
@@ -39,6 +47,20 @@ export function NewYearAdminCard({ initial }: { initial: core.NewYearDesign }) {
     // Seconds left in the preview: 0 is the greeting, null is not previewing.
     const [left, setLeft] = useState<number | null>(null);
     const stop = useCallback(() => setLeft(null), []);
+    const [chip, setChip] = useState(initialChip);
+
+    function changeChip(next: boolean) {
+        setError("");
+        setChip(next);
+        startSaving(async () => {
+            const result = await setNewYearChipAction(next).catch(() => ({
+                error: t("settings.seasonal.notSaved")
+            }));
+            if (!result.error) return;
+            setError(result.error);
+            setChip(!next);
+        });
+    }
 
     useEffect(() => {
         if (!left) return;
@@ -102,6 +124,16 @@ export function NewYearAdminCard({ initial }: { initial: core.NewYearDesign }) {
                 <p className={cn(settingType.body, "text-muted-foreground")}>
                     {t("settings.seasonal.newYear.body")}
                 </p>
+                <label className="flex items-center justify-between gap-3">
+                    <span className={cn(settingType.body, "min-w-0")}>
+                        {t("settings.seasonal.newYear.countdownChip")}
+                    </span>
+                    <Switch
+                        checked={chip}
+                        onChange={changeChip}
+                        aria-label={t("settings.seasonal.newYear.countdownChip")}
+                    />
+                </label>
                 <div className="new-year-sky rounded-lg p-4">
                     <NewYearArt
                         value={validYear ? year : String(new Date().getFullYear() + 1)}
