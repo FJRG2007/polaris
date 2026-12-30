@@ -3,6 +3,8 @@
     "intro": "Juega solo, o con otros desde una llamada.",
     "play": "Jugar",
     "close": "Cerrar juego",
+    "closeTitle": "¿Cerrar el juego?",
+    "closeBody": "Se pierde lo que no esté guardado.",
     "multiplayer": "Para jugar en llamadas",
     "solo": "En solitario",
     "loading": "Cargando {game}",
@@ -13,43 +15,53 @@
     "games": {
         "new-york": {
             "name": "Skyline libre",
-            "summary": "Recorre Manhattan a pie, en coche, en bici o en helicóptero."
+            "summary": "Recorre Manhattan a pie, en coche, en bici o en helicóptero.",
+            "aliases": "open world, city, sandbox, driving, cars, mundo abierto, ciudad, coches, conducir"
         },
         "quiz": {
             "name": "Quiz",
-            "summary": "Haz tus preguntas; cada uno responde en su móvil."
+            "summary": "Haz tus preguntas; cada uno responde en su móvil.",
+            "aliases": "trivia, questions, preguntas, cuestionario, concurso"
         },
         "three-in-a-row": {
             "name": "Tres en raya",
-            "summary": "El rápido, en un tablero de 3x3."
+            "summary": "El rápido, en un tablero de 3x3.",
+            "aliases": "tic tac toe, tic-tac-toe, noughts and crosses, xo, tres en raya, tres en línea, gato"
         },
         "four-in-a-row": {
             "name": "Cuatro en raya",
-            "summary": "Deja caer fichas y alinea cuatro."
+            "summary": "Deja caer fichas y alinea cuatro.",
+            "aliases": "four in a line, 4 in a row, cuatro en línea, 4 en raya, conecta"
         },
         "sea-battle": {
             "name": "Batalla naval",
-            "summary": "Esconde tu flota y encuentra la otra."
+            "summary": "Esconde tu flota y encuentra la otra.",
+            "aliases": "ships, naval, fleet, hundir la flota, barcos, flota"
         },
         "gomoku": {
             "name": "Gomoku",
-            "summary": "Cinco piedras en raya en un tablero amplio."
+            "summary": "Cinco piedras en raya en un tablero amplio.",
+            "aliases": "five in a row, renju, cinco en raya, cinco en línea"
         },
         "reversi": {
             "name": "Reversi",
-            "summary": "Encierra fichas y ponlas de tu color."
+            "summary": "Encierra fichas y ponlas de tu color.",
+            "aliases": "discs, flip, fichas, voltear"
         },
         "checkers": {
             "name": "Damas",
-            "summary": "Salta, captura y corona tus fichas."
+            "summary": "Salta, captura y corona tus fichas.",
+            "aliases": "draughts, damas"
         },
         "dots-and-boxes": {
             "name": "Puntos y cajas",
-            "summary": "Traza líneas y cierra más cajas."
+            "summary": "Traza líneas y cierra más cajas.",
+            "aliases": "dots, boxes, puntos, cajas, timbiriche"
         },
         "mancala": {
             "name": "Mancala",
-            "summary": "Siembra piedras y llena tu granero."
+            "summary": "Siembra piedras y llena tu granero.",
+            "aliases": "kalah, oware, seeds, stones, semillas, piedras"
         }
     },
     "invite": "Invitar a jugar",
@@ -168,6 +180,7 @@
         "leave": "Salir",
         "leaveTitle": "¿Salir de la partida?",
         "leaveBody": "Pierdes tu sitio y tus puntos.",
+        "quitBody": "Se pierde la partida en curso.",
         "signIn": "Entrar",
         "imageMissing": "No se ha podido cargar la imagen.",
         "closed": "La partida ha terminado o te han quitado de ella.",
@@ -380,5 +393,17 @@
             "never": "Nunca",
             "failed": "No se pudo guardar. Inténtalo de nuevo."
         }
+    },
+    "search": "Buscar juegos",
+    "filterAll": "Todos",
+    "filterSolo": "Solo",
+    "filterTogether": "Con otros",
+    "noMatch": "Ningún juego coincide. Prueba otra palabra o quita los filtros.",
+    "clearFilters": "Quitar filtros",
+    "genres": {
+        "board": "Tablero",
+        "strategy": "Estrategia",
+        "quiz": "Preguntas",
+        "open-world": "Mundo abierto"
     }
 }

@@ -30,6 +30,9 @@ export type Mode = "screen" | "online" | "local" | "computer";
 
 const ICONS = { screen: Tv, online: MonitorSmartphone, local: Users, computer: Bot };
 const seatKey = (code: string) => `polaris.arcade.host.${code}`;
+/** What inside a mode's card is a control of its own rather than the card. */
+const CONTROLS = "button, a, input, [role=radiogroup], [role=tablist]";
+
 export function PartyHub({
     kind,
     together,
@@ -47,6 +50,7 @@ export function PartyHub({
     const [confirm, confirmNode] = hostUi.confirmDialog.useConfirm();
     const [remote, setRemote] = useState<{ code: string; token: string } | null>(null);
     const [local, setLocal] = useState<LocalOptions | null>(null);
+    const [localOver, setLocalOver] = useState(false);
     const [guests, setGuests] = useState(kind === "quiz");
     const [level, setLevel] = useState<Level>("hard");
     const [error, setError] = useState<Failure | null>(null);
@@ -106,6 +110,15 @@ export function PartyHub({
     };
 
     const leave = async () => {
+        if (local && !localOver) {
+            const sure = await confirm({
+                title: t("party.leaveTitle"),
+                description: t("party.quitBody"),
+                confirmLabel: t("party.leave"),
+                danger: true
+            });
+            if (!sure) return;
+        }
         if (remote) {
             const sure = await confirm({
                 title: t("party.endTitle"),
@@ -120,6 +133,7 @@ export function PartyHub({
         }
         setRemote(null);
         setLocal(null);
+        setLocalOver(false);
     };
 
     const playing = remote !== null || local !== null;
@@ -150,7 +164,7 @@ export function PartyHub({
                         {error && t(`party.errors.${error}`)}
                     </p>
                     {remote && <RemoteMatch code={remote.code} token={remote.token} />}
-                    {local && <LocalMatch {...local} />}
+                    {local && <LocalMatch {...local} onOver={setLocalOver} />}
                 </GameStage>
             ) : (
                 <>
@@ -226,7 +240,18 @@ export function PartyHub({
                                         className="kit-rise kit-lift min-w-0 rounded-lg"
                                         style={{ animationDelay: `${modes.indexOf(mode) * 70}ms` }}
                                     >
-                                        <Card className="h-full">
+                                        <Card
+                                            className="h-full cursor-pointer"
+                                            onClick={(event) => {
+                                                // A click on the card, not on one of its controls
+                                                const target = event.target as HTMLElement;
+                                                if (target.closest(CONTROLS)) return;
+                                                if (shared && (!together || busy)) return;
+                                                if (mode === "local" || mode === "computer") {
+                                                    startLocal(mode);
+                                                } else void open(mode === "online");
+                                            }}
+                                        >
                                             <CardBody className="flex h-full min-w-0 flex-col items-start gap-3">
                                                 <span
                                                     className="flex h-12 w-12 items-center justify-center rounded-xl text-white"

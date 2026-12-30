@@ -45,6 +45,16 @@ export function GamePlayer({
     const [inviting, setInviting] = useState(false);
     const [roomsOpen, setRoomsOpen] = useState(false);
     const multiplayer = game?.multiplayer ?? false;
+    const [confirm, confirmNode] = hostUi.confirmDialog.useConfirm();
+    const close = async () => {
+        const sure = await confirm({
+            title: t("closeTitle"),
+            description: t("closeBody"),
+            confirmLabel: t("close"),
+            danger: true
+        });
+        if (sure) router.push("/games");
+    };
 
     useEffect(() => {
         setCanFullscreen(document.fullscreenEnabled);
@@ -147,6 +157,10 @@ export function GamePlayer({
                     )}
                     <Link
                         href="/games"
+                        onClick={(event) => {
+                            event.preventDefault();
+                            void close();
+                        }}
                         aria-label={t("close")}
                         title={t("close")}
                         className={ICON_BUTTON}
@@ -175,6 +189,7 @@ export function GamePlayer({
                     </DialogContent>
                 </Dialog>
             )}
+            {confirmNode}
             {inviting && (
                 <InviteDialog game={game.id} gameName={name} onClose={() => setInviting(false)} />
             )}
