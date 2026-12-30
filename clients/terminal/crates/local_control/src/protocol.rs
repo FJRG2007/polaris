@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 pub use crate::catalog::{
     ActionImplementationStatus, ActionKind, ActionMetadata, ActionParameterSpec, ActionResultSpec,
-    TargetScope, PROTOCOL_VERSION,
+    PROTOCOL_VERSION, TargetScope,
 };
 pub use crate::selectors::{
     PaneSelector, PaneTarget, SessionSelector, SessionTarget, TabSelector, TabTarget,
