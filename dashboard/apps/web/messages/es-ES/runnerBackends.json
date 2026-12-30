@@ -98,5 +98,12 @@
         "name": "Alojado en GitHub",
         "when": "GitHub se elige cuando el trabajo empieza, no después de estar en cola.",
         "steps": "No hay nada que configurar en GitHub. Indica los minutos que puede gastar esta cuenta."
+    },
+    "rerun": {
+        "label": "Relanzar fallidos",
+        "asked": "Relanzado",
+        "unknown": "Esta ejecución ya no se puede relanzar desde aquí.",
+        "refused": "GitHub lo rechazó. Puede que no haya trabajos fallidos, que siga en marcha o que la GitHub App no tenga escritura en Actions.",
+        "github": "GitHub no respondió. Inténtalo de nuevo."
     }
 }

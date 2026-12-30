@@ -961,6 +961,7 @@
     "runner.group.save": "Saved a CI provider group",
     "runner.group.remove": "Removed a CI provider group",
     "runner.pool.group": "Changed where a runner pool runs",
+    "runner.run.rerun": "Reran a run's failed jobs",
     "runner.secret.set": "Set a runner secret",
     "safety.case.settled": "Settled a safety case",
     "safety.user.reported": "Reported someone",

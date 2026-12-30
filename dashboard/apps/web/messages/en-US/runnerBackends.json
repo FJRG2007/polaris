@@ -98,5 +98,12 @@
         "name": "GitHub hosted",
         "when": "GitHub is chosen when the job starts, not after it is queued.",
         "steps": "Nothing to set up at GitHub. Set the minutes this account may spend."
+    },
+    "rerun": {
+        "label": "Rerun failed jobs",
+        "asked": "Rerun asked for",
+        "unknown": "This run can no longer be rerun from here.",
+        "refused": "GitHub refused. The run may have no failed jobs, still be running, or the GitHub App lacks Actions write access.",
+        "github": "GitHub did not answer. Try again."
     }
 }

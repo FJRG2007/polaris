@@ -1025,6 +1025,8 @@
         "web/src/app/(app)/apps/runners/repos/repos-view.tsx",
         "web/src/app/(app)/apps/runners/runners-view.tsx",
         "web/src/app/(app)/apps/runners/runs-on-snippet.tsx",
+        "web/src/app/(app)/apps/runners/runs/actions.ts",
+        "web/src/app/(app)/apps/runners/runs/rerun-button.tsx",
         "web/src/app/(app)/apps/runners/runs/page.tsx",
         "web/src/app/(app)/apps/runners/runs/runs-view.tsx",
         "web/src/app/(app)/apps/runners/scope-field.tsx",

@@ -23,6 +23,7 @@ import { Badge, Button, Card, CardBody, Input, Select, cn } from "@polaris/ui";
 import { CircleSlash, Download, ExternalLink, TriangleAlert } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { runnerText } from "@/lib/runners/words";
+import { RerunButton } from "./rerun-button";
 import type { NamespaceKey, NamespaceTranslator } from "@/lib/i18n/types";
 
 const OUTCOMES: readonly RunnerRunOutcome[] = ["ran", "running", "refused", "failed"];
@@ -246,6 +247,7 @@ function RunRow({ run }: { run: RunnerRunView }) {
                             </a>
                         </Button>
                     ) : null}
+                    {href && run.finishedAt ? <RerunButton jobId={run.id} /> : null}
                 </td>
             </tr>
             {reason ? (
