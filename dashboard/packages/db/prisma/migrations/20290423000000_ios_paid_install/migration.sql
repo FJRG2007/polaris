@@ -1,5 +1,5 @@
 -- The Apple Developer account that signs the iPhone app, and the members' devices.
-CREATE TABLE "AppleDeveloperAccount" (
+CREATE TABLE IF NOT EXISTS "AppleDeveloperAccount" (
     "id" TEXT NOT NULL DEFAULT 'default',
     "keyId" TEXT NOT NULL,
     "issuerId" TEXT NOT NULL,
@@ -30,7 +30,7 @@ CREATE TABLE "AppleDeveloperAccount" (
     CONSTRAINT "AppleDeveloperAccount_pkey" PRIMARY KEY ("id")
 );
 
-CREATE TABLE "AppleDevice" (
+CREATE TABLE IF NOT EXISTS "AppleDevice" (
     "id" UUID NOT NULL,
     "userId" UUID NOT NULL,
     "udid" TEXT NOT NULL,
@@ -45,7 +45,8 @@ CREATE TABLE "AppleDevice" (
     CONSTRAINT "AppleDevice_pkey" PRIMARY KEY ("id")
 );
 
-CREATE UNIQUE INDEX "AppleDevice_udid_key" ON "AppleDevice"("udid");
-CREATE INDEX "AppleDevice_userId_idx" ON "AppleDevice"("userId");
+CREATE UNIQUE INDEX IF NOT EXISTS "AppleDevice_udid_key" ON "AppleDevice"("udid");
+CREATE INDEX IF NOT EXISTS "AppleDevice_userId_idx" ON "AppleDevice"("userId");
 
+ALTER TABLE "AppleDevice" DROP CONSTRAINT IF EXISTS "AppleDevice_userId_fkey";
 ALTER TABLE "AppleDevice" ADD CONSTRAINT "AppleDevice_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;

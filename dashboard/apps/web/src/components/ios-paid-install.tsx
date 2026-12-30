@@ -9,6 +9,7 @@
 import { Button } from "@polaris/ui";
 import { Download, Loader2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { useAppUrl } from "@/components/app-url";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { CopyLine } from "@polaris/ui/account-downloads/copy-line";
 import { APPLE_DEVICE_LIMIT, type InstallView } from "@/lib/ios-install/shared";
@@ -28,7 +29,8 @@ export function IosPaidInstall() {
     const [view, setView] = useState<InstallView | null>(null);
     const [unreachable, setUnreachable] = useState(false);
     const [returned, setReturned] = useState<string | null>(null);
-    const [address, setAddress] = useState("");
+    // Opened on another device, so the public address and not this browser's.
+    const address = `${useAppUrl()}/account/downloads?ios=paid#mobile`;
 
     const load = useCallback(async () => {
         try {
@@ -43,7 +45,6 @@ export function IosPaidInstall() {
 
     useEffect(() => {
         setReturned(new URLSearchParams(window.location.search).get("ios"));
-        setAddress(`${window.location.origin}/account/downloads?ios=paid#mobile`);
         void load();
     }, [load]);
 
@@ -130,7 +131,7 @@ export function IosPaidInstall() {
                 </li>
             </ol>
             <p className="text-xs text-muted-foreground">{t("downloads.mobile.paidOpenOnPhone")}</p>
-            {address ? <CopyLine value={address} /> : null}
+            <CopyLine value={address} />
             <p className="text-xs text-muted-foreground">
                 {t("downloads.mobile.paidSlots", {
                     iphones: view.iphoneCount,

@@ -5,6 +5,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
+import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 import { Button, Card, CardBody, cn, Input, settingType } from "@polaris/ui";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { APPLE_DEVICE_LIMIT, type AccountView } from "@/lib/ios-install/shared";
@@ -22,6 +23,8 @@ export function IphoneView({ account, secure }: { account: AccountView | null; s
     const [keyId, setKeyId] = useState("");
     const [issuerId, setIssuerId] = useState("");
     const [p8, setP8] = useState("");
+    const [fileName, setFileName] = useState("");
+    const [chooseFiles, chooser] = useChooseFiles();
     const [error, setError] = useState<string | null>(null);
 
     const date = (value: string | null) =>
@@ -33,7 +36,19 @@ export function IphoneView({ account, secure }: { account: AccountView | null; s
         setKeyId("");
         setIssuerId("");
         setP8("");
+        setFileName("");
         setError(null);
+    };
+
+    const pickKey = async () => {
+        const [file] = await chooseFiles({ accept: ".p8", onFailed: setError });
+        if (!file) return;
+        const fits = file.size <= 4096;
+        setFileName(fits ? file.name : "");
+        // The name Apple gives the file carries the key ID.
+        const named = /AuthKey_([A-Z0-9]{10})\.p8/i.exec(file.name)?.[1];
+        if (fits && named) setKeyId(named);
+        setP8(fits ? await file.text() : "");
     };
 
     const save = () =>
@@ -139,21 +154,20 @@ export function IphoneView({ account, secure }: { account: AccountView | null; s
                                     {t("iphone.form.open")}
                                 </a>
                             </p>
-                            <label className="flex min-w-0 flex-col gap-1">
+                            <div className="flex min-w-0 flex-col items-start gap-1">
                                 <span className={settingType.body}>{t("iphone.form.file")}</span>
-                                <Input
-                                    type="file"
-                                    accept=".p8"
-                                    onChange={(event) => {
-                                        const file = event.target.files?.[0];
-                                        if (!file || file.size > 4096) return setP8("");
-                                        // The name Apple gives the file carries the key ID.
-                                        const named = /AuthKey_([A-Z0-9]{10})\.p8/i.exec(file.name)?.[1];
-                                        if (named) setKeyId(named);
-                                        void file.text().then(setP8);
-                                    }}
-                                />
-                            </label>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    className="max-w-full"
+                                    onClick={() => void pickKey()}
+                                >
+                                    <span className="min-w-0 truncate">
+                                        {fileName || t("iphone.form.chooseFile")}
+                                    </span>
+                                </Button>
+                            </div>
                             <label className="flex min-w-0 flex-col gap-1">
                                 <span className={settingType.body}>{t("iphone.status.keyId")}</span>
                                 <Input
@@ -183,6 +197,7 @@ export function IphoneView({ account, secure }: { account: AccountView | null; s
                 </Card>
             ) : null}
             {confirmDialog}
+            {chooser}
         </div>
     );
 }

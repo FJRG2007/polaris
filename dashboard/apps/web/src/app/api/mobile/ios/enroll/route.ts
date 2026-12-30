@@ -4,6 +4,7 @@
  */
 
 import { apiUser } from "@/lib/api-session";
+import { downloadTicketHeaders } from "@/lib/download-ticket";
 import { signLink } from "@/lib/ios-install/tokens";
 import { getTranslations } from "@/lib/i18n/request";
 import { rateLimit } from "@/lib/rate-limit-service";
@@ -30,6 +31,7 @@ export async function GET(request: Request): Promise<Response> {
     });
     return new Response(profile, {
         headers: {
+            ...downloadTicketHeaders(request),
             "content-type": "application/x-apple-aspen-config",
             "content-disposition": 'attachment; filename="polaris.mobileconfig"',
             "cache-control": "no-store"

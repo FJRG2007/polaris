@@ -4,6 +4,7 @@ import { Readable } from "node:stream";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { publicLimit } from "@/lib/public-limit";
+import { downloadTicketHeaders } from "@/lib/download-ticket";
 import { readLink } from "@/lib/ios-install/tokens";
 import { readAccount } from "@/lib/ios-install/account";
 import { iosRelease, signedPath } from "@/lib/ios-install/signer";
@@ -22,6 +23,7 @@ export async function GET(request: Request): Promise<Response> {
     if (!file) return new Response(null, { status: 404 });
     return new Response(Readable.toWeb(createReadStream(path)) as ReadableStream, {
         headers: {
+            ...downloadTicketHeaders(request),
             "content-type": "application/octet-stream",
             "content-length": String(file.size),
             "content-disposition": 'attachment; filename="polaris.ipa"',

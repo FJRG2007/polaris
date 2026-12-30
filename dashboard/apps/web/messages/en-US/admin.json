@@ -24,6 +24,7 @@
             "intro": "In App Store Connect, under Users and Access > Integrations, create a team key with the Admin role and download its file.",
             "open": "Open that page",
             "file": "Key file (.p8)",
+            "chooseFile": "Choose file",
             "issuerId": "Issuer ID",
             "save": "Save"
         },

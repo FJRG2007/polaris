@@ -24,6 +24,7 @@
             "intro": "En App Store Connect, en Usuarios y acceso > Integraciones, crea una clave de equipo con el rol Admin y descarga su archivo.",
             "open": "Abrir esa página",
             "file": "Clave (.p8)",
+            "chooseFile": "Elegir archivo",
             "issuerId": "Issuer ID",
             "save": "Guardar"
         },
