@@ -120,11 +120,15 @@ export function appleApi(key: AppleKey, fetcher: typeof fetch = fetch) {
                 type: "bundleIds",
                 attributes: { identifier, name: "Polaris", platform: "IOS" }
             }),
-        enablePush: async (bundleResourceId: string): Promise<void> => {
+        /** Turns one capability on for the app identifier; already on is fine. */
+        enableCapability: async (
+            bundleResourceId: string,
+            capabilityType: "PUSH_NOTIFICATIONS" | "ASSOCIATED_DOMAINS"
+        ): Promise<void> => {
             try {
                 await create("/v1/bundleIdCapabilities", {
                     type: "bundleIdCapabilities",
-                    attributes: { capabilityType: "PUSH_NOTIFICATIONS" },
+                    attributes: { capabilityType },
                     relationships: { bundleId: { data: link("bundleIds", bundleResourceId) } }
                 });
             } catch (caught) {
