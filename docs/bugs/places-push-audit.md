@@ -21,7 +21,7 @@ checked per protocol.
 | nuki-web | MQTT for locks linked locally, else polled | Nuki Web webhooks (not read) | Partial |
 | mqtt-discovery | MQTT state and availability topics, plus poll | same | Partial: other state topics wait for the poll |
 | hue-bridge | Bridge event stream | CLIP v2 event stream (aiohue) | Fixed, BUG-0512 |
-| shelly-local | Poll | Gen2 WebSocket (aioshelly) | Wrong, BUG-0513 |
+| shelly-local | Gen2 WebSocket; Gen1 polled | Gen2 WebSocket (aioshelly) | Fixed, BUG-0513 |
 | matter | Poll | Subscriptions (matter.js) | Wrong, BUG-0514 |
 | philips-coap | Poll | CoAP observe (philips-airpurifier-coap) | Wrong, BUG-0515 |
 | philips-cloud (and its kitchen appliances) | Poll | MQTT (`philips-cloud-link.ts`) | Wrong, BUG-0516 |
