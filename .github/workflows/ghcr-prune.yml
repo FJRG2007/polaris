@@ -24,7 +24,7 @@ name: Prune published images
 # no longer holds, which breaks the pull for everyone. When the tag cannot be
 # read at all the package is skipped rather than guessed at.
 #
-# Nor is anything pushed in the last hour. The publish pushes each image by digest
+# Nor is anything pushed in the last hour, or since a publish still running began. The publish pushes each image by digest
 # and names it minutes later, once the suites are green, so a digest with no tag on
 # it is as likely to be a build waiting for its name as a build that lost it - and
 # this run's picture of what `latest` resolves to is a snapshot taken before the
@@ -49,6 +49,8 @@ on:
 permissions:
   contents: read
   packages: write
+  # Read to find the oldest publish still running.
+  actions: read
 
 # Two prunes at once would read one tag while the other deletes, so they queue.
 concurrency:
@@ -105,6 +107,15 @@ jobs:
           removed=0
           # Anything newer than this belongs to a publish that may still be running.
           cutoff=$(date -u -d "-60 minutes" +%s)
+          # Publishes overlap, and one still running may have pushed its digests
+          # well over an hour ago while it waits for runners: nothing pushed since
+          # the oldest of them started is touched. Not knowing stops the prune.
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/dashboard-publish.yml/runs?per_page=50") || exit 1
+          oldest=$(jq -r '[.workflow_runs[] | select(.status != "completed") | .created_at] | min // empty' <<<"$runs")
+          if [ -n "$oldest" ]; then
+            started=$(date -u -d "$oldest" +%s) || exit 1
+            [ "$started" -lt "$cutoff" ] && cutoff=$started
+          fi
 
           # Deleting is a write like any other, and a backlog is thousands of them
           # in a row - which is what the registry throttles rather than refuses,

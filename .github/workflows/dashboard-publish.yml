@@ -93,20 +93,14 @@ permissions:
   # Read by `changes`, to find the last run that published.
   actions: read
 
-# One publish at a time, and the one already building is left to finish: a push to
-# main queues behind it, and a newer push replaces whatever is still waiting, so the
-# queue never holds more than the newest commit. Cancelling the running build instead
-# meant that with merges closer together than one build (~20 min) no image was ever
-# published - 20 of 30 runs on 2026-10-19/20 were cancelled and the deployment stayed
-# on an image hours old. Runs still never overlap, so an older `tag` can never land
-# after a newer one and move `latest` back. A run stopped between the push and the
-# tag leaves an untagged digest behind, which ghcr-prune.yml removes; the next
-# successful run measures its changes from the last one that succeeded, so nothing a
-# replaced run would have carried is skipped.
-concurrency:
-  # A dry run has a queue of its own: it must never cancel a real publish.
-  group: dashboard-publish${{ inputs.dry_run && '-dry-run' || '' }}
-  cancel-in-progress: false
+# Runs are not serialized: a push builds at once, beside the run before it, and no
+# run is ever cancelled. What is serialized is each job that moves something a
+# deployment reads (`tag`, the images pushed straight to their tag, the two
+# catalogues): one at a time per job, every waiting one kept (`queue: max`), and
+# each asks .github/scripts/publish-superseded.mjs first. When a newer commit has
+# already published the same thing, the older run leaves it alone, so `latest`
+# only ever moves forward. A newer run holds everything an older one did: it
+# measures its changes from what was last published (see `changes`).
 
 # 'false' only for a manual run asked to be dry: every job and every step that
 # only reads still runs, exactly as a publish would, and nothing reaches the
@@ -253,8 +247,13 @@ jobs:
              || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
             all; exit 0
           fi
+          # Every file any commit of the range touched, not the net difference. A
+          # run can start while the one before it is still building, and a
+          # commit that takes that one's change back would otherwise rebuild
+          # nothing, leaving the older run's image published.
+          touched() { git log --first-parent --diff-merges=first-parent --name-only --format= "$1..$2" | sed '/^$/d' | sort -u; }
           CHANGED="$RUNNER_TEMP/changed.txt"
-          git diff --name-only "$BEFORE" "$SHA" > "$CHANGED"
+          touched "$BEFORE" "$SHA" > "$CHANGED"
           echo "Changed files ($(wc -l < "$CHANGED")):"; head -100 "$CHANGED"
           # Matched against a file rather than through a pipe. `grep -q` stops at
           # its first hit and closes the pipe; under `pipefail` the EPIPE that
@@ -309,7 +308,7 @@ jobs:
             CHANGED="$RUNNER_TEMP/changed-$BASE.txt"
             SHIPPED="$RUNNER_TEMP/shipped-$BASE.txt"
             if [ ! -f "$CHANGED" ]; then
-              git diff --name-only "$BASE" "$SHA" > "$CHANGED"
+              touched "$BASE" "$SHA" > "$CHANGED"
               grep -vE "$NOT_SHIPPED" "$CHANGED" > "$SHIPPED" || true
             fi
             if [ "$BASE" != "$BEFORE" ]; then echo "$1: measured from $BASE, where it was last published."; fi
@@ -704,8 +703,8 @@ jobs:
 
   # The layer cache the next build reads, written from the `ci-cache` stage
   # rather than from the image: that stage reaches only the layers that outlive
-  # a commit (the installed workspace, the runtime's packages, the Minecraft
-  # jars). The image's own graph also holds the compile and its multi-gigabyte
+  # a commit (the installed workspace, the built packages, the runtime's
+  # packages, the Minecraft jars). The image's own graph also holds the compile and its multi-gigabyte
   # compile cache, new on every commit and so never hit, and compressing them
   # for `mode=max` took five minutes of every publish.
   #
@@ -721,6 +720,14 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      # The same files under dashboard/packages as the image build had, or the
+      # packages layer stored here is one the next build never matches. A cache
+      # hit: `web` has just saved them.
+      - uses: ./.github/actions/core-rs-bindings
+        with:
+          node-target: x86_64-unknown-linux-gnu
+          wasm: "true"
+          cache: "true"
       - uses: docker/setup-buildx-action@v4
         with:
           buildkitd-config-inline: ${{ env.BUILDKITD_CONFIG }}
@@ -732,8 +739,8 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       # The same POLARIS_OS_REFRESH as the image, so what is stored is this
-      # week's `apt-get upgrade`. `ci-cache` reaches no source-dependent stage,
-      # so it needs none of the other build arguments and no Rust bindings.
+      # week's `apt-get upgrade`, and the same NODE_BUILD_OPTIONS, which is part
+      # of the packages layer's key.
       - name: Save the layer cache
         continue-on-error: true
         uses: docker/build-push-action@v7
@@ -744,6 +751,7 @@ jobs:
           target: ci-cache
           build-args: |
             POLARIS_OS_REFRESH=${{ needs.changes.outputs.os_refresh }}
+            NODE_BUILD_OPTIONS=--max-old-space-size=10240
           cache-from: type=registry,ref=ghcr.io/fjrg2007/polaris-buildcache:web
           cache-to: type=registry,ref=ghcr.io/fjrg2007/polaris-buildcache:web,mode=max
           outputs: type=cacheonly
@@ -852,10 +860,21 @@ jobs:
   mdns:
     needs: changes
     if: ${{ needs.changes.outputs.mdns == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
+    # One at a time, none dropped, and never out of order (see the top).
+    concurrency:
+      group: dashboard-publish-mdns${{ inputs.dry_run && '-dry-run' || '' }}
+      cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+      - name: Has a newer run published this already
+        id: order
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/publish-superseded.mjs "this=mdns" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v4
         with:
           buildkitd-config-inline: ${{ env.BUILDKITD_CONFIG }}
@@ -872,10 +891,10 @@ jobs:
           no-cache: ${{ github.event_name == 'schedule' }}
           context: dashboard/mdns
           build-args: POLARIS_OS_REFRESH=${{ needs.changes.outputs.os_refresh }}
-          push: ${{ env.PUBLISH == 'true' }}
+          push: ${{ env.PUBLISH == 'true' && steps.order.outputs.this != 'true' }}
           tags: ghcr.io/fjrg2007/polaris-mdns:latest
           cache-from: type=registry,ref=ghcr.io/fjrg2007/polaris-buildcache:mdns
-          cache-to: ${{ env.PUBLISH == 'true' && 'type=registry,ref=ghcr.io/fjrg2007/polaris-buildcache:mdns,mode=max' || '' }}
+          cache-to: ${{ env.PUBLISH == 'true' && steps.order.outputs.this != 'true' && 'type=registry,ref=ghcr.io/fjrg2007/polaris-buildcache:mdns,mode=max' || '' }}
 
   # The database image: the official Postgres at the release in its Dockerfile,
   # with the Alpine fixes the official tags have not picked up yet. Both
@@ -884,10 +903,21 @@ jobs:
   postgres:
     needs: changes
     if: ${{ needs.changes.outputs.postgres == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
+    # One at a time, none dropped, and never out of order (see the top).
+    concurrency:
+      group: dashboard-publish-postgres${{ inputs.dry_run && '-dry-run' || '' }}
+      cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      - name: Has a newer run published this already
+        id: order
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/publish-superseded.mjs "this=postgres" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
         with:
@@ -906,7 +936,7 @@ jobs:
           context: dashboard/postgres
           platforms: linux/amd64,linux/arm64
           build-args: POLARIS_OS_REFRESH=${{ needs.changes.outputs.os_refresh }}
-          push: ${{ env.PUBLISH == 'true' }}
+          push: ${{ env.PUBLISH == 'true' && steps.order.outputs.this != 'true' }}
           tags: ghcr.io/fjrg2007/polaris-postgres:${{ needs.changes.outputs.postgres_tag }}
       # Every install pulls it without signing in: a package that is not public
       # fails here, where it is seen, and not on the update that first names it.
@@ -995,9 +1025,24 @@ jobs:
   hostd-manifest:
     needs: [changes, rust-ci-hostd, hostd]
     if: ${{ needs.changes.outputs.hostd == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
+    # One at a time, none dropped, and never out of order (see the top).
+    concurrency:
+      group: dashboard-publish-hostd-manifest${{ inputs.dry_run && '-dry-run' || '' }}
+      cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts/publish-superseded.mjs
+          sparse-checkout-cone-mode: false
+      - name: Has a newer run published this already
+        id: order
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/publish-superseded.mjs "this=hostd-manifest" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
           path: ${{ runner.temp }}/digests
@@ -1014,7 +1059,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Create manifest list
-        if: env.PUBLISH == 'true'
+        if: env.PUBLISH == 'true' && steps.order.outputs.this != 'true'
         working-directory: ${{ runner.temp }}/digests
         run: |
           docker buildx imagetools create -t ghcr.io/fjrg2007/polaris-hostd:latest \
@@ -1153,10 +1198,21 @@ jobs:
   updater:
     needs: changes
     if: ${{ needs.changes.outputs.updater == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
+    # One at a time, none dropped, and never out of order (see the top).
+    concurrency:
+      group: dashboard-publish-updater${{ inputs.dry_run && '-dry-run' || '' }}
+      cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      - name: Has a newer run published this already
+        id: order
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/publish-superseded.mjs "this=updater" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
         with:
@@ -1177,10 +1233,10 @@ jobs:
           file: dashboard/docker/updater/Dockerfile
           build-args: POLARIS_OS_REFRESH=${{ needs.changes.outputs.os_refresh }}
           platforms: linux/amd64,linux/arm64
-          push: ${{ env.PUBLISH == 'true' }}
+          push: ${{ env.PUBLISH == 'true' && steps.order.outputs.this != 'true' }}
           tags: ghcr.io/fjrg2007/polaris-updater:latest
           cache-from: type=registry,ref=ghcr.io/fjrg2007/polaris-buildcache:updater
-          cache-to: ${{ env.PUBLISH == 'true' && 'type=registry,ref=ghcr.io/fjrg2007/polaris-buildcache:updater,mode=max' || '' }}
+          cache-to: ${{ env.PUBLISH == 'true' && steps.order.outputs.this != 'true' && 'type=registry,ref=ghcr.io/fjrg2007/polaris-buildcache:updater,mode=max' || '' }}
 
   # WAF sidecar that sits at each server's edge. Published because it was
   # build-only, and an update pulled a newer dashboard and left the
@@ -1610,6 +1666,11 @@ jobs:
   tag:
     needs: [changes, dashboard-checks, dashboard-ci, web, app-bundles, guard, hytale, relay, matter, broker, dnsblock, session, vpn, vision, face, tunnel-manifest, integrity]
     if: ${{ !cancelled() }}
+    # One at a time, none dropped, and never out of order (see the top).
+    concurrency:
+      group: dashboard-publish-tag${{ inputs.dry_run && '-dry-run' || '' }}
+      cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -1628,10 +1689,17 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/checkout@v7
-        if: ${{ (needs.web.result == 'success' || needs.app-bundles.result == 'success') && env.WEB_OK == 'true' }}
         with:
-          sparse-checkout: dashboard/docker/app-bundles.sh
+          sparse-checkout: |
+            dashboard/docker/app-bundles.sh
+            .github/scripts/publish-superseded.mjs
           sparse-checkout-cone-mode: false
+      - name: Has a newer run published this already
+        id: order
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/publish-superseded.mjs "dashboard=Tag the dashboard" "guard=Tag the edge guard" "hytale=Tag the Hytale runtime" "relay=Tag the camera relay" "matter=Tag the Matter bridge" "broker=Tag the local device broker" "dnsblock=Tag the network filter" "session=Tag the agent session machine" "vpn=Tag the VPN" "vision=Tag the vision worker" "face=Tag the face recognizer" "apps=Tag the dashboard,Name the app bundles that changed" >> "$GITHUB_OUTPUT"
       # The dashboard names its tunnel daemon as `latest-service-tunnel-<version>`,
       # so it is tagged only when that tag is in the registry: published by this
       # run, or by an earlier one when this push did not touch the daemon. Skipped
@@ -1657,7 +1725,7 @@ jobs:
       # Before the dashboard: a `latest` that names bundles nobody tagged would
       # lose them to the next prune.
       - name: Tag the app bundles
-        if: ${{ env.PUBLISH == 'true' && needs.web.result == 'success' && env.WEB_OK == 'true' && steps.tunnel.outputs.ready == 'true' && needs.web.outputs.bundles != '' }}
+        if: ${{ env.PUBLISH == 'true' && needs.web.result == 'success' && env.WEB_OK == 'true' && steps.tunnel.outputs.ready == 'true' && needs.web.outputs.bundles != '' && steps.order.outputs.dashboard != 'true' }}
         env:
           REGISTRY_USER: ${{ github.actor }}
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -1673,14 +1741,14 @@ jobs:
       # under the same suites as the dashboard. `latest` is not touched. The
       # bundles the `latest` image names stay tagged `image-app-<id>` first.
       - name: Keep the app bundles the dashboard names
-        if: ${{ env.PUBLISH == 'true' && needs.app-bundles.result == 'success' && env.WEB_OK == 'true' && needs.app-bundles.outputs.bundles != '' }}
+        if: ${{ env.PUBLISH == 'true' && needs.app-bundles.result == 'success' && env.WEB_OK == 'true' && needs.app-bundles.outputs.bundles != '' && steps.order.outputs.apps != 'true' }}
         env:
           REGISTRY_USER: ${{ github.actor }}
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APPS: ${{ needs.changes.outputs.apps }}
         run: bash dashboard/docker/app-bundles.sh keep-image "$APPS"
       - name: Name the app bundles that changed
-        if: ${{ env.PUBLISH == 'true' && needs.app-bundles.result == 'success' && env.WEB_OK == 'true' && needs.app-bundles.outputs.bundles != '' }}
+        if: ${{ env.PUBLISH == 'true' && needs.app-bundles.result == 'success' && env.WEB_OK == 'true' && needs.app-bundles.outputs.bundles != '' && steps.order.outputs.apps != 'true' }}
         env:
           REGISTRY_USER: ${{ github.actor }}
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -1692,55 +1760,55 @@ jobs:
       # changed - the warning over the page and the locked password fields, on a
       # server serving exactly what CI built (docs/bugs/accounts-and-security/BUG-0330).
       - name: Tag the dashboard
-        if: ${{ env.PUBLISH == 'true' && needs.web.result == 'success' && env.WEB_OK == 'true' && steps.tunnel.outputs.ready == 'true' && needs.integrity.result == 'success' }}
+        if: ${{ env.PUBLISH == 'true' && needs.web.result == 'success' && env.WEB_OK == 'true' && steps.tunnel.outputs.ready == 'true' && needs.integrity.result == 'success' && steps.order.outputs.dashboard != 'true' }}
         run: |
           docker buildx imagetools create -t ghcr.io/fjrg2007/polaris-dashboard:latest \
             ghcr.io/fjrg2007/polaris-dashboard@${{ needs.web.outputs.digest }}
       - name: Tag the edge guard
-        if: ${{ env.PUBLISH == 'true' && needs.guard.result == 'success' && env.CHECKS_OK == 'true' }}
+        if: ${{ env.PUBLISH == 'true' && needs.guard.result == 'success' && env.CHECKS_OK == 'true' && steps.order.outputs.guard != 'true' }}
         run: |
           docker buildx imagetools create -t ghcr.io/fjrg2007/polaris-edge-guard:latest \
             ghcr.io/fjrg2007/polaris-edge-guard@${{ needs.guard.outputs.digest }}
       - name: Tag the Hytale runtime
-        if: ${{ env.PUBLISH == 'true' && needs.hytale.result == 'success' && needs.hytale.outputs.digest != '' }}
+        if: ${{ env.PUBLISH == 'true' && needs.hytale.result == 'success' && needs.hytale.outputs.digest != '' && steps.order.outputs.hytale != 'true' }}
         run: |
           docker buildx imagetools create -t ghcr.io/fjrg2007/polaris-hytale:latest \
             ghcr.io/fjrg2007/polaris-hytale@${{ needs.hytale.outputs.digest }}
       - name: Tag the camera relay
-        if: ${{ env.PUBLISH == 'true' && needs.relay.result == 'success' }}
+        if: ${{ env.PUBLISH == 'true' && needs.relay.result == 'success' && steps.order.outputs.relay != 'true' }}
         run: |
           docker buildx imagetools create -t ghcr.io/fjrg2007/polaris-camera-relay:latest \
             ghcr.io/fjrg2007/polaris-camera-relay@${{ needs.relay.outputs.digest }}
       - name: Tag the Matter bridge
-        if: ${{ env.PUBLISH == 'true' && needs.matter.result == 'success' }}
+        if: ${{ env.PUBLISH == 'true' && needs.matter.result == 'success' && steps.order.outputs.matter != 'true' }}
         run: |
           docker buildx imagetools create -t ghcr.io/fjrg2007/polaris-matter-bridge:latest \
             ghcr.io/fjrg2007/polaris-matter-bridge@${{ needs.matter.outputs.digest }}
       - name: Tag the local device broker
-        if: ${{ env.PUBLISH == 'true' && needs.broker.result == 'success' }}
+        if: ${{ env.PUBLISH == 'true' && needs.broker.result == 'success' && steps.order.outputs.broker != 'true' }}
         run: |
           docker buildx imagetools create -t ghcr.io/fjrg2007/polaris-mqtt-broker:latest \
             ghcr.io/fjrg2007/polaris-mqtt-broker@${{ needs.broker.outputs.digest }}
       - name: Tag the network filter
-        if: ${{ env.PUBLISH == 'true' && needs.dnsblock.result == 'success' }}
+        if: ${{ env.PUBLISH == 'true' && needs.dnsblock.result == 'success' && steps.order.outputs.dnsblock != 'true' }}
         run: |
           docker buildx imagetools create -t ghcr.io/fjrg2007/polaris-dashboard:latest-service-dns-blocker \
             ghcr.io/fjrg2007/polaris-dashboard@${{ needs.dnsblock.outputs.digest }}
       - name: Tag the agent session machine
-        if: ${{ env.PUBLISH == 'true' && needs.session.result == 'success' }}
+        if: ${{ env.PUBLISH == 'true' && needs.session.result == 'success' && steps.order.outputs.session != 'true' }}
         run: |
           docker buildx imagetools create -t ghcr.io/fjrg2007/polaris-dashboard:latest-service-agent-session             ghcr.io/fjrg2007/polaris-dashboard@${{ needs.session.outputs.digest }}
       - name: Tag the VPN
-        if: ${{ env.PUBLISH == 'true' && needs.vpn.result == 'success' }}
+        if: ${{ env.PUBLISH == 'true' && needs.vpn.result == 'success' && steps.order.outputs.vpn != 'true' }}
         run: |
           docker buildx imagetools create -t ghcr.io/fjrg2007/polaris-dashboard:latest-service-vpn             ghcr.io/fjrg2007/polaris-dashboard@${{ needs.vpn.outputs.digest }}
       - name: Tag the vision worker
-        if: ${{ env.PUBLISH == 'true' && needs.vision.result == 'success' }}
+        if: ${{ env.PUBLISH == 'true' && needs.vision.result == 'success' && steps.order.outputs.vision != 'true' }}
         run: |
           docker buildx imagetools create -t ghcr.io/fjrg2007/polaris-vision:latest \
             ghcr.io/fjrg2007/polaris-vision@${{ needs.vision.outputs.digest }}
       - name: Tag the face recognizer
-        if: ${{ env.PUBLISH == 'true' && needs.face.result == 'success' }}
+        if: ${{ env.PUBLISH == 'true' && needs.face.result == 'success' && steps.order.outputs.face != 'true' }}
         run: |
           docker buildx imagetools create -t ghcr.io/fjrg2007/polaris-face:latest \
             ghcr.io/fjrg2007/polaris-face@${{ needs.face.outputs.digest }}
@@ -1796,10 +1864,16 @@ jobs:
   app-catalog:
     needs: [changes, web, app-bundles, tag, dashboard-checks, dashboard-ci]
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (needs.web.result == 'success' || needs.app-bundles.result == 'success') && needs.tag.result == 'success' && (needs.dashboard-checks.result == 'success' || needs.dashboard-checks.result == 'skipped') && (needs.dashboard-ci.result == 'success' || needs.dashboard-ci.result == 'skipped') && (github.event_name != 'workflow_dispatch' || !inputs.dry_run) }}
+    # One at a time, none dropped, and never out of order (see the top).
+    concurrency:
+      group: dashboard-publish-app-catalog${{ inputs.dry_run && '-dry-run' || '' }}
+      cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v7
         with:
@@ -1807,6 +1881,7 @@ jobs:
             dashboard/apps/*/package.json
             dashboard/apps/*/manifest/**
             dashboard/packages/app-host/package.json
+            .github/scripts/publish-superseded.mjs
             dashboard/scripts/app-catalog.mjs
             dashboard/scripts/app-package.mjs
             dashboard/scripts/app-manifest-rules.mjs
@@ -1842,7 +1917,14 @@ jobs:
           else
             node dashboard/scripts/app-catalog.mjs "$RUNNER_TEMP/bundles/index.json" "$RUNNER_TEMP/app-catalog"
           fi
+      - name: Has a newer run published this already
+        id: order
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/publish-superseded.mjs "this=app-catalog,Tag the dashboard,Name the app bundles that changed" >> "$GITHUB_OUTPUT"
       - name: Publish on the app-catalog release
+        if: steps.order.outputs.this != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         working-directory: ${{ runner.temp }}/app-catalog
@@ -1864,15 +1946,22 @@ jobs:
   provider-catalog:
     needs: [changes, dashboard-checks, dashboard-ci]
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.changes.outputs.providers == 'true' && (needs.dashboard-checks.result == 'success' || needs.dashboard-checks.result == 'skipped') && (needs.dashboard-ci.result == 'success' || needs.dashboard-ci.result == 'skipped') && (github.event_name != 'workflow_dispatch' || !inputs.dry_run) }}
+    # One at a time, none dropped, and never out of order (see the top).
+    concurrency:
+      group: dashboard-publish-provider-catalog${{ inputs.dry_run && '-dry-run' || '' }}
+      cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v7
         with:
           sparse-checkout: |
             dashboard/apps/web/src/lib/integrations/model-providers.ts
+            .github/scripts/publish-superseded.mjs
             dashboard/scripts/provider-catalog.mjs
             dashboard/scripts/test/provider-catalog.test.mjs
           sparse-checkout-cone-mode: false
@@ -1885,7 +1974,14 @@ jobs:
         env:
           DEVICE_ADDONS_SIGNING_KEY: ${{ secrets.DEVICE_ADDONS_SIGNING_KEY }}
         run: node dashboard/scripts/provider-catalog.mjs "$RUNNER_TEMP/provider-catalog"
+      - name: Has a newer run published this already
+        id: order
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/publish-superseded.mjs "this=provider-catalog" >> "$GITHUB_OUTPUT"
       - name: Publish on the app-catalog release
+        if: steps.order.outputs.this != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         working-directory: ${{ runner.temp }}/provider-catalog
