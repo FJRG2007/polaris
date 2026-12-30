@@ -56,35 +56,71 @@ function sink() {
 }
 
 describe("server shell sessions", () => {
-    it("keeps the shell running after the socket goes and replays it on reattach", () => {
+    /** The screen a returning viewer is handed, drawn into a terminal of its own size. */
+    function replayed(registry: ReturnType<typeof createSessionRegistry>, session: unknown, viewer = sink()) {
+        return new Promise<{ screen: string; cols: number; rows: number }>((resolve) =>
+            registry.attach(session, viewer, (screen: string, size: { cols: number; rows: number }) =>
+                resolve({ screen, ...size })
+            )
+        );
+    }
+
+    it("keeps the shell running after the socket goes and replays it on reattach", async () => {
         const registry = createSessionRegistry();
         const { stream, session } = open(registry);
         const first = sink();
         registry.attach(session, first);
         stream.emit("data", Buffer.from("$ make\r\n"));
         registry.detach(session, first);
-        // Output while nobody watches still lands in the scrollback.
+        // Output while nobody watches still lands on the kept screen.
         stream.emit("data", Buffer.from("build done\r\n"));
         expect(stream.closed).toBe(false);
 
         const again = registry.find("u1", "h1", "ssh", session.id);
         expect(again).toBe(session);
         const second = sink();
-        expect(String(registry.attach(session, second))).toBe("$ make\r\nbuild done\r\n");
+        const { screen } = await replayed(registry, session, second);
+        expect(screen).toContain("$ make");
+        expect(screen).toContain("build done");
         stream.emit("data", Buffer.from("$ "));
         expect(second.sent).toEqual(["$ "]);
-        expect(first.sent).toEqual(["$ make\r\n"]);
     });
 
-    it("bounds the scrollback to its newest bytes", () => {
-        const registry = createSessionRegistry({ scrollbackBytes: 8 });
+    it("hands back the screen at the size it was, not the bytes that drew it", async () => {
+        const registry = createSessionRegistry();
         const { stream, session } = open(registry);
-        stream.emit("data", Buffer.from("aaaa"));
-        stream.emit("data", Buffer.from("bbbb"));
-        stream.emit("data", Buffer.from("cccc"));
-        expect(String(registry.attach(session, sink()))).toBe("bbbbcccc");
-        stream.emit("data", Buffer.from("0123456789"));
-        expect(String(registry.attach(session, sink()))).toBe("23456789");
+        registry.resize(session, 120, 40);
+        // A progress line rewritten in place, and a question only a live terminal
+        // should answer.
+        stream.emit("data", Buffer.from("10%\r20%\r\u001b[K100%\r\n\u001b[6n"));
+        const { screen, cols, rows } = await replayed(registry, session);
+        expect({ cols, rows }).toEqual({ cols: 120, rows: 40 });
+        expect(screen).toContain("100%");
+        expect(screen).not.toContain("20%");
+        expect(screen).not.toContain("\u001b[6n");
+    });
+
+    it("sends what is printed while the screen is read after it, once", async () => {
+        const registry = createSessionRegistry();
+        const { stream, session } = open(registry);
+        stream.emit("data", Buffer.from("before\r\n"));
+        const viewer = sink();
+        const screen = replayed(registry, session, viewer);
+        stream.emit("data", Buffer.from("during"));
+        expect(viewer.sent).toEqual([]);
+        expect((await screen).screen).not.toContain("during");
+        expect(viewer.sent).toEqual(["during"]);
+    });
+
+    it("bounds the scrollback, and forgets it on a clear", async () => {
+        const registry = createSessionRegistry({ scrollbackBytes: 1 });
+        const { stream, session } = open(registry);
+        for (let i = 0; i < 400; i++) stream.emit("data", Buffer.from(`line-${i};\r\n`));
+        const kept = await replayed(registry, session);
+        expect(kept.screen).toContain("line-399;");
+        expect(kept.screen).not.toContain("line-10;");
+        registry.clear(session);
+        expect((await replayed(registry, session)).screen).not.toContain("line-398;");
     });
 
     it("hands a session over to a second viewer and tells the first", () => {

@@ -5,7 +5,7 @@
  */
 
 import { EventEmitter } from "node:events";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
     attachServerShell,
     createSessionRegistry,
@@ -91,7 +91,16 @@ describe("attachServerShell", () => {
         await attachServerShell(registry, open, ticket({ containerRef: id }), again);
         expect(shells).toHaveLength(1);
         expect(JSON.parse(again.sent[0]).session.id).toBe(id);
-        expect(again.sent[1]).toBe("done\r\n");
+        await vi.waitFor(() => expect(again.sent[1]).toContain("done"));
+
+        // A panel that restores screens is told the size first; an older one is not.
+        const panel = new FakeSocket();
+        await attachServerShell(registry, open, ticket({ containerRef: id }), panel, { restore: true });
+        await vi.waitFor(() => expect(panel.sent).toHaveLength(3));
+        expect(JSON.parse(panel.sent[1])).toEqual({ restore: { cols: 80, rows: 24 } });
+        // A control it does not know is never typed into the shell.
+        panel.emit("message", Buffer.from('{"later":true}'), false);
+        expect(shells[0].written).toEqual([]);
     });
 
     it("answers a foreign or finished id as ended", async () => {

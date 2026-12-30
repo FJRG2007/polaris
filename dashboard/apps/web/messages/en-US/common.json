@@ -144,6 +144,7 @@
             "couldNotConnect": "could not connect",
             "couldNotAuthorize": "could not authorize terminal",
             "looking": "looking for it...",
+            "reconnecting": "reconnecting...",
             "connectingTo": "found at {address}, connecting..."
         },
         "refused": "The server refused the session: {reason}.",

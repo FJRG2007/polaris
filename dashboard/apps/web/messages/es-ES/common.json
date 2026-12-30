@@ -144,6 +144,7 @@
             "couldNotConnect": "no se pudo conectar",
             "couldNotAuthorize": "no se pudo autorizar el terminal",
             "looking": "buscándolo...",
+            "reconnecting": "reconectando...",
             "connectingTo": "encontrado en {address}, conectando..."
         },
         "refused": "El servidor rechazó la sesión: {reason}.",

@@ -631,6 +631,54 @@ services:
       retries: 3
       start_period: 10s
 
+  # --- Shell host (full edition) -------------------------------------------
+  # Server terminals, in a container an update does not recreate, so a shell and
+  # whatever runs in it go on while Update replaces the web container. It runs
+  # the bundle the web container copies onto the shared volume, and moves to a
+  # newer one only once it holds no shell.
+  #
+  # Its router outranks the dashboard's /api/deploy/ws router (103 over 100) and
+  # takes only the sockets asking for a server shell. Traefik leaves an unhealthy
+  # container out, so they fall back to the sidecar inside the web container.
+  shell-host:
+    profiles: ["full"]
+    image: ghcr.io/fjrg2007/polaris-dashboard:${POLARIS_IMAGE_TAG:-latest}
+    pull_policy: ${POLARIS_WEB_PULL_POLICY:-always}
+    entrypoint:
+      - "/bin/sh"
+      - "-c"
+      - "f=/desktop-gateway/shell-host-service.bundle.cjs; [ -f $$f ] || f=apps/web/shell-host-service.bundle.cjs; exec node $$f"
+    restart: unless-stopped
+    environment:
+      # A bundle on the volume finds the image's ssh2 here.
+      NODE_PATH: /app/node_modules
+    labels:
+      - "polaris.role=edge"
+      - "traefik.enable=true"
+      - "traefik.docker.network=polaris_default"
+      - "traefik.http.routers.polaris-shell.rule=PathPrefix(`/api/deploy/ws`) && Query(`shell`, `1`)"
+      - "traefik.http.routers.polaris-shell.entrypoints=websecure"
+      - "traefik.http.routers.polaris-shell.tls=true"
+      - "traefik.http.routers.polaris-shell.service=polaris-shell"
+      - "traefik.http.routers.polaris-shell.priority=103"
+      - "traefik.http.services.polaris-shell.loadbalancer.server.port=3003"
+    networks:
+      - default
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - polaris-desktop-gateway:/desktop-gateway
+    expose:
+      - "3003"
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - "node -e \"fetch('http://127.0.0.1:3003/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
   # --- Edge proxy -----------------------------------------------------------
   # Traefik is the single edge for both the dashboard and deployed apps. It binds
   # 80/443 and discovers every service by its container labels: the dashboard (on

@@ -194,6 +194,8 @@ RUN node_modules/.bin/esbuild apps/web/ws-server.mjs --bundle --platform=node \
 # own so a desktop session outlives the web container; the dashboard copies this
 # bundle onto the gateway's volume so an update reaches it without a restart.
 RUN node_modules/.bin/esbuild apps/web/desktop-gateway-service.mjs --bundle --platform=node     --format=cjs --external:bufferutil --external:utf-8-validate --external:ssh2     --outfile=apps/web/desktop-gateway-service.bundle.cjs
+# Server shells, in a service of their own for the same reason.
+RUN node_modules/.bin/esbuild apps/web/shell-host-service.mjs --bundle --platform=node     --format=cjs --external:bufferutil --external:utf-8-validate --external:ssh2     --outfile=apps/web/shell-host-service.bundle.cjs
 # The thread that writes the Polaris database copy (lib/backups/sources/
 # polaris-snapshot-worker.ts), so a backup's reading, JSON and compression never
 # run on the server's event loop. The Next bundle cannot follow a worker file, so
@@ -456,6 +458,7 @@ COPY --from=builder --chown=node:node /build/apps/web/public ./apps/web/public
 COPY --from=builder --chown=node:node /build/apps/web/boot ./apps/web/boot
 COPY --from=builder --chown=node:node /build/apps/web/ws-server.bundle.cjs ./apps/web/ws-server.bundle.cjs
 COPY --from=builder --chown=node:node /build/apps/web/desktop-gateway-service.bundle.cjs ./apps/web/desktop-gateway-service.bundle.cjs
+COPY --from=builder --chown=node:node /build/apps/web/shell-host-service.bundle.cjs ./apps/web/shell-host-service.bundle.cjs
 COPY --from=builder --chown=node:node /build/apps/web/backup-snapshot-worker.bundle.cjs ./apps/web/backup-snapshot-worker.bundle.cjs
 
 # Which app bundle belongs to this build (and, built here, the bundles themselves).

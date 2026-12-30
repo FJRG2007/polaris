@@ -92,6 +92,31 @@ export function sessionFrame(data: unknown): { id: string; number: number } | nu
     }
 }
 
+/** The size a returning viewer's screen was kept at, sent ahead of it. Pure. */
+export function restoreFrame(data: unknown): { cols: number; rows: number } | null {
+    if (typeof data !== "string" || !data.startsWith('{"restore"')) return null;
+    try {
+        const { cols, rows } = (JSON.parse(data) as { restore?: { cols?: unknown; rows?: unknown } }).restore ?? {};
+        return Number.isInteger(cols) && Number.isInteger(rows) ? { cols: cols as number, rows: rows as number } : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Whether a server shell's socket that closed this way is asked for again: it
+ * went without the shell ending - the network dropped, the process holding it or
+ * the edge restarted, or the viewer fell too far behind. Pure.
+ */
+export function shouldReconnect(code: number): boolean {
+    return code === 1001 || code === 1005 || code === 1006 || code === 1011 || code === 1012 || code === 1013;
+}
+
+/** How long before the next attempt: at once-ish, then backing off. Pure. */
+export function reconnectDelay(attempt: number): number {
+    return Math.min(10_000, 500 * 2 ** attempt);
+}
+
 /** Close codes the sidecar uses for a session it refused or ended (4001-4007). A close
  *  in this range is a refusal even after the socket opened. */
 function isRefusal(code: number): boolean {
@@ -159,7 +184,8 @@ type Status =
               | "disconnected"
               | "couldNotConnect"
               | "couldNotAuthorize"
-              | "looking";
+              | "looking"
+              | "reconnecting";
       }
     | { kind: "connectingTo"; address: string }
     | { kind: "reason"; text: string };
@@ -253,12 +279,37 @@ export function TerminalPanel({
     const transport: TerminalTransport = (sink) => {
         let disposed = false;
         let socket: WebSocket | undefined;
-        let opened = false;
-        const undo: (() => void)[] = [];
+        /** Attempts since the shell was last reached. */
+        let retries = 0;
+        let retry: ReturnType<typeof setTimeout> | undefined;
+        /** A server shell that was reached and then lost is asked for again. */
+        let lost = false;
+        const shell = target.kind === "host";
         setFailure(null);
         setStatus(movedTo.current ? { kind: "connectingTo", address: movedTo.current } : { kind: "connecting" });
 
-        void (async () => {
+        const sendControl = (message: Record<string, unknown>): void => {
+            if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+        };
+        const sendSize = (): void => sendControl({ resize: sink.size() });
+        // As bytes: text frames are this panel's control messages, and
+        // pasting `{"flow":"pause"}` would otherwise have stopped the
+        // terminal it was pasted into.
+        const encoder = new TextEncoder();
+        sink.input((data) => {
+            if (socket?.readyState === WebSocket.OPEN) socket.send(encoder.encode(data));
+        });
+        // Every size change is told to the shell.
+        const stopResize = sink.onResize(sendSize);
+        const stopClear = shell ? sink.onClear(() => sendControl({ clear: true })) : () => undefined;
+
+        const again = (): void => {
+            lost = true;
+            setStatus({ kind: "reconnecting" });
+            retry = setTimeout(() => void connect(), reconnectDelay(retries++));
+        };
+
+        const connect = async (): Promise<void> => {
             const res = await fetch("/api/deploy/terminal/ticket", {
                 method: "POST",
                 headers: { "content-type": "application/json" },
@@ -266,6 +317,8 @@ export function TerminalPanel({
             }).catch(() => null);
             if (disposed) return;
             if (!res?.ok) {
+                // The dashboard restarting answers nothing useful for a while.
+                if (lost && (!res || res.status >= 500)) return again();
                 // The route says why (no such connection, no pinned key, not
                 // permitted), and that is more use than "could not authorize".
                 const reason = (await res?.json().catch(() => null)) as { error?: string } | null;
@@ -276,15 +329,18 @@ export function TerminalPanel({
             const { token } = (await res.json()) as { token: string };
             if (disposed) return;
             const scheme = window.location.protocol === "https:" ? "wss" : "ws";
-            const ws = new WebSocket(`${scheme}://${window.location.host}/api/deploy/ws`, token);
+            // `shell` is what the edge routes to the process that keeps shells
+            // across an update.
+            const ws = new WebSocket(`${scheme}://${window.location.host}/api/deploy/ws${shell ? "?shell=1" : ""}`, token);
             socket = ws;
             ws.binaryType = "arraybuffer";
-
-            const sendSize = (): void => {
-                if (ws.readyState !== WebSocket.OPEN) return;
-                const { cols, rows } = sink.size();
-                ws.send(JSON.stringify({ resize: { cols, rows } }));
-            };
+            let opened = false;
+            /** The size is told once the far end is listening, which it is from
+             *  its first message on; one sent at open can arrive too soon. */
+            let sized = false;
+            const resuming = sessionRef.current !== undefined;
+            /** The next output is the kept screen. */
+            let restoring = false;
 
             ws.onopen = () => {
                 opened = true;
@@ -303,20 +359,43 @@ export function TerminalPanel({
             let paused = false;
             const flow = (state: "pause" | "resume"): void => {
                 paused = state === "pause";
-                if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ flow: state }));
+                sendControl({ flow: state });
             };
             ws.onmessage = (event) => {
-                const frame = target.kind === "host" ? sessionFrame(event.data) : null;
+                const frame = shell ? sessionFrame(event.data) : null;
                 if (frame) {
                     sessionRef.current = frame.id;
+                    retries = 0;
                     callbacks.current.onSession?.(frame.id, frame.number);
+                    // A returning viewer's size waits for the kept screen, which
+                    // is drawn at its own size first.
+                    if (!resuming) {
+                        sized = true;
+                        sendSize();
+                    }
+                    return;
+                }
+                const kept = shell ? restoreFrame(event.data) : null;
+                if (kept) {
+                    sink.restore(kept.cols, kept.rows);
+                    restoring = true;
                     return;
                 }
                 const chunk = event.data instanceof ArrayBuffer ? new Uint8Array(event.data) : (event.data as string);
+                if (!sized && !shell) {
+                    sized = true;
+                    sendSize();
+                }
+                const snapshot = restoring;
+                restoring = false;
                 undrawn += chunk.length;
                 sink.write(chunk, () => {
                     undrawn = Math.max(0, undrawn - chunk.length);
                     if (paused && undrawn < FLOW_LOW) flow("resume");
+                    if (snapshot) {
+                        sink.refit();
+                        sendSize();
+                    }
                 });
                 if (!paused && undrawn > FLOW_HIGH) flow("pause");
             };
@@ -326,6 +405,7 @@ export function TerminalPanel({
             // while a close with nothing to say never got there at all.
             ws.onclose = (event) => {
                 if (disposed) return;
+                if (shell && sessionRef.current && (opened || lost) && shouldReconnect(event.code)) return again();
                 const outcome = closeOutcome(opened, event.code, event.reason);
                 setStatus(outcome.status);
                 setFailure(outcome.failure);
@@ -333,24 +413,17 @@ export function TerminalPanel({
             };
             // Fires before the close on a connection that never opened; the close
             // handler has the code and reason, so this only avoids a silent gap.
-            ws.onerror = () => !opened && !disposed && setStatus({ kind: "couldNotConnect" });
-
-            // As bytes: text frames are this panel's control messages, and
-            // pasting `{"flow":"pause"}` would otherwise have stopped the
-            // terminal it was pasted into.
-            const encoder = new TextEncoder();
-            sink.input((data) => {
-                if (ws.readyState === WebSocket.OPEN) ws.send(encoder.encode(data));
-            });
-            undo.push(() => sink.input(null));
-            // Every size change is told to the shell.
-            undo.push(sink.onResize(sendSize));
-        })();
+            ws.onerror = () => !opened && !lost && !disposed && setStatus({ kind: "couldNotConnect" });
+        };
+        void connect();
 
         return () => {
             disposed = true;
+            clearTimeout(retry);
             socket?.close();
-            for (const step of undo.reverse()) step();
+            sink.input(null);
+            stopResize();
+            stopClear();
         };
     };
 

@@ -59,6 +59,11 @@ export interface TerminalSink {
     onResize: (listener: (size: { cols: number; rows: number }) => void) => () => void;
     /** Fit the terminal to its box again (after the far end answered, say). */
     refit: () => void;
+    /** Start over as an empty terminal of this size, to draw a kept screen
+     *  into; `refit` afterwards returns it to its box. */
+    restore: (cols: number, rows: number) => void;
+    /** The reader cleared the terminal from its menu. */
+    onClear: (listener: () => void) => () => void;
     /** Where typed input goes from now on; null drops it. */
     input: (send: ((data: string) => void) | null) => void;
 }
@@ -89,6 +94,7 @@ export type TerminalTransport = (sink: TerminalSink) => () => void;
 interface LiveTerminal {
     term: Terminal;
     send: ((data: string) => void) | null;
+    cleared: (() => void) | null;
 }
 
 /** A right-click on the terminal: where, and what was selected at that moment. */
@@ -298,7 +304,7 @@ export function TerminalView({
                 return false;
             });
 
-            const current: LiveTerminal = { term, send: null };
+            const current: LiveTerminal = { term, send: null, cleared: null };
             live.current = current;
             undo.push(() => {
                 live.current = null;
@@ -343,6 +349,16 @@ export function TerminalView({
                     return () => subscription.dispose();
                 },
                 refit,
+                restore: (cols, rows) => {
+                    term.reset();
+                    term.resize(cols, rows);
+                },
+                onClear: (listener) => {
+                    current.cleared = listener;
+                    return () => {
+                        current.cleared = null;
+                    };
+                },
                 input: (send) => {
                     current.send = readOnly ? null : send;
                 }
@@ -542,7 +558,12 @@ export function TerminalView({
                             {t("terminal.menu.selectAll")}
                             <MenuShortcut keys="Mod+Shift+A" />
                         </DropdownMenuItem>
-                        <DropdownMenuItem onSelect={() => live.current?.term.clear()}>
+                        <DropdownMenuItem
+                            onSelect={() => {
+                                live.current?.term.clear();
+                                live.current?.cleared?.();
+                            }}
+                        >
                             <Eraser />
                             {t("terminal.menu.clear")}
                         </DropdownMenuItem>

@@ -315,8 +315,8 @@ SINGLE_INSTANCE_SERVICES="postgres traefik livekit mc-router caddy"
 # step has just pulled or built (on a source build a pull would overwrite the
 # local build). It is started when it has no container, which is how an install
 # that predates it gets one, and recreated only when the release changes its
-# definition.
-HANDOFF_SERVICES="desktop-gateway"
+# definition. The shell host is the other: it holds every server shell.
+HANDOFF_SERVICES="desktop-gateway shell-host"
 
 # Whether $1 is a word of the list $2.
 in_list() {

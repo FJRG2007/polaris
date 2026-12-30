@@ -14,6 +14,8 @@ import esES from "../../messages/es-ES/common.json";
 import {
     CLOSE_REASONS,
     closeOutcome,
+    reconnectDelay,
+    shouldReconnect,
     searchOutcome
 } from "../../src/app/(app)/apps/deploy/terminal-panel";
 
@@ -58,13 +60,16 @@ describe("the sidecar's close reasons", () => {
     // The session registry (terminal-sessions.mjs) closes viewers through a
     // sink and its own `end`, with reasons the panel has to know too.
     const sessions = readFileSync(new URL("../../terminal-sessions.mjs", import.meta.url), "utf8");
+    // The SSH half both processes share.
+    const shells = readFileSync(new URL("../../ssh-shell.mjs", import.meta.url), "utf8");
     const literal = [
         ...[...source.matchAll(/ws\.close\(4\d{3},\s*"([^"]+)"\)/g)].map((m) => m[1]),
+        ...[...shells.matchAll(/ws\.close\(4\d{3},\s*"([^"]+)"\)/g)].map((m) => m[1]),
         ...[...sessions.matchAll(/(?:close|end)\((?:session, )?4\d{3},\s*"([^"]+)"\)/g)].map(
             (m) => m[1]
         )
     ];
-    const sshBlock = source.match(/const SSH_CLOSE_REASONS = \{([\s\S]*?)\};/)?.[1] ?? "";
+    const sshBlock = shells.match(/const SSH_CLOSE_REASONS = \{([\s\S]*?)\};/)?.[1] ?? "";
     const ssh = [...sshBlock.matchAll(/:\s*"([^"]+)"/g)].map((m) => m[1]);
     const reasons = [...literal, ...ssh];
 
@@ -109,5 +114,16 @@ describe("searchOutcome", () => {
             kind: "error",
             text: "Could not look"
         });
+    });
+});
+
+describe("a lost server shell", () => {
+    it("is asked for again when it went without ending, never when it ended or was refused", () => {
+        for (const code of [1001, 1005, 1006, 1012, 1013]) expect(shouldReconnect(code)).toBe(true);
+        for (const code of [1000, 4001, 4003, 4006, 4007]) expect(shouldReconnect(code)).toBe(false);
+    });
+
+    it("backs off, up to ten seconds", () => {
+        expect([0, 1, 2, 9].map(reconnectDelay)).toEqual([500, 1000, 2000, 10_000]);
     });
 });

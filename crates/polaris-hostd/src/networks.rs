@@ -288,14 +288,17 @@ fn create(name: &str, swarm: bool) -> Result<(), String> {
 /// The services of Polaris's own stack that have to reach what is on a private
 /// network: the dashboard (its data browser opens databases by name), the edge
 /// that routes to services with no published port, the guard in front of it, and
-/// the remote desktop gateway, which dials a desktop by the same names the
-/// dashboard would.
-const STACK_SERVICES: &[&str] = &["web", "traefik", "edge-guard", GATEWAY_SERVICE];
+/// the remote desktop gateway and the shell host, which dial a machine by the
+/// same names the dashboard would.
+const STACK_SERVICES: &[&str] = &["web", "traefik", "edge-guard", GATEWAY_SERVICE, SHELL_SERVICE];
 
 /// The compose service of the remote desktop gateway. It carries the
 /// `polaris.role=edge` label too - the edge only routes containers that do - so it
 /// is the one edge-labeled container that is never the dashboard.
 const GATEWAY_SERVICE: &str = "desktop-gateway";
+
+/// The compose service holding server shells, edge-labeled for the same reason.
+const SHELL_SERVICE: &str = "shell-host";
 
 /// The edge-labeled containers, the dashboard first.
 ///
@@ -308,7 +311,7 @@ const GATEWAY_SERVICE: &str = "desktop-gateway";
 fn dashboard_first(edge: Vec<(String, String)>) -> Vec<String> {
     let (gateways, others): (Vec<_>, Vec<_>) = edge
         .into_iter()
-        .partition(|(_, service)| service == GATEWAY_SERVICE);
+        .partition(|(_, service)| service == GATEWAY_SERVICE || service == SHELL_SERVICE);
     others
         .into_iter()
         .chain(gateways)
@@ -745,6 +748,10 @@ mod tests {
         assert_eq!(ordered, vec!["dash".to_string(), "gw".to_string()]);
         assert!(dashboard_first(Vec::new()).is_empty());
         assert!(STACK_SERVICES.contains(&GATEWAY_SERVICE));
+        // The shell host carries the same label, and is no more the dashboard.
+        let ordered = dashboard_first(vec![pair("sh", "shell-host"), pair("dash", "web")]);
+        assert_eq!(dashboard_only(&ordered), vec!["dash".to_string()]);
+        assert!(STACK_SERVICES.contains(&SHELL_SERVICE));
     }
 
     #[test]
