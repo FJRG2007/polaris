@@ -542,5 +542,67 @@
         "handed": {
             "title": "Envía tu código"
         }
+    },
+    "unattended": {
+        "title": "Acceso desatendido",
+        "description": "Conéctate a un equipo sin nadie delante. Tiene Polaris desktop y lo apruebas aquí.",
+        "add": {
+            "title": "Aprobar un equipo",
+            "body": "En ese equipo, abre Get help en Polaris desktop y elige Allow unattended access.",
+            "code": "Su código",
+            "find": "Buscar equipo",
+            "found": "{name} ({platform}) pide acceso desatendido. Apruébalo solo si es tuyo o lo tienes delante.",
+            "approve": "Aprobar"
+        },
+        "policy": {
+            "people": "Quién más puede entrar",
+            "peopleHint": "Correos o nombres de usuario, separados por comas. Vacío: solo tú.",
+            "days": "Días",
+            "from": "Desde",
+            "to": "Hasta",
+            "length": "Sesión más larga (minutos)",
+            "timeZone": "Las horas son de la zona {zone}."
+        },
+        "empty": {
+            "title": "Aún no hay equipos",
+            "body": "Aquí salen los equipos que apruebes y los que otros te dejen usar."
+        },
+        "status": {
+            "online": "En línea",
+            "offline": "Sin red",
+            "locked": "Bloqueado",
+            "unreachable": "El equipo tiene que estar encendido, con la sesión iniciada y sin bloquear."
+        },
+        "connect": "Conectar",
+        "key": "Clave de acceso que muestra ese equipo",
+        "edit": "Editar",
+        "save": "Guardar",
+        "cancel": "Cancelar",
+        "waiting": "Esperando a que responda el equipo.",
+        "off": {
+            "title": "¿Quitar el acceso a {name}?",
+            "body": "Las sesiones terminan ya. Para volver a entrar hay que aprobarlo desde el propio equipo.",
+            "action": "Desactivar"
+        },
+        "ownedBy": "Equipo de {name}",
+        "lastSeen": "Visto por última vez {time}",
+        "history": "Conexiones recientes",
+        "outcome": {
+            "open": "En curso",
+            "ended": "Fin",
+            "missed": "No llegó a conectar"
+        },
+        "errors": {
+            "notAllowed": "No puedes activar el acceso desatendido. Pide ese permiso a un administrador.",
+            "code": "Ese código ya no vale. Empieza de nuevo en el equipo.",
+            "unknownPerson": "Alguno de esos correos o usuarios no tiene cuenta aquí.",
+            "tooMany": "Has llegado al máximo de equipos por cuenta. Desactiva uno antes.",
+            "gone": "Ese equipo ya no está disponible para ti.",
+            "offline": "Ese equipo está sin conexión.",
+            "locked": "Ese equipo está bloqueado. Alguien tiene que desbloquearlo.",
+            "hours": "Estás fuera del horario que permite ese equipo.",
+            "busy": "Ya hay alguien conectado a ese equipo.",
+            "confirm": "Confirma antes que eres tú."
+        }
     }
 }

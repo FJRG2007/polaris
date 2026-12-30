@@ -47,6 +47,7 @@ import {
     encodeSupportFrame,
     supportRendezvousSchema,
     supportSecretSchema,
+    supportAccessKeySchema,
     type SupportChannelId
 } from "@polaris/core/support-protocol";
 
@@ -122,7 +123,8 @@ export interface SupportTestRandom {
 }
 
 function checkBinding(secret: string, binding: SupportBinding): void {
-    supportSecretSchema.parse(secret);
+    // The five secret digits of a one-time code, or a computer's access key.
+    if (!supportAccessKeySchema.safeParse(secret).success) supportSecretSchema.parse(secret);
     supportRendezvousSchema.parse(binding.rendezvous);
     if (!binding.session || binding.session.length > 64)
         throw new RangeError("A support session names its id");

@@ -44,6 +44,7 @@ import {
     Monitor,
     MoreHorizontal,
     Plus,
+    MonitorSmartphone,
     SearchX,
     SquareTerminal,
     Trash2,
@@ -414,6 +415,15 @@ export function ComputersScreen({
         </>
     );
 
+    const unattendedButton = (
+        <Button asChild variant="outline" size="sm">
+            <Link href="/remote-desktops/unattended">
+                <MonitorSmartphone className="size-4 shrink-0" aria-hidden />
+                {t("unattended.title")}
+            </Link>
+        </Button>
+    );
+
     // Offered to everybody who has the app: who cannot is told why rather than left guessing.
     const helpButton =
         help === undefined ? null : help === "ok" ? (
@@ -445,6 +455,7 @@ export function ComputersScreen({
                 description={manager ? t("manageDescription") : t("description")}
                 actions={
                     <div className="flex flex-wrap gap-2">
+                        {unattendedButton}
                         {helpButton}
                         {manager ? addButtons : null}
                     </div>

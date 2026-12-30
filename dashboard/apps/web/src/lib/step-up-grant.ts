@@ -65,7 +65,10 @@ export const STEP_UP_PURPOSES = [
     // An account lowering, or turning off, the security profile it holds itself to.
     "account-profile",
     // Router > Wi-Fi: showing a network's password, or making a link to it.
-    "router-wifi"
+    "router-wifi",
+    // Remote desktops: approving a computer for unattended access, changing who
+    // may reach it, and each connection to it.
+    "remote-unattended"
 ] as const;
 
 export type StepUpPurpose = (typeof STEP_UP_PURPOSES)[number];
@@ -131,6 +134,21 @@ export async function stepUpGranted(
         select: { userId: true, expiresAt: true }
     });
     return row !== null && row.userId === userId && row.expiresAt.getTime() > Date.now();
+}
+
+/**
+ * Use up this session's proof: true once per proof, for an act that must be
+ * proved every time rather than once per window.
+ */
+export async function spendStepUp(
+    userId: string,
+    sessionId: string,
+    purpose: StepUpPurpose
+): Promise<boolean> {
+    const spent = await prisma.stepUpGrant.deleteMany({
+        where: { userId, sessionId, purpose, expiresAt: { gt: new Date() } }
+    });
+    return spent.count > 0;
 }
 
 /** How long is left on it, in seconds, for the screen that counts it down. Zero

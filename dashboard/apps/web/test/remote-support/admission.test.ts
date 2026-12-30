@@ -24,6 +24,8 @@ function matches(row: Row, where: Row): boolean {
     for (const [key, value] of Object.entries(where)) {
         if (value && typeof value === "object" && "in" in (value as Row)) {
             if (!(value as { in: unknown[] }).in.includes(row[key])) return false;
+        } else if (value && typeof value === "object" && "lte" in (value as Row)) {
+            if (!row[key] || (row[key] as Date) > (value as { lte: Date }).lte) return false;
         } else if ((row[key] ?? null) !== value) return false;
     }
     return true;

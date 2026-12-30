@@ -542,5 +542,67 @@
         "handed": {
             "title": "Send your code"
         }
+    },
+    "unattended": {
+        "title": "Unattended access",
+        "description": "Connect to a computer with nobody at it. It runs Polaris desktop and you approve it here.",
+        "add": {
+            "title": "Approve a computer",
+            "body": "On that computer, open Get help in Polaris desktop and choose Allow unattended access.",
+            "code": "Code it shows",
+            "find": "Find computer",
+            "found": "{name} ({platform}) is asking for unattended access. Approve it only if it is in front of you or yours.",
+            "approve": "Approve"
+        },
+        "policy": {
+            "people": "Who else may connect",
+            "peopleHint": "Email addresses or usernames, separated by commas. Leave empty for only you.",
+            "days": "Days",
+            "from": "From",
+            "to": "Until",
+            "length": "Longest session (minutes)",
+            "timeZone": "Hours are in {zone} time."
+        },
+        "empty": {
+            "title": "No computers yet",
+            "body": "Computers you approve, and ones others let you reach, are listed here."
+        },
+        "status": {
+            "online": "Online",
+            "offline": "Offline",
+            "locked": "Locked",
+            "unreachable": "The computer has to be on, signed in and unlocked."
+        },
+        "connect": "Connect",
+        "key": "Access key shown on that computer",
+        "edit": "Edit",
+        "save": "Save",
+        "cancel": "Cancel",
+        "waiting": "Waiting for the computer to answer.",
+        "off": {
+            "title": "Turn off access to {name}?",
+            "body": "Any session ends now. To reach it again it has to be approved from the computer itself.",
+            "action": "Turn off"
+        },
+        "ownedBy": "{name}'s computer",
+        "lastSeen": "Last seen {time}",
+        "history": "Recent connections",
+        "outcome": {
+            "open": "In progress",
+            "ended": "Ended",
+            "missed": "Did not connect"
+        },
+        "errors": {
+            "notAllowed": "You cannot set up unattended access. Ask an administrator for that permission.",
+            "code": "That code is not valid any more. Start again on the computer.",
+            "unknownPerson": "One of those email addresses or usernames has no account here.",
+            "tooMany": "You have reached the most computers one account can approve. Turn one off first.",
+            "gone": "That computer is no longer available to you.",
+            "offline": "That computer is offline.",
+            "locked": "That computer is locked. Somebody has to unlock it first.",
+            "hours": "This is outside the hours that computer allows.",
+            "busy": "Somebody is already connected to that computer.",
+            "confirm": "Confirm it is you first."
+        }
     }
 }

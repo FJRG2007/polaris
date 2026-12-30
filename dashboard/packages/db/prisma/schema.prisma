@@ -24425,11 +24425,14 @@ model SupportSession {
     createdAt      DateTime       @default(now())
     hostJoinedAt   DateTime?
     viewerJoinedAt DateTime?
+    // An unattended session is closed at this moment whatever else happens.
+    endsAt         DateTime?
     connectedAt    DateTime?
     lastSeenAt     DateTime?
     endedAt        DateTime?
     code           SupportCode?
 
+    @@index([deviceId, createdAt])
     @@index([helperId, createdAt])
     @@index([helperId, endedAt])
     @@index([hostUserId, createdAt])
@@ -24457,31 +24460,57 @@ model SupportCode {
     @@index([expiresAt])
 }
 
-// A computer its signed-in owner enrolled for unattended help. The public keys
-// authenticate the computer to a viewer end to end; the instance only lists
-// them. Turned off from the computer itself or here.
+// A computer its owner approved for unattended access (docs/remote-support-plan.md,
+// P8). The computer dials out with a token only its hash is kept of; whoever
+// connects proves the computer's access key to the computer itself, which the
+// instance never learns. Turned off from the computer or here.
 model SupportDevice {
-    id          String           @id @default(uuid(7)) @db.Uuid
-    userId      String           @db.Uuid
-    orgId       String?          @db.Uuid
-    name        String
-    platform    String           @default("")
-    // The device's hybrid signing key and X-Wing key, serialized.
-    signingKey  Bytes
-    kemKey      Bytes
-    // SHA-256 of both keys, base64url: how a viewer pins the computer.
-    fingerprint String           @unique
-    // ask | owner | granted: who may connect without somebody at the computer.
-    policy      String           @default("ask")
-    enabled     Boolean          @default(true)
-    lastSeenAt  DateTime?
-    revokedAt   DateTime?
-    createdAt   DateTime         @default(now())
-    updatedAt   DateTime         @updatedAt
-    sessions    SupportSession[]
+    id                String           @id @default(uuid(7)) @db.Uuid
+    userId            String           @db.Uuid
+    orgId             String?          @db.Uuid
+    name              String
+    platform          String           @default("")
+    // Unused by the access-key handshake; kept for device keys.
+    signingKey        Bytes?
+    kemKey            Bytes?
+    fingerprint       String?          @unique
+    // Keyed hash of the token the computer presents.
+    tokenHash         String?          @unique
+    // owner | granted: who may connect.
+    policy            String           @default("ask")
+    allowedUserIds    String[]         @default([]) @db.Uuid
+    // The allowed hours: bit 0 of days is Sunday, minutes are from midnight.
+    timeZone          String           @default("UTC")
+    days              Int              @default(127)
+    fromMinute        Int              @default(0)
+    toMinute          Int              @default(1440)
+    maxSessionMinutes Int              @default(60)
+    // The computer's screen is locked, as its last call said.
+    locked            Boolean          @default(false)
+    enabled           Boolean          @default(true)
+    lastSeenAt        DateTime?
+    revokedAt         DateTime?
+    createdAt         DateTime         @default(now())
+    updatedAt         DateTime         @updatedAt
+    sessions          SupportSession[]
 
     @@index([userId])
     @@index([orgId])
+}
+
+// A computer asking to be approved: the code it shows, and the hash of the token
+// it becomes a device with once somebody approves it.
+model SupportPairing {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    codeHash  String   @unique
+    tokenHash String   @unique
+    name      String
+    platform  String   @default("")
+    deviceId  String?  @db.Uuid
+    expiresAt DateTime
+    createdAt DateTime @default(now())
+
+    @@index([expiresAt])
 }
 
 // A marketplace model somebody added for themselves, an organization or the whole

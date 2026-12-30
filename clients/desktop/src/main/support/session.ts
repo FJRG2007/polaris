@@ -12,13 +12,31 @@
  *   without waiting for the server.
  */
 
-import { SUPPORT_CODE_LIMITS, formatSupportCode, newSupportSecret, type SupportEndReason } from "@polaris/core/support-protocol";
+import { SUPPORT_CODE_LIMITS, SUPPORT_UNATTENDED_RENDEZVOUS, formatSupportCode, newSupportSecret, type SupportEndReason } from "@polaris/core/support-protocol";
 import { endedWords, helpActive, readHelpInput, type HelpPhase, type HelpView, type StreamConfig, type StreamEvent } from "@/shared/support";
 
 /** How long the relay is given to report why a session ended before the server is told directly. */
 export const END_MS = 3_000;
 /** How long an unanswered prompt waits before it counts as Deny. */
 export const CONSENT_MS = 60_000;
+/** How long an unattended connection has to prove the access key. */
+export const UNATTENDED_JOIN_MS = 90_000;
+
+/**
+ * A connection to this computer that nobody here has to allow: its owner turned
+ * unattended access on, and the other end proves the access key shown then.
+ */
+export interface UnattendedCall {
+    readonly origin: string;
+    readonly sessionId: string;
+    readonly viewerName: string;
+    readonly ticket: SupportTicket;
+    readonly binding: string;
+    readonly accessKey: string;
+    readonly end: (sessionId: string) => Promise<void>;
+    /** Called once, when it is over. `proved` is whether the other end had the key. */
+    readonly done: (proved: boolean) => void;
+}
 
 export interface SupportTicket {
     readonly token: string;
@@ -90,6 +108,7 @@ interface Live {
     readonly issuer: string;
     /** The Polaris in use when it began. */
     readonly home: string | null;
+    readonly unattended: UnattendedCall | null;
 }
 
 export class SupportSession {
@@ -108,6 +127,8 @@ export class SupportSession {
     #turn = 0;
     /** Bumped when the other end leaves, so a prompt is never about somebody already gone. */
     #pairing = 0;
+    /** Whether the other end of the running session proved it holds the secret. */
+    #proved = false;
 
     constructor(private readonly deps: SupportDeps) {}
 
@@ -200,6 +221,26 @@ export class SupportSession {
         await this.#begin(origin, origin === home ? "fallback" : "always", open);
     }
 
+    /** Take a connection made to this computer while unattended access is on. */
+    async attend(call: UnattendedCall): Promise<void> {
+        if (this.active || this.deps.screenBlocked()) return call.done(true);
+        const api: SupportApi = {
+            code: () => Promise.reject(new Error("unattended")),
+            redeem: () => Promise.reject(new Error("unattended")),
+            helper: () => Promise.resolve({ name: call.viewerName, picture: null }),
+            end: call.end
+        };
+        await this.#begin(call.origin, "never", async () => ({
+            id: call.sessionId,
+            ticket: call.ticket,
+            rendezvous: SUPPORT_UNATTENDED_RENDEZVOUS,
+            secret: call.accessKey,
+            binding: call.binding,
+            issuer: call.viewerName,
+            shown: null
+        }), { api, call });
+    }
+
     async allow(mode: "view" | "control" = "view"): Promise<void> {
         const live = this.#live;
         if (this.#phase !== "asking" || !live || this.#allowing) return;
@@ -267,17 +308,19 @@ export class SupportSession {
             binding: string | undefined;
             issuer: string;
             shown: string | null;
-        }>
+        }>,
+        unattended?: { api: SupportApi; call: UnattendedCall; }
     ): Promise<void> {
         if (this.active) return;
         const home = this.deps.server();
         const turn = ++this.#turn;
-        let api = this.deps.api(origin, guest === "always");
+        let api = unattended?.api ?? this.deps.api(origin, guest === "always");
         this.#phase = "starting";
         this.#instance = new URL(origin).host;
         this.#message = null;
         this.#helper = null;
         this.#control = false;
+        this.#proved = false;
         this.#prefill = null;
         this.#changed();
         try {
@@ -298,11 +341,12 @@ export class SupportSession {
             const stream = this.deps.stream((event) => {
                 if (turn === this.#turn) this.#heard(event);
             });
-            this.#live = { api, stream, id: opened.id, origin, issuer: opened.issuer, home };
+            this.#live = { api, stream, id: opened.id, origin, issuer: opened.issuer, home, unattended: unattended?.call ?? null };
             this.#code = opened.shown;
             this.#phase = "waiting";
             // Counted from here: this computer's clock and the server's may disagree.
             if (opened.shown) this.#timer = setTimeout(() => this.stop("expired"), SUPPORT_CODE_LIMITS.ttlMs);
+            if (unattended) this.#timer = setTimeout(() => this.stop("expired"), UNATTENDED_JOIN_MS);
             this.#changed();
             await stream.start({
                 url: socketUrl(origin, opened.ticket.path),
@@ -317,6 +361,8 @@ export class SupportSession {
             if (turn !== this.#turn) return;
             const message = caught instanceof Error && caught.name === "SupportRefusal" ? caught.message : "Polaris could not be reached. Check the connection and try again.";
             this.#finish("protocol", message);
+            // It never got as far as a session, so `#finish` had nothing to report.
+            unattended?.call.done(true);
         }
     }
 
@@ -325,7 +371,9 @@ export class SupportSession {
         if (!live) return;
         switch (event.type) {
             case "authenticated":
-                void this.#askPerson(live);
+                this.#proved = true;
+                if (live.unattended) this.#admit(live.issuer);
+                else void this.#askPerson(live);
                 return;
             case "peer-left":
                 // Whoever comes back proves the code and is asked about again.
@@ -344,6 +392,15 @@ export class SupportSession {
                 if (this.#control && this.#phase === "sharing") this.deps.input.apply(event.events);
                 return;
         }
+    }
+
+    /** The access key was the consent: share, with the indicator up as ever. */
+    #admit(viewer: string): void {
+        if (this.#phase !== "waiting") return;
+        this.#clearTimer();
+        this.#helper = { name: viewer, picture: null };
+        this.#phase = "asking";
+        void this.allow("control");
     }
 
     async #askPerson(live: Live): Promise<void> {
@@ -381,6 +438,7 @@ export class SupportSession {
             live.stream.stop(reason);
             // The relay hears the goodbye and records the real reason; this is for when it could not.
             setTimeout(() => void live.api.end(live.id).catch(() => undefined), END_MS);
+            live.unattended?.done(this.#proved);
         }
         this.#changed();
     }

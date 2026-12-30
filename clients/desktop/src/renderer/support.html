@@ -31,6 +31,31 @@
                 </form>
             </section>
 
+            <section id="unattended" class="stack">
+                <h2>Unattended access</h2>
+                <p id="unattended-message" class="banner" role="status" hidden></p>
+                <div id="unattended-off" class="stack">
+                    <p class="lead">Reach this computer from your Polaris when nobody is at it. You approve it first, and can turn it off here at any time.</p>
+                    <div class="row end"><button id="unattended-allow" type="button">Allow unattended access</button></div>
+                </div>
+                <div id="unattended-pairing" class="stack" hidden>
+                    <p class="lead">In Polaris, open Remote desktops, Unattended access, and enter this code.</p>
+                    <p id="pairing-code" class="support-code"></p>
+                    <div class="row end">
+                        <button id="unattended-cancel" type="button">Cancel</button>
+                        <button id="unattended-approve" class="primary" type="button">Approve in Polaris</button>
+                    </div>
+                </div>
+                <div id="unattended-on" class="stack" hidden>
+                    <p id="unattended-owner" class="lead"></p>
+                    <div class="row end"><button id="unattended-turn-off" class="danger" type="button">Turn off remote access</button></div>
+                </div>
+                <div id="unattended-key-block" class="stack" hidden>
+                    <p class="hint">Access key. Whoever connects types it; Polaris never receives it. Keep it somewhere safe.</p>
+                    <p id="access-key" class="support-code"></p>
+                </div>
+            </section>
+
             <section id="waiting" class="stack" hidden>
                 <h1 id="waiting-title">Connecting...</h1>
                 <p id="shown-code" class="support-code" hidden></p>

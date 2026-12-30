@@ -205,6 +205,7 @@ const load = {
     registry: once(() => import("@/lib/registry")),
     requestBody: once(() => import("@/lib/request-body")),
     requestContext: once(() => import("@/lib/request-context")),
+    stepUpGrant: once(() => import("@/lib/step-up-grant")),
     safeFetch: once(() => import("@/lib/safe-fetch")),
     seasonalService: once(() => import("@/lib/seasonal-service")),
     geoip: once(() => import("@/lib/ip-location")),
@@ -757,6 +758,10 @@ export const serverHost = {
     // Host API 1.28: a public route's body, read no further than its own limit.
     requestBody: {
         readCappedBody: later(load.requestBody, "readCappedBody")
+    },
+    // Host API 1.33: a proof of identity used up by the one act it was given for.
+    stepUpGrant: {
+        spendStepUp: later(load.stepUpGrant, "spendStepUp")
     },
     requestContext: {
         clientIp: later(load.requestContext, "clientIp")

@@ -11,6 +11,11 @@ export const SUPPORT_IPC = {
     pause: "support:pause",
     stop: "support:stop",
     screenSettings: "support:screen-settings",
+    unattendedState: "support:unattended",
+    unattendedChanged: "support:unattended-changed",
+    unattendedAllow: "support:unattended-allow",
+    unattendedApprove: "support:unattended-approve",
+    unattendedOff: "support:unattended-off",
     command: "support:command",
     event: "support:event"
 } as const;

@@ -603,3 +603,93 @@ export function decodeSupportVideo(message: Uint8Array): SupportVideoChunk {
         data: message.subarray(VIDEO_HEADER_BYTES)
     };
 }
+
+// --- Unattended access (docs/remote-support-plan.md, P8) ---------------------
+
+/**
+ * The key a computer shows when unattended access is turned on there, and that
+ * whoever connects types. It is the PAKE's password, so it never reaches the
+ * instance: 12 characters of 31, about 59 bits, without the ones read alike.
+ */
+export const SUPPORT_ACCESS_KEY_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+export const SUPPORT_ACCESS_KEY_LENGTH = 12;
+/** An unattended handshake has no rendezvous digits; both ends bind this instead. */
+export const SUPPORT_UNATTENDED_RENDEZVOUS = "0000";
+
+const ACCESS_KEY = new RegExp(`^[${SUPPORT_ACCESS_KEY_ALPHABET}]{${SUPPORT_ACCESS_KEY_LENGTH}}$`);
+
+export const supportAccessKeySchema = z.string().regex(ACCESS_KEY);
+
+/** As typed or pasted, without case, spaces or dashes; null when it is not a key. */
+export function readSupportAccessKey(typed: string): string | null {
+    const key = typed.replace(/[\s-]/g, "").toUpperCase();
+    return ACCESS_KEY.test(key) ? key : null;
+}
+
+/** `ABCD-EFGH-JKMN` */
+export function formatSupportAccessKey(key: string): string {
+    return key.match(/.{1,4}/g)?.join("-") ?? "";
+}
+
+/** Uniform characters of the access alphabet, also used for pairing codes. */
+export function randomSupportKey(length: number = SUPPORT_ACCESS_KEY_LENGTH): string {
+    const size = SUPPORT_ACCESS_KEY_ALPHABET.length;
+    const limit = 256 - (256 % size);
+    let out = "";
+    while (out.length < length) {
+        for (const byte of crypto.getRandomValues(new Uint8Array(length))) {
+            if (byte < limit && out.length < length) out += SUPPORT_ACCESS_KEY_ALPHABET[byte % size];
+        }
+    }
+    return out;
+}
+
+/** When a computer may be reached without somebody at it. */
+export interface SupportSchedule {
+    /** Bit 0 is Sunday, bit 6 Saturday. */
+    readonly days: number;
+    /** Minutes from midnight; an end at or before the start runs into the next day. */
+    readonly fromMinute: number;
+    readonly toMinute: number;
+    /** An IANA name, the one the person who set the hours was in. */
+    readonly timeZone: string;
+}
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+export function isTimeZone(timeZone: string): boolean {
+    try {
+        new Intl.DateTimeFormat("en-US", { timeZone });
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Milliseconds left of the allowed hours at `now`, or null outside them. A
+ * window that crosses midnight belongs to the day it opened on. An unreadable
+ * time zone allows nothing.
+ */
+export function supportScheduleLeftMs(schedule: SupportSchedule, now: Date): number | null {
+    const { days, fromMinute, toMinute, timeZone } = schedule;
+    if (!isTimeZone(timeZone)) return null;
+    const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone,
+        weekday: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23"
+    }).formatToParts(now);
+    const part = (type: string) => parts.find((each) => each.type === type)?.value ?? "";
+    const day = WEEKDAYS.indexOf(part("weekday"));
+    const minute = Number(part("hour")) * 60 + Number(part("minute"));
+    const allowed = (which: number) => (days & (1 << ((which + 7) % 7))) !== 0;
+    const span = (toMinute - fromMinute + 1440) % 1440 || 1440;
+    const since = (minute - fromMinute + 1440) % 1440;
+    const openedOn = minute >= fromMinute ? day : day - 1;
+    if (day < 0 || since >= span || !allowed(openedOn)) return null;
+    // All day, and tomorrow too: midnight does not end it.
+    const more = span === 1440 && allowed(openedOn + 1) ? 1440 : 0;
+    return (span - since + more) * 60_000 - (now.getTime() % 60_000);
+}

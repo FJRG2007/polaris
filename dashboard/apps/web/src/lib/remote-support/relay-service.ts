@@ -58,12 +58,14 @@ export async function admitSupportSocket(
             outcome: true,
             endedAt: true,
             createdAt: true,
+            endsAt: true,
             code: { select: { expiresAt: true, consumedAt: true, revokedAt: true } }
         }
     });
     if (
         !session ||
         session.endedAt ||
+        (session.endsAt && session.endsAt <= now) ||
         !(SUPPORT_LIVE_OUTCOMES as readonly string[]).includes(session.outcome)
     )
         return null;
@@ -200,10 +202,16 @@ export async function recordSupportEvent(input: SupportEvent, now = new Date()):
  * either end that was banned or removed since.
  */
 export async function endedSupportSessions(
-    held: ReadonlyArray<{ readonly sessionId: string; readonly userIds: readonly string[] }>
+    held: ReadonlyArray<{ readonly sessionId: string; readonly userIds: readonly string[] }>,
+    now = new Date()
 ): Promise<string[]> {
     if (held.length === 0) return [];
     const ids = [...new Set(held.map((entry) => entry.sessionId))];
+    // An unattended session past the time its computer's policy allows is over.
+    await prisma.supportSession.updateMany({
+        where: { id: { in: ids }, endedAt: null, endsAt: { lte: now } },
+        data: { outcome: "ended", reason: "expired", endedAt: now }
+    });
     const rows = await prisma.supportSession.findMany({
         where: { id: { in: ids }, endedAt: null },
         select: { id: true }
