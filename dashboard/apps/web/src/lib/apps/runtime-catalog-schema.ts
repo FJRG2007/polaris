@@ -742,6 +742,8 @@ export type RuntimeAppView = Omit<AppManifest, "icon"> & {
     readonly chatCommands?: readonly AppChatCommandDefinition[];
     /** Its MCP tools, worded in the reader's language. */
     readonly mcpTools?: readonly AppMcpToolDefinition[];
+    /** The permissions the app declares it uses: a tool may sit behind one of them. */
+    readonly mcpPermissions?: readonly string[];
     /** Its `polaris_search` providers, worded in the reader's language. */
     readonly mcpSearch?: readonly AppMcpSearchDefinition[];
     /** Its MCP resources, worded in the reader's language. */
@@ -990,7 +992,7 @@ export function runtimeViews(
                 ? { feeds: entry.feeds }
                 : {}),
             ...(hasNodeWords ? { automationNodes } : {}),
-            ...(mcpTools.length ? { mcpTools } : {}),
+            ...(mcpTools.length ? { mcpTools, mcpPermissions: entry.permissions } : {}),
             ...(sections.length ? { sections } : {}),
             ...(chatCommands.length ? { chatCommands } : {}),
             ...(entry.nav ? { nav: entry.nav } : {}),
