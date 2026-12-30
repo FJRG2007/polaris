@@ -452,7 +452,7 @@ function DrainDialog({
                             <legend className={cn(settingType.hint, "mb-1.5 font-medium")}>
                                 {t("logDrains.environments")}
                             </legend>
-                            <div className="flex max-h-40 flex-col gap-1.5 overflow-y-auto">
+                            <div className="flex max-h-40 flex-col gap-1.5 overflow-y-auto overscroll-contain">
                                 {settings.environments.map((environment) => (
                                     <label
                                         key={environment.id}
