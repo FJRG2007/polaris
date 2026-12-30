@@ -10,6 +10,7 @@
  * Server-only.
  */
 
+import { asCatalogOwner } from "./catalog-owner";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "@polaris/db";
@@ -32,7 +33,8 @@ async function actorOf(userId: string): Promise<Actor> {
 /** Runs `work`, answering a refusal as its sentence and a bad input as "check what you typed". */
 async function answer(work: () => Promise<Record<string, unknown>>): Promise<Answer> {
     try {
-        return { output: await work() };
+        // No screen here: the catalog is the one of the venue the call turns out to name.
+        return { output: await asCatalogOwner(null, work) };
     } catch (caught) {
         const t = await hospitalityT();
         if (caught instanceof HospitalityRefusal) return { refused: t(caught.key, caught.values) };

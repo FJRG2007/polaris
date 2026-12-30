@@ -86,6 +86,12 @@ function fakeObs(password, log) {
 
 const flush = () => new Promise((done) => setTimeout(done, 5));
 
+/** Waits until the connection note reads `text`, and fails with what it reads instead. */
+async function says(control, text) {
+    for (let waited = 0; waited < 2000 && control.note()?.text !== text; waited += 5) await flush();
+    assert.equal(control.note()?.text, text);
+}
+
 /** Waits until the connection note reads `tone`: the handshake hashes, and a busy runner takes longer than a fixed sleep. */
 async function settled(control, tone) {
     for (let waited = 0; waited < 2000 && control.note()?.tone !== tone; waited += 5) await flush();
@@ -138,11 +144,10 @@ test("OBS: a wrong password, a missing one and an unknown scene are each said pl
     const wrong = fakeObs("right", log);
     const control = createStreamControl({ WebSocketImpl: wrong.FakeSocket, retryMs: 60_000 });
     control.configure({ button1: "device:stream.stream", streamSecret: "wrong" }, "es-ES");
-    await flush();
+    await says(control, "OBS Studio rechazó la contraseña.");
     assert.deepEqual(control.note(), { tone: "error", text: "OBS Studio rechazó la contraseña." });
     control.configure({ button1: "device:stream.stream" }, "en-US");
-    await flush();
-    assert.equal(control.note().text, "OBS Studio asks for a password: type it in Password or API token.");
+    await says(control, "OBS Studio asks for a password: type it in Password or API token.");
     control.configure({ button1: "device:stream.scene2", streamSecret: "right", streamScene2: "Nope" }, "en-US");
     await flush();
     assert.deepEqual(await control.run("device:stream.scene2"), { ok: false, error: "sceneMissing" });
@@ -158,8 +163,7 @@ test("nothing connects while no control holds a stream action, and an app that i
     assert.equal(closed.made.length, 0);
     assert.equal(control.note(), null);
     control.configure({ button1: "device:stream.record", streamAddress: "10.0.0.5" }, "en-US");
-    await flush();
-    assert.equal(control.note().text, "OBS Studio is not answering at 10.0.0.5:4455. Open it and turn on its WebSocket server.");
+    await says(control, "OBS Studio is not answering at 10.0.0.5:4455. Open it and turn on its WebSocket server.");
     control.configure({ button1: "device:stream.record", streamAddress: "bad address" }, "en-US");
     assert.equal(control.note().tone, "error");
     control.close();
@@ -204,7 +208,6 @@ test("Streamlabs: authenticates with the token, then toggles, switches scenes by
         ]
     );
     control.configure({ button1: "device:stream.record", streamApp: "streamlabs", streamSecret: "bad" }, "en-US");
-    await flush();
-    assert.equal(control.note().text, "Streamlabs Desktop refused the API token.");
+    await says(control, "Streamlabs Desktop refused the API token.");
     control.close();
 });

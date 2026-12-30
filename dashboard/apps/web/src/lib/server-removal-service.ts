@@ -169,6 +169,10 @@ export async function removeServer(
     }
 
     warnings.push(...(await settleTunnels(ownerId, hostId, tunnels)));
+    const { retirePaths } = await import("@/lib/private-paths/service");
+    await retirePaths(hostId).catch((error: unknown) =>
+        console.error("polaris: the private paths of a removed server were left:", error)
+    );
 
     await deleteHost(ownerId, hostId);
     // Deployed-app routes are generated from what is left, so a removed server's

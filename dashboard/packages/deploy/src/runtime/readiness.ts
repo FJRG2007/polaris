@@ -210,6 +210,64 @@ export async function waitUntilListening(
     };
 }
 
+/** The edge's own container, on every server: what a release is asked through, so
+ *  the check goes the way a visitor will. */
+const EDGE_CONTAINER = "polaris-traefik";
+
+/**
+ * Wait until `path` answers with a success or a redirect on every try's first
+ * response, which is what the edge's own check calls healthy. An edge that cannot
+ * be asked, or cannot see the release, leaves it unchecked: that is a fact about
+ * this server, not about the release.
+ */
+export async function waitUntilAnswering(
+    ctx: RuntimeContext,
+    container: string,
+    port: number,
+    ask: { readonly path: string; readonly host?: string },
+    clock: { now: () => number; sleep: (ms: number) => Promise<void> } = {
+        now: () => Date.now(),
+        sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+    },
+    deadlineMs = PORT_DEADLINE_MS
+): Promise<PortReadiness> {
+    if (typeof ctx.ports.runIn !== "function") return { ok: true, unchecked: true };
+    const argv = [
+        ...["wget", "-S", "-q", "-T", "5", "-O", "/dev/null"],
+        ...["--header", "X-Forwarded-Proto: https"],
+        ...(ask.host ? ["--header", `Host: ${ask.host}`] : []),
+        `http://${container}:${port}${ask.path}`
+    ];
+    const deadline = clock.now() + deadlineMs;
+    let last: string | undefined;
+    for (;;) {
+        const said = await Promise.resolve()
+            .then(() => ctx.ports.runIn(EDGE_CONTAINER, argv))
+            .catch(() => null);
+        const status = said && /HTTP\/\d\S*\s+(\d{3})/.exec(said.output)?.[1];
+        if (status) {
+            if (/^[23]/.test(status)) return { ok: true };
+            last = status;
+        } else if (
+            said &&
+            (said.code === 126 ||
+                said.code === 127 ||
+                /bad address|No such container|is not running|not found|unrecognized option/i.test(said.output))
+        ) {
+            return { ok: true, unchecked: true };
+        } else if (said) last = undefined;
+        if (clock.now() >= deadline) break;
+        await clock.sleep(POLL_MS);
+    }
+    const seconds = Math.round(deadlineMs / 1000);
+    return {
+        ok: false,
+        reason: last
+            ? `the new version kept answering ${last} on ${ask.path} for ${seconds} seconds, so visitors stay on the one before it`
+            : `the new version did not answer on ${ask.path} within ${seconds} seconds, so visitors stay on the one before it`
+    };
+}
+
 /** Whether a read failed because the image has no `cat` at all (distroless,
  *  scratch): exit 126/127, or the engine saying it found no such executable. */
 function hasNoCat(read: { code: number; output: string }): boolean {

@@ -126,6 +126,8 @@ export interface NotifyInput {
     condition?: string;
     /** With `condition`: put a rewritten notice back to unread (it got worse). */
     resurface?: boolean;
+    /** With `condition`: a rewrite is a reminder, so it goes out on every channel again. */
+    remind?: boolean;
     /**
      * What makes this alert the same incident as an earlier one, for a producer
      * that knows (an outage's place and start, a job's id). Left out, it is
@@ -532,7 +534,7 @@ export async function notify(input: NotifyInput): Promise<NotifyReport> {
         console.error(`polaris: refusing to raise undeclared notification event "${input.event}"`);
         return { inapp: "refused" };
     }
-    input = { ...input, href: input.href || eventFallbackHref(event) };
+    input = { ...input, href: input.href ?? eventFallbackHref(event) };
     const level = input.level ?? event.level;
 
     let rule: NotificationRule;
@@ -547,7 +549,7 @@ export async function notify(input: NotifyInput): Promise<NotifyReport> {
     // still recorded, read, so it rings nothing and badges nothing - Slack's
     // behavior. Quiet hours leave the bell alone, as they always have.
     const extras = input.bellOnly ? { ...rule, email: false, destinations: [] } : rule;
-    const pushing = Boolean(input.push) && rule.inapp && !input.bellOnly;
+    const pushing = Boolean(input.push) && rule.inapp;
     const held = await heldNow(
         input.userId,
         input.event,
@@ -595,7 +597,7 @@ export async function notify(input: NotifyInput): Promise<NotifyReport> {
             const outcome = await raiseCondition(input.condition, row, {
                 resurface: input.resurface && !watching && !silenced
             });
-            if (outcome === "updated") return { inapp: "updated" };
+            if (outcome === "updated" && !input.remind) return { inapp: "updated" };
             unwritten = outcome === "failed";
         } else {
             const outcome = await createNotification(
@@ -698,7 +700,7 @@ export async function pushNotice(
 ): Promise<boolean> {
     const event = notificationEvent(input.event);
     if (!event) return false;
-    input = { ...input, href: input.href || eventFallbackHref(event) };
+    input = { ...input, href: input.href ?? eventFallbackHref(event) };
     try {
         const rule = resolveRule(await getNotificationPreferences(input.userId), input.event);
         if (!rule.inapp) return false;
@@ -725,7 +727,7 @@ export async function pushNotice(
 export async function emailNotice(input: NotifyInput): Promise<DeliveryOutcome> {
     const event = notificationEvent(input.event);
     if (!event) return { status: "skipped", detail: "Undeclared event." };
-    input = { ...input, href: input.href || eventFallbackHref(event) };
+    input = { ...input, href: input.href ?? eventFallbackHref(event) };
     const held = await heldNow(input.userId, input.event, event.critical === true);
     if (held) {
         const outcome: DeliveryOutcome = { status: "skipped", detail: held };
@@ -746,7 +748,7 @@ export async function deliverToDestination(
 ): Promise<DeliveryOutcome> {
     const event = notificationEvent(input.event);
     if (!event) return { status: "skipped", detail: "Undeclared event." };
-    input = { ...input, href: input.href || eventFallbackHref(event) };
+    input = { ...input, href: input.href ?? eventFallbackHref(event) };
     const held = await heldNow(input.userId, input.event, event.critical === true);
     if (held) {
         const summary = await destinationSummary(input.userId, destinationId);

@@ -5,7 +5,7 @@
  */
 
 import { z } from "zod";
-import { prisma } from "@polaris/db";
+import { prisma } from "./catalog-owner";
 import { modifierGroupSchema } from "../model/schemas";
 
 /** The shared option groups (HospitalityModifierSet) of `ids`, in one query; unreadable groups read as none. */

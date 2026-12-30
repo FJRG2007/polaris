@@ -274,6 +274,8 @@ pub struct Options {
     pub udp_idle: u64,
     pub udp_sessions: usize,
     pub keepalive: u16,
+    /// Seconds the house holds a connection for a target that has not answered yet.
+    pub wait: u64,
     pub limits: Limits,
 }
 
@@ -283,6 +285,7 @@ impl Default for Options {
             udp_idle: 120,
             udp_sessions: 1024,
             keepalive: 25,
+            wait: 0,
             limits: Limits::default(),
         }
     }
@@ -306,8 +309,8 @@ pub fn house_config(
     let (house, _) = key(2);
     let (_, relay) = key(1);
     format!(
-        "[Interface]\nPrivateKey = {house}\nAddress = {HOUSE_IP}/32\n\n[Peer]\nPublicKey = {relay}\nEndpoint = {endpoint}\nAllowedIPs = {RELAY_IP}/32\nPersistentKeepalive = {}\n\n[UDPServerTunnel]\nListenPort = {MEDIA_PORT}\nTarget = {udp_target}\nInactivityTimeout = {}\nMaxSessions = {}\n\n[TCPServerTunnel]\nListenPort = {WEB_PORT}\nTarget = {tcp_target}\n\n[TCPClientTunnel]\nBindAddress = 127.0.0.1:0\nTarget = {RELAY_IP}:{BACK_PORT}\n",
-        o.keepalive, o.udp_idle, o.udp_sessions
+        "[Interface]\nPrivateKey = {house}\nAddress = {HOUSE_IP}/32\n\n[Peer]\nPublicKey = {relay}\nEndpoint = {endpoint}\nAllowedIPs = {RELAY_IP}/32\nPersistentKeepalive = {}\n\n[UDPServerTunnel]\nListenPort = {MEDIA_PORT}\nTarget = {udp_target}\nInactivityTimeout = {}\nMaxSessions = {}\n\n[TCPServerTunnel]\nListenPort = {WEB_PORT}\nTarget = {tcp_target}\nWaitForTarget = {}\n\n[TCPClientTunnel]\nBindAddress = 127.0.0.1:0\nTarget = {RELAY_IP}:{BACK_PORT}\n",
+        o.keepalive, o.udp_idle, o.udp_sessions, o.wait
     )
 }
 

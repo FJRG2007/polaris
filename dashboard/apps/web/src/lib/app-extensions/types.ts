@@ -595,7 +595,9 @@ export interface AppExtension {
      */
     readonly powerOnTv?: (
         viewer: import("@/lib/session").SessionUser,
-        id: string
+        id: string,
+        /** An app to open once it is on, by name; ignored by an older app. */
+        open?: string
     ) => Promise<{ readonly error?: string } | null>;
 
     /**
@@ -603,6 +605,15 @@ export interface AppExtension {
      * who sees what, for the screen that says what each can install.
      */
     readonly televisions?: (user: SessionUser) => Promise<readonly AppTelevision[]>;
+
+    /**
+     * The app's records an automation's notice may open, as this account
+     * reaches them: a searched page, or those named by `ids`.
+     */
+    readonly noticeRecords?: (
+        user: SessionUser,
+        ask: AppNoticeRecordQuery
+    ) => Promise<AppNoticeRecordPage>;
 
     /**
      * The servers of this app one account played on lately, newest first and
@@ -1146,4 +1157,22 @@ export interface AppLanDevice {
     readonly type: import("@/lib/router/equipment/clients/merge").ListedType | null;
     /** A path in this dashboard. */
     readonly href: string;
+}
+
+export interface AppNoticeRecordQuery {
+    readonly type: "device" | "camera" | "panel";
+    readonly query: string;
+    readonly cursor: string | null;
+    readonly ids?: readonly string[];
+}
+
+export interface AppNoticeRecordPage {
+    readonly items: readonly {
+        readonly id: string;
+        readonly name: string;
+        readonly detail: string | null;
+        /** A path of this dashboard. */
+        readonly href: string;
+    }[];
+    readonly next: string | null;
 }

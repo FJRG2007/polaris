@@ -21,6 +21,7 @@ import { getSetting, setSetting, swapSetting } from "@/lib/setting-store";
 const SETTING_KEY = "seasonal.enabled";
 const CALENDAR_KEY = "seasonal.calendar";
 const NEW_YEAR_KEY = "seasonal.newYear";
+const NEW_YEAR_CHIP_KEY = "seasonal.newYearChip";
 
 /** Whether the operator lets seasons show at all on this deployment. */
 export const seasonsAllowed = cache(
@@ -97,38 +98,79 @@ export const getSeasonalChoice = cache(async (userId: string): Promise<core.Seas
     return core.parseSeasonalPrefs(row?.seasonal);
 });
 
+/** What the account remembers about the New Year, beside its packs. */
+interface NewYearMarks {
+    /** The last year it was greeted for. */
+    newYearSeen?: number;
+    /** The year whose countdown chip it put away. */
+    countdownHidden?: number;
+}
+
+const newYearMarks = cache(async (userId: string): Promise<NewYearMarks> => {
+    const row = await prisma.user.findUnique({ where: { id: userId }, select: { seasonal: true } });
+    try {
+        const stored = JSON.parse(row?.seasonal ?? "{}") as Record<string, unknown>;
+        const marks: NewYearMarks = {};
+        for (const key of ["newYearSeen", "countdownHidden"] as const) {
+            const value = stored[key];
+            if (typeof value === "number" && Number.isInteger(value) && value) marks[key] = value;
+        }
+        return marks;
+    } catch {
+        return {};
+    }
+});
+
+async function writeSeasonal(userId: string, value: object): Promise<void> {
+    await prisma.user.update({
+        where: { id: userId },
+        data: { seasonal: JSON.stringify(value) }
+    });
+}
+
 /** Store a choice the caller has already validated. It replaces the packs
- *  turned off, and keeps the New Year this account was last greeted for. */
+ *  turned off, and keeps what the account remembers about the New Year. */
 export async function saveSeasonalChoice(
     userId: string,
     choice: core.SeasonalPrefs
 ): Promise<core.SeasonalChoice> {
     const next: core.SeasonalChoice = { mutedPacks: choice.mutedPacks };
-    const newYearSeen = await newYearSeenBy(userId);
-    await prisma.user.update({
-        where: { id: userId },
-        data: { seasonal: JSON.stringify({ ...next, ...(newYearSeen ? { newYearSeen } : {}) }) }
-    });
+    await writeSeasonal(userId, { ...next, ...(await newYearMarks(userId)) });
     return next;
 }
 
 /** The last year this account was greeted for, 0 for never. */
-export const newYearSeenBy = cache(async (userId: string): Promise<number> => {
-    const row = await prisma.user.findUnique({ where: { id: userId }, select: { seasonal: true } });
-    try {
-        const seen = (JSON.parse(row?.seasonal ?? "{}") as { newYearSeen?: unknown }).newYearSeen;
-        return typeof seen === "number" && Number.isInteger(seen) ? seen : 0;
-    } catch {
-        return 0;
-    }
-});
+export async function newYearSeenBy(userId: string): Promise<number> {
+    return (await newYearMarks(userId)).newYearSeen ?? 0;
+}
+
+/** The year whose countdown chip this account put away, 0 for none. */
+export async function countdownHiddenBy(userId: string): Promise<number> {
+    return (await newYearMarks(userId)).countdownHidden ?? 0;
+}
+
+async function saveNewYearMark(userId: string, mark: NewYearMarks): Promise<void> {
+    const choice = await getSeasonalChoice(userId);
+    const marks = await newYearMarks(userId);
+    await writeSeasonal(userId, { ...choice, ...marks, ...mark });
+}
 
 export async function saveNewYearSeen(userId: string, year: number): Promise<void> {
-    const choice = await getSeasonalChoice(userId);
-    await prisma.user.update({
-        where: { id: userId },
-        data: { seasonal: JSON.stringify({ ...choice, newYearSeen: year }) }
-    });
+    await saveNewYearMark(userId, { newYearSeen: year });
+}
+
+/** 0 brings the chip back. */
+export async function saveCountdownHidden(userId: string, year: number): Promise<void> {
+    await saveNewYearMark(userId, { countdownHidden: year });
+}
+
+/** Whether the countdown shows all season long. Only ever written to say no. */
+export const newYearChipAllowed = cache(
+    async (): Promise<boolean> => (await getSetting(NEW_YEAR_CHIP_KEY)) !== "off"
+);
+
+export async function setNewYearChipAllowed(allowed: boolean): Promise<void> {
+    await setSetting(NEW_YEAR_CHIP_KEY, allowed ? null : "off");
 }
 
 /** The operator's New Year artwork and words, over the shipped ones. */

@@ -29,6 +29,7 @@ const getDriverForConnection = vi.fn();
 /** The administrators being told, which is what an unplugged NAS now does. */
 const reportStorageUnreachable = vi.fn(async () => undefined);
 const storageAnswered = vi.fn();
+const storageReachable = vi.fn(async () => undefined);
 /** The list of files to take back to their storage once it answers again. */
 const recordFallback = vi.fn(async () => undefined);
 const returnFallbackFiles = vi.fn(async () => undefined);
@@ -80,7 +81,7 @@ let here = storage();
 vi.mock("node:fs/promises", () => ({ mkdir: vi.fn(async () => undefined) }));
 vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_DATA_DIR: "/var/polaris" }) }));
 vi.mock("@/lib/storage-service", () => ({ getDriverForConnection }));
-vi.mock("@/lib/storage-alert", () => ({ reportStorageUnreachable, storageAnswered }));
+vi.mock("@/lib/storage-alert", () => ({ reportStorageUnreachable, storageAnswered, storageReachable }));
 vi.mock("@/lib/storage-returns", () => ({ recordFallback, returnFallbackFiles }));
 vi.mock("@/lib/setting-store", () => ({
     getSetting: vi.fn(async () => null),

@@ -59,6 +59,8 @@ export interface ThresholdMemory {
     readonly missing: string | null;
     readonly checkedAt: string | null;
     readonly episode: OpenEpisode | null;
+    /** The sample that last started a run while in alarm, for the reminders. */
+    readonly firedAt: string | null;
 }
 
 /** The memory on a trigger row, or a fresh one when it was armed with another config. */
@@ -73,7 +75,8 @@ export function readMemory(state: unknown, config: string): ThresholdMemory {
             value: null,
             missing: null,
             checkedAt: null,
-            episode: null
+            episode: null,
+            firedAt: null
         };
     return {
         config,
@@ -83,7 +86,8 @@ export function readMemory(state: unknown, config: string): ThresholdMemory {
         value: typeof stored.value === "number" ? stored.value : null,
         missing: stored.missing ?? null,
         checkedAt: stored.checkedAt ?? null,
-        episode: stored.episode ?? null
+        episode: stored.episode ?? null,
+        firedAt: stored.firedAt ?? null
     };
 }
 
@@ -102,6 +106,8 @@ export interface Judgement {
     readonly memory: ThresholdMemory;
     /** The transition this sample made, whether or not the trigger fires on it. */
     readonly crossing: Crossing | null;
+    /** Still in alarm and the trigger's repeat interval has passed: say it again. */
+    readonly reminder: Crossing | null;
 }
 
 /** One check of a threshold. Pure. */
@@ -113,9 +119,17 @@ export function judge(
 ): Judgement {
     const checkedAt = now.toISOString();
     if (typeof reading === "string")
-        return { memory: { ...memory, missing: reading, checkedAt }, crossing: null };
+        return {
+            memory: { ...memory, missing: reading, checkedAt },
+            crossing: null,
+            reminder: null
+        };
     if (memory.sampledAt && reading.at.getTime() <= Date.parse(memory.sampledAt))
-        return { memory: { ...memory, missing: null, checkedAt }, crossing: null };
+        return {
+            memory: { ...memory, missing: null, checkedAt },
+            crossing: null,
+            reminder: null
+        };
     const breach = compare(reading.value, config.comparator, config.value);
     const step = stepAlarm(
         { state: memory.state, streak: memory.streak },
@@ -135,7 +149,8 @@ export function judge(
     if (step.transition === "triggered") {
         const episode = { startedAt: at, startValue: reading.value, peak: reading.value };
         return {
-            memory: { ...base, episode },
+            memory: { ...base, episode, firedAt: at },
+            reminder: null,
             crossing: {
                 state: "alarm",
                 at: reading.at,
@@ -152,7 +167,8 @@ export function judge(
             peak: reading.value
         };
         return {
-            memory: { ...base, episode: null },
+            memory: { ...base, episode: null, firedAt: null },
+            reminder: null,
             crossing: {
                 state: "ok",
                 at: reading.at,
@@ -172,7 +188,32 @@ export function judge(
                   peak: worse(config.comparator, memory.episode.peak, reading.value)
               }
             : memory.episode;
-    return { memory: { ...base, episode }, crossing: null };
+    // Only on a sample that itself breaches: one back past the line, not yet
+    // counted as a recovery, is not "still" anything.
+    const since = memory.firedAt ?? episode?.startedAt;
+    if (
+        config.repeatMinutes &&
+        base.state === "alarm" &&
+        breach &&
+        episode &&
+        since &&
+        reading.at.getTime() - Date.parse(since) >= config.repeatMinutes * 60_000
+    )
+        return {
+            memory: { ...base, episode, firedAt: at },
+            crossing: null,
+            reminder: {
+                state: "alarm",
+                at: reading.at,
+                value: reading.value,
+                ...episode,
+                durationSeconds: Math.max(
+                    0,
+                    Math.round((reading.at.getTime() - Date.parse(episode.startedAt)) / 1000)
+                )
+            }
+        };
+    return { memory: { ...base, episode }, crossing: null, reminder: null };
 }
 
 /** What the run reads as `trigger.*`. */
@@ -180,9 +221,11 @@ export function crossingCause(
     nodeId: string,
     config: core.ThresholdConfig,
     crossing: Crossing,
-    episodeId: string | null
+    episodeId: string | null,
+    reminder = false
 ): Record<string, unknown> {
     return {
+        reminder,
         id: nodeId,
         at: crossing.at.toISOString(),
         kind: "threshold",
@@ -278,17 +321,18 @@ async function checkOne(
     else if (!actor || !(await provided.kind.mayRead(actor, config.subjectId)))
         reading = "subject not available";
     else reading = await provided.source.read(config.subjectId, now.getTime());
-    const { memory: next, crossing } = judge(memory, config, reading, now);
+    const { memory: next, crossing, reminder } = judge(memory, config, reading, now);
     let run: StartedRun | null = null;
-    if (crossing) {
-        const episodeId = await record(row, config, crossing);
-        if (crossing.state === "alarm" || config.recovery)
+    const firing = crossing ?? reminder;
+    if (firing) {
+        const episodeId = await record(row, config, firing);
+        if (firing.state === "alarm" || config.recovery)
             run = await fireTrigger({
                 automationId: row.automationId,
                 versionId: row.versionId,
                 triggerNodeId: row.nodeId,
-                firingKey: `${row.nodeId}:${crossing.state}:${crossing.at.toISOString()}`,
-                cause: crossingCause(row.nodeId, config, crossing, episodeId),
+                firingKey: `${row.nodeId}:${firing.state}:${firing.at.toISOString()}`,
+                cause: crossingCause(row.nodeId, config, firing, episodeId, firing === reminder),
                 depth: 0
             });
     } else if (next.episode && memory.episode && next.episode.peak !== memory.episode.peak) {

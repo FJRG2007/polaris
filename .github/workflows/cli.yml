@@ -95,10 +95,10 @@ jobs:
             target: aarch64-unknown-linux-musl
             musl: true
           - asset: polaris-tunnel-darwin-x64
-            os: macos-13
+            os: macos-15-intel
             target: x86_64-apple-darwin
           - asset: polaris-tunnel-darwin-arm64
-            os: macos-14
+            os: macos-26
             target: aarch64-apple-darwin
           - asset: polaris-tunnel-win32-x64.exe
             os: windows-latest

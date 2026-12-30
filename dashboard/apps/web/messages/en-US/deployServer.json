@@ -141,6 +141,7 @@
         "processesFailed": "Could not read the connections",
         "killFailed": "Could not end the connection",
         "tuningFailed": "Could not apply the settings",
+        "queryLimitEngine": "This engine cannot keep a time limit for queries.",
         "accountsEngine": "Users and connections are managed for PostgreSQL, MySQL and MariaDB.",
         "accountsHosted": "This database lives inside another instance. Manage its users from that instance.",
         "accountsCluster": "Users and connections are managed on a single instance, not on a cluster.",
