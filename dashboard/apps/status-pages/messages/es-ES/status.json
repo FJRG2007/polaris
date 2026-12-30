@@ -30,7 +30,8 @@
         "subscriptionGone": "Esta suscripción ya no existe.",
         "groupGone": "Ese grupo ya no existe.",
         "wrongPassword": "No es esa.",
-        "passwordNeeded": "Falta la clave."
+        "passwordNeeded": "Falta la clave.",
+        "metricGone": "Esa métrica ya no existe."
     },
     "list": {
         "title": "Estado público",
@@ -418,5 +419,28 @@
         "secret": "Clave",
         "remove": "Quitar webhook",
         "keys": "Claves de API: en Cuenta"
+    },
+    "metrics": {
+        "title": "Datos",
+        "add": "Más datos",
+        "edit": "Editar dato",
+        "remove": "Quitar dato",
+        "unit": "Uds.",
+        "calc": "Se une por",
+        "calcs": {
+            "average": "Media",
+            "sum": "Sum"
+        },
+        "decimals": "Decimal",
+        "period": "Periodo",
+        "periods": {
+            "day": "24 horas",
+            "week": "7 días",
+            "month": "30 días",
+            "quarter": "90 días"
+        },
+        "visible": "Mostrar en la página",
+        "peak": "Pico {value}",
+        "latency": "Respuesta"
     }
 }

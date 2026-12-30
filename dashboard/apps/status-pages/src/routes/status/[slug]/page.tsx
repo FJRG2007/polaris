@@ -10,6 +10,9 @@ import { publicStatusPage } from "../../../lib/public";
 import { follows } from "../../../lib/subscriptions";
 import { Subscribe } from "../../../screens/subscribe";
 import { Locked, Shell, visit } from "../../../screens/visit";
+import { Charts } from "../../../screens/charts";
+import { periodOf, PERIODS } from "../../../model/metrics";
+import { latencyCharts, metricCharts } from "../../../lib/metrics";
 import { StatusView } from "../../../screens/status-view";
 
 export const dynamic = "force-dynamic";
@@ -40,18 +43,25 @@ export async function generateMetadata({
 }
 
 export default async function PublicStatusPage({
-    params
+    params,
+    searchParams
 }: {
     params: Promise<Record<string, string | string[]>>;
+    searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
     const at = await visit((await params).slug);
     if (!at) notFound();
     if (!at.open) return <Locked visit={at} />;
     const view = await publicStatusPage(at.slug);
     if (!view) notFound();
-    const [user, mail] = await Promise.all([
+    // A period nobody asked for leaves each metric on its own.
+    const asked = (await searchParams).period;
+    const period = PERIODS.find((value) => value === asked) ?? null;
+    const [user, mail, metrics, latency] = await Promise.all([
         host.session.guardedUser({ touch: false }),
-        host.authMail.getAuthMailStatus()
+        host.authMail.getAuthMailStatus(),
+        metricCharts(at.slug, period),
+        latencyCharts(at.slug, periodOf(asked, "day"))
     ]);
     const follow = view.subscribers ? (
         <Subscribe
@@ -71,6 +81,14 @@ export default async function PublicStatusPage({
                 follow={follow}
                 base={`/status/${at.slug}`}
                 timeZone={at.look.timezone || undefined}
+            />
+            <Charts
+                metrics={metrics}
+                latency={latency}
+                period={period}
+                base={`/status/${at.slug}`}
+                t={at.t}
+                locale={at.locale}
             />
         </Shell>
     );

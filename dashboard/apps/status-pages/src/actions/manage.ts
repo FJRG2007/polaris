@@ -32,6 +32,8 @@ import {
 import { accessInput, brandingInput } from "../model/access";
 import * as hooks from "../lib/webhooks";
 import { webhookInput } from "../model/hooks";
+import * as metrics from "../lib/metrics";
+import { metricInput } from "../model/metrics";
 
 const optionalId = z.object({ id: z.string().uuid().nullable() });
 
@@ -357,6 +359,35 @@ export async function removeWebhookAction(input: unknown): Promise<Outcome<objec
     if (!parsed.success) return invalid();
     return outcome(async () => {
         await hooks.removeWebhook(parsed.data.pageId, parsed.data.id);
+        return {};
+    });
+}
+
+export async function listMetricsAction(
+    input: unknown
+): Promise<Outcome<{ items: metrics.MetricRow[] }>> {
+    const parsed = idInput.safeParse(input);
+    if (!parsed.success) return invalid();
+    return pageOutcome([{ page: parsed.data.id }], async () => ({
+        items: await metrics.listMetrics(parsed.data.id)
+    }));
+}
+
+export async function saveMetricAction(input: unknown): Promise<Outcome<{ id: string }>> {
+    const id = optionalId.safeParse(input);
+    const metric = metricInput.safeParse(input);
+    if (!metric.success) return invalid();
+    // The page is matched on write, so a metric of another page is not touched.
+    return pageOutcome([{ page: metric.data.pageId }], () =>
+        metrics.saveMetric(id.success ? id.data.id : null, metric.data)
+    );
+}
+
+export async function deleteMetricAction(input: unknown): Promise<Outcome<object>> {
+    const parsed = z.object({ pageId: z.string().uuid(), id: z.string().uuid() }).safeParse(input);
+    if (!parsed.success) return invalid();
+    return pageOutcome([{ page: parsed.data.pageId }], async () => {
+        await metrics.deleteMetric(parsed.data.pageId, parsed.data.id);
         return {};
     });
 }

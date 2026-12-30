@@ -10,7 +10,8 @@ export const HOOK_EVENTS = [
     "maintenance.updated",
     "component.status_changed",
     "subscriber.added",
-    "subscriber.removed"
+    "subscriber.removed",
+    "metric.point"
 ] as const;
 export type HookEvent = (typeof HOOK_EVENTS)[number];
 
