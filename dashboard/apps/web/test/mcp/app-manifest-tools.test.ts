@@ -29,6 +29,7 @@ import { registerRuntimeApps } from "@/lib/apps/runtime-apps";
 import { KNOWN_PERMISSIONS } from "@/lib/apps/runtime-catalog";
 import { manifestMcpTools } from "@/lib/mcp/app-manifest-tools";
 import statusPages from "../../../status-pages/package.json";
+import { catalogEntry } from "../../../../scripts/app-catalog.mjs";
 import { readAppCatalog, runtimeViews } from "@/lib/apps/runtime-catalog-schema";
 
 const tool = (over: Record<string, unknown> = {}) => ({
@@ -171,18 +172,19 @@ describe("a manifest's MCP tools", () => {
 
 describe("an app whose permissions do not carry its id", () => {
     it("registers the status page tools behind the permission its manifest declares", () => {
-        const manifest = statusPages.polaris.catalog;
-        const { id, hostApi } = statusPages.polaris;
         const { bundle, published } = bakery;
-        const apps = [{ ...manifest, id, hostApi, bundle, published, version: statusPages.version }];
+        // The entry as the catalog builder publishes it, not the raw manifest.
+        const apps = [catalogEntry(statusPages, bundle, statusPages.polaris.hostApi, published)];
         const read = readAppCatalog({ schema: 1, kind: "apps", issued: published, apps });
         // Its tables are core ones, so it runs only on an image built with it.
-        registerRuntimeApps(runtimeViews(read, KNOWN_PERMISSIONS, "en-US", new Set([id])));
+        registerRuntimeApps(
+            runtimeViews(read, KNOWN_PERMISSIONS, "en-US", new Set([statusPages.polaris.id]))
+        );
         expect(
             core
                 .appMcpToolDefinitions()
                 .filter((definition) => definition.app === "status-pages")
                 .map((definition) => definition.name)
-        ).toEqual(manifest.mcpTools.map((definition) => definition.name));
+        ).toEqual(statusPages.polaris.catalog.mcpTools.map((definition) => definition.name));
     });
 });
