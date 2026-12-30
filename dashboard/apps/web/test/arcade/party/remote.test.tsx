@@ -144,6 +144,12 @@ describe("joining from a phone", () => {
 describe("answering a question", () => {
     const view = (phase: MatchView["phase"]): MatchView => ({
         kind: "quiz",
+        rules: {},
+        chess: null,
+        position: null,
+        race: null,
+        shed: null,
+        seats: 8,
         phase,
         turns: false,
         title: "T",
@@ -174,7 +180,8 @@ describe("answering a question", () => {
         last: null,
         strike: null,
         clock: null,
-        timedOut: false
+        timedOut: false,
+        trivia: null
     });
 
     it("takes back a choice that never arrived", async () => {

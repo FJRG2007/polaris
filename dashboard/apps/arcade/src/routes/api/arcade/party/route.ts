@@ -6,9 +6,18 @@ import { host } from "@polaris/app-host";
 import * as http from "../../../../lib/party/http";
 import { player } from "../../../../lib/party/player";
 import { ownedQuiz } from "../../../../lib/party/quiz-store";
+import { isAsking } from "../../../../lib/party/engine";
 import { openMatch } from "../../../../lib/party/match-store";
+import { parseRules } from "../../../../lib/party/house-rules";
 import { guestsAllowed, readGuestPolicy } from "../../../../lib/guest-policy";
-import { nicknameSchema, PARTY_KINDS, type Quiz } from "../../../../lib/party/schema";
+import { matchRooms } from "../../../../lib/party/rooms";
+import { playersNeeded } from "../../../../lib/party/trivia/options";
+import {
+    MAX_LOCAL_PLAYERS,
+    nicknameSchema,
+    PARTY_KINDS,
+    type Quiz
+} from "../../../../lib/party/schema";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,30 +27,60 @@ const bodySchema = z
         quizId: z.string().uuid().optional(),
         /** The opener plays on this device too, rather than only showing the game. */
         play: z.boolean(),
-        guests: z.boolean()
+        guests: z.boolean(),
+        /** One person against the computer, which holds every other seat. */
+        computer: z
+            .object({ level: z.enum(["easy", "hard"]), name: z.string().trim().min(1).max(30) })
+            .strict()
+            .optional(),
+        /** The house rules, checked against the game's own below. */
+        rules: z.record(z.string(), z.unknown()).optional(),
+        /** The language of the trivia wheel's built-in questions. */
+        locale: z.string().max(16).optional(),
+        /** The trivia wheel passed around one device. */
+        names: z
+            .array(nicknameSchema)
+            .min(1)
+            .max(MAX_LOCAL_PLAYERS)
+            .refine((all) => new Set(all.map((n) => n.toLocaleLowerCase())).size === all.length)
+            .optional()
     })
     .strict();
 
 export async function POST(request: Request): Promise<Response> {
-    const user = await player(true);
+    const user = await player(false);
     if (user instanceof Response) return user;
     const body = await http.readBody(request, bodySchema);
-    if (!body) return http.refuse("invalid");
+    if (!body || (body.names && body.kind !== "trivia")) return http.refuse("invalid");
+    // Playing with others needs its own permission; one device and the computer
+    // are nobody else
+    const alone = body.computer !== undefined && !isAsking(body.kind);
+    if (!body.names && !alone && !(await host.session.sessionCan(user, "arcade.calls")))
+        return http.refuse("denied");
+    const rules = parseRules(body.kind, body.rules ?? {});
+    if (!rules) return http.refuse("invalid");
     const key = `arcade-party:open:${user.id}`;
     if (!(await host.rateLimitService.rateLimit(key, 20, 10 * 60_000)).ok)
         return http.refuse("limited");
     let quiz: Quiz | null = null;
-    if (body.kind === "quiz") {
+    // The wheel has its own questions; a quiz of the host's adds a slice to it
+    if (body.kind === "quiz" || (body.kind === "trivia" && body.quizId)) {
         quiz = body.quizId ? await ownedQuiz(user.id, body.quizId) : null;
         if (!quiz) return http.refuse("missing");
     }
+    if (body.names && body.names.length < playersNeeded(rules)) return http.refuse("invalid");
     const name = nicknameSchema.safeParse(user.name.slice(0, 20));
     const opened = openMatch({
         kind: body.kind,
         ownerId: user.id,
         quiz,
-        guests: guestsAllowed(await readGuestPolicy(), body.guests),
-        playAs: body.play ? (name.success ? name.data : "1") : null
+        guests: !body.names && !alone && guestsAllowed(await readGuestPolicy(), body.guests),
+        locale: body.locale,
+        names: body.names,
+        playAs: body.play || alone ? (name.success ? name.data : "1") : null,
+        rooms: alone ? undefined : matchRooms,
+        computer: alone ? body.computer : undefined,
+        rules
     });
     return opened ? http.answer(opened) : http.refuse("full");
 }

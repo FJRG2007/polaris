@@ -1,0 +1,90 @@
+{
+    "diagonal": {
+        "title": "En diagonal",
+        "body": "Gana con una línea diagonal."
+    },
+    "quick": {
+        "title": "Relámpago",
+        "body": "Gana con las menos jugadas."
+    },
+    "flawless": {
+        "title": "Impecable",
+        "body": "Acierta un cuestionario entero."
+    },
+    "fullHouse": {
+        "title": "Sala llena",
+        "body": "Gana un cuestionario de diez o más."
+    },
+    "untouched": {
+        "title": "Intacto",
+        "body": "Gana sin recibir impactos."
+    },
+    "bombFinish": {
+        "title": "Gran final",
+        "body": "Remata la flota con una bomba."
+    },
+    "echo": {
+        "title": "Buen oído",
+        "body": "Halla dos barcos por sónar."
+    },
+    "corners": {
+        "title": "Cuatro esquinas",
+        "body": "Gana con todas las esquinas."
+    },
+    "wipeout": {
+        "title": "Arrasada",
+        "body": "No dejes fichas rivales."
+    },
+    "leaper": {
+        "title": "Saltarín",
+        "body": "Encadena saltos dos veces."
+    },
+    "royalty": {
+        "title": "Corte real",
+        "body": "Gana con tres damas."
+    },
+    "chain": {
+        "title": "En cadena",
+        "body": "Cierra cuatro cajas seguidas."
+    },
+    "shutout": {
+        "title": "En blanco",
+        "body": "Deja al rival sin cajas."
+    },
+    "harvest": {
+        "title": "Cosecha",
+        "body": "Captura seis piedras de golpe."
+    },
+    "landslide": {
+        "title": "Paliza",
+        "body": "Gana por veinte piedras."
+    },
+    "scholar": {
+        "title": "Del pastor",
+        "body": "Mate en cuatro jugadas o menos."
+    },
+    "castleMate": {
+        "title": "Mate enroque",
+        "body": "Da mate al enrocar."
+    },
+    "underpromotion": {
+        "title": "Nada de dama",
+        "body": "Corona otra pieza y gana."
+    },
+    "hunter": {
+        "title": "Cazador",
+        "body": "Come tres fichas en una partida."
+    },
+    "unscathed": {
+        "title": "Ileso",
+        "body": "Gana sin que te coman."
+    },
+    "phoenix": {
+        "title": "Fénix",
+        "body": "Gana tras caer en la muerte."
+    },
+    "flock": {
+        "title": "Bandada",
+        "body": "Cae en tres ocas."
+    }
+}

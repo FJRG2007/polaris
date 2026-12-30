@@ -884,6 +884,7 @@
     "router.equipment.cloud": "Changed the router IP Cloud name",
     "router.equipment.upnp": "Changed router UPnP",
     "router.equipment.connection-kill": "Ended a router connection",
+    "router.equipment.recommendation.*": "Applied a recommended router fix: {what}",
     "router.equipment.add": "Added network equipment",
     "router.equipment.ap.*": "Access point action: {what}",
     "router.equipment.ap.adopt": "Adopted an access point",

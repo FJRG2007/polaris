@@ -69,15 +69,21 @@ export function JoinScreen({ code: given }: { code: string }) {
         if (!code.success || !nickname.success || busy) return;
         setBusy(true);
         setError(null);
-        const answer = await call<{ token: string }>(`party/${code.data}/join`, "POST", {
-            name: nickname.data
-        });
+        const answer = await call<{ token: string; account?: boolean }>(
+            `party/${code.data}/join`,
+            "POST",
+            { name: nickname.data }
+        );
         setBusy(false);
         if (!answer.ok && answer.error === "signin") return signIn(back);
         if (!answer.ok) return setError(answer.error);
         sessionStorage.setItem(seatKey(code.data), answer.data.token);
+        // The same seat, inside the dashboard, where the match's conversation is
+        if (answer.data.account && window.location.pathname.startsWith("/play"))
+            return window.location.assign(`/games/match?match=${code.data}`);
         // A reload looks for the seat under the code in the address
-        window.history.replaceState(null, "", `/play/${code.data}`);
+        if (window.location.pathname.startsWith("/play"))
+            window.history.replaceState(null, "", `/play/${code.data}`);
         setEnded(false);
         setSeat({ code: code.data, token: answer.data.token });
     };

@@ -57,11 +57,13 @@ function notice(view: MatchProps["view"], position: Position, mine: boolean) {
         return { key: "party.noMoves", values: { name: name(position.skipped) } };
     if (view.kind === "checkers" && mine) {
         if (position.chain !== null) return { key: "party.keepJumping" };
-        if (RULES.checkers.moves(position).some(isJump)) return { key: "party.mustCapture" };
+        const forced = position.rules.forcedCapture !== false;
+        if (forced && RULES.checkers.moves(position).some((move) => isJump(position.cells, move)))
+            return { key: "party.mustCapture" };
     }
     // Closing a box, or ending in the store, plays again
     const again =
-        (view.kind === "dots" && position.event === "box") ||
+        (view.kind === "dots" && position.streak > 0) ||
         (view.kind === "mancala" &&
             position.from !== null &&
             (position.from < 7 ? 0 : 1) === position.turn);

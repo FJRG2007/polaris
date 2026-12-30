@@ -117,6 +117,11 @@ const READERS: Partial<Record<core.CoreGrantSubject, OwnerReader>> = {
                 select: { id: true, startedById: true, repo: { select: { ownerId: true } } }
             })
         ).map((row) => [row.id, row.repo?.ownerId ?? row.startedById ?? null] as const),
+    // A review board is its owner's.
+    "polar.board": async (ids) =>
+        (await prisma.reviewBoard.findMany({ where: { id: { in: ids } }, select: { id: true, ownerId: true } })).map(
+            (row) => [row.id, row.ownerId] as const
+        ),
     // A session's file is whoever's session it is.
     "agents.artifact": async (ids) =>
         (

@@ -7,11 +7,12 @@
  * and a game that lets go of everything when its phone goes quiet.
  */
 
+import "../../../arcade/game/new-york/engine/setup.js";
 import * as pads from "@/lib/arcade/phone-pads";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as input from "../../../arcade/src/screens/phone-pad-input";
 import { readLinkFrame } from "../../../arcade/src/screens/phone-pad-link";
-import { PhonePad } from "../../../arcade/game/new-york/engine/phone-pad.js";
+import { PhonePad } from "../../../arcade/engine/shooter/input/phone-pad.js";
 
 const guest = { userId: "guest", name: "Guest" };
 const still = { axes: [0, 0, 0, 0], buttons: new Array(17).fill(0) };

@@ -19,8 +19,8 @@ import { resolveSeat } from "@/lib/chat/meeting-seat";
 import { sessionCan, requireUser } from "@/lib/session";
 import { getUserLocale } from "@/lib/i18n/locale-service";
 import { isAppInstalled } from "@/lib/apps/install-presence";
-import type { AppSlot } from "@/lib/app-extensions/types";
-import { callActivityGames } from "@/lib/app-extensions/registry";
+import type { CallActivityOffer } from "@/lib/app-extensions/types";
+import { callActivityGames, callPartySeat } from "@/lib/app-extensions/registry";
 import { activityPass, readActivityPass } from "@/lib/chat/activity-pass";
 import { leavePlay, recordPlay, touchPlay } from "@/lib/chat/activity-sessions";
 import { activityClaimSchema, MAX_PLAYERS, type ActivityClaim } from "@/lib/chat/call-activity";
@@ -28,13 +28,8 @@ import { activityClaimSchema, MAX_PLAYERS, type ActivityClaim } from "@/lib/chat
 /** Why the games button cannot be used, in a word the screen turns into a sentence. */
 export type CallGamesRefusal = "missing" | "denied" | "seat";
 
-export interface CallGame {
-    readonly id: string;
-    readonly name: string;
-    readonly src: string;
-    /** What draws it inside the call. */
-    readonly slot: AppSlot;
-}
+/** A game the call offers, with the slots that draw it and its cover. */
+export type CallGame = CallActivityOffer;
 
 export type CallGamesAnswer =
     | { readonly ok: true; readonly seat: string; readonly games: readonly CallGame[] }
@@ -50,11 +45,13 @@ async function access(meetingId: string): Promise<CallGamesAnswer> {
 
 /** The same, with whose answer it is - for the record the conversation's card
  *  is read from. */
-async function accessOf(
-    meetingId: string
-): Promise<{ readonly answer: CallGamesAnswer; readonly userId: string }> {
+async function accessOf(meetingId: string): Promise<{
+    readonly answer: CallGamesAnswer;
+    readonly userId: string;
+    readonly name: string;
+}> {
     const user = await requireUser();
-    return { answer: await decide(user, meetingId), userId: user.id };
+    return { answer: await decide(user, meetingId), userId: user.id, name: user.name };
 }
 
 async function decide(
@@ -98,6 +95,35 @@ export async function claimCallGame(
     // The card in the call's conversation follows who plays.
     await recordPlay(id.data, userId, wanted.data);
     return { claim: { game: wanted.data, at, pass } };
+}
+
+/** The reader's seat in this call's match of a party game, or why there is none. */
+export type CallPartyAnswer =
+    | { readonly ok: true; readonly code: string; readonly token: string }
+    | { readonly ok: false; readonly reason: CallGamesRefusal | "full" | "busy" };
+
+/**
+ * Sit the reader down in the match this call plays a party game in: the same
+ * one for everybody in the call, opened by whoever asks first. Asked with the
+ * same checks as starting a game - installed, `arcade.calls`, the reader's own
+ * admitted seat, a game the app offers - so a match code never leaves the call.
+ */
+export async function joinCallParty(meetingId: unknown, game: unknown): Promise<CallPartyAnswer> {
+    const id = meetingIdSchema.safeParse(meetingId);
+    const wanted = gameIdSchema.safeParse(game);
+    if (!id.success || !wanted.success) return { ok: false, reason: "missing" };
+    const { answer, userId, name } = await accessOf(id.data);
+    if (!answer.ok) return { ok: false, reason: answer.reason };
+    const offer = answer.games.find((offered) => offered.id === wanted.data && offered.party);
+    if (!offer) return { ok: false, reason: "missing" };
+    const seat = await callPartySeat(offer.slot.app, `call:${id.data}:${wanted.data}`, wanted.data, {
+        id: userId,
+        name: name.trim().slice(0, 20) || "?",
+        locale: await getUserLocale(userId)
+    });
+    return "refused" in seat
+        ? { ok: false, reason: seat.refused }
+        : { ok: true, code: seat.code, token: seat.token };
 }
 
 /** How long after a pass ran out it may still be renewed: a laptop that slept

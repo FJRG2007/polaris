@@ -1174,6 +1174,19 @@ fn run_internal(mut launch_mode: LaunchMode) -> Result<()> {
         }
     }
 
+    // An update downloaded by an earlier run is installed now, while there is no
+    // session to interrupt. A launch carrying something to open is left alone,
+    // and so is the one that follows an install.
+    #[cfg(all(feature = "release_bundle", windows))]
+    if let LaunchMode::App { .. } = launch_mode
+        && !is_crash_recovery_process
+        && !launch_mode.args().finish_update
+        && launch_mode.args().urls.is_empty()
+        && autoupdate::apply_pending_on_launch()
+    {
+        std::process::exit(0);
+    }
+
     // Sets up a Job Object that we associate with the Polaris Terminal process to handle
     // shared fate with its child processes. This should be called before we
     // start spawning any child processes.

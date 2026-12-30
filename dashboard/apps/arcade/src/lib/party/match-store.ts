@@ -9,10 +9,18 @@
  */
 
 import * as engine from "./engine";
+import { triviaBank } from "./trivia/bank";
+import * as progress from "../progress/round";
 import type { Level } from "./ai";
-import { THINK_MS, computerAction } from "./computer";
+import { THINK_MS, computerAction, thinkMs } from "./computer";
+import { isRaceKind } from "./race/rules";
+import { thinkInSlices } from "./chess/bot";
+import * as chessGame from "./chess/game";
+import * as chessBoard from "./chess/board";
+import type { ChessStrength } from "./chess/options";
 import { randomBytes, randomInt } from "node:crypto";
 import { CODE_ALPHABET, CODE_LENGTH } from "./schema";
+import type { HouseRules } from "./rules/options";
 import type { Action, PartyKind, Quiz, Reaction } from "./schema";
 
 /** How long a match nobody does anything in is kept. */
@@ -25,6 +33,8 @@ export const MAX_HELD_CHARS = 256 * 1024 * 1024;
 export const ABANDONED_MS = 5 * 60_000;
 /** Actions one player may send in a second. */
 const ACTIONS_PER_SECOND = 10;
+/** How long a seat has to be without a stream before it counts as walked out. */
+export const GONE_MS = 60_000;
 /** Streams one seat may hold: a duplicated tab shares its token. */
 const STREAMS_PER_SEAT = 4;
 /** Chat lines and reactions one seat may send, and a whole match may pass on,
@@ -47,10 +57,28 @@ export type ChatMessage = {
     readonly name: string;
 } & ({ readonly text: string } | { readonly reaction: Reaction });
 
+/** The dashboard's conversation for a match whose seats all have accounts. */
+export interface MatchRooms {
+    open(code: string, userIds: readonly string[]): Promise<string>;
+    add(channelId: string, userId: string): Promise<void>;
+    remove(channelId: string, userId: string): Promise<void>;
+    close(channelId: string): Promise<void>;
+}
+
+/** Where a finished match's results go, one per account that played it. */
+export type MatchRecorder = (result: progress.MatchResult) => Promise<void>;
+
+// Loaded when a match ends, so holding matches needs no database
+const recordProgress: MatchRecorder = async (result) =>
+    (await import("../progress/record")).recordMatch(result);
+
 export type PartyEvent =
     | { type: "view"; view: engine.MatchView }
     | { type: "chat"; message: ChatMessage }
     | { type: "history"; messages: readonly ChatMessage[] }
+    /** How the seats talk: the chat's own conversation (`guests` false, null
+     *  until a second account is seated), or lines between seats. */
+    | { type: "room"; guests: boolean; channelId: string | null }
     | { type: "closed" };
 
 interface Listener {
@@ -68,12 +96,26 @@ interface Entry {
     readonly screenToken: string;
     /** Whether somebody without an account may take a seat. */
     readonly guests: boolean;
+    /** Null where the match has no conversation: guests may sit, or a quiz. */
+    readonly rooms: MatchRooms | null;
+    /** The account behind each seat token that has one. */
+    readonly accounts: Map<string, string>;
+    /** The account each player is, for progress; a guest has none. */
+    readonly people: Map<string, string>;
+    readonly record: MatchRecorder;
+    /** The round being played, for its result. */
+    round: progress.Round | null;
+    channelId: string | null;
+    /** The conversation's writes, one after another. */
+    roomWork: Promise<void>;
     /** How much its quiz weighs in memory. */
     readonly held: number;
     match: engine.Match;
     /** Each player's token, and which player it is. */
     readonly players: Map<string, string>;
     readonly listeners: Set<Listener>;
+    /** When each seat token lost its last stream. */
+    readonly away: Map<string, number>;
     readonly recent: Map<string, number[]>;
     /** When each seat last wrote and reacted, and the whole match did. */
     readonly talk: Map<string, number[]>;
@@ -95,13 +137,22 @@ const store = globalThis as unknown as Record<symbol, Map<string, Entry> | undef
 const matches: Map<string, Entry> = (store[KEY] ??= new Map());
 
 const token = () => randomBytes(16).toString("hex");
+/** Dice nobody can guess. */
+const fair = () => randomInt(0, 2 ** 32) / 2 ** 32;
 
 const isHost = (entry: Entry, held: string) =>
     held === entry.hostToken || held === entry.screenToken;
 
+/** The player a shared device is passed to: none once the question closes, when
+ *  its screen belongs to the whole room. */
+function holderOf(match: engine.Match): string | null {
+    return match.phase === "question" ? (match.trivia?.eligible[match.answering] ?? null) : null;
+}
+
 function actorFor(entry: Entry, held: string): engine.Actor | null {
     const host = isHost(entry, held);
-    const playerId = entry.players.get(held) ?? null;
+    const shared = entry.match.turns && host;
+    const playerId = shared ? holderOf(entry.match) : (entry.players.get(held) ?? null);
     return host || playerId ? { host, playerId } : null;
 }
 
@@ -149,7 +200,7 @@ function wind(entry: Entry) {
     entry.clock = setTimeout(
         () => {
             const next = engine.tick(entry.match, Date.now());
-            if (next) entry.match = next;
+            if (next) advance(entry, next);
             wind(entry);
             broadcast(entry);
         },
@@ -160,7 +211,7 @@ function wind(entry: Entry) {
 /** Whether all that changed is how many are in the room or have answered. */
 function onlyCounts(before: engine.Match, after: engine.Match): boolean {
     return (
-        after.kind === "quiz" &&
+        engine.isAsking(after.kind) &&
         (after.phase === "lobby" || after.phase === "question") &&
         after.phase === before.phase &&
         after.index === before.index
@@ -170,13 +221,95 @@ function onlyCounts(before: engine.Match, after: engine.Match): boolean {
 function touch(entry: Entry) {
     entry.touchedAt = Date.now();
     if (entry.idle) clearTimeout(entry.idle);
-    entry.idle = setTimeout(() => drop(entry.code), IDLE_MS);
+    entry.idle = setTimeout(() => {
+        walkOut(entry, null, true);
+        drop(entry.code);
+    }, IDLE_MS);
     entry.idle.unref?.();
+}
+
+/** Puts the match forward, recording its result where this ends it. */
+function advance(entry: Entry, match: engine.Match) {
+    const before = entry.match;
+    entry.match = match;
+    const seats = { accounts: entry.people, computers: entry.computers };
+    const { round, results } = progress.follow(entry.round, before, match, seats, Date.now());
+    entry.round = round;
+    record(entry, results);
+}
+
+function record(entry: Entry, results: readonly progress.MatchResult[]) {
+    for (const result of results)
+        void entry
+            .record(result)
+            .catch((error: unknown) => console.warn("arcade: progress not recorded", error));
+}
+
+const streaming = (entry: Entry, held: string) =>
+    [...entry.listeners].some((listener) => listener.token === held);
+
+/** Whether this player's screen has been closed for long enough to count. */
+function isGone(entry: Entry, playerId: string): boolean {
+    for (const [held, id] of entry.players) {
+        if (id !== playerId) continue;
+        const since = entry.away.get(held);
+        return since !== undefined && Date.now() - since >= GONE_MS && !streaming(entry, held);
+    }
+    return false;
+}
+
+/**
+ * Settles a running round somebody is walking out of, before the match forgets
+ * them. `quitter` is the player whose own act this is, if it is one's: where
+ * everyone else had already gone, it is they who walked out. Where nobody is
+ * left, or nothing has been played, nothing is recorded.
+ */
+function walkOut(entry: Entry, quitter: string | null, ends: boolean) {
+    const { round, match } = entry;
+    if (!round || !progress.hasStarted(match)) return;
+    const people = match.players.filter((each) => !each.computer).map((each) => each.id);
+    if (people.length < 2) return;
+    const others = people.filter((id) => id !== quitter);
+    const gone = others.filter((id) => isGone(entry, id));
+    let leavers: string[];
+    if (quitter) leavers = gone.length === others.length ? others : [quitter];
+    else leavers = gone.length < people.length ? gone : [];
+    forfeitBy(entry, leavers, ends);
+}
+
+/** A loss for each of `leavers`. A quiz that goes on (`ends` false) keeps its
+ *  round for those still in it. */
+function forfeitBy(entry: Entry, leavers: readonly string[], ends: boolean) {
+    const { round, match } = entry;
+    if (!round || !leavers.length) return;
+    const over = ends || !engine.isAsking(match.kind);
+    const staying = match.players.filter((each) => !each.computer && !leavers.includes(each.id));
+    const winner = over && staying.length === 1 ? staying[0]!.id : null;
+    const seats = { accounts: entry.people, computers: entry.computers };
+    record(entry, progress.forfeit(round, match, seats, leavers, winner, Date.now()));
+    if (over) entry.round = null;
+    else for (const id of leavers) round.left.add(id);
+}
+
+/** A host freeing a seat: one that walked out forfeits, one only just cut off
+ *  settles nothing, and removing somebody still there is the host ending the
+ *  game. A quiz's host may remove a player without either. */
+function removed(entry: Entry, playerId: string) {
+    const { round, match } = entry;
+    if (!round || !progress.hasStarted(match)) return;
+    const people = match.players.filter((each) => !each.computer);
+    if (people.length < 2 || !people.some((each) => each.id === playerId)) return;
+    if (isGone(entry, playerId)) return forfeitBy(entry, [playerId], false);
+    const present = [...entry.players].some(
+        ([held, id]) => id === playerId && streaming(entry, held)
+    );
+    const host = entry.players.get(entry.hostToken);
+    if (present && !engine.isAsking(match.kind) && host) forfeitBy(entry, [host], false);
 }
 
 function update(entry: Entry, match: engine.Match) {
     const wait = onlyCounts(entry.match, match) ? QUIET_BROADCAST_MS : BROADCAST_MS;
-    entry.match = match;
+    advance(entry, match);
     touch(entry);
     wind(entry);
     broadcast(entry, wait);
@@ -187,16 +320,20 @@ function update(entry: Entry, match: engine.Match) {
  *  stands then: a move made meanwhile, or a rematch, is never answered twice. */
 function think(entry: Entry) {
     if (entry.thinking || entry.computers.size === 0) return;
+    if (entry.match.kind === "chess") return thinkChess(entry);
     const due = () => {
+        const waiting = [];
         for (const [playerId, level] of entry.computers) {
             const seat = entry.match.players.findIndex((each) => each.id === playerId);
-            if (seat !== 0 && seat !== 1) continue;
+            if (seat < 0) continue;
             const action = computerAction(entry.match, seat, level);
-            if (action) return { playerId, action };
+            if (action) waiting.push({ playerId, level, action });
         }
-        return null;
+        // Several may be waiting at once in a race, and each gets its turn
+        return waiting.length ? waiting[randomInt(0, waiting.length)]! : null;
     };
-    if (!due()) return;
+    const first = due();
+    if (!first) return;
     entry.thinking = setTimeout(() => {
         entry.thinking = null;
         if (matches.get(entry.code) !== entry) return;
@@ -206,17 +343,110 @@ function think(entry: Entry) {
             entry.match,
             { host: false, playerId: move.playerId },
             move.action,
-            Date.now()
+            Date.now(),
+            fair
         );
         if (next) update(entry, next);
+        // Frozen out of a race: it tries again, as nothing else would wake it
+        else if (engine.isPuzzleKind(entry.match.kind)) think(entry);
+    }, thinkMs(entry.match, first.level));
+    entry.thinking.unref?.();
+}
+
+function onRoom(entry: Entry, work: (rooms: MatchRooms) => Promise<void>) {
+    const { rooms } = entry;
+    if (!rooms) return;
+    // The match is played whatever becomes of its conversation
+    entry.roomWork = entry.roomWork
+        .then(() => work(rooms))
+        .catch((error: unknown) => console.warn("arcade: match conversation failed", error));
+}
+
+/** Puts a newly seated account in the conversation, opening it on the second one. */
+function enterRoom(entry: Entry, userId: string) {
+    onRoom(entry, async (rooms) => {
+        if (entry.channelId) return rooms.add(entry.channelId, userId);
+        const ids = [...new Set([entry.ownerId, ...entry.accounts.values()])];
+        if (ids.length < 2) return;
+        entry.channelId = await rooms.open(entry.code, ids);
+        for (const listener of entry.listeners) deliver(listener, roomEvent(entry));
+    });
+}
+
+function roomEvent(entry: Entry): PartyEvent {
+    return { type: "room", guests: entry.rooms === null, channelId: entry.channelId };
+}
+
+/** For tests: the conversation writes asked for so far. */
+export function roomSettled(code: string): Promise<void> {
+    return matches.get(code)?.roomWork ?? Promise.resolve();
+}
+
+/** The computer's seat in a chess match, where it is the one to move. */
+function chessDue(match: engine.Match, computers: Map<string, Level>): string | null {
+    const id = match.players[match.turn]?.id;
+    return match.phase === "playing" && id && computers.has(id) ? id : null;
+}
+
+/** Searches in slices, so nobody else's request waits for a chess move, and
+ *  plays it only if the game is still the one that was searched. */
+function thinkChess(entry: Entry) {
+    if (!chessDue(entry.match, entry.computers)) return;
+    entry.thinking = setTimeout(async () => {
+        const state = entry.match.chess;
+        const playerId = chessDue(entry.match, entry.computers);
+        const current = () => matches.get(entry.code) === entry && entry.match.chess === state;
+        let move: number | null = null;
+        try {
+            if (state && playerId)
+                move = await thinkInSlices(
+                    state,
+                    entry.match.rules.strength as ChessStrength,
+                    current
+                );
+        } catch (error) {
+            console.error("arcade: the chess computer failed", error);
+            entry.thinking = null;
+            return;
+        }
+        entry.thinking = null;
+        if (matches.get(entry.code) !== entry) return;
+        const next =
+            move !== null && playerId && current()
+                ? engine.act(
+                      entry.match,
+                      { host: false, playerId },
+                      chessAnswer(move),
+                      Date.now()
+                  )
+                : null;
+        if (next) update(entry, next);
+        // Taken back or started again while searching: the new position is due
+        else if (!current()) think(entry);
     }, THINK_MS);
     entry.thinking.unref?.();
+}
+
+/** A searched move as the action a player would send. */
+function chessAnswer(move: number): Extract<Action, { type: "move" }> {
+    const promotion = chessBoard.promotionOf(move);
+    const letter = (Object.keys(chessGame.PROMOTIONS) as chessGame.Promotion[]).find(
+        (each) => chessGame.PROMOTIONS[each] === promotion
+    );
+    return {
+        type: "move",
+        move: chessBoard.fromOf(move) * 64 + chessBoard.toOf(move),
+        ...(letter ? { promotion: letter } : {})
+    };
 }
 
 function drop(code: string) {
     const entry = matches.get(code);
     if (!entry) return;
     matches.delete(code);
+    onRoom(entry, async (rooms) => {
+        if (entry.channelId) await rooms.close(entry.channelId);
+    });
     if (entry.clock) clearTimeout(entry.clock);
     if (entry.thinking) clearTimeout(entry.thinking);
     if (entry.pending) clearTimeout(entry.pending.timer);
@@ -268,10 +498,23 @@ export function openMatch(options: {
     quiz: Quiz | null;
     guests: boolean;
     playAs: string | null;
+    rooms?: MatchRooms;
+    /** Checked by whoever opens it; the standard ones where left out. */
+    rules?: HouseRules;
+    /** The language of the trivia wheel's built-in questions. */
+    locale?: string;
+    /** Everyone playing the wheel on this one device, which starts it at once. */
+    names?: readonly string[];
+    /** The computer takes every other seat at once: one person's own match. */
+    computer?: { level: Level; name: string };
+    record?: MatchRecorder;
 }): { code: string; token: string; screen: string } | null {
     const owned = [...matches.values()].filter((each) => each.ownerId === options.ownerId);
     // The owner's oldest makes way: an abandoned tab leaves one behind
-    if (owned.length >= PER_OWNER && owned[0]) drop(owned[0].code);
+    if (owned.length >= PER_OWNER && owned[0]) {
+        walkOut(owned[0], owned[0].players.get(owned[0].hostToken) ?? null, true);
+        drop(owned[0].code);
+    }
     const held = weigh(options.quiz);
     if (!makeRoom(held)) return null;
     const entry: Entry = {
@@ -280,10 +523,26 @@ export function openMatch(options: {
         hostToken: token(),
         screenToken: token(),
         guests: options.guests,
+        rooms: options.guests || engine.isAsking(options.kind) ? null : (options.rooms ?? null),
+        accounts: new Map(),
+        people: new Map(),
+        record: options.record ?? recordProgress,
+        round: null,
+        channelId: null,
+        roomWork: Promise.resolve(),
         held,
-        match: engine.createMatch(options.kind, { quiz: options.quiz }),
+        match: engine.createMatch(options.kind, {
+            quiz: options.quiz,
+            rules: options.rules,
+            turns: Boolean(options.names),
+            bank:
+                options.kind === "trivia"
+                    ? triviaBank(options.locale, options.quiz)
+                    : undefined
+        }),
         players: new Map(),
         listeners: new Set(),
+        away: new Map(),
         recent: new Map(),
         talk: new Map(),
         messages: [],
@@ -295,15 +554,24 @@ export function openMatch(options: {
         idle: null,
         touchedAt: Date.now()
     };
-    if (options.playAs) {
+    if (options.names) {
+        for (const name of options.names)
+            entry.match = engine.joinMatch(entry.match, { id: token(), name }) ?? entry.match;
+        const host = { host: true, playerId: null };
+        const started = engine.act(entry.match, host, { type: "start" }, Date.now(), fair);
+        if (!started) return null;
+        entry.match = started;
+    } else if (options.playAs) {
         const id = token();
         const joined = engine.joinMatch(entry.match, { id, name: options.playAs });
         if (joined) {
             entry.match = joined;
             entry.players.set(entry.hostToken, id);
+            entry.people.set(id, options.ownerId);
         }
     }
     matches.set(entry.code, entry);
+    if (options.computer) seatComputers(entry, options.computer);
     touch(entry);
     return { code: entry.code, token: entry.hostToken, screen: entry.screenToken };
 }
@@ -311,6 +579,15 @@ export function openMatch(options: {
 export function matchInfo(code: string): { kind: PartyKind; guests: boolean } | null {
     const entry = matches.get(code);
     return entry ? { kind: entry.match.kind, guests: entry.guests } : null;
+}
+
+function seatComputers(entry: Entry, computer: { level: Level; name: string }) {
+    const seats = engine.maxPlayers(entry.match);
+    for (let number = 1; entry.match.players.length < seats; number += 1) {
+        const name = seats > 2 ? `${computer.name} ${number}` : computer.name;
+        const action = { type: "computer" as const, level: computer.level, name };
+        if (!seatComputer(entry, { host: true, playerId: null }, action)) return;
+    }
 }
 
 /** What a chat invite to a match is checked against, or null once it is gone or
@@ -331,7 +608,10 @@ export function hostsMatch(code: string, held: string, ownerId: string): PartyKi
 
 export function joinByCode(
     code: string,
-    name: string
+    name: string,
+    userId?: string,
+    /** The account progress is recorded for, where it differs from the chat's. */
+    recordAs = userId
 ): { token: string } | "missing" | "full" | "taken" {
     const entry = matches.get(code);
     if (!entry) return "missing";
@@ -345,7 +625,12 @@ export function joinByCode(
     }
     const held = token();
     entry.players.set(held, id);
+    if (recordAs) entry.people.set(id, recordAs);
     update(entry, next);
+    if (userId) {
+        entry.accounts.set(held, userId);
+        enterRoom(entry, userId);
+    }
     return { token: held };
 }
 
@@ -363,8 +648,10 @@ export function actInMatch(
     entry.recent.set(held, [...recent, now]);
     if (action.type === "computer") return seatComputer(entry, actor, action) ? "ok" : "refused";
     if (action.type === "chat" || action.type === "react") return talk(entry, actor, action, now);
-    const next = engine.act(entry.match, actor, action, now);
+    const next = engine.act(entry.match, actor, action, now, fair);
     if (!next) return "refused";
+    if (action.type === "leave") walkOut(entry, actor.playerId, false);
+    if (action.type === "kick") removed(entry, action.playerId);
     update(entry, next);
     const freed =
         action.type === "kick" ? action.playerId : action.type === "leave" ? actor.playerId : null;
@@ -373,6 +660,17 @@ export function actInMatch(
         for (const [other, playerId] of entry.players) {
             if (playerId !== freed) continue;
             entry.players.delete(other);
+            const userId = entry.accounts.get(other);
+            entry.accounts.delete(other);
+            // Out of the conversation once no seat of theirs is left
+            if (
+                userId &&
+                userId !== entry.ownerId &&
+                ![...entry.accounts.values()].includes(userId)
+            )
+                onRoom(entry, async (rooms) => {
+                    if (entry.channelId) await rooms.remove(entry.channelId, userId);
+                });
             for (const listener of entry.listeners) {
                 if (listener.token !== other) continue;
                 deliver(listener, { type: "closed" });
@@ -393,7 +691,7 @@ function talk(
 ): "ok" | "refused" | "limited" {
     const player = entry.match.players.find((each) => each.id === actor.playerId);
     // None in a quiz, where one line would hand the whole room the answer
-    if (!player || entry.match.kind === "quiz") return "refused";
+    if (!player || engine.isAsking(entry.match.kind)) return "refused";
     const within = (key: string) =>
         (entry.talk.get(key) ?? []).filter((at) => now - at < TALK_WINDOW_MS);
     const mine = `${action.type}:${player.id}`;
@@ -425,8 +723,11 @@ function seatComputer(
     actor: engine.Actor,
     action: Extract<Action, { type: "computer" }>
 ): boolean {
-    if (!actor.host || entry.match.kind === "quiz" || entry.match.phase !== "lobby") return false;
-    if (entry.computers.size > 0) return false;
+    if (!actor.host || engine.isAsking(entry.match.kind) || entry.match.phase !== "lobby")
+        return false;
+    // A race and a card table have room for several; the other games take one
+    const { kind } = entry.match;
+    if (entry.computers.size > 0 && !isRaceKind(kind) && kind !== "shed") return false;
     const id = token();
     const next = engine.joinMatch(entry.match, { id, name: action.name, computer: true });
     if (!next) return false;
@@ -439,6 +740,7 @@ function seatComputer(
 export function closeMatch(code: string, held: string): boolean {
     const entry = matches.get(code);
     if (!entry || !isHost(entry, held)) return false;
+    walkOut(entry, entry.players.get(held) ?? null, true);
     drop(code);
     return true;
 }
@@ -460,9 +762,14 @@ export function watchMatch(
     }
     const listener: Listener = { token: held, send, end };
     entry.listeners.add(listener);
+    entry.away.delete(held);
     send({ type: "view", view: viewOf(entry, actor, held) });
+    if (!engine.isAsking(entry.match.kind)) send(roomEvent(entry));
     if (entry.messages.length) send({ type: "history", messages: [...entry.messages] });
-    return () => void entry.listeners.delete(listener);
+    return () => {
+        if (entry.listeners.delete(listener) && !streaming(entry, held))
+            entry.away.set(held, Date.now());
+    };
 }
 
 /** Whether this token still holds a seat, or the host's place, in the match. */

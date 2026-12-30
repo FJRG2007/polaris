@@ -19,6 +19,7 @@ const cast = vi.hoisted(() => ({
 
 vi.mock("@polaris/app-host/client", () => ({
     hostUi: {
+        i18nProvider: { useLocale: () => "en-US" },
         castPanel: {
             CastPanel: (props: NonNullable<typeof cast.props>) => {
                 cast.props = props;
@@ -58,14 +59,23 @@ describe("Play on a TV in the library", () => {
         render(<GamesScreen together />);
         await waitFor(() => expect(fetch).toHaveBeenCalled());
         await new Promise((resolve) => setTimeout(resolve, 10));
-        expect(screen.queryByText("tv.button")).toBeNull();
+        expect(screen.queryByRole("button", { name: "tv.button" })).toBeNull();
     });
 
-    it("is on every card with one, and opens the TV list", async () => {
+    it("is an icon after Play on every card with one, and opens the TV list", async () => {
         devices([{ transport: "polaris" }]);
         render(<GamesScreen together />);
-        const buttons = await screen.findAllByText("tv.button");
-        expect(buttons).toHaveLength(screen.getAllByText("play").length);
+        const buttons = await screen.findAllByRole("button", { name: "tv.button" });
+        const plays = screen.getAllByText("play");
+        expect(buttons).toHaveLength(plays.length);
+        for (const [index, button] of buttons.entries()) {
+            // Named, but drawing no words, and never ahead of the way to play
+            expect(button.textContent).toBe("");
+            expect(button.title).toBe("tv.button");
+            expect(
+                plays[index]!.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING
+            ).toBeTruthy();
+        }
         fireEvent.click(buttons[0]!);
         expect(screen.getByText("tv list")).toBeTruthy();
     });
@@ -73,7 +83,7 @@ describe("Play on a TV in the library", () => {
     it("leaves party games out for somebody who may not play with others", async () => {
         devices([{ transport: "polaris" }]);
         render(<GamesScreen together={false} />);
-        expect(await screen.findAllByText("tv.button")).toHaveLength(1);
+        expect(await screen.findAllByRole("button", { name: "tv.button" })).toHaveLength(1);
     });
 });
 

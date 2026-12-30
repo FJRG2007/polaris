@@ -4,12 +4,13 @@
 // second (`embed.js`), so each one eases towards the last it was given instead
 // of jumping.
 import * as THREE from 'three/webgpu';
-import { onPlayers } from './embed.js';
+import { onPlayers } from '../../../engine/shooter/embed.js';
 import { colorFor, cssColor } from './player-markers.js';
-import { createWeaponModel } from './weapon-models.js';
-import { PersonCrowd, PersonRig } from './pedestrians.js';
+import { createWeaponModel } from '../../../engine/shooter/combat/weapon-models.js';
+import { PersonCrowd, PersonRig } from '../../../engine/shooter/characters/pedestrians.js';
+import { createBikeFrame } from '../../../engine/shooter/characters/bike-frame.js';
 import { BODY_SPECS, buildCarGeometry, createLoftedCarMaterial } from './cars.js';
-import { TURN_SIGNAL } from './player-rules.js';
+import { TURN_SIGNAL } from '../../../engine/shooter/player/player-rules.js';
 import {
   buildHelicopterBodyGeometry,
   buildHelicopterMainRotorGeometry,
@@ -19,6 +20,8 @@ import {
 
 // How many of the others on foot are drawn as people
 const MAX_ON_FOOT = 32;
+// Radians of the cranks per metre ridden
+const PEDAL_PER_METRE = 1.1;
 // The street under them. Their own game sends the height they are at, which is above it while they jump
 const theirGround = (marker) => marker.floor;
 
@@ -30,7 +33,9 @@ let shared = null;
 function sharedParts() {
   if (shared) return shared;
   shared = {
-    body: new THREE.CapsuleGeometry(0.3, 1.1, 4, 12).translate(0, 0.85, 0),
+    bike: createBikeFrame(),
+    // Top, down, seat and fork tubes, each from one joint of the frame to another
+    tube: new THREE.CylinderGeometry(0.024, 0.024, 1, 8).translate(0, 0.5, 0),
     wheel: new THREE.TorusGeometry(0.35, 0.04, 8, 20).rotateY(Math.PI / 2),
     tire: new THREE.MeshStandardNodeMaterial({ color: 0x181a1e, roughness: 0.6 }),
     car: null,
@@ -53,6 +58,34 @@ function heliGeometry() {
     tailRotor: buildHelicopterTailRotorGeometry()
   };
   return parts.heli;
+}
+
+// Frame joints of a bicycle, as [z, y]: the two hubs, the bottom bracket, the saddle and the head of the fork
+const BIKE_TUBES = [
+  [[-0.58, 0.38], [-0.145, 0.34]], [[-0.58, 0.38], [-0.24, 0.9]], [[-0.145, 0.34], [-0.28, 0.95]],
+  [[-0.24, 0.86], [0.38, 0.86]], [[-0.145, 0.34], [0.4, 0.82]], [[0.58, 0.38], [0.39, 1]]
+];
+
+function addBike(root, parts, paint) {
+  const frame = new THREE.MeshStandardNodeMaterial({ color: paint, roughness: 0.35, metalness: 0.4 });
+  for (const [[z0, y0], [z1, y1]] of BIKE_TUBES) {
+    const tube = new THREE.Mesh(parts.tube, frame);
+    tube.position.set(0, y0, z0);
+    tube.rotation.x = Math.atan2(z1 - z0, y1 - y0);
+    tube.scale.y = Math.hypot(z1 - z0, y1 - y0);
+    root.add(tube);
+  }
+  const bars = new THREE.Mesh(parts.tube, parts.tire);
+  bars.position.set(-0.22, parts.bike.bars.y, parts.bike.bars.z);
+  bars.rotation.z = -Math.PI / 2;
+  bars.scale.y = 0.44;
+  root.add(bars);
+  for (const z of [0.58, -0.58]) {
+    const wheel = new THREE.Mesh(parts.wheel, parts.tire);
+    wheel.position.set(0, 0.38, z);
+    root.add(wheel);
+  }
+  return frame;
 }
 
 // What one player is in, at the origin and facing +z like the player's own models
@@ -79,26 +112,9 @@ function buildModel(mode, paint) {
     tail.position.set(0.18, 2.02, -5.62);
     root.add(body, main, tail);
     rotors.push({ mesh: main, axis: 'y', speed: 38 }, { mesh: tail, axis: 'x', speed: 60 });
-  } else if (mode === 'person') {
-    // The body is a person from the shared crowd (createRemotePlayers). Everyone on foot is armed; which weapon is
-    // not shared, so it is the one everybody starts with
-    const gun = createWeaponModel('pistol');
-    gun.position.set(-0.34, 1.15, 0.2);
-    root.add(gun);
-  } else {
-    const parts = sharedParts();
-    owned = new THREE.MeshStandardNodeMaterial({ color: paint, roughness: 0.5, emissive: paint, emissiveIntensity: 0.35 });
-    const rider = new THREE.Mesh(parts.body, owned);
-    rider.castShadow = true;
-    root.add(rider);
-    if (mode === 'cyclist') {
-      rider.position.y = 0.45;
-      for (const z of [0.58, -0.58]) {
-        const wheel = new THREE.Mesh(parts.wheel, parts.tire);
-        wheel.position.set(0, 0.38, z);
-        root.add(wheel);
-      }
-    }
+  } else if (mode === 'cyclist') {
+    // The rider is a person from the shared crowd, as on foot
+    owned = addBike(root, sharedParts(), paint);
   }
   return { root, owned, rotors, lamps };
 }
@@ -112,21 +128,43 @@ export function createRemotePlayers(scene, groundAt) {
   // Built when the first of them is on foot
   let crowd = null;
 
-  function walk(marker, id, dt, camera) {
+  function person(marker, id) {
     if (!crowd) {
-      crowd = new PersonCrowd(MAX_ON_FOOT, { farDistance: 40 });
+      crowd = new PersonCrowd(MAX_ON_FOOT, { farDistance: 40, outline: true });
       scene.add(...crowd.meshes);
       crowd.begin();
     }
     marker.rig ??= new PersonRig({ seed: [...String(id)].reduce((sum, c) => sum + c.charCodeAt(0), 0) * 0.618 });
+    return marker.rig;
+  }
+
+  function walk(marker, id, dt, camera) {
+    person(marker, id);
     const { x, y, z } = marker.root.position;
     marker.floor = groundAt?.(x, z) ?? y;
     const air = Math.max(0, y - marker.floor);
-    // Feet left in the air by a jump are put back down as it ends
-    if (marker.airborne && air <= 0.03) marker.rig.placed = false;
     marker.airborne = air > 0.03;
+    marker.rig.weapon = 'pistol';
+    // Which weapon is not shared, so it is the one everybody starts with; whether it is raised is
+    marker.rig.aim += ((marker.aiming ? 1 : 0) - marker.rig.aim) * Math.min(1, dt * 12);
     marker.rig.update(dt, x, z, marker.root.rotation.y, theirGround, marker, marker.airborne ? air : 0);
+    marker.gun ??= createWeaponModel('pistol');
+    if (!marker.gun.parent) scene.add(marker.gun);
+    marker.rig.hold(marker.gun);
+    marker.gun.updateMatrixWorld(true);
     crowd.add(marker.rig, camera.position ? camera.position.distanceTo(marker.root.position) : 0);
+  }
+
+  // Sat on the bike, the pedals turning with the ground covered
+  function ride(marker, id, dt, camera) {
+    const rig = person(marker, id);
+    const at = marker.root.position;
+    const covered = marker.rodeFrom ? Math.hypot(at.x - marker.rodeFrom.x, at.z - marker.rodeFrom.z) : 0;
+    marker.rodeFrom = (marker.rodeFrom ?? new THREE.Vector3()).copy(at);
+    if (covered < 3) marker.crank = (marker.crank ?? 0) + covered * PEDAL_PER_METRE;
+    rig.ride(marker.root, marker.crank ?? 0, sharedParts().bike);
+    rig.placed = false; // stepping off, the feet are put down afresh
+    crowd.add(rig, camera.position ? camera.position.distanceTo(at) : 0);
   }
 
   function dress(marker, mode) {
@@ -152,6 +190,7 @@ export function createRemotePlayers(scene, groundAt) {
     const marker = markers.get(id);
     if (!marker) return;
     scene.remove(marker.root);
+    if (marker.gun) scene.remove(marker.gun);
     marker.model?.owned?.dispose();
     marker.label.remove();
     markers.delete(id);
@@ -181,6 +220,7 @@ export function createRemotePlayers(scene, groundAt) {
       marker.heading = player.heading;
       if (player.lamps.signal !== marker.lamps.signal) marker.blinkClock = 0;
       marker.lamps = player.lamps;
+      marker.aiming = player.aim === true;
       marker.name = player.name;
       marker.label.textContent = player.name;
     }
@@ -220,6 +260,10 @@ export function createRemotePlayers(scene, groundAt) {
         }
         marker.root.updateMatrixWorld(); // the scene does not update world matrices on its own (main.js)
         if (marker.mode === 'person') walk(marker, id, dt, camera);
+        else {
+          if (marker.gun) scene.remove(marker.gun);
+          if (marker.mode === 'cyclist') ride(marker, id, dt, camera);
+        }
         projected.copy(marker.root.position);
         projected.y += LABEL_HEIGHT[marker.mode] ?? LABEL_HEIGHT.car;
         projected.project(camera);

@@ -18,6 +18,7 @@ import { OverviewCard } from "./overview-card";
 import { equipmentRef } from "@/lib/router/sites";
 import { SiteSwitcher } from "./sites/site-switcher";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
+import { RecommendationsList } from "./recommendations/recommendations-list";
 import { onSite, useRouterSites } from "./sites/use-router-site";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
@@ -57,6 +58,7 @@ export function OverviewSection({ initial }: { initial?: EquipmentList }) {
                 <Start />
             ) : (
                 <>
+                    {items.length > 0 ? <RecommendationsList /> : null}
                     {items.map((item) => (
                         <OverviewCard key={item.id} item={item} />
                     ))}

@@ -711,7 +711,9 @@
         "tidy": "Tidy up",
         "tidied": "Tidied up. Ctrl+Z undoes it.",
         "runFromStarted": "Testing from {name}",
-        "resizeNote": "Drag to resize (Alt+arrows too)"
+        "resizeNote": "Drag to resize (Alt+arrows too)",
+        "viewSimple": "Simple",
+        "simpleUnavailable": "This one does more than the simple view shows, so edit it here."
     },
     "stepStatus": {
         "ready": "Ready",

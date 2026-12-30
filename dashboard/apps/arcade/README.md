@@ -25,7 +25,17 @@ and the screen runs it for pass-and-play and against the computer. Phones join a
 
 The board classics keep their rules and computer player in `lib/party/boards`
 and share one screen (`screens/party/board-view.tsx`). Gomoku counts five or
-more in a row as a win.
+more in a row as a win unless a house rule says otherwise.
+
+Twin Cards (`lib/party/memory`) and Mine Scout (`lib/party/mines`) seat one to
+four. The server keeps the deal and the mines; a seat's view names no card that
+lies face down and no mine that has not gone off. A daily board is derived from
+the date alone, so it is the same for everybody and not a secret.
+
+Every party game has house rules. Each rules module declares its options
+(`lib/party/rules/options.ts`), `lib/party/house-rules.ts` checks them on both
+sides, the server keeps them with the match, and an account can save its own per
+game (`/api/arcade/rules`).
 
 Keyboard and gamepad go through `lib/party/input.ts`: a controller's own button
 mapping is another `InputMapping` passed to `useGameInput`.
@@ -56,7 +66,7 @@ From the game to the host:
 | `polaris-game:progress`    | `stage`: `"data"`, `"build"` or `"compile"`; `done`: 0 to 1                    | While loading, in stage order                         |
 | `polaris-game:ready`       |                                                                                | Once, when the first frame is on screen               |
 | `polaris-game:failed`      | `reason`: `"graphics"` (no WebGPU or WebGL2), `"data"`, `"error"`              | Before `ready`, which takes it back                   |
-| `polaris-game:state`       | `x`, `y`, `z`, `heading` (radians, -pi to pi), `mode`, `speed` (m/s), `lamps`? | Up to ten times a second, while joined                |
+| `polaris-game:state`       | `x`, `y`, `z`, `heading` (radians, -pi to pi), `mode`, `speed` (m/s), `lamps`?, `aim`? | Up to ten times a second, while joined                |
 | `polaris-game:exit`        |                                                                                | The reader chose Exit game in the menu                |
 | `polaris-game:call-action` | `action`: `"mic"`, `"leave-game"` or `"leave-call"`                            | The reader used a call control from the game's menu   |
 | `polaris-game:rooms`       |                                                                                | The reader chose Play with others on the start screen |
@@ -67,13 +77,16 @@ From the host to the game:
 | ---------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `polaris-game:setup`   | `locale`, `messages` (the game's catalog), `exit`, `rooms`  | The game's words in the reader's language; `exit` offers Exit game in its menu; `rooms` (`"on"`, `"denied"` or `"off"`) offers Play with others. Sent on `hello` and on every change of language |
 | `polaris-game:join`    | `self`: `{ id, name }`                                      | Starts sending `state`                                                                                                                                                                           |
-| `polaris-game:players` | `players`: `[{ id, name, x, y, z, heading, mode, lamps? }]` | Everyone else in the session. Replaces the previous list, so a missing player is removed                                                                                                         |
+| `polaris-game:players` | `players`: `[{ id, name, x, y, z, heading, mode, lamps?, aim? }]` | Everyone else in the session. Replaces the previous list, so a missing player is removed                                                                                                         |
 | `polaris-game:leave`   |                                                             | Stops sending `state` and removes every marker                                                                                                                                                   |
 | `polaris-game:call`    | `controls` (boolean), `micOn`                               | Offers the call's microphone, Back to the call and Leave the call in the game's menu while `controls` is true. Sent once the game is ready and on every change of the microphone                 |
 
 `mode` is one of `person`, `car`, `cyclist` or `helicopter`. `id` is at most 128
 characters and `name` at most 64. The game draws at most 32 other players, skips
 any entry that does not fit these rules, and skips its own `id`.
+
+`aim` is optional, on `state` and on each player: `true` only while a weapon
+is raised on foot.
 
 `lamps` is optional, on `state` and on each player: `{ brake, reverse, signal }`
 for a car's lamps - `brake` 0 (off) to 1 (full), `reverse` true or false,
@@ -114,3 +127,15 @@ starts on Low, draws at most 1280 pixels wide and plays with the TV's remote
 (`engine/tv-remote.js`): the d-pad moves, OK is the pad's A, Back opens the menu
 and holding Back leaves (the TV app sends a page a `GoBack` key and leaves when
 nothing takes it).
+
+## Real-time games
+
+Tide Pool and Firefly Maze (`src/lib/live`, `src/screens/live`) share one
+deterministic simulation that runs at 20 steps a second on the server for a room,
+or in the page for a game against the computer. A screen sends only what its
+player wants (`POST /api/arcade/live/<code>/input`) and is sent frames over
+server-sent events: in the pool, only what is near the viewer and only what
+changed; in the maze, everyone's place and the dew gathered since the last one.
+The screen glides between frames and runs the reader's own piece slightly ahead.
+Rooms live in memory and are bounded (`lib/live/rooms.ts`): 40 rooms, two an
+owner, 50 people and 100 computer players a pool, 800 bodies across all rooms.

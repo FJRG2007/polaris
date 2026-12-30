@@ -28,10 +28,9 @@ import {
 } from "@polaris/ui";
 import { StatusView } from "./status-view";
 import { MonitorsSection } from "./monitors";
-import { MonitorDetail } from "./monitor-detail";
 import { Sidebar } from "./sidebar";
-import { sectionPath, type Section } from "../model/sections";
-import { MonitorDialog, type MonitorTarget } from "./monitor-dialog";
+import type { Section } from "../model/sections";
+import { MonitorPicker } from "./monitor-picker";
 import {
     IncidentsSection,
     MaintenanceSection,
@@ -47,7 +46,7 @@ import {
     UpdateDialog
 } from "./forms";
 import {
-    deleteCheckAction,
+    detachMonitorAction,
     deleteComponentAction,
     deleteIncidentAction,
     deleteMaintenanceAction,
@@ -79,12 +78,10 @@ const pageDepartures = createDepartures();
 export function StatusPagesScreen({
     pageId,
     section,
-    monitorId,
     manager
 }: {
     pageId: string | null;
     section: Section;
-    monitorId: string | null;
     manager: boolean;
 }) {
     const t = useStatusT();
@@ -122,7 +119,6 @@ export function StatusPagesScreen({
                         key={pageId}
                         pageId={pageId}
                         section={section}
-                        monitorId={monitorId}
                         manager={manager}
                         onPageChanged={load}
                     />
@@ -241,18 +237,16 @@ function SharedBadge() {
 
 type Pending =
     | { kind: "page" }
-    | { kind: "component" | "check" | "incident" | "maintenance"; id: string; name: string };
+    | { kind: "component" | "incident" | "maintenance"; id: string; name: string };
 
 function PageEditor({
     pageId,
     section,
-    monitorId,
     manager,
     onPageChanged
 }: {
     pageId: string;
     section: Section;
-    monitorId: string | null;
     manager: boolean;
     onPageChanged: () => void;
 }) {
@@ -270,7 +264,8 @@ function PageEditor({
         name: string;
         description: string;
     } | null>(null);
-    const [monitor, setMonitor] = useState<MonitorTarget | null>(null);
+    /** The service the monitor picker was opened from; null while closed. */
+    const [picking, setPicking] = useState<string | null>(null);
     const [incidentOpen, setIncidentOpen] = useState(false);
     const [updating, setUpdating] = useState<{ id: string; title: string; state: string } | null>(
         null
@@ -327,14 +322,6 @@ function PageEditor({
                 : NEW_PAGE,
         [page]
     );
-    const opened = useMemo(() => {
-        for (const service of page?.components ?? []) {
-            const check = service.checks.find((one) => one.id === monitorId);
-            if (check) return { check, service };
-        }
-        return null;
-    }, [page, monitorId]);
-
     /** Takes the row off the screen first and puts it back if the server refuses. */
     const confirmDelete = async () => {
         if (!deleting || !page) return;
@@ -366,22 +353,14 @@ function PageEditor({
             const optimistic: PageDetail = {
                 ...page,
                 components: page.components
-                    .filter((entry) => !(deleting.kind === "component" && entry.id === id))
-                    .map((entry) => ({
-                        ...entry,
-                        checks: entry.checks.filter((row) => row.id !== id)
-                    })),
+                    .filter((entry) => !(deleting.kind === "component" && entry.id === id)),
                 incidents: page.incidents.filter((row) => row.id !== id),
                 maintenance: page.maintenance.filter((row) => row.id !== id)
             };
             setPage(optimistic);
             setDeleting(null);
-            if (deleting.kind === "check" && monitorId === id) {
-                router.push(sectionPath(pageId, "monitors"));
-            }
             const action = {
                 component: deleteComponentAction,
-                check: deleteCheckAction,
                 incident: deleteIncidentAction,
                 maintenance: deleteMaintenanceAction
             }[deleting.kind];
@@ -462,7 +441,23 @@ function PageEditor({
         );
     }
 
-    const addMonitor = (componentId: string) => setMonitor({ componentId, check: null });
+    const addMonitor = (componentId: string) => setPicking(componentId);
+    /** Off the screen first; the reload puts it back if the server refuses. */
+    const removeMonitor = (componentId: string, checkId: string) => {
+        setPage({
+            ...page,
+            components: page.components.map((entry) =>
+                entry.id === componentId
+                    ? { ...entry, checks: entry.checks.filter((row) => row.id !== checkId) }
+                    : entry
+            )
+        });
+        unwrap(() => detachMonitorAction({ componentId, checkId }), t("errors.generic"))
+            .catch((caught: Error) =>
+                toast.show({ title: t("errors.saveFailed"), body: caught.message })
+            )
+            .finally(changed);
+    };
 
     return (
         <>
@@ -481,25 +476,7 @@ function PageEditor({
             {section === "overview" ? (
                 <OverviewSection page={page} onAddMonitor={() => addMonitor("")} />
             ) : null}
-            {section === "monitors" && monitorId && opened ? (
-                <MonitorDetail
-                    key={opened.check.id}
-                    pageId={page.id}
-                    check={opened.check}
-                    serviceName={opened.service.name}
-                    onEdit={() =>
-                        setMonitor({ componentId: opened.service.id, check: opened.check })
-                    }
-                    onDelete={() =>
-                        setDeleting({
-                            kind: "check",
-                            id: opened.check.id,
-                            name: opened.check.target || opened.service.name
-                        })
-                    }
-                    onChanged={load}
-                />
-            ) : section === "monitors" ? (
+            {section === "monitors" ? (
                 <MonitorsSection
                     page={page}
                     onAddMonitor={addMonitor}
@@ -508,6 +485,7 @@ function PageEditor({
                     onDeleteService={(service) =>
                         setDeleting({ kind: "component", id: service.id, name: service.name })
                     }
+                    onRemoveMonitor={removeMonitor}
                 />
             ) : null}
             {section === "incidents" ? (
@@ -564,13 +542,12 @@ function PageEditor({
                     onSaved={changed}
                 />
             ) : null}
-            {monitor ? (
-                <MonitorDialog
+            {picking !== null ? (
+                <MonitorPicker
                     pageId={page.id}
                     services={services}
-                    manager={manager}
-                    target={monitor}
-                    onClose={() => setMonitor(null)}
+                    componentId={picking}
+                    onClose={() => setPicking(null)}
                     onSaved={changed}
                 />
             ) : null}

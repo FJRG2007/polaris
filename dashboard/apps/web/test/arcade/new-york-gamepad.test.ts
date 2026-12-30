@@ -7,9 +7,10 @@
  * browser has.
  */
 
+import "../../../arcade/game/new-york/engine/setup.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as gamepad from "../../../arcade/game/new-york/engine/gamepad-controls.js";
+import * as gamepad from "../../../arcade/engine/shooter/input/gamepad-controls.js";
 
 vi.mock("../../../arcade/game/new-york/engine/city-config.js", () => ({
     isTypingInField: () => false

@@ -1,6 +1,6 @@
 {
     "name": "@polaris-app/status-pages",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "private": true,
     "type": "module",
     "description": "Status pages: public pages that show whether a set of services is up, from checks Polaris runs, with incidents and maintenance. An installable Polaris app.",
@@ -89,59 +89,7 @@
             "events": [],
             "automationSteps": [],
             "automationNodes": [],
-            "notificationKinds": [
-                {
-                    "id": "status-pages.monitor-down",
-                    "label": {
-                        "en-US": "A monitor went down",
-                        "es-ES": "Un monitor cayó"
-                    },
-                    "description": {
-                        "en-US": "Something a status page watches stopped answering as expected.",
-                        "es-ES": "Algo que vigila una página de estado dejó de responder como se espera."
-                    },
-                    "level": "danger",
-                    "target": "/status-pages",
-                    "defaults": {
-                        "inapp": true,
-                        "email": false
-                    }
-                },
-                {
-                    "id": "status-pages.monitor-up",
-                    "label": {
-                        "en-US": "A monitor recovered",
-                        "es-ES": "Un monitor se recuperó"
-                    },
-                    "description": {
-                        "en-US": "A monitor that was reported down answers again.",
-                        "es-ES": "Un monitor que se avisó como caído vuelve a responder."
-                    },
-                    "level": "success",
-                    "target": "/status-pages",
-                    "defaults": {
-                        "inapp": true,
-                        "email": false
-                    }
-                },
-                {
-                    "id": "status-pages.certificate-expiring",
-                    "label": {
-                        "en-US": "A certificate is about to expire",
-                        "es-ES": "Un certificado va a caducar"
-                    },
-                    "description": {
-                        "en-US": "A watched TLS certificate is within its warning window.",
-                        "es-ES": "Un certificado TLS vigilado está dentro del plazo de aviso."
-                    },
-                    "level": "warning",
-                    "target": "/status-pages",
-                    "defaults": {
-                        "inapp": true,
-                        "email": false
-                    }
-                }
-            ],
+            "notificationKinds": [],
             "mcpTools": [],
             "mcpSearch": [],
             "mcpResources": [],
@@ -154,9 +102,7 @@
             "auditTypes": [],
             "settingsAt": null,
             "userSettingsAt": null,
-            "apiRoutes": [
-                "/api/status-push"
-            ],
+            "apiRoutes": [],
             "provides": {
                 "overviewCards": [],
                 "deckActions": [],

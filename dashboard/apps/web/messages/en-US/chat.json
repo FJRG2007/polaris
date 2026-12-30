@@ -2401,7 +2401,7 @@
     "callGames": {
         "button": "Activities",
         "title": "Play a game together",
-        "synced": "Everyone in the call can join. Players see where each other are and what they are driving; each browser runs its own city.",
+        "synced": "Everyone in the call can join the game you start.",
         "checking": "Checking...",
         "start": "Start",
         "join": "Join",
@@ -2418,7 +2418,12 @@
         "unfocus": "Show the call again",
         "fullscreen": "Full screen",
         "exitFullscreen": "Exit full screen",
-        "invite": "Invite friends"
+        "invite": "Invite friends",
+        "search": "Search games",
+        "recent": "Recently played",
+        "all": "Games",
+        "noMatch": "No game matches.",
+        "running": "Playing now"
     },
     "deleteMessage": {
         "title": "Delete message",

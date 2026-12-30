@@ -142,7 +142,7 @@ export {
     cutLinkNetworkScript,
     ensurePrivateNetworksScript,
     environmentNetwork,
-    fallbackSubnet,
+    privateSubnet,
     isNamesNetwork,
     isPrivateNetwork,
     joinsProxy,

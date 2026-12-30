@@ -283,6 +283,18 @@
             "label": "Task reminder",
             "description": "A reminder you set on a task, and work falling due today."
         },
+        "watchMonitorDown": {
+            "label": "Monitor down",
+            "description": "Something Polaris monitors stopped answering as expected."
+        },
+        "watchMonitorUp": {
+            "label": "Monitor recovered",
+            "description": "A monitor that was reported down answers again."
+        },
+        "watchCertExpiring": {
+            "label": "Certificate expiring",
+            "description": "A monitored TLS certificate is within its warning window."
+        },
         "watchAlarm": {
             "label": "Alarm fired",
             "description": "A watched service, domain or resource breached its condition."

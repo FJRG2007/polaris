@@ -153,6 +153,8 @@ export function DownloadsPage({
                             )
                         }
                         ios={iosFiles}
+                        serverUrl={serverUrl}
+                        webApp={Boolean(webApp)}
                     />
                 </DownloadCard>
 

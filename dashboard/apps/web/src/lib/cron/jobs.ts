@@ -40,6 +40,7 @@ import { sweepRetention } from "@/lib/retention-service";
 import { syncAllPolicies } from "@/lib/router/equipment/clients/policies";
 import { reconcileSavedWifi } from "@/lib/router/equipment/wifi-reconcile";
 import { watchRouters } from "@/lib/router/alerts/service";
+import { scanDueRouters } from "@/lib/router/recommendations/service";
 import { runAnnouncementClock } from "@/lib/announcements/service";
 import { compactOutages } from "@/lib/connectivity/outage-tracker";
 import { pollStarlink } from "@/lib/router/starlink/service";
@@ -310,6 +311,16 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // Reuses the status and the device list Router already reads; a router that
         // does not answer is itself the news, and the rest keep their state.
         run: () => watchRouters()
+    },
+    {
+        key: "router-recommendations",
+        // Every hour it only looks at the routers whose last scan is six hours old.
+        everyMs: HOUR,
+        // Leased: two runners would send the same notice twice.
+        leaseMs: 2 * HOUR,
+        // Reaches into the operator's routers.
+        heavy: true,
+        run: () => scanDueRouters()
     },
     {
         key: "connectivity-outages",
@@ -1285,6 +1296,23 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // same fix on the same server at once.
         leaseMs: 2 * HOUR,
         run: async () => (await import("@/lib/server-templates/service")).runTemplateSweep()
+    },
+    {
+        key: "monitors",
+        // The shortest interval a monitor may ask for. A pass with nothing due
+        // is one indexed query that returns no rows.
+        everyMs: 30_000,
+        // Leased: two passes would run the same monitors twice and count each
+        // run twice in the day's uptime. A full pass is 100 monitors, 8 at
+        // once, 15 seconds each at worst: a little over three minutes.
+        leaseMs: 6 * MINUTE,
+        run: async () => (await import("@/lib/monitors/runner")).runDueChecks()
+    },
+    {
+        key: "monitors-prune",
+        everyMs: 60 * MINUTE,
+        leaseMs: 2 * HOUR,
+        run: async () => (await import("@/lib/monitors/runner")).pruneMonitorHistory()
     },
     {
         key: "alarms",

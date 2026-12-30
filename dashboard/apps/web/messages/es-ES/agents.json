@@ -335,6 +335,7 @@
             "compact": "Compactando su contexto",
             "turnEnd": "Terminó un turno",
             "turnFailed": "Paró por un error",
+            "signinNeeded": "Falta acceso",
             "onAccount": "{detail} - con {account}",
             "sessionClear": "Empezó de nuevo",
             "sessionEnd": "Terminó",

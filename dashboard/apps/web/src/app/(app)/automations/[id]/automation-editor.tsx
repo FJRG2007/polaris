@@ -128,6 +128,7 @@ import {
     lastStepByNode,
     stepFailed
 } from "./editor-state";
+import { AppSlotView } from "@/components/app-extensions/installed-client";
 import { AssistPrepare, PolarAssist, PolarAutomationMenu } from "../polar-assist";
 import { usePolarChanges } from "@/lib/polar/tool-changes";
 import { usePolarContext } from "@/components/polar/polar-state";
@@ -183,16 +184,32 @@ export function AutomationEditor({ id }: { id: string }) {
     );
 }
 
-type View = "canvas" | "list";
-const VIEW_KEY = "polaris.automations.view";
+type View = "simple" | "canvas" | "list";
+// A new key with the simple view: an earlier "list" choice must not hide the new default.
+const VIEW_KEY = "polaris.automations.view.v2";
 
 function readView(): View | null {
     try {
         const value = localStorage.getItem(VIEW_KEY);
-        return value === "canvas" || value === "list" ? value : null;
+        return value === "simple" || value === "canvas" || value === "list" ? value : null;
     } catch {
         return null;
     }
+}
+
+/**
+ * Whether the installed app's simple editor can be offered for this graph:
+ * only its own nodes (and "Run by hand"), with nothing but "when any fires".
+ * What it can show of those is its own to say (`onUnsupported`).
+ */
+function builderCanShow(graph: core.AutomationGraph, app: string): boolean {
+    return (
+        graph.finally.entry === null &&
+        graph.when.kind === "any" &&
+        graph.nodes.every(
+            (node) => node.type === "core.manual" || core.nodeTypeApp(node.type) === app
+        )
+    );
 }
 
 /** The list view's edits, back onto the graph: notes stay, positions travel on the nodes, and a new step gets a free spot. */
@@ -331,8 +348,23 @@ function Loaded({
         naming !== null && core.automationSettingsSchema.shape.name.safeParse(naming).success;
 
     useEffect(() => setChosen(readView()), []);
-    // The step list is where it starts; the canvas is the view somebody chose.
-    const view: View = !flow ? "canvas" : (chosen ?? "list");
+    const builder = detail.builder?.slot.bundle ? detail.builder : null;
+    const [refused, setRefused] = useState(false);
+    const simpleFits = builder !== null && !refused && builderCanShow(graph, builder.app);
+    // Where it starts is decided as it opens, so an edit never swaps the view under somebody.
+    const [opensSimple] = useState(() => builder !== null && builderCanShow(initial, builder.app));
+    // The simple editor where it can show the graph, else the step list; the canvas is chosen.
+    const wanted: View = chosen ?? (opensSimple ? "simple" : "list");
+    const view: View =
+        wanted === "simple" && simpleFits
+            ? "simple"
+            : !flow || wanted === "canvas"
+              ? "canvas"
+              : "list";
+    const beyondSimple =
+        builder !== null &&
+        !simpleFits &&
+        graph.nodes.some((node) => core.nodeTypeApp(node.type) === builder.app);
     const choose = (next: View) => {
         setChosen(next);
         try {
@@ -747,6 +779,18 @@ function Loaded({
                             onValueChange={choose}
                             aria-label={t("canvas.view")}
                             options={[
+                                ...(builder
+                                    ? [
+                                          {
+                                              value: "simple" as const,
+                                              label: t("canvas.viewSimple"),
+                                              disabled: !simpleFits,
+                                              title: !simpleFits
+                                                  ? t("canvas.simpleUnavailable")
+                                                  : undefined
+                                          }
+                                      ]
+                                    : []),
                                 { value: "canvas", label: t("canvas.viewCanvas") },
                                 {
                                     value: "list",
@@ -781,12 +825,31 @@ function Loaded({
                             {t("canvas.listUnavailable")}
                         </p>
                     ) : null}
+                    {beyondSimple ? (
+                        <p className="text-xs text-muted-foreground">
+                            {t("canvas.simpleUnavailable")}
+                        </p>
+                    ) : null}
                     {!readOnly ? <IssuesPanel issues={issues} title={titleOf} /> : null}
                     {view === "canvas" && !wide && !readOnly ? (
                         <p className="text-xs text-muted-foreground">{t("canvas.phoneReadOnly")}</p>
                     ) : null}
 
-                    {view === "canvas" ? (
+                    {view === "simple" && builder ? (
+                        <AppSlotView
+                            slot={{
+                                ...builder.slot,
+                                props: {
+                                    graph,
+                                    setGraph: (next: core.AutomationGraph) =>
+                                        draft.change(() => core.placeNew(next), { group: true }),
+                                    disabled: readOnly,
+                                    onUnsupported: () => setRefused(true),
+                                    onAdded
+                                }
+                            }}
+                        />
+                    ) : view === "canvas" ? (
                         <StepSelectionContext.Provider value={panel}>
                             <CanvasEditor
                                 graph={graph}

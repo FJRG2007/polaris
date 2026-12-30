@@ -542,6 +542,14 @@ model User {
     // The @ picker in a large room walks people in name order up to its limit.
     @@index([name])
     arcadeQuizzes ArcadeQuiz[]
+    reviewBoards          ReviewBoard[]
+    reviewBoardViews      ReviewBoardView[]
+    reviewBoardPreference ReviewBoardPreference?
+
+    arcadeResults      ArcadeMatchResult[]
+    arcadeProgress     ArcadeGameProgress[]
+    arcadeAchievements ArcadeAchievement[]
+    arcadeProfile      ArcadeProfile?
 }
 
 // What somebody last searched for, so the panel opens on their own work.
@@ -18621,16 +18629,29 @@ model StatusComponent {
     position    Float    @default(0)
     createdAt   DateTime @default(now())
 
-    page   StatusPage    @relation(fields: [pageId], references: [id], onDelete: Cascade)
-    checks StatusCheck[]
+    page     StatusPage          @relation(fields: [pageId], references: [id], onDelete: Cascade)
+    monitors StatusMonitorLink[]
 
     @@index([pageId, position])
 }
 
-// One probe Polaris runs on a schedule. Its target is never shown publicly.
+// A monitor (Watch > Monitors): one probe Polaris runs on a schedule. Status
+// pages show the ones linked to their services. Its target is never shown
+// publicly.
 model StatusCheck {
     id            String    @id @default(uuid(7)) @db.Uuid
-    componentId   String    @db.Uuid
+    // Legacy: the one service a check belonged to before StatusMonitorLink.
+    // Kept so an older container still running during an update reads it.
+    componentId   String?   @db.Uuid
+    // What the monitor is called; empty shows its target.
+    name          String    @default("")
+    tags          String[]  @default([])
+    // One planned window in which nothing is announced.
+    maintenanceStartsAt DateTime?
+    maintenanceEndsAt   DateTime?
+    createdById   String?   @db.Uuid
+    // The first failed run of the streak going on now.
+    failingSince  DateTime?
     // http | tcp | dns | ping | icmp | tls | push
     kind          String
     // A URL for http, a host name or address for the others, empty for push.
@@ -18680,12 +18701,41 @@ model StatusCheck {
     lastCheckedAt DateTime?
     createdAt     DateTime  @default(now())
 
-    component StatusComponent @relation(fields: [componentId], references: [id], onDelete: Cascade)
-    samples   StatusSample[]
-    days      StatusDay[]
+    links   StatusMonitorLink[]
+    samples StatusSample[]
+    days    StatusDay[]
+    outages MonitorOutage[]
 
     @@index([enabled, nextRunAt])
     @@index([componentId])
+    @@index([name, id])
+}
+
+// A monitor shown on a status page's service. A monitor may be on several.
+model StatusMonitorLink {
+    componentId String   @db.Uuid
+    checkId     String   @db.Uuid
+    createdAt   DateTime @default(now())
+
+    component StatusComponent @relation(fields: [componentId], references: [id], onDelete: Cascade)
+    check     StatusCheck     @relation(fields: [checkId], references: [id], onDelete: Cascade)
+
+    @@id([componentId, checkId])
+    @@index([checkId])
+}
+
+// One stretch a monitor was down: from its first failed run to the next good one.
+model MonitorOutage {
+    id        String    @id @default(uuid(7)) @db.Uuid
+    checkId   String    @db.Uuid
+    startedAt DateTime
+    endedAt   DateTime?
+    error     String?
+
+    check StatusCheck @relation(fields: [checkId], references: [id], onDelete: Cascade)
+
+    @@index([checkId, startedAt])
+    @@index([endedAt])
 }
 
 // One result of one check. Kept for a day; StatusDay keeps the history.
@@ -24888,4 +24938,164 @@ model ResourceScope {
     updatedAt     DateTime @updatedAt
 
     @@unique([principalType, principalId, app])
+}
+
+// A review board: an agent's explanation of a change, written block by block,
+// with the diff it explains. `lib/review-boards`.
+model ReviewBoard {
+    id         String   @id @default(uuid(7)) @db.Uuid
+    ownerId    String   @db.Uuid
+    // A child board of a stack, one per pull request, in dependency order.
+    parentId   String?  @db.Uuid
+    position   Int      @default(0)
+    title      String
+    // review | plan
+    kind       String   @default("review")
+    repository String?
+    prNumber   Int?
+    branch     String?
+    baseRef    String?
+    headSha    String?
+    // A soft pointer to the agent session that writes it.
+    sessionId  String?  @db.Uuid
+    blocks     Json     @default("[]")
+    lenses     Json     @default("[]")
+    decisions  Json     @default("[]")
+    // The next number a block or lens id is made from.
+    nextId     Int      @default(1)
+    version    Int      @default(1)
+    createdAt  DateTime @default(now())
+    updatedAt  DateTime @updatedAt
+
+    owner    User               @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+    parent   ReviewBoard?       @relation("ReviewBoardStack", fields: [parentId], references: [id], onDelete: Cascade)
+    children ReviewBoard[]      @relation("ReviewBoardStack")
+    files    ReviewBoardFile[]
+    events   ReviewBoardEvent[]
+    views    ReviewBoardView[]
+
+    @@index([ownerId, parentId, updatedAt])
+    @@index([parentId, position])
+    @@index([sessionId])
+}
+
+// A changed (or quoted) file as it stood when the board was written, so the
+// board reads the same after the branch moves, and for people with no access
+// to the repository.
+model ReviewBoardFile {
+    id           String  @id @default(uuid(7)) @db.Uuid
+    boardId      String  @db.Uuid
+    path         String
+    previousPath String?
+    // added | modified | removed | renamed | context
+    status       String
+    additions    Int     @default(0)
+    deletions    Int     @default(0)
+    base         String?
+    head         String?
+    // AI summaries of large new functions.
+    summaries    Json?
+
+    board ReviewBoard @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+    @@unique([boardId, path])
+}
+
+model ReviewBoardEvent {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    boardId   String   @db.Uuid
+    actorId   String?  @db.Uuid
+    // Set when an agent did it on the actor's behalf.
+    byAgent   Boolean  @default(false)
+    action    String
+    detail    String?
+    createdAt DateTime @default(now())
+
+    board ReviewBoard @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+    @@index([boardId, createdAt])
+}
+
+// What one reader has already seen of a board.
+model ReviewBoardView {
+    boardId   String   @db.Uuid
+    userId    String   @db.Uuid
+    viewed    Json     @default("[]")
+    updatedAt DateTime @updatedAt
+
+    board ReviewBoard @relation(fields: [boardId], references: [id], onDelete: Cascade)
+    user  User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@id([boardId, userId])
+}
+
+// One person's diff display and summary settings; no row reads the defaults.
+model ReviewBoardPreference {
+    userId    String   @id @db.Uuid
+    diff      Json
+    updatedAt DateTime @updatedAt
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// One finished match as one account played it, written by the server that ran
+// the match. Unique per match and account, so recording it again adds nothing.
+model ArcadeMatchResult {
+    id         String   @id @default(uuid(7)) @db.Uuid
+    matchId    String   @db.Uuid
+    userId     String   @db.Uuid
+    game       String
+    // online | bot
+    mode       String
+    // person | guest | bot | none
+    opponent   String
+    // win | loss | draw | solo
+    outcome    String
+    score      Int?
+    durationMs Int
+    xp         Int
+    createdAt  DateTime @default(now())
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@unique([matchId, userId])
+    @@index([userId, game, createdAt])
+}
+
+// The running totals of one account in one game, kept so a leaderboard page is
+// one indexed read rather than a sum over every match.
+model ArcadeGameProgress {
+    userId       String @db.Uuid
+    game         String
+    played       Int    @default(0)
+    wins         Int    @default(0)
+    losses       Int    @default(0)
+    draws        Int    @default(0)
+    streak       Int    @default(0)
+    bestStreak   Int    @default(0)
+    bestScore    Int?
+    fastestWinMs Int?
+    xp           Int    @default(0)
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@id([userId, game])
+    @@index([game, xp(sort: Desc), userId])
+}
+
+model ArcadeAchievement {
+    userId        String   @db.Uuid
+    achievementId String
+    unlockedAt    DateTime @default(now())
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@id([userId, achievementId])
+}
+
+model ArcadeProfile {
+    userId            String  @id @db.Uuid
+    leaderboardHidden Boolean @default(false)
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

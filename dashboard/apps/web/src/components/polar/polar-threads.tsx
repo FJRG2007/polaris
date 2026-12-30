@@ -62,6 +62,7 @@ import {
     Trash2,
     Copy,
     ExternalLink,
+    FileSearch,
     LayoutGrid,
     ListFilter,
     CalendarClock,
@@ -848,6 +849,15 @@ function CodeList({
                         className="flex shrink-0 items-center rounded text-foreground-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring relative [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-x-1 [@media(pointer:coarse)]:before:-inset-y-3.5 [@media(pointer:coarse)]:before:content-['']"
                     >
                         <CalendarClock className="size-3.5" aria-hidden />
+                    </Link>
+                    <Link
+                        href="/polar/reviews"
+                        prefetch={false}
+                        aria-label={t("reviews.title")}
+                        title={t("reviews.title")}
+                        className="flex shrink-0 items-center rounded text-foreground-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring relative [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-x-1 [@media(pointer:coarse)]:before:-inset-y-3.5 [@media(pointer:coarse)]:before:content-['']"
+                    >
+                        <FileSearch className="size-3.5" aria-hidden />
                     </Link>
                     <Link
                         href="/polar/board"

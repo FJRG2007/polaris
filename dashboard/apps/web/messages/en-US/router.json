@@ -2299,5 +2299,134 @@
         "hours": "{hours} h {minutes} min",
         "more": "{count, plural, one {# earlier outage} other {# earlier outages}}",
         "notPerLine": "Latency, loss, speed and public address history are measured for the connection Polaris uses, not for each line or network."
+    },
+    "recommendations": {
+        "title": "Recommended",
+        "checkNow": "Check now",
+        "checking": "Checking your network...",
+        "none": "Nothing to recommend right now.",
+        "fix": "Fix it",
+        "working": "Fixing...",
+        "open": "Open",
+        "restore": "Show again",
+        "dismiss": "Dismiss",
+        "snooze": "In {days} days",
+        "dismissed": "Put off ({count})",
+        "severity": {
+            "high": "High",
+            "medium": "Medium",
+            "low": "Low"
+        },
+        "noticeTitle": "{count, plural, one {Something to fix on {router}} other {# things to fix on {router}}}",
+        "items": {
+            "noPassword": {
+                "title": "The router's account has no password",
+                "why": "Anybody who reaches the router can sign in as {names}.",
+                "change": "A password is set for {names}.",
+                "how": "Set a password for {names} on the router, then remove the router here and add it again with it."
+            },
+            "wanManagement": {
+                "title": "The router can be managed from the internet",
+                "why": "Open to the internet side: {names}.",
+                "change": "A firewall rule blocks {names} from the internet. They keep working from your network. A VPN is the way in from outside.",
+                "how": "Block these services from the internet in the router's firewall: {names}."
+            },
+            "wanDns": {
+                "title": "The router answers DNS to the internet",
+                "why": "Strangers can use it to attack others, which fills your line.",
+                "change": "Two firewall rules block DNS from the internet. Your network keeps using it.",
+                "how": "Block port 53 from the internet in the router's firewall."
+            },
+            "noInputFirewall": {
+                "title": "The router has no firewall of its own",
+                "why": "Whatever nothing else blocks reaches the router from the internet.",
+                "change": "The firewall drops what is not allowed.",
+                "how": "Add the allow rules you need (established connections, your network, VPN), then a final rule that drops the rest of the input chain from the internet."
+            },
+            "defaultAdmin": {
+                "title": "The default admin account is on",
+                "why": "Attacks try the name admin first.",
+                "change": "The admin account is turned off. Polaris keeps using its own account.",
+                "how": "Create another account with full access in System, add the router to Polaris with it, then turn admin off."
+            },
+            "openProxy": {
+                "title": "A proxy is turned on",
+                "why": "Turned on: {names}. A router rarely needs one, and intruders turn them on.",
+                "change": "These are turned off: {names}.",
+                "how": "Turn these off on the router: {names}."
+            },
+            "upnp": {
+                "title": "UPnP is on",
+                "why": "Any device on your network can open ports to the internet by itself.",
+                "change": "UPnP is turned off. A game or app that relied on it may need a port forward.",
+                "how": "Turn UPnP off."
+            },
+            "weakWifi": {
+                "title": "Wi-Fi with weak security",
+                "why": "These networks can be joined or broken into easily: {names}.",
+                "change": "These networks use WPA2 or WPA3.",
+                "how": "Set WPA2 or WPA3 with a password, and turn WPS off, for: {names}. An open guest network is fine if you meant it."
+            },
+            "routerosUpdate": {
+                "title": "RouterOS is out of date",
+                "why": "Version {installed} is installed and {latest} is available.",
+                "change": "RouterOS is updated and the router restarts. The network is down for a few minutes.",
+                "how": "Install the update in System."
+            },
+            "firmwareUpdate": {
+                "title": "Router firmware is behind",
+                "why": "The board runs firmware {installed} and {latest} is ready.",
+                "change": "The firmware is written and the router restarts. The network is down for about a minute.",
+                "how": "Upgrade the firmware in System."
+            },
+            "ntpOff": {
+                "title": "The router does not set its clock by itself",
+                "why": "A wrong time breaks certificates, schedules and logs.",
+                "change": "Time synchronization is turned on.",
+                "how": "Turn on time synchronization in System."
+            },
+            "clockWrong": {
+                "title": "The router's clock is wrong",
+                "why": "It is {minutes} minutes off.",
+                "change": "The clock is corrected.",
+                "how": "Check the time zone and the time servers in System."
+            },
+            "lineDown": {
+                "title": "An internet line is not working",
+                "why": "Without it there is no backup: {names}.",
+                "change": "The line works again.",
+                "how": "Check the cable and the provider's equipment on: {names}."
+            },
+            "filterPaused": {
+                "title": "The DNS filter is paused",
+                "why": "Devices reach names the filter would block.",
+                "change": "The filter is turned back on.",
+                "how": "Turn the filter back on."
+            },
+            "diskFull": {
+                "title": "The router's storage is almost full",
+                "why": "Only {percent}% is free, so updates and backups can fail.",
+                "change": "Space is freed.",
+                "how": "Delete old backups and files in System."
+            },
+            "memoryFull": {
+                "title": "The router is low on memory",
+                "why": "Only {percent}% is free.",
+                "change": "Memory is freed.",
+                "how": "Restart the router in System. If it keeps happening, turn off what you do not use."
+            },
+            "cleartextServices": {
+                "title": "Unencrypted management is on",
+                "why": "Passwords sent over these can be read on the way: {names}.",
+                "change": "These are turned off: {names}.",
+                "how": "Turn these off on the router: {names}."
+            },
+            "noBackup": {
+                "title": "There is no backup of this router",
+                "why": "If it fails or is reset, its settings are gone.",
+                "change": "A backup is saved on the router.",
+                "how": "Create a backup in System."
+            }
+        }
     }
 }

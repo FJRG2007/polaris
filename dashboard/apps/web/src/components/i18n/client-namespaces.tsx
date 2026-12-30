@@ -15,7 +15,17 @@ import { MessagesProvider, useHasMessages, useLocale, useTranslations } from "./
 import * as polls from "../shared-polls";
 
 /** The namespaces the action hands out; anything else it refuses. */
-type Askable = readonly ("automations" | "agents" | "driveViewer" | "admin" | "cast" | "office")[];
+type Askable = readonly (
+    | "automations"
+    | "agents"
+    | "driveViewer"
+    | "admin"
+    | "cast"
+    | "office"
+    | "chat"
+    | "badges"
+    | "accountSecurity"
+)[];
 
 const kept = new Map<string, Namespaces>();
 
