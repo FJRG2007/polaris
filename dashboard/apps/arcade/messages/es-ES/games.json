@@ -97,6 +97,16 @@
             "name": "Rastreaminas",
             "summary": "Despeja el campo sin pisar una mina.",
             "aliases": "buscaminas, minas, minesweeper, mines"
+        },
+        "tidepool": {
+            "name": "Charca viva",
+            "summary": "Come, crece y divídete en una charca llena de criaturas hambrientas, contra la máquina o en sala.",
+            "aliases": "agar, comer y crecer, crecer, células, eat and grow, tide pool"
+        },
+        "firefly-maze": {
+            "name": "Luciérnagas",
+            "summary": "Recoge el rocío de un laberinto mientras los sapos te cazan. Solo, en equipo o versus.",
+            "aliases": "pacman, pac, comecocos, laberinto, persecución, firefly maze"
         }
     },
     "invite": "Invitar a jugar",
@@ -1309,7 +1319,8 @@
         "strategy": "Estrategia",
         "quiz": "Trivia",
         "open-world": "Mundo abierto",
-        "cards": "Cartas"
+        "cards": "Cartas",
+        "action": "Acción"
     },
     "progress": {
         "title": "Tu progreso",
@@ -1370,5 +1381,120 @@
         "rowWins": "{wins} ganadas",
         "profile": "Nivel {level} - {wins} victorias",
         "heading": "Logros"
+    },
+    "live": {
+        "card": "En tiempo real: solo o en sala",
+        "back": "Juegos",
+        "you": "Tú",
+        "playerName": "Jugador {number}",
+        "playHere": "Jugar en este aparato",
+        "openRoom": "Abrir una sala",
+        "join": "Entrar con código",
+        "asPad": "Usar esta pantalla solo como mando",
+        "asToad": "Jugar como sapo (versus)",
+        "noRooms": "No puedes jugar con otros, así que no hay salas.",
+        "onThisDevice": "Personas en este aparato",
+        "menu": "Menú",
+        "resume": "Seguir",
+        "leave": "Salir",
+        "again": "Otra partida",
+        "split": "Dividir",
+        "eject": "Escupir",
+        "mass": "Tamaño {mass}",
+        "rank": "Puesto {rank}",
+        "timeLeft": "Tiempo {time}",
+        "score": "Puntos {score}",
+        "lives": "Vidas {lives}",
+        "level": "Nivel {level}",
+        "ready": "Preparados",
+        "eaten": "Te han tragado. Vuelves enseguida.",
+        "winner": "Gana {name}",
+        "over": {
+            "fireflies": "Ganan las luciérnagas",
+            "toads": "Ganan los sapos"
+        },
+        "link": {
+            "live": "Conectado",
+            "reconnecting": "Reconectando",
+            "closed": "Esta sala ha terminado"
+        },
+        "teams": {
+            "0": "Equipo rojo",
+            "1": "Equipo verde",
+            "2": "Equipo azul"
+        },
+        "ways": {
+            "0": "Sube",
+            "1": "Oeste",
+            "2": "Baja",
+            "3": "Este"
+        },
+        "poolScene": "La charca",
+        "mazeScene": "El laberinto",
+        "poolKeys": "Nada con ratón, dedo, flechas, WASD o stick. Espacio divide, E escupe.",
+        "mazeKeys": "Guía con flechas, WASD, deslizando, con mando a distancia o gamepad.",
+        "roomCode": "Código",
+        "copyLink": "Copiar",
+        "copied": "Copiado",
+        "tvIntro": "La tele muestra la partida. Los móviles entran con el código como mandos.",
+        "tvCode": "Entra con {code}",
+        "howTo": "Cómo se juega",
+        "step": "Paso {at} de {total}",
+        "previous": "Anterior",
+        "next": "Más",
+        "done": "Entendido",
+        "tutorial": {
+            "swim": "Apunta, arrastra o pulsa una dirección y tu criatura nada hacia allí. Cuanto más grande, más lenta.",
+            "eat": "Come las motas para crecer. Puedes tragar criaturas claramente más pequeñas que tú.",
+            "split": "Divídete para saltar sobre una presa: media parte sale disparada y vuelve. Escupe para alimentar o empujar erizos.",
+            "hazards": "Los erizos revientan a las criaturas grandes. Los remolinos desgastan a quien se queda dentro.",
+            "gather": "Eres una luciérnaga. Recoge todas las gotas de rocío para completar el laberinto.",
+            "toads": "Los sapos te cazan, cada uno a su manera: uno persigue, uno se adelanta, uno vigila, uno vaga.",
+            "flare": "Un destello asusta a los sapos un rato y puedes mandarlos de vuelta al estanque.",
+            "together": "Recoge con otros o toma un sapo en versus. Una semilla estrella vale puntos extra."
+        },
+        "options": {
+            "mode": "Modo",
+            "minutes": "Minutos por ronda",
+            "teams": "Equipos",
+            "bots": "Bots",
+            "size": "Tamaño",
+            "hazards": "Erizos y remolinos",
+            "maze": "Mapa",
+            "pace": "Ritmo",
+            "lives": "Vidas",
+            "bonus": "Estrellas",
+            "partners": "Luciérnagas automáticas"
+        },
+        "values": {
+            "endless": "Sin fin",
+            "rounds": "Rondas",
+            "small": "Pequeña",
+            "medium": "Mediana",
+            "large": "Grande",
+            "classic": "Clásico solo",
+            "coop": "En equipo",
+            "versus": "Versus",
+            "orchard": "Huerto",
+            "lanterns": "Faroles",
+            "marsh": "Pantano",
+            "normal": "Normal",
+            "calm": "Lenta",
+            "brisk": "Rápida"
+        },
+        "errors": {
+            "invalid": "No se ha aceptado. Prueba otra vez.",
+            "signin": "Inicia sesión para jugar en sala.",
+            "denied": "No puedes jugar con otros.",
+            "missing": "No hay ninguna sala con ese código.",
+            "full": "No quedan sitios ahora.",
+            "taken": "Ese sitio está ocupado.",
+            "limited": "Demasiados intentos. Espera un minuto.",
+            "refused": "Ahora no se puede.",
+            "failed": "Algo ha fallado. Prueba otra vez."
+        },
+        "leaveTitle": "¿Salir de la partida?",
+        "leaveBody": "Dejas libre tu sitio.",
+        "leaveOwner": "La sala termina para todos."
     }
 }

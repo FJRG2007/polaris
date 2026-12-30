@@ -50,22 +50,22 @@ function valueSchema(option: RuleOption): z.ZodTypeAny {
     return z.enum(option.values as [string, ...string[]]);
 }
 
-/** A game's rules as sent: nothing it does not offer, and every one left out is
- *  the standard one. */
-function rulesSchema(kind: PartyKind) {
+/** A set of rules as sent: nothing that is not offered, and every one left out
+ *  is the standard one. */
+export function parseOptions(options: RuleOptions, input: unknown): HouseRules | null {
     const shape = Object.fromEntries(
-        Object.entries(gameOptions(kind)).map(([key, option]) => [
+        Object.entries(options).map(([key, option]) => [
             key,
             valueSchema(option).default(option.default)
         ])
     );
-    return z.object(shape).strict();
+    const parsed = z.object(shape).strict().safeParse(input);
+    return parsed.success ? (parsed.data as HouseRules) : null;
 }
 
-/** The whole set of rules, or null where any of it is not allowed. */
+/** The whole set of a game's rules, or null where any of it is not allowed. */
 export function parseRules(kind: PartyKind, input: unknown): HouseRules | null {
-    const parsed = rulesSchema(kind).safeParse(input);
-    return parsed.success ? (parsed.data as HouseRules) : null;
+    return parseOptions(gameOptions(kind), input);
 }
 
 export const defaultRules = (kind: PartyKind): HouseRules => parseRules(kind, {})!;

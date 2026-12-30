@@ -2,6 +2,7 @@
 
 Newest first. The first item is what Settings -> Apps shows beside an update.
 
+- 0.1.10: Two real-time games. Tide Pool: eat, grow and split in a shared pool, endless or in rounds, with teams. Firefly Maze: gather the dew while the toads hunt you, alone, together or versus. Both play against the computer or in rooms, on phones and on a TV.
 - 0.1.9: Two new games. Twin Cards: find the pairs with four decks and four sizes, alone against your best, in turns, or racing on copies of the same board, with optional peek, shuffle and freeze, and a board of the day. Mine Scout: beginner to expert or your own size, square or hexagonal, alone, together, racing or in battle for points, with a first dig that is always safe and fields that never need a guess.
 - 0.1.8: Your games are now remembered: levels, win rates, streaks, personal bests, achievements with hidden ones to find, and a leaderboard among friends and your organizations that you can opt out of. Matches on a TV, online or against the computer count, and leaving a started match against people counts as a loss.
 - 0.1.7: Trivia wheel, a new party game: spin the wheel over six categories of built-in questions in English and Spanish, and collect every token or score the most points. Play all at once or in turns, alone or in teams from three players, on one device, online, on a TV or in a call, and add one of your own quizzes as a slice of the wheel.

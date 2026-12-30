@@ -127,3 +127,15 @@ starts on Low, draws at most 1280 pixels wide and plays with the TV's remote
 (`engine/tv-remote.js`): the d-pad moves, OK is the pad's A, Back opens the menu
 and holding Back leaves (the TV app sends a page a `GoBack` key and leaves when
 nothing takes it).
+
+## Real-time games
+
+Tide Pool and Firefly Maze (`src/lib/live`, `src/screens/live`) share one
+deterministic simulation that runs at 20 steps a second on the server for a room,
+or in the page for a game against the computer. A screen sends only what its
+player wants (`POST /api/arcade/live/<code>/input`) and is sent frames over
+server-sent events: in the pool, only what is near the viewer and only what
+changed; in the maze, everyone's place and the dew gathered since the last one.
+The screen glides between frames and runs the reader's own piece slightly ahead.
+Rooms live in memory and are bounded (`lib/live/rooms.ts`): 40 rooms, two an
+owner, 50 people and 100 computer players a pool, 800 bodies across all rooms.
