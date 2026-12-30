@@ -14,6 +14,7 @@ import { GameStage } from "./kit/stage";
 import { GameFrame } from "./game-frame";
 import { ACCENTS } from "./kit/palette";
 import { findGame } from "../games/registry";
+import { LiveTvScreen } from "./live/tv";
 import { RemoteMatch } from "./party/remote-match";
 import { useEffect, useRef, useState } from "react";
 import { useGameInput } from "./party/use-game-input";
@@ -59,7 +60,15 @@ export function TvGameScreen() {
                 >
                     <RemoteMatch code={match.code} token={match.token} onTv />
                 </GameStage>
-            ) : game && !game.party ? (
+            ) : game?.live && match ? (
+                <GameStage
+                    title={t(`games.${game.id}.name` as never)}
+                    accent={ACCENTS.quiz}
+                    mood="lobby"
+                >
+                    <LiveTvScreen kind={game.live} code={match.code} token={match.token} />
+                </GameStage>
+            ) : game && !game.party && !game.live ? (
                 <GameFrame
                     game={game}
                     screen="tv"

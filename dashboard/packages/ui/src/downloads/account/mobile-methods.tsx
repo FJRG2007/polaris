@@ -12,6 +12,7 @@
  */
 
 import { CopyLine } from "./copy-line";
+import { INSTALL_GUIDES, isApplePhone } from "./apple-phone";
 import { StepsDialog } from "../steps-dialog";
 import { AndroidMark, AppleMark } from "./client-marks";
 import { publicDocHref } from "../../lib/public-docs";
@@ -31,16 +32,8 @@ export const MOBILE_GUIDE = "mobile-install";
 
 const LINK = "self-start text-primary underline";
 
-/** SideStore's own setup guide. */
-const SIDESTORE_GUIDE = "https://docs.sidestore.io/docs/installation/prerequisites";
-
 type Phone = "android" | "ios";
 type AndroidWay = "apk" | "obtainium";
-
-/** An iPad asks for desktop pages and calls itself a Mac, one with a touch screen. */
-function isApplePhone(agent: string, touchPoints: number): boolean {
-    return /iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && touchPoints > 1);
-}
 
 export function MobileMethods({
     repo,
@@ -74,6 +67,12 @@ export function MobileMethods({
 
     useEffect(() => {
         if (isApplePhone(navigator.userAgent, navigator.maxTouchPoints ?? 0)) setPhone("ios");
+        // Following the code another screen showed for this phone.
+        const asked = new URLSearchParams(window.location.search).get("ios");
+        if (asked !== null) {
+            setPhone("ios");
+            if (asked === "altstore") setIosWay("altstore");
+        }
     }, []);
 
     // Settled here, not behind a boundary of its own: that would remount the card
@@ -200,7 +199,7 @@ export function MobileMethods({
                             )}
                             {iosWay === "sidestore" ? (
                                 <a
-                                    href={SIDESTORE_GUIDE}
+                                    href={INSTALL_GUIDES.SideStore}
                                     target="_blank"
                                     rel="noreferrer"
                                     className={`${LINK} text-xs`}
@@ -226,7 +225,7 @@ export function MobileMethods({
                                             <li>
                                                 {t("downloads.mobile.stepTool")}{" "}
                                                 <a
-                                                    href={tool === "SideStore" ? SIDESTORE_GUIDE : "https://altstore.io"}
+                                                    href={INSTALL_GUIDES[tool]}
                                                     target="_blank"
                                                     rel="noreferrer"
                                                     className="text-primary underline"

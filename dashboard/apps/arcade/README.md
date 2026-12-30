@@ -27,6 +27,11 @@ The board classics keep their rules and computer player in `lib/party/boards`
 and share one screen (`screens/party/board-view.tsx`). Gomoku counts five or
 more in a row as a win unless a house rule says otherwise.
 
+Twin Cards (`lib/party/memory`) and Mine Scout (`lib/party/mines`) seat one to
+four. The server keeps the deal and the mines; a seat's view names no card that
+lies face down and no mine that has not gone off. A daily board is derived from
+the date alone, so it is the same for everybody and not a secret.
+
 Every party game has house rules. Each rules module declares its options
 (`lib/party/rules/options.ts`), `lib/party/house-rules.ts` checks them on both
 sides, the server keeps them with the match, and an account can save its own per
@@ -122,3 +127,15 @@ starts on Low, draws at most 1280 pixels wide and plays with the TV's remote
 (`engine/tv-remote.js`): the d-pad moves, OK is the pad's A, Back opens the menu
 and holding Back leaves (the TV app sends a page a `GoBack` key and leaves when
 nothing takes it).
+
+## Real-time games
+
+Tide Pool and Firefly Maze (`src/lib/live`, `src/screens/live`) share one
+deterministic simulation that runs at 20 steps a second on the server for a room,
+or in the page for a game against the computer. A screen sends only what its
+player wants (`POST /api/arcade/live/<code>/input`) and is sent frames over
+server-sent events: in the pool, only what is near the viewer and only what
+changed; in the maze, everyone's place and the dew gathered since the last one.
+The screen glides between frames and runs the reader's own piece slightly ahead.
+Rooms live in memory and are bounded (`lib/live/rooms.ts`): 40 rooms, two an
+owner, 50 people and 100 computer players a pool, 800 bodies across all rooms.

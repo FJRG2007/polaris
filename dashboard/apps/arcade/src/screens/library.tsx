@@ -6,8 +6,10 @@
  *  only that it has them and how many public ones are open. */
 
 import Link from "next/link";
+import { useProgress } from "./progress/use-progress";
 import { useArcadeT } from "./i18n";
 import { GameCover } from "./game-cover";
+import { LiveTvCard } from "./live/tv";
 import { PlayOnTv, useHasTv } from "./play-on-tv";
 import { GAMES } from "../games/registry";
 import { useEffect, useMemo, useState } from "react";
@@ -28,6 +30,15 @@ function matches(haystack: string, query: string): boolean {
     const words = fold(query).split(/\s+/).filter(Boolean);
     const folded = fold(haystack);
     return words.every((word) => folded.includes(word));
+}
+
+/** The reader's level across every game, once there is something to show. */
+function ProfileSummary() {
+    const t = useArcadeT();
+    const { data } = useProgress(null);
+    if (!data?.overall.played) return null;
+    const { level, wins } = data.overall;
+    return <p className="mt-1 text-sm font-medium">{t("progress.profile", { level, wins })}</p>;
 }
 
 export function GamesScreen({ together }: { together: boolean }) {
@@ -76,6 +87,7 @@ export function GamesScreen({ together }: { together: boolean }) {
                 <div className="min-w-0 flex-[1_1_16rem]">
                     <h1 className="text-xl font-semibold">{t("title")}</h1>
                     <p className="mt-1 text-sm text-muted-foreground">{t("intro")}</p>
+                    <ProfileSummary />
                 </div>
                 <Button asChild variant="outline" className="ms-auto max-sm:w-full">
                     <Link href="/games/controllers">
@@ -171,8 +183,8 @@ export function GamesScreen({ together }: { together: boolean }) {
                                                     {t(`games.${game.id}.name` as never)}
                                                 </p>
                                                 <p className="text-xs text-muted-foreground">
-                                                    {game.party
-                                                        ? t("party.card")
+                                                    {game.party || game.live
+                                                        ? t(game.live ? "live.card" : "party.card")
                                                         : game.multiplayer
                                                           ? t("multiplayer")
                                                           : t("solo")}
@@ -199,8 +211,11 @@ export function GamesScreen({ together }: { together: boolean }) {
                                                     {t("play")}
                                                 </Link>
                                             </Button>
-                                            {hasTv && (!game.party || together) && (
-                                                <PlayOnTv gameId={game.id} party={game.party} />
+                                            {hasTv && together && game.live && (
+                                                <LiveTvCard gameId={game.id} kind={game.live} />
+                                            )}
+                                            {hasTv && !game.live && (!game.party || together) && (
+                                                <PlayOnTv gameId={game.id} party={game.party} compact />
                                             )}
                                         </div>
                                     </CardBody>
