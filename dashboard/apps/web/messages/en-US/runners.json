@@ -28,7 +28,8 @@
         "atOnce": "{count} at once each",
         "minutesDay": "{count} min a day",
         "minutesMonth": "{count} min a month",
-        "jobsDay": "{count} jobs a day"
+        "jobsDay": "{count} jobs a day",
+        "virtualMachines": "Virtual machines"
     },
     "jobs": {
         "states": {
@@ -145,7 +146,8 @@
         "checkValue": "Check this value",
         "isolation": {
             "container": "Its own container",
-            "workspace": "A clean directory on the machine"
+            "workspace": "A clean directory on the machine",
+            "vm": "Its own virtual machine"
         },
         "summary": {
             "noLabels": "no labels",
@@ -153,7 +155,8 @@
             "contained": "contained",
             "directory": "a directory on the machine",
             "each": "{count} each",
-            "noLimits": "no limits"
+            "noLimits": "no limits",
+            "vm": "virtual machines"
         },
         "add": "Add a pool",
         "title": "New runner pool",
@@ -189,7 +192,8 @@
             "container": "Nothing survives the job. Steps that need a container engine of their own will not work.",
             "localOnly": "Not available here: Polaris reaches this machine through its container engine only.",
             "workspace": "An empty directory, not a boundary: a job can reach whatever the Polaris login can.",
-            "addEngine": "Add the container engine to this machine's Polaris login to isolate jobs properly."
+            "addEngine": "Add the container engine to this machine's Polaris login to isolate jobs properly.",
+            "vm": "A fresh machine for each job, destroyed after it. Image builds work inside it. It reaches the internet only. Polaris sets the server up by itself; the first job waits about fifteen minutes."
         }
     },
     "scopeField": {
@@ -368,7 +372,8 @@
         "noLimits": "Jobs run directly on the machine, with no caps. Public repositories are not served.",
         "failed": "Runners could not be loaded",
         "failedHint": "Nothing was changed. Try again.",
-        "retry": "Try again"
+        "retry": "Try again",
+        "vmLimits": "Each job: a new virtual machine, capped CPU, memory and disk, 6 h, no access to your network."
     },
     "ci": {
         "title": "Repositories",
@@ -414,5 +419,16 @@
         "job": "Each job gets a new container that is removed afterwards. It reaches the internet, not your machine or your network.",
         "trust": "Only your own code runs here: the default branch, tags, runs started by hand and pull requests from your own branches. Forks stay on GitHub.",
         "limits": "Linux only. If GitHub Actions itself is down, no runner receives jobs, yours included."
+    },
+    "vm": {
+        "noKvm": "This server cannot run virtual machines: its processor virtualization (KVM) is off or not available. A rented virtual server needs nested virtualization turned on by the provider.",
+        "noRoot": "The Polaris login on this server cannot administer it, which virtual machines need. Add the server again with a login that can.",
+        "unsupportedOs": "Polaris cannot set up virtual machines on this system. It can on Ubuntu 24.04 or later, Debian 13 or later, Fedora and Arch.",
+        "local": "Virtual machines are not available on the machine Polaris itself runs on. Add a server under Servers and pick it here.",
+        "preparing": "Polaris is preparing the virtual machine image on this server. Jobs start once it is ready, usually within fifteen minutes.",
+        "setupFailed": "Polaris could not set up virtual machines on this server. It tries again in half an hour.",
+        "noMemory": "This server does not have enough free memory for another virtual machine right now.",
+        "newPool": "New virtual machine pool",
+        "tooSmall": "This server is too small for a virtual machine: each needs 4 GB of memory, 2 processors and 30 GB of free disk."
     }
 }

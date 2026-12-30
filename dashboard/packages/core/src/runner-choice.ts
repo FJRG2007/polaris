@@ -27,6 +27,9 @@ export const ciWorkflowFileSchema = z.string().max(120).regex(/^[A-Za-z0-9._-]+\
 export const ciChoiceSchema = z.object({
     label: z.string().regex(CI_LABEL),
     mode: z.enum(CI_MODES),
+    /** The label of the repository's virtual-machine pool, for jobs that need a
+     *  container engine. Absent when no such pool serves it. */
+    vm: z.string().regex(CI_LABEL).optional(),
     /** A workflow file's own choice, over the repository's. */
     workflows: z.record(ciWorkflowFileSchema, z.enum(CI_MODES)).default({}),
     /** Unix seconds until which the runners count as up. */

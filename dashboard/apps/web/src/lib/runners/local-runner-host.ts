@@ -83,6 +83,7 @@ export class LocalRunnerHost implements RunnerMachine {
                 platform: typeof info.OSType === "string" ? info.OSType.toLowerCase() : "",
                 arch: typeof info.Architecture === "string" ? info.Architecture.toLowerCase() : "",
                 containerEngine: true,
+                vm: "local",
                 resources: {
                     cpus: typeof info.NCPU === "number" ? info.NCPU : 0,
                     memoryBytes: typeof info.MemTotal === "number" ? info.MemTotal : 0,

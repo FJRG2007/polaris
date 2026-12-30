@@ -17,6 +17,8 @@
  * pure so it can be exercised without a GitHub account.
  */
 
+import { VM_REFUSALS, type VmSupport } from "./runner-vm.js";
+
 /**
  * Where one runner is registered. This is GitHub's own vocabulary and it is the
  * whole of it: a runner belongs to a single repository or to a whole organization,
@@ -175,13 +177,15 @@ export function normalizeRunnerLabels(labels: string[]): string[] {
  * How much of the machine a job is allowed to see.
  *
  *   - `container` throws the whole environment away with the container it ran in,
- *     which is the only one of the two that survives a hostile workflow.
+ *     so a hostile workflow is shut in it.
+ *   - `vm` boots a virtual machine of its own for the job and destroys it after:
+ *     the only one with a container engine of its own (see `runner-vm.ts`).
  *   - `workspace` gives each job an empty directory on the machine itself. It is a
  *     clean slate, not a boundary: a job still runs as the login and can read what
  *     that login can read. It exists for machines with no container engine, and
  *     everything that offers it says so.
  */
-export const RUNNER_ISOLATIONS = ["container", "workspace"] as const;
+export const RUNNER_ISOLATIONS = ["container", "vm", "workspace"] as const;
 export type RunnerIsolation = (typeof RUNNER_ISOLATIONS)[number];
 
 /** One ephemeral runner's life. It registers, waits, takes a single job, exits. */
@@ -244,6 +248,8 @@ export interface RunnerHostCapability {
      * host daemon's container engine - there is no login to run a job under.
      */
     readonly reach?: "login" | "engine";
+    /** Whether it can boot virtual machines; unread means it cannot. */
+    readonly vm?: VmSupport;
 }
 
 export interface ResolvedIsolation {
@@ -263,6 +269,13 @@ export function resolveRunnerIsolation(
     requested: RunnerIsolation,
     capability: RunnerHostCapability
 ): ResolvedIsolation {
+    if (requested === "vm") {
+        const support = capability.reach === "engine" ? "local" : (capability.vm ?? "unsupportedOs");
+        return support === "ready"
+            ? { isolation: "vm", refusal: null, note: "Each job gets a virtual machine of its own, destroyed when it ends." }
+            : { isolation: "vm", refusal: VM_REFUSALS[support], note: "" };
+    }
+
     if (requested === "container") {
         if (capability.platform === "darwin") {
             return {
