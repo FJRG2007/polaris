@@ -13,7 +13,7 @@ import type { ChatMessage } from "../../lib/party/match-store";
 import { useMatchSounds } from "../kit/match-sounds";
 import { useEffect, useState } from "react";
 import type { Action } from "../../lib/party/schema";
-import type { MatchView } from "../../lib/party/engine";
+import { isAsking, type MatchView } from "../../lib/party/engine";
 
 const CHAT_SHOWN = 30;
 const BUBBLES_SHOWN = 8;
@@ -109,7 +109,7 @@ export function RemoteMatch({
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
                     <MatchBoard view={view} send={send} code={code} onTv={onTv} />
                 </div>
-                {!onTv && view.kind !== "quiz" && (
+                {!onTv && !isAsking(view.kind) && (
                     <ChatDock
                         code={code}
                         room={room}

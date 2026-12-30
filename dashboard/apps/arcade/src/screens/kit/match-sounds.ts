@@ -55,7 +55,7 @@ function strike(prev: MatchView, next: MatchView): Sfx[] {
 /** How a finished game sounds to this viewer. A screen shared by the players,
  *  or one that only watches, celebrates whoever won. */
 function ending(view: MatchView, shared: boolean): Sfx {
-    if (view.kind === "quiz") return "win";
+    if (view.kind === "quiz" || view.kind === "trivia") return "win";
     if (view.winner === "draw") return "draw";
     if (view.shed) {
         const mine = view.players.findIndex((player) => player.id === view.you.playerId);

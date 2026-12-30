@@ -82,6 +82,11 @@
             "name": "Prism Rush",
             "summary": "Match colors and numbers, and empty your hand first.",
             "aliases": "uno, crazy eights, ocho loco, cartas, card game, shedding, last card"
+        },
+        "trivia": {
+            "name": "Trivia wheel",
+            "summary": "Spin the wheel, answer, collect every token.",
+            "aliases": "trivia, wheel, categories, questions, preguntas, saber, concurso"
         }
     },
     "invite": "Invite to play",
@@ -693,6 +698,16 @@
                         "text": "You have two cards and one fits. Call your last card before playing it.",
                         "done": "Forget, and whoever catches you makes you draw two."
                     }
+                },
+                "trivia": {
+                    "answer": {
+                        "text": "The wheel picked a category. Press the right answer.",
+                        "done": "A right answer scores and wins that category's token."
+                    },
+                    "token": {
+                        "text": "Collect every token to win. Press Next.",
+                        "done": "The wheel spins again for the next question."
+                    }
                 }
             }
         },
@@ -778,6 +793,22 @@
                     "sevenZero": "7 swaps and 0 rotates hands",
                     "drawUntil": "Draw until you can play",
                     "forcePlay": "A drawn card must be played"
+                },
+                "trivia": {
+                    "goal": "Goal",
+                    "play": "Turns",
+                    "rounds": "Questions at most",
+                    "seconds": "Seconds per question",
+                    "difficulty": "Difficulty",
+                    "teams": "Teams",
+                    "teamAnswer": "Team's answer",
+                    "speedBonus": "Faster answers score more",
+                    "geography": "Geography",
+                    "history": "History",
+                    "science": "Science",
+                    "sports": "Sports",
+                    "entertainment": "Arts and fun",
+                    "general": "General knowledge"
                 }
             },
             "values": {
@@ -865,6 +896,44 @@
                         "match": "To 500 points",
                         "round": "One round"
                     }
+                },
+                "trivia": {
+                    "goal": {
+                        "tokens": "Every token",
+                        "points": "Most points"
+                    },
+                    "play": {
+                        "all": "All at once",
+                        "takeTurns": "In turns"
+                    },
+                    "rounds": {
+                        "10": "10",
+                        "20": "20",
+                        "30": "30",
+                        "40": "40"
+                    },
+                    "seconds": {
+                        "10": "10",
+                        "20": "20",
+                        "30": "30",
+                        "60": "60"
+                    },
+                    "difficulty": {
+                        "mixed": "Mixed",
+                        "easy": "Easy",
+                        "medium": "Medium",
+                        "hard": "Hard"
+                    },
+                    "teams": {
+                        "off": "No teams",
+                        "2": "2 teams",
+                        "3": "3 teams",
+                        "4": "4 teams"
+                    },
+                    "teamAnswer": {
+                        "first": "First answer",
+                        "majority": "Most chosen"
+                    }
                 }
             }
         },
@@ -929,6 +998,24 @@
                 "bluff": "Caught bluffing: {target} draws.",
                 "honest": "No bluff: two more cards.",
                 "round": "{name} takes the round."
+            }
+        },
+        "trivia": {
+            "spinning": "Spinning the wheel…",
+            "tokens": "{count} of {total} tokens",
+            "team": "Team {number}",
+            "notYourAnswer": "Not yours to answer this time.",
+            "needPlayers": "Teams need at least {count} players.",
+            "ownQuestions": "Add your own questions",
+            "noOwn": "Only the built-in ones",
+            "categories": {
+                "geography": "Geography",
+                "history": "History",
+                "science": "Science",
+                "sports": "Sports",
+                "entertainment": "Arts and fun",
+                "general": "General knowledge",
+                "custom": "Your questions"
             }
         }
     },

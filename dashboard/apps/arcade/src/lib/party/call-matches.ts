@@ -35,7 +35,7 @@ export type CallSeat =
 export function callSeat(
     key: string,
     kind: PartyKind,
-    person: { readonly id: string; readonly name: string }
+    person: { readonly id: string; readonly name: string; readonly locale?: string }
 ): CallSeat {
     let room = rooms.get(key);
     // Its match ended, or is another game's under the same key
@@ -48,6 +48,7 @@ export function callSeat(
             kind,
             ownerId: person.id,
             quiz: null,
+            locale: person.locale,
             guests: false,
             playAs: person.name
         });

@@ -54,7 +54,7 @@ export const arcadeExtension: AppExtension = {
     // call asks, so nothing of the registry or the messages rides along with
     // the extension. A party game is played as one match the whole call sits
     // in (`callPartySeat`); the quiz waits for a quiz to be picked, so it is not
-    // offered here yet.
+    // offered here yet. The trivia wheel brings its own questions and is.
     async callActivities(locale) {
         const [{ GAMES, gameFrameSrc }, { arcadeCatalogs }] = await Promise.all([
             import("../games/registry"),

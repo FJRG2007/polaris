@@ -240,8 +240,39 @@ function SeaBattle() {
     );
 }
 
+/** A six-slice wheel with its pointer, and a token beside it. */
+function TriviaCover() {
+    const slices = ["#0369a1", "#a16207", "#15803d", "#c2410c", "#be185d", "#6d28d9"];
+    const at = (index: number) => {
+        const angle = (index / slices.length) * 2 * Math.PI;
+        return `${(160 + 74 * Math.sin(angle)).toFixed(1)} ${(96 - 74 * Math.cos(angle)).toFixed(1)}`;
+    };
+    return (
+        <Frame>
+            <rect width="320" height="180" fill="#1e1b4b" />
+            <circle cx="160" cy="96" r="80" fill="#ffffff" />
+            {slices.map((color, index) => (
+                <path
+                    key={color}
+                    d={`M160 96L${at(index)}A74 74 0 0 1 ${at(index + 1)}Z`}
+                    fill={color}
+                />
+            ))}
+            <circle cx="160" cy="96" r="16" fill="#ffffff" />
+            <path d="M149 8h22l-11 24z" fill="#facc15" />
+            <g fill="#facc15">
+                <circle cx="42" cy="44" r="5" />
+                <circle cx="276" cy="134" r="7" />
+                <circle cx="56" cy="138" r="3" />
+                <circle cx="268" cy="36" r="4" />
+            </g>
+        </Frame>
+    );
+}
+
 const COVERS: Readonly<Record<PartyId, () => ReactElement>> = {
     quiz: Quiz,
+    trivia: TriviaCover,
     three: ThreeInARow,
     four: FourInARow,
     sea: SeaBattle,

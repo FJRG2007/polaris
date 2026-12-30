@@ -4,6 +4,7 @@
  * whole of what they can reach. Limited per address, wrong codes harder.
  */
 
+import { isAsking } from "../../../../../../lib/party/engine";
 import { z } from "zod";
 import { host } from "@polaris/app-host";
 import * as http from "../../../../../../lib/party/http";
@@ -54,5 +55,5 @@ export async function POST(
     const joined = joinByCode(code.data, body.name, userId);
     if (typeof joined === "string") return http.refuse(joined);
     // `account`: the seat talks in the chat, which only the dashboard's shell draws
-    return http.answer({ ...joined, account: userId !== undefined && info.kind !== "quiz" });
+    return http.answer({ ...joined, account: userId !== undefined && !isAsking(info.kind) });
 }

@@ -3,6 +3,7 @@ import {
     Bird,
     CircleDot,
     CircleHelp,
+    PieChart,
     Contrast,
     Crown,
     Castle,
@@ -23,6 +24,14 @@ export const PARTY_GAMES: readonly GameDefinition[] = [
         solo: false,
         genres: ["quiz"],
         party: "quiz"
+    },
+    {
+        id: "trivia",
+        icon: PieChart,
+        multiplayer: true,
+        solo: false,
+        genres: ["quiz"],
+        party: "trivia"
     },
     {
         id: "three-in-a-row",

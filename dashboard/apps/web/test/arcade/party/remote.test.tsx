@@ -180,7 +180,8 @@ describe("answering a question", () => {
         last: null,
         strike: null,
         clock: null,
-        timedOut: false
+        timedOut: false,
+        trivia: null
     });
 
     it("takes back a choice that never arrived", async () => {

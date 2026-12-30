@@ -12,6 +12,8 @@ import { defaultRules } from "./house-rules";
 import { freshRace, HOME } from "./race/track";
 import { freshPosition } from "./boards/types";
 import { CARD_TUTORIAL } from "./shed/tutorial";
+import { SPIN_MS } from "./trivia/options";
+import type { BankQuestion } from "./trivia/play";
 import type { Action, PartyKind, Quiz } from "./schema";
 
 export const LEARNER = { host: true, playerId: "0" } as const;
@@ -42,11 +44,35 @@ export function loaded(faces: readonly number[]): () => number {
     return () => (faces[die++]! - 0.5) / 6;
 }
 
+/** The tutorial's question as the only slice of a trivia wheel. */
+const wheelOf = (quiz: Quiz): BankQuestion[] =>
+    quiz.questions.map((question, index) => ({
+        id: `tutorial-${index}`,
+        category: "geography",
+        level: 0,
+        text: question.text,
+        options: question.options,
+        correct: question.correct,
+        note: null,
+        image: null
+    }));
+
+/** Leaves the options in the order they are written. */
+const inOrder = () => 0.999999;
+
+/** The wheel spun and stopped, its question open. */
+const spun = (text: TutorialText, at: number) =>
+    engine.act(seated("trivia", text, at), LEARNER, { type: "start" }, at - SPIN_MS, inOrder)!;
+
 function seated(kind: PartyKind, text: TutorialText, now: number): engine.Match {
     // Parchis seats four by default; a tutorial has the learner and one rival
     const rules = kind === "parchis" ? { ...defaultRules(kind), players: "2" } : undefined;
-    let match = engine.createMatch(kind, { quiz: kind === "quiz" ? text.quiz : null, rules });
-    const names = kind === "quiz" ? [text.you] : [text.you, text.rival];
+    let match = engine.createMatch(kind, {
+        quiz: kind === "quiz" ? text.quiz : null,
+        bank: kind === "trivia" ? wheelOf(text.quiz) : undefined,
+        rules
+    });
+    const names = engine.isAsking(kind) ? [text.you] : [text.you, text.rival];
     for (const [index, name] of names.entries())
         match = engine.joinMatch(match, { id: String(index), name }, now) ?? match;
     return match;
@@ -308,6 +334,23 @@ export const TUTORIALS: Readonly<Partial<Record<PartyKind, readonly TutorialStep
         chess("enPassant", [E4, [48, 40], [28, 36], [51, 35]], 36, 43),
         promote,
         chess("mate", [E4, E5, [5, 26], [57, 42], [3, 39], [62, 45]], 39, 53)
+    ],
+    trivia: [
+        {
+            id: "answer",
+            setup: (text, now) => spun(text, now),
+            move: { type: "answer", choice: 1 },
+            targets: ['[data-choice="1"]']
+        },
+        {
+            id: "token",
+            setup: (text, now) => {
+                const asked = spun(text, now - 4000);
+                return engine.act(asked, LEARNER, { type: "answer", choice: 1 }, now - 2000)!;
+            },
+            move: { type: "next", phase: "reveal", index: 0 },
+            targets: ['[data-action="next"]']
+        }
     ],
     quiz: [
         {

@@ -6,9 +6,12 @@
 import { useArcadeT } from "../../i18n";
 import { Button, Switch } from "@polaris/ui";
 import type { PartyKind } from "../../../lib/party/schema";
+import { CATEGORIES } from "../../../lib/party/trivia/options";
 import type { RulesState } from "../../party/use-rules";
 import { changedRules, gameOptions } from "../../../lib/party/house-rules";
 import type { RuleOption, RuleValue } from "../../../lib/party/rules/options";
+
+const isCategory = (key: string) => (CATEGORIES as readonly string[]).includes(key);
 
 /** How a value of an option reads. */
 export function useRuleText(kind: PartyKind) {
@@ -43,11 +46,17 @@ export function RulesSetup({ kind, state }: { kind: PartyKind; state: RulesState
                 if (option.requires && rules[option.requires] === false) return null;
                 const label = text.label(key);
                 const held = rules[key] ?? option.default;
+                // The wheel always keeps at least one of its categories
+                const last =
+                    held === true &&
+                    isCategory(key) &&
+                    CATEGORIES.filter((each) => rules[each] !== false).length === 1;
                 if (option.type === "boolean")
                     return (
                         <label key={key} className="flex min-w-0 items-center gap-3 text-sm">
                             <Switch
                                 checked={held === true}
+                                disabled={last}
                                 onChange={(next) => set(key, next)}
                                 aria-label={label}
                             />

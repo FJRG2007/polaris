@@ -118,7 +118,8 @@ export async function joinCallParty(meetingId: unknown, game: unknown): Promise<
     if (!offer) return { ok: false, reason: "missing" };
     const seat = await callPartySeat(offer.slot.app, `call:${id.data}:${wanted.data}`, wanted.data, {
         id: userId,
-        name: name.trim().slice(0, 20) || "?"
+        name: name.trim().slice(0, 20) || "?",
+        locale: await getUserLocale(userId)
     });
     return "refused" in seat
         ? { ok: false, reason: seat.refused }

@@ -12,6 +12,7 @@ import { CHESS_OPTIONS } from "./chess/options";
 import { SHED_OPTIONS } from "./shed/options";
 import { DOTS_OPTIONS } from "./boards/dots";
 import { QUIZ_OPTIONS } from "./rules/quiz";
+import { TRIVIA_OPTIONS } from "./trivia/options";
 import { GOMOKU_OPTIONS } from "./boards/gomoku";
 import { MANCALA_OPTIONS } from "./boards/mancala";
 import { REVERSI_OPTIONS } from "./boards/reversi";
@@ -22,6 +23,7 @@ import type { HouseRules, RuleOption, RuleOptions } from "./rules/options";
 export function gameOptions(kind: PartyKind): RuleOptions {
     const all: Record<PartyKind, RuleOptions> = {
         quiz: QUIZ_OPTIONS,
+        trivia: TRIVIA_OPTIONS,
         three: grid.THREE_OPTIONS,
         four: grid.FOUR_OPTIONS,
         sea: sea.SEA_OPTIONS,
