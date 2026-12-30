@@ -40,6 +40,7 @@ import type {
     AppSlot,
     AppWidgetDefinition,
     CallActivityOffer,
+    CallPartySeat,
     ConnectionsViewer,
     ChatCommandSpec,
     ChatGameLink,
@@ -822,13 +823,31 @@ export async function callActivityGames(locale: Locale): Promise<CallActivityOff
                     kind: "call-activity",
                     props: { gameId: game.id }
                 };
-                games.push({ ...game, slot: withBundleSlot(slot) });
+                const cover: AppSlot = {
+                    app: extension.id,
+                    kind: "game-cover",
+                    props: { gameId: game.id }
+                };
+                games.push({ ...game, slot: withBundleSlot(slot), cover: withBundleSlot(cover) });
             }
         } catch (caught) {
             console.error(`polaris: ${extension.id} could not list its call games:`, caught);
         }
     }
     return games;
+}
+
+/** The reader's seat in the match a call plays one of this app's party games
+ *  in, or a refusal when the app no longer offers it. */
+export async function callPartySeat(
+    appId: string,
+    key: string,
+    gameId: string,
+    person: { readonly id: string; readonly name: string }
+): Promise<CallPartySeat> {
+    const extension = (await installedWith("callPartySeat")).find((each) => each.id === appId);
+    if (!extension) return { refused: "busy" };
+    return extension.callPartySeat!(key, gameId, person);
 }
 
 export async function appMcpToolLabels(locale: Locale): Promise<Map<string, string>> {

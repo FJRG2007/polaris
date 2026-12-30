@@ -52,19 +52,33 @@ export const arcadeExtension: AppExtension = {
     },
     // The games a call can play together, named for the reader. Loaded when a
     // call asks, so nothing of the registry or the messages rides along with
-    // the extension.
+    // the extension. A party game is played as one match the whole call sits
+    // in (`callPartySeat`); the quiz waits for a quiz to be picked, so it is not
+    // offered here yet.
     async callActivities(locale) {
         const [{ GAMES, gameFrameSrc }, { arcadeCatalogs }] = await Promise.all([
             import("../games/registry"),
             import("../../messages")
         ]);
         const t = arcadeCatalogs.translator(locale, "arcade");
-        // A party game is not a framed page, so a call cannot run it
-        return GAMES.filter((game) => game.multiplayer && !game.party).map((game) => ({
+        return GAMES.filter((game) => game.multiplayer && game.party !== "quiz").map((game) => ({
             id: game.id,
             name: t(`games.${game.id}.name` as never),
+            summary: t(`games.${game.id}.summary` as never),
             src: gameFrameSrc(game),
+            party: Boolean(game.party),
             ...(game.rooms ? { rooms: game.rooms } : {})
         }));
+    },
+    // The reader's seat in the match this call plays this party game in,
+    // asked by the dashboard once it has checked the reader is in the call.
+    async callPartySeat(key, gameId, person) {
+        const [{ callSeat }, { findGame }] = await Promise.all([
+            import("./party/call-matches"),
+            import("../games/registry")
+        ]);
+        const kind = findGame(gameId)?.party;
+        if (!kind || kind === "quiz") return { refused: "busy" };
+        return callSeat(key, kind, person);
     }
 };

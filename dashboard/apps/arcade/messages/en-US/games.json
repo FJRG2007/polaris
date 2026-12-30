@@ -336,6 +336,13 @@
             "sad": "Sad",
             "fire": "On fire",
             "heart": "Love it"
+        },
+        "call": {
+            "asking": "Finding your seat…",
+            "full": "Every seat is taken. You can join the next game.",
+            "busy": "The game could not start in this call. Try again.",
+            "old": "This Polaris needs an update to play this game in a call.",
+            "retry": "Try again"
         }
     },
     "controllers": {

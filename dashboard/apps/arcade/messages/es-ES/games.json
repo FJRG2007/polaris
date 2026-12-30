@@ -336,6 +336,13 @@
             "sad": "Triste",
             "fire": "En racha",
             "heart": "Me encanta"
+        },
+        "call": {
+            "asking": "Buscando tu sitio…",
+            "full": "Todos los sitios están ocupados. Puedes entrar en la siguiente partida.",
+            "busy": "La partida no ha podido empezar en esta llamada. Vuelve a intentarlo.",
+            "old": "Este Polaris necesita una actualización para jugar a este juego en una llamada.",
+            "retry": "Reintentar"
         }
     },
     "controllers": {
