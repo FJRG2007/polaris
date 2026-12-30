@@ -86,7 +86,7 @@ export type GroupInput = z.infer<typeof groupInput>;
 
 export const moveInput = z.object({ id, direction: z.enum(["up", "down"]) });
 
-const impacts = z.record(z.enum(COMPONENT_IMPACTS)).default({});
+const impacts = z.record(z.string(), z.enum(COMPONENT_IMPACTS)).default({});
 /** An instant in the past (a minute of clock drift allowed). */
 const past = z.coerce
     .date()
