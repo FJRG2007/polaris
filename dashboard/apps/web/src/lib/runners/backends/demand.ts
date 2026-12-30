@@ -7,6 +7,7 @@
  * `runs-on` this pool serves count.
  */
 
+import { CI_HOSTED_STARVED_MS } from "@polaris/core";
 import { servesLabels } from "../runner-labels";
 import { runnerApiToken } from "@/lib/github-runners";
 
@@ -27,6 +28,8 @@ export interface RepoJobs {
     readonly queued: number;
     /** Jobs a runner has taken, to be written on the runner's row. */
     readonly taken: readonly JobSighting[];
+    /** A job has waited too long for a GitHub-hosted machine. */
+    readonly starved: boolean;
 }
 
 interface ApiJob {
@@ -38,6 +41,7 @@ interface ApiJob {
     run_id?: number;
     head_branch?: string | null;
     head_sha?: string | null;
+    created_at?: string;
 }
 
 /** Null when GitHub would not say, which is not the same as no work. */
@@ -61,15 +65,23 @@ export async function readRepoJobs(owner: string, repo: string, labels: readonly
         );
         const runs = lists.flatMap((list) => list.workflow_runs ?? []).slice(0, RUNS_MOST);
         let queued = 0;
+        let starved = false;
         const taken: JobSighting[] = [];
         for (const run of runs) {
             const { jobs = [] } = await read<{ jobs?: ApiJob[] }>(`/runs/${run.id}/jobs?per_page=100`);
             for (const job of jobs) {
                 if (job.status === "queued" && job.labels?.length && servesLabels(labels, job.labels)) queued += 1;
+                if (
+                    job.status === "queued" &&
+                    job.labels?.some((label) => label.startsWith("ubuntu-")) &&
+                    Date.now() - Date.parse(job.created_at ?? "") >= CI_HOSTED_STARVED_MS
+                ) {
+                    starved = true;
+                }
                 if (job.runner_name) taken.push(sighting(job, run.id));
             }
         }
-        return { queued, taken };
+        return { queued, taken, starved };
     } catch {
         return null;
     }

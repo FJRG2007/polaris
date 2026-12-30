@@ -49,10 +49,14 @@ interface Pool {
 /** A month of machine-medium time on CircleCI's free plan. */
 const CIRCLECI_FREE_MINUTES = 3000;
 
+function serviceName(t: Translator, account: CiAccountView): string {
+    return account.provider === "github" ? t("github.name") : CI_PROVIDER_NAMES[account.provider];
+}
+
 function memberName(t: Translator, member: CiGroupMember, accounts: readonly CiAccountView[]): string {
     if (member.kind === "own") return t("groups.own");
     const account = accounts.find((entry) => entry.backend?.id === member.id);
-    return account ? `${CI_PROVIDER_NAMES[account.provider]} (${account.label})` : t("groups.missing");
+    return account ? `${serviceName(t, account)} (${account.label})` : t("groups.missing");
 }
 
 export function ProvidersView({
@@ -96,7 +100,9 @@ export function ProvidersView({
         if (backend.cooldownUntil) {
             return <Badge variant="warning">{t(`failures.${backend.lastFailure ?? "start"}` as Key)}</Badge>;
         }
-        if (backend.monthlyMinutes !== null && backend.minutesUsed >= backend.monthlyMinutes) {
+        if (backend.monthlyMinutes !== null &&
+            backend.minutesUsed !== null &&
+            backend.minutesUsed >= backend.monthlyMinutes) {
             return <Badge variant="warning">{t("failures.quota")}</Badge>;
         }
         return <Badge variant="success">{t("accounts.ready")}</Badge>;
@@ -131,16 +137,18 @@ export function ProvidersView({
                                             className="min-w-0 flex-1 truncate text-sm font-medium"
                                             title={entry.label}
                                         >
-                                            {CI_PROVIDER_NAMES[entry.provider]} - {entry.label}
+                                            {serviceName(t, entry)} - {entry.label}
                                         </span>
                                         {entry.backend ? (
                                             <span className="text-xs text-muted-foreground">
-                                                {entry.backend.monthlyMinutes === null
-                                                    ? t("accounts.used", { used: entry.backend.minutesUsed })
-                                                    : t("accounts.usedOf", {
-                                                          used: entry.backend.minutesUsed,
-                                                          limit: entry.backend.monthlyMinutes
-                                                      })}
+                                                {entry.backend.minutesUsed === null
+                                                    ? t("accounts.usageUnknown")
+                                                    : entry.backend.monthlyMinutes === null
+                                                      ? t("accounts.used", { used: entry.backend.minutesUsed })
+                                                      : t("accounts.usedOf", {
+                                                            used: entry.backend.minutesUsed,
+                                                            limit: entry.backend.monthlyMinutes
+                                                        })}
                                             </span>
                                         ) : null}
                                         {status(entry)}
@@ -269,6 +277,7 @@ function AccountDialog({
     const [pending, startTransition] = useTransition();
     const [error, setError] = useState<string | null>(null);
     const circle = account.provider === "circleci";
+    const github = account.provider === "github";
     const held = (account.backend?.config ?? {}) as Record<string, string | undefined>;
     const [fields, setFields] = useState<Record<string, string>>({
         repo: held.repo ?? repos[0] ?? "",
@@ -290,7 +299,7 @@ function AccountDialog({
     );
 
     const config = Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, value.trim()]));
-    const valid = (circle ? circleciConfigSchema : buildkiteConfigSchema).safeParse(config).success;
+    const valid = github || (circle ? circleciConfigSchema : buildkiteConfigSchema).safeParse(config).success;
     const limit = minutes.trim() === "" ? null : Number(minutes);
     const limitValid = limit === null || (Number.isInteger(limit) && limit > 0);
 
@@ -320,7 +329,7 @@ function AccountDialog({
         startTransition(async () => {
             const result = await saveBackendAction({
                 connectionId: account.connectionId,
-                config,
+                config: github ? {} : config,
                 monthlyMinutes: limit
             });
             router.refresh();
@@ -334,12 +343,14 @@ function AccountDialog({
             <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto overscroll-contain">
                 <DialogHeader>
                     <DialogTitle>
-                        {CI_PROVIDER_NAMES[account.provider]} - {account.label}
+                        {serviceName(t, account)} - {account.label}
                     </DialogTitle>
-                    <DialogDescription>{circle ? t("circleci.steps") : t("buildkite.steps")}</DialogDescription>
+                    <DialogDescription>
+                        {github ? t("github.steps") : circle ? t("circleci.steps") : t("buildkite.steps")}
+                    </DialogDescription>
                 </DialogHeader>
                 <div className="flex flex-col gap-3">
-                    {repos.length === 0 ? (
+                    {github ? null : repos.length === 0 ? (
                         <p className="text-sm text-muted-foreground">{t("errors.noRepo")}</p>
                     ) : (
                         <Labeled label={t("fields.repo")} hint={circle ? t("circleci.repo") : t("buildkite.repo")}>
@@ -350,7 +361,7 @@ function AccountDialog({
                             />
                         </Labeled>
                     )}
-                    {circle ? (
+                    {github ? null : circle ? (
                         <>
                             {text("projectSlug")}
                             {text("branch")}
@@ -443,7 +454,9 @@ function GroupDialog({
             <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto overscroll-contain">
                 <DialogHeader>
                     <DialogTitle>{group ? t("groups.edit", { name: group.name }) : t("groups.add")}</DialogTitle>
-                    <DialogDescription>{t("groups.intro")}</DialogDescription>
+                    <DialogDescription>
+                        {t("groups.intro")} {t("github.when")}
+                    </DialogDescription>
                 </DialogHeader>
                 <div className="flex flex-col gap-3">
                     <Labeled label={t("fields.name")}>

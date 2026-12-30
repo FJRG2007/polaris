@@ -50,7 +50,13 @@ export function readChoice(raw, workflow, now) {
         if (!LABEL.test(value.label) || !MODES.has(mode)) return null;
         // `until` is a lease Polaris renews while its runners are up.
         if (!(Number(value.until) * 1000 > now)) return null;
-        return { label: value.label, mode, free: Number(value.free) || 0, waiting: Number(value.waiting) || 0 };
+        return {
+            label: value.label,
+            mode,
+            free: Number(value.free) || 0,
+            waiting: Number(value.waiting) || 0,
+            hosted: value.hosted === true
+        };
     } catch {
         return null;
     }
@@ -80,10 +86,11 @@ export async function pick({ raw, workflow, context, attempt, runnerName, listJo
     if (!trusted(context)) return "";
     const choice = readChoice(raw, workflow, now);
     if (!choice) return "";
-    if (choice.mode === "primary") return choice.label;
+    // `hosted`: the pool's group puts GitHub next, so only a starved run leaves it.
+    if (choice.mode === "primary" && !choice.hosted) return choice.label;
     if (choice.mode === "github") return "";
     try {
-        if (choice.mode === "balance") {
+        if (choice.mode === "balance" && !choice.hosted) {
             return choice.free > 0 && (await queuedRuns()) > choice.waiting ? choice.label : "";
         }
         if (waitedTooLong(await listJobs(attempt), runnerName)) return choice.label;

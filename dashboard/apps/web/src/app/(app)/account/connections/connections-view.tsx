@@ -18,6 +18,7 @@ import {
     CONNECTION_CATEGORIES,
     lastfmNameSchema,
     minecraftNameSchema,
+    UNLIMITED_ACCOUNTS,
     type ConnectionCategory
 } from "@polaris/core";
 import { strictSafeRedirect } from "@/lib/safe-redirect";
@@ -379,7 +380,7 @@ function ProviderCard({
                     <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
                             <h3 className="truncate text-sm font-medium">{provider.name}</h3>
-                            {provider.limit > 1 ? (
+                            {provider.limit > 1 && provider.limit < UNLIMITED_ACCOUNTS ? (
                                 <Badge variant="neutral">
                                     {t("connections.ofLimit", {
                                         count: accounts.length,

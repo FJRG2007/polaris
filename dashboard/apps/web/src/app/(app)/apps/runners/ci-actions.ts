@@ -62,7 +62,8 @@ export async function setCiModeAction(input: unknown): Promise<{ error?: string 
         workflows,
         until: 0,
         free: 0,
-        waiting: 0
+        waiting: 0,
+        hosted: false
     };
     if (!(await writeCiChoice(repo, leased(next, repo, Date.now())))) return { error: t("ci.needsVariables") };
     await recordAudit({
