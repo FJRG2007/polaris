@@ -27,7 +27,8 @@ export async function seal(value: string): Promise<string> {
     });
 }
 
-async function open(stored: string): Promise<string> {
+/** Null when the stored secret can no longer be read, which counts as not set up. */
+async function open(stored: string): Promise<string | null> {
     const value = JSON.parse(stored) as { c: string; n: string; k: string };
     return host.appSecrets.open({
         encryptedSecret: new Uint8Array(Buffer.from(value.c, "base64")),
@@ -71,8 +72,10 @@ export async function slackCommand(slug: string, request: Request): Promise<Resp
         select: { id: true, title: true, locale: true, slackSigningSecret: true }
     });
     if (!page?.slackSigningSecret) return new Response(null, { status: 404 });
+    const secret = await open(page.slackSigningSecret);
+    if (!secret) return new Response(null, { status: 404 });
     const signed = signedBySlack(
-        await open(page.slackSigningSecret),
+        secret,
         request.headers.get("x-slack-request-timestamp") ?? "",
         raw,
         request.headers.get("x-slack-signature") ?? ""
@@ -104,13 +107,15 @@ export async function postToSlack(
 ): Promise<boolean> {
     if (!sealedToken) return false;
     try {
+        const botToken = await open(sealedToken);
+        if (!botToken) return false;
         const answer = await host.safeFetch.configuredRequest(
             "https://slack.com/api/chat.postMessage",
             {
                 method: "POST",
                 headers: {
                     "content-type": "application/json; charset=utf-8",
-                    authorization: `Bearer ${await open(sealedToken)}`
+                    authorization: `Bearer ${botToken}`
                 },
                 // Slack reads <...> as markup, so what people typed is escaped.
                 body: JSON.stringify({
