@@ -5,6 +5,7 @@
  * `test/e2e/virtual-machines`.
  */
 
+import { connect } from "node:net";
 import { startIncusStandIn, type StandIn } from "./incus-standin";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MoveRow } from "../../../virtual-machines/src/lib/move-store";
@@ -22,22 +23,52 @@ const kept = vi.hoisted(() => ({
     moves: new Map<string, MoveRow>(),
     silent: false,
     followed: [] as string[],
+    shares: [] as Record<string, unknown>[],
+    led: [] as unknown[],
     connections: [] as Record<string, unknown>[]
 }));
 
-vi.mock("@polaris/app-host", () => ({ host: { automations: { emitOwnAppEvent: async () => {} } } }));
+vi.mock("@polaris/app-host", () => ({
+    host: {
+        automations: { emitOwnAppEvent: async () => {} },
+        hostService: { getHostConnection: async () => ({}) },
+        machinePorts: {
+            openPorts: async (ids: string[]) => ids,
+            followPort: async (owner: string, id: string, at: object) => void kept.led.push({ owner, id, ...at }),
+            closePort: async () => null
+        }
+    }
+}));
+// A server's SSH session, as far as here: a way to the port on it.
+vi.mock("@polaris/ssh", () => ({
+    openSshClient: async () => ({ end: () => {} }),
+    forwardOut: (_client: object, host: string, port: number) =>
+        new Promise((resolve, reject) => {
+            const socket = connect({ host, port }, () => resolve(socket)).once("error", reject);
+        })
+}));
+vi.mock("../../../virtual-machines/src/lib/share-store", () => ({
+    list: async (connection?: string, name?: string) => kept.shares.filter((one) => (!connection || one.connection_id === connection) && (!name || one.instance === name)),
+    placed: async (id: string, host_id: string, address: string) => void Object.assign(kept.shares.find((one) => one.share_id === id)!, { host_id, address }),
+    seen: async () => {},
+    forget: async (id: string) => void (kept.shares = kept.shares.filter((one) => one.share_id !== id))
+}));
 vi.mock("../../../virtual-machines/src/lib/i18n", () => ({ vmT: async () => (key: string) => key }));
 vi.mock("../../../virtual-machines/src/lib/secrets", () => ({ openSecret: async (value: string) => value }));
 vi.mock("../../../virtual-machines/src/lib/store", () => ({
     APP_ID: "virtual-machines",
     findConnection: async (id: string) => kept.connections.find((one) => one.id === id) ?? null,
+    listConnections: async () => kept.connections,
     moveLicense: async () => void kept.followed.push("license"),
     forgetLicense: async () => {}
 }));
 vi.mock("../../../virtual-machines/src/lib/life-store", () => ({
     startOperation: async (entry: { instance: string; action: string; subject: string | null }) => String(kept.operations.push({ ...entry, status: "running", failure: null }) - 1),
     finishOperation: async (id: string, failure: string | null) => void Object.assign(kept.operations[Number(id)]!, { status: failure ? "failed" : "done", failure }),
-    moveMachine: async () => void kept.followed.push("history"),
+    moveMachine: async (from: string, instance: string, to: string) => {
+        kept.followed.push("history");
+        for (const one of kept.shares) if (one.connection_id === from && one.instance === instance) one.connection_id = to;
+    },
     releaseIdlePause: async () => {},
     touchIdle: async () => {}
 }));
@@ -50,6 +81,7 @@ vi.mock("../../../virtual-machines/src/lib/move-store", () => ({
     beat: async () => {},
     stage: async (id: string, stage: MoveRow["stage"]) => void kept.moves.set(id, { ...kept.moves.get(id)!, stage }),
     end: async (id: string) => void kept.moves.delete(id),
+    ofConnection: async (id: string) => [...kept.moves.values()].filter((one) => one.from_connection === id || one.to_connection === id),
     isMoving: async (_connection: string, name: string) => [...kept.moves.values()].some((one) => one.instance === name),
     claimSilent: async () => (kept.silent ? [...kept.moves.values()] : [])
 }));
@@ -91,7 +123,7 @@ beforeEach(async () => {
     [here, there] = [await startIncusStandIn(), await startIncusStandIn()];
     for (const server of [here, there]) server.trusted.add(polaris.fingerprint);
     here.instances = [machine("Running")];
-    Object.assign(kept, { operations: [], moves: new Map(), silent: false, followed: [], connections: [connection(HERE, "First", here), connection(THERE, "Second", there)] });
+    Object.assign(kept, { operations: [], moves: new Map(), silent: false, followed: [], shares: [], led: [], connections: [connection(HERE, "First", here), connection(THERE, "Second", there)] });
     everInBoth = false;
     watching = setInterval(() => (everInBoth ||= status(here) === "Running" && status(there) === "Running"), 1);
 });
@@ -118,6 +150,18 @@ describe("moving a machine that is on", () => {
         expect(here.seen.some((one) => one.path.endsWith("/state") && one.body.toString().includes('"stop"') && one.body.toString().includes('"force":false'))).toBe(false);
         expect(kept.followed).toEqual(["history", "license"]);
         expect(kept.moves.size).toBe(0);
+    });
+
+    it("has the ports shared of it lead to its new server, or says before moving that they could not", async () => {
+        const v4 = { family: "inet", address: "10.0.0.5", scope: "global" };
+        here.instances = [machine("Running", { addresses: [v4] })];
+        kept.shares = [{ share_id: "s1", owner_id: USER, connection_id: HERE, instance: "web-1", host_id: "h1", address: "10.0.0.5", missing_since: null }];
+        expect((await moves.plan(target, THERE)).problems).toEqual(["ports"]);
+        await expect(moves.start(USER, target, THERE, "live")).rejects.toThrow("move.problems.ports");
+        Object.assign(kept.connections[1]!, { host_id: "h2", host_owner_id: USER });
+        await moves.start(USER, target, THERE, "live");
+        await vi.waitFor(() => expect(kept.led).toEqual([{ owner: USER, id: "s1", hostId: "h2", address: "10.0.0.5" }]), { timeout: 10_000 });
+        expect(kept.shares[0]).toMatchObject({ connection_id: THERE, host_id: "h2" });
     });
 
     it.each(["refusedAtTheEnd", "cutHalfWay"] as const)("leaves it running where it was when the move breaks: %s", async (trouble) => {

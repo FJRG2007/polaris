@@ -6,28 +6,13 @@
  * Server-only.
  */
 
+import { each } from "./each";
 import * as store from "./store";
 import { idleStep } from "./idle";
 import { engineFor } from "./reach";
 import * as life from "./life-store";
 import { pauseIdle } from "./machines";
 import { ofConnection } from "./move-store";
-
-/** Hypervisors read at once, and machines read at once on each. */
-const WIDTH = 6;
-
-async function each<T>(items: readonly T[], work: (item: T) => Promise<void>): Promise<void> {
-    const queue = [...items];
-    await Promise.all(
-        Array.from({ length: Math.min(WIDTH, queue.length) }, async () => {
-            for (let item = queue.shift(); item !== undefined; item = queue.shift()) {
-                await work(item).catch((caught: unknown) =>
-                    console.error("polaris: a machine could not be checked for use:", caught instanceof Error ? caught.name : "error")
-                );
-            }
-        })
-    );
-}
 
 export async function pauseUnused(now: () => Date = () => new Date()): Promise<void> {
     const byConnection = new Map<string, life.IdleRow[]>();

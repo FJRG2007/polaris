@@ -78,7 +78,7 @@ export function transfers(options: { chunks: () => number; trouble: () => Troubl
                     transfer.end(answer === "done" ? null : "the target refused");
                 });
                 for (const socket of transfer.sockets.values()) socket.on("close", () => transfer.end("cut off"));
-                control.send(JSON.stringify({ disk: machine.disk ?? machine.name }));
+                control.send(JSON.stringify({ disk: machine.disk ?? machine.name, addresses: machine.addresses }));
                 transfer.sockets.get("state")?.send(Buffer.from("memory"));
                 for (let at = 0; at < options.chunks(); at += 1) {
                     if (options.trouble() === "cutHalfWay" && at === Math.floor(options.chunks() / 2)) return disk.terminate();
@@ -91,13 +91,15 @@ export function transfers(options: { chunks: () => number; trouble: () => Troubl
             return sending;
         },
         /** Receive one; `arrived` puts it in place. */
-        receive(id: string, live: boolean, arrived: (disk: string) => void): Transfer {
+        receive(id: string, live: boolean, arrived: (disk: string, addresses?: object[]) => void): Transfer {
             return begin(id, live ? ["control", "filesystem", "state"] : ["control", "filesystem"], (transfer) => {
                 const [control, disk] = [transfer.sockets.get("control")!, transfer.sockets.get("filesystem")!];
                 let name: string | null = null;
+                // What it answers at is set inside it, so it arrives with it.
+                let addresses: object[] | undefined;
                 let count = 0;
                 let whole = true;
-                control.on("message", (data: Buffer) => (name = (JSON.parse(data.toString()) as { disk: string }).disk));
+                control.on("message", (data: Buffer) => ({ disk: name, addresses } = JSON.parse(data.toString()) as { disk: string; addresses?: object[] }));
                 for (const socket of transfer.sockets.values()) socket.on("close", () => transfer.end("cut off"));
                 disk.on("message", (data: Buffer, binary: boolean) => {
                     if (binary) {
@@ -110,7 +112,7 @@ export function transfers(options: { chunks: () => number; trouble: () => Troubl
                         return;
                     }
                     const good = whole && count === options.chunks() && options.trouble() !== "refusedAtTheEnd";
-                    if (good) arrived(name!);
+                    if (good) arrived(name!, addresses);
                     control.send(good ? "done" : "no");
                     transfer.end(good ? null : "the disk is not whole");
                 });

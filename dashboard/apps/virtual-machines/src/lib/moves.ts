@@ -16,7 +16,9 @@ import * as moving from "./move-store";
 import { announce, type Actor, type Target } from "./machines";
 import type { IncusEngine } from "./engine/incus";
 import { findConnection, moveLicense } from "./store";
+import { follow } from "./shares";
 import { refuse, withEngine } from "./reach";
+import { list as listShares } from "./share-store";
 import { EngineError, type InstanceSummary } from "./engine/types";
 import { networksOf, planMove, type MoveMode, type MovePlan } from "./move-plan";
 
@@ -51,7 +53,15 @@ async function check(near: IncusEngine, far: IncusEngine, name: string): Promise
 }
 
 export async function plan(target: Target, to: string): Promise<MovePlan> {
-    return both(target.connectionId, to, (near, far) => check(near, far, target.name));
+    const [found, cut] = await Promise.all([both(target.connectionId, to, (near, far) => check(near, far, target.name)), leavesPorts(target, to)]);
+    return cut ? { ...found, problems: [...found.problems, "ports"] } : found;
+}
+
+/** Whether a port shared of it could not follow: Polaris reaches a machine through the
+ *  server it is on, which has to be one of whoever shared the port. */
+async function leavesPorts(target: Target, to: string): Promise<boolean> {
+    const [shares, destination] = await Promise.all([listShares(target.connectionId, target.name), findConnection(to)]);
+    return shares.some((one) => !destination?.host_id || destination.host_owner_id !== one.owner_id);
 }
 
 /**
@@ -158,6 +168,8 @@ async function settle(id: string, target: Target, to: string): Promise<void> {
     await life.moveMachine(target.connectionId, target.name, to);
     await moveLicense(target.connectionId, target.name, to);
     await moving.end(id);
+    // What is shared of it leads there at once; the minute's look tries again if it cannot.
+    await follow(to).catch((caught: unknown) => report("shared ports wait to follow a machine", caught));
     await announce({ ...target, connectionId: to }, "instance-moved", { from: target.connectionId });
 }
 

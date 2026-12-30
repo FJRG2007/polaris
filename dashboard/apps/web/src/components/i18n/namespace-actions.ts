@@ -14,7 +14,7 @@ import { webCatalogs } from "../../../messages";
 import { mergeCatalog, SOURCE_LOCALE, type Namespaces } from "@polaris/core";
 
 const askable = z
-    .array(z.enum(["automations", "agents", "driveViewer", "admin", "cast", "office"]))
+    .array(z.enum(["automations", "agents", "driveViewer", "admin", "cast", "office", "tunnels"]))
     .min(1)
     .max(5);
 

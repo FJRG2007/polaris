@@ -12,6 +12,7 @@
  * Server-only.
  */
 
+import { isIPv4 } from "node:net";
 import { z } from "zod";
 import type { Writable } from "node:stream";
 import { operationSocket, relay } from "./incus-relay";
@@ -80,7 +81,8 @@ const stateSchema = z.object({
         .record(
             z.string(),
             z.object({
-                addresses: z.array(z.object({ address: z.string(), scope: z.string().optional() })).catch([]),
+                hwaddr: z.string().optional(),
+                addresses: z.array(z.object({ address: z.string(), family: z.string().optional(), scope: z.string().optional() })).catch([]),
                 counters: z.object({ bytes_received: z.number().catch(0), bytes_sent: z.number().catch(0) }).nullable().optional()
             })
         )
@@ -673,6 +675,25 @@ export class IncusEngine implements VmEngine {
 
     async deleteInstance(name: string): Promise<void> {
         await this.call("DELETE", `/1.0/instances/${encodeURIComponent(name)}`);
+    }
+
+    /**
+     * The IPv4 address its server reaches it at: one of the cards Incus gave it, and
+     * never one of a network it runs inside, such as a container engine's.
+     */
+    async address(name: string): Promise<string | null> {
+        const [machine, read] = await Promise.all([this.definition(name), this.call("GET", `${this.instance(name)}/state`)]);
+        const state = stateSchema.safeParse(read);
+        if (!state.success) throw new EngineError("refused", "unreadable state");
+        const cards = new Set(
+            Object.entries(machine.config).flatMap(([key, value]) => (/^volatile\.[^.]+\.hwaddr$/.test(key) && typeof value === "string" ? [value.toLowerCase()] : []))
+        );
+        for (const network of Object.values(state.data.network ?? {})) {
+            if (!network.hwaddr || !cards.has(network.hwaddr.toLowerCase())) continue;
+            const found = network.addresses.find((one) => one.scope !== "link" && one.scope !== "local" && isIPv4(one.address));
+            if (found) return found.address;
+        }
+        return null;
     }
 
     async usage(name: string): Promise<InstanceUsage> {

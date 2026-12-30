@@ -13,7 +13,7 @@ import type { InstanceDefinition } from "./engine/incus";
 export type MoveMode = "live" | "short" | "off";
 
 /** What keeps it from moving at all. */
-export type MoveProblem = "paused" | "nameTaken" | "profile" | "network" | "hardware" | "disk" | "memory";
+export type MoveProblem = "paused" | "nameTaken" | "profile" | "network" | "hardware" | "disk" | "memory" | "ports";
 
 /** Why a machine that is on has to stop for a moment. */
 export type MoveReason = "container" | "version" | "setting" | "installer";

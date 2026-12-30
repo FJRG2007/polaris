@@ -164,6 +164,10 @@ export const powerSchema = z.object({
 
 export const instanceRef = z.object({ connectionId: z.string().uuid(), name: instanceName });
 
+/** What is shared and with whom is parsed by Polaris, which shares it. */
+export const portShareSchema = instanceRef.extend({ share: z.record(z.string(), z.unknown()) });
+export const portCloseSchema = instanceRef.extend({ shareId: z.string().uuid() });
+
 export const copySchema = instanceRef
     .extend({ to: instanceName, snapshot: objectName.nullable().default(null) })
     .refine((input) => input.to !== input.name, { path: ["to"], message: "same" });

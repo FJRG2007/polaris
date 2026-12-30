@@ -40,7 +40,14 @@ type Expiry = keyof typeof EXPIRY;
 
 const optionalName = z.union([z.literal(""), shareNameSchema]);
 
-export function ShareDialog({ orgs }: { orgs: ShareOrg[] }) {
+/** A port of a machine rather than of a server picked in the dialog. */
+export interface ShareSource {
+    readonly name: string;
+    readonly open: (input: object) => Promise<{ error?: string }>;
+    readonly onShared: () => void | Promise<void>;
+}
+
+export function ShareDialog({ orgs, source }: { orgs: readonly ShareOrg[]; source?: ShareSource }) {
     const t = useTranslations("tunnels");
     const router = useRouter();
     const [open, setOpen] = useState(false);
@@ -82,7 +89,7 @@ export function ShareDialog({ orgs }: { orgs: ShareOrg[] }) {
             ? t("shareDialog.passwordShort")
             : null;
     const ready =
-        Boolean(serverId) &&
+        Boolean(source || serverId) &&
         Boolean(port) &&
         !portError &&
         !nameError &&
@@ -95,8 +102,7 @@ export function ShareDialog({ orgs }: { orgs: ShareOrg[] }) {
         if (!ready || pending) return;
         setPending(true);
         setError(null);
-        const reply = await openServerShareAction({
-            originServerId: serverId,
+        const choice = {
             port: Number(port),
             protocol,
             name: name.trim().toLowerCase(),
@@ -105,14 +111,18 @@ export function ShareDialog({ orgs }: { orgs: ShareOrg[] }) {
             orgId: effectiveAccess === "org" ? orgId : undefined,
             expiresIn: EXPIRY[expiry] || undefined,
             confirmPublic
-        });
+        };
+        const reply = await (source
+            ? source.open(choice)
+            : openServerShareAction({ originServerId: serverId, ...choice }));
         setPending(false);
         if (reply.error) {
             setError(reply.error);
             return;
         }
         setOpen(false);
-        router.refresh();
+        if (source) await source.onShared();
+        else router.refresh();
     }
 
     return (
@@ -125,30 +135,38 @@ export function ShareDialog({ orgs }: { orgs: ShareOrg[] }) {
             <DialogTrigger asChild>
                 <Button size="sm" variant="outline">
                     <Share2 />
-                    {t("shareDialog.trigger")}
+                    {t(source ? "shareDialog.share" : "shareDialog.trigger")}
                 </Button>
             </DialogTrigger>
             <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto overscroll-contain">
                 <DialogHeader>
-                    <DialogTitle>{t("shareDialog.title")}</DialogTitle>
+                    <DialogTitle className="truncate">
+                        {source
+                            ? t("shareDialog.machineTitle", { name: source.name })
+                            : t("shareDialog.title")}
+                    </DialogTitle>
                     <DialogDescription>
-                        {t("shareDialog.description", { command: "polaris share 3000" })}
+                        {source
+                            ? t("shareDialog.machineDescription")
+                            : t("shareDialog.description", { command: "polaris share 3000" })}
                     </DialogDescription>
                 </DialogHeader>
                 <form onSubmit={submit} className="flex flex-col gap-3">
-                    <Field
-                        label={`${t("shareDialog.server")} *`}
-                        hint={t("shareDialog.serverHint")}
-                    >
-                        <DeployTargetPicker
-                            scope="mine"
-                            value={serverId || null}
-                            onValueChange={setServerId}
-                            placeholder={t("dialog.pickServer")}
-                            aria-label={t("shareDialog.server")}
-                            localLabel={(server) => t("dialog.thisMachine", { name: server })}
-                        />
-                    </Field>
+                    {source ? null : (
+                        <Field
+                            label={`${t("shareDialog.server")} *`}
+                            hint={t("shareDialog.serverHint")}
+                        >
+                            <DeployTargetPicker
+                                scope="mine"
+                                value={serverId || null}
+                                onValueChange={setServerId}
+                                placeholder={t("dialog.pickServer")}
+                                aria-label={t("shareDialog.server")}
+                                localLabel={(server) => t("dialog.thisMachine", { name: server })}
+                            />
+                        </Field>
+                    )}
                     <Field label={`${t("shareDialog.port")} *`} error={portError}>
                         <Input
                             value={port}

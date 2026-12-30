@@ -12,6 +12,7 @@ import { useVmT } from "./i18n";
 import { Button, Input } from "@polaris/ui";
 import * as actions from "../actions/machines";
 import { hostUi } from "@polaris/app-host/client";
+import { PortsTab } from "./ports-tab";
 import { CopyDialog } from "./copy-dialog";
 import { SettingsTab } from "./settings-tab";
 import { ActivityList } from "./activity-list";
@@ -21,7 +22,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { InstanceUsage, SnapshotSummary } from "../lib/engine/types";
 import { objectName, kmsHost as kmsSchema, productKey as keySchema } from "../model/catalog";
 
-type Tab = "usage" | "snapshots" | "command" | "files" | "screen" | "log" | "terminal" | "activity" | "settings" | "license";
+type Tab = "usage" | "snapshots" | "command" | "files" | "screen" | "log" | "terminal" | "activity" | "ports" | "settings" | "license";
 
 const SCREEN_MS = 2_000;
 const USAGE_MS = 5_000;
@@ -40,7 +41,7 @@ export function bytesLabel(value: number | null): string {
     return `${size.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
 }
 
-export function MachinePanel({ connection, instance, manage, backups, onChanged }: { connection: ConnectionView; instance: MachineView; manage: boolean; backups: boolean; onChanged: () => void }) {
+export function MachinePanel({ connection, instance, manage, backups, ports, onChanged }: { connection: ConnectionView; instance: MachineView; manage: boolean; backups: boolean; ports: boolean; onChanged: () => void }) {
     const t = useVmT();
     const ref = { connectionId: connection.id, name: instance.name };
     const vm = instance.kind === "virtual-machine";
@@ -53,6 +54,8 @@ export function MachinePanel({ connection, instance, manage, backups, onChanged 
         ...(vm ? (["screen"] as const) : []),
         "log",
         ...(connection.console ? (["terminal"] as const) : []),
+        // The server it is on is where it is reached from, so it has to be the reader's own.
+        ...(ports && connection.console ? (["ports"] as const) : []),
         "activity",
         ...(manage ? (["settings", "license"] as const) : [])
     ];
@@ -82,6 +85,7 @@ export function MachinePanel({ connection, instance, manage, backups, onChanged 
             {tab === "command" && reachable && <CommandTab target={ref} onError={setError} />}
             {tab === "files" && reachable && <FilesTab target={ref} onError={setError} />}
             {tab === "activity" && <ActivityList connectionId={connection.id} instance={instance.name} onError={setError} />}
+            {tab === "ports" && <PortsTab target={ref} running={instance.running} onError={setError} />}
             {tab === "settings" && <SettingsTab target={ref} machine={instance} onError={setError} onChanged={onChanged} />}
             {tab === "screen" && <ScreenTab target={ref} running={instance.running} onError={setError} />}
             {tab === "log" && <LogTab target={ref} onError={setError} />}

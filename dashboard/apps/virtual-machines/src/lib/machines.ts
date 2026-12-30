@@ -14,6 +14,7 @@ import { APP_ID, forgetLicense } from "./store";
 import type { Readable, Writable } from "node:stream";
 import { BACKUP_COPY, type IncusEngine } from "./engine/incus";
 import { isMoving } from "./move-store";
+import { closeAll } from "./shares";
 import { refuse, VmRefusal, withEngine } from "./reach";
 import { catalogEntry, type CreateInput, type ResizeInput, type ScheduleInput } from "../model/catalog";
 import { EngineError, type CreateInstance, type ExecResult, type InstanceSummary, type MachineFile, type PowerAction } from "./engine/types";
@@ -271,6 +272,7 @@ export async function remove(actor: Actor, target: Target): Promise<void> {
     });
     await life.forgetIdle(target.connectionId, target.name);
     await forgetLicense(target.connectionId, target.name);
+    await closeAll(actor, target);
 }
 
 export async function snapshot(actor: Actor, target: Target, name: string, action: "create" | "restore" | "delete"): Promise<void> {

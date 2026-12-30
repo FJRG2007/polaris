@@ -6,7 +6,7 @@
     "description": "Virtual machines: create and run virtual machines and containers on Incus, from distribution images or your own installer ISO, with snapshots, a console and what each one uses. A section of Servers, installed from the store.",
     "polaris": {
         "id": "virtual-machines",
-        "hostApi": "1.26",
+        "hostApi": "1.33",
         "extension": "src/lib/extension.ts#virtualMachinesExtension",
         "assets": {
             "migrations": "migrations"

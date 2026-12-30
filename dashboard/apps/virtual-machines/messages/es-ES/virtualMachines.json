@@ -139,7 +139,8 @@
         "files": "Archivos",
         "activity": "Actividad",
         "settings": "Ajustes",
-        "needsRunning": "Enciende la máquina para trabajar en ella."
+        "needsRunning": "Enciende la máquina para trabajar en ella.",
+        "ports": "Puertos"
     },
     "usage": {
         "cpu": "CPU",
@@ -214,7 +215,9 @@
         "moving": "Esta máquina se está moviendo. Espera a que llegue.",
         "moveSame": "Ya está en ese hipervisor.",
         "moveChanged": "Ahora no se puede mover así. Revisa el traslado.",
-        "connectionMoving": "Se está moviendo una máquina desde o hacia este hipervisor. Espera a que acabe."
+        "connectionMoving": "Se está moviendo una máquina desde o hacia este hipervisor. Espera a que acabe.",
+        "portsNotYours": "Solo quien añadió este servidor a Polaris puede compartir puertos de sus máquinas.",
+        "noAddress": "Esta máquina aún no tiene dirección de red. Prueba en un momento."
     },
     "engine": {
         "unreachable": "El hipervisor no ha respondido.",
@@ -365,7 +368,8 @@
             "network": "Ese servidor no tiene la red en la que está esta máquina.",
             "hardware": "Esta máquina usa hardware del servidor en el que está.",
             "disk": "Esta máquina tiene más discos que el suyo, y esos no se pueden mover desde aquí.",
-            "memory": "Ese servidor no tiene suficiente memoria libre."
+            "memory": "Ese servidor no tiene suficiente memoria libre.",
+            "ports": "Deja de compartir antes los puertos de esta máquina: no podrían seguirla a ese servidor."
         },
         "submitLive": "Mover sin apagar",
         "submitShort": "Mover con un corte breve",
@@ -377,5 +381,9 @@
         "progress": "Moviendo a {to}",
         "progressSize": "Moviendo a {to}, {size} por ahora",
         "finishing": "Terminando de mover a {to}"
+    },
+    "ports": {
+        "description": "Da a un puerto de esta máquina una dirección en internet. La conserva si la máquina pasa a otro de tus servidores.",
+        "off": "Enciende la máquina para compartir un puerto. Lo ya compartido vuelve a responder al encenderla."
     }
 }

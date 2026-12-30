@@ -62,7 +62,7 @@ function keep(key: string, value: unknown): void {
     }
 }
 
-type Overview = { connections: ConnectionView[]; manage: boolean; backups: boolean };
+type Overview = { connections: ConnectionView[]; manage: boolean; backups: boolean; ports: boolean };
 type Power = "start" | "stop" | "restart" | "pause" | "resume";
 type Row = { connection: ConnectionView; machine: MachineView };
 
@@ -113,7 +113,7 @@ export function MachinesScreen({ initialConnection }: { initialConnection?: stri
     const loadOverview = useCallback(async () => {
         const answer = await actions.overviewAction();
         if (!answer.ok) return setError(answer.error);
-        const next = { connections: answer.connections, manage: answer.manage, backups: answer.backups };
+        const next = { connections: answer.connections, manage: answer.manage, backups: answer.backups, ports: answer.ports };
         setOverview(next);
         keep(OVERVIEW_KEY, next);
         setShown((current) => (next.connections.some((one) => one.id === current) ? current : ALL));
@@ -480,7 +480,7 @@ export function MachinesScreen({ initialConnection }: { initialConnection?: stri
                                         </Button>
                                     ))}
                             </div>
-                            <MachinePanel connection={opened.connection} instance={opened.machine} manage={manage} backups={overview?.backups ?? false} onChanged={() => void loadMachines(opened.connection.id)} />
+                            <MachinePanel connection={opened.connection} instance={opened.machine} manage={manage} backups={overview?.backups ?? false} ports={overview?.ports ?? false} onChanged={() => void loadMachines(opened.connection.id)} />
                         </div>
                         <DialogFooter>
                             <Button variant="outline" onClick={() => setOpen(null)}>

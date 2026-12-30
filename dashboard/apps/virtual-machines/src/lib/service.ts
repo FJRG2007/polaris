@@ -20,6 +20,8 @@ import * as moves from "./moves";
 import { ofConnection, type MoveStage } from "./move-store";
 import type { MoveMode, MovePlan } from "./move-plan";
 import * as life from "./life-store";
+import * as shares from "./shares";
+import { list as listShares } from "./share-store";
 import * as machines from "./machines";
 import { own } from "./own-permission";
 import { openSecret, sealSecret } from "./secrets";
@@ -80,10 +82,11 @@ function view(row: store.ConnectionRow, user: SessionUser): ConnectionView {
     };
 }
 
-export async function listConnections(): Promise<{ connections: ConnectionView[]; manage: boolean; backups: boolean }> {
+export async function listConnections(): Promise<{ connections: ConnectionView[]; manage: boolean; backups: boolean; ports: boolean }> {
     const user = await requireUse();
     const rows = await store.listConnections();
-    return { connections: rows.map((row) => view(row, user)), manage: await canManage(user), backups: user.isAdmin };
+    const [manage, share] = await Promise.all([canManage(user), host.machinePorts.mayShare()]);
+    return { connections: rows.map((row) => view(row, user)), manage, backups: user.isAdmin, ports: manage && share };
 }
 
 /** The reader's own enrolled servers, for "Use one of my servers". */
@@ -349,6 +352,23 @@ export async function setIdle(target: machines.Target, minutes: number | null): 
 
 export async function deleteInstance(connectionId: string, name: string): Promise<void> {
     await machines.remove((await requireManage()).id, { connectionId, name });
+}
+
+/** Its ports on addresses of their own, of those the reader opened. */
+export async function ports(target: machines.Target) {
+    const user = await requireManage();
+    const own = (await listShares(target.connectionId, target.name)).filter((one) => one.owner_id === user.id);
+    return host.machinePorts.portsOf(own.map((one) => one.share_id));
+}
+
+export async function openPort(target: machines.Target, input: unknown): Promise<{ readonly error: string | null }> {
+    return shares.open((await requireManage()).id, target, input);
+}
+
+export async function closePort(target: machines.Target, shareId: string): Promise<{ readonly error: string | null }> {
+    const user = await requireManage();
+    const row = (await listShares(target.connectionId, target.name)).find((one) => one.share_id === shareId && one.owner_id === user.id);
+    return { error: row ? await shares.close(user.id, row) : null };
 }
 
 export async function usage(connectionId: string, name: string): Promise<InstanceUsage> {

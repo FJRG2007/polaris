@@ -139,7 +139,8 @@
         "files": "Files",
         "activity": "Activity",
         "settings": "Settings",
-        "needsRunning": "Turn the machine on to work in it."
+        "needsRunning": "Turn the machine on to work in it.",
+        "ports": "Ports"
     },
     "usage": {
         "cpu": "CPU",
@@ -214,7 +215,9 @@
         "moving": "This machine is being moved. Wait until it has arrived.",
         "moveSame": "It is already on that hypervisor.",
         "moveChanged": "It cannot be moved that way now. Check the move again.",
-        "connectionMoving": "A machine is being moved to or from this hypervisor. Wait until it ends."
+        "connectionMoving": "A machine is being moved to or from this hypervisor. Wait until it ends.",
+        "portsNotYours": "Only the person who added this server to Polaris can share ports of its machines.",
+        "noAddress": "This machine has no network address yet. Try again in a moment."
     },
     "engine": {
         "unreachable": "The hypervisor did not answer.",
@@ -365,7 +368,8 @@
             "network": "That server does not have the network this machine is on.",
             "hardware": "This machine uses hardware of the server it is on.",
             "disk": "This machine has more disks than its own, and those cannot be moved from here.",
-            "memory": "That server does not have enough free memory for it."
+            "memory": "That server does not have enough free memory for it.",
+            "ports": "Stop sharing this machine's ports first: they could not follow it to that server."
         },
         "submitLive": "Move without stopping",
         "submitShort": "Move with a short stop",
@@ -377,5 +381,9 @@
         "progress": "Moving to {to}",
         "progressSize": "Moving to {to}, {size} so far",
         "finishing": "Finishing the move to {to}"
+    },
+    "ports": {
+        "description": "Give a port of this machine an address on the internet. It keeps it when the machine moves to another of your servers.",
+        "off": "Turn the machine on to share one of its ports. What is already shared answers again when it is on."
     }
 }

@@ -19,13 +19,8 @@ import { getTranslations } from "@/lib/i18n/request";
 import * as tunnels from "@/lib/deploy/wireguard/tunnel-service";
 import * as shares from "@/lib/deploy/wireguard/share-service";
 import { prisma } from "@polaris/db";
-import {
-    SHARE_ACCESS,
-    SHARE_MAX_SECONDS,
-    SHARE_PROTOCOLS,
-    shareNameSchema,
-    sharePortSchema
-} from "@polaris/core";
+import { shareFailure } from "@/lib/deploy/wireguard/machine-ports";
+import { chosen, serverShareSchema } from "@/lib/deploy/wireguard/share-input";
 
 const TUNNELS_PATH = "/apps/tunnels";
 
@@ -131,37 +126,6 @@ export async function tunnelStatusesAction(
 // Port shares
 // ---------------------------------------------------------------------------
 
-const serverShareSchema = z
-    .object({
-        originServerId: z.string().uuid(),
-        port: sharePortSchema,
-        protocol: z.enum(SHARE_PROTOCOLS),
-        name: z.union([z.literal(""), shareNameSchema]).optional(),
-        access: z.enum(SHARE_ACCESS),
-        password: z.string().max(200).optional(),
-        orgId: z.string().uuid().optional(),
-        /** Seconds, or absent to keep it until stopped. */
-        expiresIn: z.number().int().min(60).max(SHARE_MAX_SECONDS).optional(),
-        confirmPublic: z.boolean()
-    })
-    .superRefine((input, ctx) => {
-        if (input.access === "password" && (input.password ?? "").length < 8)
-            ctx.addIssue({ code: "custom", path: ["password"], message: "password" });
-        if (input.access === "org" && !input.orgId)
-            ctx.addIssue({ code: "custom", path: ["orgId"], message: "org" });
-        if (input.access !== "public" && input.protocol !== "http")
-            ctx.addIssue({ code: "custom", path: ["access"], message: "access" });
-        if (input.protocol === "http" && input.access === "public" && !input.confirmPublic)
-            ctx.addIssue({ code: "custom", path: ["confirmPublic"], message: "confirm" });
-    });
-
-async function shareFailure(caught: unknown, where: string): Promise<string> {
-    const t = await getTranslations("tunnels");
-    if (caught instanceof shares.ShareRefusal) return t(`shareRefusals.${caught.code}`, caught.params);
-    console.error(`[shares] ${where} failed`, caught);
-    return t("shareRefusals.generic");
-}
-
 /** Share a port of one of the owner's servers: both ends run as containers. */
 export async function openServerShareAction(input: unknown): Promise<Reply & { id?: string }> {
     const user = await requirePermission("deploy.manage");
@@ -175,13 +139,7 @@ export async function openServerShareAction(input: unknown): Promise<Reply & { i
         });
         if (!server) throw new shares.ShareRefusal("noServer");
         const opened = await shares.openShare(user.id, {
-            port: data.port,
-            protocol: data.protocol,
-            name: data.name ? data.name : undefined,
-            access: data.access,
-            password: data.access === "password" ? data.password : undefined,
-            orgId: data.access === "org" ? data.orgId : undefined,
-            expiresIn: data.expiresIn,
+            ...chosen(data),
             keep: true,
             origin: "server",
             originLabel: server.name,

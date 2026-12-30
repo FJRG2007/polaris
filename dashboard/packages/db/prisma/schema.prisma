@@ -19397,6 +19397,9 @@ model PortShare {
     originLabel          String
     // Set for a share whose other end runs on one of the owner's servers.
     originTargetId       String?   @db.Uuid
+    // The address the port is on when it belongs to a machine that server runs; null
+    // for a port of the server itself.
+    originHost           String?
     // public | password | org
     access               String    @default("public")
     // scrypt$<salt>$<hash>, base64; only for access = password.

@@ -3,8 +3,9 @@
  * `/apps/servers/virtual-machines` and its manifest files them into the Servers rail; it
  * answers the MCP tools its manifest declares, draws one Overview card, and
  * lets Backups copy whole machines and
- * put them back, and runs three jobs: one closes what a restart cut short, one pauses the machines
- * set to pause when nobody uses them, one finishes the moves left half way. Nothing runs until a hypervisor
+ * put them back, and runs four jobs: one closes what a restart cut short, one pauses the machines
+ * set to pause when nobody uses them, one finishes the moves left half way, one keeps the ports
+ * shared of a machine leading to it. Nothing runs until a hypervisor
  * is connected, and every part loads its code only when used.
  */
 
@@ -71,6 +72,12 @@ export const virtualMachinesExtension: AppExtension = {
             everyMs: MINUTE,
             leaseMs: 30 * MINUTE,
             run: async () => (await import("./moves")).recover()
+        },
+        {
+            key: "virtual-machines-ports",
+            everyMs: MINUTE,
+            leaseMs: 5 * MINUTE,
+            run: async () => (await import("./shares")).follow()
         }
     ]
 };

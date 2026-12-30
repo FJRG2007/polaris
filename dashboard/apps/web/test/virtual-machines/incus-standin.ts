@@ -177,9 +177,9 @@ export async function startIncusStandIn(): Promise<StandIn> {
                     if (named(asked.name) && !asked.source.refresh) return error(409, "already exists");
                     const id = nextId();
                     return moving(
-                        moves.receive(id, Boolean(asked.source.live), (disk) => {
+                        moves.receive(id, Boolean(asked.source.live), (disk, addresses) => {
                             state.instances = state.instances.filter((one) => one.name !== asked.name);
-                            state.instances.push({ ...asked, disk, source: undefined, expanded_devices: asked, status: asked.source.live ? "Running" : "Stopped" });
+                            state.instances.push({ ...asked, disk, addresses, source: undefined, expanded_devices: asked, status: asked.source.live ? "Running" : "Stopped" });
                         }),
                         id
                     );
@@ -225,7 +225,9 @@ export async function startIncusStandIn(): Promise<StandIn> {
                 return async();
             } else if (machine && part === "state" && req.method === "GET") {
                 const counters = state.counters[machineName] ?? { cpu: 0, bytes: 0 };
-                return sync({ cpu: { usage: counters.cpu * 1e9 }, network: { eth0: { addresses: [], counters: { bytes_received: counters.bytes, bytes_sent: 0 } } } });
+                const { addresses = [], inside = {} } = machine as { addresses?: object[]; inside?: object };
+                const hwaddr = (machine.config as Record<string, string> | undefined)?.["volatile.eth0.hwaddr"];
+                return sync({ cpu: { usage: counters.cpu * 1e9 }, network: { ...inside, eth0: { hwaddr, addresses, counters: { bytes_received: counters.bytes, bytes_sent: 0 } } } });
             } else if (machine && part === "snapshots" && (req.method === "POST" || req.method === "DELETE")) return async();
             if (part === "exec" && req.method === "POST") {
                 const base = `/1.0/instances/${machineName}/logs/exec-output`;

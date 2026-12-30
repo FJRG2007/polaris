@@ -21,6 +21,8 @@ import {
     licenseSchema,
     operationsSchema,
     pathSchema,
+    portCloseSchema,
+    portShareSchema,
     powerSchema,
     resizeSchema,
     scheduleSchema,
@@ -222,6 +224,24 @@ export async function snapshotAction(input: unknown, action: unknown): Promise<O
         await service.snapshotAction(parsed.data.connectionId, parsed.data.name, parsed.data.snapshot, verb.data);
         return {};
     });
+}
+
+export async function portsAction(input: unknown): Promise<Outcome<{ ports: Awaited<ReturnType<typeof service.ports>> }>> {
+    const parsed = instanceRef.safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(async () => ({ ports: await service.ports(parsed.data) }));
+}
+
+export async function openPortAction(input: unknown): Promise<Outcome<{ refused: string | null }>> {
+    const parsed = portShareSchema.safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(async () => ({ refused: (await service.openPort(parsed.data, parsed.data.share)).error }));
+}
+
+export async function closePortAction(input: unknown): Promise<Outcome<{ refused: string | null }>> {
+    const parsed = portCloseSchema.safeParse(input);
+    if (!parsed.success) return invalid();
+    return outcome(async () => ({ refused: (await service.closePort(parsed.data, parsed.data.shareId)).error }));
 }
 
 export async function consoleLogAction(input: unknown): Promise<Outcome<{ log: string }>> {
