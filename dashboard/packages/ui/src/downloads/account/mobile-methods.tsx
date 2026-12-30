@@ -47,6 +47,7 @@ export function MobileMethods({
     android,
     ios,
     paid,
+    serverUrl,
     webApp = false
 }: {
     repo: string;
@@ -57,6 +58,8 @@ export function MobileMethods({
     /** Installing with the operator's own Apple account, which only a Polaris
      *  can do; the public site has none and shows the IPA instead. */
     paid?: ReactNode;
+    /** This Polaris's public address, or null for the one the page is on. */
+    serverUrl: string | null | Promise<string | null>;
     /** Whether this page is served by a Polaris, which can then be added to the
      *  Home Screen; the public site cannot. */
     webApp?: boolean;
@@ -70,9 +73,20 @@ export function MobileMethods({
     const [address, setAddress] = useState("");
 
     useEffect(() => {
-        setAddress(window.location.origin);
         if (isApplePhone(navigator.userAgent, navigator.maxTouchPoints ?? 0)) setPhone("ios");
     }, []);
+
+    // Settled here, not behind a boundary of its own: that would remount the card
+    // and drop the picks when the address arrives.
+    useEffect(() => {
+        let current = true;
+        void Promise.resolve(serverUrl).then((url) => {
+            if (current) setAddress((url ?? window.location.origin).replace(/\/+$/, ""));
+        });
+        return () => {
+            current = false;
+        };
+    }, [serverUrl]);
 
     const guide = (
         <a href={publicDocHref(locale, MOBILE_GUIDE)} target="_blank" rel="noreferrer" className={LINK}>
