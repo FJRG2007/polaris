@@ -24,7 +24,7 @@ checked per protocol.
 | shelly-local | Gen2 WebSocket; Gen1 polled | Gen2 WebSocket (aioshelly) | Fixed, BUG-0513 |
 | matter | The Matter server's subscription, over the bridge | python-matter-server events (matterjs-server; HA matter) | Fixed, BUG-0514 |
 | philips-coap | CoAP observe held on each unit | CoAP observe (philips-airctrl; HA ha-philips-airpurifier) | Fixed, BUG-0515 |
-| philips-cloud (and its kitchen appliances) | Poll | MQTT (`philips-cloud-link.ts`) | Wrong, BUG-0516 |
+| philips-cloud (and its kitchen appliances) | The apps' MQTT links, per device | MQTT (NikGro, Yooork integrations) | Fixed, BUG-0516 |
 | lg-thinq | Poll | MQTT (pythinqconnect) | Wrong, BUG-0517 |
 | androidtv | Poll | Remote v2 (androidtvremote2) | Wrong, BUG-0518 |
 | roku | Poll | None confirmed | Unverified |

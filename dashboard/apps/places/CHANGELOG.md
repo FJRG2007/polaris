@@ -2,6 +2,7 @@
 
 Newest first. The first item is what Settings -> Apps shows beside an update.
 
+- 0.1.10: A change at a Philips unit reached through the cloud now reaches automations as it happens.
 - 0.1.9: A button pressed on a Philips air unit now reaches automations as it happens.
 - 0.1.8: A change at a Matter device or button now reaches automations as it happens.
 - 0.1.7: A second-generation Shelly pressed at the wall now reaches automations as it happens.
