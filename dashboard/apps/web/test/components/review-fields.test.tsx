@@ -60,7 +60,7 @@ describe("ListField", () => {
 describe("ReviewFields", () => {
     it("shows an inherited list and lets this tier take it over and give it back", () => {
         render(<Harness initial={core.INHERIT_REVIEW} />, { wrapper: MessagesWrapper });
-        expect(screen.getByText("Inherited: dependabot[bot]")).toBeTruthy();
+        expect(screen.getByText("dependabot[bot] (default)")).toBeTruthy();
         const overrides = screen.getAllByRole("button", { name: "Set here" });
         // Target branches, labels, title words, authors, never answer - in that order.
         fireEvent.click(overrides[3]!);

@@ -21,7 +21,7 @@ import { useConfirm } from "@/components/confirm-dialog";
 import Link from "next/link";
 import { CutNote, ShowMore, useVisible } from "../port-filter";
 import { RouterStatusView } from "./router-status";
-import { ROUTER_SECTIONS, routerPath } from "./sections";
+import { routerPath } from "./sections";
 import { ReadFailure } from "../read-failure";
 import { forgetPlanDrafts } from "./plan-draft";
 import { AddEquipmentDialog } from "./add-equipment-dialog";
@@ -441,7 +441,11 @@ function EquipmentCard({
                     reading.reading.kind === "routeros" ? (
                         <>
                             <RouterStatusView status={reading.reading.status} t={t} />
-                            <RouterSectionLinks routerId={item.id} t={t} />
+                            <ui.Button size="sm" className="w-fit" asChild>
+                                <Link href={routerPath(item.id)}>
+                                    {t("equipment.sections.overview")}
+                                </Link>
+                            </ui.Button>
                         </>
                     ) : (
                         <UnifiStatusView status={reading.reading.status} t={t} />
@@ -450,26 +454,6 @@ function EquipmentCard({
             </ui.CardBody>
             {confirmElement}
         </ui.Card>
-    );
-}
-
-/** The pages of a router, one link each: the list opens a router, it does not hold it. */
-function RouterSectionLinks({ routerId, t }: { routerId: string; t: Translate }) {
-    return (
-        <nav className="flex min-w-0 flex-wrap gap-2" aria-label={t("equipment.sections.label")}>
-            {ROUTER_SECTIONS.map((section) => (
-                <ui.Button
-                    key={section.id}
-                    size="sm"
-                    variant={section.id === "overview" ? "primary" : "outline"}
-                    asChild
-                >
-                    <Link href={routerPath(routerId, section.id)}>
-                        {t(`equipment.sections.${section.id}`)}
-                    </Link>
-                </ui.Button>
-            ))}
-        </nav>
     );
 }
 

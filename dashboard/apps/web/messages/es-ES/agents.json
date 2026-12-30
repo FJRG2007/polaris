@@ -873,7 +873,7 @@
     "settingsFields": {
         "on": "Sí",
         "off": "No",
-        "inherit": "Heredado: {value}",
+        "inherit": "{value} (base)",
         "pullRequests": "Pull requests",
         "pullRequestsHint": "Si una pull request puede iniciar una ejecución. Quien mencione la app en un comentario recibe respuesta igualmente.",
         "issues": "Issues",
@@ -1051,6 +1051,19 @@
         "readyHint": "Las pull requests nuevas se revisan al abrirse. Cámbialo en cada repositorio."
     },
     "defaultsCard": {
+        "fromHere": "Propio aquí",
+        "fromBelow": "De {from}",
+        "fromProvider": "1.er proveedor conectado",
+        "whatTitle": "Qué revisa",
+        "whereTitle": "Dónde y cómo corre",
+        "changed": "Propio",
+        "automatic": "Auto",
+        "byVisibility": "Por acceso",
+        "key": {
+            "own": "Tu clave {provider}",
+            "instance": "Común: {provider}",
+            "none": "Sin clave {provider}"
+        },
         "scopes": {
             "all": "Todo",
             "policies": "Solo políticas"
@@ -1062,12 +1075,11 @@
         "removeNamed": "Quitar los ajustes de {title}",
         "remove": "Quitar estos ajustes",
         "inheritsThis": "Todo lo de abajo hereda esto",
-        "intro": "Lo que quede en Heredar viene de {from}. Un repositorio puede seguir sobrescribiendo cualquier cosa.",
+        "intro": "Lo marcado (base) viene de {from}. Un repositorio puede cambiarlo.",
         "publicRepos": "Repositorios públicos",
         "privateRepos": "Repositorios privados",
         "pullRequestsHint": "Si una pull request puede iniciar una ejecución. Una mención directa se responde igualmente.",
         "enigmaHint": "Instala tus políticas, convenciones y guardarraíles en cada agente antes de que empiece.",
-        "inherit": "Heredar",
         "howMuch": "Cuánto de él",
         "subagents": "Modelos de subagentes",
         "subagentsHint": "Por tarea manda las búsquedas a un modelo rápido y deja planificar a uno potente.",

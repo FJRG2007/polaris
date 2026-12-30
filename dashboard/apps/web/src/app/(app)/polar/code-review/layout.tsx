@@ -1,8 +1,7 @@
-/** Polar's Code review section: its heading and the pages beneath it. */
+/** Polar's Code review section: its heading. Its pages are listed in Polar's sidebar. */
 
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
-import { SectionNav } from "./section-nav";
 import { requireCodeReviewAccess } from "./access";
 import { PAGE_BLEED, PageHeader, cn } from "@polaris/ui";
 import { PolarSideFrame } from "@/components/polar/polar-side-frame";
@@ -29,7 +28,6 @@ export default async function CodeReviewLayout({ children }: { children: ReactNo
                             title={t("codeReview.title")}
                             description={t("codeReview.intro")}
                         />
-                        <SectionNav />
                         {children}
                     </div>
                 </PolarSideFrame>

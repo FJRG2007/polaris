@@ -873,7 +873,7 @@
     "settingsFields": {
         "on": "On",
         "off": "Off",
-        "inherit": "Inherited: {value}",
+        "inherit": "{value} (default)",
         "pullRequests": "Pull requests",
         "pullRequestsHint": "Whether a pull request can start a run. Somebody naming the app in a comment still gets an answer either way.",
         "issues": "Issues",
@@ -1051,6 +1051,19 @@
         "readyHint": "New pull requests are reviewed as soon as they open. Change it in each repository."
     },
     "defaultsCard": {
+        "fromHere": "Chosen here",
+        "fromBelow": "From {from}",
+        "fromProvider": "First connected provider",
+        "whatTitle": "What it reviews",
+        "whereTitle": "Where and how it runs",
+        "changed": "Changed",
+        "automatic": "Automatic",
+        "byVisibility": "By visibility",
+        "key": {
+            "own": "Your {provider} key",
+            "instance": "Shared {provider} key",
+            "none": "No {provider} key connected"
+        },
         "scopes": {
             "all": "Everything",
             "policies": "Policies only"
@@ -1062,12 +1075,11 @@
         "removeNamed": "Remove the settings for {title}",
         "remove": "Remove these settings",
         "inheritsThis": "Everything below inherits this",
-        "intro": "Anything left on Inherit comes from {from}. A repository can still override any of it.",
+        "intro": "Anything marked (default) comes from {from}. A repository can still override any of it.",
         "publicRepos": "Public repositories",
         "privateRepos": "Private repositories",
         "pullRequestsHint": "Whether a pull request can start a run. A direct mention is answered either way.",
         "enigmaHint": "Installs your policies, conventions and guardrails into every agent before it starts.",
-        "inherit": "Inherit",
         "howMuch": "How much of it",
         "subagents": "Models for subagents",
         "subagentsHint": "By task sends searching to a fast model and keeps planning on a strong one.",

@@ -6,10 +6,11 @@
  * me" is nearly always one click away from the alert that did not arrive.
  */
 
+import { usePageSections } from "@/components/page-sections";
 import type { AppHoldId, NotificationHolds, QuietHours } from "@polaris/core";
 import { useState } from "react";
 import { Bell, SlidersHorizontal } from "lucide-react";
-import { cn, ScrollRow, settingType } from "@polaris/ui";
+import { cn, settingType } from "@polaris/ui";
 import type { NotificationRule } from "@polaris/core";
 import type { DeliveryView } from "@/lib/notification-service";
 import type { DestinationView } from "@/lib/notifications/destinations";
@@ -67,6 +68,13 @@ export function NotificationsPageView({
         { id: "settings" as const, label: t("tabs.delivery"), icon: SlidersHorizontal }
     ];
 
+    usePageSections("notifications", {
+        heading: t("title"),
+        sections: tabs,
+        current: tab,
+        onSelect: (id) => setTab(id as typeof tab)
+    });
+
     return (
         <div className="flex flex-col gap-4">
             {paused?.on ? (
@@ -87,26 +95,6 @@ export function NotificationsPageView({
                     </p>
                 </div>
             ) : null}
-            <ScrollRow className="no-scrollbar flex gap-1 border-b border-border">
-                {tabs.map((entry) => (
-                    <button
-                        key={entry.id}
-                        type="button"
-                        onClick={() => setTab(entry.id)}
-                        aria-current={tab === entry.id ? "page" : undefined}
-                        className={cn(
-                            settingType.body,
-                            "-mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 transition-colors",
-                            tab === entry.id
-                                ? "border-primary text-foreground"
-                                : "border-transparent text-muted-foreground hover:text-foreground"
-                        )}
-                    >
-                        <entry.icon className="size-4" />
-                        {entry.label}
-                    </button>
-                ))}
-            </ScrollRow>
 
             {tab === "history" ? <NotificationsView /> : null}
             {tab === "settings" ? (

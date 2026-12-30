@@ -39,7 +39,9 @@ export function ReviewSetup({
     platform,
     pools,
     providers,
-    notes
+    notes,
+    fallbackModel,
+    keys
 }: {
     /** Null when this person never saved one: everything inherits. */
     tier: AgentDefaultsView | null;
@@ -47,6 +49,8 @@ export function ReviewSetup({
     pools: Array<{ id: string; name: string }>;
     providers: string[];
     notes: ExecutionNote[];
+    fallbackModel: string;
+    keys: Readonly<Record<string, "own" | "instance">>;
 }) {
     const t = useTranslations("agents");
     const tp = useTranslations("polar");
@@ -66,6 +70,9 @@ export function ReviewSetup({
                 inherited={core.resolveAgentPolicy(overrideOf(platform))}
                 inheritedReview={core.resolveReview(platform.review)}
                 inheritedFrom={t("settings.fromDeployment")}
+                below={[platform]}
+                fallbackModel={fallbackModel}
+                keys={keys}
                 pools={pools}
                 providers={providers}
                 loadModels={agentModelChoices}

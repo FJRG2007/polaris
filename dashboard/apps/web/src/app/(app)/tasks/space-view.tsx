@@ -10,6 +10,7 @@
  * optional.
  */
 
+import { usePageSections } from "@/components/page-sections";
 import Link from "next/link";
 import * as actions from "./actions";
 import { useRouter } from "next/navigation";
@@ -25,7 +26,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { AutomationsPanel, FormsPanel } from "./automations-panel";
 import type { AutomationView } from "@/lib/tasks/automation-service";
 import { TransferButton } from "@/components/transfer/transfer-button";
-import { GripVertical, Hash, Pencil, Plus, Search, Trash2, UserPlus } from "lucide-react";
+import { GripVertical, Hash, Pencil, Plus, Search, Trash2, UserPlus, LayoutDashboard, CircleDot, TextCursorInput, Tag, Users, Zap, ClipboardList, type LucideIcon } from "lucide-react";
 import { AccessDialog } from "./access-dialog";
 import { findListed } from "@/lib/list-entry";
 import {
@@ -104,12 +105,28 @@ function visibilityLine(
         : t("space.visibility.orgMembers", { org: props.orgName });
 }
 
+const TAB_ICONS: Record<Tab, LucideIcon> = {
+    Overview: LayoutDashboard,
+    Statuses: CircleDot,
+    Fields: TextCursorInput,
+    Tags: Tag,
+    People: Users,
+    Automations: Zap,
+    Forms: ClipboardList
+};
+
 export function SpaceScreen(props: SpaceScreenProps) {
     const t = useTranslations("tasks");
     const [tab, setTab] = useState<Tab>(
         TABS.includes(props.initialTab as Tab) ? (props.initialTab as Tab) : "Overview"
     );
     const [error, setError] = useState("");
+    usePageSections("task-space", {
+        heading: props.name,
+        sections: TABS.map((id) => ({ id, icon: TAB_ICONS[id], label: t(`space.tabs.${id}`) })),
+        current: tab,
+        onSelect: (id) => setTab(id as Tab)
+    });
 
     const listRefs = props.lists.map((list) => ({ id: list.id, name: list.name }));
     const ruleContext = {
@@ -143,25 +160,6 @@ export function SpaceScreen(props: SpaceScreenProps) {
             {props.description && (
                 <p className="max-w-2xl text-sm text-muted-foreground">{props.description}</p>
             )}
-
-            <nav className="flex gap-1 overflow-x-auto overscroll-x-contain shadow-[inset_0_-1px_0_hsl(var(--border))] [scrollbar-width:none]">
-                {TABS.map((entry) => (
-                    <button
-                        key={entry}
-                        type="button"
-                        onClick={() => setTab(entry)}
-                        aria-current={tab === entry}
-                        className={cn(
-                            "shrink-0 whitespace-nowrap border-b-2 px-3 py-1.5 text-sm transition-colors [@media(pointer:coarse)]:py-2.5",
-                            tab === entry
-                                ? "border-primary font-medium text-foreground"
-                                : "border-transparent text-muted-foreground hover:text-foreground"
-                        )}
-                    >
-                        {t(`space.tabs.${entry}`)}
-                    </button>
-                ))}
-            </nav>
 
             {error && (
                 <p

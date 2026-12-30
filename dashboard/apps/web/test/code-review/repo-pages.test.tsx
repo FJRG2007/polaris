@@ -13,7 +13,7 @@ import type { AgentRepoView } from "@/lib/agents/agent-repo-service";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { codeSourcesFor, polarSourcesFor } from "@/lib/polar/agents/code-sources";
 import userEvent from "@testing-library/user-event";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, within, waitFor } from "@testing-library/react";
 
 const mocks = vi.hoisted(() => ({
     update: vi.fn(),
@@ -38,7 +38,7 @@ vi.mock("@/app/(app)/polar/code-review/agent-polls", () => ({
     repoAdvice: mocks.advice
 }));
 
-import { RepoNav } from "@/app/(app)/polar/code-review/repositories/[repoId]/repo-nav";
+import { CodeReviewNav } from "@/components/polar/code-review-nav";
 import { ModelSection } from "@/app/(app)/polar/code-review/repositories/[repoId]/sections-run";
 import {
     isRepoSection,
@@ -156,8 +156,10 @@ describe("the routes of a repository", () => {
 
 describe("the tabs", () => {
     it("link Overview and every section, and mark the page you are on", () => {
-        render(<RepoNav repoId="repo-1" />, { wrapper: MessagesWrapper });
-        const links = screen.getAllByRole("link");
+        render(<CodeReviewNav />, { wrapper: MessagesWrapper });
+        const links = within(
+            screen.getByRole("list", { name: "Repository pages" })
+        ).getAllByRole("link");
         expect(links.map((link) => link.getAttribute("href"))).toEqual([
             repoPath("repo-1"),
             ...REPO_SECTIONS.map((section) => repoPath("repo-1", section))

@@ -9,6 +9,7 @@
  * re-validated server-side; this view only reflects the result.
  */
 
+import { usePageSections } from "@/components/page-sections";
 import { dropPointDepartures } from "../drop-point-departures";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -49,7 +50,6 @@ import {
     Users
 } from "lucide-react";
 import {
-    cn,
     Card,
     Badge,
     Input,
@@ -63,7 +63,6 @@ import {
     DialogDescription,
     Checkbox,
     DateInput,
-    ScrollRow,
     useResetOnOpen,
     useToast
 } from "@polaris/ui";
@@ -306,6 +305,16 @@ export function DropPointDetail({
             count: visitors.length
         }
     ];
+    usePageSections("drop-point", {
+        heading: config.title,
+        sections: tabs.map((entry) => ({
+            id: entry.id,
+            icon: entry.icon,
+            label: entry.count === null ? entry.label : `${entry.label} (${entry.count})`
+        })),
+        current: tab,
+        onSelect: (id) => setTab(id as typeof tab)
+    });
 
     return (
         <div className="mx-auto flex max-w-3xl flex-col gap-4">
@@ -379,29 +388,6 @@ export function DropPointDetail({
                     </Button>
                 </div>
             </div>
-
-            <ScrollRow className="no-scrollbar flex gap-1 border-b border-border">
-                {tabs.map((entry) => (
-                    <button
-                        key={entry.id}
-                        type="button"
-                        onClick={() => setTab(entry.id)}
-                        aria-current={tab === entry.id ? "page" : undefined}
-                        className={cn(
-                            "-mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-sm transition-colors",
-                            tab === entry.id
-                                ? "border-primary text-foreground"
-                                : "border-transparent text-muted-foreground hover:text-foreground"
-                        )}
-                    >
-                        <entry.icon className="size-4" />
-                        {entry.label}
-                        {entry.count !== null ? (
-                            <span className="text-xs text-muted-foreground">({entry.count})</span>
-                        ) : null}
-                    </button>
-                ))}
-            </ScrollRow>
 
             {tab === "overview" ? <OverviewTab config={config} /> : null}
             {tab === "files" ? (

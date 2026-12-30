@@ -7,7 +7,7 @@
  * narrow screen it opens from the top bar's menu button, as on /polar.
  */
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useWide } from "@/components/polar/use-wide";
 import { listsCodeSessions } from "@/lib/polar/code-history";
 import { usePolarCode } from "@/components/polar/polar-code";
@@ -26,6 +26,8 @@ export function PolarSideFrame({ children }: { children: ReactNode }) {
     const wide = useWide();
     const [hidden, setHidden] = useState(false);
     const [drawer, setDrawer] = useState(false);
+    const pathname = usePathname();
+    useEffect(() => setDrawer(false), [pathname]);
     useEffect(() => setHidden(readStored(SIDEBAR_KEY) === "hidden"), []);
     const sidebar = usePolarSidebar({
         enabled: wide ? !hidden : drawer,

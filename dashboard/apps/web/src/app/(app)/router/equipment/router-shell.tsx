@@ -1,10 +1,10 @@
 "use client";
 
 /**
- * The frame of one router's pages: where it is, what it is, and the sections as
- * links. The nav needs nothing but the id, so it paints at once; the name and
- * address fill in from the cached list, and a router that is not in it (removed
- * elsewhere, a wrong link) says so with the way back instead of an empty page.
+ * The frame of one router's pages: where it is and what it is. Its sections are
+ * in Router's sidebar (`../router-rail`). The name and address fill in from the
+ * cached list, and a router that is not in it (removed elsewhere, a wrong link)
+ * says so with the way back instead of an empty page.
  */
 
 import type { EquipmentList } from "../first-list";
@@ -12,11 +12,10 @@ import Link from "next/link";
 import { useEffect, type ReactNode } from "react";
 import * as ui from "@polaris/ui";
 import { ArrowLeft, RefreshCw, Router } from "lucide-react";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { providerOf } from "@/lib/router/equipment/providers";
 import { RouterDeviceProvider, useRouterDevice } from "./router-device";
-import { ROUTER_SECTIONS, routerPath } from "./sections";
 
 export function RouterShell({
     routerId,
@@ -36,7 +35,6 @@ export function RouterShell({
 
 function Frame({ children }: { children: ReactNode }) {
     const t = useTranslations("router");
-    const pathname = usePathname();
     const navigate = useRouter();
     const { routerId, item, missing, message, loading, reload } = useRouterDevice();
     const provider = item ? providerOf(item.kind) : null;
@@ -89,31 +87,6 @@ function Frame({ children }: { children: ReactNode }) {
                     </ui.Button>
                 </div>
             </div>
-            <nav
-                className="flex flex-wrap gap-1 border-b border-border pb-2"
-                aria-label={t("equipment.sections.label")}
-            >
-                {ROUTER_SECTIONS.map((section) => {
-                    const href = routerPath(routerId, section.id);
-                    const current = pathname === href;
-                    return (
-                        <Link
-                            key={section.id}
-                            href={href}
-                            aria-current={current ? "page" : undefined}
-                            className={ui.cn(
-                                ui.settingType.body,
-                                "whitespace-nowrap rounded-md px-2.5 py-1",
-                                current
-                                    ? "bg-card font-medium text-foreground"
-                                    : "text-muted-foreground hover:bg-card hover:text-foreground"
-                            )}
-                        >
-                            {t(`equipment.sections.${section.id}`)}
-                        </Link>
-                    );
-                })}
-            </nav>
             {message && !loading ? (
                 <p role="alert" className="min-w-0 text-sm text-danger">
                     {message}

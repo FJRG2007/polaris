@@ -89,6 +89,7 @@ export function SettingsView({
                     inheritedFrom={
                         row.scope === GENERAL ? t("settings.fromDeployment") : t("settings.fromAll")
                     }
+                    below={row.scope === GENERAL ? [platform] : [general, platform]}
                     pools={pools}
                     providers={providers}
                     loadModels={agentModelChoices}

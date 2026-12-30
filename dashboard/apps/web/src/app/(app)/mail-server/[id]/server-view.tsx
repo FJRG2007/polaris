@@ -5,30 +5,31 @@
  * the address (`?tab=`) so a notification can open the panel it is about.
  */
 
+import { usePageSections } from "@/components/page-sections";
 import Link from "next/link";
 import { DnsTab } from "./dns-tab";
 import { RulesTab } from "./rules-tab";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, LayoutDashboard, Globe, Inbox, Forward, Send, Filter, BarChart3, Archive } from "lucide-react";
 import { BackupsTab } from "./backups-tab";
 import { ReportsTab } from "./reports-tab";
 import { SendingTab } from "./sending-tab";
 import { OverviewTab, type OverviewSeed } from "./overview-tab";
 import { ForwardsTab } from "./forwards-tab";
 import { MailboxesTab } from "./mailboxes-tab";
-import { Card, CardBody, cn, ScrollRow } from "@polaris/ui";
+import { Card, CardBody } from "@polaris/ui";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
 /** The tabs, in order; each one's name is `tabs.<id>` in the catalog. */
 const TABS = [
-    { id: "overview" },
-    { id: "domains" },
-    { id: "mailboxes" },
-    { id: "forwards" },
-    { id: "sending" },
-    { id: "rules" },
-    { id: "reports" },
-    { id: "backups" }
+    { id: "overview", icon: LayoutDashboard },
+    { id: "domains", icon: Globe },
+    { id: "mailboxes", icon: Inbox },
+    { id: "forwards", icon: Forward },
+    { id: "sending", icon: Send },
+    { id: "rules", icon: Filter },
+    { id: "reports", icon: BarChart3 },
+    { id: "backups", icon: Archive }
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
@@ -60,6 +61,13 @@ export function ServerView({
         });
     }
 
+    usePageSections("mail-server", {
+        heading: hostname,
+        sections: TABS.map((entry) => ({ ...entry, label: t(`tabs.${entry.id}`) })),
+        current: tab,
+        onSelect: (id) => choose(id as TabId)
+    });
+
     return (
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
             <div className="flex items-center gap-2">
@@ -79,25 +87,7 @@ export function ServerView({
                 </h1>
             </div>
             <Card>
-                <ScrollRow className="flex gap-1 border-b border-border px-2 py-2" role="tablist">
-                    {TABS.map((entry) => (
-                        <button
-                            key={entry.id}
-                            type="button"
-                            role="tab"
-                            aria-selected={tab === entry.id}
-                            onClick={() => choose(entry.id)}
-                            className={cn(
-                                "shrink-0 rounded-md px-3 py-1.5 text-sm transition-colors hover:bg-muted",
-                                tab === entry.id
-                                    ? "bg-muted font-medium text-foreground"
-                                    : "text-muted-foreground"
-                            )}
-                        >
-                            {t(`tabs.${entry.id}`)}
-                        </button>
-                    ))}
-                </ScrollRow>
+
                 <CardBody className="min-h-[24rem]">
                     {tab === "overview" ? <OverviewTab serverId={serverId} seed={seed} /> : null}
                     {tab === "domains" ? <DnsTab serverId={serverId} /> : null}
