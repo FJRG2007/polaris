@@ -339,7 +339,7 @@
             "dots": "Por turnos, traza una línea entre dos puntos. Cierra el cuarto lado de una caja para quedártela y jugar otra vez. Gana quien tenga más cajas.",
             "mancala": "Elige uno de tus hoyos y sus piedras se siembran una a una alrededor. Si acabas en tu granero, repites. Si acabas en un hoyo tuyo vacío, capturas las de enfrente. Gana quien guarde más.",
             "chess": "Empiezan las blancas. Cada pieza se mueve a su manera; da jaque al rey de forma que no pueda escapar y ganas. Hay enroque, captura al paso y coronación. Son tablas el ahogado, repetir tres veces la misma posición, cincuenta jugadas sin capturas ni avances de peón, o no tener material para dar mate.",
-            "parchis": "Saca un cinco para salir. Al comer una ficha rival la mandas a casa y cuentas 20; al llegar a la meta cuentas 10. Las casillas grises son seguras, dos fichas del mismo color cierran el paso y el tercer seis seguido devuelve tu última ficha a casa.",
+            "parchis": "Saca un cinco para salir. Al comer una ficha rival la mandas a casa y cuentas 20; al llegar a la meta cuentas 10. Las casillas con estrella son seguras, dos fichas del mismo color cierran el paso y el tercer seis seguido devuelve tu última ficha a casa.",
             "goose": "Los dados mueven tu ficha. De oca a oca saltas y vuelves a tirar. Puentes y dados te llevan al otro, la posada, el pozo y la cárcel te hacen esperar, el laberinto y la muerte te devuelven atrás. Gana quien llegue antes a la casilla 63.",
             "shed": "Echa una carta del mismo color o marca que la de arriba, o un comodín. Si no puedes, roba. Avisa cuando te quede la última carta: quien te pille antes te hace robar dos. Quien se quede sin cartas gana la ronda y suma lo que tengan los demás.",
             "memory": "Levanta dos cartas. Si son iguales, te las quedas; si no, recuerda dónde estaban. Gana quien más parejas tenga o, en carrera, quien las encuentre antes.",
@@ -476,7 +476,8 @@
                 "dice": "¡De dado a dado y tiro otra vez!",
                 "leave": "Una ficha sale de casa.",
                 "stuck": "No hay jugada posible."
-            }
+            },
+            "teamWins": "¡Ganan {first} y {second}!"
         },
         "tutorial": {
             "title": "Tutorial",
@@ -822,7 +823,13 @@
                     "captureBonus": "Comer cuenta 20",
                     "homeBonus": "Llegar a la meta cuenta 10",
                     "barriers": "Dos fichas cierran el paso",
-                    "threeSixes": "El tercer seis se castiga"
+                    "threeSixes": "El tercer seis se castiga",
+                    "startOut": "Fichas fuera al empezar",
+                    "splitBonus": "Repartir los 20 en dos fichas",
+                    "doublesOpen": "Los dobles abren tu barrera",
+                    "captureAtExit": "Al salir comes a la rival",
+                    "allOutSix": "Un seis con todas fuera",
+                    "teams": "Parejas enfrentadas (4, 6 u 8)"
                 },
                 "goose": {
                     "players": "Jugadores",
@@ -924,9 +931,9 @@
                 },
                 "dots": {
                     "size": {
-                        "5": "5",
                         "3": "3",
                         "4": "4",
+                        "5": "5",
                         "6": "6",
                         "8": "8"
                     }
@@ -941,7 +948,11 @@
                     "players": {
                         "2": "2",
                         "3": "3",
-                        "4": "4"
+                        "4": "4",
+                        "5": "5",
+                        "6": "6",
+                        "7": "7",
+                        "8": "8"
                     },
                     "dice": {
                         "one": "Un dado",
@@ -950,6 +961,16 @@
                     "leave": {
                         "five": "Un 5",
                         "fiveOrSix": "Un 5 o un 6"
+                    },
+                    "startOut": {
+                        "0": "0",
+                        "1": "1",
+                        "2": "2",
+                        "4": "4"
+                    },
+                    "allOutSix": {
+                        "seven": "Vale 7",
+                        "twelve": "Vale 12"
                     }
                 },
                 "goose": {
@@ -997,10 +1018,10 @@
                         "hard": "Difícil"
                     },
                     "teams": {
-                        "off": "Sin equipos",
                         "2": "2 equipos",
                         "3": "3 equipos",
-                        "4": "4 equipos"
+                        "4": "4 equipos",
+                        "off": "Sin equipos"
                     },
                     "teamAnswer": {
                         "first": "La primera",

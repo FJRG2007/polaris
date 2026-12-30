@@ -281,7 +281,7 @@ function beginRound(match: Match, now: number) {
     match.banks = [match.clockMs, match.clockMs];
     match.timedOut = false;
     match.race = race.isRaceKind(match.kind)
-        ? race.RACES[match.kind].start(maxPlayers(match), match.starter)
+        ? race.RACES[match.kind].start(maxPlayers(match), match.starter, match.rules)
         : null;
     match.phase = match.kind === "sea" ? "placing" : "playing";
     match.chess = null;
@@ -536,8 +536,10 @@ function advanceRace(
     next.race = state;
     if (state.winner !== null) {
         next.phase = "over";
-        const winner = next.players[state.winner];
-        if (winner) winner.score += 1;
+        for (const each of state.winners ?? [state.winner]) {
+            const player = next.players[each];
+            if (player) player.score += 1;
+        }
     }
     return next;
 }
