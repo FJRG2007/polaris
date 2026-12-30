@@ -97,6 +97,7 @@ Counts on 2026-11-23: present 27, partial 10, missing 7.
 | GitLab, Gitea and Forgejo sources              | done    | P2   |                                                                                                                                                       |
 | Deploy when a tag is pushed | done | P2 | `lib/deploy/tags.ts`, `tag-deploys.ts`: patterns (`v* !*-rc*`) instead of a branch; the highest version wins, so an older line's fix never replaces a newer release |
 | Deploy from a Docker Compose file in the repo | done | P1 | From the repository or pasted (`lib/deploy/stack-file.ts`): each service in it becomes a service of its own, with its logs, domains and rollbacks; what has no setting here is said before creating it |
+| Update by itself when its image gets a new version | done | P1 | off by default; looked for every half hour, one try per version (`lib/deploy/update-scan.ts`) |
 | Newer base image noticed                      | partial | P2   | `update-scan` job reports a moved tag digest or a branch it is behind; redeploy is a press, not automatic                                             |
 | Smart fixes for failed deploys                | done    | P1   | likely cause read from the log, one-press fix and redeploy                                                                                            |
 | Build on another machine / locally            | done    | P1   | build machine per service, or a runner pool followed by machine; `polaris deploy --local` from the CLI; build machine kept per deployment (`builtOn`) |
@@ -154,6 +155,7 @@ Counts on 2026-11-23: present 27, partial 10, missing 7.
 | ----------------------------------------------- | ------- | ---- | ------------------------------------------------------------ |
 | Live deploy/build logs                          | done    | P0   | step progress over the log                                   |
 | Runtime logs (stream, search)                   | done    | P0   | project-wide stream kept a week                              |
+| Send logs to a log service | done | P1 | Loki, Datadog, Axiom, Better Stack, OpenTelemetry or JSON, from the kept lines, so an outage is caught up (`lib/deploy/log-drains.ts`) |
 | CPU/mem/network/disk metrics with history       | done    | P1   |                                                              |
 | Health checks + status                          | done    | P0   |                                                              |
 | Alarms (health, spikes, outages, disk, network) | done    | P1   | Watch > Alarms                                               |

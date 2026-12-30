@@ -345,6 +345,16 @@
         "portFixed": "Este dominio llega por el puerto propio del servicio. Cambia el puerto del servicio.",
         "failed": "No se pudo completar. Inténtalo de nuevo en un momento."
     },
+    "logDrains": {
+        "loadFailed": "No se pudo leer a dónde se envían los registros",
+        "saveFailed": "No se pudo guardar",
+        "removeFailed": "No se pudo quitar",
+        "checkDetails": "Revisa lo que has escrito",
+        "notFound": "Ya no está en este proyecto, o no puedes cambiarlo.",
+        "limit": "Un proyecto puede enviar sus registros a {limit} sitios como máximo.",
+        "token": "Escribe la clave: este sitio la necesita, o su dirección cambió.",
+        "environment": "Uno de los entornos ya no está en este proyecto."
+    },
     "automations": {
         "loadFailed": "Error al leer las automatizaciones",
         "saveFailed": "No se pudo guardar la automatización",

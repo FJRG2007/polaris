@@ -5848,6 +5848,7 @@ model Project {
     telemetry    TelemetryProject[]
     promotions   EnvironmentPromotion[]
     automations  DeployAutomation[]
+    logDrains    LogDrain[]
 
     @@unique([ownerId, slug])
     @@index([ownerId])
@@ -6379,6 +6380,41 @@ model RuntimeLogLine {
     @@index([applicationId, stamp])
     @@index([applicationId, container, stamp])
     @@index([at])
+}
+
+// Where a project's log lines are also sent as they are kept: a log service, or
+// any address that takes them (see lib/deploy/log-drains.ts).
+model LogDrain {
+    id             String    @id @default(uuid(7)) @db.Uuid
+    projectId      String    @db.Uuid
+    name           String
+    // loki | otlp | datadog | axiom | betterstack | json
+    kind           String
+    // Where, as JSON: the address, or the region and dataset. Nothing secret.
+    config         String
+    encryptedToken Bytes?
+    tokenNonce     Bytes?
+    tokenKeyId     String?
+    // The environments whose services are sent; empty is every one.
+    environmentIds String[]  @db.Uuid
+    // Whether the address may be on the local network: an administrator set it.
+    allowPrivate   Boolean   @default(false)
+    enabled        Boolean   @default(true)
+    // The last line sent, in the order lines are kept. Null: from the first.
+    cursor         String?   @db.Uuid
+    sentLines      BigInt    @default(0)
+    lastSentAt     DateTime?
+    failures       Int       @default(0)
+    retryAt        DateTime?
+    // Why the last try failed, as a code, and the status it was answered with.
+    lastError      String?
+    lastStatus     Int?
+    createdAt      DateTime  @default(now())
+    updatedAt      DateTime  @updatedAt
+
+    project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+    @@index([projectId])
 }
 
 // A service this project runs somewhere that is not Polaris.

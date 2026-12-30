@@ -225,6 +225,7 @@ export * from "./schemas/database-statements.js";
 export * from "./schemas/database-external.js";
 export * from "./schemas/database-maintenance.js";
 export * from "./schemas/deploy-automations.js";
+export * from "./schemas/log-drains.js";
 export * from "./schemas/database-accounts.js";
 export * from "./schemas/database-tuning.js";
 export * from "./schemas/file-access.js";

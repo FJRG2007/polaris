@@ -345,6 +345,16 @@
         "portFixed": "This domain is reached on the service's own port. Change the service's port instead.",
         "failed": "That did not go through. Try again in a moment."
     },
+    "logDrains": {
+        "loadFailed": "Could not read where logs are sent",
+        "saveFailed": "Could not save it",
+        "removeFailed": "Could not remove it",
+        "checkDetails": "Check what you typed",
+        "notFound": "That is not in this project anymore, or you cannot change it.",
+        "limit": "A project can send its logs to at most {limit} places.",
+        "token": "Type the key: this place needs one, or its address changed.",
+        "environment": "One of the environments is no longer in this project."
+    },
     "automations": {
         "loadFailed": "Could not read the automations",
         "saveFailed": "Could not save the automation",

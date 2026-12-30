@@ -107,6 +107,7 @@ import { syncTracker, trackersToSync } from "@/lib/tasks/trackers/sync";
 import { reconcilePrivateNetworks } from "@/lib/deploy/service-networks";
 import { ensureManagedCertificates } from "@/lib/tls/managed-certificates";
 import { captureRuntimeLogs, pruneRuntimeLogs } from "@/lib/deploy/runtime-logs";
+import { drainLogs } from "@/lib/deploy/log-drains";
 import { backfillCategories, sweepExpiredCodes } from "@/lib/mailbox/categories";
 import { sweepHostSpace, sweepServerSpace } from "@/lib/deploy/host-housekeeping";
 import { sweepReleaseImages } from "@/lib/deploy/release-retention";
@@ -950,6 +951,14 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // it, so two passes at once would both store the same lines.
         leaseMs: 5 * MINUTE,
         run: captureRuntimeLogs
+    },
+    {
+        key: "log-drains",
+        // Every minute, as often as lines are kept.
+        everyMs: MINUTE,
+        // Leased: two passes would send the same lines twice.
+        leaseMs: 5 * MINUTE,
+        run: () => drainLogs()
     },
     {
         key: "service-crashes",
