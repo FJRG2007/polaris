@@ -9,6 +9,8 @@
  * Server-only.
  */
 
+import { observe } from "./remote";
+import { isRemote } from "./locations";
 import { internalOutcome } from "./internal";
 import { isInternal } from "./kinds";
 import { probe } from "./probe";
@@ -32,6 +34,7 @@ const DUE_SELECT = {
     jsonExpect: true,
     expectHeader: true,
     variant: true,
+    locations: true,
     method: true,
     headers: true,
     requestBody: true,
@@ -73,6 +76,7 @@ export interface DueCheck {
     jsonExpect?: string;
     expectHeader?: string;
     variant?: string;
+    locations?: string[];
     method?: string;
     headers?: string;
     requestBody?: string;
@@ -217,6 +221,11 @@ async function runOne(row: DueCheck): Promise<void> {
         // A group none of whose members has run yet says nothing.
         if (!judged) return;
         outcome = judged;
+    } else if (isRemote(row.locations) && row.createdById) {
+        const judged = await observe(row.id, specOf(row), row.locations!, row.createdById);
+        // No place could be asked: nothing is known either way.
+        if (!judged) return;
+        outcome = judged;
     } else {
         const result = await probe(specOf(row));
         outcome = checks.evaluate(specOf(row), result);
@@ -329,6 +338,9 @@ export async function runDueChecks(now = new Date()): Promise<number> {
 /** Drops single results older than a day and daily rollups past the history. */
 export async function pruneMonitorHistory(now = new Date()): Promise<void> {
     await prisma.statusSample.deleteMany({
+        where: { at: { lt: new Date(now.getTime() - SAMPLE_RETENTION_MS) } }
+    });
+    await prisma.monitorPlaceSample.deleteMany({
         where: { at: { lt: new Date(now.getTime() - SAMPLE_RETENTION_MS) } }
     });
     await prisma.statusDay.deleteMany({

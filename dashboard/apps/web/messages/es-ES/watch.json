@@ -589,7 +589,12 @@
             "service": "Servicio",
             "serviceHint": "Vacío: todo el servidor.",
             "metric": "Métrica",
-            "rule": "Debe ser"
+            "rule": "Debe ser",
+            "from": "Se prueba desde",
+            "here": "Este Polaris",
+            "fromHint": "Caído si fallan casi todos. En servidores: estado y conexión.",
+            "average": "Media 24 h",
+            "failed": "Falla"
         },
         "checkError": {
             "timeout": "sin respuesta a tiempo",

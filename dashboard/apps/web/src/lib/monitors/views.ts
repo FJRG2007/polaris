@@ -21,6 +21,7 @@ export interface MonitorView {
     readonly lastError: string | null;
     readonly lastCheckedAt: string | null;
     readonly variant: string;
+    readonly locations: readonly string[];
     readonly method: string;
     /** Empty, like the body and the push token, for somebody who may not edit it. */
     readonly headers: string;

@@ -5,6 +5,8 @@
  * pasting an address and saving works; everything else sits under More options.
  */
 
+import { REMOTE_KINDS } from "@/lib/monitors/locations";
+import { LocationField } from "./location-field";
 import { ResourceField } from "./resource-field";
 import { isInternal } from "@/lib/monitors/kinds";
 import { UrlTest } from "./url-test";
@@ -417,6 +419,13 @@ export function MonitorDialog({
                     {push || kind === "group" || kind === "database" || kind === "container" ? null : (
                         <UrlTest payload={payload} />
                     )}
+                    {manager && REMOTE_KINDS.includes(kind) ? (
+                        <LocationField
+                            value={values.locations}
+                            onChange={(locations) => set({ locations })}
+                            error={errors.locations}
+                        />
+                    ) : null}
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         {text("name", t("monitors.form.name"), { hint: t("monitors.form.nameHint"), max: 80 })}
                         {text("tags", t("monitors.form.tags"), {

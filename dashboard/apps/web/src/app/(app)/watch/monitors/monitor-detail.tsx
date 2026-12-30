@@ -5,6 +5,7 @@
  * the runs behind them, and for a heartbeat the address to call.
  */
 
+import type { PlaceFigure } from "@/lib/monitors/remote";
 import { isInternal } from "@/lib/monitors/kinds";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -43,6 +44,7 @@ interface Detail {
     readonly monitor: MonitorRow;
     readonly history: MonitorHistory;
     readonly manager: boolean;
+    readonly places: readonly PlaceFigure[];
 }
 
 export function MonitorDetail({ id }: { id: string }) {
@@ -107,7 +109,7 @@ export function MonitorDetail({ id }: { id: string }) {
         );
     }
 
-    const { monitor, history, manager } = data;
+    const { monitor, history, manager, places } = data;
     const state = monitorState(monitor);
     const points = [...history.latency[range]];
     const timed = points.some((point) => point.v !== null);
@@ -271,6 +273,41 @@ export function MonitorDetail({ id }: { id: string }) {
                             )}
                         </div>
                     )}
+
+                    {places.length > 0 ? (
+                        <div className="rounded-lg border border-border bg-card">
+                            <p className="border-b border-border px-4 py-2.5 text-sm font-medium">
+                                {t("monitors.check.from")}
+                            </p>
+                            <ul className="divide-y divide-border">
+                                {places.map((place) => (
+                                    <li
+                                        key={place.place}
+                                        className="flex flex-wrap items-center gap-x-3 px-4 py-2 text-sm"
+                                    >
+                                        <span
+                                            className="min-w-0 flex-1 truncate"
+                                            title={place.name}
+                                        >
+                                            {place.name || t("monitors.check.here")}
+                                        </span>
+                                        <span className={place.ok === false ? "text-danger" : ""}>
+                                            {place.ok === null
+                                                ? t("monitors.detail.noData")
+                                                : place.lastLatencyMs === null
+                                                  ? t("monitors.check.failed")
+                                                  : `${place.lastLatencyMs} ms`}
+                                        </span>
+                                        {place.averageMs === null ? null : (
+                                            <span className="text-xs text-muted-foreground">
+                                                {t("monitors.check.average")}: {place.averageMs} ms
+                                            </span>
+                                        )}
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    ) : null}
 
                     <div className="rounded-lg border border-border bg-card">
                         <p className="border-b border-border px-4 py-2.5 text-sm font-medium">

@@ -59,6 +59,8 @@ export interface MonitorValues {
     expectHeader: string;
     method: string;
     variant: string;
+    /** Comma separated places; empty is this Polaris. */
+    locations: string;
     headers: string;
     requestBody: string;
     followRedirects: boolean;
@@ -95,6 +97,7 @@ export function monitorValues(
         jsonExpect: check?.jsonExpect ?? "",
         expectHeader: check?.expectHeader ?? "",
         method: check?.method ?? "GET",
+        locations: check?.locations.join(",") ?? "",
         variant:
             check?.variant || (held === "grpc" ? "tls" : held === "game" ? "java" : held === "group" ? "all" : ""),
         headers: check?.headers ?? "",
@@ -144,7 +147,8 @@ export function monitorPayload(
         timeoutMs:
             values.timeoutSec.trim() === "" ? "" : Math.round(Number(values.timeoutSec) * 1000),
         failAfter: values.failAfter.trim(),
-        enabled: values.enabled
+        enabled: values.enabled,
+        locations: values.locations.split(",").filter(Boolean)
     };
     const target = values.target.trim();
     const maxLatencyMs = optional(values.maxLatencyMs);

@@ -17,12 +17,15 @@ export interface Resource {
 
 export async function monitorResources(
     access: MonitorAccess,
-    kind: "database" | "container" | "group"
+    kind: "database" | "container" | "group" | "location"
 ): Promise<Resource[]> {
     if (!access.manager) return [];
     const mine = { environment: { project: { ownerId: access.userId } } };
     const select = { id: true, name: true } as const;
     const page = { orderBy: { name: "asc" }, take: MOST, select } as const;
+    if (kind === "location") {
+        return prisma.host.findMany({ where: { ownerId: access.userId }, ...page });
+    }
     if (kind === "database") return prisma.managedDatabase.findMany({ where: mine, ...page });
     if (kind === "container") return prisma.application.findMany({ where: mine, ...page });
     const monitors = await prisma.statusCheck.findMany({
