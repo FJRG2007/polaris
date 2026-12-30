@@ -579,6 +579,7 @@ jobs:
         with:
           node-target: x86_64-unknown-linux-gnu
           wasm: "true"
+          cache: "true"
       # `cleanup: false` here and in every job: the runner VM is thrown away with
       # the job, and removing this builder first cost the web job 45 seconds.
       - uses: docker/setup-buildx-action@v4
@@ -626,34 +627,6 @@ jobs:
           # so the index carries the two images and nothing else.
           provenance: false
           sbom: false
-      # The layer cache the next build reads, written from the `ci-cache` stage
-      # rather than from the image: that stage reaches only the layers that outlive
-      # a commit (the installed workspace, the runtime's packages, the Minecraft
-      # jars). The image's own graph also holds the compile and its multi-gigabyte
-      # compile cache, new on every commit and so never hit, and compressing them
-      # for `mode=max` took five minutes of every publish. Everything this builds
-      # is already in this builder from the build above, so it only writes.
-      #
-      # The same build arguments as the build above, POLARIS_OS_REFRESH included,
-      # so this only writes the layers it has just made: anything else would store
-      # an `apt-get upgrade` other than the one the published image carries.
-      - name: Save the layer cache
-        if: env.PUBLISH == 'true'
-        continue-on-error: true
-        uses: docker/build-push-action@v7
-        with:
-          context: dashboard
-          file: dashboard/docker/Dockerfile
-          target: ci-cache
-          build-args: |
-            POLARIS_BUILD_SHA=${{ github.sha }}
-            POLARIS_OS_REFRESH=${{ needs.changes.outputs.os_refresh }}
-            NODE_BUILD_OPTIONS=--max-old-space-size=10240
-            POLARIS_APP_BUNDLES=publish
-            POLARIS_BUILD_SKIP_LINT=1
-            POLARIS_BUILD_SKIP_TYPECHECK=1
-          cache-to: type=registry,ref=ghcr.io/fjrg2007/polaris-buildcache:web,mode=max
-          outputs: type=cacheonly
       # The installable apps' bundles, from the same build: every layer is already
       # in this builder, so this only writes out the stage the image took its
       # index from - the files the image names by digest, and nothing else.
@@ -729,6 +702,52 @@ jobs:
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash dashboard/docker/app-bundles.sh worlds dashboard/resources/minecraft-worlds
 
+  # The layer cache the next build reads, written from the `ci-cache` stage
+  # rather than from the image: that stage reaches only the layers that outlive
+  # a commit (the installed workspace, the runtime's packages, the Minecraft
+  # jars). The image's own graph also holds the compile and its multi-gigabyte
+  # compile cache, new on every commit and so never hit, and compressing them
+  # for `mode=max` took five minutes of every publish.
+  #
+  # A job of its own, which `integrity` and `tag` do not wait on: the export
+  # took 150-200 seconds inside `web`, all of it in front of `latest` moving. It
+  # runs only after a build that passed. Its name is outside the checks the
+  # update card reads (WEB_IMAGE_CHECKS), and a failed export costs the next
+  # build time and nothing else.
+  web-cache:
+    needs: [changes, web]
+    if: ${{ !cancelled() && needs.web.result == 'success' && (github.event_name != 'workflow_dispatch' || !inputs.dry_run) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+        with:
+          buildkitd-config-inline: ${{ env.BUILDKITD_CONFIG }}
+          driver-opts: image=${{ env.BUILDKIT_IMAGE }}
+          cleanup: false
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # The same POLARIS_OS_REFRESH as the image, so what is stored is this
+      # week's `apt-get upgrade`. `ci-cache` reaches no source-dependent stage,
+      # so it needs none of the other build arguments and no Rust bindings.
+      - name: Save the layer cache
+        continue-on-error: true
+        uses: docker/build-push-action@v7
+        with:
+          pull: true
+          context: dashboard
+          file: dashboard/docker/Dockerfile
+          target: ci-cache
+          build-args: |
+            POLARIS_OS_REFRESH=${{ needs.changes.outputs.os_refresh }}
+          cache-from: type=registry,ref=ghcr.io/fjrg2007/polaris-buildcache:web
+          cache-to: type=registry,ref=ghcr.io/fjrg2007/polaris-buildcache:web,mode=max
+          outputs: type=cacheonly
+
   # An app-only push (see `changes`): the bundles of the apps that changed, built
   # from the same Dockerfile stage and with the same arguments the `web` job
   # exports them with, so a bundle is the bundle a full publish would have made.
@@ -767,6 +786,7 @@ jobs:
         with:
           node-target: x86_64-unknown-linux-gnu
           wasm: "true"
+          cache: "true"
       - uses: docker/setup-buildx-action@v4
         with:
           buildkitd-config-inline: ${{ env.BUILDKITD_CONFIG }}
