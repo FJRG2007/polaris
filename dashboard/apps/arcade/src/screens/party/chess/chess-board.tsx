@@ -243,7 +243,7 @@ export function ChessBoard({
                             start.current = null;
                             if (!dragged) press(square);
                         }}
-                        className="absolute min-w-0 bg-transparent p-0 outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-sky-400"
+                        className="absolute min-w-0 bg-transparent p-0 outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-primary"
                         style={{
                             left: `${column(square) * 12.5}%`,
                             top: `${row(square) * 12.5}%`,

@@ -8,7 +8,9 @@ import { LocalMatch } from "../../../../arcade/src/screens/party/local-match";
 import { parseChessRules } from "../../../../arcade/src/lib/party/chess/options";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 
-vi.mock("@polaris/app-host/client", () => ({ hostUi: {} }));
+vi.mock("@polaris/app-host/client", () => ({
+    hostUi: { jsonView: { CodeView: ({ value, label }: { value: string; label: string }) => <pre aria-label={label}>{value}</pre> } }
+}));
 vi.mock("../../../../arcade/src/screens/i18n", () => ({
     useArcadeT: () => (key: string, values?: Record<string, unknown>) =>
         values ? `${key}:${Object.values(values).join(",")}` : key
@@ -79,8 +81,7 @@ describe("chess on one device", () => {
         render(<LocalMatch kind="chess" names={["Ana", "Ben"]} />);
         press("d2", "d4");
         fireEvent.click(button("party.chess.pgn"));
-        const pgn = screen.getByRole("textbox") as HTMLTextAreaElement;
-        expect(pgn.value).toContain("1. d4 *");
+        expect(screen.getByLabelText("party.chess.pgn").textContent).toContain("1. d4 *");
         fireEvent.click(button("party.chess.takeback"));
         expect(listed()).not.toContain("d4");
     });

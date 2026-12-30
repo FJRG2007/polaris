@@ -4,7 +4,8 @@
 
 import { useArcadeT } from "../../i18n";
 import { Button, cn } from "@polaris/ui";
-import { useEffect, useRef, useState } from "react";
+import { hostUi } from "@polaris/app-host/client";
+import { useEffect, useRef } from "react";
 import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight } from "lucide-react";
 
 export function MoveList({
@@ -79,32 +80,15 @@ export function MoveList({
 
 export function PgnPanel({ pgn }: { pgn: string }) {
     const t = useArcadeT();
-    const field = useRef<HTMLTextAreaElement>(null);
-    const [copied, setCopied] = useState(false);
-    useEffect(() => setCopied(false), [pgn]);
-    const copy = async () => {
-        try {
-            await navigator.clipboard.writeText(pgn);
-            setCopied(true);
-        } catch {
-            // No clipboard over plain HTTP: left selected, to copy by hand
-            field.current?.select();
-        }
-    };
     return (
         <div className="flex min-w-0 flex-col gap-1">
-            <textarea
-                ref={field}
-                readOnly
-                rows={5}
+            <hostUi.jsonView.CodeView
                 value={pgn}
-                aria-label={t("party.chess.pgn")}
-                className="w-full min-w-0 resize-none rounded-md border border-border bg-background p-2 font-mono text-xs"
+                language="plaintext"
+                label={t("party.chess.pgn")}
+                className="max-h-40 text-xs"
             />
             <div className="flex flex-wrap justify-center gap-1">
-                <Button size="sm" variant="outline" onClick={() => void copy()}>
-                    {copied ? t("party.chess.copied") : t("party.chess.copy")}
-                </Button>
                 <Button size="sm" variant="ghost" asChild>
                     <a
                         href={`data:application/x-chess-pgn;charset=utf-8,${encodeURIComponent(pgn)}`}

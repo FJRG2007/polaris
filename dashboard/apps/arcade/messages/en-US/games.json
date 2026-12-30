@@ -414,8 +414,6 @@
             "next": "Next move",
             "latest": "Latest move",
             "pgn": "PGN",
-            "copy": "Copy",
-            "copied": "Copied",
             "download": "Download"
         },
         "race": {
