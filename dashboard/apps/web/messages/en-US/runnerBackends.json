@@ -1,0 +1,96 @@
+{
+    "title": "CI providers",
+    "description": "Borrow other CI services' machines for your Polaris runners. Your repositories keep the same label.",
+    "accounts": {
+        "title": "Accounts",
+        "link": "Link an account",
+        "empty": "No CI accounts linked yet.",
+        "emptyHint": "Link CircleCI or Buildkite under Account, Connections, then set it up here.",
+        "notSetUp": "Not set up",
+        "ready": "Ready",
+        "setUp": "Set up",
+        "edit": "Edit",
+        "used": "{used} min this month",
+        "usedOf": "{used} of {limit} min this month",
+        "stop": "Stop using {name}",
+        "stopHint": "Runners stop going to this account and it leaves every group. The linked account stays.",
+        "save": "Save and check",
+        "checking": "Checking..."
+    },
+    "failures": {
+        "credentials": "Token refused",
+        "quota": "Minutes used up",
+        "rate": "Rate limited",
+        "outage": "Not answering",
+        "start": "Did not start",
+        "setup": "Setup failed"
+    },
+    "groups": {
+        "title": "Groups",
+        "add": "New group",
+        "empty": "No groups yet, so each pool runs only on its own machine.",
+        "emptyHint": "A group says where a queued job may run, and in what order.",
+        "intro": "A queued job takes the first member able to run it. One that refuses or does not start is skipped for a while.",
+        "own": "The pool's own machine",
+        "missing": "Removed account",
+        "pools": "{count, plural, =0 {no pools} one {# pool} other {# pools}}",
+        "edit": "Edit {name}",
+        "remove": "Remove {name}",
+        "removeHint": "Its pools go back to their own machine only.",
+        "up": "Move up",
+        "down": "Move down",
+        "drop": "Take out of the group",
+        "usedBy": "Pools using this group",
+        "noPools": "Create a pool first.",
+        "save": "Save group",
+        "saving": "Saving..."
+    },
+    "modes": {
+        "fallback": "Fallback",
+        "rotation": "Rotation",
+        "balance": "Load balance"
+    },
+    "modeHints": {
+        "fallback": "Always the first that can; the next only when it cannot.",
+        "rotation": "Takes turns, so their minutes are spent evenly.",
+        "balance": "Whichever is running the fewest jobs."
+    },
+    "fields": {
+        "name": "Name",
+        "mode": "Mode",
+        "repo": "Repository",
+        "projectSlug": "Project slug",
+        "branch": "Branch",
+        "resourceClass": "Machine size",
+        "organization": "Organization slug",
+        "clusterId": "Cluster ID",
+        "queue": "Hosted queue",
+        "arch": "Processor",
+        "monthlyMinutes": "Minutes a month"
+    },
+    "hints": {
+        "projectSlug": "In CircleCI, under Project Settings, Overview.",
+        "branch": "The branch Polaris writes the CircleCI file to.",
+        "organization": "The name in your Buildkite address, buildkite.com/name.",
+        "clusterId": "In Buildkite, under Agents, the cluster's settings.",
+        "queue": "A queue of that cluster that uses hosted agents.",
+        "monthlyMinutes": "Polaris stops sending jobs here once reached. Empty is no limit."
+    },
+    "circleci": {
+        "steps": "In CircleCI, create a project for the repository below. Then paste its project slug here.",
+        "repo": "Polaris writes .circleci/config.yml here. Use a private repository kept for this."
+    },
+    "buildkite": {
+        "steps": "In Buildkite, make a cluster with a hosted Linux queue. Polaris creates the pipeline and its secret.",
+        "repo": "Buildkite checks it out before each job. Nothing in it is read."
+    },
+    "errors": {
+        "invalid": "Check the fields and try again.",
+        "repo": "Pick a repository one of your pools serves.",
+        "taken": "Another of your accounts already uses that project.",
+        "noRepo": "No pool serves a repository yet. Create a pool under Overview first.",
+        "provider": "The setup did not finish: {reason}",
+        "gone": "That is no longer there. Reload the page.",
+        "groupRefused": "The group could not be saved. An account in it may have been removed."
+    }
+}

@@ -161,6 +161,7 @@ export * from "./runners.js";
 export * from "./runner-policy.js";
 export * from "./runner-runs.js";
 export * from "./runner-fence.js";
+export * from "./ci-backends.js";
 export * from "./runner-choice.js";
 export * from "./runner-placement.js";
 export * from "./runner-protocol.js";

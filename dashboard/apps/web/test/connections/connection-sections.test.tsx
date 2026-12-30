@@ -52,7 +52,7 @@ describe("which section a service is listed under", () => {
         )
             .map((provider) => provider.slug)
             .sort();
-        expect(developer).toEqual(["aws", "github", "gitlab", "railway", "vercel"]);
+        expect(developer).toEqual(["aws", "buildkite", "circleci", "github", "gitlab", "railway", "vercel"]);
     });
 
     it("keeps everything else in the general section", () => {
@@ -91,6 +91,8 @@ describe("which section a service is listed under", () => {
             "gitlab",
             "vercel",
             "railway",
+            "circleci",
+            "buildkite",
             "aws"
         ]);
     });

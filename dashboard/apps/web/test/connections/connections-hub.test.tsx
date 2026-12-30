@@ -72,6 +72,8 @@ describe("arranging the list", () => {
             "github",
             "gitlab",
             "railway",
+            "circleci",
+            "buildkite",
             "aws"
         ]);
     });

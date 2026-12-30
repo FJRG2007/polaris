@@ -22,6 +22,8 @@ import { readGithubAccount } from "@/lib/github-service";
 import { awsIdentity } from "@/lib/integrations/aws-api";
 import { vercelUser } from "@/lib/integrations/vercel-api";
 import { railwayAccount } from "@/lib/integrations/railway-api";
+import { circleciAccount } from "@/lib/runners/backends/circleci";
+import { buildkiteAccount } from "@/lib/runners/backends/buildkite";
 import { readGitlabAccount } from "@/lib/code-review/gitlab-api";
 import {
     ConnectionClaimedError,
@@ -85,6 +87,8 @@ const TOKEN_ACCOUNTS: Readonly<
             email: account.email || null
         };
     },
+    circleci: (token) => circleciAccount(token),
+    buildkite: (token) => buildkiteAccount(token),
     railway: async (token) => {
         const account = await railwayAccount(token);
         return {

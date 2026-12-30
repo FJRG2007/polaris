@@ -56,7 +56,9 @@ export type ConnectionProviderSlug =
     | "lastfm"
     | "vercel"
     | "railway"
-    | "aws";
+    | "aws"
+    | "circleci"
+    | "buildkite";
 
 /**
  * Which section of Connected accounts a service is listed under.
@@ -228,6 +230,42 @@ export const CONNECTION_PROVIDERS: readonly ConnectionProvider[] = [
         signInDefault: false,
         signInWarning:
             "This is a deployment token rather than an account you sign in to, so it cannot prove who you are."
+    },
+    {
+        slug: "circleci",
+        name: "CircleCI",
+        category: "developer",
+        summary: "Let your Polaris runners borrow CircleCI's machines.",
+        description:
+            "Apps > Runners can boot a one-job runner on this account when your own machines are busy or off. CircleCI allows one free-plan account per person.",
+        acceptsToken: true,
+        tokenLabel: "Personal API token",
+        tokenHelp:
+            "A personal API token from CircleCI's user settings.",
+        tokenUrl: "https://app.circleci.com/settings/user/tokens",
+        defaultLimit: 1,
+        requires: "nothing",
+        signInDefault: false,
+        signInWarning:
+            "This is a CI token rather than an account you sign in to, so it cannot prove who you are."
+    },
+    {
+        slug: "buildkite",
+        name: "Buildkite",
+        category: "developer",
+        summary: "Let your Polaris runners borrow Buildkite's hosted agents.",
+        description:
+            "Apps > Runners can boot a one-job runner on a Buildkite hosted agent when your own machines are busy or off.",
+        acceptsToken: true,
+        tokenLabel: "API access token",
+        tokenHelp:
+            "A token with read_user, read_pipelines, write_pipelines, read_builds, write_builds, read_clusters, read_secrets and write_secrets.",
+        tokenUrl: "https://buildkite.com/user/api-access-tokens",
+        defaultLimit: 2,
+        requires: "nothing",
+        signInDefault: false,
+        signInWarning:
+            "This is a CI token rather than an account you sign in to, so it cannot prove who you are."
     },
     {
         slug: "aws",

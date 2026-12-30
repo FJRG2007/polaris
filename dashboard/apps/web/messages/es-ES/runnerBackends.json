@@ -1,0 +1,96 @@
+{
+    "title": "Proveedores de CI",
+    "description": "Usa las máquinas de otros servicios de CI con tus runners de Polaris. Tus repositorios mantienen la misma etiqueta.",
+    "accounts": {
+        "title": "Cuentas",
+        "link": "Vincular una cuenta",
+        "empty": "Aún no hay cuentas de CI vinculadas.",
+        "emptyHint": "Vincula CircleCI o Buildkite en Cuenta, Conexiones, y configúrala aquí.",
+        "notSetUp": "Sin configurar",
+        "ready": "Lista",
+        "setUp": "Configurar",
+        "edit": "Editar",
+        "used": "{used} min este mes",
+        "usedOf": "{used} de {limit} min este mes",
+        "stop": "Dejar de usar {name}",
+        "stopHint": "Los runners dejan de ir a esta cuenta y sale de todos los grupos. La cuenta vinculada se mantiene.",
+        "save": "Guardar y comprobar",
+        "checking": "Comprobando..."
+    },
+    "failures": {
+        "credentials": "Token rechazado",
+        "quota": "Minutos agotados",
+        "rate": "Límite de peticiones",
+        "outage": "No responde",
+        "start": "No arrancó",
+        "setup": "Falló la configuración"
+    },
+    "groups": {
+        "title": "Grupos",
+        "add": "Nuevo grupo",
+        "empty": "Aún no hay grupos, así que cada pool usa solo su propia máquina.",
+        "emptyHint": "Un grupo dice dónde puede ejecutarse un trabajo en cola, y en qué orden.",
+        "intro": "Un trabajo en cola va al primer miembro que pueda ejecutarlo. El que lo rechaza o no arranca se salta un tiempo.",
+        "own": "La máquina del pool",
+        "missing": "Cuenta eliminada",
+        "pools": "{count, plural, =0 {sin pools} one {# pool} other {# pools}}",
+        "edit": "Editar {name}",
+        "remove": "Eliminar {name}",
+        "removeHint": "Sus pools vuelven a usar solo su propia máquina.",
+        "up": "Subir",
+        "down": "Bajar",
+        "drop": "Sacar del grupo",
+        "usedBy": "Pools que usan este grupo",
+        "noPools": "Crea primero un pool.",
+        "save": "Guardar grupo",
+        "saving": "Guardando..."
+    },
+    "modes": {
+        "fallback": "Respaldo",
+        "rotation": "Rotación",
+        "balance": "Reparto de carga"
+    },
+    "modeHints": {
+        "fallback": "Siempre el primero que pueda; el siguiente solo si no puede.",
+        "rotation": "Se turnan, así sus minutos se gastan por igual.",
+        "balance": "El que menos trabajos esté ejecutando."
+    },
+    "fields": {
+        "name": "Nombre",
+        "mode": "Modo",
+        "repo": "Repositorio",
+        "projectSlug": "Slug del proyecto",
+        "branch": "Rama",
+        "resourceClass": "Tamaño de máquina",
+        "organization": "Slug de la organización",
+        "clusterId": "ID del clúster",
+        "queue": "Cola alojada",
+        "arch": "Procesador",
+        "monthlyMinutes": "Minutos al mes"
+    },
+    "hints": {
+        "projectSlug": "En CircleCI, en Project Settings, Overview.",
+        "branch": "La rama donde Polaris escribe el archivo de CircleCI.",
+        "organization": "El nombre en tu dirección de Buildkite, buildkite.com/nombre.",
+        "clusterId": "En Buildkite, en Agents, los ajustes del clúster.",
+        "queue": "Una cola de ese clúster que use agentes alojados.",
+        "monthlyMinutes": "Polaris deja de enviar trabajos aquí al llegar. Vacío es sin límite."
+    },
+    "circleci": {
+        "steps": "En CircleCI, crea un proyecto para el repositorio de abajo. Después pega aquí su slug.",
+        "repo": "Polaris escribe aquí .circleci/config.yml. Usa un repositorio privado dedicado a esto."
+    },
+    "buildkite": {
+        "steps": "En Buildkite, crea un clúster con una cola Linux alojada. Polaris crea la pipeline y su secreto.",
+        "repo": "Buildkite lo descarga antes de cada trabajo. No se lee nada de él."
+    },
+    "errors": {
+        "invalid": "Revisa los campos e inténtalo de nuevo.",
+        "repo": "Elige un repositorio que atienda alguno de tus pools.",
+        "taken": "Otra de tus cuentas ya usa ese proyecto.",
+        "noRepo": "Ningún pool atiende un repositorio todavía. Crea antes un pool en Resumen.",
+        "provider": "La configuración no terminó: {reason}",
+        "gone": "Eso ya no está. Recarga la página.",
+        "groupRefused": "No se pudo guardar el grupo. Puede que se haya eliminado una de sus cuentas."
+    }
+}

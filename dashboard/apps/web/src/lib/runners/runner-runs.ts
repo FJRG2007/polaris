@@ -22,6 +22,7 @@
 
 import { prisma } from "@polaris/db";
 import { targetKey } from "./runner-scope";
+import { CI_PROVIDER_NAMES, type CiProvider } from "@polaris/core";
 import { outcomeOf, type RunnerJobState, type RunnerRunOutcome } from "@polaris/core";
 
 /** One run, as the Runs screen shows it. */
@@ -73,9 +74,12 @@ export async function listRunnerRuns(ownerId: string, filter: RunnerRunFilter = 
             // A runner that was never given a job is not a run. It either recorded
             // what it was handed, or it fell over trying - anything else is a pool
             // moving a spare runner from one repository to another.
-            OR: [{ workflow: { not: null } }, { refusedReason: { not: null } }, { state: "failed" }, { state: "busy" }]
+            OR: [{ workflow: { not: null } }, { refusedReason: { not: null } }, { state: "failed" }, { state: "busy" }, { backendId: { not: null } }]
         },
-        include: { pool: { select: { name: true, host: { select: { name: true } } } } },
+        include: {
+            pool: { select: { name: true, host: { select: { name: true } } } },
+            backend: { select: { provider: true, connection: { select: { label: true } } } }
+        },
         orderBy: { startedAt: "desc" },
         take: Math.min(filter.limit ?? PAGE, 200)
     });
@@ -87,7 +91,9 @@ export async function listRunnerRuns(ownerId: string, filter: RunnerRunFilter = 
             id: row.id,
             poolId: row.poolId,
             poolName: row.pool.name,
-            hostName: row.pool.host?.name ?? "this machine",
+            hostName: row.backend
+                ? `${CI_PROVIDER_NAMES[row.backend.provider as CiProvider]} (${row.backend.connection.label})`
+                : (row.pool.host?.name ?? "this machine"),
             target: targetKey(row.targetOwner, row.targetRepo),
             workflow: row.workflow,
             jobName: row.jobName,

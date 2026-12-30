@@ -13,7 +13,7 @@ import { parseLabels } from "./runner-labels";
 import { runnerApiToken } from "@/lib/github-runners";
 import { createPullRequest } from "@/lib/github-service";
 import { adoptWorkflow, planWorkflow, type WorkflowPlan } from "./adopt-workflow";
-import {
+import { CI_BACKEND_CONCURRENT_MOST,
     CI_LABEL,
     CI_LEASE_SECONDS,
     CI_VARIABLE,
@@ -52,7 +52,9 @@ export async function listCiRepos(ownerId?: string): Promise<CiRepo[]> {
         const label = parseLabels(pool.labels).find((entry) => CI_LABEL.test(entry));
         if (!label) continue;
         const up = pool.enabled && pool.error === null;
-        const free = up ? Math.max(0, pool.maxConcurrent - pool.jobs.filter((job) => job.state === "busy").length) : 0;
+        // A grouped pool has its members' room as well as its machine's.
+        const room = pool.backendGroupId ? CI_BACKEND_CONCURRENT_MOST : pool.maxConcurrent;
+        const free = up ? Math.max(0, room - pool.jobs.filter((job) => job.state === "busy").length) : 0;
         for (const target of pool.targets) {
             if (!target.repo) continue;
             const held = found.get(target.key);
