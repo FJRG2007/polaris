@@ -123,6 +123,18 @@ function launchOfficial(id: string): Promise<boolean> {
     return officialRunnerFor(id, pluginsDir())?.launch() ?? Promise.resolve(false);
 }
 
+/** The last lines each plugin said this run, for the app's own Manage window. */
+const said = new Map<string, string[]>();
+const SAID_MAX = 50;
+
+function keepLog(id: string, line: string): void {
+    said.set(id, [...(said.get(id) ?? []), line.slice(0, 500)].slice(-SAID_MAX));
+}
+
+export function pluginLogTail(id: string): readonly string[] {
+    return said.get(id) ?? [];
+}
+
 /** Every installed plugin, for the launcher's "Configure <name>" rows. Empty until the manager has started. */
 export function pluginShortcutsNow(): PluginShortcuts {
     return shortcuts;
@@ -469,6 +481,7 @@ export function startDevicePlugins(showPolaris: (path?: string) => void, games: 
             lookAtShortcuts(showPolaris);
         },
         log: (id, level, text) => {
+            keepLog(id, `${new Date().toLocaleTimeString()} ${level}: ${text}`);
             console[level === "info" ? "log" : level](`[plugin ${id}] ${text}`);
             // Kept on disk too (`logs/plugins.log`): a device that "does nothing" is explained by what its plugin said.
             pluginLog ??= new PerfLog(join(app.getPath("userData"), "logs", "plugins.log"));

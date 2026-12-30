@@ -21,6 +21,8 @@ export interface MenuActions {
     readonly changeServer: () => void;
     /** Settings > This app > Hosts, where the hosts are added, named and removed. */
     readonly manageHosts: () => void;
+    /** The app's own Manage window: it works whatever the host's page does. */
+    readonly manageApp: () => void;
     readonly switchServer: (origin: string) => void;
     readonly back: () => void;
     readonly reload: () => void;
@@ -96,6 +98,7 @@ export function appItems(
     return [
         ...updateItems(update),
         { label: "Settings...", click: actions.changeServer },
+        { label: "Manage hosts, plugins and app...", click: actions.manageApp },
         ...switchTo(actions, servers),
         { type: "separator" },
         { label: "Get help...", click: actions.getHelp },
@@ -139,6 +142,7 @@ export function installMenu(actions: MenuActions, update?: MenuUpdate, servers: 
             label: "File",
             submenu: [
                 { label: "Settings...", click: actions.changeServer },
+                { label: "Manage hosts, plugins and app...", accelerator: "CmdOrCtrl+Shift+M", click: actions.manageApp },
                 ...switchTo(actions, servers),
                 { label: "Back", accelerator: isMac ? "Cmd+[" : "Alt+Left", click: actions.back },
                 { label: "Reload", accelerator: "CmdOrCtrl+R", click: actions.reload },

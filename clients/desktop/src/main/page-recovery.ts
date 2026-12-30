@@ -1,15 +1,16 @@
 /**
- * What the main window does when its page crashes or stops answering, and the
- * words it says it in. Pure, with no `electron` import, so the rules are tested
- * without a runtime; `page-health.ts` wires them to the window.
+ * What the main window does when its page crashes, and the words the app says
+ * about a broken page. Pure, with no `electron` import, so the rules are tested
+ * without a runtime; `page-failure.ts` decides when and `page-health.ts` wires
+ * it to the window.
  *
  * Electron leaves a window whose page crashed showing its last frame, and one
- * whose page hangs showing nothing at all: either reads as Polaris frozen, with
- * quitting the only way out. A crash is reloaded straight away; a second one
- * within a minute asks instead of reloading in a loop. A page that stops
- * answering gets a dialog that offers to reload it, which goes away by itself
- * if the page answers again.
+ * whose page hangs showing nothing at all: either reads as Polaris frozen. A
+ * crash is reloaded straight away; a second one within a minute shows the app's
+ * recovery screen instead of reloading in a loop.
  */
+
+import type { FailureKind } from "./page-failure";
 
 /** A second crash this soon after the last asks rather than reloading again. */
 export const CRASH_REPEAT_MS = 60_000;
@@ -23,13 +24,17 @@ export function crashStep(reason: string, now: number, lastCrashAt: number | nul
 }
 
 export interface RecoveryWords {
-    readonly hungMessage: string;
-    readonly hungDetail: string;
-    readonly crashedMessage: string;
-    readonly crashedDetail: string;
+    readonly titles: Readonly<Record<FailureKind, string>>;
+    readonly details: Readonly<Record<FailureKind, string>>;
     readonly reload: string;
     readonly wait: string;
-    readonly close: string;
+    readonly browser: string;
+    readonly switchTo: string;
+    readonly manage: string;
+    readonly plugins: string;
+    readonly report: string;
+    readonly reportNote: string;
+    readonly failed: string;
     readonly copy: string;
     readonly copied: string;
     readonly copiedDetail: string;
@@ -38,13 +43,31 @@ export interface RecoveryWords {
 }
 
 const EN_US: RecoveryWords = {
-    hungMessage: "Polaris is not responding",
-    hungDetail: "The page stopped answering. Reload it, or wait a little longer.",
-    crashedMessage: "The Polaris page stopped working",
-    crashedDetail: "It stopped twice in a minute. Reload it to try again.",
+    titles: {
+        crashed: "The Polaris page stopped working",
+        hung: "Polaris is not responding",
+        "load-failed": "Polaris could not be opened",
+        "load-timeout": "Polaris is taking too long to open",
+        "app-error": "This Polaris ran into an error",
+        blank: "This Polaris showed an empty page"
+    },
+    details: {
+        crashed: "It stopped twice in a minute. Reload it to try again.",
+        hung: "The page stopped answering. Reload it, or wait a little longer.",
+        "load-failed": "The host did not answer. Reload, or use another host meanwhile.",
+        "load-timeout": "The host did not send the page in time. Reload, or use another host meanwhile.",
+        "app-error": "The page served by this host failed. This app still works: reload, open another host, or update Polaris from a browser.",
+        blank: "The page served by this host drew nothing. Reload it, or open it in the browser."
+    },
     reload: "Reload",
     wait: "Wait",
-    close: "Close",
+    browser: "Open in browser",
+    switchTo: "Switch to another host",
+    manage: "Manage hosts and app",
+    plugins: "Manage device plugins",
+    report: "Send a report",
+    reportNote: "Copies diagnostics and opens a new report on GitHub. Paste them there; nothing is sent until you submit it.",
+    failed: "That did not work. Try again.",
     copy: "Copy diagnostics",
     copied: "Diagnostics copied",
     copiedDetail: "Paste them into a message to whoever is helping you. They hold no addresses, names or messages.",
@@ -53,13 +76,31 @@ const EN_US: RecoveryWords = {
 };
 
 const ES_ES: RecoveryWords = {
-    hungMessage: "Polaris no responde",
-    hungDetail: "La página dejó de responder. Recárgala o espera un poco más.",
-    crashedMessage: "La página de Polaris dejó de funcionar",
-    crashedDetail: "Se detuvo dos veces en un minuto. Recárgala para volver a intentarlo.",
+    titles: {
+        crashed: "La página de Polaris dejó de funcionar",
+        hung: "Polaris no responde",
+        "load-failed": "No se pudo abrir Polaris",
+        "load-timeout": "Polaris tarda demasiado en abrir",
+        "app-error": "Este Polaris ha tenido un error",
+        blank: "Este Polaris mostró una página vacía"
+    },
+    details: {
+        crashed: "Se detuvo dos veces en un minuto. Recárgala para volver a intentarlo.",
+        hung: "La página dejó de responder. Recárgala o espera un poco más.",
+        "load-failed": "El host no respondió. Recarga o usa otro host mientras tanto.",
+        "load-timeout": "El host no envió la página a tiempo. Recarga o usa otro host mientras tanto.",
+        "app-error": "La página que sirve este host ha fallado. La app sigue funcionando: recarga, abre otro host o actualiza Polaris desde un navegador.",
+        blank: "La página que sirve este host no mostró nada. Recárgala o ábrela en el navegador."
+    },
     reload: "Recargar",
     wait: "Esperar",
-    close: "Cerrar",
+    browser: "Abrir en el navegador",
+    switchTo: "Cambiar a otro host",
+    manage: "Gestionar hosts y app",
+    plugins: "Gestionar plugins de dispositivo",
+    report: "Enviar un informe",
+    reportNote: "Copia el diagnóstico y abre un informe nuevo en GitHub. Pégalo allí; no se envía nada hasta que lo publiques.",
+    failed: "No funcionó. Vuelve a intentarlo.",
     copy: "Copiar diagnóstico",
     copied: "Diagnóstico copiado",
     copiedDetail: "Pégalo en un mensaje para quien te esté ayudando. No incluye direcciones, nombres ni mensajes.",

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta
+            http-equiv="Content-Security-Policy"
+            content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'"
+        />
+        <title>Polaris</title>
+        <link rel="stylesheet" href="styles.css" />
+    </head>
+    <body class="recovery-page">
+        <div class="drag-strip"></div>
+        <main class="recovery" role="alert">
+            <img class="mark" src="mark.svg" alt="" />
+            <h1 id="title"></h1>
+            <p id="detail"></p>
+            <p id="note" class="hint" hidden></p>
+            <p id="failure" class="banner bad" hidden></p>
+            <div class="row">
+                <button id="reload" class="primary" type="button"></button>
+                <button id="wait" type="button" hidden></button>
+                <button id="browser" type="button"></button>
+            </div>
+            <div id="others" class="stack" hidden>
+                <p id="switch-title" class="section-title"></p>
+                <div id="hosts" class="row"></div>
+            </div>
+            <div class="row">
+                <button id="manage" type="button"></button>
+                <button id="plugins" type="button"></button>
+                <button id="report" type="button"></button>
+            </div>
+            <p id="report-note" class="hint"></p>
+        </main>
+        <script src="recovery.js"></script>
+    </body>
+</html>

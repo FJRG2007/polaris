@@ -94,6 +94,14 @@ Windows only; macOS and Linux stay viewing only. No Polaris account is needed
 to be helped - an invite link opens the public page for whichever Polaris sent
 it, with a button to this app.
 
+## When a host's page fails
+
+The app notices a page that crashed, hung, never loaded, showed an error or
+drew nothing, and lays its own recovery screen over it: reload, open in the
+browser, switch host, manage, or send a report. **Manage hosts, plugins and
+app** (tray and menu, Cmd/Ctrl+Shift+M) is the app's own window for hosts,
+device plugins, settings and updates; nothing in it depends on a host's page.
+
 ## Developing
 
 ```sh

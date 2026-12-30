@@ -2,8 +2,9 @@
  * The hosts window: only what reaches a Polaris where no Polaris page can be
  * shown - the first run, before any host, and a host that cannot be opened
  * (out of reach with nothing kept, or older than this app), with the reason.
- * Managing the hosts - naming, editing, removing, export and import - is the
- * host's Settings > This app > Hosts, in the Polaris window (`manageHosts`).
+ * Managing the hosts is the host's Settings > This app > Hosts, in the Polaris
+ * window (`manageHosts`), and the app's own Manage window (`manage.ts`), which
+ * needs no host to work.
  *
  * Every server this app has opened is a row: pressing one opens it. Below, the
  * form adds another. The address is checked as it is typed against the same
@@ -35,6 +36,7 @@ import { HOST_UPDATE_PATH, type LocalSettingsState } from "@/shared/settings-rou
 dressMark(window.polarisLocal.season);
 
 const form = byId<HTMLFormElement>("form");
+byId("manage").addEventListener("click", () => void window.polarisLocal.connect.manage());
 byId("get-help").addEventListener("click", () => void window.polarisLocal.connect.getHelp());
 const input = byId<HTMLInputElement>("address");
 const nameInput = byId<HTMLInputElement>("name");
