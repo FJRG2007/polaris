@@ -76,6 +76,7 @@ export function quickAskSystem(): string {
 /** What a quick answer could not do, each with its own words on screen. */
 export const QUICK_ASK_ERRORS = [
     "no_key",
+    "group_limit",
     "unknown_model",
     "rate_limited",
     "usage_limit",

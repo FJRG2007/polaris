@@ -19,6 +19,7 @@ export const POLAR_SETTINGS_SECTIONS = [
     "coding-tools",
     "environments",
     "providers",
+    "model-groups",
     "marketplace",
     "routing",
     "quality",

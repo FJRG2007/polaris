@@ -10,6 +10,8 @@
  * itself may have ended.
  */
 
+import { findModelGroup } from "@/lib/polar/groups/store";
+import { MODEL_GROUP_PROVIDER } from "@/lib/polar/groups/shared";
 import * as previewCommand from "@/lib/agents/session-preview-command";
 import { permissionRulesSchema, type PermissionRule } from "@/lib/polar/agents/permissions";
 import { z } from "zod";
@@ -431,7 +433,10 @@ async function signInRefusal(
     t: Awaited<ReturnType<typeof getTranslations>>
 ): Promise<string | null> {
     const keyed = Boolean(value.modelChoice) && core.MODEL_CHOICE_AGENT_CLIS.includes(value.cli);
-    if (value.modelChoice && keyed) {
+    if (value.modelChoice?.provider === MODEL_GROUP_PROVIDER && keyed) {
+        // No key of its own: it only has to be one of this person's groups.
+        if (!(await findModelGroup(userId, value.modelChoice.model))) return t("sessions.errors.noModelKey");
+    } else if (value.modelChoice && keyed) {
         const credential = await chatCredentialFor(
             userId,
             value.modelChoice.provider,

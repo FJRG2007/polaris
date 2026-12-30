@@ -159,7 +159,7 @@ function providerErrorOf(error: unknown): CompatError {
 
 /** Why resolving the model refused, in words the caller can act on. */
 export function refusalError(
-    refusal: "no_key" | "unknown_model" | "unsupported_kind" | "unknown_profile" | "no_tool_model" | "no_vision_model"
+    refusal: "no_key" | "unknown_model" | "unsupported_kind" | "unknown_profile" | "no_tool_model" | "no_vision_model" | "group_limit"
 ): CompatError {
     switch (refusal) {
         case "unknown_profile":
@@ -188,6 +188,15 @@ export function refusalError(
                 ),
                 code: "no_vision_model",
                 status: 422
+            };
+        // Not a rate limit: a run must stop here rather than retry elsewhere.
+        case "group_limit":
+            return {
+                ...compatError(
+                    "invalid_request_error",
+                    "This model group reached its monthly limit. Raise it in Polar's model groups, or pick another model."
+                ),
+                code: "group_limit"
             };
         case "no_key":
             return compatError(

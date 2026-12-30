@@ -115,6 +115,8 @@ export async function recordPolarUsage(input: {
     fellBack?: { from: string; kind: string } | null;
     /** How long a streamed answer took, in ms; absent when it was not timed. */
     timing?: AnswerTiming | null;
+    /** The model group the call went through, when one did. */
+    groupId?: string | null;
     /** Who called through the gateway (`lib/polar/gateway`), when it was. */
     gateway?: GatewayUsageClient | null;
     /** Answered from the gateway's response cache: no provider was called. */
@@ -142,6 +144,7 @@ export async function recordPolarUsage(input: {
             apiKeyId: input.gateway?.apiKeyId ?? null,
             urlTokenId: input.gateway?.urlTokenId ?? null,
             profileId: input.gateway?.profileId ?? null,
+            groupId: input.groupId ?? null,
             cached: input.cached === true
         }
     });
@@ -190,10 +193,15 @@ export function routeRecord(resolved: {
     option: { provider: string; model: string };
     credential: { keyId?: string };
     routed?: {
-        answered: () => { option: { provider: string; model: string }; credential: { keyId?: string } } | null;
+        steps?: readonly { groupId?: string }[];
+        answered: () => {
+            option: { provider: string; model: string };
+            credential: { keyId?: string };
+            groupId?: string;
+        } | null;
         firstRefusal: () => string | null;
     };
-}): { keyId: string | null; fellBack: { from: string; kind: string } | null } {
+}): { keyId: string | null; fellBack: { from: string; kind: string } | null; groupId?: string } {
     const answered = resolved.routed?.answered() ?? null;
     const paid = answered ?? resolved;
     const moved =
@@ -202,7 +210,9 @@ export function routeRecord(resolved: {
             answered.option.model !== resolved.option.model ||
             answered.credential.keyId !== resolved.credential.keyId);
     const kind = resolved.routed?.firstRefusal() ?? null;
+    const groupId = answered ? answered.groupId : resolved.routed?.steps?.[0]?.groupId;
     return {
+        ...(groupId ? { groupId } : {}),
         keyId: paid.credential.keyId ?? null,
         fellBack:
             moved && kind

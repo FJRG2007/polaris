@@ -7,6 +7,7 @@
 
 import { prisma, type Prisma } from "@polaris/db";
 import { polarModelOptions } from "@/lib/polar/models";
+import { withModelGroups } from "@/lib/polar/groups/store";
 import {
     automaticChoice,
     isAutomatic,
@@ -48,7 +49,7 @@ export type CommandRefusal = "too_many" | "taken" | "unknown_model" | "not_found
 /** Whether the choice is Automatic or a model this person can use now. */
 async function usableChoice(userId: string, choice: ModelChoice): Promise<boolean> {
     if (isAutomatic(choice)) return true;
-    const provider = (await polarModelOptions(userId)).find(
+    const provider = (await withModelGroups(userId, await polarModelOptions(userId))).find(
         (entry) => entry.provider === choice.provider
     );
     if (!provider?.models.some((model) => model.model === choice.model)) return false;

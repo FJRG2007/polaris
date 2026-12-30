@@ -73,7 +73,7 @@ export async function planPolarTurn(
     let choice: ModelChoice = tries[0] ?? picked;
     let resolved = await resolve(choice);
     for (const next of tries.slice(1)) {
-        if (typeof resolved !== "string") break;
+        if (typeof resolved !== "string" || resolved === "group_limit") break;
         const attempt = await resolve(next);
         if (typeof attempt !== "string") {
             choice = next;
@@ -95,6 +95,11 @@ export async function planPolarTurn(
         }
     }
     if (typeof resolved === "string") return resolved;
+    // A model group is its own list: nothing outside it stands in, so its
+    // monthly limit holds.
+    if (!resolved.automatic && resolved.routed?.steps[0]?.groupId) {
+        return { resolved, choice, fellBackFrom, keptToPick: false };
+    }
     const routing = pinnedByHand(picked, choice) ? await polarRouting(userId) : null;
     const later = turnStandIns(
         picked,

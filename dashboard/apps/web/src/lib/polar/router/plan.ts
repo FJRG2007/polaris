@@ -71,6 +71,7 @@ export function breadthFirst<T extends Pick<RouteStep, "provider" | "keyId">>(
 export interface PlannedStep extends RouteStep {
     option: PolarModelOption;
     credential: ChatCredential;
+    groupId?: string;
 }
 
 /** A model to plan: the option, the keys it may spend, the effort it runs at. */
@@ -78,6 +79,8 @@ export interface PlanEntry {
     option: PolarModelOption;
     credentials: readonly ChatCredential[];
     reasoning?: RouteReasoning;
+    /** The model group this entry is a member of; its usage counts there. */
+    groupId?: string;
     /** Builds the AI SDK model for one key. */
     build: (credential: ChatCredential) => LanguageModel;
 }
@@ -90,6 +93,7 @@ export function plannedStep(entry: PlanEntry, credential: ChatCredential): Plann
     return {
         option: entry.option,
         credential,
+        groupId: entry.groupId,
         model: () =>
             (built ??= wrapLanguageModel({
                 model: entry.build(credential) as LanguageModelV4,

@@ -3563,7 +3563,8 @@
             "unsupported_kind": "Este modelo no responde preguntas aparte. Elige otro.",
             "usage_limit": "Has llegado al límite de uso de Polar por ahora.",
             "rate_limited": "Demasiadas preguntas a la vez. Espera un momento.",
-            "invalid": "La pregunta es demasiado larga para enviarla."
+            "invalid": "La pregunta es demasiado larga para enviarla.",
+            "group_limit": "El grupo llegó a su tope mensual."
         }
     },
     "tips": {
@@ -3883,7 +3884,8 @@
         "refusals": {
             "unknown_profile": "Ese perfil de enrutado ya no existe. Elige otro o Automático.",
             "no_tool_model": "Ninguno de los modelos a los que puede ir esto usa herramientas. Añade uno que pueda a tu enrutado.",
-            "no_vision_model": "Ninguno de los modelos a los que puede ir esto lee imágenes. Añade uno que pueda o envía el mensaje sin la imagen."
+            "no_vision_model": "Ninguno de los modelos a los que puede ir esto lee imágenes. Añade uno que pueda o envía el mensaje sin la imagen.",
+            "group_limit": "El grupo llegó a su tope mensual. Súbelo o elige otro modelo."
         },
         "errors": {
             "profileName": "Usa un nombre con letras o números que no sea una palabra de estrategia como fast o cheap.",
@@ -5059,6 +5061,43 @@
                 "unchanged": "Sin cambios desde el último.",
                 "unreachable": "GitHub no responde."
             }
+        }
+    },
+    "modelGroups": {
+        "title": "Grupos",
+        "intro": "Elige un grupo donde elijas modelo.",
+        "new": "Crear",
+        "editTitle": "Editar",
+        "empty": "Sin grupos.",
+        "name": "Nombre",
+        "mode": "Modo",
+        "modes": {
+            "fallback": "Respaldo",
+            "rotation": "Rotación"
+        },
+        "modeHints": {
+            "fallback": "En orden. Si uno falla, responde el siguiente.",
+            "rotation": "Se turnan. Los rechazados se saltan."
+        },
+        "models": "Modelos",
+        "add": "Más",
+        "count": "{count, plural, one {# modelo} other {# modelos}}",
+        "usdLimit": "Tope mensual (USD)",
+        "tokenLimit": "Tope de tokens/mes",
+        "limitHint": "Los planes no tienen precio. Limítalos por tokens.",
+        "limitReached": "Tope lleno",
+        "of": "{used} de {limit}",
+        "tokens": "{count} tokens",
+        "edit": "Ver {name}",
+        "delete": "Borrar",
+        "deleteTitle": "Borrar {name}?",
+        "deleteBody": "Lo que use este grupo pedirá otro modelo.",
+        "retry": "Reintentar",
+        "errors": {
+            "failed": "No funcionó. Reintenta.",
+            "invalid": "Pon nombre, algún modelo y topes positivos.",
+            "gone": "Ese grupo ya no existe.",
+            "tooMany": "Ya tienes el máximo de grupos."
         }
     }
 }
