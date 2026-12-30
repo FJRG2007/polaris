@@ -12,13 +12,15 @@ import { PlayerHeader } from "../kit/player-header";
 /** For games with more than two seats, which the view's own fields cannot say. */
 export interface Seats {
     readonly turn: number;
-    readonly winner: number | null;
+    readonly winner: number | "draw" | null;
     readonly mine: number | null;
     /** Whether this viewer plays at all, so may ask for another game. */
     readonly seated: boolean;
     readonly colors: readonly string[];
     /** A line under a seat's name, such as how many cards it holds. */
     readonly note?: (seat: number) => string;
+    /** Said in place of whose turn it is or who won. */
+    readonly line?: string;
 }
 
 export function BoardStatus({
@@ -35,7 +37,7 @@ export function BoardStatus({
     const mine = seats ? seats.mine : shared ? null : you.seat;
     const seated = seats ? seats.seated : you.seat !== null;
     const name = (seat: number) => view.players[seat]?.name ?? "";
-    const line =
+    const told =
         view.phase === "over"
             ? view.timedOut && winner !== "draw" && winner !== null
                 ? mine !== null && mine !== winner
@@ -51,6 +53,7 @@ export function BoardStatus({
             : mine === turn
               ? t("party.yourTurn")
               : t("party.turnOf", { name: name(turn) });
+    const line = seats?.line ?? told;
     const over = view.phase === "over";
     // Lost only where one side is looking: a shared screen celebrates the winner
     const lost = over && winner !== "draw" && winner !== null && mine !== null && winner !== mine;

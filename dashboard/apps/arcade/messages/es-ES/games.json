@@ -87,6 +87,16 @@
             "name": "Rueda del saber",
             "summary": "Gira la rueda, responde y reúne todas las fichas.",
             "aliases": "trivia, trivial, rueda, ruleta, categorias, preguntas, concurso"
+        },
+        "twin-cards": {
+            "name": "Dúo de cartas",
+            "summary": "Levanta cartas y encuentra las parejas.",
+            "aliases": "memoria, parejas, memory, concentration, pairs"
+        },
+        "mine-scout": {
+            "name": "Rastreaminas",
+            "summary": "Despeja el campo sin pisar una mina.",
+            "aliases": "buscaminas, minas, minesweeper, mines"
         }
     },
     "invite": "Invitar a jugar",
@@ -179,6 +189,10 @@
             "computer": {
                 "title": "Contra la máquina",
                 "body": "Juega solo."
+            },
+            "solo": {
+                "title": "En solitario",
+                "body": "Supera tu mejor tiempo."
             }
         },
         "guests": "Permitir que se una gente sin cuenta",
@@ -317,7 +331,9 @@
             "chess": "Empiezan las blancas. Cada pieza se mueve a su manera; da jaque al rey de forma que no pueda escapar y ganas. Hay enroque, captura al paso y coronación. Son tablas el ahogado, repetir tres veces la misma posición, cincuenta jugadas sin capturas ni avances de peón, o no tener material para dar mate.",
             "parchis": "Saca un cinco para salir. Al comer una ficha rival la mandas a casa y cuentas 20; al llegar a la meta cuentas 10. Las casillas grises son seguras, dos fichas del mismo color cierran el paso y el tercer seis seguido devuelve tu última ficha a casa.",
             "goose": "Los dados mueven tu ficha. De oca a oca saltas y vuelves a tirar. Puentes y dados te llevan al otro, la posada, el pozo y la cárcel te hacen esperar, el laberinto y la muerte te devuelven atrás. Gana quien llegue antes a la casilla 63.",
-            "shed": "Echa una carta del mismo color o marca que la de arriba, o un comodín. Si no puedes, roba. Avisa cuando te quede la última carta: quien te pille antes te hace robar dos. Quien se quede sin cartas gana la ronda y suma lo que tengan los demás."
+            "shed": "Echa una carta del mismo color o marca que la de arriba, o un comodín. Si no puedes, roba. Avisa cuando te quede la última carta: quien te pille antes te hace robar dos. Quien se quede sin cartas gana la ronda y suma lo que tengan los demás.",
+            "memory": "Levanta dos cartas. Si son iguales, te las quedas; si no, recuerda dónde estaban. Gana quien más parejas tenga o, en carrera, quien las encuentre antes.",
+            "mines": "Cada número cuenta las minas que tocan su casilla. Destapa las demás. Marca con el botón derecho, pulsación larga o F; pulsa un número con sus banderas puestas para abrir el resto."
         },
         "noTouch": "Los barcos no pueden tocarse, ni en las esquinas.",
         "shipName": "Barco de {length} casillas",
@@ -708,6 +724,30 @@
                         "text": "Reúne todas las fichas para ganar. Pulsa Siguiente.",
                         "done": "La rueda vuelve a girar para la siguiente pregunta."
                     }
+                },
+                "memory": {
+                    "flip": {
+                        "text": "Levanta una carta para ver qué esconde.",
+                        "done": "Recuerda qué es y dónde está."
+                    },
+                    "pair": {
+                        "text": "Esta carta es su gemela. Levántala también.",
+                        "done": "¡Pareja! Es tuya y vuelves a jugar."
+                    }
+                },
+                "mines": {
+                    "dig": {
+                        "text": "Cava donde quieras: la primera siempre es segura.",
+                        "done": "Cada número cuenta las minas que toca."
+                    },
+                    "flag": {
+                        "text": "Aquí hay una mina. Elige Marcar y señálala.",
+                        "done": "La bandera evita que la caves sin querer."
+                    },
+                    "chord": {
+                        "text": "Este 1 ya tiene su bandera. Púlsalo para abrir alrededor.",
+                        "done": "Así se abre de golpe todo lo demás."
+                    }
                 }
             }
         },
@@ -809,6 +849,28 @@
                     "sports": "Deportes",
                     "entertainment": "Arte y ocio",
                     "general": "Cultura general"
+                },
+                "memory": {
+                    "players": "Jugadores",
+                    "mode": "Modo",
+                    "size": "Cartas",
+                    "theme": "Baraja",
+                    "keepTurn": "Acertar repite turno",
+                    "powers": "Poderes",
+                    "daily": "Tablero diario"
+                },
+                "mines": {
+                    "players": "Jugadores",
+                    "mode": "Modo",
+                    "difficulty": "Dificultad",
+                    "width": "Ancho",
+                    "height": "Alto",
+                    "mines": "Minas",
+                    "lives": "Vidas",
+                    "hex": "Celdas hexagonales",
+                    "noGuess": "Nunca exige adivinar",
+                    "questions": "Interrogaciones",
+                    "daily": "Campo del día"
                 }
             },
             "values": {
@@ -934,6 +996,41 @@
                         "first": "La primera",
                         "majority": "La más votada"
                     }
+                },
+                "memory": {
+                    "mode": {
+                        "turns": "Por turnos",
+                        "race": "Carrera"
+                    },
+                    "size": {
+                        "4x4": "16",
+                        "4x3": "12",
+                        "6x4": "24",
+                        "6x6": "36"
+                    },
+                    "theme": {
+                        "animals": "Animales",
+                        "food": "Comida",
+                        "space": "Espacio",
+                        "shapes": "Formas"
+                    }
+                },
+                "mines": {
+                    "mode": {
+                        "coop": "En equipo",
+                        "race": "Carrera",
+                        "battle": "Batalla"
+                    },
+                    "difficulty": {
+                        "beginner": "Novato",
+                        "intermediate": "Intermedio",
+                        "expert": "Experto",
+                        "custom": "A medida"
+                    },
+                    "lives": {
+                        "one": "1",
+                        "three": "3"
+                    }
                 }
             }
         },
@@ -1017,6 +1114,132 @@
                 "general": "Cultura general",
                 "custom": "Tus preguntas"
             }
+        },
+        "puzzle": {
+            "allPlay": "Juegan todos",
+            "cleared": "¡Completado!",
+            "time": "Tiempo {time}",
+            "best": "Mejor {time}",
+            "watching": "Aquí cada jugador ve solo su tablero."
+        },
+        "memory": {
+            "find": "Busca las parejas",
+            "moves": "Jugadas: {count}",
+            "bestMoves": "Menos jugadas: {count}",
+            "pairs": "{name}: {count} parejas",
+            "card": "Carta {number}",
+            "frozen": "Estás congelado un momento.",
+            "powers": {
+                "peek": "Mirar",
+                "shuffle": "Barajar",
+                "freeze": "Congelar"
+            },
+            "powerHints": {
+                "peek": "Ve una carta que solo tú verás.",
+                "shuffle": "Cambia de sitio las cartas en juego.",
+                "freeze": "Haz esperar a tus rivales."
+            },
+            "faces": {
+                "animals": {
+                    "0": "Zorro",
+                    "1": "Gato",
+                    "2": "Perro",
+                    "3": "Oso",
+                    "4": "Panda",
+                    "5": "Conejo",
+                    "6": "León",
+                    "7": "Tigre",
+                    "8": "Rana",
+                    "9": "Búho",
+                    "10": "Pingüino",
+                    "11": "Pollito",
+                    "12": "Cerdo",
+                    "13": "Vaca",
+                    "14": "Koala",
+                    "15": "Mapache",
+                    "16": "Ratón",
+                    "17": "Mono"
+                },
+                "food": {
+                    "0": "Manzana",
+                    "1": "Plátano",
+                    "2": "Cerezas",
+                    "3": "Zanahoria",
+                    "4": "Sandía",
+                    "5": "Uvas",
+                    "6": "Fresa",
+                    "7": "Pan",
+                    "8": "Queso",
+                    "9": "Huevo frito",
+                    "10": "Helado",
+                    "11": "Magdalena",
+                    "12": "Pizza",
+                    "13": "Limón",
+                    "14": "Seta",
+                    "15": "Pescado",
+                    "16": "Aguacate",
+                    "17": "Dónut"
+                },
+                "space": {
+                    "0": "Cohete",
+                    "1": "Planeta anillado",
+                    "2": "Planeta azul",
+                    "3": "Planeta rojo",
+                    "4": "Media luna",
+                    "5": "Sol",
+                    "6": "Cometa",
+                    "7": "Platillo volante",
+                    "8": "Marciano",
+                    "9": "Casco",
+                    "10": "Satélite",
+                    "11": "Astros",
+                    "12": "Galaxia",
+                    "13": "Telescopio",
+                    "14": "Meteorito",
+                    "15": "Robot",
+                    "16": "Agujero negro",
+                    "17": "Bandera"
+                },
+                "shapes": {
+                    "0": "Círculo rojo",
+                    "1": "Cuadrado rojo",
+                    "2": "Triángulo rojo",
+                    "3": "Rombo rojo",
+                    "4": "Astro rojo",
+                    "5": "Cruce rojo",
+                    "6": "Círculo verde",
+                    "7": "Cuadrado verde",
+                    "8": "Triángulo verde",
+                    "9": "Rombo verde",
+                    "10": "Astro verde",
+                    "11": "Cruce verde",
+                    "12": "Círculo azul",
+                    "13": "Cuadrado azul",
+                    "14": "Triángulo azul",
+                    "15": "Rombo azul",
+                    "16": "Astro azul",
+                    "17": "Cruce azul"
+                }
+            }
+        },
+        "mines": {
+            "mine": "mina",
+            "number": "{count} minas alrededor",
+            "flag": "bandera",
+            "question": "interrogación",
+            "hidden": "oculta",
+            "boom": "¡Bum! Era una mina.",
+            "find": "Despeja el campo",
+            "teamWon": "¡Campo despejado en equipo!",
+            "together": "Un campo, un equipo",
+            "left": "Minas: {count}",
+            "lives": "Vidas: {count}",
+            "points": "{name}: {count} puntos",
+            "progress": "{name}: {percent}%",
+            "guessing": "Este campo puede exigir adivinar.",
+            "out": "Has quedado fuera de la carrera.",
+            "digMode": "Cavar",
+            "markMode": "Marcar"
         }
     },
     "controllers": {

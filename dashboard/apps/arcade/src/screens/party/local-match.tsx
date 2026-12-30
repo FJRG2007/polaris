@@ -77,6 +77,8 @@ function seatDue(match: engine.Match, computer: boolean): number {
     if (match.kind === "quiz") return match.answering;
     if (match.race) return match.race.turn;
     if (match.shed) return match.shed.turn;
+    if (match.memory) return match.memory.turn;
+    if (match.mines) return match.mines.turn;
     if (match.phase === "placing") return match.fleets[0] ? 1 : 0;
     return match.turn;
 }
@@ -143,7 +145,7 @@ export function LocalMatch(options: LocalOptions) {
     }, [searching, match.chess]);
 
     useEffect(() => {
-        if (options.level === undefined) return;
+        if (options.level === undefined || engine.isPuzzleKind(match.kind)) return;
         const level = options.level;
         // Any computer seat with something to do: a card may be thrown out of turn
         const found = match.players
@@ -157,9 +159,30 @@ export function LocalMatch(options: LocalOptions) {
         const timer = setTimeout(() => {
             const actor = { host: false, playerId: String(seat) };
             setMatch((current) => engine.act(current, actor, action, Date.now()) ?? current);
-        }, thinkMs(match));
+        }, thinkMs(match, level));
         return () => clearTimeout(timer);
     }, [match, options.level]);
+
+    // The puzzle computers keep their own pace: in a race a person's quick
+    // presses would otherwise start their wait over each time
+    useEffect(() => {
+        const { kind, level } = options;
+        if (level === undefined || !engine.isPuzzleKind(kind)) return;
+        const timer = setInterval(() => {
+            setMatch((current) => {
+                for (const [seat, player] of current.players.entries()) {
+                    if (!player.computer) continue;
+                    const action = computerAction(current, seat, level);
+                    if (!action) continue;
+                    const actor = { host: false, playerId: String(seat) };
+                    const next = engine.act(current, actor, action, Date.now());
+                    if (next) current = next;
+                }
+                return current;
+            });
+        }, thinkMs({ kind, shed: null }, level));
+        return () => clearInterval(timer);
+    }, [options.kind, options.level]);
 
     useEffect(() => {
         const { deadline } = match;

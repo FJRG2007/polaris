@@ -57,6 +57,14 @@ function asked(expected: Action, action: Action): boolean {
                 action.card === expected.card &&
                 action.color === expected.color
             );
+        case "flip":
+            return expected.type === "flip" && action.card === expected.card;
+        case "dig":
+            return (
+                expected.type === "dig" &&
+                action.cell === expected.cell &&
+                action.do === expected.do
+            );
         case "answer":
             return expected.type === "answer" && action.choice === expected.choice;
         default:

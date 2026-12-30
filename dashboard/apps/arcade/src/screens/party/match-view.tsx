@@ -25,6 +25,9 @@ import { isBoardKind } from "../../lib/party/boards/rules";
 import { isRaceKind } from "../../lib/party/race/rules";
 import { RaceView } from "./race-view";
 import { ShedView } from "./shed-view";
+import { MemoryView } from "./memory/view";
+import { MinesView } from "./mines/view";
+import { isPuzzleKind } from "../../lib/party/engine";
 import { Bot, GraduationCap, UserMinus, Users } from "lucide-react";
 import type { Level } from "../../lib/party/ai";
 import { hostUi } from "@polaris/app-host/client";
@@ -223,20 +226,22 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
             ) : (
                 !isAsking(view.kind) &&
                 view.kind !== "shed" &&
-                !isRaceKind(view.kind) && <ClockChoice view={view} send={send} />
+                !isRaceKind(view.kind) &&
+                !isPuzzleKind(view.kind) && <ClockChoice view={view} send={send} />
             )}
             {host &&
                 !isAsking(view.kind) &&
                 view.playerCount < view.seats &&
                 (isRaceKind(view.kind) ||
                     view.kind === "shed" ||
+                    isPuzzleKind(view.kind) ||
                     !view.players.some((player) => player.computer)) && (
                     <AddComputer
                         send={send}
                         // Chess sets its own strength with the rest of the match
                         levels={view.kind !== "chess"}
                         name={
-                            isRaceKind(view.kind) || view.kind === "shed"
+                            isRaceKind(view.kind) || view.kind === "shed" || isPuzzleKind(view.kind)
                                 ? freeName(t("party.computer"), view)
                                 : t("party.computer")
                         }
@@ -300,6 +305,10 @@ function Play({ view, send, shared, code, onTv, coach }: MatchProps & { code?: s
           ? RaceView
           : view.kind === "shed"
           ? ShedView
+          : view.kind === "memory"
+          ? MemoryView
+          : view.kind === "mines"
+          ? MinesView
           : isAsking(view.kind)
           ? QuizView
           : view.kind === "chess"

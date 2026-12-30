@@ -87,6 +87,16 @@
             "name": "Trivia wheel",
             "summary": "Spin the wheel, answer, collect every token.",
             "aliases": "trivia, wheel, categories, questions, preguntas, saber, concurso"
+        },
+        "twin-cards": {
+            "name": "Twin Cards",
+            "summary": "Turn cards over and find the pairs.",
+            "aliases": "memory, concentration, pairs, matching, memoria, parejas"
+        },
+        "mine-scout": {
+            "name": "Mine Scout",
+            "summary": "Clear the field without digging a mine.",
+            "aliases": "minesweeper, mines, buscaminas, minas"
         }
     },
     "invite": "Invite to play",
@@ -179,6 +189,10 @@
             "computer": {
                 "title": "Against the computer",
                 "body": "Play on your own."
+            },
+            "solo": {
+                "title": "On your own",
+                "body": "Beat your best time."
             }
         },
         "guests": "Let people without an account join",
@@ -317,7 +331,9 @@
             "chess": "White moves first. Each piece has its own way of moving; give check to the king so that it cannot escape and you win. Castling, en passant and promotion are all there. A draw comes from stalemate, the same position three times, fifty moves with no capture or pawn move, or too little material to mate.",
             "parchis": "Throw a five to bring a pawn out. Landing on a rival sends it home and gives you 20 squares; reaching the goal gives 10. Gray squares are safe, two pawns of one color block the way, and a third six in a row sends your last pawn home.",
             "goose": "The dice move your pawn. From a goose you jump to the next one and throw again. Bridges and dice carry you across, the inn, the well and the prison make you wait, the maze and death send you back. First to reach square 63 wins.",
-            "shed": "Play a card matching the color or the mark on top, or a wild. Draw if you cannot. Call when you are down to your last card: whoever catches you first makes you draw two. The first with no cards wins the round and scores what the others hold."
+            "shed": "Play a card matching the color or the mark on top, or a wild. Draw if you cannot. Call when you are down to your last card: whoever catches you first makes you draw two. The first with no cards wins the round and scores what the others hold.",
+            "memory": "Turn two cards over. If they match, you keep them; if not, remember where they were. Most pairs wins, or in a race, the first to find them all.",
+            "mines": "Each number counts the mines touching its cell. Dig every other cell. Flag with the right button, a long press or F; press a number whose flags are all placed to open the rest around it."
         },
         "noTouch": "Ships cannot touch, not even at the corners.",
         "shipName": "Ship of {length} cells",
@@ -708,6 +724,30 @@
                         "text": "Collect every token to win. Press Next.",
                         "done": "The wheel spins again for the next question."
                     }
+                },
+                "memory": {
+                    "flip": {
+                        "text": "Turn a card over to see what it hides.",
+                        "done": "Remember what it is and where it is."
+                    },
+                    "pair": {
+                        "text": "This card is its twin. Turn it over too.",
+                        "done": "A pair! It is yours, and you play again."
+                    }
+                },
+                "mines": {
+                    "dig": {
+                        "text": "Dig anywhere to start: the first dig is always safe.",
+                        "done": "Each number counts the mines touching it."
+                    },
+                    "flag": {
+                        "text": "One mine sits here. Choose Flag, then mark it.",
+                        "done": "A flag keeps you from digging it by mistake."
+                    },
+                    "chord": {
+                        "text": "This 1 already has its flag. Press it to open around.",
+                        "done": "That is a chord: it clears the rest at once."
+                    }
                 }
             }
         },
@@ -809,6 +849,28 @@
                     "sports": "Sports",
                     "entertainment": "Arts and fun",
                     "general": "General knowledge"
+                },
+                "memory": {
+                    "players": "Players",
+                    "mode": "Play",
+                    "size": "Cards",
+                    "theme": "Deck",
+                    "keepTurn": "A match plays again",
+                    "powers": "Power-ups",
+                    "daily": "Daily board"
+                },
+                "mines": {
+                    "players": "Players",
+                    "mode": "Play",
+                    "difficulty": "Difficulty",
+                    "width": "Width",
+                    "height": "Height",
+                    "mines": "Mines",
+                    "lives": "Lives",
+                    "hex": "Hexagonal cells",
+                    "noGuess": "Never needs a guess",
+                    "questions": "Question marks",
+                    "daily": "Daily field"
                 }
             },
             "values": {
@@ -934,6 +996,41 @@
                         "first": "First answer",
                         "majority": "Most chosen"
                     }
+                },
+                "memory": {
+                    "mode": {
+                        "turns": "Take turns",
+                        "race": "Race"
+                    },
+                    "size": {
+                        "4x4": "16",
+                        "4x3": "12",
+                        "6x4": "24",
+                        "6x6": "36"
+                    },
+                    "theme": {
+                        "animals": "Animals",
+                        "food": "Food",
+                        "space": "Space",
+                        "shapes": "Shapes"
+                    }
+                },
+                "mines": {
+                    "mode": {
+                        "coop": "Together",
+                        "race": "Race",
+                        "battle": "Battle"
+                    },
+                    "difficulty": {
+                        "beginner": "Beginner",
+                        "intermediate": "Intermediate",
+                        "expert": "Expert",
+                        "custom": "Custom"
+                    },
+                    "lives": {
+                        "one": "1",
+                        "three": "3"
+                    }
                 }
             }
         },
@@ -1017,6 +1114,132 @@
                 "general": "General knowledge",
                 "custom": "Your questions"
             }
+        },
+        "puzzle": {
+            "allPlay": "Everyone plays",
+            "cleared": "Cleared!",
+            "time": "Time {time}",
+            "best": "Best {time}",
+            "watching": "Each player sees only their own board here."
+        },
+        "memory": {
+            "find": "Find every pair",
+            "moves": "Moves: {count}",
+            "bestMoves": "Fewest moves: {count}",
+            "pairs": "{name}: {count} pairs",
+            "card": "Card {number}",
+            "frozen": "You are frozen for a moment.",
+            "powers": {
+                "peek": "Peek",
+                "shuffle": "Shuffle",
+                "freeze": "Freeze"
+            },
+            "powerHints": {
+                "peek": "See one card that only you are shown.",
+                "shuffle": "Move the cards still in play around.",
+                "freeze": "Make your rivals wait."
+            },
+            "faces": {
+                "animals": {
+                    "0": "Fox",
+                    "1": "Cat",
+                    "2": "Dog",
+                    "3": "Bear",
+                    "4": "Panda",
+                    "5": "Rabbit",
+                    "6": "Lion",
+                    "7": "Tiger",
+                    "8": "Frog",
+                    "9": "Owl",
+                    "10": "Penguin",
+                    "11": "Chick",
+                    "12": "Pig",
+                    "13": "Cow",
+                    "14": "Koala",
+                    "15": "Raccoon",
+                    "16": "Mouse",
+                    "17": "Monkey"
+                },
+                "food": {
+                    "0": "Apple",
+                    "1": "Banana",
+                    "2": "Cherries",
+                    "3": "Carrot",
+                    "4": "Watermelon",
+                    "5": "Grapes",
+                    "6": "Strawberry",
+                    "7": "Bread",
+                    "8": "Cheese",
+                    "9": "Fried egg",
+                    "10": "Ice cream",
+                    "11": "Cupcake",
+                    "12": "Pizza",
+                    "13": "Lemon",
+                    "14": "Mushroom",
+                    "15": "Fish",
+                    "16": "Avocado",
+                    "17": "Donut"
+                },
+                "space": {
+                    "0": "Rocket",
+                    "1": "Ringed planet",
+                    "2": "Blue planet",
+                    "3": "Red planet",
+                    "4": "Crescent moon",
+                    "5": "Sun",
+                    "6": "Comet",
+                    "7": "Flying saucer",
+                    "8": "Alien",
+                    "9": "Helmet",
+                    "10": "Satellite",
+                    "11": "Stars",
+                    "12": "Galaxy",
+                    "13": "Telescope",
+                    "14": "Meteor",
+                    "15": "Rover",
+                    "16": "Black hole",
+                    "17": "Moon flag"
+                },
+                "shapes": {
+                    "0": "Red circle",
+                    "1": "Red square",
+                    "2": "Red triangle",
+                    "3": "Red diamond",
+                    "4": "Red star",
+                    "5": "Red cross",
+                    "6": "Green circle",
+                    "7": "Green square",
+                    "8": "Green triangle",
+                    "9": "Green diamond",
+                    "10": "Green star",
+                    "11": "Green cross",
+                    "12": "Blue circle",
+                    "13": "Blue square",
+                    "14": "Blue triangle",
+                    "15": "Blue diamond",
+                    "16": "Blue star",
+                    "17": "Blue cross"
+                }
+            }
+        },
+        "mines": {
+            "mine": "mine",
+            "number": "{count} mines around",
+            "flag": "flag",
+            "question": "question mark",
+            "hidden": "hidden",
+            "boom": "Boom! That was a mine.",
+            "find": "Clear the field",
+            "teamWon": "Field cleared together!",
+            "together": "One field, one team",
+            "left": "Mines left: {count}",
+            "lives": "Lives: {count}",
+            "points": "{name}: {count} points",
+            "progress": "{name}: {percent}%",
+            "guessing": "This field may need a guess.",
+            "out": "You are out of this race.",
+            "digMode": "Dig",
+            "markMode": "Flag"
         }
     },
     "controllers": {

@@ -7,6 +7,8 @@ import {
     Contrast,
     Crown,
     Castle,
+    Bomb,
+    Copy,
     Dices,
     Grid2x2Check,
     GalleryHorizontalEnd,
@@ -128,5 +130,21 @@ export const PARTY_GAMES: readonly GameDefinition[] = [
         solo: true,
         genres: ["cards"],
         party: "shed"
+    },
+    {
+        id: "twin-cards",
+        icon: Copy,
+        multiplayer: true,
+        solo: true,
+        genres: ["board"],
+        party: "memory"
+    },
+    {
+        id: "mine-scout",
+        icon: Bomb,
+        multiplayer: true,
+        solo: true,
+        genres: ["strategy"],
+        party: "mines"
     }
 ];

@@ -31,16 +31,27 @@ import { PlayOnTv, useHasTv } from "../play-on-tv";
 import { useGuestPolicy } from "../use-guest-policy";
 import { LocalMatch, type LocalOptions } from "./local-match";
 import { useHouseRules } from "./use-rules";
+import { isPuzzleKind } from "../../lib/party/engine";
+import type { HouseRules } from "../../lib/party/rules/options";
 import { RulesSetup } from "../kit/party/rules-setup";
 import { ChessSetup, useChessRules } from "./chess/chess-setup";
 import type { PartyKind, Quiz } from "../../lib/party/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Bot, GraduationCap, MonitorSmartphone, Tv, Users } from "lucide-react";
+import { ArrowLeft, Bot, GraduationCap, MonitorSmartphone, Tv, User, Users } from "lucide-react";
 import { Button, Card, CardBody, SegmentedControl, Switch } from "@polaris/ui";
 
-export type Mode = "screen" | "online" | "local" | "computer";
+export type Mode = "solo" | "screen" | "online" | "local" | "computer";
 
-const ICONS = { screen: Tv, online: MonitorSmartphone, local: Users, computer: Bot };
+const ICONS = { solo: User, screen: Tv, online: MonitorSmartphone, local: Users, computer: Bot };
+/** The rules a puzzle starts with in each mode: alone is one seat, and one
+ *  device has nowhere to hide a race's second board. */
+function seatedRules(kind: PartyKind, mode: Mode, rules: HouseRules): HouseRules {
+    if (mode === "solo") return { ...rules, players: 1 };
+    const players = Math.max(2, Number(rules.players));
+    const together = kind === "memory" ? "turns" : "coop";
+    const hidden = mode === "local" && rules.mode === "race";
+    return { ...rules, players, mode: hidden ? together : rules.mode! };
+}
 const seatKey = (code: string) => `polaris.arcade.host.${code}`;
 const soloKey = (code: string) => `polaris.arcade.solo.${code}`;
 /** What inside a mode's card is a control of its own rather than the card. */
@@ -124,7 +135,8 @@ export function PartyHub({
             quizId,
             play,
             guests,
-            rules,
+            // Against the computer a puzzle seats at least two
+            rules: against && isPuzzleKind(kind) ? seatedRules(kind, "computer", rules) : rules,
             locale,
             names,
             computer: against && { level, name: t("party.computer") }
@@ -146,20 +158,23 @@ export function PartyHub({
         void open(true, undefined, undefined, () => startLocal(mode));
     };
 
-    const startLocal = (mode: "local" | "computer", quiz?: Quiz, names?: string[]) => {
+    const startLocal = (mode: "solo" | "local" | "computer", quiz?: Quiz, names?: string[]) => {
         dismissOffer();
         const computer = mode === "computer";
+        const played = isPuzzleKind(kind) ? seatedRules(kind, mode, rules) : rules;
         const seats = isRaceKind(kind)
             ? raceSeats(house.rules)
             : kind === "shed"
               ? Number(house.rules.players)
-              : 2;
+              : isPuzzleKind(kind)
+                ? Number(played.players)
+                : 2;
         const numbers = Array.from({ length: seats }, (_, index) => index + 1);
         setLocal({
             kind,
             quiz,
             level: computer ? level : undefined,
-            rules,
+            rules: played,
             names:
                 names ??
                 (computer
@@ -206,14 +221,18 @@ export function PartyHub({
 
     const choose = (mode: Mode) => {
         if (mode === "local" && kind === "trivia") setNaming(true);
-        else if (mode === "local" || mode === "computer") play(mode);
-        else void open(mode === "online", ownQuiz || undefined);
+        else if (mode === "screen" || mode === "online")
+            void open(mode === "online", ownQuiz || undefined);
+        else if (mode === "solo") startLocal(mode);
+        else play(mode);
     };
 
     const playing = remote !== null || local !== null;
     const modes: Mode[] = isAsking(kind)
         ? ["screen", "online", "local"]
-        : ["screen", "online", "local", "computer"];
+        : isPuzzleKind(kind)
+          ? ["solo", "screen", "online", "local", "computer"]
+          : ["screen", "online", "local", "computer"];
 
     return (
         <div
@@ -309,10 +328,12 @@ export function PartyHub({
                             <PartyCover party={kind} />
                         </div>
                     )}
-                    {!inside && (isBoardKind(kind) ||
-                        isRaceKind(kind) ||
-                        kind === "chess" ||
-                        kind === "shed") && (
+                    {!inside &&
+                        (isBoardKind(kind) ||
+                            isRaceKind(kind) ||
+                            isPuzzleKind(kind) ||
+                            kind === "chess" ||
+                            kind === "shed") && (
                         <p className="mx-auto max-w-xl text-center text-sm text-muted-foreground">
                             {t(`party.rules.${kind}`)}
                         </p>

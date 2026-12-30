@@ -4,6 +4,7 @@
 import { z } from "zod";
 import { BOARD_KINDS } from "./boards/types";
 import { RACE_KINDS } from "./race/types";
+import { MEMORY_POWERS } from "./memory/rules";
 import { MAX_SHIPS, SEA_SIZE, WEAPONS } from "./rules/sea";
 
 export const PARTY_KINDS = [
@@ -15,7 +16,9 @@ export const PARTY_KINDS = [
     "chess",
     "shed",
     ...BOARD_KINDS,
-    ...RACE_KINDS
+    ...RACE_KINDS,
+    "memory",
+    "mines"
 ] as const;
 export type PartyKind = (typeof PARTY_KINDS)[number];
 
@@ -186,6 +189,24 @@ export const actionSchema = z.discriminatedUnion("type", [
         .object({
             type: z.literal("clock"),
             minutes: z.union([z.literal(0), z.literal(1), z.literal(3), z.literal(5)])
+        })
+        .strict(),
+    /** Turns a memory card over. */
+    z.object({ type: z.literal("flip"), card: z.number().int().min(0).max(63) }).strict(),
+    z
+        .object({
+            type: z.literal("power"),
+            power: z.enum(MEMORY_POWERS),
+            /** The card a peek looks at. */
+            card: z.number().int().min(0).max(63).optional()
+        })
+        .strict(),
+    /** Digs, chords or marks a cell of a minefield. */
+    z
+        .object({
+            type: z.literal("dig"),
+            cell: z.number().int().min(0).max(719),
+            do: z.enum(["open", "mark", "chord"])
         })
         .strict(),
     z.object({ type: z.literal("chat"), text: chatTextSchema }).strict(),

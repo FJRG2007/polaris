@@ -15,6 +15,8 @@ import { CARD_TUTORIAL } from "./shed/tutorial";
 import { SPIN_MS } from "./trivia/options";
 import type { BankQuestion } from "./trivia/play";
 import type { Action, PartyKind, Quiz } from "./schema";
+import type { HouseRules } from "./rules/options";
+import { defaultRules } from "./house-rules";
 
 export const LEARNER = { host: true, playerId: "0" } as const;
 const RIVAL = { host: false, playerId: "1" } as const;
@@ -64,15 +66,23 @@ const inOrder = () => 0.999999;
 const spun = (text: TutorialText, at: number) =>
     engine.act(seated("trivia", text, at), LEARNER, { type: "start" }, at - SPIN_MS, inOrder)!;
 
-function seated(kind: PartyKind, text: TutorialText, now: number): engine.Match {
+function seated(
+    kind: PartyKind,
+    text: TutorialText,
+    now: number,
+    rules?: HouseRules
+): engine.Match {
     // Parchis seats four by default; a tutorial has the learner and one rival
-    const rules = kind === "parchis" ? { ...defaultRules(kind), players: "2" } : undefined;
+    const given =
+        rules ?? (kind === "parchis" ? { ...defaultRules(kind), players: "2" } : undefined);
     let match = engine.createMatch(kind, {
         quiz: kind === "quiz" ? text.quiz : null,
         bank: kind === "trivia" ? wheelOf(text.quiz) : undefined,
-        rules
+        rules: given,
+        seed: "tutorial"
     });
-    const names = engine.isAsking(kind) ? [text.you] : [text.you, text.rival];
+    const alone = engine.isAsking(kind) || rules?.players === 1;
+    const names = alone ? [text.you] : [text.you, text.rival];
     for (const [index, name] of names.entries())
         match = engine.joinMatch(match, { id: String(index), name }, now) ?? match;
     return match;
@@ -266,6 +276,48 @@ const promote: TutorialStep = {
     targets: [target(54), target(63), '[data-promote="q"]']
 };
 
+/** Twin cards dealt by hand, so the tutorial knows where the twins are. */
+function cards(open: readonly number[]) {
+    return (text: TutorialText, now: number): engine.Match => {
+        const rules = { ...defaultRules("memory"), size: "4x3" };
+        const match = seated("memory", text, now, rules);
+        const deck = [0, 1, 2, 3, 0, 4, 5, 2, 1, 5, 3, 4];
+        const board = { ...match.memory!.boards[0]!, deck, open };
+        return { ...match, memory: { ...match.memory!, turn: 0, boards: [board] } };
+    };
+}
+
+/** A small field set by hand: mines in two corners, `open` already dug. */
+function field(open: readonly number[], flags: readonly number[] = []) {
+    return (text: TutorialText, now: number): engine.Match => {
+        const rules = { ...defaultRules("mines"), players: 1, difficulty: "beginner" };
+        const match = seated("mines", text, now, rules);
+        const state = match.mines!;
+        const size = state.width * state.height;
+        const mine = Array.from({ length: size }, (_, cell) => TUTORIAL_MINES.includes(cell));
+        const shown = Array.from({ length: size }, (_, cell) => open.includes(cell));
+        const marks = Array.from({ length: size }, (_, cell) => (flags.includes(cell) ? 1 : 0));
+        return {
+            ...match,
+            mines: {
+                ...state,
+                total: TUTORIAL_MINES.length,
+                mine,
+                solvable: true,
+                boards: [{ open: shown, hit: [] }],
+                marks: [marks as (0 | 1)[]]
+            }
+        };
+    };
+}
+
+const TUTORIAL_MINES: readonly number[] = [10, 8, 72, 80];
+const dig = (cell: number, what: "open" | "mark" | "chord"): Action => ({
+    type: "dig",
+    cell,
+    do: what
+});
+
 export const TUTORIALS: Readonly<Partial<Record<PartyKind, readonly TutorialStep[]>>> = {
     shed: CARD_TUTORIAL,
     three: [
@@ -351,6 +403,25 @@ export const TUTORIALS: Readonly<Partial<Record<PartyKind, readonly TutorialStep
             move: { type: "next", phase: "reveal", index: 0 },
             targets: ['[data-action="next"]']
         }
+    ],
+    memory: [
+        { id: "flip", setup: cards([]), move: { type: "flip", card: 0 }, targets: [target(0)] },
+        { id: "pair", setup: cards([0]), move: { type: "flip", card: 4 }, targets: [target(4)] }
+    ],
+    mines: [
+        {
+            id: "dig",
+            setup: field([]),
+            move: dig(40, "open"),
+            targets: [target(40)]
+        },
+        {
+            id: "flag",
+            setup: field([0, 1]),
+            move: dig(10, "mark"),
+            targets: ['[data-action="mark-mode"]', target(10)]
+        },
+        { id: "chord", setup: field([1], [10]), move: dig(1, "chord"), targets: [target(1)] }
     ],
     quiz: [
         {
