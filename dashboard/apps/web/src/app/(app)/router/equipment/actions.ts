@@ -6,6 +6,7 @@
  * on the network can reach.
  */
 
+import { detectedStarlinkPorts } from "@/lib/router/starlink/detect";
 import { forgetSends, sendDevicesToFilter } from "@/lib/dns-blocker/auto-send";
 import type { Outage } from "@/lib/router/alerts/rules";
 import { recentOutages } from "@/lib/router/alerts/line-store";
@@ -232,12 +233,9 @@ export async function readStarlinkAction(): Promise<Result<{ starlink: StarlinkV
 
 /** The outages of the lines through a Starlink dish, beside what it recorded. */
 async function withDish(
-    lines: WanPlan["lines"],
+    ports: ReadonlySet<string>,
     outages: Outage[]
 ): Promise<(Outage & { dish?: DishOutageLabel })[]> {
-    const ports = starlinkPorts(
-        lines.map((line) => ({ port: line.interface, name: line.name, address: null }))
-    );
     const through = outages.filter((one) => ports.has(one.line));
     // A dish that cannot be read leaves the outages as they were.
     const labels = await labelDishOutages(through).catch(() => []);
@@ -250,13 +248,21 @@ async function withDish(
 
 export async function readWanPlanAction(
     input: unknown
-): Promise<Result<{ wan: WanPlan; pppoeKept: string[]; outages: (Outage & { dish?: DishOutageLabel })[] }>> {
+): Promise<Result<{ wan: WanPlan; pppoeKept: string[]; starlink: string[]; outages: (Outage & { dish?: DishOutageLabel })[] }>> {
     await requireAdmin();
     try {
         const { id } = idSchema.parse(input);
         const view = await networks.readWanView(id);
         const outages = await recentOutages(id);
-        return { ...view, outages: await withDish(view.wan.lines, outages) };
+        const ports = starlinkPorts(
+            view.wan.lines.map((line) => ({
+                port: line.interface,
+                name: line.name,
+                address: line.gateway
+            })),
+            await detectedStarlinkPorts(id)
+        );
+        return { ...view, starlink: [...ports], outages: await withDish(ports, outages) };
     } catch (error) {
         return failed(error);
     }

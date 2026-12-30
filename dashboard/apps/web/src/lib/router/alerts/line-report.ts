@@ -6,6 +6,7 @@
  * Server-only.
  */
 
+import { detectedStarlinkPorts } from "@/lib/router/starlink/detect";
 import { readWatches } from "./service";
 import { labelDishOutages } from "@/lib/router/starlink/service";
 import { starlinkPorts, type DishOutageLabel } from "@/lib/router/starlink/rules";
@@ -22,6 +23,8 @@ const LISTED = 20;
 export interface LineHistory {
     readonly port: string;
     readonly name: string;
+    /** It runs through a Starlink dish. */
+    readonly starlink?: boolean;
     /** `unknown`: not watched yet, or its router is not answering. */
     readonly state: "up" | "down" | "unknown";
     readonly address: string | null;
@@ -82,15 +85,20 @@ export async function lineHistoryReport(now = Date.now()): Promise<RouterLineHis
                     more: Math.max(0, outages.length - LISTED)
                 };
             });
-            const labelled = await withDish(lines, now);
+            const detected = await detectedStarlinkPorts(router.id);
+            const labelled = await withDish(lines, detected, now);
             return { id: router.id, name: router.name, answering, lines: labelled };
         })
     );
 }
 
 /** The lines through the dish, each outage beside what the dish recorded then. */
-async function withDish(lines: LineHistory[], now: number): Promise<LineHistory[]> {
-    const ports = starlinkPorts(lines);
+async function withDish(
+    lines: LineHistory[],
+    detected: ReadonlySet<string>,
+    now: number
+): Promise<LineHistory[]> {
+    const ports = starlinkPorts(lines, detected);
     return Promise.all(
         lines.map(async (line) => {
             if (!ports.has(line.port)) return line;
@@ -98,6 +106,7 @@ async function withDish(lines: LineHistory[], now: number): Promise<LineHistory[
             const labels = await labelDishOutages(line.outages, now).catch(() => []);
             return {
                 ...line,
+                starlink: true,
                 outages: line.outages.map((one, index) => {
                     const dish = labels[index];
                     return dish ? { ...one, dish } : one;

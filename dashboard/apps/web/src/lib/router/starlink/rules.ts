@@ -273,17 +273,49 @@ export function labelLineOutage(
 }
 
 /**
- * Which of a router's lines run through the dish: those named Starlink, else
- * those holding a carrier-grade NAT address (100.64.0.0/10), as Starlink hands out.
+ * The MAC prefixes of Space Exploration Technologies in the IEEE MA-L registry
+ * (https://standards-oui.ieee.org/oui/oui.txt, read 2026-12-30: 00-26-12 is its
+ * only entry). Add one only from that registry, never from a sighting.
+ */
+const STARLINK_OUIS: readonly string[] = ["00:26:12"];
+
+export const isStarlinkMac = (mac: string | undefined): boolean =>
+    STARLINK_OUIS.includes((mac ?? "").toUpperCase().replace(/-/g, ":").slice(0, 8));
+
+/**
+ * The ports whose gateway is a Starlink router, from the router's ARP table. A
+ * gateway the table does not hold right now keeps what was found before.
+ */
+export function starlinkGateways(
+    gateways: ReadonlyMap<string, string>,
+    arp: readonly Readonly<Record<string, string | undefined>>[],
+    before: readonly string[]
+): string[] {
+    return [...gateways]
+        .filter(([port, gateway]) => {
+            const mac = arp.find((one) => one.interface === port && one.address === gateway)?.[
+                "mac-address"
+            ];
+            return mac ? isStarlinkMac(mac) : before.includes(port);
+        })
+        .map(([port]) => port)
+        .sort();
+}
+
+/**
+ * Which of a router's lines run through the dish: those whose gateway is a
+ * Starlink router or that are named Starlink, else those holding a carrier-grade NAT address (100.64.0.0/10), as Starlink hands out.
  */
 export function starlinkPorts(
     lines: readonly {
         readonly port: string;
         readonly name: string;
         readonly address: string | null;
-    }[]
+    }[],
+    /** Ports whose gateway carries a Starlink router's MAC. */
+    detected: ReadonlySet<string> = new Set()
 ): ReadonlySet<string> {
-    const named = lines.filter((line) => /starlink/i.test(line.name));
+    const named = lines.filter((line) => detected.has(line.port) || /starlink/i.test(line.name));
     const chosen = named.length
         ? named
         : lines.filter((line) =>

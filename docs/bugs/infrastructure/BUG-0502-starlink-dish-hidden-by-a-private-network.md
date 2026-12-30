@@ -59,5 +59,8 @@ server, the router or a dish.
 
 On the server: the route to 192.168.100.1, the subnets of the `polaris-net-`
 networks, and `router.starlink.state` (`shadowed`, `misses`). On the router,
-check the route to 192.168.100.1: it is added for the line named Starlink, or
-else one behind carrier-grade NAT.
+check the route to 192.168.100.1. The line is the one whose gateway's ARP entry
+carries a Starlink MAC prefix (`router.starlink.ports.<router>`), is named
+Starlink, or else sits behind carrier-grade NAT. Only the prefixes IEEE lists
+for Space Exploration Technologies are matched, so a Starlink router whose
+MAC is registered to another name is not told by it.

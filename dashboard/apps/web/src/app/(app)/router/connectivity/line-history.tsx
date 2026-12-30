@@ -115,6 +115,9 @@ function LineCard({ line }: { line: LineHistory }) {
                     <h3 className="min-w-0 truncate text-sm font-medium" title={line.name}>
                         {line.name}
                     </h3>
+                    {line.starlink && !/starlink/i.test(line.name) ? (
+                        <ui.Badge variant="neutral">{t("equipment.starlinkName")}</ui.Badge>
+                    ) : null}
                     {line.name === line.port ? null : (
                         <span className="font-mono text-xs text-muted-foreground">{line.port}</span>
                     )}

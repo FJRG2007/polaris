@@ -10,6 +10,7 @@
  * Server-only.
  */
 
+import { detectedStarlinkPorts } from "./detect";
 import * as rules from "./rules";
 import { prisma } from "@polaris/db";
 import { emptyRequest } from "./protobuf";
@@ -220,11 +221,17 @@ export interface StarlinkView {
 
 const EVENTS_SHOWN = 50;
 
-/** Whether any router's saved lines name a Starlink one. */
+/** Whether any router has a Starlink behind a line, or a line named so. */
 async function hasStarlinkLine(): Promise<boolean> {
     const routers = (await listEquipment()).filter((one) => one.kind === "routeros");
-    const plans = await Promise.all(routers.map((one) => readWanPlan(one.id).catch(() => null)));
-    return plans.some((plan) => plan?.lines.some((line) => /starlink/i.test(line.name)));
+    const found = await Promise.all(
+        routers.map(async (one) => {
+            if ((await detectedStarlinkPorts(one.id)).size > 0) return true;
+            const plan = await readWanPlan(one.id).catch(() => null);
+            return plan?.lines.some((line) => /starlink/i.test(line.name)) ?? false;
+        })
+    );
+    return found.includes(true);
 }
 
 const dishEvent = (row: {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as rules from "@/lib/router/alerts/rules";
+import { starlinkGateways } from "@/lib/router/starlink/rules";
 import { outageWrites, uptimeShare } from "@/lib/router/alerts/line-history";
 import { loopGuardPorts } from "@/lib/router/equipment/loop-guard";
 import { diff } from "@/lib/router/equipment/reconcile";
@@ -243,5 +244,37 @@ describe("the route to a Starlink dish", () => {
             );
         expect(defaults("Starlink")).toEqual(defaults("Cable"));
         expect(toDish(wanDesiredState(plan("Cable"), leases))).toEqual([]);
+    });
+});
+
+describe("a Starlink router behind a line, whatever the line is called", () => {
+    const gateways = new Map([
+        ["ether1", "192.168.1.1"],
+        ["ether2", "192.168.1.1"]
+    ]);
+    // Same gateway address on both: the ARP entry's port tells them apart.
+    const arp = [
+        { interface: "ether1", address: "192.168.1.1", "mac-address": "02:00:00:00:00:01" },
+        { interface: "ether2", address: "192.168.1.1", "mac-address": "00:26:12:00:00:02" }
+    ];
+
+    it("is told by the gateway's MAC, and remembered while the table has no entry", () => {
+        expect(starlinkGateways(gateways, arp, [])).toEqual(["ether2"]);
+        expect(starlinkGateways(gateways, [], ["ether2"])).toEqual(["ether2"]);
+        expect(starlinkGateways(gateways, arp, ["ether1"])).toEqual(["ether2"]);
+    });
+
+    it("gets the route to the dish", () => {
+        const plan = wanPlanSchema.parse({
+            mode: "failover",
+            lines: [line("a", "ether1", "208.67.222.222"), line("b", "ether2", "208.67.220.220")]
+        });
+        const state = wanDesiredState(plan, new Map(), new Set(), new Set(), {
+            starlink: new Set(["ether2"])
+        });
+        const dish = state.owned.filter((one) => one.key.endsWith(":dish"));
+        expect(dish.map((one) => [one.key, one.fields.gateway])).toEqual([
+            ["wan:b:dish", "192.168.1.1%ether2"]
+        ]);
     });
 });

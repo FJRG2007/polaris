@@ -572,6 +572,12 @@ export function WanPanel({
                                                 </ui.Badge>
                                             ) : null}
                                             {live ? <LineBadge wan={live} t={t} /> : null}
+                                            {read.data?.starlink?.includes(line.interface) &&
+                                            !/starlink/i.test(line.name) ? (
+                                                <ui.Badge variant="neutral">
+                                                    {t("equipment.starlinkName")}
+                                                </ui.Badge>
+                                            ) : null}
                                             {behindCarrierNat(live?.address ?? null) ? (
                                                 <span className="min-w-0 text-xs text-muted-foreground">
                                                     {t("equipment.cgnatNote")}

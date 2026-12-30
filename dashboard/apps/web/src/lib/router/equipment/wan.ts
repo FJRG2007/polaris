@@ -604,7 +604,8 @@ const DISH_ADDRESS = "192.168.100.1";
  */
 function dishLine(
     lines: readonly RouterWanLine[],
-    gateways: ReadonlyMap<string, string>
+    gateways: ReadonlyMap<string, string>,
+    detected: ReadonlySet<string>
 ): RouterWanLine | undefined {
     const direct = lines.filter((line) => line.addressing !== "pppoe");
     // The gateway stands in for the line's address: behind carrier-grade NAT
@@ -614,7 +615,8 @@ function dishLine(
             port: line.interface,
             name: line.name,
             address: line.gateway ?? gateways.get(line.interface) ?? null
-        }))
+        })),
+        detected
     );
     return direct.find((line) => ports.has(line.interface));
 }
@@ -627,6 +629,8 @@ export function wanDesiredState(
     dns: ReadonlySet<string> = new Set(),
     extras: {
         readonly secrets?: WanSecrets;
+        /** Ports whose gateway is a Starlink router (`detectedStarlinkPorts`). */
+        readonly starlink?: ReadonlySet<string>;
     } = {}
 ): DesiredState {
     const owned: OwnedRecord[] = [];
@@ -638,7 +642,7 @@ export function wanDesiredState(
     // One line has nothing to switch to: no second probe, nothing to watch.
     const backups = lines.length > 1 ? backupProbes(plan, dns) : new Map<string, string>();
 
-    const dish = dishLine(lines, gateways);
+    const dish = dishLine(lines, gateways, extras.starlink ?? new Set());
     lines.forEach((line, index) => {
         const device = deviceOf(line);
         const gateway =
