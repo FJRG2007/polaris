@@ -40,6 +40,7 @@ const CRM_HOST = "backlog: the CRM's link into Calendar's booking page; it moves
 const GAME_TV = "backlog: a game on a Polaris TV (`lib/tv/show`): the TV page frames the Games app's own `/play/tv`, and the sender and every TV request ask for its permission; both move to the app's `tvGames` once show kinds are an app surface";
 const TRANSFER = "backlog: ownership transfer (`lib/transfer`) names this app's pages and permission; they move to the app's manifest once transfer adapters are an app surface";
 const CORE_TEST = "backlog: a core test of the granular permission rules that uses Hospitality's keys as its example; it moves to the app's own tests";
+const NOTICE_RECORDS = "backlog: an automation's \"When tapped, open\" offers Places records by the app's id; it moves to a `noticeRecords` manifest surface once another app has records to offer";
 const LINK_FLOW = "backlog: where linking a calendar account lands (`/calendar`); it moves to a `connections` entry in the Calendar manifest that names its own return page";
 
 export const CORE_MENTIONS: Readonly<Record<string, Readonly<Record<string, readonly [number, string]>>>> = {
@@ -56,6 +57,7 @@ export const CORE_MENTIONS: Readonly<Record<string, Readonly<Record<string, read
     "apps/web/src/app/(app)/apps/servers/cloud/[[...path]]/page.tsx": { "id:cloud-servers": [1, BRIDGE], "route:/apps/servers/cloud": [1, BRIDGE] },
     "apps/web/src/app/(app)/apps/servers/security/[[...path]]/page.tsx": { "id:security-scans": [1, BRIDGE], "route:/apps/servers/security": [1, BRIDGE] },
     "apps/web/src/app/(app)/apps/servers/virtual-machines/[[...path]]/page.tsx": { "id:virtual-machines": [1, BRIDGE], "route:/apps/servers/virtual-machines": [1, BRIDGE] },
+    "apps/web/src/app/(app)/automations/actions.ts": { "id:home": [1, NOTICE_RECORDS] },
     "apps/web/src/app/(app)/calendar/[[...path]]/page.tsx": { "id:calendar": [1, BRIDGE], "route:/calendar": [1, BRIDGE] },
     "apps/web/src/app/(app)/chat/activity-card-actions.ts": { "id:arcade": [4, ARCADE_CALLS], "perm:arcade.calls": [4, PERMISSION] },
     "apps/web/src/app/(app)/chat/call-activity-actions.ts": { "id:arcade": [1, ARCADE_CALLS], "perm:arcade.calls": [1, PERMISSION] },
@@ -119,6 +121,7 @@ export const CORE_MENTIONS: Readonly<Record<string, Readonly<Record<string, read
     "apps/web/src/app/status/[[...path]]/page.tsx": { "id:status-pages": [2, BRIDGE], "route:/status": [1, BRIDGE] },
     "apps/web/src/app/tv-show/tv-show-view.tsx": { "route:/play": [1, GAME_TV] },
     "apps/web/src/app/wall/[[...path]]/page.tsx": { "id:home": [1, BRIDGE], "route:/wall": [1, BRIDGE] },
+    "apps/web/src/components/automations/notice-open-fields.tsx": { "id:home": [1, NOTICE_RECORDS] },
     "apps/web/src/components/app-mark.tsx": { "id:arcade": [1, LOGOS], "id:calendar": [1, LOGOS], "id:cloud-servers": [1, LOGOS], "id:crm": [1, LOGOS], "id:game-servers": [1, LOGOS], "id:home": [1, HOME], "id:hospitality": [1, LOGOS], "id:security-scans": [1, LOGOS], "id:status-pages": [1, LOGOS], "id:translate": [1, LOGOS], "id:finance": [1, LOGOS], "id:remote-desktops": [1, LOGOS] },
     "apps/web/src/components/mcp-scope-checklist.tsx": { "id:calendar": [1, CALENDAR_WORD], "id:home": [1, HOME] },
     "apps/web/src/components/model-keys/add-connection.tsx": { "id:home": [4, HOME] },

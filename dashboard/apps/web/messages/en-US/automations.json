@@ -585,7 +585,8 @@
         "selfCall": "A Run another automation step runs this same automation. Pick another one.",
         "selfTrigger": "A step would start this automation again. Add a condition before it.",
         "missingReference": "A step reads from a step that is not there. Fix the value.",
-        "laterReference": "A step reads from a step that runs after it. Fix the value."
+        "laterReference": "A step reads from a step that runs after it. Fix the value.",
+        "destinationUnavailable": "A notify step opens a screen Polaris does not have. Pick it again."
     },
     "canvas": {
         "board": "Automation canvas",
@@ -1014,7 +1015,21 @@
         "messagingPick": "Pick the channel",
         "messagingPeer": "Who to message on it",
         "messagingIncomplete": "Pick a channel and who to message.",
-        "messagingGone": "That channel was removed or is no longer yours."
+        "messagingGone": "That channel was removed or is no longer yours.",
+        "open": {
+            "label": "When tapped, open",
+            "automation": "The automation",
+            "none": "Nothing",
+            "device": "A Places device",
+            "camera": "A Places camera",
+            "panel": "A Places wall panel",
+            "page": "A Polaris screen",
+            "choose": "Choose...",
+            "search": "Search",
+            "empty": "Nothing to choose",
+            "incomplete": "Until you choose one, it opens the automation.",
+            "noPlaces": "Places is not installed."
+        }
     },
     "appNodes": {
         "missing": "Needs an app that is not installed here, so it cannot be changed or run.",
