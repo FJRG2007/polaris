@@ -22,10 +22,6 @@ import { Button, Input, Select } from "@polaris/ui";
 import type { PasskeyAssertion, StepUpProofInput } from "@polaris/core";
 import { useEffect, useId, useRef, useState } from "react";
 import { useCodeSending } from "@/components/use-code-sending";
-import {
-    passkeyStepUpChallengeAction,
-    sendStepUpCodeAction
-} from "@/app/(app)/account/step-up-actions";
 import { assertWithPasskey, passkeysSupported } from "@/lib/passkey-step-up-client";
 import { CodeInput } from "@/components/code-input";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -41,6 +37,10 @@ function proofLabel(t: NamespaceTranslator<"components">, choice: StepUpChoice):
         ? t(`stepUp.proofs.${choice.proof}` as NamespaceKey<"components">)
         : choice.label;
 }
+
+/** The server actions, loaded when one is used: importing them here would pull
+ *  the server's session module into every screen that offers a step-up. */
+const actions = () => import("@/app/(app)/account/step-up-actions");
 
 export function StepUpFields({
     open,
@@ -134,9 +134,9 @@ export function StepUpFields({
         setAsking(true);
         setError("");
         setAssertion(null);
-        const challenge = await passkeyStepUpChallengeAction(purpose).catch(() => ({
-            error: t("stepUp.optionsFailed")
-        }));
+        const challenge = await actions()
+            .then((loaded) => loaded.passkeyStepUpChallengeAction(purpose))
+            .catch(() => ({ error: t("stepUp.optionsFailed") }));
         if (!("options" in challenge) || !challenge.options) {
             setAsking(false);
             setError(challenge.error ?? t("stepUp.optionsFailed"));
@@ -168,7 +168,7 @@ export function StepUpFields({
             if (!proof?.sends) return { error: "" };
             const result = sendCode
                 ? await sendCode(proof.proof)
-                : await sendStepUpCodeAction(purpose, proof.proof);
+                : await (await actions()).sendStepUpCodeAction(purpose, proof.proof);
             return result.error ? { error: result.error } : {};
         }
     });
