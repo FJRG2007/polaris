@@ -33,7 +33,9 @@ const ACTIONS = [
     "schedule",
     "command",
     "file-write",
-    "file-delete"
+    "file-delete",
+    "backup",
+    "backup-restore"
 ] as const;
 const FAILURES = ["unreachable", "untrusted", "notFound", "conflict", "refused", "timeout", "pinMismatch"] as const;
 

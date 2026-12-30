@@ -531,7 +531,7 @@
                 "overviewCards": ["machines"],
                 "deckActions": [],
                 "automationNodes": [],
-                "backupSources": [],
+                "backupSources": ["virtual-machine"],
                 "favorites": false,
                 "searchRecords": false
             },

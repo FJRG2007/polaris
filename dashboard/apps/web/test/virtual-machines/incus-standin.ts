@@ -41,6 +41,14 @@ export interface StandIn {
     profiles: string[];
     networks: Record<string, { type: string; managed: boolean; config: Record<string, string> }>;
     memory: { total: number; used: number };
+    /** The disk its machines are on. */
+    space: { total: number; used: number };
+    /** The files machines were packed into, by where they are read. */
+    archives: Map<string, string>;
+    /** Whether a file stops before its end. */
+    cutDownloads: boolean;
+    /** The archive whose machine never comes up. */
+    wontStart: string | null;
     /** How a machine sent from here or arriving here goes wrong. */
     trouble: Trouble;
     /** How many messages a disk is. */
@@ -71,6 +79,10 @@ export async function startIncusStandIn(): Promise<StandIn> {
         profiles: ["default"],
         networks: { br0: { type: "bridge", managed: false, config: {} } },
         memory: { total: 64 * 1024 ** 3, used: 1024 ** 3 },
+        space: { total: 500 * 1024 ** 3, used: 1024 ** 3 },
+        archives: new Map(),
+        cutDownloads: false,
+        wontStart: null,
         trouble: null,
         chunks: 40,
         slow: false,
@@ -135,8 +147,29 @@ export async function startIncusStandIn(): Promise<StandIn> {
             // Machines a test put in `instances` behave: they stop, pause, are copied and changed.
             const [, , , machineName = "", part = ""] = url.pathname.split("/");
             const machine = url.pathname.startsWith("/1.0/instances/") ? named(machineName) : undefined;
+            if (key === "POST /1.0/instances" && req.headers["x-incus-name"]) {
+                const name = String(req.headers["x-incus-name"]);
+                if (named(name)) return error(409, "already exists");
+                if (state.failOperationOf !== key) state.instances.push({ name, type: "virtual-machine", status: "Stopped", config: {}, devices: {}, archive: body.toString() });
+                return async();
+            }
+            if (machine && part === "backups") {
+                const at = url.pathname.replace(/\/export$/, "");
+                if (req.method === "POST") {
+                    if (machine.status !== "Stopped") return error(400, "the stand-in packs only what is off");
+                    const asked = JSON.parse(body.toString()) as { name: string };
+                    state.archives.set(`${url.pathname}/${asked.name}`, `archive of ${machine.from}`);
+                    return async();
+                }
+                if (req.method === "DELETE") return state.archives.delete(at), async();
+                const archive = state.archives.get(at);
+                if (archive === undefined) return error(404, "not found");
+                res.writeHead(200, { "content-type": "application/octet-stream", "content-length": archive.length });
+                if (!state.cutDownloads) return res.end(archive);
+                return void res.write(archive.slice(0, 5), () => req.socket.destroy());
+            }
             if (key === "POST /1.0/instances") {
-                const asked = JSON.parse(body.toString()) as { name: string; source: { type: string; source?: string; live?: boolean; refresh?: boolean } };
+                const asked = JSON.parse(body.toString()) as { name: string; start?: boolean; config?: object; source: { type: string; source?: string; live?: boolean; refresh?: boolean } };
                 if (asked.source.type === "migration") {
                     if (named(asked.name) && !asked.source.refresh) return error(409, "already exists");
                     const id = nextId();
@@ -149,10 +182,24 @@ export async function startIncusStandIn(): Promise<StandIn> {
                     );
                 }
                 const from = asked.source.type === "copy" ? named(asked.source.source!.split("/")[0]!) : undefined;
-                if (from) state.instances.push({ ...from, name: asked.name, status: "Running" });
+                if (from)
+                    state.instances.push({
+                        ...from,
+                        name: asked.name,
+                        from: from.name,
+                        created_at: new Date().toISOString(),
+                        config: { ...(from.config as object), ...asked.config },
+                        status: asked.start === false ? "Stopped" : "Running"
+                    });
             } else if (machine && !part && req.method === "GET") return sync(machine);
             else if (machine && !part && req.method === "POST") {
-                const asked = JSON.parse(body.toString()) as { live: boolean; keep_paused?: boolean; allow_inconsistent: boolean };
+                const asked = JSON.parse(body.toString()) as { name?: string; live: boolean; keep_paused?: boolean; allow_inconsistent: boolean };
+                if (asked.name) {
+                    if (machine.status !== "Stopped") return error(400, "Renaming of running instance not allowed");
+                    if (named(asked.name)) return error(409, "already exists");
+                    machine.name = asked.name;
+                    return async();
+                }
                 if (!asked.live && !asked.allow_inconsistent && machine.status !== "Stopped") return error(400, "Instance is running");
                 const id = nextId();
                 if (asked.live && !asked.keep_paused) return error(400, "the stand-in only hands over");
@@ -169,6 +216,7 @@ export async function startIncusStandIn(): Promise<StandIn> {
             } else if (machine && part === "state" && req.method === "PUT") {
                 const { action, force } = JSON.parse(body.toString()) as { action: string; force?: boolean };
                 if (action === "stop" && !force && machine.status === "Frozen") return error(400, "Instance is frozen");
+                if (action === "start" && state.wontStart !== null && machine.archive === state.wontStart) return error(400, "did not start");
                 machine.status = { stop: "Stopped", freeze: "Frozen" }[action] ?? "Running";
                 return async();
             } else if (machine && part === "state" && req.method === "GET") {
@@ -205,6 +253,8 @@ export async function startIncusStandIn(): Promise<StandIn> {
                 res.writeHead(200, { "content-type": "application/octet-stream", "X-Incus-type": typeof held === "string" ? "file" : "symlink" });
                 return res.end(typeof held === "string" ? held : held.link);
             }
+            if (key === "GET /1.0/storage-pools/default") return sync({ driver: "btrfs" });
+            if (key === "GET /1.0/storage-pools/default/resources") return sync({ space: state.space });
             if (key === "GET /1.0/storage-pools") return sync(["/1.0/storage-pools/fast", "/1.0/storage-pools/default"]);
             if (key === "GET /1.0/storage-pools/default/volumes/custom")
                 return sync([

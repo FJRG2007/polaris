@@ -7,7 +7,8 @@
  */
 
 import { join } from "node:path";
-import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { createReadStream, createWriteStream, readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { connect as tcpConnect } from "node:net";
 import { spawnSync } from "node:child_process";
@@ -164,6 +165,43 @@ async function shortStop(one: IncusEngine, two: IncusEngine, name: string): Prom
     step(`${name}: moved with a short stop`);
 }
 
+/** Copied out whole while it runs, then brought back as another and with its own address. */
+async function wholeCopy(one: IncusEngine, kind: "container" | "virtual-machine"): Promise<void> {
+    const name = `whole-${kind}`;
+    await one.createInstance({ name, kind, source: { kind: "image", alias: "debian/trixie" }, cpus: 1, memoryMiB: 512, diskGiB: 8, start: true });
+    await sh(one, name, "echo kept > /root/note.txt");
+    const boot = await sh(one, name, "cat /proc/sys/kernel/random/boot_id");
+    const file = join(tmpdir(), `${name}.tar.gz`);
+    const { config } = await one.definition(name);
+    const address = config["volatile.eth0.hwaddr"] as string;
+    console.log(`room: ${JSON.stringify(await one.room())}`);
+
+    await one.createSnapshot(name, "whole");
+    await one.copyInstance({ from: name, snapshot: "whole", to: "polaris-backup-whole", start: false, config: { "boot.autostart": "false", "snapshots.schedule": "" } });
+    await one.deleteSnapshot(name, "whole");
+    const size = await one.exportTo("polaris-backup-whole", createWriteStream(file));
+    await one.deleteInstance("polaris-backup-whole");
+    assert.equal(await sh(one, name, "cat /proc/sys/kernel/random/boot_id"), boot, "it carried on");
+    step(`${kind}: copied out whole while it runs, ${(size / 1024 / 1024).toFixed(0)} MiB`);
+
+    await sh(one, name, "echo changed > /root/note.txt; sync");
+    await one.importFrom(`${name}-restored`, createReadStream(file));
+    const off = Date.now();
+    await one.power(name, "stop", false).catch(() => one.power(name, "stop", true));
+    await one.rename(name, `${name}-before`);
+    await one.configure(`${name}-before`, { "volatile.eth0.hwaddr": "", "boot.autostart": "false" });
+    await one.rename(`${name}-restored`, name);
+    await one.configure(name, { "volatile.eth0.hwaddr": address, "volatile.cloud-init.instance-id": String(config["volatile.cloud-init.instance-id"] ?? "") });
+    await one.power(name, "start", false);
+    console.log(`${name}: off for ${((Date.now() - off) / 1000).toFixed(1)}s`);
+    assert.equal(await sh(one, name, "cat /root/note.txt"), "kept");
+    assert.equal(await sh(one, name, "cat /sys/class/net/e*/address"), address);
+    await one.deleteInstance(`${name}-before`);
+    await one.power(name, "stop", true);
+    await one.deleteInstance(name);
+    step(`${kind}: put back from its file, with its own address`);
+}
+
 /** Wait for a machine to come back from a restart. Answers how long it took. */
 async function restarted(one: IncusEngine, name: string, boot: string): Promise<number> {
     const at = Date.now();
@@ -250,6 +288,8 @@ async function attempt(name: string, work: () => Promise<void>): Promise<void> {
 await attempt("update", update);
 await attempt("container", () => everyday(one, "container"));
 await attempt("virtual machine", () => everyday(one, "virtual-machine"));
+await attempt("container, whole copy", () => wholeCopy(one, "container"));
+await attempt("virtual machine, whole copy", () => wholeCopy(one, "virtual-machine"));
 await attempt("frozen", () => frozen(one));
 await attempt("live move", () => liveMove(one, two));
 await attempt("container, short stop", () => shortStop(one, two, "day-ct"));

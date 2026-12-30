@@ -6,6 +6,7 @@
  */
 
 import { APP_ID } from "./store";
+import { moveProtected } from "./backup-store";
 import { randomUUID } from "node:crypto";
 import { host } from "@polaris/app-host";
 import type { IdleReading } from "./idle";
@@ -81,6 +82,7 @@ export async function tidyOperations(): Promise<void> {
 export async function moveMachine(from: string, instance: string, to: string): Promise<void> {
     const open = await db();
     await open.execute("UPDATE vm_operation SET connection_id = $3::uuid WHERE connection_id = $1::uuid AND instance = $2", from, instance, to);
+    await moveProtected(from, instance, to);
     await forgetIdle(to, instance);
     // The new server counts its use from zero, so the first reading there has nothing to be compared with.
     await open.execute(

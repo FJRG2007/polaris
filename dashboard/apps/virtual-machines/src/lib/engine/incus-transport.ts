@@ -17,7 +17,8 @@
 
 import { EngineError } from "./types";
 import { createHash } from "node:crypto";
-import type { Duplex } from "node:stream";
+import type { Duplex, Writable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { connect as tlsConnect, type TLSSocket } from "node:tls";
 import { Agent, request as httpRequest, type IncomingMessage } from "node:http";
 
@@ -39,6 +40,8 @@ export interface IncusReply {
 /** The longest an answer may be: a screen PNG or a console log, never more. */
 const MAX_REPLY = 16 * 1024 * 1024;
 const CONNECT_TIMEOUT_MS = 15_000;
+/** A download that says nothing for this long has stopped. */
+const SILENT_MS = 5 * 60_000;
 
 export type Connect = () => Promise<Duplex>;
 
@@ -76,6 +79,39 @@ export async function openTls(connect: Connect, identity: TransportIdentity): Pr
             resolve({ socket, fingerprint });
         });
     });
+}
+
+/**
+ * Read a file of any size into `to`, which is ended with it. Rejects unless every
+ * byte the server announced arrived; `to` then holds part of it and is worth nothing.
+ */
+export async function incusDownload(connect: Connect, identity: TransportIdentity, path: string, to: Writable): Promise<number> {
+    const { socket } = await openTls(connect, identity);
+    const agent = new Agent({ keepAlive: false });
+    agent.createConnection = () => socket;
+    try {
+        const response = await new Promise<IncomingMessage>((resolve, reject) => {
+            const req = httpRequest({ method: "GET", path, headers: { host: "incus", "user-agent": "polaris" }, agent });
+            req.setTimeout(SILENT_MS, () => req.destroy(new EngineError("timeout", path)));
+            req.on("error", (error) => reject(error instanceof EngineError ? error : new EngineError("unreachable", error.message)));
+            req.once("response", resolve);
+            req.end();
+        });
+        if (response.statusCode !== 200) {
+            response.resume();
+            throw new EngineError(response.statusCode === 404 ? "notFound" : "refused", `download ${response.statusCode}`);
+        }
+        let size = 0;
+        response.on("data", (chunk: Buffer) => (size += chunk.length));
+        await pipeline(response, to).catch((caught: unknown) => {
+            throw caught instanceof EngineError ? caught : new EngineError("unreachable", caught instanceof Error ? caught.message : "download cut");
+        });
+        const announced = Number(response.headers["content-length"] ?? size);
+        if (!response.complete || size !== announced) throw new EngineError("unreachable", `download cut at ${size}`);
+        return size;
+    } finally {
+        socket.destroy();
+    }
 }
 
 /** One request; the body is JSON, a buffer, or a stream of chunks (an ISO). */

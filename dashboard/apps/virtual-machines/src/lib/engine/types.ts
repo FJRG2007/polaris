@@ -57,6 +57,8 @@ export interface SnapshotSchedule {
 
 export interface CopyInstance {
     readonly from: string;
+    /** Settings the copy has instead of the original's. */
+    readonly config?: Readonly<Record<string, string>>;
     /** One of its snapshots; null copies the machine as it is now. */
     readonly snapshot: string | null;
     readonly to: string;

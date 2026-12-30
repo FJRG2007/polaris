@@ -14,7 +14,7 @@
 
 import { protectAction } from "./actions";
 import { readJson } from "@/lib/read-json";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2, ShieldCheck } from "lucide-react";
 import type { DestinationSummary, DiscoveredCandidate, PlanSummary } from "./types";
 import { kindLabel, kindSummary } from "@/lib/backups/words";
@@ -36,17 +36,24 @@ import {
 export function ProtectDialog({
     plans,
     destinations,
+    named,
+    onAlready,
     onClose,
     onProtected
 }: {
     plans: PlanSummary[];
     destinations: DestinationSummary[];
+    /** What the screen it was opened from is about: picked when it is the only one so called. */
+    named?: string;
+    /** That one is not in the list of what is unprotected. */
+    onAlready?: () => void;
     onClose: () => void;
     onProtected: () => Promise<void>;
 }) {
     const t = useTranslations("backups");
     const tc = useTranslations("components");
     const tcommon = useTranslations("common");
+    const already = useRef(onAlready);
     const [candidates, setCandidates] = useState<DiscoveredCandidate[] | null>(null);
     const [chosen, setChosen] = useState<string[]>([]);
     const [planId, setPlanId] = useState<string>("");
@@ -61,13 +68,16 @@ export function ProtectDialog({
                 // "Everything is already protected" is a claim, and a read that failed
                 // cannot make it - so the reason goes where the list would have been.
                 setCandidates(data.ok ? data.value.candidates : []);
+                const asked = data.ok ? data.value.candidates.filter((one) => one.name === named) : [];
+                if (named && asked.length === 1) setChosen([asked[0]!.selector]);
+                if (named && data.ok && asked.length === 0) already.current?.();
                 if (!data.ok) setError(readReasonText(tc, data.reason));
             }
         );
         return () => {
             live = false;
         };
-    }, [tc]);
+    }, [tc, named]);
 
     async function onSave() {
         setPending(true);

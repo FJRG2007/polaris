@@ -80,10 +80,10 @@ function view(row: store.ConnectionRow, user: SessionUser): ConnectionView {
     };
 }
 
-export async function listConnections(): Promise<{ connections: ConnectionView[]; manage: boolean }> {
+export async function listConnections(): Promise<{ connections: ConnectionView[]; manage: boolean; backups: boolean }> {
     const user = await requireUse();
     const rows = await store.listConnections();
-    return { connections: rows.map((row) => view(row, user)), manage: await canManage(user) };
+    return { connections: rows.map((row) => view(row, user)), manage: await canManage(user), backups: user.isAdmin };
 }
 
 /** The reader's own enrolled servers, for "Use one of my servers". */

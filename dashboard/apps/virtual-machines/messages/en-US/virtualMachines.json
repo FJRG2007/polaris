@@ -149,7 +149,15 @@
         "processes": "Processes",
         "addresses": "Addresses"
     },
+    "backup": {
+        "label": "Machine",
+        "summary": "A whole virtual machine or container: its disk and its settings.",
+        "inSentence": "a machine",
+        "restoreNote": "The machine is swapped for the copy in seconds. The one there is now stays beside it, off, until you delete it."
+    },
     "snapshots": {
+        "elsewhere": "Snapshots stay on the same disk. To keep a whole copy elsewhere, protect this machine in Backups.",
+        "backups": "Open Backups",
         "name": "Snapshot name",
         "namePlaceholder": "before-upgrade",
         "create": "Take snapshot",
@@ -174,6 +182,8 @@
         "terminalHint": "The machine's serial console. Press Ctrl+A then Q to leave."
     },
     "errors": {
+        "backupSpace": "There is not enough free space on that server for it.",
+        "backupNotAllowed": "Whoever set this up can no longer manage virtual machines.",
         "generic": "Something went wrong. Try again.",
         "checkInput": "Check the fields and try again.",
         "serverGone": "That server is no longer in Polaris.",
@@ -306,6 +316,8 @@
             "failed": "Failed"
         },
         "actions": {
+            "backup": "Backed up",
+            "backup-restore": "Restored from a backup",
             "create": "Created",
             "start": "Started",
             "stop": "Stopped",

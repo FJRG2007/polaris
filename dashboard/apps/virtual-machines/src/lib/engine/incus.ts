@@ -13,8 +13,9 @@
  */
 
 import { z } from "zod";
+import type { Writable } from "node:stream";
 import { operationSocket, relay } from "./incus-relay";
-import { incusRequest, type Connect, type IncusReply, type TransportIdentity } from "./incus-transport";
+import { incusDownload, incusRequest, type Connect, type IncusReply, type TransportIdentity } from "./incus-transport";
 import {
     EngineError,
     type CopyInstance,
@@ -141,6 +142,9 @@ export function scheduleOf(config: Readonly<Record<string, unknown>>): SnapshotS
     const days = /^(\d+)d$/.exec(typeof config["snapshots.expiry"] === "string" ? config["snapshots.expiry"].trim() : "")?.[1];
     return { every: known ?? (text === "@midnight" ? "daily" : "other"), keepDays: days ? Number(days) : null };
 }
+
+/** How the copies a backup is read from are called: stopped, and gone when it ends. */
+export const BACKUP_COPY = "polaris-backup-";
 
 /** Longest a snapshot waits for the machine to write down what it holds. */
 const SETTLE_MS = 20_000;
@@ -302,7 +306,7 @@ export class IncusEngine implements VmEngine {
     async listInstances(): Promise<InstanceSummary[]> {
         const rows = z.array(instanceSchema).safeParse(await this.call("GET", "/1.0/instances", undefined, { recursion: "1" }));
         if (!rows.success) throw new EngineError("refused", "unreadable instances");
-        return rows.data.map((row) => ({
+        return rows.data.filter((row) => !row.name.startsWith(BACKUP_COPY)).map((row) => ({
             name: row.name,
             kind: row.type,
             status: row.status,
@@ -340,6 +344,7 @@ export class IncusEngine implements VmEngine {
         await this.call("POST", "/1.0/instances", {
             name: input.to,
             source: { type: "copy", source: input.snapshot ? `${input.from}/${input.snapshot}` : input.from, instance_only: true },
+            ...(input.config && { config: input.config }),
             start: input.start
         });
     }
@@ -399,6 +404,68 @@ export class IncusEngine implements VmEngine {
             if (caught instanceof EngineError && caught.code === "notFound") return null;
             throw caught;
         }
+    }
+
+    /** What the machines' disks are kept on: its driver, and the room left in it. */
+    async room(): Promise<{ driver: string; freeBytes: number | null }> {
+        const pool = `/1.0/storage-pools/${encodeURIComponent(this.options.pool)}`;
+        const [about, held] = await Promise.all([this.call("GET", pool), this.call("GET", `${pool}/resources`)]);
+        const space = z.object({ space: z.object({ total: z.number(), used: z.number().catch(0) }) }).safeParse(held);
+        return {
+            driver: z.object({ driver: z.string() }).catch({ driver: "" }).parse(about).driver,
+            freeBytes: space.success && space.data.space.total > 0 ? space.data.space.total - space.data.space.used : null
+        };
+    }
+
+    /** Set some of a machine's settings; an empty value takes one away. */
+    async configure(name: string, config: Readonly<Record<string, string>>): Promise<void> {
+        await this.call("PATCH", this.instance(name), { config });
+    }
+
+    /** Only a machine that is off takes another name. */
+    async rename(name: string, to: string): Promise<void> {
+        await this.call("POST", this.instance(name), { name: to });
+    }
+
+    /**
+     * A machine as one file: its disk and its settings, without its snapshots. The
+     * server packs it first and answers whether it could, so what is read here is whole.
+     */
+    async exportTo(name: string, to: Writable): Promise<number> {
+        const backup = `polaris-${Date.now().toString(36)}`;
+        const path = `${this.instance(name)}/backups`;
+        const expires = new Date(Date.now() + 24 * 60 * 60_000).toISOString();
+        await this.long("POST", path, { json: { name: backup, expires_at: expires, instance_only: true, optimized_storage: false, compression_algorithm: "gzip" } });
+        try {
+            return await incusDownload(this.options.connect, this.options.identity, this.path(`${path}/${backup}/export`), to);
+        } finally {
+            await this.call("DELETE", `${path}/${backup}`).catch(() => {});
+        }
+    }
+
+    /** A machine from such a file, off, under a name nothing has. */
+    async importFrom(name: string, body: AsyncIterable<Uint8Array>): Promise<void> {
+        await this.long("POST", "/1.0/instances", { stream: body, size: null, headers: { "x-incus-name": name, "x-incus-pool": this.options.pool } });
+    }
+
+    /** What a backup that was cut short left on the server, a day later. */
+    async clearBackupCopies(): Promise<void> {
+        const rows = z.array(instanceSchema).safeParse(await this.call("GET", "/1.0/instances", undefined, { recursion: "1" }));
+        for (const row of rows.success ? rows.data : []) {
+            const age = Date.now() - Date.parse(row.created_at ?? "");
+            if (row.name.startsWith(BACKUP_COPY) && row.status === "Stopped" && age > 24 * 60 * 60_000) await this.deleteInstance(row.name);
+        }
+    }
+
+    /** Ask for work that may take hours, and wait for it to end. */
+    private async long(method: string, path: string, body: NonNullable<Parameters<typeof incusRequest>[4]>): Promise<void> {
+        const reply = await incusRequest(this.options.connect, this.options.identity, method, this.path(path), body, 12 * 60 * 60_000);
+        const parsed = envelope.safeParse(parseJson(reply.body));
+        if (!parsed.success) throw new EngineError("refused", `unreadable reply (${reply.status})`);
+        if (parsed.data.type === "error" || reply.status >= 400) throw errorFor(parsed.data.error_code ?? reply.status, parsed.data.error ?? "");
+        const id = parsed.data.operation?.split("/").pop() ?? "";
+        if (!OPERATION_ID.test(id)) throw new EngineError("refused", "async reply without an operation");
+        await this.finished(id);
     }
 
     /** Memory nothing on the server is using, or null where it does not say. */

@@ -149,7 +149,15 @@
         "processes": "Procesos",
         "addresses": "Direcciones"
     },
+    "backup": {
+        "label": "Máquina",
+        "summary": "Una máquina virtual o contenedor entero: su disco y sus ajustes.",
+        "inSentence": "una máquina",
+        "restoreNote": "La máquina se cambia por la copia en segundos. La que hay ahora queda al lado, apagada, hasta que la borres."
+    },
     "snapshots": {
+        "elsewhere": "Las instantáneas quedan en el mismo disco. Para tener una copia entera en otro sitio, protege la máquina en Copias.",
+        "backups": "Abrir Copias",
         "name": "Nombre",
         "namePlaceholder": "antes-de-subir",
         "create": "Instantánea",
@@ -174,6 +182,8 @@
         "terminalHint": "La consola serie de la máquina. Pulsa Ctrl+A y luego Q para salir."
     },
     "errors": {
+        "backupSpace": "No hay espacio libre suficiente en ese servidor.",
+        "backupNotAllowed": "Quien lo configuró ya no puede gestionar máquinas virtuales.",
         "generic": "Algo ha fallado. Inténtalo de nuevo.",
         "checkInput": "Revisa los campos e inténtalo de nuevo.",
         "serverGone": "Ese servidor ya no está en Polaris.",
@@ -306,6 +316,8 @@
             "failed": "Falló"
         },
         "actions": {
+            "backup": "Respaldada",
+            "backup-restore": "Restaurada de una copia",
             "create": "Creada",
             "start": "Encendida",
             "stop": "Apagada",

@@ -7,6 +7,7 @@
  * own enrolled servers - an interactive console in Polaris's terminal.
  */
 
+import Link from "next/link";
 import { useVmT } from "./i18n";
 import { Button, Input } from "@polaris/ui";
 import * as actions from "../actions/machines";
@@ -39,7 +40,7 @@ export function bytesLabel(value: number | null): string {
     return `${size.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
 }
 
-export function MachinePanel({ connection, instance, manage, onChanged }: { connection: ConnectionView; instance: MachineView; manage: boolean; onChanged: () => void }) {
+export function MachinePanel({ connection, instance, manage, backups, onChanged }: { connection: ConnectionView; instance: MachineView; manage: boolean; backups: boolean; onChanged: () => void }) {
     const t = useVmT();
     const ref = { connectionId: connection.id, name: instance.name };
     const vm = instance.kind === "virtual-machine";
@@ -76,7 +77,7 @@ export function MachinePanel({ connection, instance, manage, onChanged }: { conn
                 </p>
             )}
             {tab === "usage" && <UsageTab target={ref} running={instance.running} onError={setError} />}
-            {tab === "snapshots" && <SnapshotsTab target={ref} manage={manage} onError={setError} onChanged={onChanged} />}
+            {tab === "snapshots" && <SnapshotsTab target={ref} manage={manage} backups={backups} onError={setError} onChanged={onChanged} />}
             {(tab === "command" || tab === "files") && !reachable && <p className="text-sm text-muted-foreground">{t("panel.needsRunning")}</p>}
             {tab === "command" && reachable && <CommandTab target={ref} onError={setError} />}
             {tab === "files" && reachable && <FilesTab target={ref} onError={setError} />}
@@ -138,7 +139,7 @@ function UsageTab({ target, running, onError }: { target: Target; running: boole
     );
 }
 
-function SnapshotsTab({ target, manage, onError, onChanged }: { target: Target; manage: boolean; onError: (error: string | null) => void; onChanged: () => void }) {
+function SnapshotsTab({ target, manage, backups, onError, onChanged }: { target: Target; manage: boolean; backups: boolean; onError: (error: string | null) => void; onChanged: () => void }) {
     const t = useVmT();
     const [confirm, confirmDialog] = hostUi.confirmDialog.useConfirm();
     const [list, setList] = useState<SnapshotSummary[] | null>(null);
@@ -173,6 +174,14 @@ function SnapshotsTab({ target, manage, onError, onChanged }: { target: Target; 
     const valid = objectName.safeParse(name).success;
     return (
         <div className="flex flex-col gap-3">
+            {backups && (
+                <p className="text-sm text-muted-foreground">
+                    {t("snapshots.elsewhere")}{" "}
+                    <Link href={`/apps/backups?protect=${encodeURIComponent(target.name)}`} className="text-primary underline-offset-4 hover:underline">
+                        {t("snapshots.backups")}
+                    </Link>
+                </p>
+            )}
             {manage && (
                 <div className="flex gap-2">
                     <Input value={name} onChange={(event) => setName(event.target.value)} placeholder={t("snapshots.namePlaceholder")} aria-label={t("snapshots.name")} />

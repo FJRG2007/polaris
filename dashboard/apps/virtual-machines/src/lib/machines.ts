@@ -11,7 +11,8 @@ import * as life from "./life-store";
 import { host } from "@polaris/app-host";
 import { randomBytes } from "node:crypto";
 import { APP_ID, forgetLicense } from "./store";
-import type { IncusEngine } from "./engine/incus";
+import type { Readable, Writable } from "node:stream";
+import { BACKUP_COPY, type IncusEngine } from "./engine/incus";
 import { isMoving } from "./move-store";
 import { refuse, VmRefusal, withEngine } from "./reach";
 import { catalogEntry, type CreateInput, type ResizeInput, type ScheduleInput } from "../model/catalog";
@@ -134,6 +135,110 @@ export async function copy(actor: Actor, target: Target, to: string, snapshot: s
             await engine.deleteSnapshot(target.name, taken).catch(() => {});
         }
     });
+}
+
+/** What a copy of a machine says of it, beside its disk and settings. */
+export interface Kept {
+    readonly running: boolean;
+    readonly usedBytes: number | null;
+    /** What a copy is given anew, and one put back takes from the original. */
+    readonly config: Readonly<Record<string, string>>;
+}
+
+const hex = () => randomBytes(4).toString("hex");
+const isAddress = (key: string) => /^volatile\.[^.]+\.hwaddr$/.test(key);
+const isIdentity = (key: string) => isAddress(key) || key === "volatile.cloud-init.instance-id" || key === "boot.autostart";
+
+/** The settings that make a machine itself on its network and to its own system. */
+function identityOf(config: Readonly<Record<string, unknown>>): Record<string, string> {
+    return Object.fromEntries(Object.entries(config).filter((entry): entry is [string, string] => isIdentity(entry[0]) && typeof entry[1] === "string"));
+}
+
+/** Refuse what the server has no room for: a full disk stops every machine on it. */
+async function needRoom(engine: IncusEngine, bytes: (driver: string) => number): Promise<void> {
+    const { driver, freeBytes } = await engine.room();
+    if (freeBytes !== null && freeBytes < bytes(driver)) return refuse("errors.backupSpace");
+}
+
+/** The whole machine as one file, while it carries on. */
+export async function copyOut(target: Target, to: Writable): Promise<Kept> {
+    return recorded(null, target, "backup", null, async (engine) => {
+        const [now, about] = [await summary(engine, target.name), await engine.definition(target.name)];
+        const used = (await engine.usage(target.name).catch(() => null))?.diskBytes || null;
+        const size = used ?? (now.diskGiB ?? 10) * 1024 ** 3;
+        // On plain folders a snapshot and a copy are whole copies; elsewhere only the file is.
+        await needRoom(engine, (driver) => size * (driver === "dir" ? 3 : 1));
+        const [copy, taken] = [`${BACKUP_COPY}${hex()}`, `polaris-copy-${hex()}`];
+        await engine.createSnapshot(target.name, taken, new Date(Date.now() + 24 * 60 * 60_000));
+        try {
+            await engine.copyInstance({ from: target.name, snapshot: taken, to: copy, start: false, config: { "boot.autostart": "false", "snapshots.schedule": "" } });
+        } finally {
+            await engine.deleteSnapshot(target.name, taken).catch(() => {});
+        }
+        try {
+            await engine.exportTo(copy, to);
+        } finally {
+            await engine.deleteInstance(copy).catch(() => {});
+        }
+        const schedule = about.config["snapshots.schedule"];
+        return {
+            running: now.status !== "Stopped",
+            usedBytes: size,
+            config: { "boot.autostart": "", ...identityOf(about.config), ...(typeof schedule === "string" && { "snapshots.schedule": schedule }) }
+        };
+    });
+}
+
+/**
+ * A machine back from its file. It is brought in under another name first, so the one
+ * there is works until then; the two change places in seconds, and change back if the
+ * one from the file does not start. The one there was is left off, under a name that
+ * says so, for somebody to delete.
+ */
+export async function putBack(actor: Actor, target: Target, file: Readable, kept: Kept): Promise<void> {
+    await recorded(actor, target, "backup-restore", null, async (engine) => {
+        const before = (await engine.listInstances()).find((one) => one.name === target.name);
+        if (kept.usedBytes) await needRoom(engine, () => kept.usedBytes! * 2);
+        const settings = Object.fromEntries(Object.entries(kept.config).filter(([key]) => isIdentity(key) || key === "snapshots.schedule"));
+        if (!before) {
+            await engine.importFrom(target.name, file);
+            await engine.configure(target.name, settings);
+            if (kept.running) await engine.power(target.name, "start", false);
+            return;
+        }
+        const stem = target.name.slice(0, 40).replace(/-+$/, "");
+        const [arriving, aside] = [`${stem}-restored-${hex()}`, `${stem}-before-${hex()}`];
+        await engine.importFrom(arriving, file);
+        const old = identityOf((await engine.definition(target.name)).config);
+        // Two machines may not have one address: the one set aside gets another if it is started.
+        const without = { ...Object.fromEntries(Object.keys(old).filter(isAddress).map((key) => [key, ""])), "boot.autostart": "false" };
+        const on = before.status !== "Stopped";
+        const undo: (() => Promise<void>)[] = [];
+        try {
+            if (on) {
+                undo.push(() => engine.power(target.name, "start", false));
+                if (before.status === "Frozen") await engine.power(target.name, "resume", false);
+                await engine.power(target.name, "stop", false).catch(() => engine.power(target.name, "stop", true));
+            }
+            await engine.rename(target.name, aside);
+            undo.push(() => engine.rename(aside, target.name));
+            await engine.configure(aside, without);
+            undo.push(() => engine.configure(aside, { "boot.autostart": "", ...old }));
+            await engine.rename(arriving, target.name);
+            undo.push(() => engine.rename(target.name, arriving));
+            await engine.configure(target.name, settings);
+            undo.push(() => engine.configure(target.name, without));
+            if (on) {
+                undo.push(() => engine.power(target.name, "stop", true).catch(() => {}));
+                await engine.power(target.name, "start", false);
+            }
+        } catch (caught) {
+            for (const step of undo.reverse()) await step().catch((failed: unknown) => console.error("polaris: a machine was not left as it was:", failed instanceof EngineError ? failed.code : "error"));
+            await engine.deleteInstance(arriving).catch(() => {});
+            throw caught;
+        }
+    });
+    await life.touchIdle(target.connectionId, target.name);
 }
 
 export async function resize(actor: Actor, input: ResizeInput): Promise<void> {
