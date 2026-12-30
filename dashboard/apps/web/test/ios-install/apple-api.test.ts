@@ -93,7 +93,7 @@ describe("the requests", () => {
             { status: 409, body: { errors: [{ detail: "already enabled" }] } }
         ]);
         expect((await api.findBundleId("app.polaris.mobile"))?.id).toBe("a");
-        await expect(api.enablePush("a")).resolves.toBeUndefined();
+        await expect(api.enableCapability("a", "PUSH_NOTIFICATIONS")).resolves.toBeUndefined();
     });
 
     it("reports what Apple said", async () => {

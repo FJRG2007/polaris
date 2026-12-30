@@ -185,7 +185,7 @@ async function run(): Promise<void> {
     if (!bundleResourceId) {
         const bundle = await appIdentifier(api, row.issuerId);
         // Calls ring with the app closed only when the profile carries push.
-        await api.enablePush(bundle.id);
+        await api.enableCapability(bundle.id, "PUSH_NOTIFICATIONS");
         bundleResourceId = bundle.id;
         await save({ bundleResourceId, bundleIdentifier: bundle.identifier });
     }
@@ -221,8 +221,11 @@ async function run(): Promise<void> {
         .map((device) => device.id)
         .sort();
     if (deviceIds.length) {
-        const fingerprint = createHash("sha256").update([certResourceId, ...deviceIds].join()).digest("hex");
+        const fingerprint = createHash("sha256").update([certResourceId, "associated-domains", ...deviceIds].join()).digest("hex");
         if (!row.profileContent || row.profileFingerprint !== fingerprint || expiring(row.profileExpiresAt)) {
+            // Here rather than with the identifier, so an account set up before
+            // passkeys opened in the app gets it with its next profile.
+            await api.enableCapability(bundleResourceId, "ASSOCIATED_DOMAINS");
             const profile = await api.createProfile({
                 name: `Polaris ${randomUUID().slice(0, 8)}`,
                 bundleResourceId,

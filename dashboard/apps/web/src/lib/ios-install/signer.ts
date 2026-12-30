@@ -18,6 +18,7 @@ import { execFile } from "node:child_process";
 import { iosDownload } from "@/lib/app-releases";
 import { isReleaseAsset } from "@/lib/extension-package";
 import { signingIdentity, type AccountRow } from "./account";
+import { associatedHosts, signingEntitlements } from "./domains";
 import { pickFile } from "@polaris/ui/account-downloads/app-releases";
 import { chmod, mkdir, mkdtemp, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 
@@ -41,9 +42,9 @@ export async function iosRelease(): Promise<Release | null> {
     return { version: found.version.replace(/^ios-v/, ""), ipaUrl: ipa.url, sumsUrl: sums.url };
 }
 
-export function signedPath(row: AccountRow, release: Release): string {
+export function signedPath(row: AccountRow, release: Release, hosts: readonly string[]): string {
     const key = createHash("sha256")
-        .update([release.version, release.ipaUrl, row.profileResourceId].join())
+        .update([release.version, release.ipaUrl, row.profileResourceId, ...hosts].join())
         .digest("hex")
         .slice(0, 32);
     return join(tmpdir(), "polaris-ios", `${key}.ipa`);
@@ -58,6 +59,7 @@ export function zsignArgs(files: {
     temp: string;
     ipa: string;
     bundle: string;
+    entitlements: string | null;
 }): string[] {
     const rename = files.bundle === IOS_BUNDLE ? [] : ["-b", files.bundle];
     return [
@@ -69,6 +71,7 @@ export function zsignArgs(files: {
         files.cert,
         "-m",
         files.profile,
+        ...(files.entitlements ? ["-e", files.entitlements] : []),
         ...rename,
         "-t",
         files.temp,
@@ -94,7 +97,7 @@ async function get(url: string): Promise<Buffer> {
     return Buffer.from(await response.arrayBuffer());
 }
 
-async function sign(row: AccountRow, release: Release, out: string): Promise<void> {
+async function sign(row: AccountRow, release: Release, hosts: readonly string[], out: string): Promise<void> {
     const identity = signingIdentity(row);
     if (!identity || !row.profileContent || !row.bundleIdentifier) throw new Error("not provisioned");
     const [ipa, sums] = await Promise.all([get(release.ipaUrl), get(release.sumsUrl)]);
@@ -107,6 +110,7 @@ async function sign(row: AccountRow, release: Release, out: string): Promise<voi
     try {
         await chmod(work, 0o700);
         const at = (name: string) => join(work, name);
+        const entitlements = signingEntitlements(row.profileContent, hosts);
         const files = {
             key: at("key.pem"),
             cert: at("cert.pem"),
@@ -114,13 +118,15 @@ async function sign(row: AccountRow, release: Release, out: string): Promise<voi
             out: at("signed.ipa"),
             temp: at("tmp"),
             ipa: at("app.ipa"),
-            bundle: row.bundleIdentifier
+            bundle: row.bundleIdentifier,
+            entitlements: entitlements ? at("entitlements.plist") : null
         };
         await mkdir(files.temp);
         await writeFile(files.key, identity.keyPem, { mode: 0o600 });
         await writeFile(files.cert, identity.certPem);
         await writeFile(files.profile, Buffer.from(row.profileContent, "base64"));
         await writeFile(files.ipa, ipa);
+        if (files.entitlements) await writeFile(files.entitlements, entitlements!);
         await promisify(execFile)("zsign", zsignArgs(files), { cwd: work, timeout: 5 * 60_000 });
         await rename(files.out, out);
         // Older builds go, except ones young enough to still be downloading.
@@ -139,13 +145,14 @@ const failed = new Map<string, number>();
 
 /** Where the build stands. Starts it when it is missing. */
 export async function signedBuild(row: AccountRow, release: Release): Promise<"ready" | "preparing" | "failed"> {
-    const out = signedPath(row, release);
+    const hosts = await associatedHosts();
+    const out = signedPath(row, release, hosts);
     if (await stat(out).then(() => true, () => false)) return "ready";
     if (Date.now() - (failed.get(out) ?? 0) < RETRY_MS) return "failed";
     if (!signing.has(out)) {
         signing.set(
             out,
-            sign(row, release, out)
+            sign(row, release, hosts, out)
                 .then(() => void failed.delete(out))
                 .catch((caught: unknown) => {
                     console.error("[ios-install] signing failed", caught instanceof Error ? caught.message : "");
