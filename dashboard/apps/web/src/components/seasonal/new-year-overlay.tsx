@@ -38,7 +38,7 @@ interface Burst {
 }
 
 /** One firework: sparks thrown out from a point, placed by index. */
-function Firework({ burst }: { burst: Burst }) {
+export function Firework({ burst }: { burst: Burst }) {
     return (
         <div
             aria-hidden="true"
@@ -70,7 +70,7 @@ function Firework({ burst }: { burst: Burst }) {
  * The fireworks over the greeting: a short show when it arrives, and one more
  * wherever somebody taps the sky. Each is drawn when its bang is heard.
  */
-function useFireworks(design: core.NewYearDesign, sound: boolean, reduced: boolean) {
+export function useFireworks(design: core.NewYearDesign, sound: boolean, reduced: boolean) {
     const [bursts, setBursts] = useState<readonly Burst[]>([]);
     const next = useRef(0);
     const timers = useRef<number[]>([]);

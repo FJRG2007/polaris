@@ -16,9 +16,19 @@
         "width": "Ancho de {name}",
         "moveUp": "Subir {name}",
         "moveDown": "Bajar {name}",
-        "show": "Mostrar {name}",
         "greet": "Saludarme por nombre",
-        "reset": "Restablecer"
+        "reset": "Restablecer",
+        "addCard": "Añadir {name}",
+        "removeCard": "Quitar {name}",
+        "remove": "Quitar",
+        "configure": "Cambiar lo de {name}",
+        "chosen": "{count} elegidos",
+        "added": "{added} de {total} puestas",
+        "search": "Buscar tarjetas",
+        "noMatch": "Ninguna tarjeta coincide.",
+        "back": "Volver a las apps",
+        "arrange": "Ordenar tarjetas",
+        "addAnother": "Añadir de esta app"
     },
     "card": {
         "open": "Abrir {name}",
@@ -198,7 +208,6 @@
         "send": "Preguntar"
     },
     "appCards": {
-        "section": "De tus apps",
         "add": "Añadir",
         "full": "Hasta {count} tarjetas de apps",
         "setupTitle": "¿Qué debe mostrar {name}?",

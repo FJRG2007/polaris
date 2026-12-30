@@ -78,7 +78,7 @@ export const POPUP_CLASS =
  * attribute on the `ul` (`.x ul[data-docked]`) and matched nothing.
  */
 export const DOCKED_CLASS =
-    "[&[data-docked=true]_ul]:w-full [&[data-docked=true]_ul]:max-h-[var(--dock-max)] [&[data-docked=true]_ul]:rounded-none [&[data-docked=true]_ul]:rounded-t-xl [&[data-docked=true]_ul]:border-x-0 [&[data-docked=true]_ul]:border-b-0 [&[data-docked=true]_ul]:p-1.5 [&[data-docked=true]_li>button]:min-h-12 [&[data-docked=true]_li>button]:gap-3 [&[data-docked=true]_li>button]:px-3 [&[data-docked=true]_li>button]:text-base [&[data-docked=true]_[role=option]]:min-h-12 [&[data-docked=true]_[role=option]]:text-base";
+    "[&[data-docked=true]_ul]:w-full [&[data-docked=true]_ul]:max-h-[var(--dock-max)] [&[data-docked=true]_ul]:rounded-none [&[data-docked=true]_ul]:rounded-t-xl [&[data-docked=true]_ul]:border-x-0 [&[data-docked=true]_ul]:border-b-0 [&[data-docked=true]_ul]:p-1.5 [&[data-docked=true]_li>button]:min-h-11 [&[data-docked=true]_li>button]:gap-2.5 [&[data-docked=true]_li>button]:px-3 [&[data-docked=true]_li>button]:text-[0.9375rem] [&[data-docked=true]_[role=option]]:min-h-11 [&[data-docked=true]_[role=option]]:text-[0.9375rem]";
 
 /**
  * What the plugin's own element is given once it is mounted.
@@ -396,7 +396,7 @@ const List = forwardRef<SuggestionHandle, ListProps>(function List(props, ref) {
                             {item.kind === "user" ? (
                                 <Avatar
                                     person={{ id: item.id, name: item.label, image: item.image }}
-                                    size={docked ? 32 : 20}
+                                    size={docked ? 24 : 20}
                                 />
                             ) : item.kind === "room" && item.id === "polar" ? (
                                 <PolarFace size={20} />

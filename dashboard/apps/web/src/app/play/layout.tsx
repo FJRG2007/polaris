@@ -10,7 +10,7 @@ import { ProvideAppHostUi } from "@/components/app-host/client";
 
 export default function PlayLayout({ children }: { children: ReactNode }) {
     return (
-        <Messages namespaces={["chat", "shortcuts", "ownership"]}>
+        <Messages namespaces={["chat", "shortcuts", "ownership", "nav"]}>
             <ProvideAppHostUi />
             {children}
         </Messages>
