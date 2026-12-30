@@ -472,6 +472,15 @@
         }
     },
     "monitors": {
+        "code": {
+            "open": "As code",
+            "title": "Monitors as code",
+            "hint": "YAML. Import adds and updates by kind and name; nothing is deleted. Credentials in headers are not exported.",
+            "export": "Export",
+            "import": "Import",
+            "done": "{created} added, {updated} updated.",
+            "refused": "Not read: {entries}"
+        },
         "actions": {
             "cancel": "Cancel",
             "save": "Save",

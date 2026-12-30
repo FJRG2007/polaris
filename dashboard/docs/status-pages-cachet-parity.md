@@ -11,7 +11,7 @@ Status: **done** (in the named PR, with a test), **has** (Polaris already did
 it), **gap** (not built), **n/a** (does not apply, with the reason).
 
 PRs: S #2186, C #2187, I #2188, P #2189, A #2190, M #2191, X the monitoring PR
-stacked on #2191, U subscriber lists and MCP stacked on X, U subscriber lists and MCP stacked on X.
+stacked on #2191, U subscriber lists and MCP stacked on X, R code and imports on U, U subscriber lists and MCP stacked on X.
 
 ## Subscriptions (PR S)
 
@@ -123,5 +123,5 @@ stacked on #2191, U subscriber lists and MCP stacked on X, U subscriber lists an
 | gRPC, SQL, game server, Docker, Prometheus, group checks | - | gRPC | yes | containers | none | gap |
 | Several regions and private locations | - | yes | - | agents | one (this server) | gap |
 | Synthetic assertions (status, header, body, latency) | - | yes | custom eval | - | status, keyword, JSON path, latency | done X (required response header, `MON/checks.ts`; test `header-assertion.test.ts`) |
-| Monitors as code (YAML import, Terraform, CLI) | - | yes | - | Docker labels | none | gap |
-| Import from another status page | Oh Dear | yes | - | - | none | gap |
+| Monitors as code (YAML import, Terraform, CLI) | - | yes | - | Docker labels | none | done R for YAML export and import (Watch > Monitors, `apps/web/src/lib/monitors/code.ts`; test `code.test.ts`); no Terraform provider |
+| Import from another status page | Oh Dear | yes | - | - | none | done R (Statuspage, openstatus, Cachet JSON; test `page-import.test.ts`) |

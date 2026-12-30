@@ -309,6 +309,13 @@
         "stopped": "No recibirás más avisos.",
         "back": "Volver al estado"
     },
+    "import": {
+        "heading": "Importar otra página",
+        "hint": "Pega el JSON de Statuspage, openstatus o Cachet.",
+        "unread": "No es un JSON que Polaris pueda leer.",
+        "action": "Importar: {components} partes, {incidents} fallos",
+        "done": "Alta: {components} partes, {incidents} fallos"
+    },
     "subscribers": {
         "import": "Importar lista",
         "importHint": "Uno por línea: dirección o canal,dirección,etiqueta. Solo con permiso.",
