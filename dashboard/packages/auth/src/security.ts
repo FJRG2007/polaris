@@ -343,6 +343,12 @@ export async function advancedProtectionEnrolled(userId: string): Promise<boolea
  * account is enrolled, and the session was opened after it enrolled some way
  * other than a passkey. Sessions already open when the owner enrolled keep
  * working - enrolling is never what signs somebody out of their own devices.
+ *
+ * A sign-in let in by scanning or typing its code on a device of the same
+ * account that itself signed in with a passkey counts as one (`keyVouched`).
+ * That is the way in for a device whose browser cannot answer a passkey at all,
+ * such as the iPhone app's web view on a self-hosted address, and refusing it
+ * left an enrolled owner with no way into the app (docs/bugs BUG-0508).
  */
 export async function advancedProtectionOwesKey(
     userId: string,
@@ -355,7 +361,7 @@ export async function advancedProtectionOwesKey(
     if (!row?.advancedProtectionAt) return false;
     const [session, passkey] = await Promise.all([
         prisma.session.findUnique({ where: { id: sessionId }, select: { createdAt: true } }),
-        sessionOpenedWithPasskey(sessionId)
+        sessionMeetsKeyRequirement(sessionId)
     ]);
     if (passkey) return false;
     if (session && session.createdAt < row.advancedProtectionAt) return false;
@@ -417,7 +423,8 @@ export async function sessionOpenedWithPasskey(sessionId: string): Promise<boole
  * Whether this session meets an instance's requirement for a passkey or a
  * security key: it was opened with one, or it was let in by scanning or typing
  * the sign-in code on a device that itself had (`keyVouched`). Advanced
- * protection does not read this - it asks for the key on every device.
+ * protection reads this too; only a Maximum security profile asks for the key
+ * itself on every device.
  */
 export async function sessionMeetsKeyRequirement(sessionId: string): Promise<boolean> {
     return signInChainHas(sessionId, true);
