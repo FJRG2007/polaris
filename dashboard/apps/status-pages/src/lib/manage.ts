@@ -13,8 +13,19 @@ import { announce } from "./notices";
 import { StatusRefusal } from "./outcome";
 import { trySyncStatusEdge } from "./edge";
 import { moved } from "../model/components";
-import type { ComponentInput, GroupInput, PageInput } from "../model/schemas";
-import { transition, type IncidentState } from "../model/incidents";
+import type {
+    ComponentInput,
+    GroupInput,
+    MaintenanceInput,
+    PageInput,
+    TemplateInput
+} from "../model/schemas";
+import {
+    readImpacts,
+    transition,
+    type ComponentImpact,
+    type IncidentState
+} from "../model/incidents";
 
 export interface PageSummary {
     readonly id: string;
@@ -87,6 +98,15 @@ export interface PageDetail {
     readonly subscribersEnabled: boolean;
     readonly customDomain: string | null;
     readonly historyDays: number;
+    readonly autoIncidents: boolean;
+    readonly remindHours: number;
+    readonly templates: readonly {
+        readonly id: string;
+        readonly name: string;
+        readonly title: string;
+        readonly body: string;
+        readonly impact: string;
+    }[];
     readonly groups: readonly {
         readonly id: string;
         readonly name: string;
@@ -111,6 +131,9 @@ export interface PageDetail {
         readonly componentIds: readonly string[];
         readonly startedAt: string;
         readonly resolvedAt: string | null;
+        readonly componentImpacts: Readonly<Record<string, ComponentImpact>>;
+        readonly commander: string;
+        readonly postmortem: string;
         readonly updates: readonly {
             readonly id: string;
             readonly state: string;
@@ -125,6 +148,9 @@ export interface PageDetail {
         readonly componentIds: readonly string[];
         readonly startsAt: string;
         readonly endsAt: string;
+        readonly notify: boolean;
+        readonly recurrence: string;
+        readonly recurrenceUntil: string | null;
     }[];
 }
 
@@ -140,6 +166,13 @@ export async function pageDetail(id: string): Promise<PageDetail> {
             subscribersEnabled: true,
             customDomain: true,
             historyDays: true,
+            autoIncidents: true,
+            remindHours: true,
+            templates: {
+                orderBy: { createdAt: "asc" },
+                take: 100,
+                select: { id: true, name: true, title: true, body: true, impact: true }
+            },
             groups: {
                 orderBy: [{ position: "asc" }, { createdAt: "asc" }],
                 select: { id: true, name: true, collapse: true }
@@ -172,6 +205,9 @@ export async function pageDetail(id: string): Promise<PageDetail> {
                     componentIds: true,
                     startedAt: true,
                     resolvedAt: true,
+                    componentImpacts: true,
+                    commander: true,
+                    postmortem: true,
                     updates: {
                         orderBy: { createdAt: "desc" },
                         take: 50,
@@ -188,7 +224,10 @@ export async function pageDetail(id: string): Promise<PageDetail> {
                     body: true,
                     componentIds: true,
                     startsAt: true,
-                    endsAt: true
+                    endsAt: true,
+                    notify: true,
+                    recurrence: true,
+                    recurrenceUntil: true
                 }
             }
         }
@@ -205,6 +244,7 @@ export async function pageDetail(id: string): Promise<PageDetail> {
         })),
         incidents: page.incidents.map((incident) => ({
             ...incident,
+            componentImpacts: readImpacts(incident.componentImpacts),
             startedAt: incident.startedAt.toISOString(),
             resolvedAt: incident.resolvedAt?.toISOString() ?? null,
             updates: incident.updates.map((update) => ({
@@ -217,7 +257,8 @@ export async function pageDetail(id: string): Promise<PageDetail> {
         maintenance: page.maintenance.map((window) => ({
             ...window,
             startsAt: window.startsAt.toISOString(),
-            endsAt: window.endsAt.toISOString()
+            endsAt: window.endsAt.toISOString(),
+            recurrenceUntil: window.recurrenceUntil?.toISOString() ?? null
         }))
     };
 }
@@ -228,9 +269,12 @@ function isUniqueViolation(caught: unknown): boolean {
 
 export async function savePage(
     id: string | null,
-    input: PageInput,
-    userId: string
+    fields: PageInput,
+    userId: string,
+    locale = "en-US"
 ): Promise<{ id: string }> {
+    // What the page writes on its own is in the language of whoever set it up.
+    const input = { ...fields, autoIncidentLocale: locale };
     try {
         if (id) {
             await prisma.statusPage.update({ where: { id }, data: input });
@@ -546,9 +590,13 @@ export async function openIncident(input: {
     state: IncidentState;
     body: string;
     componentIds: string[];
+    componentImpacts?: Record<string, ComponentImpact>;
+    startedAt?: Date | null;
+    resolvedAt?: Date | null;
     notify: boolean;
 }) {
     const now = new Date();
+    const startedAt = input.startedAt ?? now;
     const incident = await prisma.statusIncident.create({
         data: {
             pageId: input.pageId,
@@ -556,9 +604,12 @@ export async function openIncident(input: {
             impact: input.impact,
             state: input.state,
             componentIds: input.componentIds,
-            startedAt: now,
-            resolvedAt: input.state === "resolved" ? now : null,
-            updates: { create: { state: input.state, body: input.body } }
+            componentImpacts: onlyListed(input.componentImpacts, input.componentIds),
+            startedAt,
+            resolvedAt: input.state === "resolved" ? (input.resolvedAt ?? now) : null,
+            updates: {
+                create: { state: input.state, body: input.body, createdAt: startedAt }
+            }
         },
         select: { id: true }
     });
@@ -622,16 +673,88 @@ export async function deleteIncident(id: string) {
     await prisma.statusIncident.deleteMany({ where: { id } });
 }
 
-export async function saveMaintenance(input: {
-    pageId: string;
+/** Changes what an incident says about itself, including when it happened. */
+export async function editIncident(input: {
+    id: string;
     title: string;
-    body: string;
+    impact: string;
     componentIds: string[];
-    startsAt: Date;
-    endsAt: Date;
-    notify: boolean;
-}) {
-    const window = await prisma.statusMaintenance.create({ data: input, select: { id: true } });
+    componentImpacts: Record<string, ComponentImpact>;
+    startedAt: Date;
+    resolvedAt: Date | null;
+    commander: string;
+    postmortem: string;
+}): Promise<void> {
+    const incident = await prisma.statusIncident.findUnique({
+        where: { id: input.id },
+        select: { resolvedAt: true }
+    });
+    if (!incident) throw new StatusRefusal("errors.incidentGone");
+    const { id, componentImpacts, resolvedAt, ...data } = input;
+    await prisma.statusIncident.update({
+        where: { id },
+        data: {
+            ...data,
+            componentImpacts: onlyListed(componentImpacts, input.componentIds),
+            // Editing never opens or closes it; that is what an update does.
+            resolvedAt: incident.resolvedAt ? (resolvedAt ?? incident.resolvedAt) : null
+        }
+    });
+}
+
+export async function editIncidentUpdate(id: string, body: string): Promise<void> {
+    const changed = await prisma.statusIncidentUpdate.updateMany({ where: { id }, data: { body } });
+    if (changed.count === 0) throw new StatusRefusal("errors.incidentGone");
+}
+
+export async function saveTemplate(
+    id: string | null,
+    input: TemplateInput
+): Promise<{ id: string }> {
+    const { pageId, ...data } = input;
+    if (id) {
+        const changed = await prisma.statusTemplate.updateMany({ where: { id, pageId }, data });
+        if (changed.count === 0) throw new StatusRefusal("errors.pageGone");
+        return { id };
+    }
+    return prisma.statusTemplate.create({ data: input, select: { id: true } });
+}
+
+export async function deleteTemplate(id: string): Promise<void> {
+    await prisma.statusTemplate.deleteMany({ where: { id } });
+}
+
+export async function saveMaintenance(input: MaintenanceInput, id: string | null = null) {
+    const data = {
+        ...input,
+        recurrenceAnchor: input.recurrence ? input.startsAt : null,
+        recurrenceUntil: input.recurrence ? input.recurrenceUntil : null
+    };
+    let saved: { id: string };
+    if (id) {
+        const before = await prisma.statusMaintenance.findFirst({
+            where: { id, pageId: input.pageId },
+            select: { startsAt: true, endsAt: true }
+        });
+        if (!before) throw new StatusRefusal("errors.pageGone");
+        const now = new Date();
+        const moved =
+            before.startsAt.getTime() !== input.startsAt.getTime() ||
+            before.endsAt.getTime() !== input.endsAt.getTime();
+        await prisma.statusMaintenance.update({
+            where: { id },
+            data: {
+                ...data,
+                // A new time still ahead is announced when it comes.
+                ...(input.startsAt > now ? { startNotifiedAt: null } : {}),
+                ...(input.endsAt > now ? { endNotifiedAt: null } : {})
+            }
+        });
+        if (!moved) return { id };
+        saved = { id };
+    } else {
+        saved = await prisma.statusMaintenance.create({ data, select: { id: true } });
+    }
     if (input.notify) {
         await announce({
             pageId: input.pageId,
@@ -642,9 +765,38 @@ export async function saveMaintenance(input: {
             componentIds: input.componentIds
         });
     }
-    return window;
+    return saved;
+}
+
+export async function postMaintenanceUpdate(id: string, body: string, notify: boolean) {
+    const window = await prisma.statusMaintenance.findUnique({
+        where: { id },
+        select: { pageId: true, title: true, componentIds: true, startsAt: true }
+    });
+    if (!window) throw new StatusRefusal("errors.pageGone");
+    await prisma.statusMaintenanceUpdate.create({ data: { maintenanceId: id, body } });
+    if (notify) {
+        await announce({
+            pageId: window.pageId,
+            kind: "maintenance",
+            state: window.startsAt > new Date() ? "scheduled" : "started",
+            title: window.title,
+            body,
+            componentIds: window.componentIds
+        });
+    }
 }
 
 export async function deleteMaintenance(id: string) {
     await prisma.statusMaintenance.deleteMany({ where: { id } });
+}
+
+/** Impacts kept only for the components the incident names. */
+function onlyListed(
+    impacts: Record<string, ComponentImpact> | undefined,
+    componentIds: readonly string[]
+): Record<string, ComponentImpact> {
+    return Object.fromEntries(
+        Object.entries(impacts ?? {}).filter(([id]) => componentIds.includes(id))
+    );
 }

@@ -97,12 +97,21 @@ export function IncidentsSection({
     page,
     onAdd,
     onUpdate,
-    onDelete
+    onDelete,
+    onEdit,
+    onEditUpdate,
+    onTemplate,
+    onDeleteTemplate
 }: {
     page: PageDetail;
     onAdd: () => void;
     onUpdate: (incident: { id: string; title: string; state: string }) => void;
     onDelete: (incident: { id: string; title: string }) => void;
+    onEdit: (incident: PageDetail["incidents"][number]) => void;
+    onEditUpdate: (update: { id: string; body: string }) => void;
+    /** Null starts a new one. */
+    onTemplate: (template: PageDetail["templates"][number] | null) => void;
+    onDeleteTemplate: (template: { id: string; name: string }) => void;
 }) {
     const t = useStatusT();
     const locale = useStatusLocale();
@@ -137,11 +146,24 @@ export function IncidentsSection({
                                             timeStyle: "short"
                                         })}
                                     </p>
-                                    {incident.updates[0] ? (
-                                        <p className="mt-1 line-clamp-2 break-words text-xs">
-                                            {incident.updates[0].body}
-                                        </p>
-                                    ) : null}
+                                    <ul className="mt-1 space-y-1">
+                                        {incident.updates.map((update) => (
+                                            <li key={update.id} className="flex items-center gap-1">
+                                                <span className="min-w-0 flex-1 truncate text-xs">
+                                                    {update.body}
+                                                </span>
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon-sm"
+                                                    aria-label={t("incident.editUpdate")}
+                                                    title={t("incident.editUpdate")}
+                                                    onClick={() => onEditUpdate(update)}
+                                                >
+                                                    <Pencil aria-hidden />
+                                                </Button>
+                                            </li>
+                                        ))}
+                                    </ul>
                                 </div>
                                 <Button
                                     variant="ghost"
@@ -151,6 +173,15 @@ export function IncidentsSection({
                                     {incident.state === "resolved"
                                         ? t("incident.reopen")
                                         : t("incident.postUpdate")}
+                                </Button>
+                                <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={t("incident.editTitle")}
+                                    title={t("incident.editTitle")}
+                                    onClick={() => onEdit(incident)}
+                                >
+                                    <Pencil aria-hidden />
                                 </Button>
                                 <Button
                                     variant="ghost"
@@ -167,6 +198,44 @@ export function IncidentsSection({
                         ))}
                     </ul>
                 )}
+            <div className="flex items-center justify-between gap-2 pt-4">
+                    <h3 className="text-sm font-semibold">{t("template.heading")}</h3>
+                    <Button variant="outline" size="sm" onClick={() => onTemplate(null)}>
+                        <Plus aria-hidden /> {t("template.add")}
+                    </Button>
+                </div>
+                {(page.templates ?? []).length > 0 ? (
+                    <ul className="divide-y divide-border rounded-lg border border-border bg-card">
+                        {page.templates.map((template) => (
+                            <li key={template.id} className="flex items-center gap-2 px-4 py-2">
+                                <span
+                                    className="min-w-0 flex-1 truncate text-sm"
+                                    title={template.name}
+                                >
+                                    {template.name}
+                                </span>
+                                <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={t("template.editTitle")}
+                                    title={t("template.editTitle")}
+                                    onClick={() => onTemplate(template)}
+                                >
+                                    <Pencil aria-hidden />
+                                </Button>
+                                <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={t("template.delete")}
+                                    title={t("template.delete")}
+                                    onClick={() => onDeleteTemplate(template)}
+                                >
+                                    <Trash2 aria-hidden />
+                                </Button>
+                            </li>
+                        ))}
+                    </ul>
+                ) : null}
             </section>
     );
 }
@@ -174,11 +243,15 @@ export function IncidentsSection({
 export function MaintenanceSection({
     page,
     onAdd,
-    onDelete
+    onDelete,
+    onEdit,
+    onNews
 }: {
     page: PageDetail;
     onAdd: () => void;
     onDelete: (window: { id: string; title: string }) => void;
+    onEdit: (window: PageDetail["maintenance"][number]) => void;
+    onNews: (window: { id: string; title: string }) => void;
 }) {
     const t = useStatusT();
     const locale = useStatusLocale();
@@ -217,6 +290,18 @@ export function MaintenanceSection({
                                         })}
                                     </p>
                                 </div>
+                                <Button variant="ghost" size="sm" onClick={() => onNews(window)}>
+                                    {t("incident.postUpdate")}
+                                </Button>
+                                <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={t("maintenance.editTitle")}
+                                    title={t("maintenance.editTitle")}
+                                    onClick={() => onEdit(window)}
+                                >
+                                    <Pencil aria-hidden />
+                                </Button>
                                 <Button
                                     variant="ghost"
                                     size="icon-sm"
@@ -232,7 +317,7 @@ export function MaintenanceSection({
                         ))}
                     </ul>
                 )}
-            </section>
+                </section>
     );
 }
 

@@ -29,7 +29,13 @@ export const statusExtension: AppExtension = {
             everyMs: MINUTE,
             leaseMs: 10 * MINUTE,
             // Maintenance that began or ended, and anything still to deliver.
-            run: async () => (await import("./notices")).runNotices()
+            run: async () => {
+                const automation = await import("./automation");
+                await automation.autoIncidents();
+                await (await import("./notices")).runNotices();
+                await automation.rollRecurring();
+                await automation.remindStale();
+            }
         },
         {
             key: "status-prune",

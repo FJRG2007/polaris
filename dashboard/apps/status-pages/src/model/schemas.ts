@@ -7,7 +7,12 @@
 import { z } from "zod";
 import { GROUP_COLLAPSE } from "./components";
 import { HISTORY_WINDOWS, OVERRIDE_STATES } from "./uptime";
-import { INCIDENT_IMPACTS, INCIDENT_STATES } from "./incidents";
+import {
+    COMPONENT_IMPACTS,
+    INCIDENT_IMPACTS,
+    INCIDENT_STATES,
+    RECURRENCES
+} from "./incidents";
 
 const trimmed = (max: number) => z.string().trim().max(max);
 const required = (max: number) => trimmed(max).min(1);
@@ -29,6 +34,9 @@ const slug = z.preprocess(
     z.string().regex(SLUG_PATTERN)
 );
 
+/** 0 sends no reminder. */
+export const REMIND_HOURS = [0, 4, 24, 72] as const;
+
 export const pageInput = z.object({
     title: required(80),
     slug,
@@ -38,7 +46,12 @@ export const pageInput = z.object({
     historyDays: z
         .number()
         .refine((value) => (HISTORY_WINDOWS as readonly number[]).includes(value))
-        .default(90)
+        .default(90),
+    autoIncidents: z.boolean().default(false),
+    remindHours: z
+        .number()
+        .refine((value) => (REMIND_HOURS as readonly number[]).includes(value))
+        .default(24)
 });
 export type PageInput = z.infer<typeof pageInput>;
 
@@ -73,15 +86,44 @@ export type GroupInput = z.infer<typeof groupInput>;
 
 export const moveInput = z.object({ id, direction: z.enum(["up", "down"]) });
 
-export const incidentInput = z.object({
-    pageId: id,
-    title: required(120),
-    impact: z.enum(INCIDENT_IMPACTS),
-    state: z.enum(INCIDENT_STATES).default("investigating"),
-    body: required(2000),
-    componentIds: z.array(id).max(50).default([]),
-    notify: z.boolean().default(true)
-});
+const impacts = z.record(z.string(), z.enum(COMPONENT_IMPACTS)).default({});
+/** An instant in the past (a minute of clock drift allowed). */
+const past = z.coerce
+    .date()
+    .refine((value) => value.getTime() <= Date.now() + 60_000, { message: "future" });
+const ordered = (value: { startedAt?: Date | null; resolvedAt?: Date | null }) =>
+    !value.startedAt || !value.resolvedAt || value.resolvedAt >= value.startedAt;
+const inOrder = { path: ["resolvedAt"], message: "endsBeforeStart" };
+
+export const incidentInput = z
+    .object({
+        pageId: id,
+        title: required(120),
+        impact: z.enum(INCIDENT_IMPACTS),
+        state: z.enum(INCIDENT_STATES).default("investigating"),
+        body: required(2000),
+        componentIds: z.array(id).max(50).default([]),
+        componentImpacts: impacts,
+        // Null is now; a time gone by records something that already happened.
+        startedAt: past.nullable().default(null),
+        resolvedAt: past.nullable().default(null),
+        notify: z.boolean().default(true)
+    })
+    .refine(ordered, inOrder);
+
+export const incidentEditInput = z
+    .object({
+        id,
+        title: required(120),
+        impact: z.enum(INCIDENT_IMPACTS),
+        componentIds: z.array(id).max(50).default([]),
+        componentImpacts: impacts,
+        startedAt: past,
+        resolvedAt: past.nullable().default(null),
+        commander: trimmed(80).default(""),
+        postmortem: trimmed(10_000).default("")
+    })
+    .refine(ordered, inOrder);
 
 export const incidentUpdateInput = z.object({
     incidentId: id,
@@ -89,6 +131,22 @@ export const incidentUpdateInput = z.object({
     body: required(2000),
     notify: z.boolean().default(true)
 });
+
+/** A correction to a posted update, or news on a maintenance window. */
+export const noteInput = z.object({
+    id,
+    body: required(2000),
+    notify: z.boolean().default(false)
+});
+
+export const templateInput = z.object({
+    pageId: id,
+    name: required(80),
+    title: required(120),
+    body: required(2000),
+    impact: z.enum(INCIDENT_IMPACTS).default("minor")
+});
+export type TemplateInput = z.infer<typeof templateInput>;
 
 export const maintenanceInput = z
     .object({
@@ -98,12 +156,15 @@ export const maintenanceInput = z
         componentIds: z.array(id).max(50).default([]),
         startsAt: z.coerce.date(),
         endsAt: z.coerce.date(),
-        notify: z.boolean().default(true)
+        notify: z.boolean().default(true),
+        recurrence: z.enum(["", ...RECURRENCES]).default(""),
+        recurrenceUntil: z.coerce.date().nullable().default(null)
     })
     .refine((value) => value.endsAt.getTime() > value.startsAt.getTime(), {
         path: ["endsAt"],
         message: "endsBeforeStart"
     });
+export type MaintenanceInput = z.infer<typeof maintenanceInput>;
 
 export const idInput = z.object({ id });
 

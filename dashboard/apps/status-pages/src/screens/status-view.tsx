@@ -7,6 +7,7 @@
  */
 
 import { cn } from "@polaris/ui";
+import { Markdown } from "./markdown";
 import { pageState } from "../model/uptime";
 import { groupOpen } from "../model/components";
 import type { ReactNode } from "react";
@@ -38,13 +39,16 @@ export function StatusView({
     view,
     t,
     locale,
-    follow
+    follow,
+    base
 }: {
     view: PublicStatusPage;
     t: StatusTranslator;
     locale: string;
     /** How to subscribe; the operator's preview has none. */
     follow?: ReactNode;
+    /** The page's public address, for the links to its history; none in the preview. */
+    base?: string;
 }) {
     const open = view.incidents.filter((incident) => incident.state !== "resolved");
     const past = view.incidents.filter((incident) => incident.state === "resolved");
@@ -73,7 +77,13 @@ export function StatusView({
                         {t("public.openIncidents")}
                     </h2>
                     {open.map((incident) => (
-                        <Incident key={incident.id} incident={incident} t={t} locale={locale} />
+                        <Incident
+                            key={incident.id}
+                            incident={incident}
+                            t={t}
+                            locale={locale}
+                            base={base}
+                        />
                     ))}
                 </section>
             ) : null}
@@ -105,10 +115,18 @@ export function StatusView({
                                 </p>
                             ) : null}
                             {window.body ? (
-                                <p className="mt-2 whitespace-pre-wrap break-words text-sm">
-                                    {window.body}
-                                </p>
+                                <div className="mt-2">
+                                    <Markdown text={window.body} />
+                                </div>
                             ) : null}
+                            {window.updates.map((update) => (
+                                <div key={update.at} className="mt-2 border-s border-border ps-3">
+                                    <p className="text-xs text-muted-foreground">
+                                        {when(update.at, locale)}
+                                    </p>
+                                    <Markdown text={update.body} />
+                                </div>
+                            ))}
                         </div>
                     ))}
                 </section>
@@ -166,9 +184,20 @@ export function StatusView({
                     <p className="text-sm text-muted-foreground">{t("public.noPastIncidents")}</p>
                 ) : (
                     past.map((incident) => (
-                        <Incident key={incident.id} incident={incident} t={t} locale={locale} />
+                        <Incident
+                            key={incident.id}
+                            incident={incident}
+                            t={t}
+                            locale={locale}
+                            base={base}
+                        />
                     ))
                 )}
+                {base ? (
+                    <a href={`${base}/history`} className="inline-block text-sm underline">
+                        {t("public.history")}
+                    </a>
+                ) : null}
             </section>
         </div>
     );
@@ -265,19 +294,29 @@ function Components({
     );
 }
 
-function Incident({
+export function Incident({
     incident,
     t,
-    locale
+    locale,
+    base
 }: {
     incident: PublicStatusPage["incidents"][number];
     t: StatusTranslator;
     locale: string;
+    base?: string;
 }) {
     return (
         <article className="rounded-lg border border-border bg-card p-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 className="min-w-0 break-words text-sm font-medium">{incident.title}</h3>
+                <h3 className="min-w-0 break-words text-sm font-medium">
+                    {base ? (
+                        <a href={`${base}/incident/${incident.id}`} className="hover:underline">
+                            {incident.title}
+                        </a>
+                    ) : (
+                        incident.title
+                    )}
+                </h3>
                 <span className="text-xs text-muted-foreground">
                     {t(`impact.${incident.impact}`)} - {t(`incidentState.${incident.state}`)}
                 </span>
@@ -299,10 +338,16 @@ function Incident({
                                 - {when(update.at, locale)}
                             </span>
                         </p>
-                        <p className="whitespace-pre-wrap break-words text-sm">{update.body}</p>
+                        <Markdown text={update.body} />
                     </li>
                 ))}
             </ol>
+            {incident.postmortem ? (
+                <div className="mt-3 border-t border-border pt-3">
+                    <p className="text-xs font-semibold">{t("incident.postmortem")}</p>
+                    <Markdown text={incident.postmortem} />
+                </div>
+            ) : null}
         </article>
     );
 }

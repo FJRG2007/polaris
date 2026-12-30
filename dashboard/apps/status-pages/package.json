@@ -1,6 +1,6 @@
 {
     "name": "@polaris-app/status-pages",
-    "version": "0.5.0",
+    "version": "0.6.0",
     "private": true,
     "type": "module",
     "description": "Status pages: public pages that show whether a set of services is up, from checks Polaris runs, with incidents and maintenance. An installable Polaris app.",
@@ -107,6 +107,23 @@
                         "inapp": true,
                         "email": false
                     }
+                },
+                {
+                    "id": "status-pages.stale",
+                    "label": {
+                        "en-US": "Incident without news",
+                        "es-ES": "Fallo sin noticias"
+                    },
+                    "description": {
+                        "en-US": "An open incident of yours has not been updated for a while.",
+                        "es-ES": "Una incidencia tuya lleva tiempo sin novedades."
+                    },
+                    "level": "warning",
+                    "target": "/status-pages",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
                 }
             ],
             "mcpTools": [],
@@ -140,6 +157,7 @@
         "@polaris/db": "0.1.0",
         "@polaris/ui": "0.1.0",
         "lucide-react": "0.469.0",
+        "marked": "12.0.2",
         "zod": "3.25.76"
     },
     "peerDependencies": {

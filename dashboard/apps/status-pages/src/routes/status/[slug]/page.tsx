@@ -69,7 +69,13 @@ export default async function PublicStatusPage({
         ) : null;
     return (
         <main className="min-h-dvh bg-background text-foreground">
-            <StatusView view={view} t={t} locale={locale} follow={follow} />
+            <StatusView
+                view={view}
+                t={t}
+                locale={locale}
+                follow={follow}
+                base={`/status/${String(slug)}`}
+            />
         </main>
     );
 }

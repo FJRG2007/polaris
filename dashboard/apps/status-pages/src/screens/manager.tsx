@@ -42,15 +42,23 @@ import {
     ComponentDialog,
     GroupDialog,
     type ComponentFormValues,
-    IncidentDialog,
-    MaintenanceDialog,
     PageDialog,
     UpdateDialog
 } from "./forms";
 import {
+    IncidentDialog,
+    MaintenanceDialog,
+    NoteDialog,
+    TemplateDialog,
+    type Note
+} from "./incident-forms";
+import {
     detachMonitorAction,
     deleteComponentAction,
     deleteGroupAction,
+    deleteTemplateAction,
+    editIncidentUpdateAction,
+    postMaintenanceUpdateAction,
     moveComponentAction,
     moveGroupAction,
     deleteIncidentAction,
@@ -72,7 +80,9 @@ const NEW_PAGE = {
     description: "",
     published: false,
     subscribersEnabled: true,
-    historyDays: 90
+    historyDays: 90,
+    autoIncidents: false,
+    remindHours: 24
 };
 
 const NEW_COMPONENT: ComponentFormValues = {
@@ -261,7 +271,7 @@ function SharedBadge() {
 
 type Pending =
     | { kind: "page" }
-    | { kind: "component" | "group" | "incident" | "maintenance"; id: string; name: string };
+    | { kind: "component" | "group" | "incident" | "maintenance" | "template"; id: string; name: string };
 
 function PageEditor({
     pageId,
@@ -296,6 +306,16 @@ function PageEditor({
         null
     );
     const [maintenanceOpen, setMaintenanceOpen] = useState(false);
+    const [editedWindow, setEditedWindow] = useState<PageDetail["maintenance"][number] | null>(
+        null
+    );
+    const [editedIncident, setEditedIncident] = useState<PageDetail["incidents"][number] | null>(
+        null
+    );
+    const [note, setNote] = useState<(Note & { kind: "update" | "window" }) | null>(null);
+    const [template, setTemplate] = useState<Parameters<typeof TemplateDialog>[0]["template"] | null>(
+        null
+    );
     const [deleting, setDeleting] = useState<Pending | null>(null);
     const [deletePending, setDeletePending] = useState(false);
     const [preview, setPreview] = useState<PublicStatusPage | null>(null);
@@ -344,7 +364,9 @@ function PageEditor({
                       description: page.description,
                       published: page.published,
                       subscribersEnabled: page.subscribersEnabled,
-                      historyDays: page.historyDays ?? 90
+                      historyDays: page.historyDays ?? 90,
+                      autoIncidents: page.autoIncidents ?? false,
+                      remindHours: page.remindHours ?? 24
                   }
                 : NEW_PAGE,
         [page]
@@ -380,6 +402,7 @@ function PageEditor({
             const optimistic: PageDetail = {
                 ...page,
                 groups: (page.groups ?? []).filter((row) => row.id !== id),
+                templates: (page.templates ?? []).filter((row) => row.id !== id),
                 components: page.components
                     .filter((entry) => !(deleting.kind === "component" && entry.id === id))
                     .map((entry) => (entry.groupId === id ? { ...entry, groupId: null } : entry)),
@@ -391,6 +414,7 @@ function PageEditor({
             const action = {
                 component: deleteComponentAction,
                 group: deleteGroupAction,
+                template: deleteTemplateAction,
                 incident: deleteIncidentAction,
                 maintenance: deleteMaintenanceAction
             }[deleting.kind];
@@ -536,7 +560,31 @@ function PageEditor({
             {section === "incidents" ? (
                 <IncidentsSection
                     page={page}
-                    onAdd={() => setIncidentOpen(true)}
+                    onAdd={() => {
+                        setEditedIncident(null);
+                        setIncidentOpen(true);
+                    }}
+                    onEdit={(incident) => {
+                        setEditedIncident(incident);
+                        setIncidentOpen(true);
+                    }}
+                    onEditUpdate={(update) =>
+                        setNote({
+                            kind: "update",
+                            id: update.id,
+                            body: update.body,
+                            title: t("incident.editUpdate"),
+                            announce: false
+                        })
+                    }
+                    onTemplate={(row) =>
+                        setTemplate(
+                            row ?? { id: null, name: "", title: "", body: "", impact: "minor" }
+                        )
+                    }
+                    onDeleteTemplate={(row) =>
+                        setDeleting({ kind: "template", id: row.id, name: row.name })
+                    }
                     onUpdate={setUpdating}
                     onDelete={(incident) =>
                         setDeleting({ kind: "incident", id: incident.id, name: incident.title })
@@ -546,7 +594,23 @@ function PageEditor({
             {section === "maintenance" ? (
                 <MaintenanceSection
                     page={page}
-                    onAdd={() => setMaintenanceOpen(true)}
+                    onAdd={() => {
+                        setEditedWindow(null);
+                        setMaintenanceOpen(true);
+                    }}
+                    onEdit={(row) => {
+                        setEditedWindow(row);
+                        setMaintenanceOpen(true);
+                    }}
+                    onNews={(row) =>
+                        setNote({
+                            kind: "window",
+                            id: row.id,
+                            body: "",
+                            title: t("incident.updateTitle", { title: row.title }),
+                            announce: true
+                        })
+                    }
                     onDelete={(window) =>
                         setDeleting({ kind: "maintenance", id: window.id, name: window.title })
                     }
@@ -611,8 +675,30 @@ function PageEditor({
                 onOpenChange={setIncidentOpen}
                 pageId={page.id}
                 components={services}
+                templates={page.templates ?? []}
+                incident={editedIncident}
                 onSaved={changed}
             />
+            {note ? (
+                <NoteDialog
+                    note={note}
+                    onClose={() => setNote(null)}
+                    send={
+                        note.kind === "update"
+                            ? editIncidentUpdateAction
+                            : postMaintenanceUpdateAction
+                    }
+                    onSaved={changed}
+                />
+            ) : null}
+            {template ? (
+                <TemplateDialog
+                    pageId={page.id}
+                    template={template}
+                    onClose={() => setTemplate(null)}
+                    onSaved={changed}
+                />
+            ) : null}
             <UpdateDialog
                 open={updating !== null}
                 onOpenChange={(open) => !open && setUpdating(null)}
@@ -624,6 +710,7 @@ function PageEditor({
                 onOpenChange={setMaintenanceOpen}
                 pageId={page.id}
                 components={services}
+                window={editedWindow}
                 onSaved={load}
             />
             <ConfirmDeleteDialog

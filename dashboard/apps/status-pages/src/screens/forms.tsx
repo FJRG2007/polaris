@@ -22,29 +22,25 @@ import {
     Select,
     Switch,
     Textarea,
-    useToast,
-    DateInput
+    useToast
 } from "@polaris/ui";
 import { unwrap, useStatusT } from "./i18n";
 import {
     componentInput,
     groupInput,
     normalizeTags,
-    incidentInput,
     incidentUpdateInput,
-    maintenanceInput,
     normalizeSlug,
-    pageInput
+    pageInput,
+    REMIND_HOURS
 } from "../model/schemas";
-import { INCIDENT_IMPACTS, INCIDENT_STATES } from "../model/incidents";
+import { INCIDENT_STATES } from "../model/incidents";
 import { HISTORY_WINDOWS, OVERRIDE_STATES } from "../model/uptime";
 import { GROUP_COLLAPSE } from "../model/components";
 import {
-    openIncidentAction,
     postIncidentUpdateAction,
     saveComponentAction,
     saveGroupAction,
-    saveMaintenanceAction,
     savePageAction
 } from "../actions/manage";
 
@@ -188,6 +184,8 @@ export interface PageFormValues {
     readonly published: boolean;
     readonly subscribersEnabled: boolean;
     readonly historyDays: number;
+    readonly autoIncidents: boolean;
+    readonly remindHours: number;
 }
 
 export function PageDialog({
@@ -301,6 +299,39 @@ export function PageDialog({
                             />
                         )}
                     </Field>
+                    <Field label={t("page.remind")}>
+                        {(id) => (
+                            <Select
+                                id={id}
+                                value={values.remindHours.toString()}
+                                onValueChange={(hours) =>
+                                    setValues((current) => ({
+                                        ...current,
+                                        remindHours: Number(hours)
+                                    }))
+                                }
+                                options={REMIND_HOURS.map((hours) => ({
+                                    value: hours.toString(),
+                                    label: hours
+                                        ? t("page.remindAfter", { hours: hours.toString() })
+                                        : t("page.remindNever")
+                                }))}
+                            />
+                        )}
+                    </Field>
+                    <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                            <p className="text-xs font-medium">{t("page.auto")}</p>
+                            <p className="text-xs text-muted-foreground">{t("page.autoHint")}</p>
+                        </div>
+                        <Switch
+                            checked={values.autoIncidents}
+                            aria-label={t("page.auto")}
+                            onChange={(autoIncidents) =>
+                                setValues((current) => ({ ...current, autoIncidents }))
+                            }
+                        />
+                    </div>
                     <div className="flex items-center justify-between gap-3">
                         <div className="min-w-0">
                             <p className="text-xs font-medium">{t("page.published")}</p>
@@ -564,7 +595,7 @@ export function ComponentDialog({
     );
 }
 
-function ComponentPicker({
+export function ComponentPicker({
     components,
     selected,
     onChange
@@ -610,7 +641,7 @@ function ComponentPicker({
 }
 
 /** Whether this goes out to the page's subscribers. */
-function NotifyChoice({
+export function NotifyChoice({
     checked,
     onChange
 }: {
@@ -623,130 +654,6 @@ function NotifyChoice({
             <p className="min-w-0 text-xs font-medium">{t("subscribers.notify")}</p>
             <Switch checked={checked} aria-label={t("subscribers.notify")} onChange={onChange} />
         </div>
-    );
-}
-
-export function IncidentDialog({
-    open,
-    onOpenChange,
-    pageId,
-    components,
-    onSaved
-}: {
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-    pageId: string;
-    components: readonly { id: string; name: string }[];
-    onSaved: () => void;
-}) {
-    const t = useStatusT();
-    const empty = {
-        title: "",
-        impact: "minor",
-        state: "investigating",
-        body: "",
-        componentIds: [] as string[],
-        notify: true
-    };
-    const [values, setValues] = useState(empty);
-    useEffect(() => {
-        if (open) setValues(empty);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [open]);
-    const payload = { ...values, pageId };
-    return (
-        <FormDialog
-            open={open}
-            onOpenChange={onOpenChange}
-            title={t("incident.newTitle")}
-            schema={incidentInput}
-            values={payload}
-            submitLabel={t("incident.post")}
-            onSubmit={async () => {
-                await unwrap(() => openIncidentAction(payload), t("errors.generic"));
-                onSaved();
-            }}
-        >
-            {(errors) => (
-                <>
-                    <Field label={t("incident.title")} required error={errors.title}>
-                        {(id) => (
-                            <Input
-                                id={id}
-                                value={values.title}
-                                maxLength={120}
-                                onChange={(event) =>
-                                    setValues((current) => ({
-                                        ...current,
-                                        title: event.target.value
-                                    }))
-                                }
-                            />
-                        )}
-                    </Field>
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <Field label={t("incident.impact")} required>
-                            {(id) => (
-                                <Select
-                                    id={id}
-                                    value={values.impact}
-                                    onValueChange={(impact) =>
-                                        setValues((current) => ({ ...current, impact }))
-                                    }
-                                    options={INCIDENT_IMPACTS.map((impact) => ({
-                                        value: impact,
-                                        label: t(`impact.${impact}`)
-                                    }))}
-                                />
-                            )}
-                        </Field>
-                        <Field label={t("incident.state")} required>
-                            {(id) => (
-                                <Select
-                                    id={id}
-                                    value={values.state}
-                                    onValueChange={(state) =>
-                                        setValues((current) => ({ ...current, state }))
-                                    }
-                                    options={INCIDENT_STATES.map((state) => ({
-                                        value: state,
-                                        label: t(`incidentState.${state}`)
-                                    }))}
-                                />
-                            )}
-                        </Field>
-                    </div>
-                    <ComponentPicker
-                        components={components}
-                        selected={values.componentIds}
-                        onChange={(componentIds) =>
-                            setValues((current) => ({ ...current, componentIds }))
-                        }
-                    />
-                    <Field label={t("incident.message")} required error={errors.body}>
-                        {(id) => (
-                            <Textarea
-                                id={id}
-                                rows={4}
-                                maxLength={2000}
-                                value={values.body}
-                                placeholder={t("incident.messagePlaceholder")}
-                                onChange={(event) =>
-                                    setValues((current) => ({
-                                        ...current,
-                                        body: event.target.value
-                                    }))
-                                }
-                            />
-                        )}
-                    </Field>
-                    <NotifyChoice
-                        checked={values.notify}
-                        onChange={(notify) => setValues((current) => ({ ...current, notify }))}
-                    />
-                </>
-            )}
-        </FormDialog>
     );
 }
 
@@ -810,147 +717,6 @@ export function UpdateDialog({
                             <Textarea
                                 id={id}
                                 rows={4}
-                                maxLength={2000}
-                                value={values.body}
-                                onChange={(event) =>
-                                    setValues((current) => ({
-                                        ...current,
-                                        body: event.target.value
-                                    }))
-                                }
-                            />
-                        )}
-                    </Field>
-                    <NotifyChoice
-                        checked={values.notify}
-                        onChange={(notify) => setValues((current) => ({ ...current, notify }))}
-                    />
-                </>
-            )}
-        </FormDialog>
-    );
-}
-
-/** A `datetime-local` value for an instant, in the browser's zone. */
-function localInput(at: Date): string {
-    const shifted = new Date(at.getTime() - at.getTimezoneOffset() * 60_000);
-    return shifted.toISOString().slice(0, 16);
-}
-
-export function MaintenanceDialog({
-    open,
-    onOpenChange,
-    pageId,
-    components,
-    onSaved
-}: {
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-    pageId: string;
-    components: readonly { id: string; name: string }[];
-    onSaved: () => void;
-}) {
-    const t = useStatusT();
-    const fresh = () => {
-        const start = new Date(Date.now() + 60 * 60_000);
-        start.setMinutes(0, 0, 0);
-        return {
-            title: "",
-            body: "",
-            componentIds: [] as string[],
-            notify: true,
-            startsAt: localInput(start),
-            endsAt: localInput(new Date(start.getTime() + 60 * 60_000))
-        };
-    };
-    const [values, setValues] = useState(fresh);
-    useEffect(() => {
-        if (open) setValues(fresh());
-    }, [open]);
-    const payload = {
-        ...values,
-        pageId,
-        startsAt: values.startsAt ? new Date(values.startsAt).toISOString() : "",
-        endsAt: values.endsAt ? new Date(values.endsAt).toISOString() : ""
-    };
-    return (
-        <FormDialog
-            open={open}
-            onOpenChange={onOpenChange}
-            title={t("maintenance.newTitle")}
-            schema={maintenanceInput}
-            values={payload}
-            submitLabel={t("maintenance.schedule")}
-            onSubmit={async () => {
-                await unwrap(() => saveMaintenanceAction(payload), t("errors.generic"));
-                onSaved();
-            }}
-        >
-            {(errors) => (
-                <>
-                    <Field label={t("maintenance.title")} required error={errors.title}>
-                        {(id) => (
-                            <Input
-                                id={id}
-                                value={values.title}
-                                maxLength={120}
-                                onChange={(event) =>
-                                    setValues((current) => ({
-                                        ...current,
-                                        title: event.target.value
-                                    }))
-                                }
-                            />
-                        )}
-                    </Field>
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <Field label={t("maintenance.starts")} required>
-                            {(id) => (
-                                <DateInput
-                                    id={id}
-                                    mode="datetime"
-                                    value={values.startsAt}
-                                    onChange={(event) =>
-                                        setValues((current) => ({
-                                            ...current,
-                                            startsAt: event.target.value
-                                        }))
-                                    }
-                                />
-                            )}
-                        </Field>
-                        <Field
-                            label={t("maintenance.ends")}
-                            required
-                            error={errors.endsAt ? t("errors.endsBeforeStart") : null}
-                        >
-                            {(id) => (
-                                <DateInput
-                                    id={id}
-                                    mode="datetime"
-                                    value={values.endsAt}
-                                    onChange={(event) =>
-                                        setValues((current) => ({
-                                            ...current,
-                                            endsAt: event.target.value
-                                        }))
-                                    }
-                                />
-                            )}
-                        </Field>
-                    </div>
-                    <ComponentPicker
-                        components={components}
-                        selected={values.componentIds}
-                        onChange={(componentIds) =>
-                            setValues((current) => ({ ...current, componentIds }))
-                        }
-                    />
-                    <Field label={t("maintenance.details")} error={errors.body}>
-                        {(id) => (
-                            <Textarea
-                                id={id}
-                                rows={3}
                                 maxLength={2000}
                                 value={values.body}
                                 onChange={(event) =>

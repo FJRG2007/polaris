@@ -70,7 +70,12 @@
         "deleteBody": "Elimina la página, sus servicios, pruebas, historial e incidencias. No se puede deshacer.",
         "delete": "Borrar página",
         "history": "Historial",
-        "historyDays": "{days} días"
+        "historyDays": "{days} días",
+        "remind": "Avisarme",
+        "remindAfter": "Tras {hours} h sin noticias",
+        "remindNever": "Nunca",
+        "auto": "Fallos automáticos",
+        "autoHint": "Las pruebas abren y cierran fallos solas."
     },
     "public": {
         "openIncidents": "Incidencias actuales",
@@ -88,7 +93,9 @@
         "uptime": "{percent}% de disponibilidad",
         "today": "Hoy",
         "pastIncidents": "Historial",
-        "noPastIncidents": "Sin incidencias en los últimos 14 días."
+        "noPastIncidents": "Sin incidencias en los últimos 14 días.",
+        "history": "Ver historial",
+        "older": "Más antiguas"
     },
     "state": {
         "operational": "Funciona",
@@ -183,7 +190,16 @@
         "none": "Sin incidencias.",
         "postUpdate": "Actualizar",
         "reopen": "Reabrir",
-        "delete": "Eliminar incidencia"
+        "delete": "Eliminar incidencia",
+        "editTitle": "Editar fallo",
+        "editUpdate": "Editar nota",
+        "started": "Inicio",
+        "startedHint": "Vacío: ahora.",
+        "ended": "Fin",
+        "commander": "Jefe",
+        "postmortem": "Análisis",
+        "markdown": "Vale Markdown.",
+        "noChange": "Igual"
     },
     "maintenance": {
         "heading": "Mantenimiento",
@@ -195,7 +211,16 @@
         "ends": "Termina",
         "details": "Detalles",
         "none": "Nada programado.",
-        "delete": "Eliminar mantenimiento"
+        "delete": "Eliminar mantenimiento",
+        "editTitle": "Editar ventana",
+        "repeat": "Repite",
+        "repeats": {
+            "none": "Nunca",
+            "daily": "Cada día",
+            "weekly": "Cada 7 días",
+            "monthly": "Mensual"
+        },
+        "until": "Hasta"
     },
     "deleteKind": {
         "page": "página",
@@ -203,7 +228,8 @@
         "check": "prueba",
         "incident": "incidencia",
         "maintenance": "mantenimiento",
-        "group": "grupo"
+        "group": "grupo",
+        "template": "modelo"
     },
     "domain": {
         "heading": "Dominio propio",
@@ -315,5 +341,22 @@
             "collapsed": "Cerrado",
             "incident": "Abierto si hay fallos"
         }
+    },
+    "template": {
+        "heading": "Modelos",
+        "add": "Crear modelo",
+        "newTitle": "Crear modelo",
+        "editTitle": "Editar modelo",
+        "delete": "Borrar modelo",
+        "use": "Modelo",
+        "blank": "No",
+        "variables": "Se rellenan {components}, {date} y {time}."
+    },
+    "auto": {
+        "title": "{name} no responde",
+        "opened": "Las pruebas ven caído {name}.",
+        "recovered": "{name} vuelve a responder.",
+        "staleTitle": "Sin avisos: {title}",
+        "staleBody": "Lleva {hours} h sin novedades."
     }
 }
