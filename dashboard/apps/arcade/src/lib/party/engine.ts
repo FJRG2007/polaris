@@ -17,6 +17,7 @@ import type { HouseRules } from "./rules/options";
 import * as grid from "./rules/grid";
 import { quizPoints } from "./rules/quiz";
 import * as chess from "./chess/match";
+import * as shed from "./shed/game";
 import type { ChessState } from "./chess/game";
 import { parseChessRules } from "./chess/options";
 import type { Action, PartyKind, Quiz } from "./schema";
@@ -70,6 +71,8 @@ export interface Match {
     /** The race games, whose rules live in `race`. */
     race: RaceState | null;
     chess: ChessState | null;
+    /** The card game, hands and all: only `shedView` of it ever leaves. */
+    shed: shed.ShedState | null;
     phase: Phase;
     players: Player[];
     // Quiz
@@ -121,6 +124,7 @@ export function maxPlayers(
 ): number {
     if (race.isRaceKind(match.kind))
         return race.raceSeats(match.rules ?? race.raceDefaults(match.kind));
+    if (match.kind === "shed") return Number(match.rules?.players ?? 4);
     if (match.kind !== "quiz") return 2;
     return match.turns ? MAX_LOCAL_PLAYERS : MAX_QUIZ_PLAYERS;
 }
@@ -137,6 +141,7 @@ export function createMatch(
         turns: options.turns ?? false,
         quiz: options.quiz ?? null,
         race: null,
+        shed: null,
         phase: "lobby",
         players: [],
         index: 0,
@@ -240,6 +245,10 @@ function beginRound(match: Match, now: number) {
         : null;
     match.phase = match.kind === "sea" ? "placing" : "playing";
     match.chess = null;
+    match.shed =
+        match.kind === "shed"
+            ? shed.startRound(match.players.length, match.starter, match.rules)
+            : null;
     if (match.kind === "chess") {
         chess.beginChess(match);
         match.banks = [match.clockMs, match.clockMs];
@@ -455,6 +464,26 @@ function advanceRace(
     return next;
 }
 
+/** What a player does at the card table. */
+function playCard(
+    match: Match,
+    seat: number,
+    action: Extract<Action, { type: "card" }>
+): Match | null {
+    if (match.kind !== "shed" || match.phase !== "playing" || !match.shed || seat < 0) return null;
+    if (action.do === "play" && action.card === undefined) return null;
+    const state = shed.act(match.shed, seat, action as shed.CardAction, match.rules);
+    if (!state) return null;
+    const next = copy(match);
+    next.shed = state;
+    if (state.winner !== null) {
+        next.phase = "over";
+        const winner = next.players[state.winner];
+        if (winner) winner.score += 1;
+    }
+    return next;
+}
+
 /** Frees a player's seat. A board game goes back to waiting for its second. */
 function unseat(match: Match, playerId: string, now: number): Match | null {
     const next = copy(match);
@@ -463,6 +492,7 @@ function unseat(match: Match, playerId: string, now: number): Match | null {
     if (next.kind !== "quiz") {
         next.phase = "lobby";
         next.race = null;
+        next.shed = null;
         next.winner = null;
         next.deadline = null;
         next.timedOut = false;
@@ -483,7 +513,15 @@ export function act(
     const seat = index === 0 || index === 1 ? (index as grid.Seat) : null;
     switch (action.type) {
         case "start": {
-            if (!actor.host || match.kind !== "quiz" || match.phase !== "lobby") return null;
+            if (!actor.host || match.phase !== "lobby") return null;
+            // A card table may be dealt before every chair is taken
+            if (match.kind === "shed") {
+                if (match.players.length < 2) return null;
+                const dealt = copy(match);
+                beginRound(dealt, now);
+                return dealt;
+            }
+            if (match.kind !== "quiz") return null;
             if (!match.quiz || match.players.length === 0) return null;
             const next = copy(match);
             ask(next, 0, now);
@@ -515,7 +553,10 @@ export function act(
             if (next.kind === "quiz") {
                 for (const player of next.players) player.score = 0;
                 ask(next, 0, now);
-            } else if (next.players.length === maxPlayers(next)) {
+            } else if (
+                next.players.length === maxPlayers(next) ||
+                (next.kind === "shed" && next.players.length >= 2)
+            ) {
                 next.starter = next.starter === 0 ? 1 : 0;
                 beginRound(next, now);
             } else return null;
@@ -529,6 +570,8 @@ export function act(
             return actor.host || !actor.playerId ? null : unseat(match, actor.playerId, now);
         case "answer":
             return actor.playerId ? answer(match, actor.playerId, action.choice, now) : null;
+        case "card":
+            return playCard(match, index, action);
         case "roll":
             return index < 0 ? null : advanceRace(match, index, null, random);
         case "move":
@@ -558,7 +601,7 @@ export function act(
             // The race games are not played on a clock, and a chess clock is one
             // of its rules, with an increment
             if (!actor.host || match.kind === "quiz" || match.kind === "chess") return null;
-            if (race.isRaceKind(match.kind)) return null;
+            if (race.isRaceKind(match.kind) || match.kind === "shed") return null;
             if (match.phase !== "lobby" && match.phase !== "over") return null;
             const next = copy(match);
             next.clockMs = action.minutes * 60_000;
@@ -644,6 +687,7 @@ export interface MatchView {
     readonly board: readonly grid.Cell[];
     readonly position: Position | null;
     readonly race: RaceState | null;
+    readonly shed: shed.ShedView | null;
     /** How many may play. */
     readonly seats: number;
     readonly sides: readonly [SeaSide, SeaSide] | null;
@@ -755,6 +799,7 @@ export function viewFor(match: Match, actor: Actor, now: number): MatchView {
         board: match.board,
         position: match.position,
         race: match.race,
+        shed: match.shed && shed.shedView(match.shed, index < 0 ? null : index, match.rules),
         seats: maxPlayers(match),
         sides: match.kind === "sea" ? [seaSide(match, 0, seat), seaSide(match, 1, seat)] : null,
         turn: match.turn,

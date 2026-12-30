@@ -148,6 +148,7 @@ describe("answering a question", () => {
         chess: null,
         position: null,
         race: null,
+        shed: null,
         seats: 8,
         phase,
         turns: false,

@@ -17,6 +17,8 @@ export interface Seats {
     /** Whether this viewer plays at all, so may ask for another game. */
     readonly seated: boolean;
     readonly colors: readonly string[];
+    /** A line under a seat's name, such as how many cards it holds. */
+    readonly note?: (seat: number) => string;
 }
 
 export function BoardStatus({
@@ -62,6 +64,7 @@ export function BoardStatus({
                 players={view.players}
                 turn={over ? null : turn}
                 colors={colors}
+                note={seats?.note}
                 clock={view.clock}
             />
             <p

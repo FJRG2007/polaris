@@ -77,6 +77,11 @@
             "name": "La Oca",
             "summary": "De oca a oca hasta llegar a la casilla 63.",
             "aliases": "oca, goose, juego de la oca, game of the goose, dados"
+        },
+        "prism-rush": {
+            "name": "Prism Rush",
+            "summary": "Combina colores y números y quédate sin cartas.",
+            "aliases": "uno, ocho loco, crazy eights, cartas, juego de cartas, descarte, última carta"
         }
     },
     "invite": "Invitar a jugar",
@@ -306,7 +311,8 @@
             "mancala": "Elige uno de tus hoyos y sus piedras se siembran una a una alrededor. Si acabas en tu granero, repites. Si acabas en un hoyo tuyo vacío, capturas las de enfrente. Gana quien guarde más.",
             "chess": "Empiezan las blancas. Cada pieza se mueve a su manera; da jaque al rey de forma que no pueda escapar y ganas. Hay enroque, captura al paso y coronación. Son tablas el ahogado, repetir tres veces la misma posición, cincuenta jugadas sin capturas ni avances de peón, o no tener material para dar mate.",
             "parchis": "Saca un cinco para salir. Al comer una ficha rival la mandas a casa y cuentas 20; al llegar a la meta cuentas 10. Las casillas grises son seguras, dos fichas del mismo color cierran el paso y el tercer seis seguido devuelve tu última ficha a casa.",
-            "goose": "Los dados mueven tu ficha. De oca a oca saltas y vuelves a tirar. Puentes y dados te llevan al otro, la posada, el pozo y la cárcel te hacen esperar, el laberinto y la muerte te devuelven atrás. Gana quien llegue antes a la casilla 63."
+            "goose": "Los dados mueven tu ficha. De oca a oca saltas y vuelves a tirar. Puentes y dados te llevan al otro, la posada, el pozo y la cárcel te hacen esperar, el laberinto y la muerte te devuelven atrás. Gana quien llegue antes a la casilla 63.",
+            "shed": "Echa una carta del mismo color o marca que la de arriba, o un comodín. Si no puedes, roba. Avisa cuando te quede la última carta: quien te pille antes te hace robar dos. Quien se quede sin cartas gana la ronda y suma lo que tengan los demás."
         },
         "noTouch": "Los barcos no pueden tocarse, ni en las esquinas.",
         "shipName": "Barco de {length} casillas",
@@ -669,6 +675,24 @@
                         "text": "Remata: tu dama puede dar jaque mate.",
                         "done": "Jaque mate: el rey no escapa. Ganas."
                     }
+                },
+                "shed": {
+                    "match": {
+                        "text": "Una carta va encima si coincide el color o el número. Juega tu 8 de Rubí.",
+                        "done": "Eso es. Quédate sin cartas antes que nadie."
+                    },
+                    "draw": {
+                        "text": "Nada coincide. Pulsa el mazo boca abajo para robar.",
+                        "done": "Si la carta robada encaja, puedes jugarla ya."
+                    },
+                    "wild": {
+                        "text": "Un comodín va sobre cualquiera. Juégalo y elige Sol.",
+                        "done": "Ahora todos tienen que seguir el Sol."
+                    },
+                    "call": {
+                        "text": "Tienes dos cartas y una encaja. Avisa de tu última carta antes de jugarla.",
+                        "done": "Si se te olvida, quien te pille te hace robar dos."
+                    }
                 }
             }
         },
@@ -740,6 +764,20 @@
                     "dice": "Dados",
                     "death": "La muerte manda a la salida",
                     "bounce": "Rebotar si te pasas"
+                },
+                "shed": {
+                    "players": "Jugadores",
+                    "cards": "Reparto",
+                    "scoring": "Duración",
+                    "challenge": "Desafiar un comodín +4",
+                    "stackTwo": "Apilar +2 en +2",
+                    "stackFour": "Apilar +4 en +4",
+                    "twoOnFour": "Apilar +2 en +4",
+                    "fourOnTwo": "Apilar +4 en +2",
+                    "jumpIn": "Colarse con carta idéntica",
+                    "sevenZero": "7 cambia y 0 rota las manos",
+                    "drawUntil": "Robar hasta poder jugar",
+                    "forcePlay": "La carta robada se juega"
                 }
             },
             "values": {
@@ -821,6 +859,12 @@
                         "one": "Un dado",
                         "two": "Dos dados"
                     }
+                },
+                "shed": {
+                    "scoring": {
+                        "match": "A 500 puntos",
+                        "round": "Una ronda"
+                    }
                 }
             }
         },
@@ -834,6 +878,58 @@
             "busy": "La partida no ha podido empezar en esta llamada. Vuelve a intentarlo.",
             "old": "Este Polaris necesita una actualización para jugar a este juego en una llamada.",
             "retry": "Reintentar"
+        },
+        "shed": {
+            "card": "{face} de {color}",
+            "faces": {
+                "skip": "Salto",
+                "reverse": "Cambio",
+                "two": "+2",
+                "wild": "Comodín",
+                "four": "Comodín +4"
+            },
+            "colors": {
+                "ruby": "Rubí",
+                "sun": "Sol",
+                "leaf": "Hoja",
+                "wave": "Ola"
+            },
+            "drawPile": "Robar carta, quedan {count}",
+            "top": "Arriba: {card}",
+            "colorNow": "Color: {color}",
+            "clockwise": "Sentido horario",
+            "counterclockwise": "Sentido antihorario",
+            "cards": "Cartas: {count}",
+            "points": "Puntos: {count}",
+            "owed": "Cartas por robar: {count}.",
+            "call": "¡Última carta!",
+            "catch": "Pillar a {name}",
+            "take": "Robar {count}",
+            "challenge": "Desafiar",
+            "pass": "Guardarla",
+            "nextRound": "Otra ronda",
+            "pickColor": "Elige un color",
+            "pickPlayer": "¿Con quién cambias?",
+            "cancel": "Cancelar",
+            "yourHand": "Tu mano, cartas: {count}",
+            "events": {
+                "deal": "Cartas repartidas.",
+                "play": "{name} ha jugado.",
+                "jump": "¡{name} se ha colado!",
+                "skip": "{target} pierde turno.",
+                "reverse": "Cambia el sentido.",
+                "penalty": "{target} roba y pierde turno.",
+                "draw": "{name} ha robado.",
+                "pass": "{name} se la guarda.",
+                "reshuffle": "Se barajan los descartes.",
+                "swap": "{name} cambia cartas con {target}.",
+                "rotate": "Las manos pasan un puesto.",
+                "call": "{name}: ¡última carta!",
+                "catch": "{target} no avisó y roba dos.",
+                "bluff": "Farol descubierto: {target} roba.",
+                "honest": "Sin farol: dos cartas más.",
+                "round": "{name} gana la ronda."
+            }
         }
     },
     "controllers": {
@@ -902,6 +998,7 @@
         "board": "Tablero",
         "strategy": "Estrategia",
         "quiz": "Trivia",
-        "open-world": "Mundo abierto"
+        "open-world": "Mundo abierto",
+        "cards": "Cartas"
     }
 }

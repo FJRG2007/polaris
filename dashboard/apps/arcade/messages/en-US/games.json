@@ -77,6 +77,11 @@
             "name": "Game of the Goose",
             "summary": "From goose to goose, all the way to square 63.",
             "aliases": "goose, oca, la oca, juego de la oca, dice race"
+        },
+        "prism-rush": {
+            "name": "Prism Rush",
+            "summary": "Match colors and numbers, and empty your hand first.",
+            "aliases": "uno, crazy eights, ocho loco, cartas, card game, shedding, last card"
         }
     },
     "invite": "Invite to play",
@@ -306,7 +311,8 @@
             "mancala": "Pick one of your pits and its stones are sown one by one around the board. End in your store to play again. End in your own empty pit to capture the stones across. Most stones in the store wins.",
             "chess": "White moves first. Each piece has its own way of moving; give check to the king so that it cannot escape and you win. Castling, en passant and promotion are all there. A draw comes from stalemate, the same position three times, fifty moves with no capture or pawn move, or too little material to mate.",
             "parchis": "Throw a five to bring a pawn out. Landing on a rival sends it home and gives you 20 squares; reaching the goal gives 10. Gray squares are safe, two pawns of one color block the way, and a third six in a row sends your last pawn home.",
-            "goose": "The dice move your pawn. From a goose you jump to the next one and throw again. Bridges and dice carry you across, the inn, the well and the prison make you wait, the maze and death send you back. First to reach square 63 wins."
+            "goose": "The dice move your pawn. From a goose you jump to the next one and throw again. Bridges and dice carry you across, the inn, the well and the prison make you wait, the maze and death send you back. First to reach square 63 wins.",
+            "shed": "Play a card matching the color or the mark on top, or a wild. Draw if you cannot. Call when you are down to your last card: whoever catches you first makes you draw two. The first with no cards wins the round and scores what the others hold."
         },
         "noTouch": "Ships cannot touch, not even at the corners.",
         "shipName": "Ship of {length} cells",
@@ -669,6 +675,24 @@
                         "text": "Finish it: your queen can give checkmate.",
                         "done": "Checkmate: the king cannot escape. You win."
                     }
+                },
+                "shed": {
+                    "match": {
+                        "text": "A card goes on top if it shares the color or the number. Play your Ruby 8.",
+                        "done": "That is it. Empty your hand before everyone else."
+                    },
+                    "draw": {
+                        "text": "Nothing matches. Press the face-down pile to draw.",
+                        "done": "If the card you draw fits, you may play it at once."
+                    },
+                    "wild": {
+                        "text": "A wild goes on anything. Play it, then choose Sun.",
+                        "done": "Now everyone has to follow Sun."
+                    },
+                    "call": {
+                        "text": "You have two cards and one fits. Call your last card before playing it.",
+                        "done": "Forget, and whoever catches you makes you draw two."
+                    }
                 }
             }
         },
@@ -740,6 +764,20 @@
                     "dice": "Dice",
                     "death": "Death sends you to the start",
                     "bounce": "Bounce back past the end"
+                },
+                "shed": {
+                    "players": "Players",
+                    "cards": "Cards dealt",
+                    "scoring": "Match length",
+                    "challenge": "Challenge a wild +4",
+                    "stackTwo": "Stack +2 on +2",
+                    "stackFour": "Stack +4 on +4",
+                    "twoOnFour": "Stack +2 on +4",
+                    "fourOnTwo": "Stack +4 on +2",
+                    "jumpIn": "Jump in with a twin card",
+                    "sevenZero": "7 swaps and 0 rotates hands",
+                    "drawUntil": "Draw until you can play",
+                    "forcePlay": "A drawn card must be played"
                 }
             },
             "values": {
@@ -821,6 +859,12 @@
                         "one": "One die",
                         "two": "Two dice"
                     }
+                },
+                "shed": {
+                    "scoring": {
+                        "match": "To 500 points",
+                        "round": "One round"
+                    }
                 }
             }
         },
@@ -834,6 +878,58 @@
             "busy": "The game could not start in this call. Try again.",
             "old": "This Polaris needs an update to play this game in a call.",
             "retry": "Try again"
+        },
+        "shed": {
+            "card": "{color} {face}",
+            "faces": {
+                "skip": "Skip",
+                "reverse": "Reverse",
+                "two": "+2",
+                "wild": "Wild",
+                "four": "Wild +4"
+            },
+            "colors": {
+                "ruby": "Ruby",
+                "sun": "Sun",
+                "leaf": "Leaf",
+                "wave": "Wave"
+            },
+            "drawPile": "Draw a card, {count} left",
+            "top": "On top: {card}",
+            "colorNow": "Color: {color}",
+            "clockwise": "Play goes clockwise",
+            "counterclockwise": "Play goes counterclockwise",
+            "cards": "Cards: {count}",
+            "points": "Points: {count}",
+            "owed": "Cards to draw: {count}.",
+            "call": "Last card!",
+            "catch": "Catch {name}",
+            "take": "Draw {count}",
+            "challenge": "Challenge",
+            "pass": "Keep it",
+            "nextRound": "Next round",
+            "pickColor": "Pick a color",
+            "pickPlayer": "Whose hand do you take?",
+            "cancel": "Cancel",
+            "yourHand": "Your hand, cards: {count}",
+            "events": {
+                "deal": "The cards are dealt.",
+                "play": "{name} played.",
+                "jump": "{name} jumped in!",
+                "skip": "{target} misses a turn.",
+                "reverse": "Play turns around.",
+                "penalty": "{target} draws and misses a turn.",
+                "draw": "{name} drew.",
+                "pass": "{name} kept the card.",
+                "reshuffle": "The discards are shuffled back.",
+                "swap": "{name} swaps hands with {target}.",
+                "rotate": "Every hand moves one seat.",
+                "call": "{name}: last card!",
+                "catch": "{target} did not call and draws two.",
+                "bluff": "Caught bluffing: {target} draws.",
+                "honest": "No bluff: two more cards.",
+                "round": "{name} takes the round."
+            }
         }
     },
     "controllers": {
@@ -902,6 +998,7 @@
         "board": "Board",
         "strategy": "Strategy",
         "quiz": "Quiz",
-        "open-world": "Open world"
+        "open-world": "Open world",
+        "cards": "Cards"
     }
 }

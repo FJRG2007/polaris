@@ -68,6 +68,18 @@ export const SEAT_COLORS = {
     reversi: REVERSI_COLORS.seats,
     checkers: CHECKERS_COLORS.seats,
     chess: ["#f8fafc", "#94a3b8"],
+    shed: [
+        "#fb7185",
+        "#fbbf24",
+        "#4ade80",
+        "#60a5fa",
+        "#a78bfa",
+        "#f472b6",
+        "#2dd4bf",
+        "#fb923c",
+        "#a3e635",
+        "#cbd5e1"
+    ],
     dots: DOTS_COLORS.seats,
     mancala: MANCALA_COLORS.seats,
     // The race games color their seats from the pawns (`kit/race/pawn`)
@@ -88,6 +100,7 @@ export const ACCENTS = {
     reversi: "#15803d",
     checkers: "#b91c1c",
     chess: "#92400e",
+    shed: "#6d28d9",
     dots: "#0e7490",
     mancala: "#c2410c",
     parchis: "#a16207",

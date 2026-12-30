@@ -8,6 +8,7 @@ import {
     Castle,
     Dices,
     Grid2x2Check,
+    GalleryHorizontalEnd,
     Grid3x3,
     LayoutGrid,
     Sailboat,
@@ -110,5 +111,13 @@ export const PARTY_GAMES: readonly GameDefinition[] = [
         solo: true,
         genres: ["board"],
         party: "goose"
+    },
+    {
+        id: "prism-rush",
+        icon: GalleryHorizontalEnd,
+        multiplayer: true,
+        solo: true,
+        genres: ["cards"],
+        party: "shed"
     }
 ];

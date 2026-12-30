@@ -116,7 +116,11 @@ export function PartyHub({
     const startLocal = (mode: "local" | "computer", quiz?: Quiz, names?: string[]) => {
         dismissOffer();
         const computer = mode === "computer";
-        const seats = isRaceKind(kind) ? raceSeats(house.rules) : 2;
+        const seats = isRaceKind(kind)
+            ? raceSeats(house.rules)
+            : kind === "shed"
+              ? Number(house.rules.players)
+              : 2;
         const numbers = Array.from({ length: seats }, (_, index) => index + 1);
         setLocal({
             kind,
@@ -263,7 +267,10 @@ export function PartyHub({
                             <PartyCover party={kind} />
                         </div>
                     )}
-                    {!inside && (isBoardKind(kind) || isRaceKind(kind) || kind === "chess") && (
+                    {!inside && (isBoardKind(kind) ||
+                        isRaceKind(kind) ||
+                        kind === "chess" ||
+                        kind === "shed") && (
                         <p className="mx-auto max-w-xl text-center text-sm text-muted-foreground">
                             {t(`party.rules.${kind}`)}
                         </p>

@@ -58,7 +58,7 @@ export function RulesSetup({ kind, state }: { kind: PartyKind; state: RulesState
                     <div key={key} className="flex min-w-0 flex-col gap-1 text-sm">
                         <span>{label}</span>
                         <div role="group" aria-label={label} className="flex min-w-0 flex-wrap gap-1">
-                            {(key === "players" ? [...valuesOf(option)].sort() : valuesOf(option)).map((value) => (
+                            {(key === "players" ? [...valuesOf(option)].sort((a, b) => Number(a) - Number(b)) : valuesOf(option)).map((value) => (
                                 <Button
                                     key={String(value)}
                                     size="sm"

@@ -9,6 +9,7 @@ import * as grid from "./rules/grid";
 import type { PartyKind } from "./schema";
 import { RACES } from "./race/rules";
 import { CHESS_OPTIONS } from "./chess/options";
+import { SHED_OPTIONS } from "./shed/options";
 import { DOTS_OPTIONS } from "./boards/dots";
 import { QUIZ_OPTIONS } from "./rules/quiz";
 import { GOMOKU_OPTIONS } from "./boards/gomoku";
@@ -31,7 +32,8 @@ export function gameOptions(kind: PartyKind): RuleOptions {
         mancala: MANCALA_OPTIONS,
         parchis: RACES.parchis.options,
         goose: RACES.goose.options,
-        chess: CHESS_OPTIONS
+        chess: CHESS_OPTIONS,
+        shed: SHED_OPTIONS
     };
     return all[kind];
 }
