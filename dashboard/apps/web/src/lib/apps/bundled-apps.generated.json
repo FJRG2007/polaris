@@ -1,7 +1,7 @@
 [
     {
         "id": "arcade",
-        "version": "0.1.2",
+        "version": "0.1.4",
         "name": {
             "en-US": "Games",
             "es-ES": "Juegos"
@@ -22,10 +22,6 @@
             "activities"
         ],
         "settingsAt": "/games/admin",
-        "suspendable": {
-            "areas": [],
-            "scopes": []
-        },
         "nav": {
             "category": "games",
             "permission": "arcade.open",
@@ -1114,7 +1110,7 @@
     },
     {
         "id": "home",
-        "version": "0.1.1",
+        "version": "0.1.4",
         "name": {
             "en-US": "Places",
             "es-ES": "Lugares"
@@ -1740,7 +1736,7 @@
     },
     {
         "id": "hospitality",
-        "version": "0.1.1",
+        "version": "0.1.2",
         "name": {
             "en-US": "Hospitality",
             "es-ES": "Hostelería"

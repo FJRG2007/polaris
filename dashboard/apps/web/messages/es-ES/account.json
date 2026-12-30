@@ -2427,6 +2427,7 @@
         "signedInAs": "Sesión iniciada como {name}"
     },
     "seasonal": {
+        "countdown": "Cuenta atrás",
         "title": "Sonidos festivos",
         "names": {
             "halloween": "Halloween",

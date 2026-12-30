@@ -2427,6 +2427,7 @@
         "signedInAs": "Signed in as {name}"
     },
     "seasonal": {
+        "countdown": "New Year countdown",
         "title": "Seasonal sounds",
         "names": {
             "halloween": "Halloween",

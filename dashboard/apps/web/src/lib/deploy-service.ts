@@ -17,6 +17,7 @@ import {
     type PrivateAccess
 } from "@/lib/deploy/private-domain";
 import * as restorePoints from "@/lib/restore-points/service";
+import type { Front } from "@/lib/private-paths/service";
 import { prisma, type Prisma } from "@polaris/db";
 import { withRoom } from "@/lib/limits/room";
 import { polarisProjectIds } from "@/lib/deploy/managed-projects";
@@ -1560,6 +1561,13 @@ async function publishAppRoutes(
         return [];
     });
     const domains = [...rows, ...staged, ...leaving];
+    // While a service is stopped for its last files its visitors are handed to its new
+    // server, where they wait until it answers (see lib/private-paths).
+    const { openFronts } = await import("@/lib/private-paths/service");
+    const fronts = await openFronts().catch((error: unknown) => {
+        console.error("polaris: the visitors being handed over could not be read:", error);
+        return [];
+    });
     // What each service asks of the edge, read once per service rather than per
     // hostname, and which services are under the flood check's challenge right now.
     const flooded = await floodedServices();
@@ -1758,7 +1766,9 @@ async function publishAppRoutes(
                 ),
                 serving.get(domain.application.currentDeploymentId ?? "")
             );
+            const front = domain.deploymentId ? null : frontFor(fronts, domain, "local");
             const own =
+                !front &&
                 !remoteHostId &&
                 !domain.deploymentId &&
                 !isolated.has(domain.application.currentDeploymentId ?? "");
@@ -1777,7 +1787,9 @@ async function publishAppRoutes(
             const privately =
                 own &&
                 (!domain.application.publishPort || copies !== undefined || pinnedPort !== null);
-            const dialHost = privately
+            const dialHost = front
+                ? front
+                : privately
                 ? ownName
                 : remoteHostId
                   ? (serverAddress.get(remoteHostId) ?? "")
@@ -1792,7 +1804,9 @@ async function publishAppRoutes(
                         ...edgeOf.get(domain.applicationId),
                         certResolver: domain.certResolver,
                         dialHost,
-                        dialPort: privately
+                        dialPort: front
+                            ? domain.targetPort
+                            : privately
                             ? (pinnedPort ??
                               containerPortOf({ ...domain.application, domains: [domain] }))
                             : hostPortForApp(dialTarget(domain, isolated)),
@@ -1904,7 +1918,7 @@ async function publishAppRoutes(
     // is asleep, moved or refusing a connection is a server whose own edge goes on
     // serving whatever it was already serving, and no reason for the routes on this
     // machine to be left unwritten.
-    return { unreachedHosts: await pushRemoteRoutes(remoteDomains, edgeOf, serving) };
+    return { unreachedHosts: await pushRemoteRoutes(remoteDomains, edgeOf, serving, fronts) };
 }
 
 /**
@@ -1927,6 +1941,32 @@ function canaryRoute(
             percent: canary.percent
         }
     };
+}
+
+/** What an edge dials for a service that is being handed over to its new server, or
+ *  null while it answers for itself. Only for the route to where it was: the one to
+ *  where it is now needs no way round. */
+function frontFor(
+    fronts: readonly Front[],
+    domain: {
+        readonly applicationId: string;
+        readonly application: {
+            readonly target: { readonly kind: string; readonly hostId: string | null };
+        };
+    },
+    edge: string
+): string | null {
+    if (fronts.length === 0) return null;
+    const { kind, hostId } = domain.application.target;
+    const on = kind === "local" ? "local" : hostId;
+    return (
+        fronts.find(
+            (front) =>
+                front.applicationId === domain.applicationId &&
+                front.edge === edge &&
+                front.leaving === on
+        )?.host ?? null
+    );
 }
 
 /** The per-service edge settings a route carries, resolved once per service. */
@@ -1987,7 +2027,8 @@ async function pushRemoteRoutes(
     serving: ReadonlyMap<
         string,
         { readonly id: string; readonly cutover: boolean; readonly replicas: number | null }
-    >
+    >,
+    fronts: readonly Front[]
 ): Promise<Set<string>> {
     const unreached = new Set<string>();
     const pushable = domains.filter(
@@ -2020,6 +2061,7 @@ async function pushRemoteRoutes(
                 const connection = await getHostConnection(hostId, owner);
                 const routes: AppRoute[] = held.map((domain) => {
                     const rule = waf.get(domain.applicationId);
+                    const front = frontFor(fronts, domain, hostId);
                     const name = deployReleases.edgeDialName(
                         deployReleases.serviceRef(
                             domain.application.environment.project.slug,
@@ -2042,14 +2084,16 @@ async function pushRemoteRoutes(
                             // names: ranked above both releases' labels, this is what
                             // moves that server's edge from the old copies to the new
                             // ones, once the new ones are serving (see `edgeDialName`).
-                            dialHost: name,
+                            dialHost: front ?? name,
                             dialPort: domain.targetPort,
                             ...balancedOver(
-                                copiesOf(
-                                    domain.application,
-                                    name,
-                                    serving.get(domain.application.currentDeploymentId ?? "")
-                                ),
+                                front
+                                    ? undefined
+                                    : copiesOf(
+                                          domain.application,
+                                          name,
+                                          serving.get(domain.application.currentDeploymentId ?? "")
+                                      ),
                                 edgeOf.get(domain.applicationId)?.edge
                             ),
                             allowLists: rule?.allowLists ?? [],

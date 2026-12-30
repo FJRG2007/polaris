@@ -84,7 +84,7 @@ jobs:
 
   ios:
     name: iOS build
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -101,13 +101,87 @@ jobs:
           xcodegen generate
           xcodebuild -project Polaris.xcodeproj -target Polaris -sdk iphonesimulator \
             -configuration Release CODE_SIGNING_ALLOWED=NO build
+      # On main, the IPA is built here, on the Mac that already built the app, and
+      # handed to a Linux job to publish: a second macOS runner for the release was
+      # a second wait in GitHub's macOS queue, hours at a time.
+      - name: Decide
+        id: decide
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^ *MARKETING_VERSION: *"\(.*\)"/\1/p' mobile/ios/project.yml)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "ios-v$version" >/dev/null 2>&1; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build and package the IPA
+        if: steps.decide.outputs.publish == 'true'
+        env:
+          VERSION: ${{ steps.decide.outputs.version }}
+        run: |
+          (cd mobile/ios && xcodegen generate && xcodebuild -project Polaris.xcodeproj -scheme Polaris \
+            -sdk iphoneos -destination 'generic/platform=iOS' -configuration Release \
+            -derivedDataPath "$RUNNER_TEMP/derived" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build)
+          app="$RUNNER_TEMP/derived/Build/Products/Release-iphoneos/Polaris.app"
+          test -d "$app"
+          mkdir -p out "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$app" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/out/polaris-ios.ipa" Payload)
+          # The AltStore and SideStore source, read from the built app so it cannot
+          # disagree with it. An unsigned build carries no entitlements.
+          python3 - "$app/Info.plist" <<'PY'
+          import datetime, hashlib, json, os, plistlib, sys
+          info = plistlib.load(open(sys.argv[1], "rb"))
+          ipa = open("out/polaris-ios.ipa", "rb").read()
+          repo, version = os.environ["GITHUB_REPOSITORY"], os.environ["VERSION"]
+          icon = (f"https://raw.githubusercontent.com/{repo}/{os.environ['GITHUB_SHA']}"
+                  "/mobile/ios/Polaris/Assets.xcassets/AppIcon.appiconset/icon-1024.png")
+          source = {
+              "name": "Polaris",
+              "identifier": "app.polaris.mobile.source",
+              "apps": [{
+                  "name": "Polaris",
+                  "bundleIdentifier": info["CFBundleIdentifier"],
+                  "developerName": "Polaris",
+                  "localizedDescription": "Chat, calls and everything else from your own Polaris server.",
+                  "iconURL": icon,
+                  "appPermissions": {
+                      "entitlements": [],
+                      "privacy": {k: v for k, v in info.items() if k.endswith("UsageDescription")},
+                  },
+                  "versions": [{
+                      "version": info["CFBundleShortVersionString"],
+                      "buildVersion": info["CFBundleVersion"],
+                      "date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                      "downloadURL": f"https://github.com/{repo}/releases/download/ios-v{version}/polaris-ios.ipa",
+                      "size": len(ipa),
+                      "sha256": hashlib.sha256(ipa).hexdigest(),
+                      "minOSVersion": info["MinimumOSVersion"],
+                  }],
+              }],
+              "news": [],
+          }
+          json.dump(source, open("out/polaris-ios-source.json", "w"), indent=2)
+          PY
+          (cd out && shasum -a 256 polaris-ios.ipa polaris-ios-source.json > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.decide.outputs.publish == 'true'
+        with:
+          name: polaris-ios
+          path: out/
+          if-no-files-found: error
 
   # The chat key's device lock in the simulator's real Keychain and the page's bridge to it in a real WKWebView
   # (PolarisTests/). Signed ad hoc and without the push entitlement: the Keychain needs a signed host app, and a
   # simulator needs no provisioning profile for that.
   ios-device:
     name: iOS key store on a simulator
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -216,13 +290,14 @@ jobs:
           mappingFile: mobile/android/app/build/outputs/mapping/release/mapping.txt
 
   # The IPA is unsigned: SideStore, AltStore or the reader's own developer account
-  # signs it on install. Published once per MARKETING_VERSION.
+  # signs it on install. Published once per MARKETING_VERSION, from what the iOS
+  # build packaged.
   ios-release:
     name: Publish the unsigned iPhone IPA
-    timeout-minutes: 30
+    timeout-minutes: 15
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: [ios]
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
@@ -240,64 +315,17 @@ jobs:
           else
             echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: XcodeGen
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         if: steps.decide.outputs.publish == 'true'
-        run: |
-          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
-          echo "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
-          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
-      - name: Build, package and publish
+        with:
+          name: polaris-ios
+          path: out
+      - name: Publish
         if: steps.decide.outputs.publish == 'true'
         env:
           VERSION: ${{ steps.decide.outputs.version }}
         run: |
-          (cd mobile/ios && xcodegen generate && xcodebuild -project Polaris.xcodeproj -scheme Polaris \
-            -sdk iphoneos -destination 'generic/platform=iOS' -configuration Release \
-            -derivedDataPath "$RUNNER_TEMP/derived" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build)
-          app="$RUNNER_TEMP/derived/Build/Products/Release-iphoneos/Polaris.app"
-          test -d "$app"
-          mkdir -p out "$RUNNER_TEMP/ipa/Payload"
-          cp -R "$app" "$RUNNER_TEMP/ipa/Payload/"
-          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/out/polaris-ios.ipa" Payload)
-          # The AltStore and SideStore source, read from the built app so it cannot
-          # disagree with it. An unsigned build carries no entitlements.
-          python3 - "$app/Info.plist" <<'PY'
-          import datetime, hashlib, json, os, plistlib, sys
-          info = plistlib.load(open(sys.argv[1], "rb"))
-          ipa = open("out/polaris-ios.ipa", "rb").read()
-          repo, version = os.environ["GITHUB_REPOSITORY"], os.environ["VERSION"]
-          icon = (f"https://raw.githubusercontent.com/{repo}/{os.environ['GITHUB_SHA']}"
-                  "/mobile/ios/Polaris/Assets.xcassets/AppIcon.appiconset/icon-1024.png")
-          source = {
-              "name": "Polaris",
-              "identifier": "app.polaris.mobile.source",
-              "apps": [{
-                  "name": "Polaris",
-                  "bundleIdentifier": info["CFBundleIdentifier"],
-                  "developerName": "Polaris",
-                  "localizedDescription": "Chat, calls and everything else from your own Polaris server.",
-                  "iconURL": icon,
-                  "appPermissions": {
-                      "entitlements": [],
-                      "privacy": {k: v for k, v in info.items() if k.endswith("UsageDescription")},
-                  },
-                  "versions": [{
-                      "version": info["CFBundleShortVersionString"],
-                      "buildVersion": info["CFBundleVersion"],
-                      "date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                      "downloadURL": f"https://github.com/{repo}/releases/download/ios-v{version}/polaris-ios.ipa",
-                      "size": len(ipa),
-                      "sha256": hashlib.sha256(ipa).hexdigest(),
-                      "minOSVersion": info["MinimumOSVersion"],
-                  }],
-              }],
-              "news": [],
-          }
-          json.dump(source, open("out/polaris-ios-source.json", "w"), indent=2)
-          PY
-          (cd out && shasum -a 256 polaris-ios.ipa polaris-ios-source.json > SHA256SUMS)
+          (cd out && sha256sum -c SHA256SUMS)
           gh release create "ios-v$VERSION" out/* \
             --target "$GITHUB_SHA" \
             --title "Polaris for iPhone ios-v$VERSION" \

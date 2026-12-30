@@ -15,6 +15,7 @@
 
 import { prisma } from "@polaris/db";
 import * as wg from "./tunnel-config";
+import type { ComposeSpec } from "@polaris/deploy";
 import { normalizeHostname } from "./tunnel-hostname";
 import { loadEnv } from "@polaris/config";
 import { serviceName } from "@polaris/deploy";
@@ -474,6 +475,7 @@ export interface EndToRead {
     readonly target: EndTarget;
     readonly helper: string;
     readonly peer: string;
+    readonly statusPort?: number;
 }
 
 /** Read each end over one connection per server, filling in the ends that answered. */
@@ -496,7 +498,7 @@ export async function readEnds(
             try {
                 for (const end of server.ends) {
                     try {
-                        const result = await ports.runIn(end.helper, wg.statusCommand());
+                        const result = await ports.runIn(end.helper, wg.statusCommand(end.statusPort));
                         if (result.code !== 0) continue;
                         const peer = wg
                             .parseDeviceState(result.output)
@@ -616,9 +618,17 @@ export async function up(
     ownerId: string,
     input: wg.EndSpecInput
 ): Promise<void> {
+    await upSpec(target, ownerId, wg.endSpec(input));
+}
+
+export async function upSpec(
+    target: EndTarget,
+    ownerId: string,
+    spec: ComposeSpec
+): Promise<void> {
     const ports = await getPorts(target, ownerId);
     try {
-        await ports.composeUp(wg.endSpec(input));
+        await ports.composeUp(spec);
     } finally {
         await ports.dispose();
     }

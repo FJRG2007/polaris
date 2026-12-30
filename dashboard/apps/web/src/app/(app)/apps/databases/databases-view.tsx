@@ -24,8 +24,13 @@ import * as actions from "./actions";
 import { Workbench } from "./workbench";
 import * as list from "./connection-list";
 import { ConnectionTable } from "./connection-table";
+import { BackupDialog } from "./backup-dialog";
+import { TransferList } from "./transfer-list";
+import { TransferDialog } from "./transfer-dialog";
 import { ConnectionDialog } from "./connection-dialog";
+import { backUpDatabaseAction } from "./data-actions";
 import { DbEngineIcon } from "@/components/db-engine-icon";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Database, Plus, Search } from "lucide-react";
 import type { DataConnectionView } from "@/lib/data/connections";
@@ -40,7 +45,15 @@ import { whereText } from "@/lib/data/words";
 const CACHE_KEY = "databases.connections";
 const MAX_AGE_MS = 60_000;
 
-export function DatabasesView() {
+export function DatabasesView({
+    canBackUp = false,
+    canMove = false
+}: {
+    /** Backups are an administrator's, like the Backups app. */
+    canBackUp?: boolean;
+    /** Copying one database into another needs the right to change deployments. */
+    canMove?: boolean;
+}) {
     const t = useTranslations("databases");
     const router = useRouter();
     const params = useSearchParams();
@@ -57,6 +70,11 @@ export function DatabasesView() {
     const [tested, setTested] = useState<Record<string, list.TestOutcome>>({});
     const [testing, setTesting] = useState<string | null>(null);
     const [error, setError] = useState("");
+    const [backing, setBacking] = useState<DataConnectionView | null>(null);
+    const [moving, setMoving] = useState<DataConnectionView | null>(null);
+    /** The backup started from here: where to follow it. */
+    const [backedUp, setBackedUp] = useState<{ name: string; resourceId: string } | null>(null);
+    const [started, setStarted] = useState(0);
     /** The list as it stands, for a rollback that must not resurrect what a later
      *  read already dropped. */
     const current = useRef<DataConnectionView[] | null>(null);
@@ -124,6 +142,15 @@ export function DatabasesView() {
                 ? { ok: false, detail: result.error }
                 : { ok: true, detail: result.version ?? "" }
         }));
+    }, []);
+
+    const backUp = useCallback(async (connection: DataConnectionView) => {
+        setError("");
+        setBackedUp(null);
+        const result = await backUpDatabaseAction(connection.id);
+        if (result.resourceId)
+            setBackedUp({ name: connection.name, resourceId: result.resourceId });
+        else setError(result.error ?? "");
     }, []);
 
     /** Gone from the list at once; put back where it was if the server refuses. */
@@ -220,6 +247,20 @@ export function DatabasesView() {
                 </p>
             )}
 
+            {backedUp && (
+                <p role="status" className="rounded-md bg-success-soft px-3 py-2 text-sm text-success">
+                    {t("backups.started", { name: backedUp.name })}{" "}
+                    <Link
+                        href={`/apps/backups/${backedUp.resourceId}`}
+                        className="font-medium underline"
+                    >
+                        {t("backups.follow")}
+                    </Link>
+                </p>
+            )}
+
+            {canMove && <TransferList started={started} onFinished={load} />}
+
             {connections?.length === 0 ? (
                 <EmptyState
                     icon={<Database />}
@@ -241,6 +282,9 @@ export function DatabasesView() {
                     onTest={(connection) => void test(connection)}
                     onEdit={setEditing}
                     onSave={setSaving}
+                    onBackUp={canBackUp ? (connection) => void backUp(connection) : undefined}
+                    onBackups={canBackUp ? setBacking : undefined}
+                    onMove={canMove ? setMoving : undefined}
                     onRemove={(connection) => {
                         setRemoving(connection);
                         setConfirmingRemove(true);
@@ -284,6 +328,23 @@ export function DatabasesView() {
                         await load();
                         if (!editing) router.push(`/apps/databases?c=${encodeURIComponent(id)}`);
                     }}
+                />
+            )}
+
+            {backing && (
+                <BackupDialog
+                    connection={backing}
+                    onClose={() => setBacking(null)}
+                    onBackUp={() => void backUp(backing)}
+                />
+            )}
+
+            {moving && (
+                <TransferDialog
+                    source={moving}
+                    connections={connections ?? []}
+                    onClose={() => setMoving(null)}
+                    onStarted={() => setStarted((count) => count + 1)}
                 />
             )}
 

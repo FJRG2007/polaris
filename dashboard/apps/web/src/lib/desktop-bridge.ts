@@ -747,7 +747,40 @@ export function isDesktopBridge(value: unknown): value is PolarisDesktop {
 export function desktopBridge(): PolarisDesktop | null {
     if (typeof window === "undefined") return null;
     const value = (window as { polarisDesktop?: unknown }).polarisDesktop;
-    return isDesktopBridge(value) ? value : null;
+    return isDesktopBridge(value) ? (answering(value) as PolarisDesktop) : null;
+}
+
+const answered = new WeakMap<object, object>();
+
+/**
+ * The bridge with every call that answers nothing answering a settled promise.
+ *
+ * The dashboard is newer than most of the apps it runs in, and an older app's
+ * method can return nothing where today's returns a promise. Every caller
+ * chains `.then` or `.catch` on the answer, so one such method took the whole
+ * page down with "Cannot read properties of undefined (reading 'catch')".
+ * Subscriptions (`on...`) are left alone: what they return is the way to stop
+ * listening, and an absent one is checked for by the caller.
+ */
+export function answering<T extends object>(target: T): T {
+    const known = answered.get(target);
+    if (known) return known as T;
+    const wrapped = new Proxy(target, {
+        get(source, key, receiver) {
+            const value = Reflect.get(source, key, receiver) as unknown;
+            if (typeof value === "function") {
+                if (typeof key === "string" && /^on[A-Z]/.test(key)) return value.bind(source);
+                return (...args: unknown[]) => {
+                    const result = (value as (...rest: unknown[]) => unknown).apply(source, args);
+                    return result === undefined ? Promise.resolve(undefined) : result;
+                };
+            }
+            if (value && typeof value === "object" && !Array.isArray(value)) return answering(value);
+            return value;
+        }
+    });
+    answered.set(target, wrapped);
+    return wrapped;
 }
 
 /** The alerts the desktop app raises a notice for as they arrive: a deploy that

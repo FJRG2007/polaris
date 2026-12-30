@@ -322,6 +322,49 @@ export async function createAutomationAction(
     }
 }
 
+/**
+ * "New alert": an automation made and published in one go from the alert's few
+ * answers. Nothing is left behind when it cannot be made live.
+ */
+export async function createAlertAction(
+    input: unknown,
+    timeZone: unknown
+): Promise<Result<{ id: string }>> {
+    const parsed = core.alertRuleSchema.safeParse(input);
+    const zone = z.string().min(1).max(64).safeParse(timeZone);
+    if (!parsed.success) return invalid();
+    const rule = parsed.data;
+    const where = zone.success ? zone.data : "UTC";
+    try {
+        const who = await actor();
+        const { thresholdSource } = await import("@/lib/automations/threshold-sources");
+        const provided = thresholdSource(rule.source);
+        if (!provided || !(await provided.kind.mayRead(who, rule.subjectId))) return invalid();
+        const newId = await service.createAutomation(
+            who,
+            { name: rule.name, description: "", orgId: rule.orgId },
+            where
+        );
+        try {
+            let problems: readonly core.AutomationIssue[] = core.blockingIssues(
+                await service.saveDraft(who, newId, core.alertRuleGraph(rule, where))
+            );
+            if (problems.length === 0) problems = await service.publishAutomation(who, newId);
+            if (problems.length > 0) {
+                await service.deleteAutomation(who, newId);
+                return { ok: false, error: await problemError(problems, "notReady") };
+            }
+        } catch (caught) {
+            await service.deleteAutomation(who, newId);
+            throw caught;
+        }
+        refresh();
+        return { ok: true, id: newId };
+    } catch (caught) {
+        return failure(caught);
+    }
+}
+
 export async function setEnabledAction(automationId: unknown, enabled: unknown): Promise<Result> {
     const parsed = z.tuple([id, z.boolean()]).safeParse([automationId, enabled]);
     if (!parsed.success) return invalid();
@@ -1404,5 +1447,39 @@ export async function packageActionsAction(
         return searchPackageActions(parsed.data);
     } catch (caught) {
         return { error: (await failure(caught)).error };
+    }
+}
+
+const noticeRecordsInput = z.object({
+    type: z.enum(core.NOTICE_RECORD_TYPES),
+    query: z.string().trim().max(120).default(""),
+    cursor: z.string().uuid().nullable().default(null),
+    ids: z.array(z.string().uuid()).max(30).optional()
+});
+
+/** One page of the Places records a notify step may open, as the asker reaches them. */
+export async function noticeRecordsAction(
+    input: unknown
+): Promise<{ items: { id: string; name: string; detail: string | null }[]; next: string | null } | { error: string }> {
+    try {
+        const who = await actor();
+        const ask = noticeRecordsInput.parse(input);
+        const { noticeRecords } = await import("@/lib/automations/notice-records");
+        const page = await noticeRecords(who.id, "home", ask);
+        if (!page) return { error: (await getTranslations("automations"))("delivery.open.noPlaces") };
+        return { items: page.items.map(({ id, name, detail }) => ({ id, name, detail })), next: page.next };
+    } catch (caught) {
+        return { error: (await failure(caught)).error };
+    }
+}
+
+/** Polaris's own screens this account can open, for "When tapped, open". */
+export async function noticePagesAction(): Promise<Result<{ pages: { href: string; app: string; label: string }[] }>> {
+    try {
+        const who = await actor();
+        const { noticePagesFor } = await import("@/lib/automations/notice-page-list");
+        return { ok: true, pages: await noticePagesFor(who) };
+    } catch (caught) {
+        return failure(caught);
     }
 }

@@ -29,6 +29,7 @@ import {
     restoreSchema
 } from "@/lib/backups/schemas";
 import type { PointCut, PointRow } from "./types";
+import { copyText } from "@/lib/database-ops/copy-words";
 import { backupRefusalText } from "@/lib/backups/refusal-text";
 import { getTranslations } from "@/lib/i18n/request";
 import type { NamespaceKey } from "@/lib/i18n/types";
@@ -43,11 +44,19 @@ async function say(key: BackupsKey): Promise<string> {
     return (await getTranslations("backups"))(key);
 }
 
+/** A refusal in the reader's words. Copying a database has sentences of its own,
+ *  which Databases shows as well. */
+async function worded(message: string): Promise<string> {
+    return (
+        copyText(await getTranslations("databases"), message) ??
+        backupRefusalText(await getTranslations("backups"), message)
+    );
+}
+
 /** Turn a thrown failure into the sentence the dialog shows, in the reader's words. */
 async function failed(error: unknown): Promise<{ error: string }> {
-    const t = await getTranslations("backups");
     return {
-        error: error instanceof Error ? backupRefusalText(t, error.message) : t("errors.failed")
+        error: error instanceof Error ? await worded(error.message) : await say("errors.failed")
     };
 }
 
@@ -175,11 +184,13 @@ export async function listPointsAction(
         });
         if (!page) return { error: t("errors.notFound") };
         return {
-            items: page.items.map((point) => ({
-                ...point,
-                error: point.error && backupRefusalText(t, point.error),
-                copies: [...point.copies]
-            })),
+            items: await Promise.all(
+                page.items.map(async (point) => ({
+                    ...point,
+                    error: point.error && (await worded(point.error)),
+                    copies: [...point.copies]
+                }))
+            ),
             next: page.next
         };
     } catch (error) {
@@ -413,7 +424,7 @@ export async function testDestinationAction(
         if (!result.error) return result;
         return {
             ...result,
-            error: backupRefusalText(await getTranslations("backups"), result.error)
+            error: await worded(result.error)
         };
     } catch (error) {
         // Every other action here catches, and this one has to for a reason the
