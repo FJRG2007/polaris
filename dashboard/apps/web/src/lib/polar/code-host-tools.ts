@@ -909,7 +909,9 @@ const gitlabBlobs = z.array(
 async function search(
     located: Located,
     query: string,
-    inContents: boolean
+    inContents: boolean,
+    /** Handed every file path read, for the composer's "@". */
+    onPaths?: (paths: string[], truncated: boolean) => void
 ): Promise<RepoToolResult> {
     const { repo } = located;
     const label = repoLabel(repo);
@@ -1016,6 +1018,7 @@ async function search(
             }
         }
     }
+    onPaths?.(paths, truncated);
     const matched = paths.filter((path) => pathMatches(path, query));
     const shown = refName(located, ref);
     const url = webLink(located, "tree", ref ?? "HEAD", "");
@@ -1200,4 +1203,35 @@ export function polarRepoTools(userId: string): ToolSet {
                 guarded(input, async () => commits(await locate(asker, input), input.limit))
         })
     };
+}
+
+/** Every file path of a repository, read with the person's own access. */
+export async function repoFilePaths(
+    userId: string,
+    repository: string,
+    branch: string
+): Promise<{ paths: string[]; truncated: boolean } | null> {
+    let found: { paths: string[]; truncated: boolean } | null = null;
+    const input = { repository, ...(branch ? { ref: branch } : {}) };
+    await guarded(input, async () =>
+        search(await locate({ userId }, input), "", false, (paths, truncated) => {
+            found = { paths, truncated };
+        })
+    );
+    return found;
+}
+
+/** One file of a repository as Polar's read tool answers it (capped, fenced);
+ *  null when it could not be read. */
+export async function repoFileText(
+    userId: string,
+    repository: string,
+    branch: string,
+    path: string
+): Promise<string | null> {
+    const input = { repository, path, ...(branch ? { ref: branch } : {}) };
+    const result = await guarded(input, async () =>
+        readFile(await locate({ userId }, input), undefined)
+    );
+    return result.ok ? result.text : null;
 }

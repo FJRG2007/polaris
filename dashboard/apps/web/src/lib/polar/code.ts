@@ -81,6 +81,7 @@ import {
     type SessionView
 } from "@/lib/agents/session-service";
 import { subagentTreeFromEvents, type SubagentNode } from "@/lib/agents/session-subagents";
+import { withCodeMentions } from "@/lib/polar/menu/code";
 import { readSubagentTranscript, type SubagentTranscriptAnswer } from "@/lib/agents/session-files";
 import { keepSpare } from "@/lib/agents/session-spares";
 import { queuePosition } from "@/lib/agents/session-queue";
@@ -785,6 +786,9 @@ export async function polarCodeStart(
 ): Promise<{ id?: string; error?: string }> {
     if ((await accessOf(user)) !== "manage")
         return { error: (await getTranslations("polar"))("code.noAccess") };
+    const pointed = await withCodeMentions(user, raw, "prompt");
+    if ("error" in pointed) return { error: pointed.error };
+    raw = pointed.body;
     const started = await promptWithStarters(user, raw);
     if (started && "error" in started) return { error: started.error };
     const typed = started
@@ -942,7 +946,9 @@ export async function polarCodePrompt(
 ): Promise<{ error?: string; queued?: boolean; steered?: boolean; denied?: boolean }> {
     if ((await accessOf(user)) !== "manage")
         return { error: (await getTranslations("polar"))("code.noAccess") };
-    return promptSessionAction(input);
+    const pointed = await withCodeMentions(user, input, "text");
+    if ("error" in pointed) return { error: pointed.error };
+    return promptSessionAction(pointed.body);
 }
 
 const polarCodeGoalSchema = z.discriminatedUnion("action", [
