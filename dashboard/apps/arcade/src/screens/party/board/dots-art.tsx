@@ -1,6 +1,7 @@
 /** Dots and boxes on chalkboard paper. */
 
 import { DOTS_COLORS } from "../../kit/palette";
+import { useTone } from "../../kit/tones";
 import { ON_ITSELF, type BoardArt } from "./scene";
 import { EMPTY, type Seat } from "../../../lib/party/boards/types";
 import { BORDER, claimed, dotsSide, lineAt } from "../../../lib/party/boards/dots";
@@ -11,9 +12,10 @@ const at = (index: number) => EDGE + index * UNIT;
 
 /** A claimed box: the first seat's holds a ring, the second's a cross. */
 function Box({ seat, x, y }: { seat: Seat; x: number; y: number }) {
+    const tone = useTone()(seat);
     return (
         <g>
-            <rect x={x} y={y} width={UNIT - 16} height={UNIT - 16} rx="12" fill={DOTS_COLORS.seats[seat]} />
+            <rect x={x} y={y} width={UNIT - 16} height={UNIT - 16} rx="12" fill={DOTS_COLORS.seats[tone]} />
             {seat === 0 ? (
                 <circle cx={x + 42} cy={y + 42} r="20" fill="none" stroke="#0c4a6e" strokeWidth="10" />
             ) : (
@@ -38,7 +40,7 @@ function ends(line: number, side: number) {
 export const dotsArt: BoardArt = {
     mark: (seat) => <Box seat={seat} x={8} y={8} />,
     count: (position, seat) => claimed(position.boxes, seat),
-    scene({ position, aimed, moves, names, t }) {
+    scene({ position, aimed, moves, names, tone, t }) {
         const open = new Set(moves);
         const last = position.changed[0];
         const side = dotsSide(position.cells);
@@ -82,14 +84,14 @@ export const dotsArt: BoardArt = {
                 {position.cells.map((owner, line) =>
                     owner === EMPTY
                         ? stroke(line, "#ffffff14")
-                        : stroke(line, owner === BORDER ? DOTS_COLORS.dot : DOTS_COLORS.seats[owner as Seat], {
+                        : stroke(line, owner === BORDER ? DOTS_COLORS.dot : DOTS_COLORS.seats[tone(owner as Seat)]!, {
                               "data-piece": owner,
                               ...(line === last ? { className: "kit-draw", pathLength: 1 } : {})
                           })
                 )}
                 {aimed !== null && open.has(aimed) && (
                     <g data-preview={aimed} opacity="0.55">
-                        {stroke(aimed, DOTS_COLORS.seats[position.turn])}
+                        {stroke(aimed, DOTS_COLORS.seats[tone(position.turn)]!)}
                     </g>
                 )}
                 {Array.from({ length: (side + 1) ** 2 }, (_, dot) => (

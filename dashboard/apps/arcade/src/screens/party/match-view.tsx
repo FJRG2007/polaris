@@ -13,6 +13,8 @@ import { GridView } from "./grid-view";
 import { Tutorial } from "../kit/party/tutorial";
 import { hasTutorial } from "../../lib/party/tutorials";
 import { Avatar } from "../kit/player-header";
+import { Tones } from "../kit/tones";
+import { ColorPick, colorSwatches } from "../kit/party/color-pick";
 import { QuizView } from "./quiz-view";
 import { RulesSummary } from "../kit/party/rules-summary";
 import { changedRules } from "../../lib/party/house-rules";
@@ -79,7 +81,15 @@ function Roster({ view, send }: MatchProps) {
                     key={player.id}
                     className="kit-pop flex min-w-0 max-w-full items-center gap-2 rounded-full border border-border bg-muted py-1 pl-1 pr-3"
                 >
-                    <Avatar name={player.name} className="h-8 w-8 text-sm" />
+                    <Avatar
+                        name={player.name}
+                        color={
+                            typeof player.color === "number"
+                                ? colorSwatches(view.kind)[player.color]
+                                : undefined
+                        }
+                        className="h-8 w-8 text-sm"
+                    />
                     <span className="truncate" title={player.name}>
                         {player.name}
                     </span>
@@ -203,7 +213,8 @@ function AddComputer({
 function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
     const t = useArcadeT();
     const PartyInviteButton = hostUi.partyInvite?.PartyInviteButton;
-    const { host } = view.you;
+    const { host, playerId } = view.you;
+    const mine = view.players.find((player) => player.id === playerId);
     return (
         <div className="m-auto flex min-w-0 flex-col items-center gap-6">
             {code && host && <Invite code={code} />}
@@ -214,6 +225,16 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
             {view.kind !== "chess" && <RulesSummary kind={view.kind} rules={view.rules} />}
             <p className="font-medium">{t("party.players", { count: view.playerCount })}</p>
             <Roster view={view} send={send} />
+            {mine && (
+                <ColorPick
+                    kind={view.kind}
+                    value={mine.color ?? null}
+                    taken={view.players.flatMap((player) =>
+                        player.id !== mine.id && player.color !== undefined ? [player.color] : []
+                    )}
+                    onChange={(color) => void send({ type: "color", color })}
+                />
+            )}
             {view.kind === "chess" ? (
                 <ChessSetup
                     rules={view.rules}
@@ -318,7 +339,9 @@ function Play({ view, send, shared, code, onTv, coach }: MatchProps & { code?: s
             : GridView;
     return (
         <>
-            <Game view={view} send={send} shared={shared} coach={coach} />
+            <Tones.Provider value={view.colors}>
+                <Game view={view} send={send} shared={shared} coach={coach} />
+            </Tones.Provider>
             {!coach && view.kind !== "chess" && changedRules(view.kind, view.rules).length > 0 && (
                 <RulesSummary kind={view.kind} rules={view.rules} />
             )}
