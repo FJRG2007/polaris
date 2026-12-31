@@ -117,6 +117,13 @@ export const GROUPS: readonly Group[] = [
                 run: async (context, flags, [ref]) => (await deploy()).deploy(context, flags, ref)
             },
             {
+                verb: "up",
+                usage: "SERVICE [FOLDER] [--follow]",
+                summary: "Build and deploy a folder of yours, this one by default",
+                run: async (context, flags, [ref, folder]) =>
+                    (await import("./commands/up.js")).up(context, flags, ref, folder)
+            },
+            {
                 verb: "logs",
                 usage: "SERVICE [--follow] [--tail N]",
                 summary: "Its runtime log",

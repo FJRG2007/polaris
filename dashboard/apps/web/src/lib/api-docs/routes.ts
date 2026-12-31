@@ -630,6 +630,28 @@ export const DOCUMENTED_ROUTES: readonly DocumentedRoute[] = [
         responses: { 202: accepted(z.object({ deploymentId: z.string() }).passthrough()) }
     },
     {
+        method: "POST",
+        path: "/api/v1/deploy/services/{id}/source",
+        file: "api/v1/deploy/services/[id]/source/route.ts",
+        tag: "Deploy",
+        summary: "Deploy a folder",
+        description:
+            "The body is a zip of the folder, at most 200 MB. For a service that is built from uploaded folders. Every request that changes something here takes an Idempotency-Key header: sent again with the same one within a day, it is answered the same and not carried out twice.",
+        changes: true,
+        params: serviceId,
+        query: formatQuery,
+        binaryBody: {
+            contentType: "application/zip",
+            headers: {
+                "x-polaris-name": "The folder's name, URI-encoded",
+                "idempotency-key": "Any text of yours that names this deployment"
+            }
+        },
+        responses: {
+            202: accepted(z.object({ deploymentId: z.string(), files: z.number(), bytes: z.number() }))
+        }
+    },
+    {
         method: "GET",
         path: "/api/v1/deploy/services/{id}/logs",
         file: "api/v1/deploy/services/[id]/logs/route.ts",

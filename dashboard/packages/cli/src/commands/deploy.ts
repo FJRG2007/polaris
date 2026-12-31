@@ -278,7 +278,7 @@ export async function logs(context: Context, flags: Flags, ref: string | undefin
 }
 
 /** Print a deployment's build log as it is written, until the build ends. */
-async function followBuild(
+export async function followBuild(
     context: Context,
     session: Session,
     deploymentId: string

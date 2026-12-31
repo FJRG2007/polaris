@@ -574,6 +574,8 @@
             "params": {
                 "format": "text answers in plain text instead of JSON",
                 "id": "A service id, or project/service, or project/environment/service",
+                "x-polaris-name": "The folder's name, URI-encoded",
+                "idempotency-key": "Any text of yours that names this deployment",
                 "x-polaris-commit": "The commit the image was built from",
                 "x-polaris-message": "The commit message, URI-encoded",
                 "token": "A Polar URL token, made in Polar settings > API",
@@ -670,6 +672,10 @@
                 "postDeployServicesByIdImage": {
                     "summary": "Deploy an uploaded image",
                     "description": "The body is a gzipped image archive of at most 16 GB."
+                },
+                "postDeployServicesByIdSource": {
+                    "summary": "Deploy a folder",
+                    "description": "The body is a zip of the folder, at most 200 MB. For a service that is built from uploaded folders. Every request that changes something here takes an Idempotency-Key header: sent again with the same one within a day, it is answered the same and not carried out twice."
                 },
                 "getDeployServicesByIdLogs": {
                     "summary": "Read a service's logs"

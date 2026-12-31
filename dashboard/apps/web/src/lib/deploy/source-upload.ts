@@ -40,6 +40,17 @@ export const MAX_SOURCE_ZIP = 200 * 1024 ** 2;
 export const MAX_SOURCE_BYTES = 1024 ** 3;
 export const MAX_SOURCE_FILES = 50_000;
 
+/** The folder's name as sent, decoded and bounded; a name that does not decode is
+ *  no name. */
+export function folderName(header: string | null): string {
+    if (!header) return "upload";
+    try {
+        return decodeURIComponent(header).replace(/[/\\]/g, "").trim().slice(0, 200) || "upload";
+    } catch {
+        return "upload";
+    }
+}
+
 /** Folders left out wherever they appear: installed dependencies and history. */
 const SKIPPED_FOLDERS = new Set(["node_modules", ".git", "__MACOSX"]);
 

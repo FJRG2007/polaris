@@ -574,6 +574,8 @@
             "params": {
                 "format": "text responde en texto plano en lugar de JSON",
                 "id": "El id de un servicio, o proyecto/servicio, o proyecto/entorno/servicio",
+                "x-polaris-name": "Nombre de la carpeta, en formato URI",
+                "idempotency-key": "Un texto tuyo que nombre este despliegue",
                 "x-polaris-commit": "El commit con el que se construyó la imagen",
                 "x-polaris-message": "Mensaje del commit, codificado URI",
                 "token": "Un token de URL de Polar, creado en Ajustes de Polar > API",
@@ -670,6 +672,10 @@
                 "postDeployServicesByIdImage": {
                     "summary": "Desplegar una imagen subida",
                     "description": "El cuerpo es un archivo de imagen comprimido con gzip de 16 GB como máximo."
+                },
+                "postDeployServicesByIdSource": {
+                    "summary": "Subir una carpeta",
+                    "description": "El cuerpo es un zip de la carpeta, de 200 MB como mucho. Para un servicio que se construye con carpetas subidas. Toda petición que cambia algo aquí admite la cabecera Idempotency-Key: si se repite con la misma en un día, recibe la misma respuesta y no se ejecuta dos veces."
                 },
                 "getDeployServicesByIdLogs": {
                     "summary": "Logs de un servicio"

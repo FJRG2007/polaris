@@ -30,6 +30,8 @@ Services
                          Status, source and domains
   plr service deploy SERVICE [--follow]
                          Deploy it again, and watch the build
+  plr service up SERVICE [FOLDER] [--follow]
+                         Build and deploy a folder of yours, this one by default
   plr service logs SERVICE [--follow] [--tail N]
                          Its runtime log
   plr service restart SERVICE
