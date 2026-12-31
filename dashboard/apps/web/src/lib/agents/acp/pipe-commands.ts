@@ -215,7 +215,7 @@ export function acpSignalCommand(signal: "INT" | "TERM", session = commands.TMUX
     return [
         `p="$(tmux list-panes -t ${shellQuote(`${session}:${ACP_WINDOW}`)} -F '#{pane_pid}' 2>/dev/null | head -n 1)"`,
         'case "$p" in ""|*[!0-9]*) exit 0 ;; esac',
-        'under() { for c in $(ps -o pid= --ppid "$1" 2>/dev/null); do echo "$c"; under "$c"; done; }',
+        commands.UNDER,
         'kids="$(under "$p")"',
         `if [ -n "$kids" ]; then kill -${signal} $kids 2>/dev/null || true; fi`
     ].join("\n");
@@ -244,7 +244,7 @@ export function terminalAgentStopCommand(stateDir: string, session = commands.TM
         `p="$(tmux list-panes -s -t ${shellQuote(session)} -F '#{window_name} #{pane_pid}' 2>/dev/null | grep -v '^${ACP_WINDOW} ' | head -n 1 | cut -d' ' -f2)"`,
         'case "$p" in ""|*[!0-9]*) exit 0 ;; esac',
         // Parent before child, so a child is never re-parented out of reach.
-        'under() { for c in $(ps -o pid= --ppid "$1" 2>/dev/null); do echo "$c"; under "$c"; done; }',
+        commands.UNDER,
         'kids="$(under "$p")"',
         'if [ -n "$kids" ]; then kill -TERM $kids 2>/dev/null || true; fi'
     ].join("\n");

@@ -27,7 +27,8 @@ const target = {
     cli: "codex",
     accountId: "11111111-1111-4111-8111-111111111111",
     useMachineLogin: false,
-    modelChoice: null
+    modelChoice: null,
+    surface: "chat" as const
 };
 
 beforeEach(() => {
@@ -105,6 +106,7 @@ describe("changeSessionAgent", () => {
         expect(data).toMatchObject({
             cli: "codex",
             accountId: target.accountId,
+            surface: "chat",
             vendorSessionId: null,
             permissionMode: null,
             effort: null,
@@ -127,6 +129,25 @@ describe("changeSessionAgent", () => {
         expect(where.tokenHash).toBeTruthy();
         expect(where.tokenHash).not.toBe("token");
         expect(data).toEqual({ ...before, todos: "DbNull" });
+    });
+});
+
+describe("where the session answers after a switch", async () => {
+    const { surfaceAfterSwitch } = await import("@/lib/agents/session-runtime");
+    const at = (cli: string, surface: "chat" | "terminal") =>
+        ({ cli, surface, place: "local" }) as const;
+
+    it("stays in Chat between two agents that can be there", () => {
+        expect(surfaceAfterSwitch(at("claude", "chat"), "codex")).toBe("chat");
+    });
+
+    it("goes to the terminal for an agent with no Chat", () => {
+        expect(surfaceAfterSwitch(at("claude", "chat"), "aider")).toBe("terminal");
+    });
+
+    it("keeps the terminal somebody chose, and nobody else's", () => {
+        expect(surfaceAfterSwitch(at("claude", "terminal"), "codex")).toBe("terminal");
+        expect(surfaceAfterSwitch(at("polaris-native", "terminal"), "claude")).toBe("chat");
     });
 });
 
