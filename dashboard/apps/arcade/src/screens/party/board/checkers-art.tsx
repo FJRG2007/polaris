@@ -1,5 +1,6 @@
 /** Checkers: red against ivory on a slate-and-sand board. */
 
+import { useTone } from "../../kit/tones";
 import { ON_ITSELF, type BoardArt } from "./scene";
 import { CHECKERS_COLORS } from "../../kit/palette";
 import { EMPTY, type Seat } from "../../../lib/party/boards/types";
@@ -9,11 +10,12 @@ const UNIT = 100;
 const SIZE = 8 * UNIT;
 
 export function Man({ seat, x, y, king }: { seat: Seat; x: number; y: number; king?: boolean }) {
+    const tone = useTone()(seat);
     return (
         <g>
             <ellipse cx={x} cy={y + 8} rx="40" ry="39" fill="#00000060" />
-            <circle cx={x} cy={y} r="39" fill={CHECKERS_COLORS.seats[seat]} />
-            <circle cx={x} cy={y} r="29" fill="none" stroke={CHECKERS_COLORS.ridge[seat]} strokeWidth="6" />
+            <circle cx={x} cy={y} r="39" fill={CHECKERS_COLORS.seats[tone]} />
+            <circle cx={x} cy={y} r="29" fill="none" stroke={CHECKERS_COLORS.ridge[tone]} strokeWidth="6" />
             {king ? (
                 <path
                     data-king
@@ -24,9 +26,9 @@ export function Man({ seat, x, y, king }: { seat: Seat; x: number; y: number; ki
                     strokeLinejoin="round"
                 />
             ) : seat === 0 ? (
-                <circle cx={x} cy={y} r="11" fill={CHECKERS_COLORS.ridge[0]} />
+                <circle cx={x} cy={y} r="11" fill={CHECKERS_COLORS.ridge[tone]} />
             ) : (
-                <path d={`M${x} ${y - 14}l14 14 -14 14 -14 -14z`} fill={CHECKERS_COLORS.ridge[1]} />
+                <path d={`M${x} ${y - 14}l14 14 -14 14 -14 -14z`} fill={CHECKERS_COLORS.ridge[tone]} />
             )}
         </g>
     );

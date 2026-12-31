@@ -411,6 +411,10 @@ describe("a switch key", () => {
         expect(toggle.read!.pick(row("light"), "en-US")).toMatchObject({ icon: "lightbulb" });
     });
 
+    it("draws a wall switch as the light it switches, not a bolt", () => {
+        expect(toggle.read!.pick(row("switch"), "en-US")).toMatchObject({ icon: "lightbulb" });
+    });
+
     it("keeps the kind's icon while the device is offline", () => {
         expect(toggle.read!.pick(row("climate", false), "en-US")).toMatchObject({ tone: "bad", icon: "snowflake" });
     });

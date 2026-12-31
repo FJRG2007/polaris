@@ -27,6 +27,8 @@ export interface BoardMarks {
     /** The last move's squares. */
     readonly last: readonly number[];
     readonly premove: readonly number[];
+    /** Where a pawn is going while its new piece is picked. */
+    readonly promoting: number | null;
     /** The king in check, or null. */
     readonly check: number | null;
     /** The piece that just arrived, and from where. */
@@ -275,7 +277,9 @@ export function ChessBoard({
                         data-quiet
                         data-target={square}
                         data-cursor={square === cursor || undefined}
-                        aria-pressed={square === marks.selected || undefined}
+                        aria-pressed={
+                            square === marks.selected || square === marks.promoting || undefined
+                        }
                         aria-label={`${board.squareName(square)}: ${
                             piece(square)
                                 ? t(

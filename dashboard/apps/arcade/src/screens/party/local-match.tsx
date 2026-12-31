@@ -9,12 +9,12 @@
 import { useArcadeT } from "../i18n";
 import { Button } from "@polaris/ui";
 import * as ai from "../../lib/party/ai";
+import type { ColorWish } from "../../lib/party/colors";
 import type { HouseRules } from "../../lib/party/rules/options";
 import { MatchBoard } from "./match-view";
 import { useMatchSounds } from "../kit/match-sounds";
 import * as engine from "../../lib/party/engine";
-import { RACE_THINK_MS, THINK_MS, computerAction } from "../../lib/party/computer";
-import { isRaceKind } from "../../lib/party/race/rules";
+import { computerAction, thinkMs } from "../../lib/party/computer";
 import { computerMove } from "./chess/computer-move";
 import * as chessBoard from "../../lib/party/chess/board";
 import { PROMOTIONS, type Promotion } from "../../lib/party/chess/game";
@@ -34,17 +34,25 @@ export interface LocalOptions {
     readonly names: readonly string[];
     readonly quiz?: Quiz;
     readonly rules?: HouseRules;
+    /** The color the first player asked for. */
+    readonly color?: ColorWish;
     /** Set where every seat but the first is the computer's. */
     readonly level?: ai.Level;
     /** Told whether the match has ended, so leaving it can skip the question. */
     readonly onOver?: (over: boolean) => void;
 }
 
-function begin({ kind, names, quiz, level, rules }: LocalOptions): engine.Match {
-    let match = engine.createMatch(kind, { quiz, turns: kind === "quiz", rules });
+function begin({ kind, names, quiz, level, rules, color }: LocalOptions): engine.Match {
+    let match = engine.createMatch(kind, {
+        quiz,
+        turns: kind === "quiz",
+        rules,
+        drawColors: level !== undefined
+    });
     for (const [index, name] of names.entries()) {
         const computer = level !== undefined && index > 0;
-        match = engine.joinMatch(match, { id: String(index), name, computer }) ?? match;
+        const player = { id: String(index), name, computer, color: index ? undefined : color };
+        match = engine.joinMatch(match, player) ?? match;
     }
     if (kind !== "quiz") return match;
     return (
@@ -77,6 +85,9 @@ function seatDue(match: engine.Match, computer: boolean): number {
     if (computer) return 0;
     if (match.kind === "quiz") return match.answering;
     if (match.race) return match.race.turn;
+    if (match.shed) return match.shed.turn;
+    if (match.memory) return match.memory.turn;
+    if (match.mines) return match.mines.turn;
     if (match.phase === "placing") return match.fleets[0] ? 1 : 0;
     return match.turn;
 }
@@ -86,13 +97,18 @@ export function LocalMatch(options: LocalOptions) {
     const [match, setMatch] = useState(() => begin(options));
     const computer = options.level !== undefined;
     const due = seatDue(match, computer);
-    // Ships are hidden between the two players, so each asks for the device
+    // Ships and cards are hidden between players, so each asks for the device
     const hidden =
         !computer &&
-        match.kind === "sea" &&
-        (match.phase === "placing" || match.phase === "playing");
+        ((match.kind === "sea" && (match.phase === "placing" || match.phase === "playing")) ||
+            (match.phase === "playing" && match.shed !== null && match.shed.step !== "scored"));
     const [holder, setHolder] = useState<number | null>(hidden ? null : due);
     const player = match.players[due];
+    // Between rounds nobody holds the cards, so the next hand asks for its owner
+    const dealtOut = match.shed !== null && (match.shed.step === "scored" || match.phase === "over");
+    useEffect(() => {
+        if (dealtOut && !computer) setHolder(null);
+    }, [dealtOut, computer]);
 
     // Read by `send`, which says whether chess took an action
     const latest = useRef(match);
@@ -138,17 +154,44 @@ export function LocalMatch(options: LocalOptions) {
     }, [searching, match.chess]);
 
     useEffect(() => {
-        if (options.level === undefined) return;
-        const seat = match.race?.turn ?? 1;
-        if (!match.players[seat]?.computer) return;
-        const action = computerAction(match, seat, options.level);
-        if (!action) return;
+        if (options.level === undefined || engine.isPuzzleKind(match.kind)) return;
+        const level = options.level;
+        // Any computer seat with something to do: a card may be thrown out of turn
+        const found = match.players
+            .map((each, seat) => ({
+                seat,
+                action: each.computer ? computerAction(match, seat, level) : null
+            }))
+            .find((each) => each.action !== null);
+        if (!found?.action) return;
+        const { seat, action } = found;
         const timer = setTimeout(() => {
             const actor = { host: false, playerId: String(seat) };
             setMatch((current) => engine.act(current, actor, action, Date.now()) ?? current);
-        }, isRaceKind(match.kind) ? RACE_THINK_MS : THINK_MS);
+        }, thinkMs(match, level));
         return () => clearTimeout(timer);
     }, [match, options.level]);
+
+    // The puzzle computers keep their own pace: in a race a person's quick
+    // presses would otherwise start their wait over each time
+    useEffect(() => {
+        const { kind, level } = options;
+        if (level === undefined || !engine.isPuzzleKind(kind)) return;
+        const timer = setInterval(() => {
+            setMatch((current) => {
+                for (const [seat, player] of current.players.entries()) {
+                    if (!player.computer) continue;
+                    const action = computerAction(current, seat, level);
+                    if (!action) continue;
+                    const actor = { host: false, playerId: String(seat) };
+                    const next = engine.act(current, actor, action, Date.now());
+                    if (next) current = next;
+                }
+                return current;
+            });
+        }, thinkMs({ kind, shed: null }, level));
+        return () => clearInterval(timer);
+    }, [options.kind, options.level]);
 
     useEffect(() => {
         const { deadline } = match;
