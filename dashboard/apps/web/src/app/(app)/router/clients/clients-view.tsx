@@ -18,7 +18,11 @@ import * as reads from "../reads";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import * as ui from "@polaris/ui";
+import { BulkBar } from "./bulk-bar";
 import { ClientSheet } from "./client-sheet";
+import { PickFace } from "@/components/pick-face";
+import { isTouch, useLongPress } from "@/components/use-long-press";
+import { useBulkClients, type Overlay } from "./use-bulk-clients";
 import { ReadFailure } from "../read-failure";
 import { NetworkSelect } from "../network-select";
 import { PoliciesDialog } from "./policy-dialog";
@@ -70,7 +74,7 @@ const END_SLACK = 12;
 const BAND_NAMES = { "2.4": "2.4 GHz", "5": "5 GHz", "6": "6 GHz" } as const; // i18n-ignore
 
 const ROW =
-    "grid w-full min-w-0 grid-cols-1 gap-x-4 gap-y-1 max-sm:gap-y-0.5 max-sm:[&>span:not(:first-child)]:ps-12 px-3 py-2.5 text-start md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.3fr)_7rem] md:items-center";
+    "grid w-full min-w-0 grid-cols-1 gap-x-4 gap-y-1 max-sm:gap-y-0.5 max-sm:[&>span:not(:first-child)]:ps-0 px-3 py-2.5 text-start md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.3fr)_7rem] md:items-center";
 
 function remembered(): string {
     try {
@@ -191,6 +195,15 @@ function Devices({
         }, TYPING_MS);
         return () => clearTimeout(timer);
     }, [text]);
+
+    const bulk = useBulkClients({
+        routerId: routerId ?? "",
+        filters,
+        items: state?.items ?? [],
+        state,
+        reload: read.reload,
+        confirm: rowRun.confirm
+    });
 
     const open = state?.items.find((one) => one.mac === opened) ?? null;
     const filtered =
@@ -427,8 +440,22 @@ function Devices({
                         }
                     />
                 ) : (
+                    <>
+                    <BulkBar
+                        bulk={bulk}
+                        routerId={routerId ?? ""}
+                        matching={state.meta.matching}
+                        confirm={rowRun.confirm}
+                    />
                     <DeviceList
-                        items={state.items}
+                        items={
+                            bulk.overlay?.gone
+                                ? state.items.filter((one) => !bulk.overlay!.macs.has(one.mac))
+                                : state.items
+                        }
+                        selected={bulk.selected}
+                        overlay={bulk.overlay}
+                        onPick={bulk.pick}
                         hasMore={state.next !== null}
                         loadingMore={read.more}
                         failed={read.error !== null}
@@ -437,6 +464,7 @@ function Devices({
                         run={rowRun}
                         onCopy={copyValue}
                     />
+                    </>
                 )}
             </div>
             {routerId ? (
@@ -474,8 +502,14 @@ function DeviceList({
     onMore,
     onOpen,
     run,
-    onCopy
+    onCopy,
+    selected,
+    overlay,
+    onPick
 }: {
+    selected: ReadonlyMap<string, string>;
+    overlay: Overlay | null;
+    onPick: (mac: string, wanted: boolean, run: boolean) => void;
     items: readonly Client[];
     hasMore: boolean;
     loadingMore: boolean;
@@ -536,7 +570,14 @@ function DeviceList({
                             style={{ transform: `translateY(${row.start - above}px)` }}
                         >
                             <DeviceRow
-                                client={run.shown(client)}
+                                client={
+                                    overlay?.macs.has(client.mac)
+                                        ? { ...run.shown(client), ...overlay.patch }
+                                        : run.shown(client)
+                                }
+                                picked={selected.has(client.mac)}
+                                selecting={selected.size > 0}
+                                onPick={onPick}
                                 onOpen={onOpen}
                                 run={run}
                                 onCopy={onCopy}
@@ -559,34 +600,65 @@ function DeviceRow({
     client,
     onOpen,
     run,
-    onCopy
+    onCopy,
+    picked,
+    selecting,
+    onPick
 }: {
     client: Client;
     onOpen: (mac: string, where?: "name" | "access") => void;
     run: ReturnType<typeof useClientRun>;
     onCopy: (value: string, label: string) => void;
+    picked: boolean;
+    selecting: boolean;
+    onPick: (mac: string, wanted: boolean, run: boolean) => void;
 }) {
     const t = useTranslations("router");
+    // A finger held on a row picks it, as in Mail; while picking, a tap does too.
+    const press = useLongPress(() => onPick(client.mac, true, false));
+    const pressedWith = useRef("mouse");
     const format = useDisplayFormat();
     const path = client.path;
     const maker =
         client.vendor ?? (client.privateMac ? t("devices.privateMac") : t("devices.unknownMaker"));
     const kind = deviceKindText(t, client);
     return (
-        <div className="flex min-w-0 items-center">
+        <div className={`flex min-w-0 items-center ${picked ? "bg-primary/10" : ""}`}>
+            <PickFace
+                className="ms-3 rounded-lg"
+                face={
+                    <DeviceIcon guess={client.device} listed={client.listed?.type} title={kind} />
+                }
+                picked={picked}
+                label={t("devices.bulk.select", { name: client.name || client.mac })}
+                onToggle={(event) => onPick(client.mac, !picked, event.shiftKey)}
+            />
             <button
                 type="button"
-                onClick={() => onOpen(client.mac)}
+                onPointerDown={(event) => {
+                    pressedWith.current = event.pointerType;
+                    press.start(event);
+                }}
+                onPointerMove={press.move}
+                onPointerUp={press.end}
+                onPointerCancel={press.end}
+                onClick={() => {
+                    if (press.consumed()) return;
+                    if (selecting && isTouch(pressedWith.current))
+                        onPick(client.mac, !picked, false);
+                    else onOpen(client.mac);
+                }}
                 className={`${ROW} flex-1 transition-colors hover:bg-muted/50`}
             >
                 <span className="flex min-w-0 items-center gap-3">
-                    <DeviceIcon guess={client.device} listed={client.listed?.type} title={kind} />
                     <span className="flex min-w-0 flex-1 flex-col">
                         <span className="flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap">
                             <span
                                 className={`size-2 shrink-0 rounded-full ${client.online ? "bg-success" : "bg-muted-foreground/40"}`}
                                 aria-hidden
                             />
+                            {/* The mark is the row's checkbox: what it shows is said here. */}
+                            <span className="sr-only" role="img" aria-label={kind} />
                             <span className="min-w-0 max-w-[calc(100%_-_1rem)] truncate text-sm font-medium">
                                 {client.name || t("devices.unnamed")}
                             </span>

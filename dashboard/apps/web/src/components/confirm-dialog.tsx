@@ -88,7 +88,9 @@ export function useConfirm(): [(options: ConfirmOptions) => Promise<boolean>, Re
                 <DialogHeader>
                     <DialogTitle>{options?.title}</DialogTitle>
                     {options?.description ? (
-                        <DialogDescription>{options.description}</DialogDescription>
+                        <DialogDescription className="whitespace-pre-line">
+                            {options.description}
+                        </DialogDescription>
                     ) : null}
                 </DialogHeader>
                 <div className="flex flex-wrap justify-end gap-2">

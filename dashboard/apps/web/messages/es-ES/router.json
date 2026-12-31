@@ -416,7 +416,11 @@
             "clientWifiDown": "El controlador Wi-Fi no respondió, así que el equipo sigue baneado. Comprueba que está encendido y prueba otra vez.",
             "badWifiPassword": "De 10 a 63 caracteres; solo letras, dígitos y símbolos.",
             "wifiShort": "Usa al menos 10 caracteres.",
-            "wifiIdentity": "Esa clave se parece demasiado al nombre de la red. Elige algo sin relación."
+            "wifiIdentity": "Esa clave se parece demasiado al nombre de la red. Elige algo sin relación.",
+            "clientOffline": "No está conectado.",
+            "clientOnline": "Sigue conectado.",
+            "clientHasRules": "Tiene baneo, límite o política. Quítalo antes.",
+            "clientLeased": "El router aún le guarda una IP. Saldrá de la lista cuando caduque."
         },
         "networksHint": "Cada red tiene su VLAN, sus direcciones y su DHCP en el router, y su Wi-Fi en cada controlador de puntos de acceso.",
         "networkTitle": "Red",
@@ -1061,9 +1065,9 @@
             "confirm": "Apagar"
         },
         "disconnect": {
-            "title": "¿Desconectar a todos en {name}?",
+            "title": "¿Expulsar a todos en {name}?",
             "body": "Cada dispositivo se corta unos segundos y se reconecta solo. Las otras redes no se tocan.",
-            "confirm": "Desconectar",
+            "confirm": "Expulsar",
             "done": "Los dispositivos de {name} se están reconectando."
         },
         "delete": {
@@ -1445,6 +1449,56 @@
                 "hours": "Horas",
                 "days": "Días"
             }
+        },
+        "bulk": {
+            "select": "Elegir {name}",
+            "selectAll": "Elegir {count}",
+            "selected": "{count} elegidos",
+            "clear": "Deseleccionar",
+            "more_actions": "Más acciones",
+            "block": "Banear",
+            "approve": "Aprobar en su red",
+            "refuse": "Rechazar en su red",
+            "forget": "Olvidar ausentes",
+            "export": "Exportar",
+            "andMore": "{names} y {count} más",
+            "more": "y {count} más",
+            "done": "{count, plural, one {# equipo listo} other {# equipos listos}}",
+            "failed": "{count, plural, one {# equipo sin cambios} other {# equipos sin cambios}}",
+            "selfReason": "Es el equipo que estás usando. Hazlo desde su fila.",
+            "confirm": {
+                "block": {
+                    "title": "{count, plural, one {¿Banear # equipo?} other {¿Banear # equipos?}}",
+                    "body": "Sin internet ni otras redes hasta desbanear.",
+                    "action": "Banear"
+                },
+                "kick": {
+                    "title": "{count, plural, one {¿Expulsar # equipo?} other {¿Expulsar # equipos?}}",
+                    "body": "Pueden volver. Los de cable, fuera un minuto.",
+                    "action": "Expulsar"
+                },
+                "refuse": {
+                    "title": "{count, plural, one {¿Rechazar # equipo?} other {¿Rechazar # equipos?}}",
+                    "body": "Cada uno se rechaza en su propia red.",
+                    "action": "Rechazar"
+                },
+                "forget": {
+                    "title": "{count, plural, one {¿Olvidar # equipo?} other {¿Olvidar # equipos?}}",
+                    "body": "Se borran sus nombres e historial.",
+                    "action": "Olvidar"
+                },
+                "release": {
+                    "title": "{count, plural, one {¿Liberar # IP?} other {¿Liberar # IP?}}",
+                    "body": "El router puede darles otra IP.",
+                    "action": "Liberar"
+                },
+                "timeout": {
+                    "title": "{count, plural, one {Aislar # equipo} other {Aislar # equipos}}"
+                },
+                "policy": {
+                    "title": "{count, plural, one {Política de # equipo} other {Política de # equipos}}"
+                }
+            }
         }
     },
     "portal": {
@@ -1517,8 +1571,8 @@
         },
         "sessionsUnreachable": "El router no respondió, así que no se puede mostrar quién está conectado.",
         "noSessions": "Nadie está conectado por el portal.",
-        "endSession": "Desconectar",
-        "endSessionTitle": "¿Desconectar este dispositivo?",
+        "endSession": "Expulsar",
+        "endSessionTitle": "¿Expulsar este dispositivo?",
         "endSessionBody": "Se queda sin conexión y su código o registro deja de funcionar, en todos los equipos que lo usen.",
         "noGuests": "Nadie se ha registrado todavía.",
         "endGuest": "Cortar acceso",
@@ -1588,7 +1642,7 @@
         "selectNamed": "Elegir {code}",
         "selection": "Códigos elegidos",
         "noMatch": "Ningún código coincide.",
-        "exportCsv": "Exportar CSV",
+        "exportCsv": "Exportar",
         "copy": "Copiar",
         "copied": "Códigos copiados: {count}.",
         "nothingToPrint": "Ningún código elegido sigue activo.",

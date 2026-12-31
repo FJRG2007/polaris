@@ -416,7 +416,11 @@
             "clientWifiDown": "The Wi-Fi controller did not answer, so the device stays banned. Check that the controller is on and try again.",
             "badWifiPassword": "10 to 63 characters, letters, digits and symbols only.",
             "wifiShort": "Use at least 10 characters.",
-            "wifiIdentity": "That password is too close to the network's name. Pick something unrelated."
+            "wifiIdentity": "That password is too close to the network's name. Pick something unrelated.",
+            "clientOffline": "It is not connected.",
+            "clientOnline": "It is still connected.",
+            "clientHasRules": "It has a ban, limit or policy. Remove that first.",
+            "clientLeased": "The router still holds an address for it. It leaves the list when that ends."
         },
         "networksHint": "Each network gets its own VLAN, addresses and DHCP on the router, and its Wi-Fi on every access point controller.",
         "networkTitle": "Network",
@@ -1444,6 +1448,56 @@
                 "minutes": "Minutes",
                 "hours": "Hours",
                 "days": "Days"
+            }
+        },
+        "bulk": {
+            "select": "Select {name}",
+            "selectAll": "Select all {count}",
+            "selected": "{count} selected",
+            "clear": "Clear selection",
+            "more_actions": "More actions",
+            "block": "Ban",
+            "approve": "Approve on its network",
+            "refuse": "Refuse on its network",
+            "forget": "Forget disconnected",
+            "export": "Export CSV",
+            "andMore": "{names} and {count} more",
+            "more": "and {count} more",
+            "done": "{count, plural, one {# device done} other {# devices done}}",
+            "failed": "{count, plural, one {# device not changed} other {# devices not changed}}",
+            "selfReason": "This is the device you are using. Do it from its own row.",
+            "confirm": {
+                "block": {
+                    "title": "{count, plural, one {Ban # device?} other {Ban # devices?}}",
+                    "body": "They lose the internet and other networks until unbanned.",
+                    "action": "Ban"
+                },
+                "kick": {
+                    "title": "{count, plural, one {Kick # device?} other {Kick # devices?}}",
+                    "body": "They can connect again. Cabled ones are cut off for one minute.",
+                    "action": "Kick"
+                },
+                "refuse": {
+                    "title": "{count, plural, one {Refuse # device?} other {Refuse # devices?}}",
+                    "body": "Each is refused on the network it is on.",
+                    "action": "Refuse"
+                },
+                "forget": {
+                    "title": "{count, plural, one {Forget # device?} other {Forget # devices?}}",
+                    "body": "Their names and history are deleted.",
+                    "action": "Forget"
+                },
+                "release": {
+                    "title": "{count, plural, one {Release # address?} other {Release # addresses?}}",
+                    "body": "The router may give them other addresses.",
+                    "action": "Release"
+                },
+                "timeout": {
+                    "title": "{count, plural, one {Time out # device} other {Time out # devices}}"
+                },
+                "policy": {
+                    "title": "{count, plural, one {Policy for # device} other {Policy for # devices}}"
+                }
             }
         }
     },
