@@ -51,7 +51,7 @@ export function TreeMenu({
                 onSelect();
             }}
         >
-            <span className="flex min-w-0 flex-1 items-center gap-2 truncate" title={words}>{words}</span>
+            <span className="flex min-w-0 flex-1 items-center gap-2 truncate" title={typeof words === "string" ? words : undefined}>{words}</span>
             {on ? <Check className="ms-auto size-3.5 shrink-0 text-foreground" /> : null}
         </ui.DropdownMenuItem>
     );

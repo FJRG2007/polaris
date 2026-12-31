@@ -162,7 +162,7 @@ export async function polarSidebar(
                   orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
                   take: lent.length
               });
-    projects.push(...shared.map((project) => ({ ...project, shared: true })));
+    projects.push(...shared.map((project) => ({ ...project, repo: "", shared: true })));
     return {
         threads: recent.threads,
         more: recent.more,
