@@ -106,7 +106,7 @@
         "firefly-maze": {
             "name": "Luciérnagas",
             "summary": "Recoge el rocío de un laberinto mientras los sapos te cazan. Solo, en equipo o versus.",
-            "aliases": "pacman, pac, comecocos, laberinto, persecución, firefly maze"
+            "aliases": "comecocos, laberinto, persecución, firefly maze"
         }
     },
     "invite": "Invitar a jugar",

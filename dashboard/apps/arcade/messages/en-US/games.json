@@ -106,7 +106,7 @@
         "firefly-maze": {
             "name": "Firefly Maze",
             "summary": "Gather the dew of a hedge maze while the toads hunt you. Alone, together or versus.",
-            "aliases": "pacman, pac, maze, chase, comecocos, laberinto, luciérnagas"
+            "aliases": "maze, chase, comecocos, laberinto, luciérnagas"
         }
     },
     "invite": "Invite to play",
