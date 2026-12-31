@@ -168,7 +168,7 @@ export function createPolarisClient(options: PolarisClientOptions) {
     }
 
     const at = (id: string, part: string, query: Record<string, string | number>) =>
-        `${session(id)}/${part}?${new URLSearchParams(Object.entries(query).map(([name, value]) => [name, String(value)]))}`;
+        `${session(id)}/${part}?${new URLSearchParams(Object.fromEntries(Object.entries(query).map(([name, value]) => [name, String(value)])))}`;
 
     /** Run a command on a session's machine. It answers when the command ends
      *  or `waitSeconds` are over; one still running is read with `read`. */
