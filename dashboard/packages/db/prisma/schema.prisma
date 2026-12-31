@@ -77,6 +77,9 @@ model User {
     polarMedia PolarMedia[]
     polarMediaSettings PolarMediaSetting?
     polarMemories     PolarMemory[]
+    polarAgentRuns PolarAgentRun[]
+    polarAgentNotes PolarAgentNote[]
+    polarAgentApprovals PolarAgentApproval[]
     polarPreference   PolarPreference?
     polarWorkbench    PolarWorkbench?
     polarSharesIn     PolarShareRecipient[]
@@ -20498,9 +20501,133 @@ model PolarAgent {
     // every row made before workspaces scoped them stays.
     orgId        String?       @db.Uuid
 
+    // Always on (lib/polar/always-on): the agent works by itself, woken by its
+    // triggers. Everything below only matters while it is.
+    alwaysOn      Boolean              @default(false)
+    paused        Boolean              @default(false)
+    // Why it is stopped: "person", "failures", "edited".
+    pausedReason  String?
+    avatar        String               @default("")
+    triggers      Json?
+    // The app events it wakes on, kept apart from `triggers` to be queried.
+    eventNames    String[]             @default([])
+    limits        Json?
+    // For an agent whose engine is a coding tool.
+    codeRepoId    String?              @db.Uuid
+    codeMode      String               @default("edits")
+    delivery      String               @default("pr")
+    nextRunAt     DateTime?
+    checkBackAt   DateTime?
+    checkBackNote String?
+    failures      Int                  @default(0)
+    leaseUntil    DateTime?
+    leaseRunId    String?              @db.Uuid
+    hookPublicId  String?              @unique
+    hookSecret    Bytes?
+    hookNonce     Bytes?
+    hookKeyId     String?
+    runs          PolarAgentRun[]
+    notes         PolarAgentNote[]
+    approvals     PolarAgentApproval[]
+    grants        PolarAgentGrant[]
+
     @@unique([ownerId, name])
     @@index([shared])
     @@index([orgId])
+    @@index([alwaysOn, paused, nextRunAt])
+    @@index([checkBackAt])
+    @@index([eventNames], type: Gin)
+}
+
+// One wake of an always-on agent. `userId` is whose run it is: the owner for
+// automatic triggers, the person who asked for a message.
+model PolarAgentRun {
+    id         String               @id @default(uuid(7)) @db.Uuid
+    agentId    String               @db.Uuid
+    agent      PolarAgent           @relation(fields: [agentId], references: [id], onDelete: Cascade)
+    userId     String               @db.Uuid
+    user       User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+    // schedule, message, event, webhook, check, manual
+    trigger    String
+    input      String               @default("")
+    // queued, running, done, failed, skipped
+    status     String               @default("queued")
+    notBefore  DateTime?
+    attempts   Int                  @default(0)
+    leaseUntil DateTime?
+    threadId   String?              @db.Uuid
+    sessionId  String?              @db.Uuid
+    summary    String               @default("")
+    error      String?
+    costUsd    Float                @default(0)
+    seenAt     DateTime?
+    // Once-only for an event or a delivery reported twice.
+    dedupeKey  String?              @unique
+    createdAt  DateTime             @default(now())
+    startedAt  DateTime?
+    finishedAt DateTime?
+    approvals  PolarAgentApproval[]
+
+    @@index([agentId, userId, createdAt(sort: Desc)])
+    @@index([agentId, status])
+    @@index([status, notBefore])
+    @@index([userId, seenAt])
+}
+
+// What an agent remembers, apart from the person's own memory. Per person, so
+// one person's conversations with a shared agent never reach another.
+model PolarAgentNote {
+    id        String     @id @default(uuid(7)) @db.Uuid
+    agentId   String     @db.Uuid
+    agent     PolarAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+    userId    String     @db.Uuid
+    user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+    name      String
+    body      String
+    createdAt DateTime   @default(now())
+    updatedAt DateTime   @updatedAt
+
+    @@unique([agentId, userId, name])
+    @@index([agentId, userId, updatedAt(sort: Desc)])
+}
+
+// A call an agent's rules said to ask about, waiting for its person.
+model PolarAgentApproval {
+    id         String        @id @default(uuid(7)) @db.Uuid
+    agentId    String        @db.Uuid
+    agent      PolarAgent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+    runId      String        @db.Uuid
+    run        PolarAgentRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+    userId     String        @db.Uuid
+    user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+    tool       String
+    title      String
+    input      Json
+    // pending, approved, denied, done, failed
+    status     String        @default("pending")
+    result     String?
+    createdAt  DateTime      @default(now())
+    answeredAt DateTime?
+
+    @@index([agentId, userId, status])
+    @@index([userId, status])
+    @@index([runId])
+}
+
+// Who an agent is shared with: a person, a team or an organization role.
+model PolarAgentGrant {
+    id            String     @id @default(uuid(7)) @db.Uuid
+    agentId       String     @db.Uuid
+    agent         PolarAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+    // user, team, role
+    principalType String
+    principalId   String     @db.Uuid
+    // chat, edit
+    level         String
+    createdAt     DateTime   @default(now())
+
+    @@unique([agentId, principalType, principalId])
+    @@index([principalType, principalId])
 }
 
 // A subagent a Polar chat turn started (`lib/polar/subagents`): a child run of

@@ -37,6 +37,8 @@ export async function anyListening(name: string): Promise<boolean> {
         select: { id: true }
     });
     if (found) return true;
+    const { anyAgentListening } = await import("@/lib/polar/always-on/triggers");
+    if (await anyAgentListening(name)) return true;
     const { anyHookFor } = await import("@/lib/notifications/outbound-hooks");
     return anyHookFor(name);
 }
@@ -113,6 +115,10 @@ export async function emitAppEvent<Name extends core.AppEventName>(
             return false;
         }
         const told = await tellHooks(name, data, options);
+        // Always-on Polar agents listening for it; a failure there stops nothing.
+        void import("@/lib/polar/always-on/triggers")
+            .then((agents) => agents.wakeAgentsForEvent(name, data, options))
+            .catch((caught: unknown) => console.error(`polaris: the ${name} event could not wake agents:`, caught));
         const audience = await audienceFor(name, options.mayReceive);
         if (audience.length === 0) return told;
         const id = await emitAutomationEvent("core.event", {
