@@ -150,3 +150,56 @@ export function lgExchange(
         });
     });
 }
+
+/** A connection held to a speaker: what it says arrives on it, asked or not. */
+export interface LgHold {
+    send(messages: readonly LgMessage[]): void;
+    close(): void;
+}
+
+/** How long a held connection may be quiet before TCP is asked whether it is
+ *  still there. */
+const KEEPALIVE_MS = 30_000;
+
+/**
+ * Open a connection and keep it (`temescal.listen`): `heard` takes every
+ * message, `closed` is told once when the connection is gone.
+ */
+export function holdLg(
+    address: string,
+    heard: (message: LgMessage) => void,
+    closed: () => void,
+    port = LG_SPEAKER_PORT
+): Promise<LgHold> {
+    if (forbiddenAddress(address)) return Promise.reject(forbiddenError());
+    return new Promise((resolve, reject) => {
+        const socket = new Socket();
+        let buffer: Buffer = Buffer.alloc(0);
+        const gone = () =>
+            new DriverError("The speaker did not answer on the network.", "unreachable");
+        const timer = setTimeout(() => socket.destroy(), OPEN_MS);
+        socket.on("error", () => socket.destroy());
+        socket.on("close", () => {
+            clearTimeout(timer);
+            reject(gone());
+            closed();
+        });
+        socket.on("data", (chunk: Buffer) => {
+            const read = readLgFrames(Buffer.concat([buffer, chunk]));
+            buffer = read.rest;
+            for (const message of read.messages) heard(message);
+        });
+        socket.connect({ host: address, port, lookup: guardedLookup }, () => {
+            clearTimeout(timer);
+            socket.setKeepAlive(true, KEEPALIVE_MS);
+            resolve({
+                send(messages) {
+                    if (socket.destroyed) throw gone();
+                    for (const message of messages) socket.write(encodeLgFrame(message));
+                },
+                close: () => socket.destroy()
+            });
+        });
+    });
+}
+

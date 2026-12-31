@@ -31,7 +31,7 @@ import {
     type DeviceSnapshot,
     type DeviceWrite
 } from "./contract";
-import { byGroup, positionsBy } from "./write-batch";
+import { inTurnFor, byGroup, positionsBy } from "./write-batch";
 
 export const MIDEA_LAN = "midea-lan";
 
@@ -516,14 +516,18 @@ async function withUnit<T>(
     unit: Dehumidifier,
     use: (session: UnitSession, address: string) => Promise<T>
 ): Promise<T> {
-    const address = addresses.get(unit.appliance.id);
-    if (!address) throw notFound(unit.appliance.name);
-    const session = await UnitSession.open(address, unit.appliance.id, await keysFor(unit));
-    try {
-        return await use(session, address);
-    } finally {
-        session.close();
-    }
+    // One conversation with a unit at a time, as midea-local holds it
+    // (`_query_lock`).
+    return inTurnFor(`midea:${unit.appliance.id}`, async () => {
+        const address = addresses.get(unit.appliance.id);
+        if (!address) throw notFound(unit.appliance.name);
+        const session = await UnitSession.open(address, unit.appliance.id, await keysFor(unit));
+        try {
+            return await use(session, address);
+        } finally {
+            session.close();
+        }
+    });
 }
 
 // --- translation ----------------------------------------------------------------------

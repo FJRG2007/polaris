@@ -1,6 +1,6 @@
 {
     "name": "@polaris-app/places",
-    "version": "0.1.18",
+    "version": "0.1.19",
     "private": true,
     "type": "module",
     "description": "Places: cameras, devices, people and alerts for the places somebody looks after. An installable Polaris app.",

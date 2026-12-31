@@ -340,8 +340,24 @@ async function authFor(
     };
 }
 
+/** How long a listened-to account's listing is trusted. */
+const LISTENED_LIST_MS = 4 * 60 * 1000;
+/** How often a held link is looked at. */
+const HOLD_TICK_MS = 5000;
+
 /** Each account's devices as last listed, so a command does not list them again. */
 const listed = new Map<string, readonly cloud.PhilipsCloudDevice[]>();
+
+/** When each account's devices were last listed, and whether it is listened
+ *  to: a pushed change is then read without listing them again. */
+const listedAt = new Map<string, number>();
+const listening = new Set<string>();
+
+function listingHolds(account: string): boolean {
+    return (
+        listening.has(account) && Date.now() - (listedAt.get(account) ?? 0) < LISTENED_LIST_MS
+    );
+}
 
 /** The device on the account, from the last listing or a fresh one when it is
  *  not in it. */
@@ -411,8 +427,12 @@ async function versuniSnapshots(
     credentials: Credentials,
     account: string
 ): Promise<DeviceSnapshot[]> {
-    const devices = await versuniDevicesOf(credentials);
-    listed.set(account, devices);
+    let devices = listingHolds(account) ? listed.get(account) : undefined;
+    if (!devices) {
+        devices = await versuniDevicesOf(credentials);
+        listed.set(account, devices);
+        listedAt.set(account, Date.now());
+    }
     return Promise.all(devices.map((device) => versuniSnapshot(credentials, account, device)));
 }
 
@@ -500,7 +520,9 @@ function airTarget(credentials: Credentials, deviceId: string) {
 
 async function airSnapshots(credentials: Credentials): Promise<DeviceSnapshot[]> {
     const account = accountOf(credentials);
-    const devices = await airDevicesOf(credentials);
+    const devices =
+        (listingHolds(account) ? airListed.get(account) : undefined) ??
+        (await airDevicesOf(credentials));
     return Promise.all(
         devices.map(async (device) => {
             const link = shadowLink(account, device.id);
@@ -851,8 +873,61 @@ async function afterFile(email: string, state: PairingState) {
 
 export const philipsCloudDriver: DeviceDriver = {
     connection: PHILIPS_CLOUD,
-    polledBecause:
-        "Not built yet: the cloud behind the Philips app carries device updates over MQTT.",
+    /**
+     * Hear every device over the links the apps keep: a Versuni unit publishes
+     * a port and its shadow when something changes, and a fan or heater its
+     * shadow. Reads and commands go over the same links. It ends when a link
+     * drops, so it is opened again with the sign-in as it is by then.
+     */
+    async listen(credentials, changed, signal, live) {
+        const account = accountOf(credentials);
+        const [versuni, airs] = await Promise.all([
+            versuniDevicesOf(credentials),
+            airDevicesOf(credentials)
+        ]);
+        listed.set(account, versuni);
+        listedAt.set(account, Date.now());
+        const held: { readonly connected: boolean; readonly generation: number; hold(): void }[] =
+            [];
+        const stops: (() => void)[] = [];
+        try {
+            for (const device of versuni) {
+                const link = cloudLink(account, device.thing);
+                stops.push(link.subscribe(() => changed([device.id])));
+                await overLink(credentials, device.id, (auth) => link.ensure(auth));
+                held.push(link);
+            }
+            for (const device of airs) {
+                const link = shadowLink(account, device.id);
+                stops.push(link.subscribe(() => changed([`${airMatters.AIR_MATTERS_PREFIX}${device.id}`])));
+                await link.ensure(airTarget(credentials, device.id));
+                held.push(link);
+            }
+            if (signal.aborted) return;
+            listening.add(account);
+            if (held.length > 0) live(true);
+            // What moved while nothing was heard is read now.
+            changed([]);
+            const openings = held.map((link) => link.generation);
+            const same = () =>
+                held.every((link, index) => link.connected && link.generation === openings[index]);
+            while (!signal.aborted && same()) {
+                for (const link of held) link.hold();
+                await new Promise<void>((resolve) => {
+                    const done = () => {
+                        clearTimeout(timer);
+                        signal.removeEventListener("abort", done);
+                        resolve();
+                    };
+                    const timer = setTimeout(done, HOLD_TICK_MS);
+                    signal.addEventListener("abort", done, { once: true });
+                });
+            }
+        } finally {
+            listening.delete(account);
+            for (const stop of stops) stop();
+        }
+    },
 
     pair: {
         async start(fields) {
@@ -964,6 +1039,7 @@ export const philipsCloudDriver: DeviceDriver = {
         const account = accountOf(credentials);
         signatures.delete(account);
         listed.delete(account);
+        listedAt.delete(account);
         airTokens.delete(account);
         airListed.delete(account);
         closeCloudLinks(account);

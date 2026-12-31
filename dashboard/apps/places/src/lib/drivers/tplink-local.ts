@@ -26,6 +26,7 @@ import type { DeviceKind } from "../device-kinds";
 import { deviceHost } from "../integrations/lan-http";
 import * as tplink from "../integrations/tplink-local";
 import { DriverError, type Credentials, type DeviceDriver, type DeviceSnapshot } from "./contract";
+import { inTurnFor } from "./write-batch";
 
 export const TAPO_LOCAL = "tapo-local";
 export const KASA_LOCAL = "kasa-local";
@@ -177,6 +178,12 @@ async function readIot(link: tplink.TplinkLink): Promise<DeviceSnapshot[]> {
     return [row(id, "outlet", name, model, firmware, info.relay_state === 1)];
 }
 
+/** One request at a time to a device, as python-kasa asks it (`_query_lock`):
+ *  a read's handshake must not land in the middle of a command. */
+function turn<T>(credentials: Credentials, work: () => Promise<T>): Promise<T> {
+    return inTurnFor(`tplink:${credentials.host?.trim()}`, work);
+}
+
 async function read(credentials: Credentials, prefer: "klap" | "xor") {
     const link = await tplink.openTplink(addressOf(credentials), prefer);
     return { link, devices: link.family === "smart" ? await readSmart(link) : await readIot(link) };
@@ -193,7 +200,7 @@ function driver(connection: string, prefer: "klap" | "xor"): DeviceDriver {
          * say so about: it answers perfectly and has nothing to draw.
          */
         async verify(credentials) {
-            const { devices } = await read(credentials, prefer);
+            const { devices } = await turn(credentials, () => read(credentials, prefer));
             if (devices.length === 0) {
                 throw new DriverError(
                     "That TP-Link device is not a plug, a switch or a bulb, so there is nothing here to control.",
@@ -203,7 +210,7 @@ function driver(connection: string, prefer: "klap" | "xor"): DeviceDriver {
         },
 
         async list(credentials) {
-            return (await read(credentials, prefer)).devices;
+            return (await turn(credentials, () => read(credentials, prefer))).devices;
         },
 
         async act(credentials, device, action) {
@@ -212,33 +219,35 @@ function driver(connection: string, prefer: "klap" | "xor"): DeviceDriver {
             }
             const on = action === "turn-on";
             const { childId } = splitAddress(device.externalId);
-            const link = await tplink.openTplink(addressOf(credentials), prefer);
-            if (link.family === "smart") {
-                if (childId)
-                    await tplink.smartChildCall(link, childId, "set_device_info", {
-                        device_on: on
-                    });
-                else await tplink.smartCall(link, "set_device_info", { device_on: on });
-                return;
-            }
-            if (device.kind === "light") {
+            await turn(credentials, async () => {
+                const link = await tplink.openTplink(addressOf(credentials), prefer);
+                if (link.family === "smart") {
+                    if (childId)
+                        await tplink.smartChildCall(link, childId, "set_device_info", {
+                            device_on: on
+                        });
+                    else await tplink.smartCall(link, "set_device_info", { device_on: on });
+                    return;
+                }
+                if (device.kind === "light") {
+                    await tplink.iotCall(
+                        link,
+                        "smartlife.iot.smartbulb.lightingservice",
+                        "transition_light_state",
+                        {
+                            on_off: on ? 1 : 0
+                        }
+                    );
+                    return;
+                }
                 await tplink.iotCall(
                     link,
-                    "smartlife.iot.smartbulb.lightingservice",
-                    "transition_light_state",
-                    {
-                        on_off: on ? 1 : 0
-                    }
+                    "system",
+                    "set_relay_state",
+                    { state: on ? 1 : 0 },
+                    childId ?? undefined
                 );
-                return;
-            }
-            await tplink.iotCall(
-                link,
-                "system",
-                "set_relay_state",
-                { state: on ? 1 : 0 },
-                childId ?? undefined
-            );
+            });
         }
     };
 }

@@ -22,8 +22,10 @@ import {
     PRODUCT_INFO,
     SETTING_INFO,
     SPEAKER_INFO,
+    holdLg,
     lgExchange,
     type LgAnswers,
+    type LgHold,
     type LgMessage
 } from "../integrations/lg-speaker";
 import { macsAt } from "../integrations/mac-locate";
@@ -125,8 +127,41 @@ async function castSnapshot(address: string): Promise<DeviceSnapshot | null> {
     );
 }
 
+/** How long a held connection's answers stand before they are asked again: a
+ *  little under the account's reconciliation. */
+const ASK_AGAIN_MS = 4 * 60 * 1000;
+/** How long the answers to something sent on a held connection are given. */
+const ANSWER_MS = 800;
+
+/** A listened-to speaker: its one connection, and what was heard on it. */
+interface Held {
+    readonly link: LgHold;
+    readonly answers: Map<string, Record<string, unknown>>;
+    askedAt: number;
+}
+
+const held = new Map<string, Held>();
+
+/** Send these and collect the answers: on the held connection where the speaker
+ *  is listened to, else on one of its own. */
+async function exchange(address: string, messages: readonly LgMessage[]): Promise<LgAnswers> {
+    const entry = held.get(address);
+    if (!entry) return lgExchange(address, messages, SPEAKER_INFO);
+    entry.link.send(messages);
+    await new Promise((resolve) => setTimeout(resolve, ANSWER_MS));
+    return entry.answers;
+}
+
 /** The speaker by whichever way it answers. */
 async function read(address: string): Promise<{ cast: boolean; device: DeviceSnapshot }> {
+    const entry = held.get(address);
+    if (entry) {
+        if (Date.now() - entry.askedAt >= ASK_AGAIN_MS) {
+            entry.askedAt = Date.now();
+            await exchange(address, READ);
+        }
+        return { cast: false, device: lgSnapshot(entry.answers) };
+    }
     try {
         return { cast: false, device: lgSnapshot(await lgExchange(address, READ, SPEAKER_INFO)) };
     } catch (error) {
@@ -211,11 +246,7 @@ async function act(
     if (!message) throw new DriverError(CANNOT, "refused");
     // The state is asked for after, so the connection stays open until the
     // speaker has taken the change.
-    const answers = await lgExchange(
-        address,
-        [message, { cmd: "get", msg: SPEAKER_INFO }],
-        SPEAKER_INFO
-    );
+    const answers = await exchange(address, [message, { cmd: "get", msg: SPEAKER_INFO }]);
     if (change.property !== "power") return;
     // A speaker can take the message and stay as it was (one playing in a group
     // follows the group's main unit), so a power change is done only once the
@@ -223,12 +254,14 @@ async function act(
     const wanted = change.value === POWER_ON;
     if (powerTook(answers, wanted)) return;
     await new Promise((resolve) => setTimeout(resolve, POWER_SETTLE_MS));
-    const again = await lgExchange(address, [{ cmd: "get", msg: SPEAKER_INFO }], SPEAKER_INFO);
+    const again = await exchange(address, [{ cmd: "get", msg: SPEAKER_INFO }]);
     if (powerTook(again, wanted)) return;
     throw new DriverError(wanted ? STAYED_OFF : STAYED_ON, "refused");
 }
 
 const POWER_SETTLE_MS = 1_500;
+/** How long a new held connection is given to say how the speaker is. */
+const ANSWER_WAIT_MS = 4_000;
 const STAYED_ON =
     "The speaker stayed on. If it plays as part of a group, switch off the group's main speaker.";
 const STAYED_OFF =
@@ -243,8 +276,54 @@ export function powerTook(answers: LgAnswers, wanted: boolean): boolean {
 
 export const lgSpeakerDriver: DeviceDriver = {
     connection: LG_SPEAKER,
-    polledBecause:
-        "Not built yet: LG publishes no protocol; whether the speaker pushes is unverified.",
+    /** Hear the speaker over one held connection, which it writes to when its
+     *  own controls are used (google/python-temescal, as Home Assistant's
+     *  `lg_soundbar` takes it). One that only answers Cast refuses it and is
+     *  polled. */
+    async listen(credentials, changed, signal, live) {
+        const address = addressOf(credentials);
+        const answers = new Map<string, Record<string, unknown>>();
+        let lost = () => {};
+        let first = () => {};
+        const closed = new Promise<void>((resolve) => (lost = resolve));
+        const answered = new Promise<void>((resolve) => (first = resolve));
+        const link = await holdLg(
+            address,
+            (message) => {
+                if (!message.data) return;
+                const before = answers.get(message.msg);
+                const next = { ...before, ...message.data };
+                if (JSON.stringify(before) === JSON.stringify(next)) return;
+                answers.set(message.msg, next);
+                if (answers.has(SPEAKER_INFO)) first();
+                if (held.get(address)?.answers === answers) changed([EXTERNAL_ID]);
+            },
+            () => lost()
+        );
+        const entry: Held = { link, answers, askedAt: Date.now() };
+        const abort = () => link.close();
+        signal.addEventListener("abort", abort, { once: true });
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+            if (signal.aborted) return;
+            link.send(READ);
+            const late = new Promise<void>((resolve) => (timer = setTimeout(resolve, ANSWER_WAIT_MS)));
+            await Promise.race([answered, closed, late]);
+            if (!answers.has(SPEAKER_INFO)) {
+                throw new DriverError("The speaker did not answer on the network.", "unreachable");
+            }
+            held.set(address, entry);
+            live(true);
+            // What moved while nothing was heard is read now.
+            changed([EXTERNAL_ID]);
+            await closed;
+        } finally {
+            clearTimeout(timer);
+            if (held.get(address) === entry) held.delete(address);
+            signal.removeEventListener("abort", abort);
+            link.close();
+        }
+    },
     async verify(credentials) {
         await read(addressOf(credentials));
     },

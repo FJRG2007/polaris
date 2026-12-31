@@ -5,9 +5,10 @@
  * Its own file so the driver can be tested without a network: the tests
  * replace this module with a gateway made of fixtures.
  *
- * A link per call rather than one held open: a sync asks a handful of areas
- * and listens briefly, and a command is one message. The gateways take more
- * than one client, so the installer's own tools are not pushed off.
+ * A gateway that is listened to has one link held open (`holdDynet`), which
+ * reads and commands go over too; otherwise there is a link per call. The
+ * gateways take more than one client, so the installer's own tools are not
+ * pushed off.
  *
  * Server-only.
  */
@@ -94,3 +95,78 @@ export function dynetExchange(
         });
     });
 }
+
+/** A link held to a gateway: everything said on the network arrives on it. */
+export interface DynetHold {
+    /** Write messages, spaced as the bus needs. */
+    send(messages: readonly Buffer[]): Promise<void>;
+    close(): void;
+}
+
+/** How long a held link may be quiet before TCP is asked whether it is still
+ *  there (`_enable_keepalive`). */
+const KEEPALIVE_MS = 30_000;
+
+/**
+ * Open a link and keep it: `heard` takes every logical message, `closed` is
+ * told once when the link is gone, for whatever reason.
+ */
+export function holdDynet(
+    host: string,
+    port: number,
+    heard: (message: DynetMessage) => void,
+    closed: () => void
+): Promise<DynetHold> {
+    return new Promise((resolve, reject) => {
+        const socket = new Socket();
+        let buffer = Buffer.alloc(0);
+        let queue: Promise<void> = Promise.resolve();
+        const gone = () =>
+            new DriverError("The Dynalite gateway stopped answering.", "unreachable");
+        const connectTimer = setTimeout(() => {
+            socket.destroy();
+            reject(gone());
+        }, CONNECT_MS);
+        socket.setNoDelay(true);
+        socket.on("error", () => {
+            socket.destroy();
+            reject(gone());
+        });
+        socket.on("close", () => {
+            clearTimeout(connectTimer);
+            reject(gone());
+            closed();
+        });
+        socket.on("data", (chunk: Buffer) => {
+            const decoded = decodeDynet(Buffer.concat([buffer, chunk]));
+            buffer = Buffer.from(decoded.rest);
+            for (const message of decoded.messages) heard(message);
+        });
+        const bare = host.replace(/^\[|\]$/g, "");
+        if (isIP(bare) && forbiddenAddress(bare)) {
+            clearTimeout(connectTimer);
+            reject(forbiddenError());
+            return;
+        }
+        socket.connect({ port, host: bare, lookup: guardedLookup }, () => {
+            clearTimeout(connectTimer);
+            socket.setKeepAlive(true, KEEPALIVE_MS);
+            resolve({
+                send(messages) {
+                    queue = queue.then(async () => {
+                        for (const message of messages) {
+                            if (socket.destroyed) throw gone();
+                            socket.write(message);
+                            await new Promise((done) => setTimeout(done, WRITE_GAP_MS));
+                        }
+                    });
+                    const sent = queue;
+                    queue = queue.catch(() => undefined);
+                    return sent;
+                },
+                close: () => socket.destroy()
+            });
+        });
+    });
+}
+
