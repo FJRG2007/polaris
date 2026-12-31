@@ -1059,7 +1059,12 @@ where
 pub fn cancel_relaunch(app: &mut AppContext) {
     let previous_status = RelaunchModel::handle(app).update(app, RelaunchModel::cancel_relaunch);
 
-    if previous_status == RelaunchStatus::Requested {
+    // A cancelled quit also leaves `Updating` behind, with no relaunch asked for.
+    let is_updating = matches!(
+        AutoupdateState::as_ref(app).stage,
+        AutoupdateStage::Updating { .. }
+    );
+    if previous_status == RelaunchStatus::Requested || is_updating {
         AutoupdateState::handle(app).update(app, |autoupdate_state, ctx| {
             autoupdate_state.set_unable_to_launch_state(
                 |new_version: VersionInfo, update_id: String| AutoupdateStage::UpdateReady {
@@ -1119,6 +1124,25 @@ pub fn spawn_child_if_necessary(app: &mut AppContext) {
                 });
             }
         }
+    }
+
+    #[cfg(all(windows, feature = "release_bundle"))]
+    if status == RelaunchStatus::None {
+        install_pending_on_quit(app);
+    }
+}
+
+/// `Updating` without a relaunch is a quit the person asked for, with an update
+/// downloaded: a logout or shutdown never gets that far.
+#[cfg(all(windows, feature = "release_bundle"))]
+fn install_pending_on_quit(app: &AppContext) {
+    if matches!(
+        AutoupdateState::as_ref(app).stage,
+        AutoupdateStage::Updating { .. }
+    ) && let Some(current) = ChannelState::app_version()
+        && let Err(e) = windows::install_after_quit(current)
+    {
+        log::warn!("Could not install the update on quit: {e:#}");
     }
 }
 
