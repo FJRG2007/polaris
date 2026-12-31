@@ -342,6 +342,8 @@ interface RosterAnswer {
     readonly departed: Set<string>;
     readonly joinable: Set<string>;
     readonly retired: Set<string>;
+    /** Devices of the group's own people that hold no leaf yet; none from a server before this. */
+    readonly unjoined: Set<string>;
     /** Somebody who left with no leaf still holds the current epoch's key: the epoch has to move. */
     readonly rekey: boolean;
 }
@@ -617,16 +619,32 @@ export class MlsDevice {
      * with no device registered are left out; the answer lists who was added.
      */
     async addAccounts(channelId: string, userIds: string[]): Promise<string[]> {
+        return this.addClaimed(channelId, userIds);
+    }
+
+    /**
+     * `addAccounts`, or - with `devices` - only those devices: the ones an
+     * account already in the group has that hold no leaf yet (`userIds` are
+     * then their accounts).
+     */
+    private async addClaimed(channelId: string, userIds: string[], devices?: string[]): Promise<string[]> {
         const groupId = this.requireGroup(channelId);
         let wanted = userIds;
+        let only = devices;
         for (let attempt = 0; attempt < COMMIT_ATTEMPTS; attempt++) {
-            // After losing the epoch, the accounts the winning commit already added are not added twice.
+            // After losing the epoch, what the winning commit already added is not added twice.
             if (attempt) {
-                const present = new Set(this.rosterAccounts(groupId));
-                wanted = wanted.filter((id) => !present.has(id));
-                if (!wanted.length) return [];
+                if (only) {
+                    const leaves = new Set(this.leafAddresses(groupId));
+                    only = only.filter((address) => !leaves.has(address));
+                    if (!only.length) return [];
+                } else {
+                    const present = new Set(this.rosterAccounts(groupId));
+                    wanted = wanted.filter((id) => !present.has(id));
+                    if (!wanted.length) return [];
+                }
             }
-            const claimed = await this.send({ op: "claim-key-packages", channelId, userIds: wanted, ciphersuite: this.ciphersuite as 0x004f });
+            const claimed = await this.send({ op: "claim-key-packages", channelId, userIds: wanted, ...(only ? { devices: only } : {}), ciphersuite: this.ciphersuite as 0x004f });
             const packages = claimed.keyPackages as { address: string; keyPackage: string }[];
             if (!packages.length) return [];
             const epoch = this.member.epoch(groupId);
@@ -694,14 +712,16 @@ export class MlsDevice {
         const departed = new Set<string>();
         const joinable = new Set<string>();
         const retired = new Set<string>();
+        const unjoined = new Set<string>();
         let rekey = false;
         for (const { page, answer } of answers) {
             if (answer.rekey === true) rekey = true;
             for (const id of accountIds(answer.departed)) departed.add(id);
             for (const id of accountIds(answer.joinable)) joinable.add(id);
             for (const address of deviceAddresses(answer.retired)) if (page.has(address.slice(0, address.indexOf("/")))) retired.add(address);
+            for (const address of deviceAddresses(answer.unjoined)) if (page.has(address.slice(0, address.indexOf("/")))) unjoined.add(address);
         }
-        return { departed, joinable, retired, rekey };
+        return { departed, joinable, retired, unjoined, rekey };
     }
 
     /**
@@ -735,11 +755,22 @@ export class MlsDevice {
         const adding = newcomers.slice(0, Math.min(this.options.batch?.add ?? ADD_BATCH, headroom));
         // Whether nobody is left for a later send to add: what lets that send skip the catch-up.
         const everyone = adding.length === newcomers.length;
-        if (!adding.length) return everyone;
-        return this.addAccounts(channelId, adding).then(
-            () => everyone,
+        const added = !adding.length || (await this.addBestEffort(channelId, adding));
+        // The other devices of people already in the group: added here, so what is sealed next opens on them.
+        const leaves = new Set(this.leafAddresses(this.requireGroup(channelId)));
+        const missing = [...found.unjoined].filter((address) => address !== this.address && !leaves.has(address) && !departed.has(address.slice(0, address.indexOf("/"))));
+        const room = this.member.addHeadroom?.(this.requireGroup(channelId)) ?? Number.POSITIVE_INFINITY;
+        const siblings = missing.slice(0, Math.min(this.options.batch?.add ?? ADD_BATCH, room));
+        const caughtUp = !siblings.length || (await this.addBestEffort(channelId, [...new Set(siblings.map((address) => address.slice(0, address.indexOf("/"))))], siblings));
+        return everyone && added && caughtUp && siblings.length === missing.length;
+    }
+
+    /** `addClaimed` for a send, which goes out whether or not the addition did; answers whether it did. */
+    private async addBestEffort(channelId: string, userIds: string[], devices?: string[]): Promise<boolean> {
+        return this.addClaimed(channelId, userIds, devices).then(
+            () => true,
             (caught: unknown) => {
-                console.warn("polaris: people new to a sealed conversation could not be added to its group:", caught);
+                console.warn("polaris: devices new to a sealed conversation could not be added to its group:", caught);
                 return false;
             }
         );

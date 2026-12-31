@@ -18,6 +18,20 @@ let connection: EventSource | null = null;
 /** The paths the open connection asked for, in its order. */
 let carried: readonly string[] = [];
 let scheduled = false;
+/** How many times in a row the browser gave up on the connection, which paces the next try. */
+let failures = 0;
+const RETRY_MS = 1_000;
+const MOST_RETRY_MS = 30_000;
+
+/**
+ * How long to wait before opening a stream the browser gave up on. A web
+ * container being replaced answers 502 for a moment, `EventSource` never tries
+ * again after that, and every screen stayed deaf until it was reloaded.
+ */
+export function streamRetryDelay(failed: number): number {
+    const delay = Math.min(RETRY_MS * 2 ** failed, MOST_RETRY_MS);
+    return delay / 2 + Math.random() * (delay / 2);
+}
 
 function followersOf(path: string): FeedSource[] {
     return [...followers].filter(([, followed]) => followed === path).map(([source]) => source);
@@ -38,10 +52,13 @@ function connect(): void {
     if (wanted.length === 0) return;
     const opened = new EventSource(`${LIVE_PATH}?${wanted.map((path) => `feed=${encodeURIComponent(path)}`).join("&")}`);
     opened.onopen = () => {
+        failures = 0;
         for (const source of [...followers.keys()]) source.onopen?.();
     };
     opened.onerror = () => {
         for (const source of [...followers.keys()]) source.onerror?.();
+        // Closed for good (a non-200 answer): `connect` replaces it.
+        if (opened.readyState === 2 && connection === opened) setTimeout(schedule, streamRetryDelay(failures++));
     };
     wanted.forEach((path, index) => {
         opened.addEventListener(feedEvent(index), (event) => {

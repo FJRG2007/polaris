@@ -3379,9 +3379,10 @@
         }
     },
     "recoveryKitNotice": {
-        "body": "Guarda tu kit de recuperación: es la única forma de recuperar tus chats y archivos de Drive cifrados si pierdes todos tus dispositivos.",
+        "body": "Asegura tus chats y archivos por si olvidas la contraseña y pierdes tus dispositivos.",
         "action": "Guardarlo ya",
-        "later": "Ahora no"
+        "later": "Ahora no",
+        "failed": "No se pudo crear tu código en este dispositivo. Inténtalo de nuevo."
     },
     "chatKeyNotice": {
         "missingBody": "Los mensajes anteriores están bloqueados aquí.",
@@ -3390,10 +3391,8 @@
         "unlockTitle": "Abrir mensajes anteriores",
         "unlockBody": "Ábrelos aquí ahora sin esperar a otro dispositivo.",
         "noLockBody": "Este dispositivo aún no puede abrirlos. Abre Polaris en otro de tus dispositivos donde se abran.",
-        "waitingBody": "Los mensajes anteriores se abrirán aquí solos cuando otro de tus dispositivos esté abierto.",
         "noDeviceBody": "Los mensajes anteriores se abrirán aquí al iniciar sesión en otro de tus dispositivos.",
         "noDeviceUnlockBody": "Ninguno de tus otros dispositivos tiene la sesión iniciada. Desbloquea aquí los mensajes anteriores.",
-        "otherWay": "Usar otra forma",
         "usePasskey": "Usar una passkey",
         "passwordLabel": "Contraseña",
         "codeLabel": "Código de recuperación",

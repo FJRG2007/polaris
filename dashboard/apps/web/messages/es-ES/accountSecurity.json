@@ -891,7 +891,7 @@
         "regenerateConfirm": "Crear kit nuevo",
         "cancel": "Cancelar",
         "shownTitle": "Tu kit de recuperación",
-        "shownBody": "Apunta este código o guárdalo en un gestor de contraseñas. Solo se muestra una vez y nadie puede volver a mostrártelo.",
+        "shownBody": "Si olvidas la contraseña y pierdes todos tus dispositivos, este código abre tus chats y archivos. Solo se muestra una vez.",
         "copy": "Copiar",
         "copied": "Copiado",
         "download": "Descargar",

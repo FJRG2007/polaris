@@ -891,7 +891,7 @@
         "regenerateConfirm": "Create new kit",
         "cancel": "Cancel",
         "shownTitle": "Your recovery kit",
-        "shownBody": "Write this code down or keep it in a password manager. It is shown only once, and nobody can show it to you again.",
+        "shownBody": "If you forget your password and lose every device, this code opens your chats and files. It is shown only once.",
         "copy": "Copy code",
         "copied": "Copied",
         "download": "Download",
