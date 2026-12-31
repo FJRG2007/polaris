@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PartyCover } from "../../../../arcade/src/screens/party-covers";
 import { LocalMatch } from "../../../../arcade/src/screens/party/local-match";
+import { ChessSetup } from "../../../../arcade/src/screens/party/chess/chess-setup";
 import { parseChessRules } from "../../../../arcade/src/lib/party/chess/options";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 
@@ -92,6 +93,7 @@ describe("chess on one device", () => {
                 kind="chess"
                 names={["Ana", "Box"]}
                 level="hard"
+                color={0}
                 rules={parseChessRules({ strength: "easy" })!}
             />
         );
@@ -116,5 +118,24 @@ describe("chess on one device", () => {
     it("has a cover", () => {
         const { container } = render(<PartyCover party="chess" />);
         expect(container.querySelector("svg")).not.toBeNull();
+    });
+});
+
+describe("the chess clock choice", () => {
+    it("says each clock in words and sends one of the player's own only once valid", () => {
+        const onChange = vi.fn();
+        const rules = parseChessRules({ clock: "7+3" })!;
+        render(<ChessSetup rules={rules} onChange={onChange} />);
+        expect(screen.getAllByText("party.chess.clocks.timed:3,2")).toHaveLength(1);
+        const minutes = screen.getByRole("textbox", { name: /party.chess.clocks.minutes/ });
+        fireEvent.change(minutes, { target: { value: "181" } });
+        fireEvent.blur(minutes);
+        expect(screen.getAllByRole("alert").map((each) => each.textContent).join("")).toBe(
+            "party.chess.clocks.range:1,180"
+        );
+        expect(onChange).not.toHaveBeenCalled();
+        fireEvent.change(minutes, { target: { value: "45" } });
+        fireEvent.blur(minutes);
+        expect(onChange).toHaveBeenCalledWith({ ...rules, clock: "45+3" });
     });
 });

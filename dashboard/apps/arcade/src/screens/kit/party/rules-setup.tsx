@@ -4,11 +4,14 @@
  *  game declares, back to standard, and keep as mine. */
 
 import { useArcadeT } from "../../i18n";
-import { Button, Switch } from "@polaris/ui";
+import { Button, Input, Switch } from "@polaris/ui";
 import type { PartyKind } from "../../../lib/party/schema";
+import { CATEGORIES } from "../../../lib/party/trivia/options";
 import type { RulesState } from "../../party/use-rules";
 import { changedRules, gameOptions } from "../../../lib/party/house-rules";
-import type { RuleOption, RuleValue } from "../../../lib/party/rules/options";
+import { offered, type RuleOption, type RuleValue } from "../../../lib/party/rules/options";
+
+const isCategory = (key: string) => (CATEGORIES as readonly string[]).includes(key);
 
 /** How a value of an option reads. */
 export function useRuleText(kind: PartyKind) {
@@ -40,25 +43,55 @@ export function RulesSetup({ kind, state }: { kind: PartyKind; state: RulesState
         >
             <h2 className="font-medium">{t("party.house.title")}</h2>
             {Object.entries(gameOptions(kind)).map(([key, option]) => {
-                if (option.requires && rules[option.requires] === false) return null;
+                if (!offered(option, rules)) return null;
                 const label = text.label(key);
                 const held = rules[key] ?? option.default;
+                // The wheel always keeps at least one of its categories
+                const last =
+                    held === true &&
+                    isCategory(key) &&
+                    CATEGORIES.filter((each) => rules[each] !== false).length === 1;
                 if (option.type === "boolean")
                     return (
                         <label key={key} className="flex min-w-0 items-center gap-3 text-sm">
                             <Switch
                                 checked={held === true}
+                                disabled={last}
                                 onChange={(next) => set(key, next)}
                                 aria-label={label}
                             />
                             <span className="min-w-0 break-words">{label}</span>
                         </label>
                     );
+                // A wide range is typed, not offered as a button for each value
+                if (option.type === "number" && option.max - option.min > 12)
+                    return (
+                        <label key={key} className="flex min-w-0 flex-col gap-1 text-sm">
+                            <span>
+                                {label} ({option.min}-{option.max})
+                            </span>
+                            <Input
+                                key={String(held)}
+                                type="number"
+                                inputMode="numeric"
+                                min={option.min}
+                                max={option.max}
+                                defaultValue={Number(held)}
+                                className="w-24"
+                                onBlur={(event) => {
+                                    const typed = Math.round(Number(event.target.value));
+                                    const next = Math.min(option.max, Math.max(option.min, typed));
+                                    set(key, Number.isFinite(next) ? next : option.default);
+                                    event.target.value = String(next);
+                                }}
+                            />
+                        </label>
+                    );
                 return (
                     <div key={key} className="flex min-w-0 flex-col gap-1 text-sm">
                         <span>{label}</span>
                         <div role="group" aria-label={label} className="flex min-w-0 flex-wrap gap-1">
-                            {(key === "players" ? [...valuesOf(option)].sort() : valuesOf(option)).map((value) => (
+                            {(key === "players" ? [...valuesOf(option)].sort((a, b) => Number(a) - Number(b)) : valuesOf(option)).map((value) => (
                                 <Button
                                     key={String(value)}
                                     size="sm"

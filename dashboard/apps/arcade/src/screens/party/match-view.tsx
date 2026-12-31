@@ -13,15 +13,23 @@ import { GridView } from "./grid-view";
 import { Tutorial } from "../kit/party/tutorial";
 import { hasTutorial } from "../../lib/party/tutorials";
 import { Avatar } from "../kit/player-header";
+import { Tones } from "../kit/tones";
+import { ColorPick, colorSwatches } from "../kit/party/color-pick";
 import { QuizView } from "./quiz-view";
 import { RulesSummary } from "../kit/party/rules-summary";
 import { changedRules } from "../../lib/party/house-rules";
+import { playersNeeded } from "../../lib/party/trivia/options";
+import { isAsking } from "../../lib/party/engine";
 import { BoardView } from "./board-view";
 import { ChessView } from "./chess/chess-view";
 import { ChessSetup } from "./chess/chess-setup";
 import { isBoardKind } from "../../lib/party/boards/rules";
 import { isRaceKind } from "../../lib/party/race/rules";
 import { RaceView } from "./race-view";
+import { ShedView } from "./shed-view";
+import { MemoryView } from "./memory/view";
+import { MinesView } from "./mines/view";
+import { isPuzzleKind } from "../../lib/party/engine";
 import { Bot, GraduationCap, UserMinus, Users } from "lucide-react";
 import type { Level } from "../../lib/party/ai";
 import { hostUi } from "@polaris/app-host/client";
@@ -73,7 +81,15 @@ function Roster({ view, send }: MatchProps) {
                     key={player.id}
                     className="kit-pop flex min-w-0 max-w-full items-center gap-2 rounded-full border border-border bg-muted py-1 pl-1 pr-3"
                 >
-                    <Avatar name={player.name} className="h-8 w-8 text-sm" />
+                    <Avatar
+                        name={player.name}
+                        color={
+                            typeof player.color === "number"
+                                ? colorSwatches(view.kind)[player.color]
+                                : undefined
+                        }
+                        className="h-8 w-8 text-sm"
+                    />
                     <span className="truncate" title={player.name}>
                         {player.name}
                     </span>
@@ -197,17 +213,28 @@ function AddComputer({
 function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
     const t = useArcadeT();
     const PartyInviteButton = hostUi.partyInvite?.PartyInviteButton;
-    const { host } = view.you;
+    const { host, playerId } = view.you;
+    const mine = view.players.find((player) => player.id === playerId);
     return (
         <div className="m-auto flex min-w-0 flex-col items-center gap-6">
             {code && host && <Invite code={code} />}
             {code && host && !onTv && PartyInviteButton && <PartyInviteButton code={code} />}
             <p className="kit-bob text-lg text-muted-foreground" aria-live="polite">
-                {!host && view.kind === "quiz" ? t("party.waitingHost") : t("party.waitingPlayers")}
+                {!host && isAsking(view.kind) ? t("party.waitingHost") : t("party.waitingPlayers")}
             </p>
             {view.kind !== "chess" && <RulesSummary kind={view.kind} rules={view.rules} />}
             <p className="font-medium">{t("party.players", { count: view.playerCount })}</p>
             <Roster view={view} send={send} />
+            {mine && (
+                <ColorPick
+                    kind={view.kind}
+                    value={mine.color ?? null}
+                    taken={view.players.flatMap((player) =>
+                        player.id !== mine.id && player.color !== undefined ? [player.color] : []
+                    )}
+                    onChange={(color) => void send({ type: "color", color })}
+                />
+            )}
             {view.kind === "chess" ? (
                 <ChessSetup
                     rules={view.rules}
@@ -218,27 +245,45 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
                     }
                 />
             ) : (
-                view.kind !== "quiz" && !isRaceKind(view.kind) && <ClockChoice view={view} send={send} />
+                !isAsking(view.kind) &&
+                view.kind !== "shed" &&
+                !isRaceKind(view.kind) &&
+                !isPuzzleKind(view.kind) && <ClockChoice view={view} send={send} />
             )}
             {host &&
-                view.kind !== "quiz" &&
+                !isAsking(view.kind) &&
                 view.playerCount < view.seats &&
-                (isRaceKind(view.kind) || !view.players.some((player) => player.computer)) && (
+                (isRaceKind(view.kind) ||
+                    view.kind === "shed" ||
+                    isPuzzleKind(view.kind) ||
+                    !view.players.some((player) => player.computer)) && (
                     <AddComputer
                         send={send}
                         // Chess sets its own strength with the rest of the match
                         levels={view.kind !== "chess"}
                         name={
-                            isRaceKind(view.kind)
+                            isRaceKind(view.kind) || view.kind === "shed" || isPuzzleKind(view.kind)
                                 ? freeName(t("party.computer"), view)
                                 : t("party.computer")
                         }
                     />
                 )}
-            {host && view.kind === "quiz" && (
+            {view.kind === "trivia" && view.playerCount < playersNeeded(view.rules) && (
+                <p className="text-sm text-muted-foreground">
+                    {t("party.trivia.needPlayers", { count: playersNeeded(view.rules) })}
+                </p>
+            )}
+            {host && (isAsking(view.kind) || view.kind === "shed") && (
                 <Button
                     size="lg"
-                    disabled={view.playerCount === 0}
+                    disabled={
+                        view.playerCount <
+                        (view.kind === "trivia"
+                            ? playersNeeded(view.rules)
+                            : view.kind === "shed"
+                              ? 2
+                              : 1)
+                    }
                     onClick={() => send({ type: "start" })}
                 >
                     {t("party.start")}
@@ -279,7 +324,13 @@ function Play({ view, send, shared, code, onTv, coach }: MatchProps & { code?: s
         ? BoardView
         : isRaceKind(view.kind)
           ? RaceView
-          : view.kind === "quiz"
+          : view.kind === "shed"
+          ? ShedView
+          : view.kind === "memory"
+          ? MemoryView
+          : view.kind === "mines"
+          ? MinesView
+          : isAsking(view.kind)
           ? QuizView
           : view.kind === "chess"
             ? ChessView
@@ -288,11 +339,13 @@ function Play({ view, send, shared, code, onTv, coach }: MatchProps & { code?: s
             : GridView;
     return (
         <>
-            <Game view={view} send={send} shared={shared} coach={coach} />
-            {view.kind !== "chess" && changedRules(view.kind, view.rules).length > 0 && (
+            <Tones.Provider value={view.colors}>
+                <Game view={view} send={send} shared={shared} coach={coach} />
+            </Tones.Provider>
+            {!coach && view.kind !== "chess" && changedRules(view.kind, view.rules).length > 0 && (
                 <RulesSummary kind={view.kind} rules={view.rules} />
             )}
-            {code && view.you.host && <Seats view={view} send={send} />}
+            {code && view.you.host && !view.turns && <Seats view={view} send={send} />}
         </>
     );
 }

@@ -22,7 +22,10 @@
             "activities",
             "chess",
             "ajedrez",
-            "chess960"
+            "chess960",
+            "cards",
+            "cartas",
+            "trivia"
         ],
         "settingsAt": "/games/admin",
         "nav": {
@@ -1095,7 +1098,7 @@
     },
     {
         "id": "home",
-        "version": "0.1.3",
+        "version": "0.1.4",
         "name": {
             "en-US": "Places",
             "es-ES": "Lugares"
