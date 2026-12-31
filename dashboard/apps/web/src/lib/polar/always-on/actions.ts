@@ -21,7 +21,8 @@ const actionSchema = z.discriminatedUnion("action", [
     z.object({ action: z.literal("share"), principalType: z.string(), principalId: z.string(), level: z.string() }),
     z.object({ action: z.literal("unshare"), principalId: z.string().uuid() }),
     z.object({ action: z.literal("groups") }),
-    z.object({ action: z.literal("secret") })
+    z.object({ action: z.literal("secret") }),
+    z.object({ action: z.literal("choices") })
 ]);
 
 export type ActionResult = { error: string } | Record<string, unknown>;
@@ -65,6 +66,10 @@ export async function runAgentAction(userId: string, agentId: string, raw: unkno
         case "groups": {
             const groups = await service.shareGroups(userId, agentId);
             return groups ? { groups } : { error: "forbidden" };
+        }
+        case "choices": {
+            const found = await agentForUser(userId, agentId);
+            return found?.access === "owner" ? service.ownerChoices(userId) : { error: "forbidden" };
         }
         case "secret": {
             const secret = await service.webhookSecret(userId, agentId);

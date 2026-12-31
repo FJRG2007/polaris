@@ -6163,5 +6163,207 @@
             "send": "Send anyway",
             "live": "Live voice is off while AI rules apply to you."
         }
+    },
+    "alwaysOn": {
+        "title": "Agents",
+        "none": "Make an agent that works while you are away",
+        "loadFailed": "Could not load. Try again",
+        "retry": "Try again",
+        "gone": "This agent is not available",
+        "unread": "New results",
+        "openChat": "Open the latest chat with {agent}",
+        "cancel": "Cancel",
+        "save": "Save",
+        "state": {
+            "working": "Working",
+            "waiting": "Waiting for you",
+            "paused": "Paused",
+            "off": "Off",
+            "idle": "On"
+        },
+        "new": {
+            "title": "New agent",
+            "hint": "Start empty or from an example, then choose when it works.",
+            "existing": "Or switch on one you have",
+            "create": "Create"
+        },
+        "fields": {
+            "name": "Name",
+            "description": "What it is for",
+            "instructions": "Instructions",
+            "avatar": "Icon"
+        },
+        "avatars": {
+            "bot": "Robot",
+            "sales": "Chart",
+            "support": "Headset",
+            "research": "Book",
+            "code": "Code",
+            "inbox": "Inbox",
+            "star": "Star",
+            "bolt": "Lightning"
+        },
+        "starts": {
+            "sales": {
+                "name": "Sales",
+                "description": "Follows up on leads",
+                "instructions": "Look after our leads and customers. Check what is new, draft follow-ups, keep records up to date and tell me who needs a call."
+            },
+            "support": {
+                "name": "Support",
+                "description": "Answers and sorts requests",
+                "instructions": "Go through new support requests. Sort them by urgency, draft replies, open tasks for bugs and tell me what only I can decide."
+            },
+            "research": {
+                "name": "Research",
+                "description": "Digs into a topic",
+                "instructions": "Research the topics I give you. Cite your sources, keep notes on what you already covered and report only what changed."
+            },
+            "code": {
+                "name": "Code upkeep",
+                "description": "Keeps a project healthy",
+                "instructions": "Keep the project healthy. Fix failing checks, update dependencies with care and propose small improvements."
+            },
+            "inbox": {
+                "name": "Inbox",
+                "description": "Sorts your mail",
+                "instructions": "Go through new mail. Summarize what matters, draft replies for my review and turn requests into tasks. Never send anything without asking."
+            }
+        },
+        "errors": {
+            "invalid": "Check the fields and try again.",
+            "duplicate": "You already have an agent with that name.",
+            "limit": "You reached the limit.",
+            "forbidden": "Only the owner can do that.",
+            "not_found": "That is no longer available.",
+            "repo": "Choose one of your repositories.",
+            "event": "One of those events is not available to you.",
+            "schedule": "That schedule is not valid.",
+            "paused": "Resume the agent first.",
+            "full": "Its queue or memory is full.",
+            "secret": "Passwords and keys are not kept in memory.",
+            "offline": "No connection. Try again.",
+            "gone": "That was already answered.",
+            "failed": "That did not work. Try again."
+        },
+        "runNow": "Run now",
+        "resume": "Resume",
+        "pause": "Pause",
+        "more": "More actions",
+        "reset": "Reset",
+        "delete": "Delete",
+        "deleteTitle": "Delete {agent}?",
+        "deleteBody": "Its memory, history and triggers are deleted. This cannot be undone.",
+        "resetTitle": "Reset {agent}?",
+        "resetBody": "Your memory, history and chats with it are deleted. Its settings stay.",
+        "stoppedEdited": "Someone else changed its instructions. Review them, then resume.",
+        "stoppedFailures": "It stopped after three failures in a row. Check the history, then resume.",
+        "tabs": {
+            "activity": "Activity",
+            "memory": "Memory",
+            "settings": "Settings"
+        },
+        "message": "Ask {agent}...",
+        "send": "Send",
+        "approvals": "Waiting for you",
+        "approve": "Approve",
+        "deny": "Deny",
+        "now": "Doing now",
+        "history": "History",
+        "noHistory": "No runs yet.",
+        "next": "Next run",
+        "trigger": {
+            "schedule": "Schedule",
+            "message": "Message",
+            "event": "Event",
+            "webhook": "Webhook",
+            "check": "Check back",
+            "manual": "Run now"
+        },
+        "run": {
+            "queued": "Waiting to start",
+            "running": "Working",
+            "done": "Done",
+            "failed": "Failed",
+            "skipped": "Skipped"
+        },
+        "failures": {
+            "no_access": "No access to Polar.",
+            "no_model": "No model is available. Add a provider in Polar settings.",
+            "limit": "The usage limit was reached.",
+            "no_repo": "The repository is not available.",
+            "interrupted": "It was interrupted by a restart.",
+            "session": "The code session failed.",
+            "timeout": "It took too long.",
+            "failed": "It could not finish."
+        },
+        "memoryHint": "What it remembers from its work for you.",
+        "noNotes": "Nothing yet.",
+        "addNote": "Add note",
+        "note": "Note",
+        "editNote": "Edit {name}",
+        "forgetNote": "Forget {name}",
+        "alwaysOn": "Always on",
+        "alwaysOnHint": "Works by itself when a trigger fires.",
+        "sections": {
+            "triggers": "When it works",
+            "work": "How it works",
+            "permissions": "Permissions",
+            "limits": "Limits",
+            "sharing": "Sharing"
+        },
+        "schedule": "On a schedule",
+        "until": "Until (optional)",
+        "task": "What to do on each run",
+        "taskHint": "Leave empty to follow its instructions",
+        "events": "When something happens",
+        "noEvents": "No app events available yet.",
+        "webhook": "From a webhook",
+        "webhookHint": "Another system can wake it.",
+        "showSecret": "Show signing secret",
+        "engine": "Works with",
+        "repo": "Repository",
+        "noRepo": "No repository",
+        "codeMode": "While coding",
+        "delivery": "When it finishes",
+        "web": "Use the web",
+        "codeModes": {
+            "ask": "Ask before acting",
+            "edits": "Edit files without asking",
+            "auto": "Decide what is safe",
+            "full": "Never ask"
+        },
+        "deliveries": {
+            "pr": "Open a pull request",
+            "merge": "Open and merge it"
+        },
+        "permissionsHint": "Allowed runs by itself, Ask waits for you, Denied never runs.",
+        "interval": "Minutes between runs",
+        "runsPerDay": "Runs per day",
+        "spend": "Spend per day (USD)",
+        "parallel": "Allow runs at the same time",
+        "shareHint": "They use their own accounts and data, never yours.",
+        "sharePick": "Add a person, team or role",
+        "level": "Access for {name}",
+        "unshare": "Remove {name}",
+        "levels": {
+            "chat": "Can chat",
+            "edit": "Can edit"
+        },
+        "principal": {
+            "user": "Person",
+            "team": "Team",
+            "role": "Role"
+        },
+        "notices": {
+            "waitingTitle": "{agent} needs your approval",
+            "waitingBody": "{detail}",
+            "doneTitle": "{agent} finished a run",
+            "doneBody": "Open it to see what it did.",
+            "failedTitle": "{agent} could not finish a run",
+            "failedBody": "Open its history to see why.",
+            "stoppedTitle": "{agent} stopped itself",
+            "stoppedBody": "It failed three times in a row."
+        }
     }
 }
