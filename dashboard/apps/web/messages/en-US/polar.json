@@ -754,12 +754,55 @@
             "failed": "Live voice didn't connect. Try again, or use voice by transcription.",
             "noKey": "Live voice needs a key of your own that can talk live, such as OpenAI, Google or ElevenLabs.",
             "notSaved": "Part of this call couldn't be saved to the chat.",
-            "timeLimit": "The call ended after an hour, the longest one can run. Start it again to keep talking."
+            "timeLimit": "The call ended after an hour, the longest one can run. Start it again to keep talking.",
+            "keyRefused": "The provider refused your key. Check it, then try again.",
+            "noCredit": "Your provider account is out of credit or over its limit.",
+            "ruleBlocked": "An AI rule for your account turns live voice off. Use voice by transcription."
         },
         "transcribed": {
             "label": "Voice by transcription: slower. Connect a provider with live voice for a real conversation.",
             "connect": "Connect a provider",
             "useLive": "Switch to live voice"
+        },
+        "stage": {
+            "minimize": "Shrink the call",
+            "expand": "Open the call",
+            "camera": "Turn camera on",
+            "stopCamera": "Turn camera off",
+            "screen": "Share screen",
+            "stopScreen": "Stop sharing screen",
+            "stopSharing": "Stop sharing",
+            "flip": "Switch camera",
+            "snapshot": "Add this image to a message",
+            "sharingCamera": "Polar can see your camera",
+            "sharingScreen": "Polar can see your screen",
+            "shareDenied": "Access was blocked. Allow it in your browser and try again.",
+            "shareFailed": "That couldn't be shared. Try again.",
+            "cannotSee": "{model} can't see images",
+            "chatCannotSee": "This chat's model can't see images",
+            "captionsOn": "Turn captions on",
+            "captionsOff": "Turn captions off",
+            "holdToTalk": "Hold to talk",
+            "release": "Release to send",
+            "holdHint": "Hold the button to talk",
+            "reconnecting": "Reconnecting",
+            "using": "Using {tool}",
+            "away": "This call belongs to another chat. Go back to it to use Polar's tools."
+        },
+        "settings": {
+            "title": "Call settings",
+            "model": "Model",
+            "voice": "Voice",
+            "preview": "Hear {voice}",
+            "previewFailed": "That voice couldn't be played. Try again.",
+            "speed": "Speed",
+            "language": "Language",
+            "languageAuto": "Same as the app",
+            "talking": "Talking",
+            "handsFree": "Hands-free",
+            "push": "Hold to talk",
+            "captions": "Show captions",
+            "unsaved": "Your choice applies to this call but wasn't saved."
         }
     },
     "memory": {
@@ -3682,7 +3725,9 @@
         "attention": "{count, plural, one {# needs attention} other {# need attention}}",
         "connectors": "Connectors",
         "skills": "Skills",
-        "tools": "Your tools"
+        "tools": "Your tools",
+        "photo": "Take a photo",
+        "screenshot": "Capture screen"
     },
     "rewind": {
         "action": "Rewind here",

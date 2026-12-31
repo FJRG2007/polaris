@@ -754,12 +754,55 @@
             "failed": "La voz en directo no se ha conectado. Reinténtalo o usa la voz por transcripción.",
             "noKey": "La voz en directo necesita una clave propia que hable en directo, como OpenAI, Google o ElevenLabs.",
             "notSaved": "Una parte de esta llamada no se ha podido guardar en el chat.",
-            "timeLimit": "La llamada terminó tras una hora, lo máximo que puede durar. Vuelve a empezarla para seguir hablando."
+            "timeLimit": "La llamada terminó tras una hora, lo máximo que puede durar. Vuelve a empezarla para seguir hablando.",
+            "keyRefused": "El proveedor ha rechazado tu clave. Revísala y prueba otra vez.",
+            "noCredit": "Tu cuenta del proveedor no tiene saldo o ha superado su límite.",
+            "ruleBlocked": "Una regla de IA de tu cuenta desactiva la voz en directo. Usa la voz por transcripción."
         },
         "transcribed": {
             "label": "Voz por transcripción: más lenta. Conecta un proveedor con voz en directo para una conversación real.",
             "connect": "Conectar un proveedor",
             "useLive": "Cambiar a voz en directo"
+        },
+        "stage": {
+            "minimize": "Reducir la llamada",
+            "expand": "Abrir la llamada",
+            "camera": "Encender cámara",
+            "stopCamera": "Apagar cámara",
+            "screen": "Compartir vista",
+            "stopScreen": "No compartir pantalla",
+            "stopSharing": "No compartir",
+            "flip": "Cambiar de cámara",
+            "snapshot": "Añadir esta imagen a un mensaje",
+            "sharingCamera": "Polar ve tu cámara",
+            "sharingScreen": "Polar ve tu pantalla",
+            "shareDenied": "Acceso bloqueado. Permítelo en el navegador y prueba otra vez.",
+            "shareFailed": "No se pudo compartir. Prueba otra vez.",
+            "cannotSee": "{model} no puede ver imágenes",
+            "chatCannotSee": "El modelo de este chat no ve imágenes",
+            "captionsOn": "Activar subtítulos",
+            "captionsOff": "Quitar subtítulos",
+            "holdToTalk": "Pulsa y habla",
+            "release": "Suelta para enviar",
+            "holdHint": "Mantén el botón para hablar",
+            "reconnecting": "Reconectando",
+            "using": "Usando {tool}",
+            "away": "Esta llamada es de otro chat. Vuelve a él para usar las herramientas de Polar."
+        },
+        "settings": {
+            "title": "Ajustes",
+            "model": "Modelo",
+            "voice": "Voz",
+            "preview": "Escuchar {voice}",
+            "previewFailed": "No se pudo reproducir esa voz. Prueba otra vez.",
+            "speed": "Ritmo",
+            "language": "Idioma",
+            "languageAuto": "El de la aplicación",
+            "talking": "Hablar",
+            "handsFree": "Manos libres",
+            "push": "Pulsar y hablar",
+            "captions": "Subtítulos",
+            "unsaved": "Se aplica a esta llamada, pero no se ha guardado."
         }
     },
     "memory": {
@@ -3682,7 +3725,9 @@
         "attention": "{count, plural, one {# pide atención} other {# piden atención}}",
         "connectors": "Conectores",
         "skills": "Skills",
-        "tools": "Herramientas"
+        "tools": "Herramientas",
+        "photo": "Hacer una foto",
+        "screenshot": "Capturar pantalla"
     },
     "rewind": {
         "action": "Volver aquí",
