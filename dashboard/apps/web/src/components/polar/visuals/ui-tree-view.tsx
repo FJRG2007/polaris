@@ -15,7 +15,7 @@ import { MessageAction } from "@/components/polar/elements/message";
 import { Pie, VisualChart } from "@/components/polar/visuals/visual-chart";
 import { VisualViewBody } from "@/components/polar/visuals/visual-view";
 import { actionMessage, readUiTree, uiTreeMarkdown, type UiAction, type UiNode } from "@/lib/polar/ui-tree";
-import { Badge, Button, CopyIcon, Input, ProgressBar, Select, cn, useCopied } from "@polaris/ui";
+import { Badge, Button, CopyIcon, Input, ProgressBar, Select, useCopied } from "@polaris/ui";
 
 type Send = ((text: string) => void) | undefined;
 

@@ -127,6 +127,16 @@ export function CreateDialog({
                         />
                     </label>
                 ) : null}
+                <PolarAssist
+                    expanded
+                    target={{
+                        kind: "create",
+                        orgId: orgId === "personal" ? null : orgId,
+                        orgName: options.find((option) => option.value === orgId)?.label
+                    }}
+                    disabled={pending}
+                    onSent={onClose}
+                />
                 <ul className="space-y-1" aria-busy={pending}>
                     <StartOption
                         icon={<Plus aria-hidden="true" />}
@@ -143,15 +153,6 @@ export function CreateDialog({
                         onPick={() => setAlerting(true)}
                     />
                 </ul>
-                <PolarAssist
-                    target={{
-                        kind: "create",
-                        orgId: orgId === "personal" ? null : orgId,
-                        orgName: options.find((option) => option.value === orgId)?.label
-                    }}
-                    disabled={pending}
-                    onSent={onClose}
-                />
                 {(loaded && cards.length === 0) ||
                 (!shelves.data && shelves.error !== null) ? null : (
                     <section className="space-y-2">

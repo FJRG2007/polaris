@@ -529,6 +529,99 @@
         "uploading": "Subiendo {name}",
         "notSentYet": "Aún sin enviar"
     },
+    "here": {
+        "open": "Usar Polar",
+        "send": "Enviar",
+        "placeholder": "Pregunta por {name}",
+        "asks": {
+            "game": {
+                "status": {
+                    "label": "¿Cómo va?",
+                    "draft": "¿Cómo va {name} y quién está jugando?"
+                },
+                "problems": {
+                    "label": "Buscar problemas",
+                    "draft": "Mira si {name} tiene errores o lag y dime qué hacer"
+                },
+                "backup": {
+                    "label": "Hacer una copia",
+                    "draft": "Haz una copia de {name} ahora"
+                },
+                "restart": {
+                    "label": "Reiniciar en 10 minutos",
+                    "draft": "Reinicia {name} en 10 minutos y avisa a los jugadores"
+                },
+                "announce": {
+                    "label": "Avisar a los jugadores",
+                    "draft": "Anuncia a los jugadores de {name}: "
+                }
+            },
+            "app": {
+                "status": {
+                    "label": "¿Cómo va?",
+                    "draft": "¿Cómo va {name}?"
+                },
+                "problems": {
+                    "label": "Buscar problemas",
+                    "draft": "Mira si {name} tiene errores y dime qué hacer"
+                },
+                "explain": {
+                    "label": "Explicar qué puede hacer",
+                    "draft": "¿Qué puedo hacer con {name}?"
+                }
+            },
+            "automation": {
+                "explain": {
+                    "label": "Explicar qué hace",
+                    "draft": "Explica paso a paso qué hace la automatización {name}"
+                },
+                "improve": {
+                    "label": "Mejorarla",
+                    "draft": "Mejora la automatización {name}"
+                },
+                "fix": {
+                    "label": "Arreglar el fallo",
+                    "draft": "Busca y arregla lo que falla en la automatización {name}"
+                },
+                "change": {
+                    "label": "Cambiarla",
+                    "draft": "Cambia la automatización {name} para que "
+                }
+            },
+            "project": {
+                "status": {
+                    "label": "¿Cómo va?",
+                    "draft": "¿Cómo van los servicios de {name}?"
+                },
+                "problems": {
+                    "label": "Buscar problemas",
+                    "draft": "Lee los registros de {name} y explica los errores"
+                },
+                "deploy": {
+                    "label": "Desplegar otra vez",
+                    "draft": "Despliega {name} otra vez y avísame cuando esté"
+                },
+                "domain": {
+                    "label": "Añadir dominio",
+                    "draft": "Añade este dominio a {name}: "
+                }
+            },
+            "server": {
+                "status": {
+                    "label": "¿Cómo va?",
+                    "draft": "¿Cómo va el servidor {name}?"
+                },
+                "space": {
+                    "label": "Ver qué llena el disco",
+                    "draft": "¿Qué ocupa el disco de {name} y qué sobra?"
+                },
+                "updates": {
+                    "label": "Ver actualizaciones",
+                    "draft": "¿Tiene {name} actualizaciones pendientes?"
+                }
+            }
+        }
+    },
     "suggestions": {
         "page": "¿Qué hay en esta página?",
         "tools": "¿Qué puedes hacer aquí?",

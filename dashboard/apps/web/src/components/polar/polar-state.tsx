@@ -19,7 +19,7 @@ import * as embedBridge from "@/lib/polar/embed-bridge";
 import { usePathname } from "next/navigation";
 import { Skeleton, useShortcutText } from "@polaris/ui";
 import { PolarAllowedContext } from "./polar-allowed";
-import { PolarReachContext } from "./polar-reach";
+import { PolarReachContext, type PolarAbout } from "./polar-reach";
 import { readStored, writeStored } from "@/lib/polar/stored";
 import { useExitPresence } from "@/lib/use-exit-presence";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -95,6 +95,10 @@ export interface PolarState {
      *  panel. With `send`, the draft goes as if Enter had been pressed. Does
      *  nothing for an account Polar is not for. */
     ask: (text: string, draft?: string, send?: boolean, server?: PolarServerBinding | null) => void;
+    /** Types `draft` about one record, which goes with that message. */
+    askAbout: (about: PolarAbout, draft: string, send?: boolean) => void;
+    /** What the waiting draft is about, taken with it. */
+    about: PolarAbout | null;
     /** The server the chat was asked from (a terminal's Ask Polar): where
      *  Polar's commands go when it names none. Cleared from its chip. */
     server: PolarServerBinding | null;
@@ -249,12 +253,14 @@ export function PolarProvider({
     const [drafted, setDrafted] = useState<string | null>(null);
     const [sendDrafted, setSendDrafted] = useState(false);
     const [server, setServer] = useState<PolarServerBinding | null>(null);
+    const [about, setAbout] = useState<PolarAbout | null>(null);
     const ask = useCallback(
         (text: string, draft?: string, send = false, bound: PolarServerBinding | null = null) => {
             const quote = polarShared.selectionQuote(text);
             const typed = draft?.trim().slice(0, 2000) || null;
             if (!allowed || (!quote && !typed)) return;
             setAsked(quote);
+            setAbout(null);
             setDrafted(typed);
             setSendDrafted(send);
             // Asked from somewhere else, the chat is no longer about that server.
@@ -263,8 +269,17 @@ export function PolarProvider({
         },
         [allowed, setOpen]
     );
+    const askAbout = useCallback(
+        (subject: PolarAbout, draft: string, send = false) => {
+            if (!allowed || !draft.trim()) return;
+            ask("", draft, send);
+            setAbout(subject);
+        },
+        [allowed, ask]
+    );
     const takeAsked = useCallback(() => {
         setAsked(null);
+        setAbout(null);
         setDrafted(null);
         setSendDrafted(false);
     }, []);
@@ -302,11 +317,13 @@ export function PolarProvider({
             drafted,
             sendDrafted,
             ask,
+            askAbout,
+            about,
             server,
             setServer,
             takeAsked
         }),
-        [allowed, open, setOpen, extra, asked, drafted, sendDrafted, ask, server, takeAsked]
+        [allowed, open, setOpen, extra, asked, drafted, sendDrafted, ask, askAbout, about, server, takeAsked]
     );
     return (
         <PolarContext.Provider value={value}>
