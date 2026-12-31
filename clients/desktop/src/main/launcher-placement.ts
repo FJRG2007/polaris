@@ -20,13 +20,18 @@ export const PANEL_WINDOW_HEIGHT = 720;
 
 /**
  * Put into the page (`insertCSS`, so the instance's own `/launcher` page gets it
- * whatever its version): the panel is centered in the window both ways - the
+ * whatever its version). The panel appears at once, with no entrance animation:
+ * the key was pressed to type. The panel is centered in the window both ways - the
  * window itself is centered on the work area, so the panel is in the middle of
  * the screen - and held a fixed distance from the left, so a window of the
  * wrong width cannot carry it off center. Under 640px the page draws its phone
  * layout, which fills the window as it is.
  */
-export const LAUNCHER_PANEL_CSS = `@media (min-width: 640px) {
+export const LAUNCHER_PANEL_CSS = `[data-search-backdrop], [data-search-backdrop] + [role="dialog"] {
+    animation: none !important;
+    transition: none !important;
+}
+@media (min-width: 640px) {
     [data-search-backdrop] + [role="dialog"], [role="dialog"].fixed {
         left: min(50vw, ${PANEL_WINDOW_WIDTH / 2}px) !important;
         top: 50% !important;
