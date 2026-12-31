@@ -37,6 +37,16 @@ import {
     RUNNER_FENCE_IMAGE,
     runnerFenceScript,
     RUNNER_FENCE_WAIT,
+    vmAliveScript,
+    vmImageAlias,
+    vmPrepareScript,
+    vmReapScript,
+    vmStartScript,
+    vmSupport,
+    vmSweepScript,
+    VM_PREPARING,
+    VM_PROBE_SCRIPT,
+    VM_SETUP_FAILED,
     RUNNER_PIDS_LIMIT,
     type RunnerIsolation
 } from "@polaris/core";
@@ -86,7 +96,9 @@ export class RunnerHost implements RunnerMachine {
     private constructor(
         private readonly lease: SshLease,
         /** Which machine's image store a pull here holds open - see `image-store-lock`. */
-        private readonly machine: string
+        private readonly machine: string,
+        /** What puts a command in root's hands on this login, empty for root. */
+        private readonly elevate: string
     ) {}
 
     private get client(): Client {
@@ -110,7 +122,8 @@ export class RunnerHost implements RunnerMachine {
                 auth: host.auth,
                 pinnedHostKey: host.hostKey
             }),
-            sshMachine(host.address, host.port)
+            sshMachine(host.address, host.port),
+            host.username !== "root" && host.sudo ? "sudo -n -- " : ""
         );
     }
 
@@ -134,6 +147,11 @@ export class RunnerHost implements RunnerMachine {
         return { code: result.code, stdout: stdout.trim(), stderr: stderr.trim() };
     }
 
+    /** The virtual-machine scripts administer the server, so they run as root. */
+    private runRoot(script: string, input?: string): Promise<RunResult> {
+        return this.run(`${this.elevate}sh -c ${quoteArg(script)}`, input);
+    }
+
     /**
      * What the machine can actually offer right now. Asked rather than remembered:
      * a container engine can be installed, removed, or have its group membership
@@ -152,7 +170,8 @@ echo "cpus=$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/n
 MEM=$(awk '/^MemTotal:/ {print $2 * 1024}' /proc/meminfo 2>/dev/null || true)
 [ -n "$MEM" ] || MEM=$(sysctl -n hw.memsize 2>/dev/null || echo 0)
 echo "memory=$MEM"
-echo "disk=$(df -Pk "$HOME" 2>/dev/null | awk 'NR == 2 {print $4 * 1024}')"`);
+echo "disk=$(df -Pk "$HOME" 2>/dev/null | awk 'NR == 2 {print $4 * 1024}')"
+${VM_PROBE_SCRIPT}`);
 
         const read = (key: string): string =>
             new RegExp(`^${key}=(.*)$`, "m").exec(result.stdout)?.[1]?.trim() ?? "";
@@ -164,6 +183,7 @@ echo "disk=$(df -Pk "$HOME" 2>/dev/null | awk 'NR == 2 {print $4 * 1024}')"`);
             platform: read("platform"),
             arch: read("arch"),
             containerEngine: read("engine") === "yes",
+            vm: vmSupport(read),
             resources: {
                 cpus: count("cpus"),
                 memoryBytes: count("memory"),
@@ -178,11 +198,25 @@ echo "disk=$(df -Pk "$HOME" 2>/dev/null | awk 'NR == 2 {print $4 * 1024}')"`);
      * runner to be registered with GitHub and immediately abandoned.
      */
     public async prepare(release: RunnerRelease, isolation: RunnerIsolation): Promise<void> {
+        if (isolation === "vm") return this.prepareVm(release);
         const result =
             isolation === "container"
                 ? await this.pullImage(release)
                 : await this.cacheTarball(release);
         if (result.code !== 0) throw new Error(prepareError(result, isolation));
+    }
+
+    /** The fence up and the image built. The build takes minutes, so it runs on
+     *  the server by itself and the pool says so until it is done. */
+    private async prepareVm(release: RunnerRelease): Promise<void> {
+        const result = await this.runRoot(
+            vmPrepareScript({ alias: vmImageAlias(release.sha256), url: release.downloadUrl, sha256: release.sha256 })
+        );
+        const state = result.stdout.split("\n").pop();
+        if (state === "ready") return;
+        if (state === "preparing") throw new Error(VM_PREPARING);
+        if (result.stderr) console.error("polaris: virtual machine setup:", result.stderr);
+        throw new Error(VM_SETUP_FAILED);
     }
 
     private async pullImage(release: RunnerRelease): Promise<RunResult> {
@@ -240,7 +274,9 @@ mv "$FILE".part "$FILE"`;
         const result =
             input.isolation === "container"
                 ? await this.startContainer(input)
-                : await this.startOnMachine(input);
+                : input.isolation === "vm"
+                  ? await this.startVm(input)
+                  : await this.startOnMachine(input);
 
         if (result.code !== 0 || !result.stdout) {
             throw new Error(
@@ -249,7 +285,7 @@ mv "$FILE".part "$FILE"`;
         }
         return {
             isolation: input.isolation,
-            handle: input.isolation === "container" ? input.name : result.stdout
+            handle: input.isolation === "workspace" ? result.stdout : input.name
         };
     }
 
@@ -317,6 +353,16 @@ printf '%s' ${quoteArg(input.name)}`;
         return this.run(script, payload(input.jitConfig, input.guard, envFile(input.secrets)));
     }
 
+    /** A virtual machine per job. No callback to Polaris: it reaches the
+     *  internet and nothing private. */
+    private startVm(input: RunnerStart): Promise<RunResult> {
+        const { cpus, memoryMb, diskGb = 80 } = input.limits;
+        return this.runRoot(
+            vmStartScript({ name: input.name, alias: vmImageAlias(input.release.sha256), limits: { cpus, memoryMb, diskGb } }),
+            payload(input.jitConfig, input.guard, envFile(input.secrets))
+        );
+    }
+
     /**
      * A fresh extract of the runner per job, on the machine itself. Two runners
      * cannot share one directory - the runner writes its registration and its
@@ -360,6 +406,7 @@ printf '%s' "$!"`;
             );
             return result.stdout === "true";
         }
+        if (runner.isolation === "vm") return (await this.runRoot(vmAliveScript(runner.handle))).stdout === "alive";
         if (!/^\d+$/.test(runner.handle)) return false;
         const result = await this.run(`kill -0 ${runner.handle} 2>/dev/null && echo alive || true`);
         return result.stdout === "alive";
@@ -396,6 +443,10 @@ docker rm -f ${quoteArg(runner.handle)} >/dev/null 2>&1 || true`
             );
             return { log: tailLines(result.stdout), facts: factsFromLog(result.stdout) };
         }
+        if (runner.isolation === "vm") {
+            const result = await this.runRoot(vmReapScript(runner.handle, JOB_FACTS_FILE, FACTS_BOUNDARY));
+            return splitRemains(result.stdout);
+        }
 
         const script = `DIR=${ROOT}/live/${quoteArg(name)}
 ${/^\d+$/.test(runner.handle) ? `kill ${runner.handle} 2>/dev/null || true` : "true"}
@@ -419,6 +470,7 @@ rm -rf "$DIR"`;
      * else under its own directory, or carrying its own container label, is gone.
      */
     public async sweep(live: readonly string[]): Promise<void> {
+        await this.runRoot(vmSweepScript(live));
         const keep = new Set(live);
         const listed = await this.run(
             `docker ps -a --filter label=${quoteArg(RUNNER_LABEL)} --format '{{.Names}}' 2>/dev/null || true

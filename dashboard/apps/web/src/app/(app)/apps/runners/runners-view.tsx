@@ -140,7 +140,12 @@ export function RunnersView({
                             <RefreshCw className="size-4" />
                         </Button>
                     ) : null}
-                    {visible.length > 0 ? <PoolDialog local={local} /> : null}
+                    {visible.length > 0 ? (
+                        <>
+                            <PoolDialog local={local} vm />
+                            <PoolDialog local={local} />
+                        </>
+                    ) : null}
                 </div>
             </div>
 
@@ -154,7 +159,12 @@ export function RunnersView({
                 <EmptyState
                     title={t("pools.stateNone")}
                     description={t("pools.intro")}
-                    action={<PoolDialog local={local} first />}
+                    action={
+                        <div className="flex flex-wrap justify-center gap-2">
+                            <PoolDialog local={local} first />
+                            <PoolDialog local={local} vm />
+                        </div>
+                    }
                 />
             ) : (
                 visible.map((pool) => (
@@ -231,7 +241,11 @@ function PoolCard({
                             {scopeSummaryText(t, pool)}
                         </span>
                         <span className="flex items-center gap-1">
-                            {pool.isolation === "container" ? (
+                            {pool.isolation === "vm" ? (
+                                <>
+                                    <Box className="size-3.5" /> {t("pools.virtualMachines")}
+                                </>
+                            ) : pool.isolation === "container" ? (
                                 <>
                                     <Box className="size-3.5" /> {t("pools.contained")}
                                 </>
