@@ -1,0 +1,143 @@
+# Read by the CircleCI project Polaris sets up. It boots one GitHub Actions
+# runner for one job. Generated: see lib/runners/backends/circleci.ts.
+version: 2.1
+parameters:
+  size:
+    type: string
+    default: medium
+  p0:
+    type: string
+    default: ""
+  p1:
+    type: string
+    default: ""
+  p2:
+    type: string
+    default: ""
+  p3:
+    type: string
+    default: ""
+  p4:
+    type: string
+    default: ""
+  p5:
+    type: string
+    default: ""
+  p6:
+    type: string
+    default: ""
+  p7:
+    type: string
+    default: ""
+  p8:
+    type: string
+    default: ""
+  p9:
+    type: string
+    default: ""
+  p10:
+    type: string
+    default: ""
+  p11:
+    type: string
+    default: ""
+  p12:
+    type: string
+    default: ""
+  p13:
+    type: string
+    default: ""
+  p14:
+    type: string
+    default: ""
+  p15:
+    type: string
+    default: ""
+  p16:
+    type: string
+    default: ""
+  p17:
+    type: string
+    default: ""
+  p18:
+    type: string
+    default: ""
+  p19:
+    type: string
+    default: ""
+  p20:
+    type: string
+    default: ""
+  p21:
+    type: string
+    default: ""
+  p22:
+    type: string
+    default: ""
+  p23:
+    type: string
+    default: ""
+  p24:
+    type: string
+    default: ""
+  p25:
+    type: string
+    default: ""
+  p26:
+    type: string
+    default: ""
+  p27:
+    type: string
+    default: ""
+  p28:
+    type: string
+    default: ""
+  p29:
+    type: string
+    default: ""
+  p30:
+    type: string
+    default: ""
+  p31:
+    type: string
+    default: ""
+  p32:
+    type: string
+    default: ""
+  p33:
+    type: string
+    default: ""
+  p34:
+    type: string
+    default: ""
+  p35:
+    type: string
+    default: ""
+  p36:
+    type: string
+    default: ""
+  p37:
+    type: string
+    default: ""
+  p38:
+    type: string
+    default: ""
+  p39:
+    type: string
+    default: ""
+jobs:
+  runner:
+    machine:
+      image: ubuntu-2404:current
+    resource_class: << pipeline.parameters.size >>
+    steps:
+      - run:
+          name: Polaris runner
+          no_output_timeout: 5h
+          command: |
+            printf '%s' "<< pipeline.parameters.p0 >><< pipeline.parameters.p1 >><< pipeline.parameters.p2 >><< pipeline.parameters.p3 >><< pipeline.parameters.p4 >><< pipeline.parameters.p5 >><< pipeline.parameters.p6 >><< pipeline.parameters.p7 >><< pipeline.parameters.p8 >><< pipeline.parameters.p9 >><< pipeline.parameters.p10 >><< pipeline.parameters.p11 >><< pipeline.parameters.p12 >><< pipeline.parameters.p13 >><< pipeline.parameters.p14 >><< pipeline.parameters.p15 >><< pipeline.parameters.p16 >><< pipeline.parameters.p17 >><< pipeline.parameters.p18 >><< pipeline.parameters.p19 >><< pipeline.parameters.p20 >><< pipeline.parameters.p21 >><< pipeline.parameters.p22 >><< pipeline.parameters.p23 >><< pipeline.parameters.p24 >><< pipeline.parameters.p25 >><< pipeline.parameters.p26 >><< pipeline.parameters.p27 >><< pipeline.parameters.p28 >><< pipeline.parameters.p29 >><< pipeline.parameters.p30 >><< pipeline.parameters.p31 >><< pipeline.parameters.p32 >><< pipeline.parameters.p33 >><< pipeline.parameters.p34 >><< pipeline.parameters.p35 >><< pipeline.parameters.p36 >><< pipeline.parameters.p37 >><< pipeline.parameters.p38 >><< pipeline.parameters.p39 >>" | openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -md sha256 -a -A -pass env:POLARIS_RUNNER_KEY | gunzip | bash
+workflows:
+  polaris:
+    when: << pipeline.parameters.p0 >>
+    jobs:
+      - runner

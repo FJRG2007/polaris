@@ -20,7 +20,7 @@ export default async function RunnerProvidersPage() {
     return (
         <>
             <PageHeader title={t("title")} description={t("description")} />
-            <ProvidersView accounts={accounts} groups={groups} pools={choices.pools} repos={choices.repos} />
+            <ProvidersView accounts={accounts} groups={groups} pools={choices.pools} />
         </>
     );
 }

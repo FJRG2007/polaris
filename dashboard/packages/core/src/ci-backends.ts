@@ -39,11 +39,6 @@ export const CI_MINUTES_MOST = 1_000_000;
  *  month of minutes at once. */
 export const CI_BACKEND_CONCURRENT_MOST = 30;
 
-const repoName = z
-    .string()
-    .trim()
-    .max(140)
-    .regex(/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/);
 const slugPart = z
     .string()
     .trim()
@@ -53,22 +48,20 @@ const slugPart = z
 
 export const CIRCLECI_RESOURCE_CLASSES = ["medium", "large", "xlarge", "2xlarge", "arm.medium", "arm.large"] as const;
 
-export const circleciConfigSchema = z
-    .object({
-        /** As CircleCI shows it: `circleci/<org id>/<project id>` or `gh/owner/repo`. */
-        projectSlug: z
-            .string()
-            .trim()
-            .max(200)
-            .regex(/^[A-Za-z0-9_-]+\/[A-Za-z0-9_-][A-Za-z0-9._-]*\/[A-Za-z0-9_-][A-Za-z0-9._-]*$/),
-        /** The repository Polaris writes the CircleCI configuration into. */
-        repo: repoName,
-        branch: slugPart.default("main"),
-        resourceClass: z.enum(CIRCLECI_RESOURCE_CLASSES).default("medium"),
-        /** Read from CircleCI during setup. */
-        definitionId: z.string().uuid().optional()
-    })
-    .strict();
+export const circleciConfigSchema = z.object({
+    resourceClass: z.enum(CIRCLECI_RESOURCE_CLASSES).default("medium"),
+    /** The rest is written by setup. `source` says the project reads its
+     *  configuration from Polaris's own repository; one set up before that is
+     *  set up again. */
+    source: z.literal("polaris").optional(),
+    projectSlug: z
+        .string()
+        .trim()
+        .max(200)
+        .regex(/^[A-Za-z0-9_-]+\/[A-Za-z0-9_-][A-Za-z0-9._-]*\/[A-Za-z0-9_-][A-Za-z0-9._-]*$/)
+        .optional(),
+    definitionId: z.string().uuid().optional()
+});
 export type CircleciConfig = z.infer<typeof circleciConfigSchema>;
 
 export const buildkiteConfigSchema = z
@@ -77,13 +70,10 @@ export const buildkiteConfigSchema = z
         clusterId: z.string().uuid(),
         /** The hosted queue the jobs go to. */
         queue: slugPart,
-        /** A repository Buildkite can check out. Nothing is read from it. */
-        repo: repoName,
         arch: z.enum(["x64", "arm64"]).default("x64"),
         /** Written during setup. */
         pipeline: slugPart.optional()
-    })
-    .strict();
+    });
 export type BuildkiteConfig = z.infer<typeof buildkiteConfigSchema>;
 
 export type CiBackendConfig = CircleciConfig | BuildkiteConfig;

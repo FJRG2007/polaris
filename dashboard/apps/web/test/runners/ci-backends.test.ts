@@ -2,9 +2,11 @@ import { gunzipSync } from "node:zlib";
 import { createDecipheriv, pbkdf2Sync } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CiProviderError } from "@/lib/runners/backends/http";
-import { buildkiteSteps } from "@/lib/runners/backends/buildkite";
+import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { buildkiteDriver, buildkiteSteps } from "@/lib/runners/backends/buildkite";
 import { renderBootstrap, sealPayload } from "@/lib/runners/backends/payload";
-import { chunkPayload, circleciConfigFile, circleciDriver } from "@/lib/runners/backends/circleci";
+import * as circle from "@/lib/runners/backends/circleci";
 
 const release = {
     downloadUrl: "https://github.com/actions/runner/releases/download/v2.0.0/actions-runner-linux-x64-2.0.0.tar.gz",
@@ -45,11 +47,11 @@ describe("the start script of a provider runner", () => {
 
     it("fits CircleCI's parameters and comes back whole", () => {
         const sealed = sealPayload(script, "k1");
-        const chunks = chunkPayload(sealed);
+        const chunks = circle.chunkPayload(sealed);
         expect(Object.values(chunks).every((part) => part.length <= 512)).toBe(true);
         expect(Object.keys(chunks).map((_, index) => chunks[`p${index}`]).join("")).toBe(sealed);
-        expect(() => chunkPayload("a".repeat(512 * 40 + 1))).toThrow(CiProviderError);
-        const file = circleciConfigFile();
+        expect(() => circle.chunkPayload("a".repeat(512 * 40 + 1))).toThrow(CiProviderError);
+        const file = circle.circleciConfigFile();
         for (const name of Object.keys(chunks)) expect(file).toContain(`<< pipeline.parameters.${name} >>`);
         expect(file).toContain("when: << pipeline.parameters.p0 >>");
     });
@@ -63,11 +65,10 @@ describe("the CircleCI driver", () => {
     const calls: Array<{ url: string; method: string; body: unknown }> = [];
     let answers: Array<[number, unknown]> = [];
     const config = {
-        projectSlug: "gh/acme/runner",
-        repo: "acme/runner",
-        branch: "main",
+        projectSlug: "circleci/org/project",
         resourceClass: "medium" as const,
-        definitionId: "11111111-1111-4111-8111-111111111111"
+        definitionId: "11111111-1111-4111-8111-111111111111",
+        source: "polaris" as const
     };
 
     beforeEach(() => {
@@ -81,15 +82,90 @@ describe("the CircleCI driver", () => {
 
     it("triggers one pipeline with the sealed script and no token in the body", async () => {
         answers = [[201, { id: "p-1", number: 7 }]];
-        const run = await circleciDriver.start({ token: "t0ken", config, sealed: "A".repeat(600) });
+        const run = await circle.circleciDriver.start({ token: "t0ken", config, sealed: "A".repeat(600) });
         expect(run.externalId).toBe("p-1");
-        expect(calls[0]!.url).toBe("https://circleci.com/api/v2/project/gh/acme/runner/pipeline/run");
+        expect(calls[0]!.url).toBe("https://circleci.com/api/v2/project/circleci/org/project/pipeline/run");
         expect(JSON.stringify(calls[0]!.body)).not.toContain("t0ken");
+    });
+
+    const collaborations = [
+        { "vcs-type": "github", slug: "gh/me", name: "me" },
+        { "vcs-type": "circleci", slug: "circleci/org", name: "Mine" }
+    ];
+    const setup = () =>
+        circle.circleciDriver.setup({
+            token: "t",
+            config: { resourceClass: "medium" },
+            key: "k",
+            taken: [],
+            remember: async () => undefined
+        });
+
+    it("sets up a project that reads Polaris's file, touching no repository", async () => {
+        answers = [
+            [200, collaborations],
+            [201, { id: "p1", slug: "circleci/org/p1" }],
+            [200, { items: [] }],
+            [201, { id: "22222222-2222-4222-8222-222222222222" }],
+            [201, {}]
+        ];
+        await expect(setup()).resolves.toMatchObject({
+            projectSlug: "circleci/org/p1",
+            source: "polaris"
+        });
+        expect(calls.every((call) => call.url.startsWith("https://circleci.com/"))).toBe(true);
+        expect(calls[3]!.body).toMatchObject({
+            config_source: { repo: { external_id: "1304430440" }, file_path: "runner/circleci.yml" }
+        });
+    });
+
+    it("says so when CircleCI will not read it, and sends no key", async () => {
+        answers = [
+            [200, collaborations],
+            [201, { id: "p1", slug: "circleci/org/p1" }],
+            [200, { items: [] }],
+            [400, { message: "no access" }]
+        ];
+        await expect(setup()).rejects.toThrow(/cannot run jobs/);
+        expect(calls.some((call) => call.url.endsWith("/envvar"))).toBe(false);
+    });
+
+    it("keeps the committed file as the one rendered, with no secret in it", () => {
+        const committed = readFileSync(
+            join(process.cwd(), "../../..", circle.CIRCLECI_CONFIG_SOURCE.path),
+            "utf8"
+        );
+        expect(committed.replace(/\r\n/g, "\n")).toBe(circle.circleciConfigFile());
+    });
+
+    it("refuses to start on a project set up against a repository of yours", async () => {
+        await expect(
+            circle.circleciDriver.start({ token: "t", config: { ...config, source: undefined }, sealed: "A" })
+        ).rejects.toMatchObject({ failure: "setup" });
+        expect(calls).toEqual([]);
+    });
+
+    it("uploads Buildkite's steps with the checkout skipped", async () => {
+        answers = [[201, {}], [201, {}]];
+        await buildkiteDriver.setup({
+            token: "t",
+            config: {
+                organization: "me",
+                clusterId: "33333333-3333-4333-8333-333333333333",
+                queue: "hosted",
+                arch: "x64"
+            },
+            key: "k",
+            taken: [],
+            remember: async () => undefined
+        });
+        expect(calls.every((call) => call.url.startsWith("https://api.buildkite.com/"))).toBe(true);
+        expect((calls[0]!.body as { configuration: string }).configuration).toContain("skip: true");
     });
 
     it("reads a refusal as its reason", async () => {
         answers = [[402, { message: "out of credits" }]];
-        await expect(circleciDriver.start({ token: "t", config, sealed: "A" })).rejects.toMatchObject({
+        await expect(circle.circleciDriver.start({ token: "t", config, sealed: "A" })).rejects.toMatchObject({
             failure: "quota"
         });
     });
@@ -99,7 +175,7 @@ describe("the CircleCI driver", () => {
             [200, { state: "created" }],
             [200, { items: [{ id: "w", status: "unauthorized" }] }]
         ];
-        await expect(circleciDriver.state({ token: "t", config, externalId: "p-1" })).resolves.toMatchObject({
+        await expect(circle.circleciDriver.state({ token: "t", config, externalId: "p-1" })).resolves.toMatchObject({
             phase: "failed"
         });
     });

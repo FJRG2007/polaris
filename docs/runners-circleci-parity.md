@@ -91,6 +91,24 @@ workflows from other repositories. Artifacts and caches do not outlive the run.
 | Approvals by group | missing | |
 | Audit logs | partial | Configuration changes are audited. |
 
+## CircleCI as a runner backend
+
+Nothing is created in the user's GitHub account. What CircleCI's API allows:
+
+| Wanted | Allowed | Evidence |
+|---|---|---|
+| Inline configuration | No | [`pipeline/run`](https://circleci.com/docs/api/v2/) accepts only the definition id, config and checkout branch or tag, and parameters. |
+| Configuration stored in CircleCI | No | The create-definition schema lists a `circleci` config source with no repository, but the endpoint supports only `github_app` and `github_server`, has no upload, and `pipeline/run` cannot run it ([API v2](https://circleci.com/docs/api/v2/)). |
+| A config repository the user does not own | Not documented | A config source may differ from the checkout source, but is described as a repository [the CircleCI GitHub App has access to](https://circleci.com/docs/guides/integration/using-the-circleci-github-app-in-an-oauth-org/) and [within your GitHub organization](https://circleci.com/docs/guides/orchestrate/set-up-multiple-configuration-files-for-a-project/). |
+
+Polaris asks for the last one anyway: the definition points at
+`runner/circleci.yml` in the public Polaris repository. If CircleCI refuses, the
+screen says the account cannot run jobs, and nothing else is tried. **It may well
+refuse; this needs one real token to settle.** The token needs a CircleCI-type
+organization. Whoever can push to that file controls what runs in these projects.
+
+Buildkite needs no repository: the step skips the checkout.
+
 ## Not yet exercised
 
 No forge run has been started on a real machine, and no hook has been made or

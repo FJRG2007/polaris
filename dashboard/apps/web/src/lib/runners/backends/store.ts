@@ -10,7 +10,6 @@ import { randomBytes } from "node:crypto";
 import { loadEnv } from "@polaris/config";
 import { prisma, type Prisma } from "@polaris/db";
 import { recordAudit } from "@/lib/audit-service";
-import { runnerApiToken } from "@/lib/github-runners";
 import { readCredential } from "@/lib/connections/store";
 import { decryptSecret, encryptSecret } from "@polaris/storage";
 import {
@@ -235,42 +234,6 @@ export async function cloudOptions(ownerId: string, accountId: string, region: s
     return (await cloudCompute()).options(ownerId, accountId, region);
 }
 
-const OWN_FILE = "# Written by Polaris.";
-
-/** Write a file into one of the owner's repositories, through the GitHub
- *  connection runners already use. */
-async function writeRepoFile(repo: string, branch: string, path: string, content: string): Promise<void> {
-    const [owner = "", name = ""] = repo.split("/");
-    const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/contents/${path}`;
-    const token = await runnerApiToken(owner, name);
-    const headers = { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" };
-    const held = await fetch(`${url}?ref=${encodeURIComponent(branch)}`, { headers, cache: "no-store" });
-    let sha: string | undefined;
-    if (held.ok) {
-        const body = (await held.json()) as { sha?: string; content?: string };
-        const current = Buffer.from(body.content ?? "", "base64").toString("utf8");
-        if (current === content) return;
-        // Only ever a file Polaris wrote: a repository's own configuration is
-        // somebody's pipeline.
-        if (!current.startsWith(OWN_FILE)) {
-            throw new CiProviderError("setup", null, `${repo} already has its own ${path}. Pick another repository`);
-        }
-        sha = body.sha;
-    }
-    const res = await fetch(url, {
-        method: "PUT",
-        headers: { ...headers, "Content-Type": "application/json" },
-        body: JSON.stringify({
-            message: "Set up the Polaris runner pipeline",
-            content: Buffer.from(content, "utf8").toString("base64"),
-            branch,
-            sha
-        }),
-        cache: "no-store"
-    });
-    if (!res.ok) throw new CiProviderError("setup", res.status, `GitHub refused to write ${path} in ${repo}`);
-}
-
 /** The API token on the linked account. */
 export async function backendToken(connectionId: string): Promise<string> {
     const token = (await readCredential(connectionId))?.token;
@@ -317,6 +280,19 @@ async function saveHosted(
     return { ready: true };
 }
 
+/**
+ * What the person chose, plus what an earlier setup made for this account.
+ * Which project that is is never taken from the request, and a row that used a
+ * repository of the person's own is set up afresh.
+ */
+function withLearned(asked: CiBackendConfig, stored: unknown): CiBackendConfig {
+    if (!("resourceClass" in asked)) return asked;
+    const chosen = { resourceClass: asked.resourceClass };
+    const held = stored ? parseBackendConfig("circleci", stored) : null;
+    if (!held || !("resourceClass" in held) || held.source !== "polaris") return chosen;
+    return { ...chosen, projectSlug: held.projectSlug };
+}
+
 /** Save how an account is used and set the provider up for it. The key is new on
  *  every save, so saving again also rotates it. */
 export async function saveCiBackend(
@@ -335,26 +311,29 @@ export async function saveCiBackend(
     }
     if (connection.provider === "github") return saveHosted(ownerId, connection.id, input.monthlyMinutes);
     const provider = connection.provider as CiProvider;
-    const config = parseBackendConfig(provider, input.config);
-    if (!config) return { ready: false, error: "invalid" };
-    // The repository Polaris writes into has to be one its runners already serve.
-    const owned = await prisma.runnerPoolTarget.findFirst({
-        where: { key: config.repo, pool: { ownerId } },
-        select: { id: true }
-    });
-    if (!owned) return { ready: false, error: "repo" };
-
-    // Two accounts on one project would overwrite each other's key.
-    const others = await prisma.ciBackend.findMany({
-        where: { ownerId, provider, connectionId: { not: connection.id } },
-        select: { config: true },
+    const asked = parseBackendConfig(provider, input.config);
+    if (!asked) return { ready: false, error: "invalid" };
+    const accounts = await prisma.ciBackend.findMany({
+        where: { ownerId, provider },
+        select: { connectionId: true, config: true },
         take: CI_BACKENDS_MOST
     });
+    const config = withLearned(
+        asked,
+        accounts.find((row) => row.connectionId === connection.id)?.config
+    );
+
     const place = (value: unknown) => {
         const held = value as Partial<Record<"projectSlug" | "organization" | "clusterId", string>>;
-        return held.projectSlug ?? `${held.organization}/${held.clusterId}`;
+        return held.projectSlug ?? (held.clusterId ? `${held.organization}/${held.clusterId}` : null);
     };
-    if (others.some((other) => place(other.config) === place(config))) return { ready: false, error: "taken" };
+    // Two accounts on one project would overwrite each other's key.
+    const taken = accounts
+        .filter((row) => row.connectionId !== connection.id)
+        .flatMap((row) => place(row.config) ?? []);
+    if (provider === "buildkite" && taken.includes(place(config) ?? "")) {
+        return { ready: false, error: "taken" };
+    }
 
     const key = randomBytes(32).toString("base64url");
     const blob = encryptSecret(key, loadEnv().POLARIS_MASTER_KEY);
@@ -379,7 +358,7 @@ export async function saveCiBackend(
         action: "runner.backend.save",
         targetType: "ciBackend",
         targetId: row.id,
-        metadata: { provider, repo: config.repo }
+        metadata: { provider }
     });
 
     try {
@@ -387,7 +366,13 @@ export async function saveCiBackend(
             token: await backendToken(connection.id),
             config,
             key,
-            writeFile: writeRepoFile
+            taken,
+            remember: async (partial) => {
+                await prisma.ciBackend.update({
+                    where: { id: row.id },
+                    data: { config: partial as unknown as Prisma.InputJsonValue }
+                });
+            }
         });
         await prisma.ciBackend.update({
             where: { id: row.id },
@@ -492,19 +477,16 @@ export async function setPoolGroup(ownerId: string, poolId: string, groupId: str
     return done.count > 0;
 }
 
-/** The pools and repositories the screen offers. */
+/** The pools the screen offers. */
 export async function listBackendChoices(
     ownerId: string
-): Promise<{ pools: Array<{ id: string; name: string; groupId: string | null }>; repos: string[] }> {
+): Promise<{ pools: Array<{ id: string; name: string; groupId: string | null }> }> {
     const pools = await prisma.runnerPool.findMany({
         where: { ownerId },
-        select: { id: true, name: true, backendGroupId: true, targets: { select: { key: true, repo: true } } },
+        select: { id: true, name: true, backendGroupId: true },
         orderBy: { createdAt: "asc" }
     });
-    const repos = new Set<string>();
-    for (const pool of pools) for (const target of pool.targets) if (target.repo) repos.add(target.key);
     return {
-        pools: pools.map((pool) => ({ id: pool.id, name: pool.name, groupId: pool.backendGroupId })),
-        repos: [...repos].sort()
+        pools: pools.map((pool) => ({ id: pool.id, name: pool.name, groupId: pool.backendGroupId }))
     };
 }
