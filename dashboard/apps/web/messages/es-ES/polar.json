@@ -5028,7 +5028,7 @@
         },
         "engine": {
             "title": "En marcha en este ordenador",
-            "update": "Actualiza Polaris Desktop para cargar y descargar modelos aquí. Se actualiza solo.",
+            "update": "Actualiza Polaris Desktop para cargar y liberar modelos aquí. Se actualiza solo.",
             "stop": "Parar motor",
             "stopped": "Parado. Cargar un modelo o enviar un mensaje lo vuelve a arrancar.",
             "load": "Cargar",

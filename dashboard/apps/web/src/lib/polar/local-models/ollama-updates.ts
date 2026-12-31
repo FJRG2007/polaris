@@ -297,6 +297,10 @@ export async function autoUpdateOllama(): Promise<void> {
         if (engine.status !== "running") continue;
         const status = await ollamaStatus(engine);
         if (status?.policy !== "auto" || !status.newest) continue;
+        // A restart would cut a download under way.
+        const { downloadsOn } = await import("./downloads");
+        if ((await downloadsOn(engine.id)).some((d) => d.phase === "downloading" || d.phase === "queued"))
+            continue;
         const loaded = (await read(engine, "/api/ps")) as { models?: unknown[] } | null;
         if (!loaded?.models || loaded.models.length > 0) continue;
         await updateOllama(engine, engine.ownerId).catch((error) =>

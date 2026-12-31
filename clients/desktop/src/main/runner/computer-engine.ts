@@ -453,14 +453,15 @@ export class ComputerEngines {
      * Where a turn on `tag` goes: llama.cpp when it is its engine (started, or
      * started again with room for `context`), else null and Ollama answers.
      */
-    route(tag: string, context?: number): Promise<EngineRoute | null> {
+    async route(tag: string, context?: number): Promise<EngineRoute | null> {
+        this.#stopped = false;
+        const settings = await this.settingsFor(tag);
+        const stored = await this.#store();
+        const blob = settings.engine === "ollama" ? null : await this.#blob(tag);
+        const { engine, reason } = chooseEngine(settings, stored.speeds, tag, blob !== null);
+        // Outside the queue: a turn for Ollama never waits for another model to load.
+        if (engine !== "llamacpp") return null;
         return this.#next(async () => {
-            this.#stopped = false;
-            const settings = await this.settingsFor(tag);
-            const stored = await this.#store();
-            const blob = settings.engine === "ollama" ? null : await this.#blob(tag);
-            const { engine, reason } = chooseEngine(settings, stored.speeds, tag, blob !== null);
-            if (engine !== "llamacpp") return null;
             const wanted = settings.contextLength ?? context;
             const held = this.#instance;
             if (!held || held.tag !== tag || (wanted !== undefined && (held.context ?? 0) < wanted)) {
@@ -514,15 +515,14 @@ export class ComputerEngines {
         ].slice(0, protocol.LOCAL_ENGINE_LIMITS.loaded);
         const state = {
             stopped: this.#stopped,
-            loaded,
+            // A name Ollama reports in a shape the dashboard cannot read costs that entry, not the frame.
+            loaded: loaded.filter((entry) => protocol.localEngineSchema.shape.loaded.element.safeParse(entry).success),
             llama: { ...(stored.build ? { build: stored.build } : {}), bad: stored.bad },
             ...(this.#loading ? { loading: this.#loading } : {}),
             settings: stored.settings,
             speeds: stored.speeds
         };
-        // A name Ollama reports in a shape the dashboard cannot read costs the list, not the frame.
-        const read = protocol.localEngineSchema.safeParse(state);
-        return read.success ? read.data : { ...state, loaded: [] };
+        return state;
     }
 
     dispose(): void {

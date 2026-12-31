@@ -311,7 +311,7 @@ class RunnerService {
     #hardware: { at: number; value: Promise<Awaited<ReturnType<typeof hardware.detectHardware>>>; } | null = null;
     #announceTimer: ReturnType<typeof setTimeout> | null = null;
     readonly #modelsDir = () => join(app.getPath("userData"), "models");
-    readonly #installer = new LocalInstaller({
+    readonly #installer: LocalInstaller = new LocalInstaller({
         platform: process.platform,
         arch: process.arch,
         toolRoot: join(app.getPath("userData"), "toolchain"),
@@ -341,7 +341,7 @@ class RunnerService {
         changed: () => this.#announceSoon(),
         engines: () => this.#engines
     });
-    readonly #engines = new ComputerEngines({
+    readonly #engines: ComputerEngines = new ComputerEngines({
         platform: process.platform,
         arch: process.arch,
         toolRoot: this.#toolRoot(),
@@ -372,7 +372,7 @@ class RunnerService {
     #listed(found: localModels.LocalServer[]): localModels.LocalServer[] {
         const own = found.find((one) => one.server === "ollama" && one.host === "loopback") ?? null;
         if (own) this.#ollamaListed = own;
-        return !own && this.#engines.stopped && this.#ollamaListed ? [...found, this.#ollamaListed] : found;
+        return !own && this.#engines.stopped && this.#installer.runtime() && this.#ollamaListed ? [...found, this.#ollamaListed] : found;
     }
     readonly #chat = new ChatHost({
         send: (frame) => this.#connection?.send(frame) ?? false,
@@ -629,7 +629,9 @@ class RunnerService {
     async #announceModelsIfChanged(): Promise<void> {
         const connection = this.#connection;
         if (!connection || this.#state !== "online") return;
-        const found = JSON.stringify(await localModels.detectLocalServers(this.#lanHosts, fetch, localModels.readableServers(this.#connection?.localServers)));
+        const servers = await localModels.detectLocalServers(this.#lanHosts, fetch, localModels.readableServers(this.#connection?.localServers));
+        // A model Ollama let go of after its keep-alive changes no listing, only what is loaded.
+        const found = JSON.stringify([servers, (await this.#engines.snapshot()).loaded.map((entry) => `${entry.engine}:${entry.tag}`)]);
         if (found === this.#modelsSeen) return;
         this.#modelsSeen = found;
         connection.send({ ...(await this.#capabilities()), type: "capabilities" });

@@ -73,6 +73,7 @@ export interface InstallDeps {
         load(tag: string, settings: protocol.ComputerLoadSettings, offer?: protocol.LlamaOffer): Promise<boolean>;
         unload(tag: string): Promise<void>;
         stop(): Promise<void>;
+        dispose(): void;
     };
     readonly sleep?: (ms: number) => Promise<void>;
 }
@@ -376,7 +377,8 @@ export class LocalInstaller {
     }
 
     async #uninstall(withModels: boolean): Promise<void> {
-        await this.deps.engines?.().stop();
+        // llama.cpp reads these models, so it goes first.
+        this.deps.engines?.().dispose();
         for (const abort of this.#aborts.values()) abort.abort();
         this.#aborts.clear();
         const serve = this.#serve;
