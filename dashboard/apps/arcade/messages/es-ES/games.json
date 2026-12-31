@@ -319,7 +319,8 @@
             "taken": "Alguien ya usa ese apodo. Elige otro.",
             "limited": "Demasiados intentos. Espera un minuto.",
             "refused": "Eso no se puede hacer ahora.",
-            "failed": "No ha funcionado. Inténtalo de nuevo."
+            "failed": "No ha funcionado. Inténtalo de nuevo.",
+            "locked": "Ese nivel sigue bloqueado. Supera antes el anterior."
         },
         "addComputer": "Añadir máquina",
         "howTo": "Cómo se juega",
@@ -1248,6 +1249,23 @@
                     "16": "Astro azul",
                     "17": "Cruce azul"
                 }
+            },
+            "levels": {
+                "title": "Niveles",
+                "hint": "Supera un nivel para abrir el siguiente.",
+                "level": "Nivel {level}",
+                "locked": "Supera el nivel {previous} para abrir este.",
+                "stars": "Estrellas: {count} de 3",
+                "pairs": "Parejas: {count}",
+                "moveLimit": "Límite de jugadas: {count}",
+                "timeLimit": "Límite de tiempo: {seconds} s",
+                "shuffles": "Las cartas se mueven",
+                "movesLeft": "Jugadas restantes: {count}",
+                "timeLeft": "Tiempo restante {time}",
+                "shuffled": "Las cartas boca abajo han cambiado de sitio.",
+                "failed": "Nivel no superado",
+                "next": "Siguiente nivel",
+                "map": "Todos los niveles"
             }
         },
         "mines": {

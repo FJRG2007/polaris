@@ -88,6 +88,8 @@ export interface Match {
     /** The card game, hands and all: only `shedView` of it ever leaves. */
     shed: shed.ShedState | null;
     /** The puzzle games, whose rules live in `memory` and `mines`. */
+    /** The level of the Twin cards path this match is, where it is one. */
+    level?: number;
     memory: memory.MemoryState | null;
     mines: mines.MinesState | null;
     /** What a puzzle is dealt from; a fresh one each round where left out. */
@@ -171,6 +173,8 @@ export function createMatch(
         bank?: readonly trivia.BankQuestion[];
         seed?: string;
         drawColors?: boolean;
+        /** A level of the Twin cards path. */
+        level?: number;
     } = {}
 ): Match {
     const rules = options.rules ?? defaultRules(kind);
@@ -181,6 +185,7 @@ export function createMatch(
         memory: null,
         mines: null,
         seed: options.seed,
+        level: options.level,
         colors: [],
         drawColors: options.drawColors ?? false,
         turns: options.turns ?? false,
@@ -339,7 +344,7 @@ function beginRound(
     const deal = [match.rules, match.players.length, match.starter] as const;
     match.memory =
         match.kind === "memory"
-            ? memory.startMemory(...deal, match.seed ?? freshSeed(), now)
+            ? memory.startMemory(...deal, match.seed ?? freshSeed(), now, match.level ?? null)
             : null;
     match.mines =
         match.kind === "mines" ? mines.startMines(...deal, match.seed ?? freshSeed(), now) : null;
@@ -763,7 +768,7 @@ export function act(
         case "flip":
             if (match.phase !== "playing" || !match.memory) return null;
             return puzzled(match, {
-                memory: memory.flipCard(match.memory, index, action.card, now)
+                memory: memory.flipCard(match.memory, index, action.card, now, random)
             });
         case "power": {
             if (match.phase !== "playing" || !match.memory) return null;

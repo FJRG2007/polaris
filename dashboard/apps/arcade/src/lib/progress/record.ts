@@ -7,6 +7,7 @@
 import { prisma } from "@polaris/db";
 import { host } from "@polaris/app-host";
 import type { MatchResult } from "./round";
+import { LEVEL_MODE } from "./level-stars";
 import { levelOf, matchXp, XP } from "./levels";
 import { ACHIEVEMENTS, met, type Achievement } from "./achievements";
 
@@ -26,10 +27,11 @@ function write(result: MatchResult): Promise<Achievement[]> {
                     matchId,
                     userId,
                     game,
-                    mode: result.mode,
+                    mode: result.level ? `${LEVEL_MODE}${result.level.number}` : result.mode,
                     opponent: result.opponent,
                     outcome,
-                    score,
+                    // A level's row holds its stars, which are not the game's score
+                    score: result.level?.stars ?? score,
                     durationMs,
                     xp
                 }
