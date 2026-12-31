@@ -57,6 +57,7 @@ import {
     safeValidateUIMessages,
     streamText,
     type SystemModelMessage,
+    type ToolSet,
     type UIMessage,
     type UIMessageChunk
 } from "ai";
@@ -135,6 +136,8 @@ import {
     withoutPastProviderSearches
 } from "@/lib/polar/web";
 import { readCappedBody } from "@/lib/request-body";
+import { mediaPickSchema, POLAR_IMAGE_TOOL, POLAR_VIDEO_TOOL } from "@/lib/polar/media/shared";
+import { offeredMediaTools, polarMediaTools } from "@/lib/polar/media/tool";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { chatMentions, withMentionNotes } from "@/lib/polar/menu/chat";
 import { refusalSentence } from "@/lib/polar/menu/refusal";
@@ -272,6 +275,9 @@ const bodySchema = z.object({
     /** The server the chat was asked from (its terminal's Ask Polar): what
      *  server_run_command targets when the model names none. */
     server: serverBindingSchema.nullable().default(null),
+    /** "Create an image" or "Create a video" picked in the composer for this
+     *  message: the model is made to call that tool, on that model. */
+    make: mediaPickSchema.nullable().default(null),
     /** The browser's own time zone, for a person whose preference is the
      *  automatic one: the server cannot see their clock. An unknown name is
      *  dropped rather than refusing the turn. */
@@ -394,6 +400,21 @@ export async function POST(request: Request): Promise<Response> {
     }
     const web = access.web && body.data.web && (agent?.web ?? true) && !lockedDown;
     const visualTools = polarVisualTools();
+    // Pictures and videos, only the kinds this person has a model for.
+    const mediaTools = await offeredMediaTools({
+        userId: user.id,
+        access,
+        threadId: body.data.threadId,
+        pick: body.data.make
+    }).catch((error: unknown) => {
+        console.error("polar: could not read the media models", error);
+        return {} as ToolSet;
+    });
+    const made = body.data.make
+        ? body.data.make.kind === "image"
+            ? POLAR_IMAGE_TOOL
+            : POLAR_VIDEO_TOOL
+        : null;
     const weatherTools = polarWeatherTools();
     // What discovery searches and loads from: Polaris's tools, the cards a turn
     // may start without, and the connectors' while they are on for this turn.
@@ -436,6 +457,13 @@ export async function POST(request: Request): Promise<Response> {
             ...screenTools,
             ...memoryTools,
             ...visualTools,
+            // Every turn knows their names, so an older answer still validates.
+            ...polarMediaTools({
+                userId: user.id,
+                access,
+                threadId: body.data.threadId,
+                pick: null
+            }),
             ...uiTools,
             ...weatherTools,
             ...repoTools,
@@ -850,6 +878,7 @@ export async function POST(request: Request): Promise<Response> {
         // and their schemas are thousands of tokens a step: find_tools loads
         // them when the conversation moves on.
         ...(automationChat ? [] : Object.keys(visualTools)),
+        ...(automationChat ? [] : Object.keys(mediaTools).filter((name) => !off.has(name))),
         // The layout tool only for a question a layout helps; any other finds it.
         ...(wantsLayout(firstText(messages.at(-1))) ? [RENDER_UI_TOOL] : []),
         ...Object.keys(remembers ? memoryTools : {}),
@@ -905,6 +934,13 @@ export async function POST(request: Request): Promise<Response> {
                     ...tools,
                     ...taskTools,
                     ...askTools,
+                    // Not in `tools`: a subagent's picture would be seen by nobody.
+                    ...withAgentRules(
+                        Object.fromEntries(
+                            Object.entries(mediaTools).filter(([name]) => !off.has(name))
+                        ),
+                        agentRules
+                    ),
                     ...(mayRunCommands ? withAgentRules(serverTools, agentRules) : {})
                 },
                 gate,
@@ -1077,6 +1113,10 @@ export async function POST(request: Request): Promise<Response> {
         // last step has to answer.
         prepareStep: ({ stepNumber, steps, messages: sent }) => ({
             ...nextStep(stepNumber, STEP_MAX, steps as never, activeFor),
+            // Asked for in the composer: the first step makes it.
+            ...(stepNumber === 0 && made && made in turnTools
+                ? { toolChoice: { type: "tool" as const, toolName: made }, activeTools: [made] }
+                : {}),
             messages: withCachedHistory(sent)
         }),
         toolApproval: approvalRules,
