@@ -19,6 +19,8 @@ const BEAT_MS = 30_000;
 /** A run is started again this many times after a restart, then given up. */
 const MAX_ATTEMPTS = 2;
 const TICK_TAKE = 50;
+/** Queued runs looked through, so one agent's queue cannot hide the others'. */
+const QUEUE_SCAN = 200;
 /** Runs one process carries at once. */
 const PROCESS_RUNS = 5;
 /** History one agent keeps. */
@@ -61,7 +63,7 @@ async function admission(agent: AgentRecord, trigger: RunTrigger, now: Date): Pr
         ? [0, { _sum: { costUsd: 0 } }, null]
         : await Promise.all([
               db.polarAgentRun.count({ where: { ...automatic, createdAt: { gte: since } } }),
-              db.polarAgentRun.aggregate({ where: { agentId: agent.id, createdAt: { gte: since } }, _sum: { costUsd: true } }),
+              db.polarAgentRun.aggregate({ where: { agentId: agent.id, userId: agent.ownerId, createdAt: { gte: since } }, _sum: { costUsd: true } }),
               db.polarAgentRun.findFirst({
                   where: { ...automatic, startedAt: { not: null } },
                   orderBy: { startedAt: "desc" },
@@ -90,7 +92,7 @@ export async function wake(request: Wake, now = new Date()): Promise<WakeResult>
     const input = (request.input ?? "").slice(0, INPUT_MAX);
 
     // Wakes nobody asked for by hand join the one already waiting.
-    if (!byHand(request.trigger)) {
+    if (!byHand(request.trigger) && request.trigger !== "webhook") {
         const waiting = await db.polarAgentRun.findFirst({
             where: { agentId: agent.id, userId: request.userId, trigger: request.trigger, status: "queued" }
         });
@@ -280,7 +282,7 @@ export async function startQueued(now = new Date(), work: Execute = execute): Pr
     const queued = await db.polarAgentRun.findMany({
         where: { status: "queued", OR: [{ notBefore: null }, { notBefore: { lte: now } }] },
         orderBy: { createdAt: "asc" },
-        take: TICK_TAKE
+        take: QUEUE_SCAN
     });
     const started: Promise<void>[] = [];
     for (const run of queued) {
@@ -306,6 +308,11 @@ export async function reapRuns(now = new Date()): Promise<void> {
         take: TICK_TAKE
     });
     for (const run of lost) {
+        if (run.sessionId) {
+            await db.polarAgentRun.updateMany({ where: { id: run.id, status: "running" }, data: { leaseUntil: null } });
+            await release(run.agentId, run.id);
+            continue;
+        }
         if (run.attempts >= MAX_ATTEMPTS) {
             await settleRun(run.id, { ok: false, error: "interrupted" }, now);
             continue;

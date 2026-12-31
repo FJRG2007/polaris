@@ -7,6 +7,8 @@
 
 import type { ToolSet } from "ai";
 import type { AgentRecord } from "./db";
+import { polarSkillTools } from "@/lib/polar/skills/tools";
+import { agentSkills } from "@/lib/polar/skills/store";
 import { agentOwnTools } from "./memory";
 import { polarTools } from "@/lib/polar/tools";
 import { polarLockdownOn } from "@polaris/auth";
@@ -16,7 +18,7 @@ import type { ResolvedModel } from "@/lib/polar/models";
 import { withRuleApproval } from "@/lib/polar/rules/approval";
 import { polarWebTools, WEB_APPROVAL } from "@/lib/polar/web";
 import { permissionState } from "@/lib/polar/permission-store";
-import type { CatalogEntry } from "@/lib/polar/tool-relevance";
+import type { SearchEntry } from "@/lib/polar/tool-relevance";
 import { polarConnectorTools } from "@/lib/polar/connectors/tools";
 import { gateApproval, withGate } from "@/lib/polar/permission-gate";
 import { withChatHooks, chatHooks } from "@/lib/polar/user-hooks/chat";
@@ -27,7 +29,7 @@ export interface AgentToolkit {
     tools: ToolSet;
     /** What a chat would ask about, by tool name. */
     approval: Record<string, unknown>;
-    catalog: CatalogEntry[];
+    catalog: SearchEntry[];
     /** Sent on every step: the tools that are not found by searching. */
     always: string[];
     /** Name of a tool as a person reads it. */
@@ -55,11 +57,14 @@ export async function agentToolkit(input: {
     const web =
         agent.web && !lockdown ? polarWebTools(resolved.credential.provider, resolved.option.model) : {};
     const mine = agentOwnTools({ agentId: agent.id, userId: user.id, owner, limits: agent.limits });
+    const listed = owner ? await agentSkills(user.id, agent.skills) : [];
+    const skills = listed.length > 0 ? polarSkillTools(listed) : {};
     const described = { ...own.described, ...connectors.described };
     const tools: ToolSet = {
         ...own.tools,
         ...(lockdown ? {} : connectors.tools),
         ...web,
+        ...skills,
         ...mine
     };
     const names = Object.keys(tools);
@@ -97,7 +102,7 @@ export async function agentToolkit(input: {
         tools: guarded,
         approval: chatApproval,
         catalog: [...own.catalog, ...(lockdown ? [] : connectors.catalog)],
-        always: [...Object.keys(web), ...Object.keys(mine)].filter((name) => name in guarded),
+        always: [...Object.keys(web), ...Object.keys(skills), ...Object.keys(mine)].filter((name) => name in guarded),
         title: (name) => described[name]?.title ?? name
     };
 }
