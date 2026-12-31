@@ -136,14 +136,15 @@ export const dirigeraHubDriver: DeviceDriver = {
 
     /** The hub's event stream. A device's sensors are rows of their own
      *  (`<id>#temperature`), so an event about it names those too. */
-    async listen(credentials, changed, signal) {
+    async listen(credentials, changed, signal, live) {
         await ikea.listenHub(
             hubOf(credentials),
             (deviceId) =>
                 changed(
                     deviceId ? [deviceId, `${deviceId}#temperature`, `${deviceId}#humidity`] : []
                 ),
-            signal
+            signal,
+            () => live(true)
         );
     },
 

@@ -144,10 +144,11 @@ describe("the cards", () => {
         errors.mockRestore();
     });
 
-    it("opens the device from what the card reads, too", async () => {
+    it("switches the device from what the card reads, too", async () => {
         await drawn([device({ model: "Plug S" })]);
         fireEvent.click(screen.getByTitle("Plug S"));
-        expect(await screen.findByRole("dialog")).toBeTruthy();
+        expect(pressed.at(-1)).toEqual(["device-1", "turn-on"]);
+        expect(screen.queryByRole("dialog")).toBeNull();
     });
 
     it("puts a favorite back when the server refuses it", async () => {
@@ -159,9 +160,18 @@ describe("the cards", () => {
         expect(screen.getByText("No favorites yet")).toBeTruthy();
     });
 
-    it("opens the device from the card", async () => {
+    it("switches the device wherever the card is pressed, and opens it from its icon", async () => {
         await drawn([device({})]);
         fireEvent.click(screen.getByRole("button", { name: "Desk lamp" }));
+        expect(pressed.at(-1)).toEqual(["device-1", "turn-on"]);
+        expect(screen.queryByRole("dialog")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Open Desk lamp" }));
+        expect(await screen.findByRole("dialog")).toBeTruthy();
+    });
+
+    it("opens a card with nothing to switch from anywhere on it", async () => {
+        await drawn([device({ kind: "sensor", name: "Hall sensor", controllable: false })]);
+        fireEvent.click(screen.getByRole("button", { name: "Hall sensor" }));
         expect(await screen.findByRole("dialog")).toBeTruthy();
     });
 });

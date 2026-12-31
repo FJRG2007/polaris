@@ -91,6 +91,8 @@ function areaOf(externalId: string): number {
 
 export const philipsDynaliteDriver: DeviceDriver = {
     connection: PHILIPS_DYNALITE,
+    polledBecause:
+        "Not built yet: the Dynet gateway broadcasts what changes on its connection.",
 
     /** The gateway answers on its port. Areas are not required to answer: an
      *  area with nothing programmed on it is silent, and still switchable. */
