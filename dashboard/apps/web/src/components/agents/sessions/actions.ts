@@ -119,13 +119,14 @@ const listPage = z
     .object({
         mine: z.boolean().optional(),
         after: sessionCursorSchema.optional(),
-        polar: z.boolean().optional()
+        polar: z.boolean().optional(),
+        kept: z.boolean().optional()
     })
     .strict();
 
 export async function listSessionsAction(
     limit?: number,
-    page?: { mine?: boolean; after?: string; polar?: boolean }
+    page?: { mine?: boolean; after?: string; polar?: boolean; kept?: boolean }
 ): Promise<sessions.SessionView[]> {
     const user = await requirePermission("agents.read");
     const take = z.number().int().positive().optional().safeParse(limit);

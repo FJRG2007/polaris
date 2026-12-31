@@ -69,6 +69,9 @@ import {
 const DOCK_KEY = "polar.bench.dock";
 const DOCK_WIDTH_KEY = "polar.bench.dockWidth";
 const SIDE_WIDTH_KEY = "polar.bench.sideWidth";
+const UNREAD_KEY = "polar.bench.unread";
+/** Most sessions remembered as unseen. */
+const UNREAD_MOST = 200;
 const SIDE = { first: 280, min: 220, max: 500 };
 const DOCK = { first: 350, min: 220, max: 720 };
 /** Tabs looked at lately that stay running behind the ones on screen, so going
@@ -195,6 +198,26 @@ export function PolarWorkbench({
     // A session that stopped working while nobody was looking at it.
     const rows = code.history.rows;
     const [unread, setUnread] = useState<ReadonlySet<string>>(new Set());
+    // Kept across reloads: what ended unseen is still unseen.
+    const readUnread = useRef(false);
+    useEffect(() => {
+        if (!readUnread.current) {
+            readUnread.current = true;
+            const kept = (readStored(UNREAD_KEY) ?? "").split(",").filter(Boolean);
+            if (kept.length > 0) setUnread((now) => new Set([...kept, ...now]));
+            return;
+        }
+        writeStored(UNREAD_KEY, [...unread].slice(-UNREAD_MOST).join(","));
+    }, [unread]);
+    const markUnread = (ids: readonly string[], on: boolean) =>
+        setUnread((now) => {
+            const next = new Set(now);
+            for (const id of ids) {
+                if (on) next.add(id);
+                else next.delete(id);
+            }
+            return next;
+        });
     const before = useRef(new Map<string, string>());
     const looking = [...visible]
         .map((tab) => sessionOf(bench.findTab(layout, tab)?.tab ?? null))
@@ -243,14 +266,19 @@ export function PolarWorkbench({
             bench.splitWith(now, now.focused, zone, { target: { kind: "new", mode: "chat" } })
         );
     };
-    const startNew = (mode: "chat" | "code", projectId: string | null = null) => {
+    const startNew = (
+        mode: "chat" | "code",
+        projectId: string | null = null,
+        repo: string | null = null
+    ) => {
         setDrawer(false);
         change((now) => {
             // An untouched new one is used before another is added.
-            const found = projectId ? null : bench.findTarget(now, { kind: "new", mode });
+            const found =
+                projectId || repo ? null : bench.findTarget(now, { kind: "new", mode });
             return found
                 ? bench.activate(now, found.tab.id)
-                : bench.openTab(now, { kind: "new", mode, projectId }, { again: true });
+                : bench.openTab(now, { kind: "new", mode, projectId, repo }, { again: true });
         });
     };
 
@@ -408,19 +436,20 @@ export function PolarWorkbench({
             searchesCode={code.access !== null && code.access !== "none"}
             bench={{
                 steps: <StepButtons {...steps} />,
-                projects: (
+                repos: code.access !== null && code.access !== "none",
+                projects: (slot) => (
                     <>
-                        {code.access === null || code.access === "none" ? null : (
-                            <ProjectTree
-                                history={shared}
-                                canManage={codeOpen}
-                                unread={unread}
-                                current={session}
-                                openTabs={openSessions}
-                                onOpen={fromList}
-                                onNew={() => startNew("code")}
-                            />
-                        )}
+                        <ProjectTree
+                            history={code.access === "none" ? null : shared}
+                            slot={slot}
+                            canManage={codeOpen}
+                            unread={unread}
+                            current={session}
+                            openTabs={openSessions}
+                            onOpen={fromList}
+                            onNew={(repo) => startNew("code", null, repo)}
+                            onUnread={markUnread}
+                        />
                         <BenchAgents
                             current={focusedTab?.target.kind === "agent" ? focusedTab.target.agentId : null}
                             onOpen={fromList}

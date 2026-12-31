@@ -19,7 +19,9 @@
  * the actions are `usePolarSidebar`'s.
  */
 
-import { SIDE_ACTION, SideHeading } from "@/components/polar/workbench/project-tree";
+import { readPoll } from "@/lib/poll-fetch";
+import { SIDE_ACTION, SideHeading } from "@/components/polar/workbench/side";
+import type { ProjectRef, ProjectSlot } from "@/components/polar/workbench/project-heading";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -72,6 +74,8 @@ import {
     X
 } from "lucide-react";
 import {
+    AsyncSelect,
+    type AsyncLoad,
     Button,
     Checkbox,
     cn,
@@ -212,7 +216,13 @@ export function PolarThreads({
     searchesCode?: boolean;
     /** Set in the workbench: what goes over the chats, and the buttons beside
      *  the title. Its rail has the links the list has elsewhere. */
-    bench?: { projects: ReactNode; steps: ReactNode } | null;
+    bench?: {
+        /** The projects, which draw the chats this list lends them. */
+        projects: (slot: ProjectSlot) => ReactNode;
+        /** Whether a project can be about a repository. */
+        repos: boolean;
+        steps: ReactNode;
+    } | null;
 }) {
     const t = useTranslations("polar");
     const inCodeReview = usePathname()?.startsWith("/polar/code-review") ?? false;
@@ -225,6 +235,8 @@ export function PolarThreads({
     const [projectForm, setProjectForm] = useState<{
         project: PolarProjectRow | null;
         moving: PolarThreadRow | null;
+        /** What a new one starts as: a repository with no project yet. */
+        start?: { name: string; repo: string };
     } | null>(null);
     const [deletingProject, setDeletingProject] = useState<PolarProjectRow | null>(null);
     const [sharingProject, setSharingProject] = useState<PolarProjectRow | null>(null);
@@ -236,6 +248,8 @@ export function PolarThreads({
     const [emptyPresses, setEmptyPresses] = useState(0);
     const [deletingMany, setDeletingMany] = useState<string[] | null>(null);
     const [dropProject, setDropProject] = useState<string | null>(null);
+    /** The projects as the workbench's tree draws them. */
+    const [treeOrder, setTreeOrder] = useState<readonly string[]>([]);
     // A drag only where there is a mouse: on a touch screen a long press is
     // the row's menu, and a drag starting under it would take its place.
     const [finePointer, setFinePointer] = useState(false);
@@ -256,9 +270,9 @@ export function PolarThreads({
      *  arrows walk. A closed project or folded Recents is not on screen. */
     const orderKey = [
         ...sections.pinned.map((row) => row.id),
-        ...(projects ?? []).flatMap((project) =>
-            sidebar.openProjects.has(project.id)
-                ? (sections.projects.get(project.id) ?? []).map((row) => row.id)
+        ...(bench ? treeOrder : (projects ?? []).map((project) => project.id)).flatMap((id) =>
+            sidebar.openProjects.has(id)
+                ? (sections.projects.get(id) ?? []).map((row) => row.id)
                 : []
         ),
         ...(folded && !bench ? [] : recentGroups.flatMap((group) => group.rows.map((row) => row.id)))
@@ -365,6 +379,62 @@ export function PolarThreads({
         );
     };
 
+    /** The project a group is, made the moment something is filed in it. */
+    const projectOf = async (ref: ProjectRef): Promise<string | null> =>
+        ref.project?.id ??
+        (await sidebar.createProject({ name: ref.name, instructions: "", repo: ref.repo }))?.id ??
+        null;
+    const slot: ProjectSlot = {
+        projects: projects ?? NO_PROJECTS,
+        pinned:
+            sections.pinned.length > 0 ? (
+                <>
+                    {sections.pinned.map(item)}
+                    <MoreButton sidebar={sidebar} list="pinned" />
+                </>
+            ) : null,
+        chats: (id) => {
+            const filed = sections.projects.get(id) ?? [];
+            return filed.length > 0 ? (
+                <>
+                    {filed.map(item)}
+                    <MoreButton sidebar={sidebar} list={projectList(id)} />
+                </>
+            ) : null;
+        },
+        show: (id, open) => {
+            if (sidebar.openProjects.has(id) !== open) sidebar.toggleProject(id);
+        },
+        onOrder: (ids) =>
+            setTreeOrder((now) => (now.join(",") === ids.join(",") ? now : ids)),
+        choosing: chosen.length > 0,
+        clear: () => setSelection(NO_SELECTION),
+        newChat: (ref) =>
+            void projectOf(ref).then((id) => {
+                if (id) onNew(id);
+            }),
+        newProject: () => setProjectForm({ project: null, moving: null }),
+        edit: (ref) =>
+            setProjectForm({
+                project: ref.project,
+                moving: null,
+                start: { name: ref.name, repo: ref.repo }
+            }),
+        share: setSharingProject,
+        copy: (project) =>
+            void sidebar.createProject({
+                name: project.name,
+                instructions: project.instructions
+            }),
+        remove: setDeletingProject,
+        drags: (data) => data.types.includes(DRAG_TYPE),
+        dragged: (data) => draggedThreads(data.getData(DRAG_TYPE)),
+        file: (ids, ref) =>
+            void projectOf(ref).then((id) => {
+                if (id) moveMany(ids, id);
+            })
+    };
+
     return (
         <nav
             aria-label={t("history.title")}
@@ -447,8 +517,8 @@ export function PolarThreads({
                 ) : null}
                 {bench ? (
                     <>
-                        {bench.projects}
-                        <div className={cn(bench.projects && "mb-1 mt-2 border-t border-border-strong")} />
+                        {bench.projects(slot)}
+                        <div className="mb-1 mt-2 border-t border-border-strong" />
                         <SideHeading
                             actions={
                                 <>
@@ -460,15 +530,6 @@ export function PolarThreads({
                                         onClick={() => setManagingShares(true)}
                                     >
                                         <Link2 />
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className={SIDE_ACTION}
-                                        aria-label={t("history.newProject")}
-                                        title={t("history.newProject")}
-                                        onClick={() => setProjectForm({ project: null, moving: null })}
-                                    >
-                                        <FolderPlus />
                                     </button>
                                     <button
                                         type="button"
@@ -494,72 +555,70 @@ export function PolarThreads({
                     <ListSkeleton />
                 ) : (
                     <>
-                        {sections.pinned.length > 0 ? (
-                            <Section id="polar-pinned" label={t("history.pinned")}>
-                                {sections.pinned.map(item)}
-                                <MoreButton sidebar={sidebar} list="pinned" />
-                            </Section>
-                        ) : null}
-                        <Section
-                            id="polar-projects"
-                            label={t("history.projects")}
-                            unnamed={bench !== null}
-                        >
-                            {bench ? null : (
-                                <NavRow
-                                    icon={FolderPlus}
-                                    onClick={() => setProjectForm({ project: null, moving: null })}
-                                >
-                                    {t("history.newProject")}
-                                </NavRow>
-                            )}
-                            {(projects ?? []).map((project) => (
-                                <ProjectItem
-                                    key={project.id}
-                                    project={project}
-                                    open={sidebar.openProjects.has(project.id)}
-                                    onToggle={() => sidebar.toggleProject(project.id)}
-                                    onNew={() => onNew(project.id)}
-                                    onEdit={() => setProjectForm({ project, moving: null })}
-                                    onDelete={() => setDeletingProject(project)}
-                                    onShare={() => setSharingProject(project)}
-                                    dropping={dropProject === project.id}
-                                    onDragTarget={(on) =>
-                                        setDropProject((current) =>
-                                            on
-                                                ? project.id
-                                                : current === project.id
-                                                  ? null
-                                                  : current
-                                        )
-                                    }
-                                    onDropThreads={(ids) => {
-                                        setDropProject(null);
-                                        moveMany(ids, project.id);
-                                    }}
-                                    onCopy={() =>
-                                        void sidebar.createProject({
-                                            name: project.name,
-                                            instructions: project.instructions
-                                        })
-                                    }
-                                >
-                                    {(sections.projects.get(project.id) ?? []).length > 0 ? (
-                                        <>
-                                            {(sections.projects.get(project.id) ?? []).map(item)}
-                                            <MoreButton
-                                                sidebar={sidebar}
-                                                list={projectList(project.id)}
-                                            />
-                                        </>
-                                    ) : (
-                                        <p className="py-1.5 ps-9 pe-2 text-xs text-muted-foreground">
-                                            {t("history.projectEmpty")}
-                                        </p>
-                                    )}
-                                </ProjectItem>
-                            ))}
-                        </Section>
+                        {bench ? null : (
+                            <>
+                                {sections.pinned.length > 0 ? (
+                                    <Section id="polar-pinned" label={t("history.pinned")}>
+                                        {sections.pinned.map(item)}
+                                        <MoreButton sidebar={sidebar} list="pinned" />
+                                    </Section>
+                                ) : null}
+                                <Section id="polar-projects" label={t("history.projects")}>
+                                    <NavRow
+                                        icon={FolderPlus}
+                                        onClick={() => setProjectForm({ project: null, moving: null })}
+                                    >
+                                        {t("history.newProject")}
+                                    </NavRow>
+                                    {(projects ?? []).map((project) => (
+                                        <ProjectItem
+                                            key={project.id}
+                                            project={project}
+                                            open={sidebar.openProjects.has(project.id)}
+                                            onToggle={() => sidebar.toggleProject(project.id)}
+                                            onNew={() => onNew(project.id)}
+                                            onEdit={() => setProjectForm({ project, moving: null })}
+                                            onDelete={() => setDeletingProject(project)}
+                                            onShare={() => setSharingProject(project)}
+                                            dropping={dropProject === project.id}
+                                            onDragTarget={(on) =>
+                                                setDropProject((current) =>
+                                                    on
+                                                        ? project.id
+                                                        : current === project.id
+                                                          ? null
+                                                          : current
+                                                )
+                                            }
+                                            onDropThreads={(ids) => {
+                                                setDropProject(null);
+                                                moveMany(ids, project.id);
+                                            }}
+                                            onCopy={() =>
+                                                void sidebar.createProject({
+                                                    name: project.name,
+                                                    instructions: project.instructions
+                                                })
+                                            }
+                                        >
+                                            {(sections.projects.get(project.id) ?? []).length > 0 ? (
+                                                <>
+                                                    {(sections.projects.get(project.id) ?? []).map(item)}
+                                                    <MoreButton
+                                                        sidebar={sidebar}
+                                                        list={projectList(project.id)}
+                                                    />
+                                                </>
+                                            ) : (
+                                                <p className="py-1.5 ps-9 pe-2 text-xs text-muted-foreground">
+                                                    {t("history.projectEmpty")}
+                                                </p>
+                                            )}
+                                        </ProjectItem>
+                                    ))}
+                                </Section>
+                            </>
+                        )}
                         {/* The chats are the same in Chat and in Code; the
                             Code side adds its sessions as one more section. */}
                         {code ? (
@@ -655,6 +714,8 @@ export function PolarThreads({
             {projectForm ? (
                 <ProjectDialog
                     project={projectForm.project}
+                    start={projectForm.start}
+                    repos={bench?.repos ?? false}
                     onClose={() => setProjectForm(null)}
                     onSave={async (input) => {
                         if (projectForm.project) {
@@ -2362,17 +2423,39 @@ function CodeSearchResults({ words, onOpen }: { words: string; onOpen: () => voi
 }
 
 /** A new project, or an existing one's name and instructions. */
+const NO_PROJECTS: readonly PolarProjectRow[] = [];
+/** Never a repository's name: those have an owner before a slash. */
+const NO_REPO_VALUE = "none";
+
+const repoName = (entry: { name: string }) => entry.name;
+
+/** A page of the repositories the person reaches, for the project's picker. */
+const loadRepos: AsyncLoad<{ id: string; name: string }> = async ({ query, cursor }) => {
+    const page = await readPoll<{
+        items: { id: string; name: string }[];
+        next: string | null;
+    } | null>("/api/polar/code/repos", { query, ...(cursor ? { cursor } : {}) });
+    return page ?? { items: [], next: null };
+};
+
 function ProjectDialog({
     project,
+    start,
+    repos,
     onClose,
     onSave
 }: {
     project: PolarProjectRow | null;
+    start?: { name: string; repo: string };
+    /** Whether it can be about a repository. */
+    repos: boolean;
     onClose: () => void;
-    onSave: (input: { name: string; instructions: string }) => Promise<boolean>;
+    onSave: (input: { name: string; instructions: string; repo?: string }) => Promise<boolean>;
 }) {
     const t = useTranslations("polar");
-    const [name, setName] = useState(project?.name ?? "");
+    const [name, setName] = useState(project?.name ?? start?.name ?? "");
+    const kept = project?.repo ?? "";
+    const [repo, setRepo] = useState(project ? kept : (start?.repo ?? ""));
     const [instructions, setInstructions] = useState(project?.instructions ?? "");
     const [saving, setSaving] = useState(false);
     const parsedName = polarShared.projectNameSchema.safeParse(name);
@@ -2382,7 +2465,8 @@ function ProjectDialog({
         parsedName.success &&
         parsedName.data === project.name &&
         parsedInstructions.success &&
-        parsedInstructions.data === project.instructions;
+        parsedInstructions.data === project.instructions &&
+        repo === kept;
     const ready = parsedName.success && parsedInstructions.success && !unchanged && !saving;
 
     const submit = async () => {
@@ -2390,7 +2474,8 @@ function ProjectDialog({
         setSaving(true);
         const saved = await onSave({
             name: parsedName.data,
-            instructions: parsedInstructions.data
+            instructions: parsedInstructions.data,
+            ...(repos ? { repo } : {})
         });
         setSaving(false);
         if (saved) onClose();
@@ -2428,6 +2513,33 @@ function ProjectDialog({
                             onChange={(event) => setName(event.target.value)}
                         />
                     </div>
+                    {repos ? (
+                        <div className="space-y-1">
+                            <label
+                                htmlFor="polar-project-repo"
+                                className="text-xs text-muted-foreground"
+                            >
+                                {t("bench.repo")}
+                            </label>
+                            <AsyncSelect
+                                id="polar-project-repo"
+                                value={repo || NO_REPO_VALUE}
+                                selectedLabel={repo || t("bench.noRepo")}
+                                onValueChange={(value) =>
+                                    setRepo(value === NO_REPO_VALUE ? "" : value)
+                                }
+                                load={loadRepos}
+                                cacheKey="polar-project-repos"
+                                itemValue={repoName}
+                                itemLabel={repoName}
+                                fixed={[{ value: NO_REPO_VALUE, label: t("bench.noRepo") }]}
+                                placeholder={t("bench.noRepo")}
+                                searchPlaceholder={t("code.searchRepos")}
+                                emptyText={t("code.noRepoMatch")}
+                            />
+                            <p className="text-xs text-muted-foreground">{t("bench.repoHint")}</p>
+                        </div>
+                    ) : null}
                     <div className="space-y-1">
                         <label
                             htmlFor="polar-project-instructions"
