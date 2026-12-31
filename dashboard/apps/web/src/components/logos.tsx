@@ -230,6 +230,7 @@ const SERVICE_MARKS: Record<string, ComponentType<{ className?: string }>> = {
     railway: brand.RailwayMark,
     circleci: brand.CircleCiMark,
     buildkite: brand.BuildkiteMark,
+    groundbox: brand.GroundboxMark,
     aws: brand.AwsMark,
     // Email senders. "smtp" is any server, so it is drawn as one rather than as a
     // brand; "polaris-mail" is Polaris's own mail server, drawn as that app's icon.

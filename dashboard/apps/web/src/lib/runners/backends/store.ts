@@ -33,9 +33,11 @@ import type { CiDriver } from "./driver";
 import { githubMinutes } from "./github-usage";
 import { circleciDriver } from "./circleci";
 import { buildkiteDriver } from "./buildkite";
+import { groundboxDriver } from "./groundbox";
 
 export function driverFor(provider: CiProvider): CiDriver<CiBackendConfig> {
-    return (provider === "circleci" ? circleciDriver : buildkiteDriver) as unknown as CiDriver<CiBackendConfig>;
+    const drivers = { circleci: circleciDriver, buildkite: buildkiteDriver, groundbox: groundboxDriver() };
+    return drivers[provider] as unknown as CiDriver<CiBackendConfig>;
 }
 
 /** An account linked under Account > Connections, with how Runners uses it. */
@@ -211,7 +213,7 @@ async function saveHosted(
 export async function saveCiBackend(
     ownerId: string,
     input: { connectionId: string; config: unknown; monthlyMinutes: number | null }
-): Promise<{ ready: boolean; error?: string }> {
+): Promise<{ ready: boolean; error?: string; code?: string }> {
     const connection = await prisma.userConnection.findFirst({
         where: { id: input.connectionId, userId: ownerId, provider: { in: [...ACCOUNT_PROVIDERS] } },
         select: { id: true, provider: true }
@@ -221,24 +223,28 @@ export async function saveCiBackend(
     const provider = connection.provider as CiProvider;
     const config = parseBackendConfig(provider, input.config);
     if (!config) return { ready: false, error: "invalid" };
-    // The repository Polaris writes into has to be one its runners already serve.
-    const owned = await prisma.runnerPoolTarget.findFirst({
-        where: { key: config.repo, pool: { ownerId } },
-        select: { id: true }
-    });
-    if (!owned) return { ready: false, error: "repo" };
+    // Nothing is written into a repository for a provider without one.
+    const repo = "repo" in config ? config.repo : null;
+    if (repo) {
+        // The repository Polaris writes into has to be one its runners already serve.
+        const owned = await prisma.runnerPoolTarget.findFirst({
+            where: { key: repo, pool: { ownerId } },
+            select: { id: true }
+        });
+        if (!owned) return { ready: false, error: "repo" };
 
-    // Two accounts on one project would overwrite each other's key.
-    const others = await prisma.ciBackend.findMany({
-        where: { ownerId, provider, connectionId: { not: connection.id } },
-        select: { config: true },
-        take: CI_BACKENDS_MOST
-    });
-    const place = (value: unknown) => {
-        const held = value as Partial<Record<"projectSlug" | "organization" | "clusterId", string>>;
-        return held.projectSlug ?? `${held.organization}/${held.clusterId}`;
-    };
-    if (others.some((other) => place(other.config) === place(config))) return { ready: false, error: "taken" };
+        // Two accounts on one project would overwrite each other's key.
+        const others = await prisma.ciBackend.findMany({
+            where: { ownerId, provider, connectionId: { not: connection.id } },
+            select: { config: true },
+            take: CI_BACKENDS_MOST
+        });
+        const place = (value: unknown) => {
+            const held = value as Partial<Record<"projectSlug" | "organization" | "clusterId", string>>;
+            return held.projectSlug ?? `${held.organization}/${held.clusterId}`;
+        };
+        if (others.some((other) => place(other.config) === place(config))) return { ready: false, error: "taken" };
+    }
 
     const key = randomBytes(32).toString("base64url");
     const blob = encryptSecret(key, loadEnv().POLARIS_MASTER_KEY);
@@ -263,7 +269,7 @@ export async function saveCiBackend(
         action: "runner.backend.save",
         targetType: "ciBackend",
         targetId: row.id,
-        metadata: { provider, repo: config.repo }
+        metadata: { provider, ...(repo ? { repo } : {}) }
     });
 
     try {
@@ -281,7 +287,11 @@ export async function saveCiBackend(
     } catch (caught) {
         const failure = caught instanceof CiProviderError ? caught.failure : "setup";
         await prisma.ciBackend.update({ where: { id: row.id }, data: { lastFailure: failure } });
-        return { ready: false, error: caught instanceof Error ? caught.message : "setup" };
+        return {
+            ready: false,
+            error: caught instanceof Error ? caught.message : "setup",
+            code: caught instanceof CiProviderError ? caught.code : undefined
+        };
     }
 }
 

@@ -24,6 +24,9 @@ import { vercelUser } from "@/lib/integrations/vercel-api";
 import { railwayAccount } from "@/lib/integrations/railway-api";
 import { circleciAccount } from "@/lib/runners/backends/circleci";
 import { buildkiteAccount } from "@/lib/runners/backends/buildkite";
+import type { NamespaceKey } from "@/lib/i18n/types";
+import { groundboxAccount } from "@/lib/runners/backends/groundbox";
+import { CiProviderError } from "@/lib/runners/backends/http";
 import { readAccount, ForgeError } from "@/lib/forges/client";
 import { forgeAddress, GITLAB_COM, type ForgeKind } from "@/lib/forges/address";
 import { readGitlabAccount } from "@/lib/code-review/gitlab-api";
@@ -91,6 +94,7 @@ const TOKEN_ACCOUNTS: Readonly<
     },
     circleci: (token) => circleciAccount(token),
     buildkite: (token) => buildkiteAccount(token),
+    groundbox: (token) => groundboxAccount(token),
     railway: async (token) => {
         const account = await railwayAccount(token);
         return {
@@ -203,6 +207,11 @@ export async function connectTokenAction(
     } catch (caught) {
         if (caught instanceof ConnectionClaimedError || caught instanceof ConnectionLimitError) {
             return { error: caught.message };
+        }
+        if (caught instanceof CiProviderError && caught.code) {
+            const t = await getTranslations("runnerBackends");
+            const key = `groundbox.errors.${caught.code}` as NamespaceKey<"runnerBackends">;
+            if (t.has(key)) return { error: t(key) };
         }
         return {
             error:

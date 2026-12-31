@@ -3135,7 +3135,7 @@ export const APP_SUBAPPS: AppSubapp[] = [
                 href: "/apps/runners/providers",
                 needs: "system.manage",
                 icon: Cloud,
-                keywords: ["circleci", "buildkite", "fallback", "rotation", "groups", "minutes"]
+                keywords: ["circleci", "buildkite", "groundbox", "fallback", "rotation", "groups", "minutes"]
             },
             {
                 label: "Runs", // i18n-ignore

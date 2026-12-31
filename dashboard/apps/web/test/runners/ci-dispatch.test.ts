@@ -99,6 +99,19 @@ describe("placing a queued job", () => {
         expect(db.ciBackendGroup.update).toHaveBeenCalledWith({ where: { id: "g" }, data: { turn: { increment: 1 } } });
     });
 
+    it("hands a machine that carries the runner the job itself, and waits as long as it is told", async () => {
+        Object.assign(driver, { prebuilt: true });
+        driver.start.mockRejectedValue(new CiProviderError("rate", 429, "slow down", { retryAfterMs: 3_600_000 }));
+        const before = Date.now();
+        await placeGroupedJobs(pool, [target], new Map(), own(), clock);
+        expect(driver.start).toHaveBeenCalledWith(
+            expect.objectContaining({ sealed: "", job: expect.objectContaining({ id: "job", jitConfig: "Sk" }) })
+        );
+        const { cooldownUntil } = db.ciBackend.update.mock.calls[0]![0].data;
+        expect(cooldownUntil.getTime()).toBeGreaterThanOrEqual(before + 3_600_000);
+        Object.assign(driver, { prebuilt: undefined });
+    });
+
     it("removes the registration, cools the refusing member and moves on", async () => {
         driver.start.mockRejectedValue(new CiProviderError("quota", 402, "out of credits"));
         const machine = own();

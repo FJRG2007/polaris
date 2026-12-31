@@ -29,12 +29,17 @@ import {
     CI_GROUP_MODES,
     CI_PROVIDER_NAMES,
     CIRCLECI_RESOURCE_CLASSES,
+    GROUNDBOX_MINUTES_MOST,
+    GROUNDBOX_PLATFORMS,
+    GROUNDBOX_SIZES,
     buildkiteConfigSchema,
     ciGroupInputSchema,
     circleciConfigSchema,
+    groundboxConfigSchema,
     memberKey,
     type CiGroupMember,
-    type CiGroupMode
+    type CiGroupMode,
+    type GroundboxPlatform
 } from "@polaris/core";
 
 type Translator = ReturnType<typeof useTranslations<"runnerBackends">>;
@@ -45,6 +50,14 @@ interface Pool {
     name: string;
     groupId: string | null;
 }
+
+// i18n-ignore system names
+const PLATFORM_NAMES: Record<GroundboxPlatform, string> = {
+    linux: "Linux x64",
+    arm64: "Linux arm64",
+    macos: "macOS",
+    windows: "Windows"
+};
 
 /** A month of machine-medium time on CircleCI's free plan. */
 const CIRCLECI_FREE_MINUTES = 3000;
@@ -106,6 +119,22 @@ export function ProvidersView({
             return <Badge variant="warning">{t("failures.quota")}</Badge>;
         }
         return <Badge variant="success">{t("accounts.ready")}</Badge>;
+    }
+
+    /** What Groundbox refused, with what to do about it. */
+    function blocker(entry: CiAccountView) {
+        const backend = entry.backend;
+        if (entry.provider !== "groundbox" || !backend || (backend.ready && !backend.cooldownUntil)) return null;
+        const failure = backend.lastFailure;
+        if (failure !== "plan" && failure !== "platform" && failure !== "size" && failure !== "closed") return null;
+        const config = groundboxConfigSchema.safeParse(backend.config);
+        return (
+            <p className="w-full text-xs text-muted-foreground">
+                {t(`groundbox.errors.${failure === "closed" ? "runners" : failure}` as Key, {
+                    platform: PLATFORM_NAMES[config.success ? config.data.platform : "linux"]
+                })}
+            </p>
+        );
     }
 
     return (
@@ -172,6 +201,7 @@ export function ProvidersView({
                                                 <Trash2 className="size-4" />
                                             </Button>
                                         ) : null}
+                                        {blocker(entry)}
                                     </CardBody>
                                 </Card>
                             </li>
@@ -278,28 +308,38 @@ function AccountDialog({
     const [error, setError] = useState<string | null>(null);
     const circle = account.provider === "circleci";
     const github = account.provider === "github";
+    const groundbox = account.provider === "groundbox";
     const held = (account.backend?.config ?? {}) as Record<string, string | undefined>;
-    const [fields, setFields] = useState<Record<string, string>>({
-        repo: held.repo ?? repos[0] ?? "",
-        ...(circle
+    const [fields, setFields] = useState<Record<string, string>>(
+        groundbox
             ? {
-                  projectSlug: held.projectSlug ?? "",
-                  branch: held.branch ?? "main",
-                  resourceClass: held.resourceClass ?? "medium"
+                  platform: held.platform ?? "linux",
+                  vcpus: String(held.vcpus ?? 4),
+                  maxMinutes: String(held.maxMinutes ?? GROUNDBOX_MINUTES_MOST)
               }
             : {
-                  organization: held.organization ?? "",
-                  clusterId: held.clusterId ?? "",
-                  queue: held.queue ?? "",
-                  arch: held.arch ?? "x64"
-              })
-    });
+                repo: held.repo ?? repos[0] ?? "",
+                ...(circle
+                    ? {
+                          projectSlug: held.projectSlug ?? "",
+                          branch: held.branch ?? "main",
+                          resourceClass: held.resourceClass ?? "medium"
+                      }
+                    : {
+                          organization: held.organization ?? "",
+                          clusterId: held.clusterId ?? "",
+                          queue: held.queue ?? "",
+                          arch: held.arch ?? "x64"
+                      })
+              }
+    );
     const [minutes, setMinutes] = useState(
         account.backend ? String(account.backend.monthlyMinutes ?? "") : circle ? String(CIRCLECI_FREE_MINUTES) : ""
     );
 
     const config = Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, value.trim()]));
-    const valid = github || (circle ? circleciConfigSchema : buildkiteConfigSchema).safeParse(config).success;
+    const schema = groundbox ? groundboxConfigSchema : circle ? circleciConfigSchema : buildkiteConfigSchema;
+    const valid = github || schema.safeParse(config).success;
     const limit = minutes.trim() === "" ? null : Number(minutes);
     const limitValid = limit === null || (Number.isInteger(limit) && limit > 0);
 
@@ -346,11 +386,17 @@ function AccountDialog({
                         {serviceName(t, account)} - {account.label}
                     </DialogTitle>
                     <DialogDescription>
-                        {github ? t("github.steps") : circle ? t("circleci.steps") : t("buildkite.steps")}
+                        {github
+                            ? t("github.steps")
+                            : groundbox
+                              ? t("groundbox.steps")
+                              : circle
+                                ? t("circleci.steps")
+                                : t("buildkite.steps")}
                     </DialogDescription>
                 </DialogHeader>
                 <div className="flex flex-col gap-3">
-                    {github ? null : repos.length === 0 ? (
+                    {github || groundbox ? null : repos.length === 0 ? (
                         <p className="text-sm text-muted-foreground">{t("errors.noRepo")}</p>
                     ) : (
                         <Labeled label={t("fields.repo")} hint={circle ? t("circleci.repo") : t("buildkite.repo")}>
@@ -361,7 +407,35 @@ function AccountDialog({
                             />
                         </Labeled>
                     )}
-                    {github ? null : circle ? (
+                    {github ? null : groundbox ? (
+                        <>
+                            <Labeled label={t("fields.platform")} hint={t("hints.platform")}>
+                                <Select
+                                    value={fields.platform ?? "linux"}
+                                    onValueChange={(value) => {
+                                        const sizes = GROUNDBOX_SIZES[value as GroundboxPlatform];
+                                        setFields((current) => ({
+                                            ...current,
+                                            platform: value,
+                                            // A size the new system does not sell moves to one it does.
+                                            vcpus: sizes.includes(Number(current.vcpus))
+                                                ? (current.vcpus ?? "")
+                                                : String(sizes[0])
+                                        }));
+                                    }}
+                                    options={GROUNDBOX_PLATFORMS.map((value) => ({
+                                        value,
+                                        label: PLATFORM_NAMES[value]
+                                    }))}
+                                />
+                            </Labeled>
+                            {choice(
+                                "vcpus",
+                                GROUNDBOX_SIZES[(fields.platform ?? "linux") as GroundboxPlatform].map(String)
+                            )}
+                            {text("maxMinutes")}
+                        </>
+                    ) : circle ? (
                         <>
                             {text("projectSlug")}
                             {text("branch")}
