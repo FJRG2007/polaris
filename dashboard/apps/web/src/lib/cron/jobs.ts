@@ -60,6 +60,7 @@ import { sweepEndedFriendRequestNotices } from "@/lib/friends-service";
 import { probeAllDomains } from "@/lib/domain-health-probe";
 import { tickServiceCrons } from "@/lib/deploy/service-cron";
 import { tickSessionSchedules } from "@/lib/agents/session-schedules";
+import { tickAlwaysOn } from "@/lib/polar/always-on/engine";
 import { tickDeployAutomations } from "@/lib/deploy/automations";
 import { evaluateAlarms } from "@/lib/watch/alarm-evaluator";
 import { scanServiceUpdates } from "@/lib/deploy/update-scan";
@@ -887,6 +888,14 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         everyMs: MINUTE,
         leaseMs: null,
         run: () => tickSessionSchedules()
+    },
+    {
+        key: "polar-always-on",
+        // Every minute. Not leased: every wake and run is claimed by a
+        // compare-and-set on its own row, so two processes cannot take one.
+        everyMs: MINUTE,
+        leaseMs: null,
+        run: () => tickAlwaysOn()
     },
     {
         key: "deploy-automations",

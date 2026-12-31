@@ -1,0 +1,68 @@
+/**
+ * Answering what an agent held back. Only the person the run was for answers;
+ * an approved call runs once, as them, still under the agent's rules and their
+ * permissions as they are now. Server-only.
+ */
+
+import { z } from "zod";
+import { alwaysOnDb } from "./db";
+import { agentForUser } from "./access";
+
+export type AnswerRefusal = "not_found" | "gone";
+
+export async function answerApproval(userId: string, approvalId: string, approve: boolean): Promise<AnswerRefusal | null> {
+    if (!z.string().uuid().safeParse(approvalId).success) return "not_found";
+    const db = alwaysOnDb();
+    const row = await db.polarAgentApproval.findFirst({ where: { id: approvalId, userId } });
+    if (!row) return "not_found";
+    // Sharing withdrawn since the call was held: nothing runs.
+    const found = await agentForUser(userId, row.agentId);
+    if (!found) return "not_found";
+    const claimed = await db.polarAgentApproval.updateMany({
+        where: { id: row.id, status: "pending" },
+        data: { status: approve ? "approved" : "denied", answeredAt: new Date() }
+    });
+    if (claimed.count === 0) return "gone";
+    if (!approve) return null;
+    let ok = false;
+    let result = "";
+    try {
+        ({ ok, result } = await runHeld(userId, found.agent, row));
+    } catch (error) {
+        console.error(`polar: an approved call of the agent ${row.agentId} failed:`, error);
+    }
+    await db.polarAgentApproval.updateMany({
+        where: { id: row.id },
+        data: { status: ok ? "done" : "failed", result: result.slice(0, 2_000) }
+    });
+    return null;
+}
+
+async function runHeld(
+    userId: string,
+    agent: import("./db").AgentRecord,
+    row: import("./db").ApprovalRecord
+): Promise<{ ok: boolean; result: string }> {
+    const [{ actingUser }, { polarAccessFor }, plan, { agentToolkit }, { PLAIN_TURN }] = await Promise.all([
+        import("@/lib/mcp/acting-user"),
+        import("@/lib/polar/access"),
+        import("@/lib/polar/turn-plan"),
+        import("./toolkit"),
+        import("@/lib/polar/automatic")
+    ]);
+    const user = await actingUser(userId);
+    const access = user ? await polarAccessFor(userId) : null;
+    if (!user || !access?.use) return { ok: false, result: "" };
+    // A model is only needed to know which web tools exist and for hooks.
+    const planned = await plan.planPolarTurn(userId, await plan.lastPolarChoice(userId), PLAIN_TURN, access);
+    const resolved = typeof planned === "string" ? planned : planned.resolved;
+    if (typeof resolved === "string") return { ok: false, result: "" };
+    const run = await alwaysOnDb().polarAgentRun.findFirst({ where: { id: row.runId } });
+    const toolkit = await agentToolkit({ agent, user, access, resolved, threadId: run?.threadId ?? row.runId });
+    const tool = toolkit.tools[row.tool];
+    if (!tool?.execute) return { ok: false, result: "" };
+    const output = (await tool.execute(row.input as never, { toolCallId: row.id, messages: [] } as never)) as
+        | { ok?: boolean; text?: string }
+        | undefined;
+    return { ok: output?.ok !== false, result: typeof output?.text === "string" ? output.text : JSON.stringify(output ?? null) };
+}
