@@ -186,14 +186,14 @@
             "toggleHistory": "Show or hide your sessions",
             "toggleWorkspace": "Show or hide files and changes",
             "help": "Show the shortcuts",
-            "newTab": "New tab",
-            "closeTab": "Close the tab",
+            "newTab": "Open new tab",
+            "closeTab": "Close open tab",
             "reopenTab": "Reopen the last closed tab",
-            "nextTab": "Next tab",
-            "previousTab": "Previous tab",
+            "nextTab": "Go to the next tab",
+            "previousTab": "Go to the previous tab",
             "splitRight": "Split to the right",
             "splitDown": "Split below",
-            "nextPane": "Next pane",
+            "nextPane": "Go to the next pane",
             "previousPane": "Previous pane"
         },
         "notes": {
@@ -225,7 +225,7 @@
         "codeComposer": "Writing",
         "codePanels": "Panels",
         "notesPages": "Notes",
-        "codeTabs": "Tabs"
+        "codeTabs": "Polar tabs"
     },
     "apps": {
         "general": "Everywhere",

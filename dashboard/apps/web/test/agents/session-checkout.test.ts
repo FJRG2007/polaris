@@ -1,0 +1,176 @@
+/** Working on a checkout by hand, against real git in a folder of its own. */
+
+import os from "node:os";
+import fs from "node:fs";
+import path from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+const place = vi.hoisted(() => ({ workdir: "" }));
+vi.mock("@/lib/agents/session-review", () => ({
+    machineOf: async () => ({ workdir: place.workdir, hasMachine: true })
+}));
+vi.mock("@/lib/agents/session-live", () => ({ touchSession: vi.fn() }));
+vi.mock("@/lib/agents/session-files", async () => ({
+    checkoutPath: (raw: string) => {
+        const at = raw.trim().replace(/^\.\/+/, "");
+        return !at || at.startsWith("/") || at.split("/").some((part) => part === ".." || part === "")
+            ? null
+            : at;
+    }
+}));
+vi.mock("@/lib/agents/session-runtime", () => ({
+    runInSession: async (_id: string, script: string) => {
+        const ran = spawnSync("sh", ["-s"], { input: script, encoding: "utf8" });
+        return { code: ran.status ?? 1, output: ran.stdout };
+    }
+}));
+
+import * as checkout from "@/lib/agents/session-checkout";
+import { parseStatus } from "@/lib/agents/checkout-status";
+
+/** Starting a shell and git takes many seconds on a busy Windows machine. */
+const SLOW = 240_000;
+const session = { id: "s1", state: "idle", place: "local" } as never;
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "checkout-"));
+const repo = path.join(root, "work").replaceAll("\\", "/");
+const git = (...args: string[]) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" }).trim();
+const at = (name: string) => path.join(repo, name);
+const read = (name: string) => fs.readFileSync(at(name), "utf8");
+const status = async () => {
+    const answer = await checkout.sessionGitStatus(session);
+    if (!answer.ok) throw new Error(answer.problem);
+    return answer.status;
+};
+
+beforeAll(() => {
+    execFileSync("git", ["init", "-q", "--bare", "-b", "main", path.join(root, "far")]);
+    execFileSync("git", ["init", "-q", "-b", "main", repo]);
+    for (const [key, value] of [
+        ["user.name", "Example"],
+        ["user.email", "example@example.com"],
+        ["core.autocrlf", "false"],
+        ["commit.gpgsign", "false"]
+    ])
+        git("config", key!, value!);
+    git("remote", "add", "origin", path.join(root, "far").replaceAll("\\", "/"));
+    fs.writeFileSync(at("a.ts"), "one\n");
+    fs.writeFileSync(at("b.ts"), "two\n");
+    git("add", "-A");
+    git("commit", "-qm", "first");
+    place.workdir = repo;
+}, SLOW);
+afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+
+describe("a file saved from the editor", () => {
+    it("is written when nobody touched it since, and refused when the agent did", async () => {
+        const opened = await checkout.fileVersion(session, "a.ts");
+        const text = "it's $HOME `pwd` \"é\" \\n\r\nno newline at the end";
+        const saved = await checkout.writeSessionFile(session, { path: "a.ts", text, version: opened!, force: false });
+        expect(saved).toMatchObject({ ok: true });
+        expect(read("a.ts")).toBe(text);
+
+        fs.writeFileSync(at("a.ts"), "the agent's\n");
+        const stale = saved.ok ? saved.version : "";
+        const refused = await checkout.writeSessionFile(session, { path: "a.ts", text: "mine", version: stale, force: false });
+        expect(refused).toMatchObject({ ok: false, problem: "changed" });
+        expect(read("a.ts")).toBe("the agent's\n");
+        expect(
+            await checkout.writeSessionFile(session, { path: "a.ts", text: "mine", version: stale, force: true })
+        ).toMatchObject({ ok: true });
+        expect(read("a.ts")).toBe("mine");
+        expect(fs.readdirSync(repo).filter((name) => name.includes("polaris"))).toEqual([]);
+    }, SLOW);
+
+    it("never leaves the checkout, nor touches git's own folder", async () => {
+        for (const name of ["../out", "/etc/passwd", ".git/config", "src/.GIT/hooks/x", "-rf", "a//b"])
+            expect(
+                await checkout.writeSessionFile(session, { path: name, text: "", version: "-", force: true })
+            ).toEqual({ ok: false, problem: "path" });
+    });
+});
+
+describe("files moved about", () => {
+    it("makes, copies, moves and deletes, and never over something there", async () => {
+        const make = (name: string) =>
+            checkout.writeSessionFile(session, { path: name, text: "", version: "-", force: false });
+        expect(await make("src/new file.ts")).toMatchObject({ ok: true });
+        expect(await make("b.ts")).toMatchObject({ ok: false, problem: "changed" });
+        const move = (from: string, to: string, copy = false) =>
+            checkout.moveSessionPath(session, { from, to, copy });
+        expect(await move("src/new file.ts", "b.ts")).toEqual({ ok: false, problem: "exists" });
+        expect(await move("src", "src/deep")).toEqual({ ok: false, problem: "inside" });
+        expect(await move("src", "lib", true)).toEqual({ ok: true });
+        expect(await move("lib/new file.ts", "lib/other.ts")).toEqual({ ok: true });
+        expect(fs.readdirSync(at("lib"))).toEqual(["other.ts"]);
+        expect(await checkout.deleteSessionPaths(session, ["src", "lib"])).toEqual({ ok: true });
+        expect(fs.existsSync(at("src")) || fs.existsSync(at("lib"))).toBe(false);
+    }, SLOW);
+});
+
+describe("git by hand", () => {
+    it("goes from a changed file to a pushed commit", async () => {
+        git("checkout", "-q", "--", ".");
+        fs.writeFileSync(at("a.ts"), "changed\n");
+        fs.writeFileSync(at("new é.ts"), "new\n");
+        fs.rmSync(at("b.ts"));
+        expect(await status()).toMatchObject({
+            branch: "main",
+            upstream: null,
+            hasRemote: true,
+            doing: null,
+            staged: [],
+            changed: [
+                { path: "a.ts", code: "modified" },
+                { path: "b.ts", code: "deleted" }
+            ],
+            untracked: ["new é.ts"],
+            truncated: false
+        });
+        expect(await checkout.commitSession(session, { message: "x", all: false, amend: false })).toEqual({
+            ok: false,
+            problem: "nothing"
+        });
+        const paths = (step: "stage" | "unstage" | "discard", ...names: string[]) =>
+            checkout.gitPaths(session, { step, paths: names });
+        expect(await paths("stage", "a.ts", "new é.ts")).toEqual({ ok: true });
+        expect(await paths("unstage", "new é.ts")).toEqual({ ok: true });
+        expect(await paths("discard", "b.ts", "new é.ts")).toEqual({ ok: true });
+        expect(await status()).toMatchObject({
+            staged: [{ path: "a.ts", code: "modified" }],
+            changed: [],
+            untracked: []
+        });
+        const message = "Say it's \"done\"\n\nWith $HOME in it";
+        expect(await checkout.commitSession(session, { message, all: false, amend: false })).toMatchObject({ ok: true });
+        expect(git("log", "-1", "--format=%B")).toBe(message);
+        expect(await checkout.syncSession(session, "push")).toEqual({ ok: true });
+        expect(await status()).toMatchObject({ upstream: "origin/main", ahead: 0, behind: 0, staged: [] });
+    }, SLOW);
+});
+
+describe("git's status", () => {
+    const about = { doing: "merge", hasRemote: true, total: 5 };
+    it("reads renames, conflicts and names with spaces", () => {
+        const hash = "0".repeat(40);
+        const output = [
+            "# branch.head (detached)",
+            "# branch.ab +2 -3",
+            `2 R. N... 100644 100644 100644 ${hash} ${hash} R100 new name.ts`,
+            "old name.ts",
+            `u UD N... 100644 100644 000000 100644 ${hash} ${hash} ${hash} both of us.ts`,
+            "? half a na"
+        ].join("\0");
+        expect(parseStatus(output, about)).toMatchObject({
+            branch: null,
+            ahead: 2,
+            behind: 3,
+            doing: "merge",
+            staged: [{ path: "new name.ts", from: "old name.ts", code: "renamed" }],
+            conflicts: [{ path: "both of us.ts", code: "deletedByThem" }],
+            untracked: [],
+            truncated: false
+        });
+        expect(parseStatus(output, { ...about, total: 9 }).truncated).toBe(true);
+    });
+});

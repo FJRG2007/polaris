@@ -38,7 +38,7 @@ function wordStarts(text: string, folded: string): number[] {
     return starts;
 }
 
-/** Edits (a swap of neighbours counting as one) from `query` to the closest
+/** Edits (a swap of neighbors counting as one) from `query` to the closest
  *  start of `word`, or `budget + 1` when past it. */
 function typoDistance(query: string, word: string, budget: number): number {
     let previous: number[] = [];

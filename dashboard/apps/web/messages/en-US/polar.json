@@ -5254,7 +5254,7 @@
         "tabs": "Open tabs",
         "pane": "Pane",
         "chat": "Chat",
-        "newTab": "New tab",
+        "newTab": "Open new tab",
         "newChat": "New chat",
         "newTask": "New task",
         "close": "Close",
@@ -5269,7 +5269,7 @@
         "unpin": "Unpin tab",
         "color": "Tab color",
         "paneMenu": "Pane options",
-        "splitRight": "Split right",
+        "splitRight": "Split to the right",
         "splitDown": "Split down",
         "moveRight": "Move to a pane on the right",
         "moveDown": "Move to a pane below",
@@ -5306,7 +5306,7 @@
             "orange": "Orange",
             "yellow": "Yellow",
             "green": "Green",
-            "teal": "Teal",
+            "teal": "Turquoise",
             "gray": "Gray"
         },
         "dock": {
@@ -5436,7 +5436,7 @@
             "skills": "Skills",
             "agentCommands": "Agent commands",
             "servers": "Connected servers",
-            "tools": "Tools",
+            "tools": "MCP tools",
             "prompts": "Server prompts",
             "files": "Files",
             "chats": "Conversations",
@@ -5457,11 +5457,11 @@
             "person": "Person",
             "resource": "Resource",
             "prompt": "Prompt",
-            "tool": "Tool"
+            "tool": "MCP tool"
         },
         "server": {
             "use": "Use in this conversation",
-            "on": "On",
+            "on": "Turned on",
             "off": "Off here",
             "offHint": "Off in this conversation. Turn it on to use its tools.",
             "offEverywhere": "Off in Connectors",

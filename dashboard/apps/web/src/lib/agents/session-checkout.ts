@@ -1,0 +1,202 @@
+/**
+ * Working on a session's checkout by hand while the agent works on it too:
+ * saving a file, moving files about, and git from staging to a push. The shell
+ * is in `checkout-scripts.ts`; this decides who runs it, checks every path, and
+ * turns what it said into an answer a screen can word.
+ *
+ * Only while the session runs. One on the person's own computer is read
+ * through its desktop, which takes no writes, and says so.
+ */
+
+import * as core from "@polaris/core";
+import { machineOf } from "./session-review";
+import { touchSession } from "./session-live";
+import * as scripts from "./checkout-scripts";
+import { checkoutPath } from "./session-files";
+import { runInSession } from "./session-runtime";
+import { constants, gunzipSync } from "node:zlib";
+import type { SessionView } from "./session-service";
+import { parseStatus, type CheckoutStatus } from "./checkout-status";
+
+/** Why nothing was done. The screen has a sentence for each. */
+export const CHECKOUT_PROBLEMS = [
+    "over",
+    "computer",
+    "unreachable",
+    "nocheckout",
+    "path",
+    "link",
+    "folder",
+    "exists",
+    "inside",
+    "gone",
+    "tooLarge",
+    "conflicts",
+    "nothing",
+    "detached",
+    "behind",
+    "diverged",
+    "dirty",
+    "untracked",
+    "protected",
+    "denied",
+    "failed"
+] as const;
+export type CheckoutProblem = (typeof CHECKOUT_PROBLEMS)[number];
+
+export type CheckoutAnswer<T> =
+    | ({ readonly ok: true } & T)
+    | { readonly ok: false; readonly problem: CheckoutProblem };
+
+export type WriteAnswer =
+    | CheckoutAnswer<{ version: string }>
+    /** Somebody else, most likely the agent, wrote it since it was opened. */
+    | { readonly ok: false; readonly problem: "changed"; readonly version: string };
+
+export type CommitAnswer =
+    | CheckoutAnswer<{ commit: string }>
+    /** git, or a hook of the repository, said no: its own words. */
+    | { readonly ok: false; readonly problem: "refused"; readonly said: string };
+
+const no = (problem: CheckoutProblem) => ({ ok: false, problem }) as const;
+
+function problemOf(word: string | undefined): CheckoutProblem {
+    return CHECKOUT_PROBLEMS.find((each) => each === word) ?? "failed";
+}
+
+type Said = NonNullable<ReturnType<typeof scripts.saidBy>>;
+
+/** Run a script in the checkout, or say why it cannot be. */
+async function run(
+    session: SessionView,
+    script: (workdir: string) => string,
+    writes = true
+): Promise<{ said: Said } | { problem: CheckoutProblem }> {
+    if (core.isSessionOver(session.state)) return { problem: "over" };
+    if (session.place === "computer") return { problem: "computer" };
+    try {
+        const machine = await machineOf(session.id);
+        if (!machine.hasMachine) return { problem: "nocheckout" };
+        const said = scripts.saidBy((await runInSession(session.id, script(machine.workdir))).output);
+        if (!said) return { problem: "unreachable" };
+        // Everybody looking at the session reads its files and changes again.
+        if (writes) touchSession(session.id);
+        return { said };
+    } catch (error) {
+        console.error(`polaris: could not work on the checkout of session ${session.id}:`, error);
+        return { problem: "unreachable" };
+    }
+}
+
+/** For a script whose only good answer is "done". */
+async function step(
+    session: SessionView,
+    script: (workdir: string) => string
+): Promise<CheckoutAnswer<object>> {
+    const ran = await run(session, script);
+    if ("problem" in ran) return no(ran.problem);
+    return ran.said.word === "done" ? { ok: true } : no(problemOf(ran.said.word));
+}
+
+/** Every path checked, or null when one is not a path inside the checkout.
+ *  `.git` is git's own and nobody's to edit. */
+export function checkedPaths(paths: readonly string[]): string[] | null {
+    if (paths.length === 0 || paths.length > scripts.MAX_PATHS) return null;
+    const checked: string[] = [];
+    for (const each of paths) {
+        const path = checkoutPath(each)?.replace(/\/+$/, "");
+        if (!path || path.startsWith("-") || path.split("/").some((part) => part.toLowerCase() === ".git"))
+            return null;
+        checked.push(path);
+    }
+    return checked;
+}
+
+/** What a file is now, for the editor to save against. "-" when it is not there. */
+export async function fileVersion(session: SessionView, rawPath: string): Promise<string | null> {
+    const [path] = checkedPaths([rawPath]) ?? [];
+    if (!path) return null;
+    const ran = await run(session, (workdir) => scripts.versionScript(workdir, path), false);
+    return "said" in ran && ran.said.word === "version" ? ran.said.rest : null;
+}
+
+export async function writeSessionFile(
+    session: SessionView,
+    input: { path: string; text: string; version: string; force: boolean }
+): Promise<WriteAnswer> {
+    const [path] = checkedPaths([input.path]) ?? [];
+    if (!path) return no("path");
+    if (Buffer.byteLength(input.text, "utf8") > scripts.MAX_WRITE_BYTES) return no("tooLarge");
+    const ran = await run(session, (workdir) => scripts.writeScript({ ...input, workdir, path }));
+    if ("problem" in ran) return no(ran.problem);
+    const { word, rest } = ran.said;
+    if (word === "written") return { ok: true, version: rest };
+    if (word === "changed") return { ok: false, problem: "changed", version: rest };
+    return no(problemOf(word));
+}
+
+export async function makeSessionFolder(session: SessionView, rawPath: string) {
+    const [path] = checkedPaths([rawPath]) ?? [];
+    return path ? step(session, (workdir) => scripts.makeFolderScript(workdir, path)) : no("path");
+}
+
+export async function moveSessionPath(
+    session: SessionView,
+    input: { from: string; to: string; copy: boolean }
+) {
+    const [from, to] = checkedPaths([input.from, input.to]) ?? [];
+    if (!from || !to) return no("path");
+    return step(session, (workdir) => scripts.moveScript({ workdir, from, to, copy: input.copy }));
+}
+
+export async function deleteSessionPaths(session: SessionView, rawPaths: readonly string[]) {
+    const paths = checkedPaths(rawPaths);
+    return paths ? step(session, (workdir) => scripts.deleteScript(workdir, paths)) : no("path");
+}
+
+export async function sessionGitStatus(
+    session: SessionView
+): Promise<CheckoutAnswer<{ status: CheckoutStatus }>> {
+    const ran = await run(session, scripts.statusScript, false);
+    if ("problem" in ran) return no(ran.problem);
+    const { word, rest, after } = ran.said;
+    if (word !== "status") return no(problemOf(word));
+    const [doing = "none", remote, total = "0"] = rest.split(" ");
+    let text: string;
+    try {
+        // Cut at the end when the list is very long: what came through is read.
+        text = gunzipSync(Buffer.from(after, "base64"), {
+            finishFlush: constants.Z_SYNC_FLUSH
+        }).toString("utf8");
+    } catch {
+        return no("unreachable");
+    }
+    return {
+        ok: true,
+        status: parseStatus(text, { doing, hasRemote: remote === "yes", total: Number(total) || 0 })
+    };
+}
+
+export async function gitPaths(
+    session: SessionView,
+    input: { step: scripts.GitStep; paths: readonly string[] }
+) {
+    const paths = checkedPaths(input.paths);
+    return paths ? step(session, (workdir) => scripts.pathsScript(workdir, input.step, paths)) : no("path");
+}
+
+export async function commitSession(
+    session: SessionView,
+    input: { message: string; all: boolean; amend: boolean }
+): Promise<CommitAnswer> {
+    const ran = await run(session, (workdir) => scripts.commitScript({ ...input, workdir }));
+    if ("problem" in ran) return no(ran.problem);
+    const { word, rest, after } = ran.said;
+    if (word === "done") return { ok: true, commit: rest };
+    if (word === "refused") return { ok: false, problem: "refused", said: after };
+    return no(problemOf(word));
+}
+
+export async function syncSession(session: SessionView, which: scripts.SyncStep) {
+    return step(session, (workdir) => scripts.syncScript(workdir, which));
+}
