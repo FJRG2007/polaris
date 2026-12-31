@@ -135,7 +135,7 @@ pub struct ServiceSpec {
     /// Relative disk weight, 10-500, where the kernel supports it.
     #[serde(default)]
     pub blkio_weight: Option<u16>,
-    /// How much sooner than its neighbours the kernel ends this container when
+    /// How much sooner than its neighbors the kernel ends this container when
     /// memory runs out. Only ever raised, never lowered.
     #[serde(default)]
     pub oom_score_adj: Option<u16>,

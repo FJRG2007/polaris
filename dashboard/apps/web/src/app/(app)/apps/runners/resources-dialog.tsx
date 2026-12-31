@@ -10,7 +10,7 @@ import { runnerResourcesSchema } from "@polaris/core";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { RunnerPoolView } from "@/lib/runners/runner-service";
 import { resourceDraft, ResourceFields, toResources } from "./resources-fields";
-import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@polaris/ui";
+import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, useResetOnOpen } from "@polaris/ui";
 
 export function ResourcesDialog({ pool }: { pool: RunnerPoolView }) {
     const t = useTranslations("runners");
@@ -20,6 +20,11 @@ export function ResourcesDialog({ pool }: { pool: RunnerPoolView }) {
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const checked = runnerResourcesSchema.safeParse(toResources(draft));
+
+    useResetOnOpen(open, () => {
+        setDraft(resourceDraft(pool.resources));
+        setError(null);
+    });
 
     async function save() {
         if (!checked.success) return;
@@ -38,13 +43,7 @@ export function ResourcesDialog({ pool }: { pool: RunnerPoolView }) {
     return (
         <Dialog
             open={open}
-            onOpenChange={(next) => {
-                if (next) {
-                    setDraft(resourceDraft(pool.resources));
-                    setError(null);
-                }
-                setOpen(next);
-            }}
+            onOpenChange={setOpen}
         >
             <DialogTrigger asChild>
                 <Button size="icon" variant="ghost" aria-label={t("resources.title")} title={t("resources.title")}>
