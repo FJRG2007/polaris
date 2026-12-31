@@ -2,7 +2,9 @@
 
 /**
  * The cards of the devices screen, the way a home app shows them: an icon, a
- * large power button, the name, and the card itself opening the device.
+ * large power button and the name. A card that switches something on and off
+ * does that wherever it is pressed; its icon and its menu open the device, and
+ * a card with nothing to switch opens it from anywhere.
  *
  * A unit with several channels (the gangs of a wall switch, or a switch with a
  * backlight) is one wide card with a small toggle for each. Every press goes
@@ -174,6 +176,20 @@ export const DeviceCard = memo(function DeviceCard(props: DeviceCardProps) {
     const lit = devices.some((entry) => entry.online && entry.state === "on");
     const dimmed = devices.every((entry) => !entry.online) || ((power || multi) && !lit);
     const entry = entries[0]!;
+    // A card that switches something on and off does that wherever it is
+    // pressed, like a home app's tile; its icon and its menu still open it.
+    const switchAll = (on: boolean) => {
+        for (const item of devices) {
+            if (controlReason(item, operate, t)) continue;
+            if ((item.state === "on") !== on) onAct(item, on ? "turn-on" : "turn-off");
+        }
+    };
+    const toggles = (power || multi) && devices.some((item) => !controlReason(item, operate, t));
+    const press = toggles
+        ? () => {
+              if (busy === null) switchAll(!lit);
+          }
+        : () => onOpen(device);
 
     const actions: CardActions = {
         name: title,
@@ -210,8 +226,9 @@ export const DeviceCard = memo(function DeviceCard(props: DeviceCardProps) {
     const name = (
         <button
             type="button"
-            onClick={() => onOpen(device)}
+            onClick={press}
             title={title}
+            aria-pressed={toggles ? lit : undefined}
             className={cn(
                 "line-clamp-2 min-w-0 break-words text-start text-sm font-medium focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring",
                 STRETCH,
@@ -228,6 +245,7 @@ export const DeviceCard = memo(function DeviceCard(props: DeviceCardProps) {
             reorder={reorder}
             compact={compact}
             onOpen={() => onOpen(device)}
+            opens={toggles}
             className={dimmed ? "text-muted-foreground" : "text-foreground"}
         >
             <DeviceIcon kind={device.kind} className={compact ? "size-5" : "size-6"} />
@@ -247,12 +265,7 @@ export const DeviceCard = memo(function DeviceCard(props: DeviceCardProps) {
                     ? t("deviceCards.allName", { name: title })
                     : t("devicePanel.switchName", { name: device.name })
             }
-            onChange={(on) => {
-                for (const item of devices) {
-                    if (controlReason(item, operate, t)) continue;
-                    if ((item.state === "on") !== on) onAct(item, on ? "turn-on" : "turn-off");
-                }
-            }}
+            onChange={switchAll}
         />
     ) : power ? (
         <DeviceSwitch
@@ -351,7 +364,7 @@ export const DeviceCard = memo(function DeviceCard(props: DeviceCardProps) {
             )}
             <div className="mt-auto flex min-w-0 items-end gap-2">
                 <div
-                    onClick={() => onOpen(device)}
+                    onClick={press}
                     className={cn(ABOVE, "flex min-w-0 flex-1 flex-col gap-1")}
                 >
                     <span className="flex min-w-0 flex-wrap items-center gap-1">
@@ -703,6 +716,7 @@ function CardIcon({
     reorder,
     compact,
     onOpen,
+    opens,
     className,
     children
 }: {
@@ -711,11 +725,28 @@ function CardIcon({
     reorder: CardReorder | undefined;
     compact?: boolean;
     onOpen: () => void;
+    /** The rest of the card switches it, so the icon is what opens it. */
+    opens?: boolean;
     className?: string;
     children: ReactNode;
 }) {
     const t = usePlacesT();
     const box = cn(compact ? "size-9" : "size-11", "shrink-0 rounded-xl bg-muted", className);
+    if (!reorder && opens)
+        return (
+            <button
+                type="button"
+                onClick={onOpen}
+                aria-label={t("deviceCards.openName", { name })}
+                title={t("deviceCards.openName", { name })}
+                className={cn(
+                    "relative z-10 inline-flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    box
+                )}
+            >
+                {children}
+            </button>
+        );
     if (!reorder)
         return (
             <span className={cn("inline-flex items-center justify-center", box)}>{children}</span>

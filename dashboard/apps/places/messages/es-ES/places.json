@@ -2351,7 +2351,8 @@
         "emptyRoomBody": "Mueve uno aquí desde su menú.",
         "backlight": "Luz de fondo",
         "allName": "Encender o apagar todo {name}",
-        "channelName": "Encender o apagar {channel} de {name}"
+        "channelName": "Encender o apagar {channel} de {name}",
+        "openName": "Abrir {name}"
     },
     "devicesView": {
         "dismissBanner": "Descartar el aviso de {name}",
