@@ -62,6 +62,7 @@ vi.mock("@/components/logos", () => ({ IntegrationLogo: () => null }));
 
 const report = await import("@/lib/polar/usage-report");
 const { UsageReportData } = await import("@/app/(app)/polar/settings/polar-usage-report");
+const { UsageBreakdown } = await import("@/app/(app)/polar/settings/polar-usage-breakdown");
 
 const NOW = new Date("2026-10-15T10:30:00Z");
 
@@ -127,8 +128,11 @@ describe("Polar's usage report", () => {
             )
         );
         expect(markup).toContain("<svg");
-        expect(markup).toContain('href="/polar?thread=t1"');
-        expect(markup).toContain("Deleted chat");
+        const chats = renderToStaticMarkup(
+            withMessages(<UsageBreakdown report={result} providers={null} initial="conversation" />)
+        );
+        expect(chats).toContain('href="/polar?thread=t1"');
+        expect(chats).toContain("Deleted chat");
         expect(markup).toContain("1 answer has no published price");
         expect(markup).toContain("Response time by model");
         expect(markup).toContain("420 ms");
