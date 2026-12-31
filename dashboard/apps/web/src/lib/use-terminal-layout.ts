@@ -22,6 +22,17 @@ import {
 export const MAXIMIZED_DIALOG =
     "left-0 top-0 flex h-dvh max-h-none w-screen max-w-none translate-x-0 translate-y-0 flex-col rounded-none border-0 p-3 sm:p-4";
 
+/** The dialog's classes otherwise. The height is fixed, so a find bar, a note or
+ *  a second tab takes rows from the terminal instead of resizing the dialog,
+ *  which is centered and would move the text being read. */
+export const SHELL_DIALOG = "flex h-[min(44rem,85dvh)] max-w-3xl flex-col";
+
+/** Escape typed into a terminal is the shell's (vim, a pager, a prompt), never
+ *  the dialog's way to close. For `onEscapeKeyDown`. */
+export function keepEscapeInTerminal(event: { preventDefault: () => void }): void {
+    if (document.activeElement?.closest("[data-terminal-mount]")) event.preventDefault();
+}
+
 function readStored(): TerminalLayout {
     try {
         return parseTerminalLayout(window.localStorage.getItem(TERMINAL_LAYOUT_KEY));

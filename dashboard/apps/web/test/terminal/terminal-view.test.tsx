@@ -8,7 +8,7 @@
  */
 
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const terms: FakeTerminal[] = [];
 
@@ -136,6 +136,48 @@ describe("terminal view", () => {
         const padding = /(^|\s)p[xytrbse]?-\S+/;
         expect(mount!.className).not.toMatch(padding);
         expect(mount!.parentElement!.className).toMatch(padding);
+    });
+
+    // A dialog is positioned with a transform, so a `fixed` anchor inside it
+    // counted from the dialog's corner and the menu opened away from the pointer.
+    it("anchors the right-click menu outside the dialog it is shown in", async () => {
+        const transport: Transport = vi.fn(() => () => undefined);
+        render(
+            <div role="dialog">
+                <TerminalView transport={transport} transportKey="a" />
+            </div>
+        );
+        await waitFor(() => expect(transport).toHaveBeenCalled());
+        fireEvent.contextMenu(terms[0]!.parent!, { clientX: 40, clientY: 50 });
+        const anchor = await waitFor(() => {
+            const found = document.querySelector<HTMLElement>("[data-terminal-menu-anchor]");
+            expect(found).not.toBeNull();
+            return found!;
+        });
+        expect(anchor.closest("[role=dialog]")).toBeNull();
+        expect(anchor.style.left).toBe("40px");
+        expect(anchor.style.top).toBe("50px");
+    });
+
+    it("waits for the animation moving its box before opening the terminal", async () => {
+        let finish: () => void = () => undefined;
+        const finished = new Promise<void>((resolve) => (finish = resolve));
+        const animations = () => [
+            { finished, effect: { target: document.body, getComputedTiming: () => ({ endTime: 150 }) } }
+        ];
+        Object.defineProperty(document, "getAnimations", { configurable: true, value: animations });
+        try {
+            const transport: Transport = vi.fn(() => () => undefined);
+            render(<TerminalView transport={transport} transportKey="a" />);
+            await waitFor(() => expect(terms).toHaveLength(1));
+            expect(terms[0]!.parent).toBeNull();
+            expect(transport).not.toHaveBeenCalled();
+            finish();
+            await waitFor(() => expect(transport).toHaveBeenCalled());
+            expect(terms[0]!.parent).not.toBeNull();
+        } finally {
+            delete (document as { getAnimations?: unknown }).getAnimations;
+        }
     });
 
     it("tears the old connection down when the key changes", async () => {
