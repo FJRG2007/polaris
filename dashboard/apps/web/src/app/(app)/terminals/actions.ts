@@ -1,7 +1,7 @@
 "use server";
 
 /**
- * Your terminals (/account/terminals): listing, renaming and signing out the
+ * Your terminals (/terminals): listing, renaming and signing out the
  * Polaris Terminals this account signed in, and opening one - or one shared
  * with it - through the relay. Each action needs `terminal.control`, the same
  * permission the relay asks of a controller.
@@ -13,7 +13,7 @@ import { recordAudit } from "@/lib/audit-service";
 import { getTranslations } from "@/lib/i18n/request";
 import { newDeviceRefusal } from "@/lib/device-grace";
 import * as terminals from "@/lib/terminal/instances";
-import { localized } from "../security/action-messages";
+import { localized } from "@/app/(app)/account/security/action-messages";
 import { mintViewerTicket } from "@/lib/terminal/relay";
 
 const PERMISSION = "terminal.control";
@@ -54,12 +54,12 @@ export async function revokeTerminalAction(id: unknown): Promise<{ error?: strin
  */
 export async function openTerminalAction(
     id: unknown
-): Promise<{ ticket: string; access: terminals.TerminalView["access"] } | { error: string }> {
+): Promise<{ ticket: string; access: terminals.TerminalView["access"] } | { error: string; final?: boolean }> {
     const user = await requirePermission(PERMISSION);
     const t = await getTranslations("account");
     const parsed = idSchema.safeParse(id);
     const terminal = parsed.success ? await terminals.terminalFor(user.id, parsed.data) : null;
-    if (!terminal) return { error: t("terminals.errors.gone") };
+    if (!terminal) return { error: t("terminals.errors.gone"), final: true };
     if (!terminal.online) return { error: t("terminals.errors.offline") };
     return { ticket: await mintViewerTicket(user.id, terminal.id), access: terminal.access };
 }

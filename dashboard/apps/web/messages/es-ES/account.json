@@ -2776,7 +2776,6 @@
         "page": {
             "title": "Tus terminales",
             "intro": "Cada Polaris Terminal con tu sesión, y los que te han compartido. Abre uno para verlo o escribir en él desde aquí.",
-            "noAccess": "Tu rol no incluye acceder a terminales. Un administrador puede añadirlo a tu rol.",
             "linkTitle": "Terminal compartido"
         },
         "list": {
@@ -2804,8 +2803,7 @@
             "sharedOfflineHintNoName": "Aparece aquí cuando su dueño abra Polaris Terminal en ese equipo."
         },
         "open": {
-            "button": "Abrir",
-            "offline": "Abrir (sin conexión)"
+            "button": "Abrir"
         },
         "share": "Compartir",
         "rename": {
@@ -2840,13 +2838,16 @@
             "offline": "El terminal se desconectó. Vuelve aquí cuando se reconecte.",
             "busy": "Demasiadas personas lo están viendo ahora. Prueba de nuevo en un momento.",
             "notFound": "Ya no puedes acceder a este terminal.",
-            "closed": "La conexión se cerró. Cierra esto y vuelve a abrir el terminal.",
+            "closed": "Se cerró la conexión.",
             "failed": "No se pudo acceder al terminal. Prueba de nuevo.",
             "timeout": "Esa terminal no respondió a tiempo. Comprueba que está abierta en ese equipo y reintenta.",
             "notReady": "Polaris Terminal aún arranca en ese equipo o no tiene ventana. Ábrela y reintenta.",
             "refused": "Esa terminal se negó: {reason}",
             "linkIntro": "Compartido contigo con un enlace. Puedes mirarlo, no escribir.",
-            "retry": "Reintentar"
+            "retry": "Reintentar",
+            "waiting": "Se reconecta solo.",
+            "typeHere": "Teclear",
+            "back": "Terminales"
         },
         "errors": {
             "gone": "Ese terminal ya no está aquí.",
