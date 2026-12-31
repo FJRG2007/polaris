@@ -20677,6 +20677,9 @@ model PolarPreference {
     // The order the model picker lists providers and sources in, as their
     // keys (`polar:<provider>`, `account:<id>`, ...). Unlisted ones follow.
     sourceOrder    String[] @default([])
+    // The models starred in the picker, newest first, as `<source>|<model>`
+    // (lib/polar/picker-order.ts, `favoriteKey`).
+    favoriteModels String[] @default([])
     // The engine Polar Code sessions run on: a coding CLI's catalog id, or
     // "polaris-native". Null is Automatic (lib/polar/native/engine-choice.ts).
     sessionEngine  String?

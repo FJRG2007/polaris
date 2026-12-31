@@ -361,8 +361,6 @@
         "payer": "Paga con",
         "own": "Tu clave personal",
         "instance": "Compartida por Polaris",
-        "signin": "Sesión de agente",
-        "signinReason": "Las sesiones solo se usan en Code; Polar usa claves de API.",
         "manage": "Gestionar proveedores IA",
         "noReasoning": "Este modelo tiene un único nivel",
         "search": "Buscar modelo",
@@ -381,6 +379,32 @@
         "bedrockListUnreadable": "Esta clave no puede listar sus modelos, así que esta lista puede incluir alguno que tu cuenta no puede usar. Permite bedrock:ListFoundationModels y bedrock:ListInferenceProfiles.",
         "onlyProvider": "Solo {name}",
         "showAll": "Ver todos",
+        "providers": "Proveedor",
+        "allProviders": "Todo",
+        "favorites": "Favoritos",
+        "noFavorites": "Sin favoritos. Marca un modelo con la estrella para verlo aquí.",
+        "star": "Añadir {model} a favoritos",
+        "unstar": "Quitar {model} de favoritos",
+        "allOf": "Los {count, number} modelos",
+        "sortBy": "Orden",
+        "sorts": {
+            "suggested": "Sugeridos",
+            "newest": "Nuevos",
+            "cheapest": "Baratos",
+            "context": "Más contexto"
+        },
+        "filters": {
+            "reasoning": "Razona",
+            "images": "Lee imágenes",
+            "free": "Gratis"
+        },
+        "facts": {
+            "included": "Incluido",
+            "reasoning": "Piensa antes de responder",
+            "images": "Lee imágenes",
+            "context": "Lee hasta {count} tokens de una vez",
+            "price": "Precio por millón de tokens: leído / escrito"
+        },
         "browse": "Explorar modelos"
     },
     "intelligence": {

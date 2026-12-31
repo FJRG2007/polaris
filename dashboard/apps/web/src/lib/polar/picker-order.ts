@@ -26,7 +26,23 @@ export const sourceOrderSchema = z
     .max(SOURCE_ORDER_MAX)
     .transform((list) => [...new Set(list)]);
 
-export const pickerOrderBodySchema = z.object({ order: sourceOrderSchema });
+/** More starred models than anybody keeps at hand; bounds what is stored. */
+export const FAVORITES_MAX = 100;
+
+/** Starred models, each as `favoriteKey` writes it. */
+export const favoritesSchema = z
+    .array(z.string().trim().min(1).max(400))
+    .max(FAVORITES_MAX)
+    .transform((list) => [...new Set(list)]);
+
+/** What a picker saves: the order, the starred models, or both. */
+export const pickerOrderBodySchema = z
+    .object({ order: sourceOrderSchema.optional(), favorites: favoritesSchema.optional() })
+    .refine((body) => body.order !== undefined || body.favorites !== undefined);
+
+/** A model as it is starred: the source it runs on and its id there, so the
+ *  same model from two providers is two choices. */
+export const favoriteKey = (source: string, model: string | null) => `${source}|${model ?? ""}`;
 
 /** A model somebody used, with the source it came from. */
 export interface RecentPick {
@@ -38,6 +54,15 @@ export interface RecentPick {
 export interface PickerPrefs {
     readonly order: readonly string[];
     readonly recent: readonly RecentPick[];
+    /** Starred models, newest first (`favoriteKey`). */
+    readonly favorites: readonly string[];
+}
+
+/** The starred models after pressing the star of `key`: the newest goes first,
+ *  and past the limit the oldest makes room. */
+export function toggleFavorite(favorites: readonly string[], key: string): string[] {
+    const others = favorites.filter((entry) => entry !== key);
+    return others.length < favorites.length ? others : [key, ...others].slice(0, FAVORITES_MAX);
 }
 
 /** `items` in the stored order: listed ones first by position, the rest after
