@@ -148,15 +148,23 @@ export function PagedTableToolbar({
     query,
     setQuery,
     searchLabel,
+    compact,
     children
 }: {
     query: string;
     setQuery: (query: string) => void;
     searchLabel: string;
+    /** The search and the rest share one row on a phone too. */
+    compact?: boolean;
     children?: ReactNode;
 }) {
     return (
-        <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <div
+            className={ui.cn(
+                "flex min-w-0 gap-2 sm:flex-row sm:flex-wrap sm:items-center",
+                compact ? "flex-row items-center" : "flex-col"
+            )}
+        >
             <div className="relative min-w-0 flex-1 sm:basis-56">
                 <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                 <ui.Input

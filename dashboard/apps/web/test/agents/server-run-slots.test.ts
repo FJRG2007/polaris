@@ -181,6 +181,14 @@ describe("server run slots", () => {
         expect(state.start).not.toHaveBeenCalled();
     });
 
+    it("reviews one pull request at a time", async () => {
+        add("old", { prNumber: 7 } as Partial<Run>);
+        add("new", { prNumber: 7, trigger: "pr.updated" } as Partial<Run>);
+        add("other", { prNumber: 8 } as Partial<Run>);
+        await startWaitingServerRuns();
+        expect(startedIds()).toEqual(["old", "other"]);
+    });
+
     it("never starts one run twice when two passes overlap", async () => {
         add("a");
         await Promise.all([startWaitingServerRuns(), startWaitingServerRuns()]);

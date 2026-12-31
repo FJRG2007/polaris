@@ -1,4 +1,5 @@
 import type { RestEndpointMethodTypes } from "@octokit/rest";
+import { postedReview, reviewMarker } from "../utils/reviewPosted.ts";
 import { type } from "arktype";
 import { formatMcpToolRef } from "../external.ts";
 import { type CommentableLines, primaryRepoState } from "../toolState.ts";
@@ -10,11 +11,21 @@ import { fixDoubleEscapedString } from "../utils/fixDoubleEscapedString.ts";
 import { isPolaris } from "../utils/isPolaris.ts";
 import { patchWorkflowRunFields } from "../utils/patchWorkflowRunFields.ts";
 import {
+  evidenceHolds,
+  findingKey,
+  findingMark,
+  markOf,
+  type Reader,
+  suggestionApplies,
+} from "../utils/reviewGuard.ts";
+import {
   ACTIONS_MARKER,
   badgeOrigin,
   CATEGORIES,
   EFFORTS,
   type Finding,
+  inline,
+  MAX_REVIEW_BODY,
   renderActionsComment,
   renderFindingBody,
   renderReviewBody,
@@ -24,6 +35,7 @@ import * as yes from "../yes/index.ts";
 import { deleteProgressComment } from "./comment.ts";
 import type { ToolContext } from "./server.ts";
 import { execute, getHttpStatus, tool } from "./shared.ts";
+import { execFileSync } from "node:child_process";
 
 export type { CommentableLines };
 
@@ -345,6 +357,15 @@ export function validateInlineComments(
       record(`start_line ${startLine} (${side}) is not inside a diff hunk`);
       continue;
     }
+    // Both ends inside a hunk is not enough: GitHub refuses the whole review
+    // for a range that runs from one hunk into another. Hunks never touch, so
+    // a gap between the ends is exactly that.
+    let gap = false;
+    for (let at = startLine + 1; at < line && !gap; at++) gap = !anchors.has(at);
+    if (gap) {
+      record(`lines ${startLine}-${line} (${side}) span more than one diff hunk`);
+      continue;
+    }
     valid.push(c);
   }
   return { valid, dropped };
@@ -527,21 +548,200 @@ export function reviewSkipDecision(params: {
   return null;
 }
 
-export function formatDroppedCommentsNote(dropped: DroppedComment[]): string {
-  const renderEntry = (d: DroppedComment): string => {
+/** The most of one finding kept in the review body when it cannot sit on its line. */
+const MAX_DROPPED_TEXT = 1500;
+
+/** `texts[i]` is what `dropped[i]` said, so a finding GitHub cannot anchor is
+ *  moved into the review body rather than lost. */
+export function formatDroppedCommentsNote(
+  dropped: DroppedComment[],
+  texts: readonly string[] = []
+): string {
+  const renderEntry = (d: DroppedComment, i: number): string => {
     const range =
       d.startLine != null && d.startLine !== d.line ? `${d.startLine}-${d.line}` : `${d.line}`;
-    return `- \`${d.path}:${range}\` (${d.side}) - ${d.reason}`;
+    const head = `- \`${d.path}:${range}\` (${d.side}) - ${d.reason}`;
+    const text = texts[i]?.trim();
+    if (!text) return head;
+    return `${head}\n\n  ${text.slice(0, MAX_DROPPED_TEXT).split("\n").join("\n  ")}\n`;
   };
   const shown = dropped.slice(0, MAX_DROPPED_COMMENT_LINES).map(renderEntry);
   const remainder = dropped.length - shown.length;
   if (remainder > 0) shown.push(`- …and ${remainder} more dropped comment(s) not shown`);
   return (
     `\n\n---\n\n` +
-    `**Note:** ${dropped.length} inline comment(s) dropped because they did not anchor to lines inside the PR diff:\n` +
+    `**Note:** ${dropped.length} inline comment(s) dropped from the diff, kept here:\n` +
     shown.join("\n")
   );
 }
+
+/** A finding as the review body carries it when it has no line of its own. */
+function findingText(finding: Finding | undefined): string {
+  if (!finding) return "";
+  const title = finding.title ? `**${inline(finding.title)}**` : "";
+  return [title, finding.body].filter(Boolean).join("\n\n");
+}
+
+/** Keep the body, footer included, within what GitHub accepts. */
+function capBody(body: string): string {
+  return body.length <= MAX_REVIEW_BODY ? body : `${body.slice(0, MAX_REVIEW_BODY - 2)} …`;
+}
+
+/** The lines of a file at the reviewed commit, read from the checkout. */
+function fileReader(ctx: ToolContext): Reader {
+  const { dir, checkoutSha } = primaryRepoState(ctx.toolState);
+  const read = new Map<string, string[] | null>();
+  return (path) => {
+    let lines = read.get(path);
+    if (lines !== undefined) return lines;
+    lines = null;
+    if (dir && checkoutSha) {
+      try {
+        lines = execFileSync("git", ["show", `${checkoutSha}:${path}`], {
+          cwd: dir,
+          encoding: "utf8",
+          maxBuffer: 8 * 1024 * 1024,
+          stdio: ["ignore", "pipe", "ignore"],
+        }).split(/\r?\n/);
+        if (lines.at(-1) === "") lines.pop();
+      } catch {
+        lines = null;
+      }
+    }
+    read.set(path, lines);
+    return lines;
+  };
+}
+
+const OPEN_FINDINGS_QUERY = `
+query ($owner: String!, $name: String!, $prNumber: Int!, $cursor: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $prNumber) {
+      reviewThreads(first: 100, after: $cursor) {
+        pageInfo { hasNextPage endCursor }
+        nodes {
+          isResolved
+          path
+          comments(first: 1) {
+            nodes { body author { login __typename } reactions(content: THUMBS_DOWN) { totalCount } }
+          }
+        }
+      }
+    }
+  }
+}
+`;
+
+type OpenFindingsResponse = {
+  repository?: {
+    pullRequest?: {
+      reviewThreads?: {
+        pageInfo: { hasNextPage: boolean; endCursor: string | null };
+        nodes?: Array<{
+          isResolved: boolean;
+          path: string;
+          comments?: {
+            nodes?: Array<{
+              body?: string;
+              author?: { login: string; __typename?: string } | null;
+              reactions?: { totalCount: number };
+            }>;
+          };
+        }>;
+      };
+    } | null;
+  } | null;
+};
+
+export interface SeenFinding {
+  path: string;
+  mark: string;
+  title: string;
+  severity?: string | undefined;
+  state: "open" | "fixed" | "dismissed";
+}
+
+/** The most findings one report carries. */
+const REPORT_MAX = 300;
+
+/** The review an earlier attempt already published under this marker, or null.
+ *  A listing that fails says null: the submission then answers for itself. */
+async function alreadyPosted(ctx: ToolContext, pullNumber: number, marker: string) {
+  try {
+    const reviews = await ctx.octokit.paginate(ctx.octokit.rest.pulls.listReviews, {
+      owner: ctx.repo.owner,
+      repo: ctx.repo.name,
+      pull_number: pullNumber,
+      per_page: 100,
+    });
+    return postedReview(reviews, marker);
+  } catch (error) {
+    log.debug(`» could not list the reviews already posted: ${error}`);
+    return null;
+  }
+}
+
+/** The findings not to say again on this pull request, as `path` and mark: the
+ *  ones still open, and the ones somebody gave a thumbs down. A failure
+ *  answers none: saying one twice is better than saying nothing. */
+export async function openFindingMarks(
+  ctx: ToolContext,
+  pullNumber: number,
+  seen: SeenFinding[] = []
+): Promise<Set<string>> {
+  const marks = new Set<string>(ctx.dismissedFindings);
+  const allowed = new Set(ctx.allowedFindings);
+  let cursor: string | null = null;
+  try {
+    for (let page = 0; page < 30; page += 1) {
+      const response: OpenFindingsResponse = await ctx.octokit.graphql(OPEN_FINDINGS_QUERY, {
+        owner: ctx.repo.owner,
+        name: ctx.repo.name,
+        prNumber: pullNumber,
+        cursor,
+      });
+      const threads = response.repository?.pullRequest?.reviewThreads;
+      for (const thread of threads?.nodes ?? []) {
+        const root = thread.comments?.nodes?.[0];
+        // every instance names its own app, so what says it is ours is the mark
+        // under a comment only an app could have written: a person cannot
+        // silence a finding by pasting one.
+        if (!root || root.author?.__typename !== "Bot") continue;
+        const mark = markOf(root.body ?? "");
+        if (!mark) continue;
+        const down = Boolean(root.reactions?.totalCount);
+        const key = `${thread.path}\n${mark}`;
+        seen.push({
+          path: thread.path,
+          mark,
+          title: /\*\*(.+?)\*\*/.exec(root.body ?? "")?.[1]?.slice(0, 300) ?? "",
+          state: down ? "dismissed" : thread.isResolved ? "fixed" : "open",
+        });
+        // Allowed again by a person: the thumbs down no longer counts.
+        if (down && allowed.has(key)) continue;
+        // Resolved because it was fixed may come back; thumbed down may not.
+        if (thread.isResolved && !down) continue;
+        marks.add(key);
+      }
+      if (!threads?.pageInfo.hasNextPage) break;
+      cursor = threads.pageInfo.endCursor;
+    }
+  } catch (error) {
+    log.info(`» could not read the open findings: ${error}`);
+  }
+  return marks;
+}
+
+/** What GitHub says when one comment's place, not the review, is the problem. */
+const ANCHOR_REFUSAL = /line|diff|hunk|position|path/i;
+
+/** The one request to prove the findings before they are posted. */
+export const VERIFY_REQUEST = [
+  "verification pass - this is asked once, and nothing has been posted yet.",
+  "For every comment: open the file again, try to disprove the finding, and remove it if the code does not prove it (a guess, a case that cannot happen, something handled elsewhere).",
+  "On every comment you keep, set `evidence` to the line or lines of the file, copied exactly, that prove it. A comment without evidence found in the file near its line is not posted.",
+  "Then call this tool again with the corrected `comments`. Do not add new findings in this pass.",
+].join(" ");
 
 // one-shot review tool
 export const CreatePullRequestReview = type({
@@ -628,6 +828,11 @@ export const CreatePullRequestReview = type({
       .optional(),
     body: type.string
       .describe("Explanatory comment text (optional if suggestion is provided)")
+      .optional(),
+    evidence: type.string
+      .describe(
+        "The line or lines of the file, copied exactly, that prove this finding. Required once the verification pass has been asked for."
+      )
       .optional(),
     suggestion: type.string
       .describe(
@@ -724,6 +929,13 @@ export function CreatePullRequestReviewTool(ctx: ToolContext) {
             reason: dup.reason,
             reviewId: dup.reviewId,
           };
+        }
+
+        // one bounded pass over the findings before any of them is posted.
+        // asked once per run, so it cannot loop.
+        if (ctx.verifyFindings && comments.length > 0 && !ctx.toolState.verificationAsked) {
+          ctx.toolState.verificationAsked = true;
+          throw new Error(VERIFY_REQUEST);
         }
 
         // invariant: Polaris must never approve a PR while ANY outstanding,
@@ -854,7 +1066,32 @@ export function CreatePullRequestReviewTool(ctx: ToolContext) {
         type ReviewComment = NonNullable<typeof params.comments>[number];
         const origin = badgeOrigin(instanceUrl());
         const findings = new Map<ReviewComment, Finding>();
-        const reviewComments = comments.map((comment) => {
+        const read = fileReader(ctx);
+        const proven = ctx.verifyFindings
+          ? comments.filter((comment) =>
+              evidenceHolds(
+                {
+                  path: comment.path,
+                  line: comment.line,
+                  startLine: comment.start_line,
+                  side: comment.side,
+                  evidence: comment.evidence,
+                },
+                read
+              )
+            )
+          : comments;
+        const unproven = comments.length - proven.length;
+        if (unproven > 0) log.info(`» leaving out ${unproven} finding(s) the code does not show`);
+
+        // never say one thing twice: within this call, or over what is open.
+        const seen: SeenFinding[] = [];
+        const said =
+          proven.length > 0 ? await openFindingMarks(ctx, pull_number, seen) : new Set<string>();
+        const posted = new Map<ReviewComment, SeenFinding>();
+        const reviewComments: ReviewComment[] = [];
+        let repeated = 0;
+        for (const comment of proven) {
           const side = comment.side || "RIGHT";
           const finding: Finding = {
             path: comment.path,
@@ -868,10 +1105,27 @@ export function CreatePullRequestReviewTool(ctx: ToolContext) {
             body: fixDoubleEscapedString(comment.body || ""),
             suggestion: comment.suggestion,
           };
+          if (finding.suggestion !== undefined)
+            finding.suggestionApplies = suggestionApplies(
+              { ...finding, suggestion: finding.suggestion },
+              read
+            );
+          const mark = findingMark(
+            findingKey(
+              finding.path,
+              finding.title ? inline(finding.title) : undefined,
+              finding.body || finding.suggestion || ""
+            )
+          );
+          if (said.has(`${finding.path}\n${mark}`)) {
+            repeated += 1;
+            continue;
+          }
+          said.add(`${finding.path}\n${mark}`);
           const reviewComment: ReviewComment = {
             path: comment.path,
             line: comment.line,
-            body: renderFindingBody(finding, origin),
+            body: `${renderFindingBody(finding, origin)}\n\n${mark}`,
             side,
           };
           if (comment.start_line != null && comment.start_line !== comment.line) {
@@ -879,8 +1133,18 @@ export function CreatePullRequestReviewTool(ctx: ToolContext) {
             reviewComment.start_side = side;
           }
           findings.set(reviewComment, finding);
-          return reviewComment;
-        });
+          posted.set(reviewComment, {
+            path: comment.path,
+            mark,
+            title: (finding.title ?? finding.body).slice(0, 300),
+            severity: finding.severity,
+            state: "open",
+          });
+          reviewComments.push(reviewComment);
+        }
+        if (repeated > 0) log.info(`» leaving out ${repeated} finding(s) already open`);
+        if (unproven > 0 && body)
+          body += `\n\n_${unproven} possible finding(s) could not be verified against the code and were left out._`;
 
         // pre-validate inline comments against the current PR diff. drop any
         // comment that does not anchor to a line inside a hunk, rather than
@@ -903,7 +1167,11 @@ export function CreatePullRequestReviewTool(ctx: ToolContext) {
         // if we dropped comments, surface them in the review body so the
         // author (and the agent, on retry) can see what was skipped.
         if (droppedComments.length > 0) {
-          const note = formatDroppedCommentsNote(droppedComments);
+          const valid = new Set(params.comments);
+          const note = formatDroppedCommentsNote(
+            droppedComments,
+            reviewComments.filter((c) => !valid.has(c)).map((c) => findingText(findings.get(c)))
+          );
           body = body ? body + note : note.replace(/^\n\n/, "");
         }
 
@@ -933,6 +1201,8 @@ export function CreatePullRequestReviewTool(ctx: ToolContext) {
           });
         }
 
+        if (body) body = capBody(body);
+
         // no body → single-step createReview (no footer needed)
         // has body → pending + submit so we can build footer with Fix links using review ID
         //
@@ -943,22 +1213,68 @@ export function CreatePullRequestReviewTool(ctx: ToolContext) {
         // agent dropping valid inline comments chasing a non-issue.
         // `bail` scopes retries to the transient body only, so real
         // validation 422s still fail fast.
-        let result;
-        try {
-          result = await yes.op(
-            () =>
-              body
-                ? createAndSubmitWithFooter(ctx, params, {
-                    body,
-                    approved: approved ?? false,
-                  })
-                : createReviewWithStrandedRecovery(ctx, params),
+        // the marker this review carries: an attempt whose answer was lost is
+        // found by it and not posted again.
+        const marker = reviewMarker(
+          String(ctx.runId ?? process.env.POLARIS_RUN_ID ?? ""),
+          params.commit_id ?? ""
+        );
+        body = body ? `${body}\n\n${marker}` : marker;
+        params.body = body;
+        const submit = () =>
+          yes.op(
+            async () => {
+              const earlier = await alreadyPosted(ctx, pull_number, marker);
+              if (earlier) {
+                log.info(`» review ${earlier.id} is already posted, not sending it again`);
+                return { data: earlier };
+              }
+              return createAndSubmitWithFooter(ctx, params, {
+                body: body!,
+                approved: approved ?? false,
+              });
+            },
             {
               retries: TRANSIENT_REVIEW_RETRY_DELAYS_MS,
               bail: (err) => !isTransientReviewError(err),
               name: "review submission",
             }
           )();
+
+        let result;
+        try {
+          try {
+            result = await submit();
+          } catch (err) {
+            const refused = params.comments ?? [];
+            const message = err instanceof Error ? err.message : String(err);
+            if (
+              getHttpStatus(err) !== 422 ||
+              isTransientReviewError(err) ||
+              refused.length === 0 ||
+              !ANCHOR_REFUSAL.test(message)
+            )
+              throw err;
+            // GitHub refuses the whole review for one comment it cannot place,
+            // without saying which. Every finding moves into the body instead.
+            log.info(`» GitHub refused the inline comments, posting them in the body: ${message}`);
+            const moved = refused.map((c) => ({
+              path: c.path,
+              line: c.line ?? 0,
+              side: c.side === "LEFT" ? ("LEFT" as const) : ("RIGHT" as const),
+              reason: "GitHub would not place it on the diff",
+            }));
+            body = capBody(
+              (body ?? "") +
+                formatDroppedCommentsNote(
+                  moved,
+                  refused.map((c) => findingText(findings.get(c)))
+                )
+            ).replace(/^\n\n/, "");
+            params.comments = [];
+            droppedComments = [...droppedComments, ...moved];
+            result = await submit();
+          }
         } catch (err: unknown) {
           // the "would approve" verdict was recorded before this POST; a failed
           // submit must roll it back so a transient failure cannot fail-open into
@@ -1038,6 +1354,16 @@ export function CreatePullRequestReviewTool(ctx: ToolContext) {
 
         ctx.toolState.wasUpdated = true;
 
+        // what is now open, fixed or dismissed, for the dashboard to keep.
+        const items = [
+          ...seen,
+          ...(params.comments ?? []).flatMap((c) => posted.get(c) ?? []),
+        ].slice(0, REPORT_MAX);
+        if (items.length > 0)
+          await patchWorkflowRunFields(ctx, {
+            reviewFindings: JSON.stringify({ pr: pull_number, items }),
+          });
+
         // a submitted review obsoletes the progress comment - the review IS the
         // durable artifact. owned here (not in main.ts) so cleanup is atomic with
         // submission and survives any path out of the run (success, timeout,
@@ -1078,7 +1404,14 @@ export function CreatePullRequestReviewTool(ctx: ToolContext) {
 
         // detect commits pushed since checkout and guide the agent to review them
         // inline instead of dispatching a separate workflow run
-        if (primary.checkoutSha && latestHeadSha && latestHeadSha !== primary.checkoutSha) {
+        // the dashboard starts a review of its own for each push it is set to
+        // review, so reviewing the newer head here would say everything twice.
+        if (
+          ctx.payload.event.trigger !== "unknown" &&
+          primary.checkoutSha &&
+          latestHeadSha &&
+          latestHeadSha !== primary.checkoutSha
+        ) {
           const fromSha = primary.checkoutSha;
           const toSha = latestHeadSha;
           // store old checkoutSha as beforeSha so the next checkout_pr computes an incremental diff

@@ -18,10 +18,13 @@ export default async function Page() {
     return (
         <div className="flex min-w-0 flex-col gap-4">
             <ScanList repos={repos} scans={scans} canManage={canManage} />
-            <FindingsList
-                repos={repos.map(({ id, repoFullName }) => ({ id, repoFullName }))}
-                totals={totals}
-            />
+            {/* With nothing to scan there is nothing to count or cut. */}
+            {repos.length > 0 ? (
+                <FindingsList
+                    repos={repos.map(({ id, repoFullName }) => ({ id, repoFullName }))}
+                    totals={totals}
+                />
+            ) : null}
         </div>
     );
 }

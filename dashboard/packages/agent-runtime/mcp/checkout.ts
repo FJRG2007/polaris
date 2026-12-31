@@ -12,12 +12,30 @@ import { executeLifecycleHook } from "../utils/lifecycle.ts";
 import { computeIncrementalDiff } from "../utils/rangeDiff.ts";
 import { $ } from "../utils/shell.ts";
 import * as yes from "../yes/index.ts";
+import { historyContinues } from "../utils/reviewScope.ts";
 import { rejectIfLeadingDash } from "./git.ts";
 import { commentableLinesForFile } from "./review.ts";
 import type { ToolContext } from "./server.ts";
 import { execute, tool } from "./shared.ts";
 
 type PullFile = RestEndpointMethodTypes["pulls"]["listFiles"]["response"]["data"][number];
+
+/** Whether `head` builds on `before`. Asked of GitHub; when it cannot say, the
+ *  difference is computed as before. */
+async function continuesFrom(ctx: ToolContext, before: string, head: string): Promise<boolean> {
+  try {
+    const compared = await ctx.octokit.rest.repos.compareCommitsWithBasehead({
+      owner: ctx.repo.owner,
+      repo: ctx.repo.name,
+      basehead: `${before}...${head}`,
+      per_page: 1,
+    });
+    return historyContinues(compared.data.status);
+  } catch (error) {
+    log.debug(`» could not compare with the last reviewed commit: ${error}`);
+    return true;
+  }
+}
 
 export type FormatFilesResult = {
   content: string;
@@ -703,7 +721,12 @@ export function CheckoutPrTool(ctx: ToolContext) {
     let incrementalDiffPath: string | undefined;
     let incrementalUnavailable = false;
     let incrementalUnavailableReason: string | undefined;
-    if (primary.beforeSha) {
+    // a force push or a rebase since the last review: there is no difference
+    // to read, only the whole change again.
+    if (primary.beforeSha && !(await continuesFrom(ctx, primary.beforeSha, checkoutSha))) {
+      incrementalUnavailable = true;
+      incrementalUnavailableReason = "the history was rewritten since the last review";
+    } else if (primary.beforeSha) {
       const beforeShort = primary.beforeSha.slice(0, 7);
       const incremental = computeIncrementalDiff({
         baseBranch: pr.baseRef,

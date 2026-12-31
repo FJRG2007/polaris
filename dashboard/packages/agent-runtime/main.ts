@@ -1,5 +1,6 @@
 // changes to tool permissions should be reflected in wiki/granular-tools.md
 
+import { scopeInstructions } from "./utils/reviewScope.ts";
 import { existsSync, readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -166,6 +167,16 @@ export async function main(): Promise<MainResult> {
   }
   if (payload.event.trigger === "pull_request_synchronize") {
     primaryRepoState(toolState).beforeSha = payload.event.before_sha;
+  }
+
+  // a re-review starts where the last one stopped; the dashboard knows where,
+  // a server run's prompt carries no event that would say.
+  const scope = runContext.repoSettings.reviewScope;
+  if (scope) {
+    if (!scope.full && scope.since) primaryRepoState(toolState).beforeSha = scope.since;
+    payload.eventInstructions = [payload.eventInstructions, scopeInstructions(scope)]
+      .filter(Boolean)
+      .join("\n\n");
   }
 
   // stash OIDC credentials before any early return. refused runs need a scoped
@@ -494,6 +505,9 @@ export async function main(): Promise<MainResult> {
       postCheckoutScript: runContext.repoSettings.postCheckoutScript,
       prepushScript: runContext.repoSettings.prepushScript,
       prApproveEnabled: runContext.repoSettings.prApproveEnabled,
+      verifyFindings: runContext.repoSettings.verifyFindings,
+      dismissedFindings: runContext.repoSettings.dismissedFindings,
+      allowedFindings: runContext.repoSettings.allowedFindings,
       autoMergeEnabled: runContext.repoSettings.autoMergeEnabled,
       signedCommits: runContext.repoSettings.signedCommits,
       repoIntelligence: runContext.repoSettings.repoIntelligence,

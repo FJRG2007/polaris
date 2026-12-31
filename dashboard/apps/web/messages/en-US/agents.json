@@ -158,6 +158,7 @@
         "limitStopped": "A usage limit stopped this run.",
         "pausedStopped": "Automatic runs are paused.",
         "cancelled": "Canceled from Polaris.",
+        "superseded": "Replaced by the review of a newer commit.",
         "stoppedReporting": "The run stopped reporting and was closed out. Its logs, if any, are on the job it ran as.",
         "workflowWrite": "Could not write the workflow file",
         "workflowUnregistered": "GitHub has not registered the workflow file yet. It was just written, so try again in a moment.",
@@ -1163,6 +1164,7 @@
             "applyLabels": "Apply labels",
             "suggestReviewers": "Suggest reviewers",
             "scanners": "Run scanners",
+            "verifyFindings": "Verify findings",
             "webSearch": "Check on the web"
         },
         "tone": "Tone",
