@@ -397,9 +397,9 @@
         "more": "Ver más"
     },
     "place": {
-        "title": "Modelos mostrados",
-        "ready": "Listos para usar",
-        "all": "Todos los modelos",
+        "title": "Qué modelos",
+        "ready": "Disponibles",
+        "all": "Todos",
         "install": "Para instalar",
         "hint": {
             "ready": "Modelos que ya sirven tus proveedores conectados",
@@ -408,6 +408,6 @@
         },
         "none": "Ninguno de tus proveedores sirve un modelo todavía.",
         "connect": "Conectar un proveedor",
-        "seeAll": "Ver todos los modelos"
+        "seeAll": "Ver todos"
     }
 }
