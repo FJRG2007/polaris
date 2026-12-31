@@ -153,37 +153,44 @@ export function treeGroups(
 ): TreeGroup[] {
     const compare = comparing(view.sort, unread);
     const shown = shownRows(rows, view, unread).filter((row) => !row.pinnedAt);
-    if (view.group === "none")
-        return shown.length === 0
+    /** A project by itself: its chats, with no session of its own under it. */
+    const folder = (project: PolarProjectRow): TreeGroup => ({
+        key: groupKey("", project.id),
+        kind: "project",
+        repo: "",
+        label: project.name,
+        project,
+        status: null,
+        rows: []
+    });
+    const sessions = (key: string, status: SessionStatus | null, of: PolarCodeRow[]): TreeGroup[] =>
+        of.length === 0
             ? []
             : [
                   {
-                      key: "all",
-                      kind: "all",
+                      key,
+                      kind: status ? "status" : "all",
                       repo: "",
                       label: "",
                       project: null,
-                      status: null,
-                      rows: shown.sort(compare)
+                      status,
+                      rows: of.sort(compare)
                   }
               ];
+    // The projects' chats are still there when the sessions are grouped otherwise.
+    if (view.group === "none")
+        return [...sessions("all", null, shown), ...projects.map(folder)];
     if (view.group === "status")
-        return STATUSES.flatMap((status) => {
-            const of = shown.filter((row) => statusOf(row, unread.has(row.id)) === status);
-            return of.length === 0
-                ? []
-                : [
-                      {
-                          key: `status:${status}`,
-                          kind: "status" as const,
-                          repo: "",
-                          label: "",
-                          project: null,
-                          status,
-                          rows: of.sort(compare)
-                      }
-                  ];
-        });
+        return [
+            ...STATUSES.flatMap((status) =>
+                sessions(
+                    `status:${status}`,
+                    status,
+                    shown.filter((row) => statusOf(row, unread.has(row.id)) === status)
+                )
+            ),
+            ...projects.map(folder)
+        ];
 
     const byRepo = new Map<string, PolarCodeRow[]>();
     for (const row of shown) {
@@ -215,15 +222,7 @@ export function treeGroups(
                 rows: (byRepo.get(repo) ?? []).sort(compare)
             };
         }),
-        ...alone.map((project) => ({
-            key: groupKey("", project.id),
-            kind: "project" as const,
-            repo: "",
-            label: project.name,
-            project,
-            status: null,
-            rows: []
-        }))
+        ...alone.map(folder)
     ];
     // The ones with sessions by their first; the rest after, as they came.
     return groups

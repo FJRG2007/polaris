@@ -5,7 +5,7 @@
 
 import Link from "next/link";
 import * as ui from "@polaris/ui";
-import { SIDE_ACTION } from "./project-tree";
+import { SIDE_ACTION } from "./side";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { PlanUsagePopover } from "@/components/polar/plan-usage/plan-usage-popover";
