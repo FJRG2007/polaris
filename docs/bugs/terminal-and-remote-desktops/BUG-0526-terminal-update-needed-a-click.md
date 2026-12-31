@@ -17,7 +17,7 @@ that version however often it was closed and opened.
   (`autoupdate/pending.rs`), but on Windows quitting still did not install:
   `spawn_child_if_necessary` (`autoupdate/mod.rs`) ran the installer only for a
   requested relaunch.
-- A cancelled quit left the stage at `Updating`, which hid the pill until the
+- A canceled quit left the stage at `Updating`, which hid the pill until the
   next check.
 
 ## Changed
