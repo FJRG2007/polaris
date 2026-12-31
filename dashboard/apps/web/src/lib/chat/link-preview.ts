@@ -44,9 +44,20 @@ const MAX_PAGE_BYTES = 1024 * 1024;
 const MAX_BYTES = 512 * 1024;
 
 /** How much of a picture is read. A video thumbnail at full width is a couple of
- *  hundred kilobytes, and the ceiling above would have refused it - which is a
- *  card with a play button and no picture behind it. */
-const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+ *  hundred kilobytes, but some covers are the original frame: TikTok hands out a
+ *  2.4 MB PNG for some videos, and a 2 MB ceiling turned those into a card with
+ *  a play button and no picture behind it. Anything over `CARD_IMAGE_BYTES` is
+ *  shrunk to a card-sized picture rather than refused. */
+const MAX_IMAGE_BYTES = 16 * 1024 * 1024;
+
+/** A picture up to this size is served as the site sent it. */
+const CARD_IMAGE_BYTES = 512 * 1024;
+
+/** The width a shrunk card picture is drawn at: twice the widest card. */
+const CARD_IMAGE_WIDTH = 1080;
+
+/** The most pixels a picture may declare before it is decoded at all. */
+const CARD_IMAGE_MAX_PIXELS = 50_000_000;
 
 /** How long a look is trusted before the page is asked again. */
 const FRESH_MS = 7 * 24 * 60 * 60 * 1000;
@@ -302,7 +313,27 @@ async function fetchPicture(
         response?.ok && contentType.startsWith("image/")
             ? await readCapped(response, MAX_IMAGE_BYTES)
             : null;
-    return bytes ? { bytes, contentType } : null;
+    if (!bytes) return null;
+    if (bytes.length <= CARD_IMAGE_BYTES) return { bytes, contentType };
+    return shrinkPicture(bytes);
+}
+
+/** A large picture redrawn at card size, as WebP. Null when it cannot be read as
+ *  a picture: a card with no picture beats one that never finishes loading. */
+async function shrinkPicture(
+    bytes: Uint8Array
+): Promise<{ bytes: Uint8Array; contentType: string } | null> {
+    try {
+        const { default: sharp } = await import("sharp");
+        const out = await sharp(bytes, { limitInputPixels: CARD_IMAGE_MAX_PIXELS, animated: false })
+            .rotate()
+            .resize({ width: CARD_IMAGE_WIDTH, withoutEnlargement: true })
+            .webp({ quality: 80 })
+            .toBuffer();
+        return { bytes: new Uint8Array(out), contentType: "image/webp" };
+    } catch {
+        return null;
+    }
 }
 
 /** Take this hour's look at a card, or learn that another request already has:

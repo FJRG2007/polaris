@@ -32,7 +32,7 @@ let dns = new Map<string, string[]>();
  */
 const network = vi.hoisted(() => ({
     fetched: [] as string[],
-    responses: new Map<string, { status: number; headers: Record<string, string>; body: string }>()
+    responses: new Map<string, { status: number; headers: Record<string, string>; body: string | Uint8Array }>()
 }));
 
 const fetched = network.fetched;
@@ -566,6 +566,38 @@ describe("a card's picture", () => {
             body: "jpeg"
         });
         expect((await previewImage("p1"))?.contentType).toBe("image/jpeg");
+        expect(rows.updates).toEqual([]);
+    });
+
+    it("over half a megabyte is shrunk to card size instead of refused", async () => {
+        // TikTok's cover for some videos is the original frame, a 2.4 MB PNG; the
+        // old 2 MB ceiling left those cards with no picture at all.
+        const { default: sharp } = await import("sharp");
+        const big = new Uint8Array(
+            await sharp({
+                create: {
+                    width: 1600,
+                    height: 1600,
+                    channels: 3,
+                    background: "#808080",
+                    noise: { type: "gaussian", mean: 128, sigma: 60 }
+                }
+            })
+                .png()
+                .toBuffer()
+        );
+        expect(big.length).toBeGreaterThan(2 * 1024 * 1024);
+        rows.existing = { imageUrl: "https://p16-sign.tiktokcdn-eu.com/big.image?x-expires=1" };
+        responses.set("https://p16-sign.tiktokcdn-eu.com/big.image?x-expires=1", {
+            status: 200,
+            headers: { "content-type": "image/png" },
+            body: big
+        });
+        const image = await previewImage("p1");
+        expect(image?.contentType).toBe("image/webp");
+        const { width } = await sharp(image!.bytes).metadata();
+        expect(width).toBe(1080);
+        expect(image!.bytes.length).toBeLessThan(big.length);
         expect(rows.updates).toEqual([]);
     });
 
