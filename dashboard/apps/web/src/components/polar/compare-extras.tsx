@@ -240,7 +240,7 @@ export function CompareSpecs({
                                         key={one.key}
                                         scope="col"
                                         title={one.name}
-                                        className="max-w-[10rem] truncate px-2 py-1 text-left font-medium"
+                                        className="max-w-[10rem] truncate px-2 py-1 text-start font-medium"
                                     >
                                         {one.name}
                                     </th>
@@ -252,7 +252,7 @@ export function CompareSpecs({
                                 <tr key={row.label} className="border-t border-border">
                                     <th
                                         scope="row"
-                                        className="py-1 pr-2 text-left font-normal text-muted-foreground"
+                                        className="py-1 pe-2 text-start font-normal text-muted-foreground"
                                     >
                                         {row.label}
                                     </th>

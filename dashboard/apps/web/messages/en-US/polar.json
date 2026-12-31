@@ -3255,7 +3255,7 @@
         "inUse": "Build {build} in use",
         "newer": "{build} available",
         "latest": "Up to date",
-        "update": "Update",
+        "update": "Update now",
         "check": "Check now",
         "again": "Try again",
         "unread": "The engine could not be read.",
@@ -3311,7 +3311,7 @@
         "ollama": {
             "inUse": "Version {version}",
             "undone": "The newer version did not work here and was undone.",
-            "updates": "Ollama updates",
+            "updates": "How Ollama updates",
             "restarts": "Updating restarts the model server. By itself only while no model is loaded."
         }
     },
@@ -5068,7 +5068,7 @@
             "build": "llama.cpp {build}",
             "noBuild": "llama.cpp is added the first time a model uses it.",
             "takeUpdate": "Update to {build}",
-            "updates": "llama.cpp updates",
+            "updates": "How llama.cpp updates",
             "policy": {
                 "auto": "Automatic",
                 "ask": "Ask first",

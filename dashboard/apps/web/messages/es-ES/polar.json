@@ -3260,9 +3260,9 @@
         "again": "Reintentar",
         "unread": "No se pudo leer el motor.",
         "policy": {
-            "label": "Cómo se actualiza este servidor",
+            "label": "Actualización del servidor",
             "auto": "Automático",
-            "ask": "Preguntarme",
+            "ask": "Preguntar",
             "pin": "Mantener esta"
         },
         "hint": {
@@ -3311,7 +3311,7 @@
         "ollama": {
             "inUse": "Versión {version}",
             "undone": "La versión nueva no funcionó aquí y se deshizo.",
-            "updates": "Actualizaciones de Ollama",
+            "updates": "Ollama: actualización",
             "restarts": "Actualizar reinicia el servidor de modelos. Solo lo hace sin avisar si no hay modelos cargados."
         }
     },
@@ -3322,7 +3322,7 @@
         "instructionsHint": "Instrucciones que solo recibe este modelo",
         "followUp": "Repregunta a todos a la vez",
         "send": "Enviar a todos",
-        "wait": "Espera a que terminen todas las respuestas",
+        "wait": "Espera a que acaben las respuestas",
         "best": "La mejor",
         "picked": "Tu elección",
         "picks": "Tus elecciones",
@@ -5050,7 +5050,7 @@
             "context": "{tokens} tokens de contexto",
             "speed": "{engine}: {speed} tokens/s",
             "names": {
-                "auto": "El mejor para este modelo",
+                "auto": "El mejor para el modelo",
                 "ollama": "Ollama",
                 "llamacpp": "llama.cpp"
             },
@@ -5068,10 +5068,10 @@
             "build": "llama.cpp {build}",
             "noBuild": "llama.cpp se añade la primera vez que un modelo lo usa.",
             "takeUpdate": "Actualizar a {build}",
-            "updates": "Actualizaciones de llama.cpp",
+            "updates": "llama.cpp: actualización",
             "policy": {
                 "auto": "Automáticas",
-                "ask": "Preguntar antes",
+                "ask": "Preguntar",
                 "pin": "Mantener esta versión"
             },
             "undone": "Una versión más nueva no funcionó aquí y se deshizo."

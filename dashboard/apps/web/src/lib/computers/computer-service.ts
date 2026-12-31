@@ -111,6 +111,11 @@ export function localModelsOf(raw: unknown): LocalModelsView | null {
     };
 }
 
+function engineField(raw: unknown): { engine?: core.LocalEngineState } {
+    const engine = localEngineOf(raw);
+    return engine ? { engine } : {};
+}
+
 /** A runner's engine state, when it announces the feature and reads. Pure. */
 export function localEngineOf(raw: unknown): core.LocalEngineState | null {
     if (!core.runnerHasFeature(raw as { features?: string[] } | null, "local-engine")) return null;
@@ -139,7 +144,7 @@ function localInstallOf(
             .filter((one) => one.server === "ollama" && one.host === "loopback")
             .flatMap((one) => one.models.map((model) => model.id)),
         hfPull: core.runnerHasFeature(raw as { features?: string[] } | null, "hf-pull"),
-        engine: localEngineOf(raw)
+        ...engineField(raw)
     };
 }
 
