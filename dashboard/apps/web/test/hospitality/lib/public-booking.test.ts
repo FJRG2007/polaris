@@ -8,7 +8,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { bookingRefusal, bookingRequestInput, BOOKING_LEAD_MS, BOOKING_AHEAD_MS } from "@polaris-app/hospitality/src/model/public-booking";
+import { bookingRefusal, bookingRequestInput, fitsSeats, BOOKING_LEAD_MS, BOOKING_AHEAD_MS } from "@polaris-app/hospitality/src/model/public-booking";
 
 const SUN = "0196f1d2-0000-7000-8000-0000000000a1";
 const MOON = "0196f1d2-0000-7000-8000-0000000000a2";
@@ -38,6 +38,8 @@ interface Reservation {
 const db = vi.hoisted(() => ({
     venues: [] as Venue[],
     reservations: [] as Reservation[],
+    /** The seats of the venue's one room; 0 is a venue with no tables drawn. */
+    seats: 0,
     audit: vi.fn(async () => undefined),
     publish: vi.fn(),
     rateLimit: vi.fn(async () => ({ ok: true }))
@@ -57,8 +59,19 @@ vi.mock("@polaris/db", () => {
                 return row ? { ...row } : null;
             })
         },
+        hospitalityRoom: {
+            findMany: vi.fn(async () => (db.seats ? [{ id: "room", tables: [{ seats: db.seats }] }] : []))
+        },
         hospitalityReservation: {
+            findMany: vi.fn(async ({ where }: { where: { venueId: string; id: { not: string } } }) =>
+                db.reservations.filter((r) => r.venueId === where.venueId && r.id !== where.id.not && ["booked", "seated"].includes(r.status) && r.at)
+            ),
             findUnique: vi.fn(async ({ where }: { where: { id: string } }) => db.reservations.find((r) => r.id === where.id) ?? null),
+            updateMany: vi.fn(async ({ where, data }: { where: { id: string; status: string }; data: Partial<Reservation> }) => {
+                const row = db.reservations.find((r) => r.id === where.id && r.status === where.status);
+                if (row) Object.assign(row, data);
+                return { count: row ? 1 : 0 };
+            }),
             createMany: vi.fn(async ({ data }: { data: Reservation[] }) => {
                 let count = 0;
                 for (const row of data) {
@@ -182,6 +195,13 @@ describe("a guest's booking", () => {
         expect(db.publish).not.toHaveBeenCalled();
     });
 
+    it("takes a changed resend as the guest's correction, never answering booked at the old time", async () => {
+        await lib.submitBooking(request(), NOW);
+        expect(await lib.submitBooking({ ...request(), time: "22:00" }, NOW)).toEqual({ ok: true, at: "2026-12-05T21:00:00.000Z" });
+        expect(db.reservations).toHaveLength(1);
+        expect(db.reservations[0]!.at!.toISOString()).toBe("2026-12-05T21:00:00.000Z");
+    });
+
     it("never answers for another venue's booking id", async () => {
         db.reservations.push({ id: BOOKING, venueId: MOON, source: "staff", at: new Date(NOW), name: "X", phone: "", partySize: 2, status: "booked" });
         expect(await lib.submitBooking(request(), NOW)).toEqual({ ok: false, error: "invalid" });
@@ -218,5 +238,39 @@ describe("the public booking route", () => {
         const limited = await post({});
         expect(limited.status).toBe(429);
         expect(limited.headers.get("retry-after")).toBe("60");
+    });
+});
+
+describe("the venue's seats", () => {
+    const at = Date.parse("2026-12-04T13:00:00Z");
+    const party = (minutes: number, seats: number) => ({ at: at + minutes * 60_000, seats });
+
+    it("counts who sits at once through the whole sitting, not everybody around it", () => {
+        expect(fitsSeats(at, 4, [party(0, 6)], 10)).toBe(true);
+        expect(fitsSeats(at, 5, [party(0, 6)], 10)).toBe(false);
+        // Arriving while this party still sits.
+        expect(fitsSeats(at, 5, [party(90, 6)], 10)).toBe(false);
+        // One leaves before the other arrives: never more than six booked at once.
+        expect(fitsSeats(at, 4, [party(-60, 6), party(60, 6)], 10)).toBe(true);
+        expect(fitsSeats(at, 10, [party(120, 6), party(-120, 6)], 10)).toBe(true);
+        // No tables drawn: no capacity to count.
+        expect(fitsSeats(at, 40, [party(0, 6)], 0)).toBe(true);
+    });
+
+    it("refuses a party the slot has no seats for, and takes it at another time", async () => {
+        db.venues.length = 0;
+        db.reservations.length = 0;
+        db.seats = 6;
+        const slug = "abcdefghijklmnopqrstuvwx";
+        db.venues.push({ id: SUN, name: "Sun", address: "", country: "ES", timeZone: "Europe/Madrid", bookingEnabled: true, bookingSlug: slug, bookingMaxParty: 8 });
+        const now = Date.parse("2026-12-04T09:00:00Z");
+        const ask = (id: string, partySize: number, time: string) =>
+            lib.submitBooking({ slug, id, name: "Ana", phone: "600000000", partySize, day: "2026-12-04", time, note: "" }, now);
+        expect((await ask(BOOKING, 4, "14:00")).ok).toBe(true);
+        expect(await ask(MOON, 4, "15:00")).toEqual({ ok: false, error: "full" });
+        expect((await ask(MOON, 4, "17:00")).ok).toBe(true);
+        // The guest's own booking does not count against its correction.
+        expect((await ask(BOOKING, 6, "14:00")).ok).toBe(true);
+        db.seats = 0;
     });
 });

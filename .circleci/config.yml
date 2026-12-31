@@ -11,12 +11,11 @@
 # requests from forks unless the project setting says so.
 version: 2.1
 
-jobs:
-  web-tests:
+executors:
+  node:
     docker:
       - image: node:22-bookworm
     resource_class: large
-    parallelism: 8
     working_directory: ~/polaris
     environment:
       NEXT_TELEMETRY_DISABLED: "1"
@@ -30,6 +29,9 @@ jobs:
       NPM_CONFIG_FETCH_RETRY_MINTIMEOUT: "20000"
       NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT: "120000"
       NPM_CONFIG_FETCH_TIMEOUT: "60000"
+
+commands:
+  install:
     steps:
       - checkout
       - restore_cache:
@@ -39,6 +41,14 @@ jobs:
           name: Install
           working_directory: ~/polaris/dashboard
           command: npm ci --prefer-offline || npm ci --prefer-offline || npm ci --prefer-offline
+
+jobs:
+  # The workspace packages and the database client, built once and handed to
+  # every shard rather than built eight times.
+  packages:
+    executor: node
+    steps:
+      - install
       - save_cache:
           key: npm-v1-{{ checksum "dashboard/package-lock.json" }}
           paths:
@@ -50,7 +60,26 @@ jobs:
       - run:
           name: Build the workspace packages
           working_directory: ~/polaris/dashboard
+          # Three at once, each with room to write its type declarations: sixteen
+          # ran this 8 GB machine out of memory, and Node's default heap here is
+          # too small for @polaris/auth's declarations even on its own.
+          environment:
+            BUILD_PACKAGES_LIMIT: "3"
+            NODE_OPTIONS: --max-old-space-size=6144
           command: npm run build:packages
+      - persist_to_workspace:
+          root: ~/polaris/dashboard
+          paths:
+            - packages/*/dist
+            - packages/db/generated
+
+  web-tests:
+    executor: node
+    parallelism: 8
+    steps:
+      - install
+      - attach_workspace:
+          at: ~/polaris/dashboard
       - run:
           name: Test
           working_directory: ~/polaris/dashboard
@@ -63,8 +92,14 @@ jobs:
 workflows:
   pull-request-tests:
     jobs:
-      - web-tests:
+      - packages:
           filters:
             branches:
               # Main is tested and published by GitHub Actions.
+              ignore: main
+      - web-tests:
+          requires:
+            - packages
+          filters:
+            branches:
               ignore: main

@@ -26,9 +26,21 @@ describe("BusyVerb", () => {
         expect(view.container.textContent).toBe(first);
     });
 
+    it("keeps its word when a sent message moves to its thread", () => {
+        const first = render(<BusyVerb />, { wrapper: MessagesWrapper });
+        const word = first.container.textContent;
+        first.unmount();
+        vi.spyOn(Math, "random").mockReturnValue(word === en.busyVerbs.pondering ? 0.99 : 0);
+        expect(render(<BusyVerb />, { wrapper: MessagesWrapper }).container.textContent).toBe(word);
+        vi.restoreAllMocks();
+    });
+
     it("can reach every word, and each has a Spanish one", () => {
         const seen = new Set<string>();
         const keys = Object.keys(en.busyVerbs);
+        // Each a wait of its own: within one, the word is kept.
+        let now = Date.now();
+        vi.spyOn(Date, "now").mockImplementation(() => (now += 60_000));
         keys.forEach((_, index) => {
             vi.spyOn(Math, "random").mockReturnValueOnce(index / keys.length);
             const view = render(<BusyVerb />, { wrapper: MessagesWrapper });

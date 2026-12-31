@@ -3738,7 +3738,10 @@
                 "lock": "Echar",
                 "unlock": "Abrir",
                 "unlatch": "Soltar",
-                "set-temperature": "Temperatura"
+                "set-temperature": "Temperatura",
+                "backlight-on": "Encender luz LED",
+                "backlight-off": "Apagar luz LED",
+                "set-option": "Fijar opción"
             },
             "temperature": "Grados",
             "message": "Mensaje",
@@ -3753,7 +3756,9 @@
             },
             "syncTitle": "Mantener iguales",
             "syncPickTwo": "Elige dos o más.",
-            "syncHint": "Enciende o apaga uno y los demás le siguen."
+            "syncHint": "Enciende o apaga uno y los demás le siguen.",
+            "finally": "Al final, pase lo que pase",
+            "option": "Opción"
         }
     },
     "overview": {

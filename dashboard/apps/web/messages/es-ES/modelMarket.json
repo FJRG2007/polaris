@@ -395,5 +395,19 @@
         "deprecated": "Obsoleto",
         "providers": "Disponible en {count} proveedores",
         "more": "Ver más"
+    },
+    "place": {
+        "title": "Qué modelos",
+        "ready": "Disponibles",
+        "all": "Todos",
+        "install": "Para instalar",
+        "hint": {
+            "ready": "Modelos que ya sirven tus proveedores conectados",
+            "all": "Todos los modelos de los catálogos",
+            "install": "Modelos abiertos que puedes descargar a un ordenador o un servidor"
+        },
+        "none": "Ninguno de tus proveedores sirve un modelo todavía.",
+        "connect": "Conectar un proveedor",
+        "seeAll": "Ver todos"
     }
 }

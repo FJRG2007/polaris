@@ -244,6 +244,10 @@
             "types": "./src/downloads/account/ios-files-offer.tsx",
             "import": "./src/downloads/account/ios-files-offer.tsx"
         },
+        "./account-downloads/copy-line": {
+            "types": "./src/downloads/account/copy-line.tsx",
+            "import": "./src/downloads/account/copy-line.tsx"
+        },
         "./account-downloads/download-guide": {
             "types": "./src/downloads/account/download-guide.tsx",
             "import": "./src/downloads/account/download-guide.tsx"

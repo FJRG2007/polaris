@@ -120,7 +120,7 @@ describe("the names networks", () => {
             )
             .join("\n");
         // Created like any private network, dual stack first...
-        expect(script).toContain(`--ipv6 ${net.namesNetwork("e")}`);
+        expect(script).toContain(`--ipv6 --subnet "$s" ${net.namesNetwork("e")}`);
         // ...but the edge is connected to the environment network only.
         expect(script).toContain(`docker network connect ${net.environmentNetwork("e")}`);
         expect(script).not.toContain(`docker network connect ${net.namesNetwork("e")}`);

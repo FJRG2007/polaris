@@ -1,9 +1,18 @@
 <div align="center">
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="assets/banner/banner-light-es-desktop.webp">
+    <img src="assets/banner/banner-dark-es-desktop.webp" alt="Polaris: tu nube, en tus propias máquinas">
+  </picture>
+</p>
   <h1>Polaris</h1>
-  <h3>Tu equipo y tus servidores, desde un sitio que es tuyo.</h3>
+  <h3>Tu nube, en tus propias máquinas.</h3>
+  <p>Llamadas, chat, archivos, claves, despliegues, IA, casa y juegos.<br>Se instala con una orden. Sin cuotas ni licencias: tus datos son tuyos.</p>
   <a href="../README.md">English</a>
   <span>&nbsp;&nbsp;•&nbsp;&nbsp;</span>
   <a href="#instalar">Instalar</a>
+  <span>&nbsp;&nbsp;•&nbsp;&nbsp;</span>
+  <a href="#un-vistazo">Verlo</a>
   <span>&nbsp;&nbsp;•&nbsp;&nbsp;</span>
   <a href="#todo-se-conecta">Integraciones</a>
   <span>&nbsp;&nbsp;•&nbsp;&nbsp;</span>
@@ -13,304 +22,15 @@
   <hr />
 </div>
 
-Despliegues, archivos, chat, llamadas, correo, tareas y servidores de juegos en
-tus propias máquinas. Se instala con una línea y todo lo demás se hace desde el
-navegador.
+**Instálalo con una orden** y abre el enlace que imprime:
 
-Sustituye las herramientas sueltas que acaba teniendo un home lab o un equipo
-pequeño - despliegues, compartir archivos, gestor de contraseñas, monitorización,
-analítica, chat, gestor de tareas - por una sola instalación y unas mismas
-cuentas. Las apps comparten datos: una tarea enlaza el despliegue del que trata y
-un archivo de Drive se adjunta a un mensaje sin volver a subirlo.
+```bash
+# macOS / Linux
+curl -fsSL https://raw.githubusercontent.com/FJRG2007/polaris/main/dashboard/scripts/install.sh | sh
 
-La guía completa (qué incluye cada app, requisitos, uso y desarrollo) está en el
-[README en inglés](../README.md).
-
-## Un vistazo
-
-### En todas partes
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: light)" srcset="assets/media/ecosystem-light-es-desktop.webp">
-    <img src="assets/media/ecosystem-dark-es-desktop.webp" alt="Polaris en la app de escritorio, un móvil, tus servidores y la extensión del navegador">
-  </picture>
-</p>
-
-### Hablar
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <a href="features/chat.es.md">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="assets/media/chat-light-es-desktop.webp">
-        <img src="assets/media/chat-dark-es-desktop.webp" alt="Chat: espacios, canales, hilos y mensajes directos">
-      </picture>
-      </a>
-      <br><sub><a href="features/chat.es.md"><b>Chat</b></a>: espacios, canales, hilos y mensajes directos</sub>
-    </td>
-    <td width="50%" valign="top">
-      <a href="features/calls.es.md">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="assets/media/talk-light-es-desktop.webp">
-        <img src="assets/media/talk-dark-es-desktop.webp" alt="Llamadas: salas de voz, videollamadas, pantallas compartidas y reuniones">
-      </picture>
-      </a>
-      <br><sub><a href="features/calls.es.md"><b>Llamadas</b></a>: salas de voz, videollamadas, pantallas compartidas y reuniones</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <a href="features/calls.es.md">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="assets/media/soundboard-light-es-desktop.webp">
-        <img src="assets/media/soundboard-dark-es-desktop.webp" alt="La botonera en una llamada: los sonidos de Polaris y los del espacio">
-      </picture>
-      </a>
-      <br><sub><a href="features/calls.es.md"><b>Botonera</b></a>: los sonidos de Polaris y los del espacio, en la llamada</sub>
-    </td>
-  </tr>
-</table>
-
-### Trabajo
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <a href="features/tasks.es.md">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="assets/media/tasks-light-es-desktop.webp">
-        <img src="assets/media/tasks-dark-es-desktop.webp" alt="Tareas: listas, tableros, sprints y objetivos">
-      </picture>
-      </a>
-      <br><sub><a href="features/tasks.es.md"><b>Tareas</b></a>: listas, tableros, sprints y objetivos</sub>
-    </td>
-    <td width="50%" valign="top">
-      <a href="features/calendar.es.md">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="assets/media/calendar-light-es-desktop.webp">
-        <img src="assets/media/calendar-dark-es-desktop.webp" alt="Calendario: todos tus calendarios, sincronizados en los dos sentidos">
-      </picture>
-      </a>
-      <br><sub><a href="features/calendar.es.md"><b>Calendario</b></a>: todos tus calendarios, sincronizados en los dos sentidos</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <a href="features/mail.es.md">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="assets/media/mail-light-es-desktop.webp">
-        <img src="assets/media/mail-dark-es-desktop.webp" alt="Correo: todos los buzones en una bandeja">
-      </picture>
-      </a>
-      <br><sub><a href="features/mail.es.md"><b>Correo</b></a>: todos los buzones en una bandeja</sub>
-    </td>
-    <td width="50%" valign="top">
-      <a href="features/office.es.md">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="assets/media/office-light-es-desktop.webp">
-        <img src="assets/media/office-dark-es-desktop.webp" alt="Office: documentos, hojas, presentaciones y diagramas">
-      </picture>
-      </a>
-      <br><sub><a href="features/office.es.md"><b>Office</b></a>: documentos, hojas, presentaciones y diagramas</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <a href="features/notes.es.md">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="assets/media/notes-light-es-desktop.webp">
-        <img src="assets/media/notes-dark-es-desktop.webp" alt="Notas: notas para ti y libretas para tu equipo">
-      </picture>
-      </a>
-      <br><sub><a href="features/notes.es.md"><b>Notas</b></a>: notas para ti y libretas para tu equipo</sub>
-    </td>
-    <td width="50%" valign="top">
-      <a href="features/polar.es.md">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="assets/media/polar-light-es-desktop.webp">
-        <img src="assets/media/polar-dark-es-desktop.webp" alt="Polar respondiendo una pregunta">
-      </picture>
-      </a>
-      <br><sub><a href="features/polar.es.md"><b>Polar</b></a>: pregunta lo que sea y haz cosas</sub>
-    </td>
-  </tr>
-</table>
-
-### Archivos y secretos
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <a href="features/drive.es.md">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="assets/media/drive-light-es-desktop.webp">
-        <img src="assets/media/drive-dark-es-desktop.webp" alt="Drive: tu unidad y todo tu almacenamiento">
-      </picture>
-      </a>
-      <br><sub><a href="features/drive.es.md"><b>Drive</b></a>: tu unidad y todo tu almacenamiento</sub>
-    </td>
-    <td width="50%" valign="top">
-      <a href="features/vault.es.md">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="assets/media/vault-light-es-desktop.webp">
-        <img src="assets/media/vault-dark-es-desktop.webp" alt="Bóveda: contraseñas y códigos de un solo uso">
-      </picture>
-      </a>
-      <br><sub><a href="features/vault.es.md"><b>Bóveda</b></a>: contraseñas y códigos de un solo uso, compartidos con tu equipo</sub>
-    </td>
-  </tr>
-</table>
-
-### En el navegador
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <a href="features/polar.es.md">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="assets/media/polar-side-panel-light-es-desktop.webp">
-        <img src="assets/media/polar-side-panel-dark-es-desktop.webp" alt="Polar en el panel lateral, respondiendo sobre una página y usándola">
-      </picture>
-      </a>
-      <br><sub><a href="features/polar.es.md"><b>Panel lateral de Polar</b></a>: pregunta por la página en la que estás y que lo haga ahí</sub>
-    </td>
-    <td width="50%" valign="top">
-      <a href="features/vault.es.md">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="assets/media/extension-autofill-light-es-desktop.webp">
-        <img src="assets/media/extension-autofill-dark-es-desktop.webp" alt="La extensión rellenando un formulario de acceso desde la bóveda">
-      </picture>
-      </a>
-      <br><sub><a href="features/vault.es.md"><b>Autocompletar</b></a>: tus accesos rellenados en cualquier sitio desde la bóveda</sub>
-    </td>
-  </tr>
-</table>
-
-### Poner cosas en marcha
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <a href="features/deploy.es.md">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="assets/media/deploy-project-light-es-desktop.webp">
-        <img src="assets/media/deploy-project-dark-es-desktop.webp" alt="Deploy: apps, bases de datos y dominios en tus máquinas">
-      </picture>
-      </a>
-      <br><sub><a href="features/deploy.es.md"><b>Deploy</b></a>: apps, bases de datos y dominios en tus máquinas</sub>
-    </td>
-    <td width="50%" valign="top">
-      <a href="features/marketplace.es.md">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="assets/media/marketplace-light-es-desktop.webp">
-        <img src="assets/media/marketplace-dark-es-desktop.webp" alt="Marketplace: apps instaladas con un clic">
-      </picture>
-      </a>
-      <br><sub><a href="features/marketplace.es.md"><b>Marketplace</b></a>: apps instaladas con un clic</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <a href="features/game-servers.es.md">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="assets/media/games-light-es-desktop.webp">
-        <img src="assets/media/games-dark-es-desktop.webp" alt="Servidores de juegos: Minecraft, ARK y FiveM en tus propias máquinas">
-      </picture>
-      </a>
-      <br><sub><a href="features/game-servers.es.md"><b>Servidores de juegos</b></a>: Minecraft, ARK y FiveM en tus propias máquinas</sub>
-    </td>
-    <td width="50%" valign="top">
-      <a href="features/places.es.md">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="assets/media/places-light-es-desktop.webp">
-        <img src="assets/media/places-dark-es-desktop.webp" alt="Lugares: las cámaras de un lugar junto a las cerraduras, luces y clima de cada estancia">
-      </picture>
-      </a>
-      <br><sub><a href="features/places.es.md"><b>Lugares</b></a>: cámaras y control de dispositivos de cada lugar</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <a href="features/automations.es.md">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="assets/media/automations-light-es-desktop.webp">
-        <img src="assets/media/automations-dark-es-desktop.webp" alt="Automatizaciones: cuando algo ocurre, se hace otra cosa">
-      </picture>
-      </a>
-      <br><sub><a href="features/automations.es.md"><b>Automatizaciones</b></a>: cuando algo ocurre, se hace otra cosa</sub>
-    </td>
-    <td width="50%" valign="top">
-      <a href="features/watch.es.md">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="assets/media/watch-light-es-desktop.webp">
-        <img src="assets/media/watch-dark-es-desktop.webp" alt="Monitorización: servidores, servicios y contenedores de un vistazo">
-      </picture>
-      </a>
-      <br><sub><a href="features/watch.es.md"><b>Monitorización</b></a>: servidores, servicios y contenedores de un vistazo</sub>
-    </td>
-  </tr>
-</table>
-
-### Moverse
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <a href="features/launcher.es.md">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="assets/media/launcher-light-es-desktop.webp">
-        <img src="assets/media/launcher-dark-es-desktop.webp" alt="Lanzador de apps: todas las apps y lo que espera en cada una">
-      </picture>
-      </a>
-      <br><sub><a href="features/launcher.es.md"><b>Lanzador de apps</b></a>: todas las apps y lo que espera en cada una</sub>
-    </td>
-    <td width="50%" valign="top">
-      <a href="features/settings.es.md">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="assets/media/settings-light-es-desktop.webp">
-        <img src="assets/media/settings-dark-es-desktop.webp" alt="Ajustes: los del despliegue y los de tu cuenta">
-      </picture>
-      </a>
-      <br><sub><a href="features/settings.es.md"><b>Ajustes</b></a>: los del despliegue y los de tu cuenta</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <a href="features/settings.es.md">
-      <picture>
-        <source media="(prefers-color-scheme: light)" srcset="assets/media/settings-users-light-es-desktop.webp">
-        <img src="assets/media/settings-users-dark-es-desktop.webp" alt="Personas: cada cuenta con sus roles, límites e invitaciones">
-      </picture>
-      </a>
-      <br><sub><a href="features/settings.es.md"><b>Personas y acceso</b></a>: quién entra, sus roles y qué le limita</sub>
-    </td>
-  </tr>
-</table>
-
-Sin tienda de apps: [instala las apps de Android y iPhone](features/mobile-install.md).
-
-## Si ya pagas por estas
-
-Lo que Polaris sustituye, en tu propio hardware y con una sola cuenta:
-
-| Lo que usas hoy                                           | Lo que Polaris ejecuta en su lugar                                                                                                                                                                                                 |
-| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Railway, Render, Fly                                      | Despliegues desde un repositorio o una imagen, en sus servidores o en tus propias máquinas                                                                                                                                         |
-| Discord, Slack, WhatsApp, Telegram                        | Un solo chat: canales y servidores, mensajes directos, llamadas, reuniones, notas de voz, clips de pantalla                                                                                                                        |
-| GitHub Actions                                            | Los mismos workflows en tus propios runners, así un repositorio privado no gasta minutos                                                                                                                                           |
-| n8n                                                       | Automatizaciones en un lienzo: disparadores de Polaris, Lugares y webhooks, lógica, bucles, llamadas HTTP, código y pruebas                                                                                                        |
-| CodeRabbit                                                | Revisiones y agentes de código que se ejecutan aquí, con tus propias claves de modelo                                                                                                                                              |
-| Pterodactyl y un montón de scripts                        | Servidores de juegos (Minecraft, ARK y FiveM) con mundos, mods, recursos, jugadores y horarios                                                                                                                                     |
-| ClickUp, Jira, Linear                                     | Espacios, listas, tableros, sprints, objetivos, documentos y control de tiempo, o conecta tu Linear o Jira y mantén sus issues reflejadas, con el estado de vuelta                                                                 |
-| Google Calendar, Proton Calendar                          | Vistas de día a año, compartir y enlaces públicos, sincronización bidireccional con Google, Microsoft y cualquier servidor CalDAV, recordatorios, invitaciones y páginas de reserva donde otros eligen hueco                       |
-| Home Assistant, una app de cámaras                        | Lugares: cámaras con vista en directo, detecciones, clips y avisos, además de interruptores, enchufes, luces, cerraduras, aires acondicionados, purificadores y electrodomésticos LG de una docena de marcas, con automatizaciones |
-| La web de tu fabricante de NAS                            | Un explorador de archivos para todos tus NAS, con compartir y puntos de entrega                                                                                                                                                    |
-| Bitwarden, 1Password                                      | Una bóveda a la que pueden apuntar tus apps de Bitwarden, cifrada en el navegador                                                                                                                                                  |
-| El panel de Cloudflare                                    | Un firewall propio: reglas, bloqueos por país y red, defensas contra bots, baneos                                                                                                                                                  |
-| Una herramienta de backups y un cliente de bases de datos | Copias programadas con restauración, y Postgres, MySQL, MariaDB, MongoDB y Redis                                                                                                                                                   |
-| Google Analytics, Plausible                               | Analítica sin cookies para los sitios que alojas                                                                                                                                                                                   |
+# Windows (PowerShell)
+irm https://raw.githubusercontent.com/FJRG2007/polaris/main/dashboard/scripts/install.ps1 | iex
+```
 
 ## Instalar
 
@@ -351,6 +71,356 @@ hecha con el instalador.
 
 Para actualizar, usa el botón Actualizar de Ajustes.
 
+## Un vistazo
+
+Pantallas reales con datos de ejemplo.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="features/places.es.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="assets/media/places-light-es-desktop.webp">
+          <img src="assets/media/places-dark-es-desktop.webp" alt="Casa">
+        </picture>
+      </a>
+      <br><sub><a href="features/places.es.md"><b>Casa</b></a>: cámaras, luces, cerraduras y clima en una pantalla</sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="features/calls.es.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="assets/media/call-meeting-light-es-desktop.webp">
+          <img src="assets/media/call-meeting-dark-es-desktop.webp" alt="Reuniones">
+        </picture>
+      </a>
+      <br><sub><a href="features/calls.es.md"><b>Reuniones</b></a>: caras, manos levantadas y enlace de invitado, sin límite</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="features/deploy.es.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="assets/media/deploy-project-light-es-desktop.webp">
+          <img src="assets/media/deploy-project-dark-es-desktop.webp" alt="Deploy">
+        </picture>
+      </a>
+      <br><sub><a href="features/deploy.es.md"><b>Deploy</b></a>: sube un repo y sale con dominio y HTTPS</sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="features/polar.es.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="assets/media/polar-light-es-desktop.webp">
+          <img src="assets/media/polar-dark-es-desktop.webp" alt="Polar">
+        </picture>
+      </a>
+      <br><sub><a href="features/polar.es.md"><b>Polar</b></a>: pídelo y lo hace en tus apps</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="features/office.es.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="assets/media/office-light-es-desktop.webp">
+          <img src="assets/media/office-dark-es-desktop.webp" alt="Office">
+        </picture>
+      </a>
+      <br><sub><a href="features/office.es.md"><b>Office</b></a>: documentos, hojas, presentaciones y diagramas</sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="features/game-servers.es.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="assets/media/games-light-es-desktop.webp">
+          <img src="assets/media/games-dark-es-desktop.webp" alt="Servidores de juegos">
+        </picture>
+      </a>
+      <br><sub><a href="features/game-servers.es.md"><b>Servidores de juegos</b></a>: Minecraft, ARK y FiveM en tus máquinas</sub>
+    </td>
+  </tr>
+</table>
+
+### Hablar
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="features/calls.es.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="assets/media/call-group-light-es-desktop.webp">
+          <img src="assets/media/call-group-dark-es-desktop.webp" alt="Pantalla compartida">
+        </picture>
+      </a>
+      <br><sub><a href="features/calls.es.md"><b>Pantalla compartida</b></a>: mira una pantalla y graba la llamada</sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="features/chat.es.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="assets/media/chat-light-es-desktop.webp">
+          <img src="assets/media/chat-dark-es-desktop.webp" alt="Chat">
+        </picture>
+      </a>
+      <br><sub><a href="features/chat.es.md"><b>Chat</b></a>: espacios, canales, hilos y mensajes directos</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="features/calls.es.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="assets/media/talk-light-es-desktop.webp">
+          <img src="assets/media/talk-dark-es-desktop.webp" alt="Salas de voz">
+        </picture>
+      </a>
+      <br><sub><a href="features/calls.es.md"><b>Salas de voz</b></a>: entra y habla, sin invitación</sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="features/calls.es.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="assets/media/soundboard-light-es-desktop.webp">
+          <img src="assets/media/soundboard-dark-es-desktop.webp" alt="Botonera">
+        </picture>
+      </a>
+      <br><sub><a href="features/calls.es.md"><b>Botonera</b></a>: pon sonidos en la llamada</sub>
+    </td>
+  </tr>
+</table>
+
+### IA que hace el trabajo
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="features/polar.es.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="assets/media/polar-side-panel-light-es-desktop.webp">
+          <img src="assets/media/polar-side-panel-dark-es-desktop.webp" alt="Panel de Polar">
+        </picture>
+      </a>
+      <br><sub><a href="features/polar.es.md"><b>Panel de Polar</b></a>: pregunta sobre la página abierta</sub>
+    </td>
+  </tr>
+</table>
+
+### Publica y opera
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="features/marketplace.es.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="assets/media/marketplace-light-es-desktop.webp">
+          <img src="assets/media/marketplace-dark-es-desktop.webp" alt="Marketplace">
+        </picture>
+      </a>
+      <br><sub><a href="features/marketplace.es.md"><b>Marketplace</b></a>: apps nuevas con un toque</sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="features/watch.es.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="assets/media/watch-light-es-desktop.webp">
+          <img src="assets/media/watch-dark-es-desktop.webp" alt="Watch">
+        </picture>
+      </a>
+      <br><sub><a href="features/watch.es.md"><b>Watch</b></a>: entérate de una caída antes que nadie</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="features/watch.es.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="assets/media/status-pages-light-es-desktop.webp">
+          <img src="assets/media/status-pages-dark-es-desktop.webp" alt="Páginas de estado">
+        </picture>
+      </a>
+      <br><sub><a href="features/watch.es.md"><b>Páginas de estado</b></a>: cómo va cada servicio, en público</sub>
+    </td>
+  </tr>
+</table>
+
+### Tu casa y tu red
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="assets/media/router-light-es-desktop.webp">
+        <img src="assets/media/router-dark-es-desktop.webp" alt="Router">
+      </picture>
+      <br><sub><b>Router</b>: respaldo entre líneas y redes separadas</sub>
+    </td>
+    <td width="50%" valign="top">
+      <sub><a href="assets/media/network-filter-dark-es-desktop.webp"><b>Sin anuncios</b>: Router bloquea anuncios y rastreadores para todos</a></sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="features/automations.es.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="assets/media/automations-light-es-desktop.webp">
+          <img src="assets/media/automations-dark-es-desktop.webp" alt="Automatizaciones">
+        </picture>
+      </a>
+      <br><sub><a href="features/automations.es.md"><b>Automatizaciones</b></a>: cuando pasa algo, se hace algo</sub>
+    </td>
+  </tr>
+</table>
+
+### Jugar
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="assets/media/arcade-light-es-desktop.webp">
+        <img src="assets/media/arcade-dark-es-desktop.webp" alt="Juegos">
+      </picture>
+      <br><sub><b>Juegos</b>: a solas, en grupo o en la tele</sub>
+    </td>
+  </tr>
+</table>
+
+### Trabajo
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="features/tasks.es.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="assets/media/tasks-light-es-desktop.webp">
+          <img src="assets/media/tasks-dark-es-desktop.webp" alt="Tareas">
+        </picture>
+      </a>
+      <br><sub><a href="features/tasks.es.md"><b>Tareas</b></a>: listas, tableros, sprints y objetivos</sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="features/mail.es.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="assets/media/mail-light-es-desktop.webp">
+          <img src="assets/media/mail-dark-es-desktop.webp" alt="Correo">
+        </picture>
+      </a>
+      <br><sub><a href="features/mail.es.md"><b>Correo</b></a>: todos tus buzones en una bandeja</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="features/calendar.es.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="assets/media/calendar-light-es-desktop.webp">
+          <img src="assets/media/calendar-dark-es-desktop.webp" alt="Calendario">
+        </picture>
+      </a>
+      <br><sub><a href="features/calendar.es.md"><b>Calendario</b></a>: todos, sincronizados en ambos sentidos</sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="features/notes.es.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="assets/media/notes-light-es-desktop.webp">
+          <img src="assets/media/notes-dark-es-desktop.webp" alt="Notas">
+        </picture>
+      </a>
+      <br><sub><a href="features/notes.es.md"><b>Notas</b></a>: tuyas y cuadernos de equipo</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="features/crm.es.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="assets/media/crm-light-es-desktop.webp">
+          <img src="assets/media/crm-dark-es-desktop.webp" alt="CRM">
+        </picture>
+      </a>
+      <br><sub><a href="features/crm.es.md"><b>CRM</b></a>: empresas, personas y ventas</sub>
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="assets/media/finance-light-es-desktop.webp">
+        <img src="assets/media/finance-dark-es-desktop.webp" alt="Finanzas">
+      </picture>
+      <br><sub><b>Finanzas</b>: cuentas, facturas, suscripciones y presupuestos</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="assets/media/hospitality-light-es-desktop.webp">
+        <img src="assets/media/hospitality-dark-es-desktop.webp" alt="Hostelería">
+      </picture>
+      <br><sub><b>Hostelería</b>: carta, mesas, cocina y caja</sub>
+    </td>
+  </tr>
+</table>
+
+### Archivos y contraseñas
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="features/drive.es.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="assets/media/drive-light-es-desktop.webp">
+          <img src="assets/media/drive-dark-es-desktop.webp" alt="Drive">
+        </picture>
+      </a>
+      <br><sub><a href="features/drive.es.md"><b>Drive</b></a>: tus archivos y todos tus almacenamientos</sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="features/vault.es.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="assets/media/vault-light-es-desktop.webp">
+          <img src="assets/media/vault-dark-es-desktop.webp" alt="Vault">
+        </picture>
+      </a>
+      <br><sub><a href="features/vault.es.md"><b>Vault</b></a>: contraseñas y códigos, compartidos con seguridad</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="features/vault.es.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="assets/media/extension-autofill-light-es-desktop.webp">
+          <img src="assets/media/extension-autofill-dark-es-desktop.webp" alt="Autorrelleno">
+        </picture>
+      </a>
+      <br><sub><a href="features/vault.es.md"><b>Autorrelleno</b></a>: tus accesos en cualquier web</sub>
+    </td>
+  </tr>
+</table>
+
+En tu ordenador, móvil y tele:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="assets/media/ecosystem-light-es-desktop.webp">
+    <img src="assets/media/ecosystem-dark-es-desktop.webp" alt="Polaris en la app de escritorio, un móvil, tus servidores y la extensión del navegador">
+  </picture>
+</p>
+
+Sin tienda de apps: [instala las apps de Android y iPhone](features/mobile-install.md).
+
+La guía completa (cada app, requisitos, uso y desarrollo) está en el
+[README en inglés](../README.md).
+
+## Si ya pagas por estas
+
+Lo que Polaris sustituye, en tu propio hardware y con una sola cuenta:
+
+| Lo que pagas hoy                           | Lo que Polaris ejecuta en su lugar                                                       |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| Plataformas de alojamiento de apps         | Despliegues desde un repositorio o una imagen, en tus máquinas o en un proveedor externo |
+| Chat de equipo, mensajería y reuniones     | Un solo chat: canales, mensajes directos, llamadas, reuniones, notas de voz y clips      |
+| Minutos de CI                              | Los mismos workflows en tus propios runners: un repositorio privado no gasta minutos     |
+| Servicios de automatización                | Automatizaciones en un lienzo: disparadores, lógica, bucles, llamadas HTTP y código      |
+| Revisión de código con IA                  | Revisiones y agentes de código que se ejecutan aquí, con tus claves de modelo            |
+| Hosting de servidores de juegos            | Servidores de Minecraft, ARK y FiveM con mundos, mods, jugadores y horarios              |
+| Gestores de proyectos                      | Listas, tableros, sprints, objetivos, documentos y control de tiempo                     |
+| Calendarios y reservas en la nube          | Sincronización en los dos sentidos, invitaciones, compartir y páginas de reserva         |
+| Apps de domótica y cámaras                 | Cámaras, luces, cerraduras, climatización y electrodomésticos en una pantalla            |
+| Almacenamiento en la nube y paneles de NAS | Un explorador para todo tu almacenamiento, con compartir                                 |
+| Suscripciones a gestores de claves         | Una bóveda cifrada en el navegador, que usan las apps de Bitwarden                       |
+| Firewall en el edge y bloqueadores DNS     | Un firewall para cada ruta y bloqueo de anuncios en toda la red                          |
+| Analítica web, disponibilidad y estado     | Analítica sin cookies, avisos de caída y páginas de estado públicas                      |
+| Un CRM                                     | Empresas, personas y ventas en curso                                                     |
+| Suscripciones a chats de IA                | Polar: un asistente dentro de tus apps, con tus claves o tu plan                         |
+
 ## Dónde funciona
 
 Necesita al menos 4 GB de RAM, 2 núcleos y 20 GB de disco libre; se recomiendan
@@ -366,8 +436,8 @@ La interfaz está en español e inglés, y cada cuenta elige la suya.
 | Servidor MCP para Claude, ChatGPT, Cursor, VS Code y otros clientes de IA               | Disponible ([configuración](connecting-ai-assistants.md))                                                                                                    |
 | CLI para desarrolladores (`plr`): despliegues, logs, reinicios                          | Disponible ([versiones](https://github.com/FJRG2007/polaris/releases?q=cli))                                                                                 |
 | Plugin de Stream Deck (app de Stream Deck, OpenDeck) y módulo de Bitfocus Companion     | Disponible ([Stream Deck](https://github.com/FJRG2007/polaris/releases?q=streamdeck), [Companion](https://github.com/FJRG2007/polaris/releases?q=companion)) |
-| App de escritorio para Windows, macOS y Linux                                           | Próximamente: en el repositorio, sin versión publicada                                                                                                       |
-| Apps para iOS y Android                                                                 | Próximamente                                                                                                                                                 |
+| App de escritorio para Windows, macOS y Linux, con el lanzador de búsqueda Comet | Disponible ([versiones](https://github.com/FJRG2007/polaris/releases?q=desktop)) |
+| App de Android, app de iPhone (sideload) y Polaris TV | Disponible ([móviles](features/mobile-install.md), [TV](features/polaris-tv-install.es.md)) |
 
 ## Todo se conecta
 
@@ -390,7 +460,7 @@ Los servicios con los que Polaris ya habla. Cada uno se activa desde la interfaz
 | <img src="assets/logos/steam.svg" width="28" height="28" alt="Steam" title="Steam"> <img src="assets/logos/epic-games.svg" width="28" height="28" alt="Epic Games" title="Epic Games"> <img src="assets/logos/minecraft.svg" width="28" height="28" alt="Minecraft" title="Minecraft"> <img src="assets/logos/discord.svg" width="28" height="28" alt="Discord" title="Discord">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | **Servidores de juegos**: los jugadores vinculan sus cuentas para que el servidor los reconozca                                                                                       |
 | <img src="assets/logos/spotify.svg" width="28" height="28" alt="Spotify" title="Spotify"> <img src="assets/logos/tenor.svg" width="28" height="28" alt="Tenor" title="Tenor"> <img src="assets/logos/giphy.svg" width="28" height="28" alt="GIPHY" title="GIPHY">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | **Chat**: escuchar juntos en Spotify, GIFs de Tenor y GIPHY, filtro de ruido de Krisp en llamadas                                                                                     |
 | <img src="assets/logos/virustotal.svg" width="28" height="28" alt="VirusTotal" title="VirusTotal"> <img src="assets/logos/criminal-ip.svg" width="28" height="28" alt="Criminal IP" title="Criminal IP">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | **Seguridad**: archivos subidos analizados por VirusTotal, direcciones maliciosas bloqueadas con Criminal IP o Dymo                                                                   |
-| <img src="assets/logos/bitwarden.svg" width="28" height="28" alt="Bitwarden" title="Bitwarden"> <img src="assets/logos/keepassxc.svg" width="28" height="28" alt="KeePassXC" title="KeePassXC"> <img src="assets/logos/vaultwarden.svg" width="28" height="28" alt="Vaultwarden" title="Vaultwarden">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | **Vault**: las apps y extensiones de Bitwarden apuntan a él, como lo harían a Vaultwarden; importa de Bitwarden, KeePass o cualquier CSV                                              |
+| <img src="assets/logos/bitwarden.svg" width="28" height="28" alt="Bitwarden" title="Bitwarden"> <img src="assets/logos/keepassxc.svg" width="28" height="28" alt="KeePassXC" title="KeePassXC"> <img src="assets/logos/vaultwarden.svg" width="28" height="28" alt="Vaultwarden" title="Vaultwarden">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | **Vault**: las apps y extensiones de Bitwarden apuntan a él; importa de Bitwarden, KeePass o cualquier CSV                                              |
 | <img src="assets/logos/obsidian.svg" width="28" height="28" alt="Obsidian" title="Obsidian">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | **Notas**: un vault de Obsidian, o cualquier carpeta de Markdown, importado con sus enlaces                                                                                           |
 | <img src="assets/logos/postgresql.svg" width="28" height="28" alt="PostgreSQL" title="PostgreSQL"> <img src="assets/logos/mysql.svg" width="28" height="28" alt="MySQL" title="MySQL"> <img src="assets/logos/mariadb.svg" width="28" height="28" alt="MariaDB" title="MariaDB"> <img src="assets/logos/mongodb.svg" width="28" height="28" alt="MongoDB" title="MongoDB"> <img src="assets/logos/redis.svg" width="28" height="28" alt="Redis" title="Redis">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | **Bases de datos**: desplegadas o externas, para explorar, consultar y respaldar                                                                                                      |
 
@@ -422,18 +492,18 @@ flowchart LR
 
 ## Incluido en cada app que despliegas
 
-Funciona con cualquier servicio que Polaris despliegue, sin SDK, agente ni cambios en el código de la app: se ejecuta en el edge o en el host.
+Funciona con cualquier servicio que Polaris despliegue, sin SDK, agente ni cambios en el código de la app.
 
-|                                                                                                                                                                                                                                                                                                                              | En lugar de                                         | Polaris                                                                                                                                                |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| <img src="assets/logos/google-analytics.svg" width="28" height="28" alt="Google Analytics" title="Google Analytics"> <img src="assets/logos/plausible.svg" width="28" height="28" alt="Plausible Analytics" title="Plausible Analytics"> <img src="assets/logos/umami.svg" width="28" height="28" alt="Umami" title="Umami"> | Google Analytics, Plausible, Umami                  | **Analytics** leída del log de accesos del edge, sin etiqueta script                                                                                   |
-| <img src="assets/logos/cloudflare.svg" width="28" height="28" alt="Cloudflare" title="Cloudflare">                                                                                                                                                                                                                           | Cloudflare WAF y Access                             | **Firewall** delante de cada ruta: reglas por país y red, defensa contra bots, detección de inyecciones, baneos y un muro de inicio de sesión opcional |
-| <img src="assets/logos/beekeeper-studio.svg" width="28" height="28" alt="Beekeeper Studio" title="Beekeeper Studio">                                                                                                                                                                                                         | Beekeeper Studio y otros clientes de bases de datos | **Bases de datos**: explorar y consultar Postgres, MySQL, MariaDB, MongoDB y Redis                                                                     |
-| <img src="assets/logos/uptime-kuma.svg" width="28" height="28" alt="Uptime Kuma" title="Uptime Kuma">                                                                                                                                                                                                                        | Uptime Kuma y otros monitores de disponibilidad     | **Watch**: cada dominio comprobado, y aviso si una caída se mantiene                                                                                   |
-| <img src="assets/logos/datadog.svg" width="28" height="28" alt="Datadog" title="Datadog">                                                                                                                                                                                                                                    | Datadog y otros agentes de métricas                 | **Métricas** de cada contenedor y servidor, leídas por SSH y Docker                                                                                    |
-| <img src="assets/logos/lets-encrypt.svg" width="28" height="28" alt="Let's Encrypt" title="Let's Encrypt">                                                                                                                                                                                                                   | Certbot                                             | **HTTPS**: certificados de Let's Encrypt emitidos y renovados para cada dominio público                                                                |
+| Tienes | Qué hace |
+| --- | --- |
+| **Analytics** | Visitas leídas del log de accesos del edge, sin etiqueta script |
+| **Firewall** | Reglas por país y red, defensa contra bots, detección de inyecciones, baneos y un muro de inicio de sesión opcional |
+| **Bases de datos** | Explorar y consultar Postgres, MySQL, MariaDB, MongoDB y Redis |
+| **Watch** | Cada dominio comprobado, y aviso si una caída se mantiene |
+| **Métricas** | CPU, memoria y más de cada contenedor y servidor |
+| **HTTPS** | Certificados de Let's Encrypt emitidos y renovados para cada dominio público |
 
-<img src="assets/logos/sentry.svg" width="20" height="20" alt="Sentry" title="Sentry"> El seguimiento de errores es la excepción: **Telemetry** recibe eventos del SDK de Sentry que tu app ya usa, así que el único cambio es el DSN.
+El seguimiento de errores es la excepción: **Telemetry** recibe eventos del SDK de Sentry que tu app ya usa, así que el único cambio es el DSN.
 
 ## Cómo funciona
 

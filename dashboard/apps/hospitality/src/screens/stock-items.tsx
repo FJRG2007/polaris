@@ -28,7 +28,7 @@ import {
     searchStockProductsAction,
     setAutoSoldOutAction
 } from "../actions/stock";
-import { parseCsv, parsePrice } from "../model/catalog-csv";
+import { decodeSheet, parseCsv, parsePrice } from "../model/catalog-csv";
 import { xlsxToCsv } from "../model/catalog-xlsx";
 import { readStockRows, type StockImportRead } from "../model/stock-import";
 import { STOCK_UNITS, compatible, fromBase, type StockUnit } from "../model/stock-units";
@@ -358,7 +358,7 @@ function StockImportDialog(props: { venueId: string; onClose: () => void; onSave
     const [failed, setFailed] = useState<string | null>(null);
     const pickFile = async (file: File) => {
         try {
-            const text = /\.xlsx?$/i.test(file.name) ? await xlsxToCsv(await file.arrayBuffer()) : await file.text();
+            const text = /\.xlsx?$/i.test(file.name) ? await xlsxToCsv(await file.arrayBuffer()) : decodeSheet(await file.arrayBuffer());
             const parsed = readStockRows(parseCsv(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text));
             setRead(parsed);
             setFailed(parsed.named ? null : t("stock.import.noName"));

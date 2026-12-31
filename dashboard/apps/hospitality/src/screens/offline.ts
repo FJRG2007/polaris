@@ -125,7 +125,8 @@ export type Answered = (op: QueuedOp, answer: Answer & Record<string, unknown>) 
 
 const ACTIONS: Record<string, (payload: unknown, op: QueuedOp) => Promise<Answer>> = {
     open: (p) => openOrderAction(p) as Promise<{ ok: boolean; error?: string }>,
-    add: (p) => addLinesAction(p) as Promise<{ ok: boolean; error?: string }>,
+    // Named with when it was queued: a round that waited offline keeps that hour's prices and offers.
+    add: (p, op) => addLinesAction({ ...(p as object), offlineAt: op.queuedAt }) as Promise<{ ok: boolean; error?: string }>,
     send: (p) => sendLinesAction(p) as Promise<{ ok: boolean; error?: string }>,
     pay: (p) => payAction(p) as Promise<{ ok: boolean; error?: string }>,
     // The kitchen marking a ticket ready, and a till's cash in or out: both

@@ -21,7 +21,8 @@ import { prisma } from "@polaris/db";
 import { randomUUID } from "node:crypto";
 import { withLease } from "@/lib/cron/lease";
 import { HostdClient } from "@polaris/hostd-client";
-import { startHostUpdate } from "@/lib/update-runner";
+import { runUpdateOnce } from "@/lib/update-timing-store";
+import { lastUpdateOutcome, startHostUpdate } from "@/lib/update-runner";
 import { localMachineNameNow } from "@/lib/local-server";
 import { fixAssignment } from "@/lib/server-templates/service";
 import { hostDockerDriver, localDockerDriver } from "@/lib/docker-service";
@@ -290,7 +291,8 @@ async function execute(server: ServerRef, command: queue.CommandSpec): Promise<O
         }
         case "agent.update": {
             if (server.id !== LOCAL_SERVER) return { ok: false, result: "noAgent" };
-            const started = await startHostUpdate();
+            const outcome = await lastUpdateOutcome().catch(() => null);
+            const started = await runUpdateOnce(outcome, startHostUpdate);
             if (started === "started") return { ok: true, result: "updateStarted" };
             if (started === "unreachable") return { ok: false, result: "offline", offline: true };
             return { ok: false, result: `update:${started}` };

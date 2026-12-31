@@ -154,3 +154,24 @@ describe("the canvas right-click menus", () => {
         expect(items.getByRole("menuitem", { name: /^Fit to view/ })).toBeTruthy();
     });
 });
+
+describe("the canvas toolbar", () => {
+    it("is a row above the board, so it covers no node, and its keys still work", () => {
+        render(<Harness start={twoNodes()} />, { wrapper: MessagesWrapper });
+        const add = screen.getByRole("button", { name: "Add note" });
+        expect(board().contains(add)).toBe(false);
+        expect(
+            add.compareDocumentPosition(board()) & Node.DOCUMENT_POSITION_FOLLOWING
+        ).toBeTruthy();
+        fireEvent.keyDown(add, { key: "S", shiftKey: true });
+        expect(latest.notes).toHaveLength(1);
+    });
+
+    it("keeps the minimap in the bottom right corner", () => {
+        render(<Harness start={twoNodes()} />, { wrapper: MessagesWrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Overview" }));
+        const minimap = screen.getByRole("img", { name: "Overview" });
+        expect(minimap.getAttribute("class")).toContain("right-2");
+        expect(minimap.getAttribute("class")).not.toContain("left-2");
+    });
+});
