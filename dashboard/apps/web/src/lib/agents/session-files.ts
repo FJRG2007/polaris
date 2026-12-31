@@ -15,6 +15,7 @@
  * wherever the session lives.
  */
 
+import { createHash } from "node:crypto";
 import * as core from "@polaris/core";
 import { DEFAULT_WORKDIR } from "./session-work";
 import { withContainerPorts } from "./session-ports";
@@ -36,7 +37,9 @@ export type FilesAnswer =
     | { kind: "unavailable" };
 
 export type FileAnswer =
-    | { kind: "text"; path: string; text: string }
+    /** `version` names these very bytes, for a save to be checked against;
+     *  absent when the file cannot be written from here without losing some. */
+    | { kind: "text"; path: string; text: string; version?: string }
     | { kind: "binary"; path: string }
     | { kind: "tooLarge"; path: string; bytes: number }
     | { kind: "missing"; path: string }
@@ -158,10 +161,48 @@ export async function readSessionFile(sessionId: string, rawPath: string): Promi
             // A NUL in the first stretch is a binary file; drawing it as text
             // is a screen of replacement characters.
             if (body.subarray(0, 8000).includes(0)) return { kind: "binary" as const, path };
-            return { kind: "text" as const, path, text: body.toString("utf8") };
+            const text = body.toString("utf8");
+            // Not UTF-8: read as well as it can be, and never written back.
+            const whole = Buffer.from(text, "utf8").equals(body);
+            return { kind: "text" as const, path, text, ...(whole ? { version: blobVersion(body) } : {}) };
         });
     } catch (error) {
         console.error(`[agent-session] ${sessionId}: could not read ${path}:`, error);
+        return { kind: "unavailable" };
+    }
+}
+
+/** The name git gives these bytes, which is what a save compares. Pure. */
+export function blobVersion(bytes: Uint8Array): string {
+    return createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
+}
+
+export type CommittedFile = { text: string } | { kind: "unavailable" };
+
+/** A file as the branch's last commit has it; empty for one that is new. */
+export async function readCommittedFile(sessionId: string, rawPath: string): Promise<CommittedFile> {
+    const path = checkoutPath(rawPath);
+    const container = path ? await containerOf(sessionId) : null;
+    if (!path || !container) return { kind: "unavailable" };
+    const copy = `/tmp/polaris-committed-${sessionId}-${createHash("sha1").update(path).digest("hex")}`;
+    try {
+        return await withContainerPorts(container.hostId, async (ports) => {
+            const written = await ports.runIn(container.containerId, [
+                "sh",
+                "-c",
+                'cd "$1" && { git show "HEAD:./$2" > "$3" 2>/dev/null || : > "$3"; }',
+                "sh",
+                container.workdir,
+                path,
+                copy
+            ]);
+            if (written.code !== 0) return { kind: "unavailable" as const };
+            const body = await readAll(await ports.readFile(container.containerId, copy), MAX_FILE_BYTES);
+            await ports.runIn(container.containerId, ["rm", "-f", copy]);
+            return body ? { text: body.toString("utf8") } : { kind: "unavailable" as const };
+        });
+    } catch (error) {
+        console.error(`[agent-session] ${sessionId}: could not read the committed ${path}:`, error);
         return { kind: "unavailable" };
     }
 }

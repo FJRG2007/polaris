@@ -28,6 +28,7 @@ vi.mock("@/lib/agents/session-runtime", () => ({
 
 import * as checkout from "@/lib/agents/session-checkout";
 import { parseStatus } from "@/lib/agents/checkout-status";
+import { pathspecs } from "@/lib/agents/checkout-search";
 
 /** Starting a shell and git takes many seconds on a busy Windows machine. */
 const SLOW = 240_000;
@@ -147,6 +148,47 @@ describe("git by hand", () => {
         expect(await checkout.syncSession(session, "push")).toEqual({ ok: true });
         expect(await status()).toMatchObject({ upstream: "origin/main", ahead: 0, behind: 0, staged: [] });
     }, SLOW);
+});
+
+describe("searching every file", () => {
+    const look = async (text: string, more: object = {}) => {
+        const answer = await checkout.searchSession(session, {
+            text,
+            where: "",
+            matchCase: false,
+            word: false,
+            regexp: false,
+            ...more
+        });
+        if (!answer.ok) return answer.problem;
+        return answer.files.flatMap(({ path: file, lines }) =>
+            lines.map(({ line, before, match, after }) => `${file}:${line}:${before}[${match}]${after}`)
+        );
+    };
+    it("finds the text as asked, in tracked and new files", async () => {
+        fs.mkdirSync(at("deep/in side"), { recursive: true });
+        fs.writeFileSync(at("deep/in side/é.ts"), "ñandú it's $HOME\nneedles\n");
+        fs.writeFileSync(at("deep/c.md"), "Needle\r\n");
+        fs.writeFileSync(at("many.txt"), "flood\n".repeat(500));
+        expect(await look("it's $HOME")).toEqual(["deep/in side/é.ts:1:ñandú [it's $HOME]"]);
+        expect(await look("needle")).toEqual(["deep/c.md:1:[Needle]", "deep/in side/é.ts:2:[needle]s"]);
+        expect(await look("needle", { matchCase: true })).toEqual(["deep/in side/é.ts:2:[needle]s"]);
+        expect(await look("needle", { word: true })).toEqual(["deep/c.md:1:[Needle]"]);
+        expect(await look("ne+dle.?$", { regexp: true, where: "*.ts" })).toEqual(["deep/in side/é.ts:2:[needles]"]);
+        expect(await look("needle", { where: "!in side" })).toEqual(["deep/c.md:1:[Needle]"]);
+        expect(await look("needle", { where: "deep/in side/" })).toEqual(["deep/in side/é.ts:2:[needle]s"]);
+        expect(await look("-e nothing like it")).toEqual([]);
+        expect(await look("(", { regexp: true })).toBe("pattern");
+        expect(await look("flood")).toHaveLength(200);
+    }, SLOW);
+    it("reads the files typed by hand", () => {
+        expect(pathspecs(" src/, *.ts ,!*.test.ts, ,!")).toEqual([
+            ":(glob)**/src/**",
+            ":(glob)**/*.ts",
+            ":(glob,exclude)**/*.test.ts"
+        ]);
+        expect(pathspecs("!dist")).toEqual([".", ":(glob,exclude)**/dist/**"]);
+    });
 });
 
 describe("git's status", () => {

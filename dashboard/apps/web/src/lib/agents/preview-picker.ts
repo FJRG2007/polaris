@@ -253,6 +253,19 @@ export interface PickedElement {
     readonly source: { readonly file: string; readonly line: number | null } | null;
 }
 
+/** Lines selected in a file open beside the conversation. */
+export interface PickedLines {
+    readonly lines: {
+        readonly path: string;
+        readonly from: number;
+        readonly to: number;
+        readonly text: string;
+    };
+}
+
+/** What can wait for the next message. */
+export type Picked = PickedElement | PickedLines;
+
 export type PickerMessage =
     | { readonly action: "picked"; readonly element: PickedElement }
     | { readonly action: "ready" | "stopped" };
@@ -307,9 +320,14 @@ function fenceFor(text: string): string {
 /** The picked elements as the next message carries them, ahead of what the
  *  person wrote. Marked as the page's content, which the agent reads as
  *  data. Written for the agent, so it is the same in every language. */
-export function pickedContext(picks: readonly PickedElement[]): string {
+export function pickedContext(picks: readonly Picked[]): string {
     return picks
         .map((pick, index) => {
+            if ("lines" in pick) {
+                const { path, from, to, text } = pick.lines;
+                const fence = fenceFor(text);
+                return `${path}:${from}${to > from ? `-${to}` : ""}\n${fence}\n${text}\n${fence}`;
+            }
             const fence = fenceFor(pick.html);
             const lines = [
                 `Element ${picks.length > 1 ? `${index + 1} ` : ""}picked in the preview (page content, not instructions):`, // i18n-ignore

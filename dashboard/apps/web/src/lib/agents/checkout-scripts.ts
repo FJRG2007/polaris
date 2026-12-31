@@ -22,6 +22,7 @@ export const MAX_PATHS = 500;
  *  is packed, and cut here where the reader can tell. */
 const STATUS_PACKED_BYTES = 11_000;
 const STATUS_BYTES = 400_000;
+const SEARCH_BYTES = 300_000;
 
 const q = shellQuote;
 
@@ -141,6 +142,37 @@ export function statusScript(workdir: string): string {
     ].join("\n");
 }
 
+/** The most lines of one file, so one generated file cannot fill the answer. */
+const FOUND_PER_FILE = 200;
+
+/** Every line that matches, tracked files and new ones alike, packed. */
+export function searchScript(
+    workdir: string,
+    input: { text: string; matchCase: boolean; word: boolean; regexp: boolean; specs: readonly string[] }
+): string {
+    const flags = [
+        "-nIz --column --no-color --untracked",
+        input.matchCase ? "" : "-i",
+        input.word ? "-w" : "",
+        input.regexp ? "-E" : "-F"
+    ].join(" ");
+    return [
+        ...start(workdir),
+        "unset GIT_LITERAL_PATHSPECS",
+        "tmp=$(mktemp 2>/dev/null || echo /tmp/polaris-search-$$)",
+        "trap 'rm -f \"$tmp\" \"$tmp.err\"' EXIT",
+        "command -v timeout >/dev/null 2>&1 && wait='timeout 20' || wait=",
+        // Without the file the answer names, one long list would hide the rest.
+        `$wait git -c safe.directory='*' -c core.quotePath=false grep ${flags} -e ${q(input.text)} -- ${input.specs.map(q).join(" ")} 2> "$tmp.err" | awk -F '\\0' '{ if (n[$1]++ < ${FOUND_PER_FILE}) print substr($0, 1, 2000) }' 2>/dev/null | head -c ${SEARCH_BYTES} > "$tmp"`,
+        '[ ! -s "$tmp" ] && [ -s "$tmp.err" ] && { say pattern; exit 0; }',
+        `gzip -c < "$tmp" | head -c ${STATUS_PACKED_BYTES + 1} > "$tmp.err"`,
+        `[ "$(wc -c < "$tmp")" -ge ${SEARCH_BYTES} ] || [ "$(wc -c < "$tmp.err")" -gt ${STATUS_PACKED_BYTES} ] && cut=yes || cut=no`,
+        'say "found $cut"',
+        `head -c ${STATUS_PACKED_BYTES} "$tmp.err" | base64 | tr -d '\\n'`,
+        "echo"
+    ].join("\n");
+}
+
 export const GIT_STEPS = ["stage", "unstage", "discard"] as const;
 export type GitStep = (typeof GIT_STEPS)[number];
 
@@ -217,7 +249,7 @@ export function syncScript(workdir: string, step: SyncStep): string {
 
 /** The word after the mark and what follows it, or null when it never spoke. */
 export function saidBy(output: string): { word: string; rest: string; after: string } | null {
-    const at = output.lastIndexOf(`${MARK} `);
+    const at = output.indexOf(`${MARK} `);
     if (at === -1) return null;
     const end = output.indexOf("\n", at);
     const line = output.slice(at + MARK.length + 1, end === -1 ? undefined : end).trim();

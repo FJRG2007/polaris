@@ -44,6 +44,8 @@ export interface TabFace {
     /** The longer name, for the tooltip. */
     readonly full: string;
     readonly state: TabState | null;
+    /** Something typed in it is not saved. */
+    readonly unsaved?: boolean;
 }
 
 /** Each color a tab can be given, on every theme. */
@@ -257,6 +259,14 @@ export function TabStrip({
                                         )}
                                         {face.state && face.state !== "off" && face.state !== "done" ? (
                                             <StateMark state={face.state} />
+                                        ) : null}
+                                        {face.unsaved ? (
+                                            <span
+                                                role="img"
+                                                aria-label={t("bench.editor.unsaved")}
+                                                title={t("bench.editor.unsaved")}
+                                                className="size-2 shrink-0 rounded-full bg-foreground/70"
+                                            />
                                         ) : null}
                                     </button>
                                 )}
