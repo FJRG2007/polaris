@@ -514,6 +514,8 @@ async function greeSend(
 
 export const greeLocalDriver: DeviceDriver = {
     connection: GREE_LOCAL,
+    polledBecause:
+        "Gree's LAN protocol only answers requests; it has no notification.",
 
     /** The units on the network, as the scan Home Assistant's integration
      *  sends finds them: each answers with its MAC and its name. */
