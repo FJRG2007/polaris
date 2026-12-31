@@ -3526,9 +3526,7 @@
         "perDay": "Tokens per day (UTC)",
         "chartLabel": "Tokens per day: {input} input, {output} output",
         "dayTip": "{day}: {answers} answers, {input} input, {output} output, {cost}",
-        "byModel": "By model",
         "model": "Model",
-        "byChat": "Busiest chats",
         "chat": "Chat",
         "openChat": "Open {title}",
         "deletedChat": "Deleted chat",
@@ -3544,7 +3542,21 @@
         "answerP95": "Full answer p95",
         "ms": "{ms} ms",
         "seconds": "{seconds} s",
-        "untimed": "{count, plural, one {# answer was} other {# answers were}} not timed: earlier, or not a chat reply."
+        "untimed": "{count, plural, one {# answer was} other {# answers were}} not timed: earlier, or not a chat reply.",
+        "change": "{change} vs previous",
+        "breakdown": "Breakdown",
+        "export": "Export CSV",
+        "noProject": "No project",
+        "noRepository": "No repository",
+        "showAll": "Show all {count}",
+        "showFewer": "Show fewer",
+        "dimensions": {
+            "model": "Model",
+            "provider": "Provider",
+            "day": "Day",
+            "place": "Project",
+            "conversation": "Chat"
+        }
     },
     "btw": {
         "title": "Side question",
@@ -5304,6 +5316,83 @@
             "noSession": "Open a Code session to see its files and changes.",
             "readOnly": "Only people who can start sessions see its files and changes.",
             "truncated": "Showing the first {count, number} files. Search to find the rest."
+        }
+    },
+    "planUsage": {
+        "title": "Plan usage",
+        "intro": "What is left on your own AI accounts.",
+        "note": "Your own accounts",
+        "details": "Usage details and history",
+        "manage": "Manage accounts",
+        "connect": "Connect an account",
+        "empty": "Connect an account to see what is left on it.",
+        "refresh": "Refresh",
+        "options": "Display options",
+        "showUsed": "Show what is used",
+        "showLeft": "Show what is left",
+        "history": "Last two weeks",
+        "used": "{percent}% used",
+        "left": "{percent}% left",
+        "resetsIn": "Resets in {time}",
+        "balance": "Balance",
+        "balanceParts": "{toppedUp} topped up, {granted} granted",
+        "unlimited": "Unlimited",
+        "credits": "{count, plural, one {# credit} other {# credits}}",
+        "extra": "Extra usage",
+        "spentOf": "{spent} of {limit}",
+        "useHere": "Use in this session",
+        "inSession": "In this session",
+        "switchFailed": "The account could not be changed.",
+        "duration": {
+            "days": "{days} d {hours} h",
+            "hours": "{hours} h {minutes} m",
+            "minutes": "{minutes} m"
+        },
+        "window": {
+            "session": "5-hour limit",
+            "weekly": "Weekly limit",
+            "monthly": "Monthly limit",
+            "modelWeekly": "Weekly - {model}"
+        },
+        "short": {
+            "session": "5h",
+            "weekly": "wk",
+            "monthly": "mo"
+        },
+        "allowance": {
+            "premium": "premium requests",
+            "chat": "chat",
+            "completions": "completions"
+        },
+        "status": {
+            "signedOut": "Sign in to this account again to see its usage.",
+            "noAccess": "This account does not share its usage.",
+            "claudeWaits": "Figures appear after Claude answers on this account.",
+            "failed": "Usage could not be read. Try again.",
+            "stale": "Could not refresh. Showing the last figures.",
+            "pending": "Reading usage",
+            "nothing": "No limits reported for this account.",
+            "old": "Updated {time} ago",
+            "staleMark": "Figures are old"
+        },
+        "promo": {
+            "line": "{times}x usage until {date}",
+            "paidPlans": "{times}x usage until {date} on Pro, Max and Team",
+            "ends": "Ends {at}"
+        },
+        "reset": {
+            "available": "{count, plural, one {# reset available} other {# resets available}}",
+            "expiresIn": "next expires in {time}",
+            "expiresAt": "Expires {at}",
+            "use": "Use reset",
+            "title": "Use a limit reset?",
+            "intro": "{count, plural, one {Your last reset clears your limits now. This cannot be undone.} other {One of your # resets clears your limits now. This cannot be undone.}}",
+            "cancel": "Cancel",
+            "close": "Close",
+            "done": "Your limits were reset.",
+            "nothing": "There was nothing to reset. No reset was used.",
+            "none": "You have no resets left.",
+            "failed": "That did not work. Trying again will not use a second reset."
         }
     }
 }

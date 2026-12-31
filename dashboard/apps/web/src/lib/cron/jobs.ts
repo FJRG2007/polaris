@@ -49,6 +49,7 @@ import { runScheduledSpeedTest } from "@/lib/connectivity/speed-service";
 import { runSleepPass } from "@/lib/deploy/sleep-service";
 import { sweepOrphanUploads } from "@/lib/mailbox/uploads";
 import { sweepUploads } from "@/lib/chat/uploads";
+import { sweepPlanUsage } from "@/lib/polar/plan-usage/service";
 import { sweepUnsentPolarAttachments } from "@/lib/polar/attachments";
 import { sweepTemporaryPolarThreads } from "@/lib/polar/threads";
 import { probeDueKeys } from "@/lib/agents/key-probe";
@@ -245,6 +246,15 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // and one runner doing it is the whole point.
         leaseMs: 5 * MINUTE,
         run: () => runAnnouncementClock()
+    },
+    {
+        key: "polar-plan-usage",
+        // Every minute it only looks for accounts that are due: each provider's
+        // own floor and backoff decide whether one is asked.
+        everyMs: MINUTE,
+        // Unleased: each account is claimed on its own row before it is read.
+        leaseMs: null,
+        run: () => sweepPlanUsage()
     },
     {
         key: "drive-e2ee-grants",

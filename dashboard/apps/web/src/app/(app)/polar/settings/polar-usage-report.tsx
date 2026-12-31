@@ -11,11 +11,11 @@
  */
 
 import { useDisplayFormat } from "@/components/display-format";
-import Link from "next/link";
 import { RotateCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { IntegrationLogo } from "@/components/logos";
 import { modelLabel } from "@/components/polar/routing-editor";
+import { UsageBreakdown } from "./polar-usage-breakdown";
 import { formatTokens, formatUsd } from "@/lib/polar/usage-format";
 import { Badge, Button, SegmentedControl, Skeleton, cn, settingType } from "@polaris/ui";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
@@ -182,12 +182,40 @@ function Report({
     const locale = useLocale();
     const tokens = (count: number) => formatTokens(count, locale, numberLocale);
     const { totals } = report;
+    const previous = report.extras?.previous;
+    /** "+12% vs previous period", or nothing when there is nothing to compare. */
+    const change = (current: number, before: number | undefined) =>
+        before === undefined || before === 0
+            ? undefined
+            : t("usageReport.change", {
+                  change: `${current >= before ? "+" : ""}${Math.round(((current - before) / before) * 100).toLocaleString(numberLocale)}%`
+              });
     const tiles = [
-        { label: t("usageReport.answers"), value: totals.answers.toLocaleString(numberLocale) },
-        { label: t("usageReport.input"), value: tokens(totals.inputTokens) },
-        { label: t("usageReport.output"), value: tokens(totals.outputTokens) },
-        { label: t("usageReport.cached"), value: tokens(totals.cachedTokens) },
-        { label: t("usageReport.cost"), value: formatUsd(totals.costUsd, numberLocale) }
+        {
+            label: t("usageReport.answers"),
+            value: totals.answers.toLocaleString(numberLocale),
+            note: change(totals.answers, previous?.answers)
+        },
+        {
+            label: t("usageReport.input"),
+            value: tokens(totals.inputTokens),
+            note: change(totals.inputTokens, previous?.inputTokens)
+        },
+        {
+            label: t("usageReport.output"),
+            value: tokens(totals.outputTokens),
+            note: change(totals.outputTokens, previous?.outputTokens)
+        },
+        {
+            label: t("usageReport.cached"),
+            value: tokens(totals.cachedTokens),
+            note: change(totals.cachedTokens, previous?.cachedTokens)
+        },
+        {
+            label: t("usageReport.cost"),
+            value: formatUsd(totals.costUsd, numberLocale),
+            note: change(totals.costUsd, previous?.costUsd)
+        }
     ];
     return (
         <div className="flex min-w-0 flex-col gap-4">
@@ -203,15 +231,20 @@ function Report({
             {report.insights ? <ProvidersTable report={report} providers={providers} /> : null}
             {report.insights ? <KeysTable report={report} /> : null}
             {report.insights?.people ? <PeopleTable report={report} /> : null}
-            <ModelsTable report={report} providers={providers} />
+            <UsageBreakdown report={report} providers={providers} />
             <LatencyTable report={report} providers={providers} />
-            <ChatsTable report={report} />
         </div>
     );
 }
 
 /** A row of figures, each a label over its value. */
-function Tiles({ tiles, className }: { tiles: ReadonlyArray<{ label: string; value: string }>; className: string }) {
+function Tiles({
+    tiles,
+    className
+}: {
+    tiles: ReadonlyArray<{ label: string; value: string; note?: string }>;
+    className: string;
+}) {
     return (
         <dl className={cn("grid grid-cols-2 gap-3", className)}>
             {tiles.map((tile) => (
@@ -222,6 +255,11 @@ function Tiles({ tiles, className }: { tiles: ReadonlyArray<{ label: string; val
                     <dd className="truncate text-base font-semibold tabular-nums" title={tile.value}>
                         {tile.value}
                     </dd>
+                    {tile.note ? (
+                        <dd className={cn(settingType.hint, "truncate")} title={tile.note}>
+                            {tile.note}
+                        </dd>
+                    ) : null}
                 </div>
             ))}
         </dl>
@@ -335,76 +373,6 @@ function bucketLabel(report: PolarUsageReport, locale: string): (time: number) =
 const TH = "whitespace-nowrap px-3 py-2 text-end font-medium";
 const TD = "whitespace-nowrap px-3 py-2 text-end tabular-nums";
 
-function ModelsTable({
-    report,
-    providers
-}: {
-    report: PolarUsageReport;
-    providers: ModelSelectorProvider[] | null;
-}) {
-    const numberLocale = useDisplayFormat().numberLocale;
-    const t = useTranslations("polar");
-    const locale = useLocale();
-    const tokens = (count: number) => formatTokens(count, locale, numberLocale);
-    return (
-        <div className="flex min-w-0 flex-col gap-2">
-            <h3 className="text-xs font-medium text-foreground">{t("usageReport.byModel")}</h3>
-            <div className="overflow-x-auto rounded-md border border-border">
-                <table className={cn(settingType.body, "w-full min-w-[36rem]")}>
-                    <thead className="bg-surface/60 text-start">
-                        <tr>
-                            <th className="w-full max-w-0 px-3 py-2 font-medium">{t("usageReport.model")}</th>
-                            <th className={TH}>{t("usageReport.answers")}</th>
-                            <th className={TH}>{t("usageReport.input")}</th>
-                            <th className={TH}>{t("usageReport.output")}</th>
-                            <th className={TH}>{t("usageReport.cached")}</th>
-                            <th className={TH}>{t("usageReport.cost")}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {report.models.map((row) => {
-                            const name = modelLabel({ provider: row.provider, model: row.model }, providers).label;
-                            const payer =
-                                row.payer === "instance"
-                                    ? t("routing.usage.unitemized.instance")
-                                    : t("routing.usage.unitemized.own");
-                            return (
-                                <tr key={`${row.provider}/${row.model}/${row.payer}`} className="border-t border-border">
-                                    <td className="w-full max-w-0 px-3 py-2">
-                                        <span className="flex min-w-0 items-center gap-2">
-                                            <IntegrationLogo slug={row.provider} className="size-4 shrink-0" />
-                                            <span className="min-w-0 truncate" title={`${row.provider}/${row.model}`}>
-                                                {name}
-                                            </span>
-                                            <Badge variant="neutral" className="shrink-0">
-                                                {payer}
-                                            </Badge>
-                                        </span>
-                                    </td>
-                                    <td className={TD}>{row.answers.toLocaleString(numberLocale)}</td>
-                                    <td className={TD}>{tokens(row.inputTokens)}</td>
-                                    <td className={TD}>{tokens(row.outputTokens)}</td>
-                                    <td className={cn(TD, "text-muted-foreground")}>{tokens(row.cachedTokens)}</td>
-                                    <td
-                                        className={TD}
-                                        title={
-                                            row.unpriced > 0
-                                                ? t("usageReport.unpriced", { count: row.unpriced })
-                                                : undefined
-                                        }
-                                    >
-                                        {row.unpriced === row.answers ? "-" : formatUsd(row.costUsd, numberLocale)}
-                                    </td>
-                                </tr>
-                            );
-                        })}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    );
-}
-
 /** A response time as read: milliseconds under a second, seconds past it. */
 function duration(ms: number | null, numberLocale: string, t: NamespaceTranslator<"polar">): string {
     if (ms === null) return "-";
@@ -478,54 +446,6 @@ function LatencyTable({
             {untimed > 0 ? (
                 <p className={settingType.hint}>{t("usageReport.untimed", { count: untimed })}</p>
             ) : null}
-        </div>
-    );
-}
-
-function ChatsTable({ report }: { report: PolarUsageReport }) {
-    const numberLocale = useDisplayFormat().numberLocale;
-    const t = useTranslations("polar");
-    const locale = useLocale();
-    if (report.chats.length === 0) return null;
-    return (
-        <div className="flex min-w-0 flex-col gap-2">
-            <h3 className="text-xs font-medium text-foreground">{t("usageReport.byChat")}</h3>
-            <div className="overflow-x-auto rounded-md border border-border">
-                <table className={cn(settingType.body, "w-full min-w-[28rem]")}>
-                    <thead className="bg-surface/60 text-start">
-                        <tr>
-                            <th className="w-full max-w-0 px-3 py-2 font-medium">{t("usageReport.chat")}</th>
-                            <th className={TH}>{t("usageReport.answers")}</th>
-                            <th className={TH}>{t("usageReport.tokens")}</th>
-                            <th className={TH}>{t("usageReport.cost")}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {report.chats.map((row) => (
-                            <tr key={row.threadId} className="border-t border-border">
-                                <td className="w-full max-w-0 px-3 py-2">
-                                    {row.title !== null ? (
-                                        <Link
-                                            href={`/polar?thread=${encodeURIComponent(row.threadId)}`}
-                                            className="block truncate no-underline hover:underline"
-                                            title={t("usageReport.openChat", { title: row.title })}
-                                        >
-                                            {row.title}
-                                        </Link>
-                                    ) : (
-                                        <span className="block truncate text-muted-foreground">
-                                            {t("usageReport.deletedChat")}
-                                        </span>
-                                    )}
-                                </td>
-                                <td className={TD}>{row.answers.toLocaleString(numberLocale)}</td>
-                                <td className={TD}>{formatTokens(row.tokens, locale, numberLocale)}</td>
-                                <td className={TD}>{formatUsd(row.costUsd, numberLocale)}</td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </div>
         </div>
     );
 }
