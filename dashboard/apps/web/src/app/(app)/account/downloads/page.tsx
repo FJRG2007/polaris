@@ -29,6 +29,7 @@ import { Skeleton } from "@polaris/ui";
 import { loadEnv } from "@polaris/config";
 import { listApiKeys } from "@polaris/auth";
 import { TvOffer } from "./tv-offer";
+import { ServerQr } from "./server-qr";
 import { ThisDeviceApp } from "@/components/this-app/this-device-app";
 import { DownloadsPage as DownloadsView } from "@polaris/ui/account-downloads/downloads-page";
 import { requireUser } from "@/lib/session";
@@ -131,7 +132,12 @@ export default async function DownloadsPage() {
                 </Suspense>
             }
             mobileFiles={<AndroidFiles repo={repo} />}
-            iosFiles={<IosFiles repo={repo} serverUrl={serverUrl} />}
+            iosFiles={
+                <>
+                    <IosFiles repo={repo} serverUrl={serverUrl} />
+                    <ServerQr serverUrl={serverUrl} />
+                </>
+            }
             terminalFiles={<TerminalFiles repo={repo} />}
             desktopFiles={
                 <NativeAppOffer>

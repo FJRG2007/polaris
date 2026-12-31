@@ -22,7 +22,8 @@ import {
     DialogTitle,
     DialogTrigger,
     Skeleton,
-    cn
+    cn,
+    useResetOnOpen
 } from "@polaris/ui";
 
 export function AdoptDialog({ repo }: { repo: string }) {
@@ -33,6 +34,8 @@ export function AdoptDialog({ repo }: { repo: string }) {
     const [error, setError] = useState<string | null>(null);
     const [url, setUrl] = useState<string | null>(null);
     const [sending, setSending] = useState(false);
+    // Last time's choices never carry into the next opening.
+    useResetOnOpen(open, () => setOff(new Set()));
 
     async function load() {
         setWorkflows(null);
@@ -145,7 +148,7 @@ export function AdoptDialog({ repo }: { repo: string }) {
 function Diff({ before, after }: { before: string; after: string }) {
     if (before === after) return null;
     return (
-        <pre className="max-h-64 overflow-auto rounded-md border border-border bg-background p-2 font-mono text-xs">
+        <pre className="max-h-64 overflow-auto overscroll-contain rounded-md border border-border bg-background p-2 font-mono text-xs">
             {lineDiff(before, after).map((line, index) => (
                 <div
                     key={index}

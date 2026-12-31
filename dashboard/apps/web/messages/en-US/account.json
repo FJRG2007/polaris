@@ -2150,6 +2150,8 @@
             "guide": "Installation guide",
             "obtainiumDetail": "Android: installs the APK from GitHub Releases. Setup is in the guide.",
             "androidLimits": "APK installed by hand: allow Install unknown apps; Play Protect may warn the first time.",
+            "appQr": "In the Polaris app, choose Scan the QR and point it here:",
+            "appQrLabel": "QR code with this Polaris's address",
             "iosOpen": "How to install",
             "iosTitle": "Install on iPhone",
             "ipa": "Get the IPA",
