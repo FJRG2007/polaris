@@ -175,7 +175,7 @@ describe("the goal", () => {
 describe("house rules", () => {
     it("fill in what is left out and refuse what is not offered", () => {
         expect(raceDefaults("parchis")).toMatchObject({ players: "4", dice: "one", barriers: true });
-        expect(parseRules("parchis", { players: "5" })).toBeNull();
-        expect(parseRules("parchis", { teams: true })).toBeNull();
+        expect(parseRules("parchis", { players: "9" })).toBeNull();
+        expect(parseRules("parchis", { wrapAround: true })).toBeNull();
     });
 });
