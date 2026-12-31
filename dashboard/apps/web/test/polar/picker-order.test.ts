@@ -3,10 +3,13 @@
 import { describe, expect, it } from "vitest";
 import {
     applyOrder,
+    FAVORITES_MAX,
+    favoriteKey,
     moveBy,
     moveTo,
     pickerOrderBodySchema,
-    rankRecent
+    rankRecent,
+    toggleFavorite
 } from "@/lib/polar/picker-order";
 
 const id = (key: string) => key;
@@ -31,6 +34,23 @@ describe("the stored order", () => {
         expect(pickerOrderBodySchema.safeParse({ order: [""] }).success).toBe(false);
         expect(pickerOrderBodySchema.safeParse({ order: Array.from({ length: 201 }, (_, i) => `k${i}`) }).success).toBe(false);
         expect(pickerOrderBodySchema.safeParse({ order: "a" }).success).toBe(false);
+        expect(pickerOrderBodySchema.safeParse({}).success).toBe(false);
+        expect(pickerOrderBodySchema.parse({ favorites: ["polar:openai|gpt-5"] })).toEqual({
+            favorites: ["polar:openai|gpt-5"]
+        });
+    });
+});
+
+describe("starred models", () => {
+    it("puts the newest first, takes a star off, and lets the oldest go past the limit", () => {
+        const key = favoriteKey("polar:openai", "gpt-5");
+        expect(toggleFavorite(["a|1"], key)).toEqual([key, "a|1"]);
+        expect(toggleFavorite([key, "a|1"], key)).toEqual(["a|1"]);
+        const full = Array.from({ length: FAVORITES_MAX }, (_, index) => `a|${index}`);
+        const next = toggleFavorite(full, key);
+        expect(next).toHaveLength(FAVORITES_MAX);
+        expect(next[0]).toBe(key);
+        expect(next).not.toContain(full.at(-1));
     });
 });
 

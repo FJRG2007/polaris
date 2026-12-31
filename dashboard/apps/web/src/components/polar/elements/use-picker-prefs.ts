@@ -7,13 +7,13 @@
  * new order shows at once and is put back if the server refuses it.
  */
 
-import type { PickerPrefs } from "@/lib/polar/picker-order";
+import { toggleFavorite, type PickerPrefs } from "@/lib/polar/picker-order";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 
 const STORAGE_KEY = "polar.picker.prefs";
 const ROUTE = "/api/polar/picker";
 const FRESH_MS = 30_000;
-const EMPTY: PickerPrefs = { order: [], recent: [] };
+const EMPTY: PickerPrefs = { order: [], recent: [], favorites: [] };
 
 let state: PickerPrefs | null = null;
 let error = false;
@@ -29,7 +29,12 @@ function emit(): void {
 function readable(raw: unknown): PickerPrefs | null {
     const value = raw as Partial<PickerPrefs> | null;
     return value && Array.isArray(value.order) && Array.isArray(value.recent)
-        ? { order: value.order, recent: value.recent }
+        ? {
+              order: value.order,
+              recent: value.recent,
+              // A copy kept by an earlier version has none.
+              favorites: Array.isArray(value.favorites) ? value.favorites : []
+          }
         : null;
 }
 
@@ -77,33 +82,47 @@ function subscribe(listener: () => void): () => void {
     return () => listeners.delete(listener);
 }
 
+/** Draws `next` at once and saves it, putting back only what it changed when
+ *  the server refuses. */
+function save(next: Partial<Pick<PickerPrefs, "order" | "favorites">>): void {
+    const before = cached();
+    error = false;
+    store({ ...before, ...next });
+    void fetch(ROUTE, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(next)
+    })
+        .then((response) => {
+            if (!response.ok) throw new Error(`${ROUTE} answered ${response.status}`);
+        })
+        .catch(() => {
+            // Put back what the server still holds.
+            error = true;
+            store({
+                ...cached(),
+                ...(next.order ? { order: before.order } : {}),
+                ...(next.favorites ? { favorites: before.favorites } : {})
+            });
+        });
+}
+
 export function usePickerPrefs(): {
     prefs: PickerPrefs;
     failed: boolean;
     setOrder: (order: readonly string[]) => void;
+    /** Stars a model, or takes its star off (`favoriteKey`). */
+    toggleStar: (key: string) => void;
 } {
     const prefs = useSyncExternalStore(subscribe, cached, () => EMPTY);
     const failed = useSyncExternalStore(subscribe, () => error, () => false);
     useEffect(refresh, []);
-    const setOrder = useCallback((order: readonly string[]) => {
-        const before = cached();
-        error = false;
-        store({ ...before, order: [...order] });
-        void fetch(ROUTE, {
-            method: "PUT",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ order })
-        })
-            .then((response) => {
-                if (!response.ok) throw new Error(`${ROUTE} answered ${response.status}`);
-            })
-            .catch(() => {
-                // Put back what the server still holds.
-                error = true;
-                store({ ...cached(), order: before.order });
-            });
-    }, []);
-    return { prefs, failed, setOrder };
+    const setOrder = useCallback((order: readonly string[]) => save({ order: [...order] }), []);
+    const toggleStar = useCallback(
+        (key: string) => save({ favorites: toggleFavorite(cached().favorites, key) }),
+        []
+    );
+    return { prefs, failed, setOrder, toggleStar };
 }
 
 /** For tests: forget everything kept between renders. */
