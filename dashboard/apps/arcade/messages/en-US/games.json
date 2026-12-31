@@ -451,7 +451,25 @@
             "next": "Next move",
             "latest": "Latest move",
             "pgn": "PGN",
-            "download": "Download"
+            "download": "Download",
+            "clocks": {
+                "timed": "{minutes} min + {seconds} s per move",
+                "plain": "{minutes} min, no time added",
+                "bullet": "Bullet",
+                "bulletHint": "No time to think",
+                "blitz": "Blitz",
+                "blitzHint": "A fast game",
+                "rapid": "Rapid",
+                "rapidHint": "Time to plan",
+                "classical": "Classical",
+                "classicalHint": "A long, careful game",
+                "noneHint": "Think as long as you like",
+                "custom": "Custom",
+                "customHint": "Set your own time",
+                "minutes": "Minutes per player",
+                "increment": "Seconds added per move",
+                "range": "Enter {min} to {max}"
+            }
         },
         "race": {
             "roll": "Roll",
@@ -1250,6 +1268,26 @@
             "out": "You are out of this race.",
             "digMode": "Dig",
             "markMode": "Flag"
+        },
+        "colors": {
+            "label": "Your color",
+            "random": "Random",
+            "hint": "Random online and against the computer if you pick none; on one device, this is Player 1.",
+            "names": {
+                "pink": "Pink",
+                "teal": "Teal",
+                "red": "Red",
+                "yellow": "Yellow",
+                "blue": "Blue",
+                "orange": "Orange",
+                "violet": "Violet",
+                "white": "White",
+                "black": "Black",
+                "green": "Green",
+                "gray": "Gray",
+                "lime": "Lime",
+                "coral": "Coral"
+            }
         }
     },
     "controllers": {

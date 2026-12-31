@@ -8,10 +8,14 @@
 
 import { hostUi } from "@polaris/app-host/client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { MonitorCog, MoreHorizontal, Plus, RefreshCw, Server } from "lucide-react";
+import { ArrowRightLeft, Copy, History, MonitorCog, MoreHorizontal, Pause, Play, Plus, RefreshCw, RotateCw, Server, Square, SquareArrowOutUpRight, Trash2, type LucideIcon } from "lucide-react";
 import {
     Badge,
     Button,
+    ContextMenu,
+    ContextMenuContent,
+    ContextMenuItem,
+    ContextMenuTrigger,
     Dialog,
     DialogContent,
     DialogDescription,
@@ -23,16 +27,19 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
     EmptyState,
+    Input,
     Select,
     Skeleton
 } from "@polaris/ui";
 import { useVmT } from "./i18n";
 import * as actions from "../actions/machines";
+import { CopyDialog } from "./copy-dialog";
+import { MoveDialog } from "./move-dialog";
+import { ActivityList } from "./activity-list";
 import { CreateDialog } from "./create-dialog";
-import { MachinePanel } from "./machine-panel";
+import { bytesLabel, MachinePanel } from "./machine-panel";
 import { ConnectDialog } from "./connect-dialog";
-import type { ConnectionView } from "../lib/service";
-import type { InstanceSummary } from "../lib/engine/types";
+import type { ConnectionView, MachineView } from "../lib/service";
 
 const OVERVIEW_KEY = "polaris.virtual-machines.overview";
 const instancesKey = (id: string) => `polaris.virtual-machines.instances.${id}`;
@@ -55,95 +62,151 @@ function keep(key: string, value: unknown): void {
     }
 }
 
-type Overview = { connections: ConnectionView[]; manage: boolean };
+type Overview = { connections: ConnectionView[]; manage: boolean; backups: boolean; ports: boolean };
+type Power = "start" | "stop" | "restart" | "pause" | "resume";
+type Row = { connection: ConnectionView; machine: MachineView };
+
+/** Every hypervisor at once. */
+const ALL = "all";
+/** Rows drawn before asking for more. */
+const PAGE = 100;
+
+const idOf = (row: Row) => `${row.connection.id}/${row.machine.name}`;
+
+const STATES = ["all", "running", "paused", "stopped"] as const;
+type StateFilter = (typeof STATES)[number];
+
+function inState(machine: MachineView, state: StateFilter): boolean {
+    if (state === "all") return true;
+    if (state === "running") return machine.running;
+    if (state === "paused") return machine.status === "Frozen";
+    return machine.status === "Stopped";
+}
+
+interface MenuAction {
+    readonly key: string;
+    readonly label: string;
+    readonly icon: LucideIcon;
+    readonly run: () => void;
+}
 
 export function MachinesScreen({ initialConnection }: { initialConnection?: string }) {
     const t = useVmT();
     const [confirm, confirmDialog] = hostUi.confirmDialog.useConfirm();
     const [overview, setOverview] = useState<Overview | null>(null);
-    const [connectionId, setConnectionId] = useState<string>(initialConnection ?? "");
-    const [instances, setInstances] = useState<InstanceSummary[] | null>(null);
+    const [shown, setShown] = useState<string>(initialConnection ?? ALL);
+    const [machines, setMachines] = useState<Record<string, MachineView[]>>({});
+    const [failures, setFailures] = useState<Record<string, string>>({});
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState<Record<string, string>>({});
     const [connecting, setConnecting] = useState(false);
-    const [creating, setCreating] = useState(false);
-    const [open, setOpen] = useState<InstanceSummary | null>(null);
+    const [creatingOn, setCreatingOn] = useState<ConnectionView | null>(null);
+    const [copying, setCopying] = useState<Row | null>(null);
+    const [moving, setMoving] = useState<Row | null>(null);
+    const [activity, setActivity] = useState(false);
+    const [activityError, setActivityError] = useState<string | null>(null);
+    const [open, setOpen] = useState<{ connectionId: string; name: string } | null>(null);
+    const [search, setSearch] = useState("");
+    const [state, setState] = useState<StateFilter>("all");
+    const [limit, setLimit] = useState(PAGE);
 
     const loadOverview = useCallback(async () => {
         const answer = await actions.overviewAction();
         if (!answer.ok) return setError(answer.error);
-        const next = { connections: answer.connections, manage: answer.manage };
+        const next = { connections: answer.connections, manage: answer.manage, backups: answer.backups, ports: answer.ports };
         setOverview(next);
         keep(OVERVIEW_KEY, next);
-        setConnectionId((current) => (next.connections.some((one) => one.id === current) ? current : (next.connections[0]?.id ?? "")));
+        setShown((current) => (next.connections.some((one) => one.id === current) ? current : ALL));
     }, []);
 
-    const loadInstances = useCallback(async (id: string) => {
-        if (!id) return;
+    const loadMachines = useCallback(async (id: string) => {
         const answer = await actions.instancesAction(id);
-        if (!answer.ok) return setError(answer.error);
-        setError(null);
-        setInstances(answer.instances);
+        setFailures(({ [id]: _dropped, ...rest }) => (answer.ok ? rest : { ...rest, [id]: answer.error }));
+        if (!answer.ok) return;
+        setMachines((all) => ({ ...all, [id]: answer.instances }));
         keep(instancesKey(id), answer.instances);
     }, []);
 
     useEffect(() => {
         const kept = readKept<Overview>(OVERVIEW_KEY);
-        if (kept) {
-            setOverview(kept);
-            setConnectionId((current) => current || (kept.connections[0]?.id ?? ""));
-        }
+        if (kept) setOverview(kept);
         void loadOverview();
     }, [loadOverview]);
 
+    const connections = useMemo(() => overview?.connections ?? [], [overview]);
+    const watched = useMemo(() => connections.filter((one) => shown === ALL || one.id === shown), [connections, shown]);
+    const watchedKey = watched.map((one) => one.id).join(",");
+
     useEffect(() => {
-        if (!connectionId) return;
-        setInstances(readKept<InstanceSummary[]>(instancesKey(connectionId)));
-        void loadInstances(connectionId);
-        const timer = window.setInterval(() => document.visibilityState === "visible" && void loadInstances(connectionId), POLL_MS);
+        const ids = watchedKey ? watchedKey.split(",") : [];
+        if (ids.length === 0) return;
+        setMachines((all) => {
+            const next = { ...all };
+            for (const id of ids) {
+                const kept = next[id] ? null : readKept<MachineView[]>(instancesKey(id));
+                if (kept) next[id] = kept;
+            }
+            return next;
+        });
+        const read = () => ids.forEach((id) => void loadMachines(id));
+        read();
+        const timer = window.setInterval(() => document.visibilityState === "visible" && read(), POLL_MS);
         return () => window.clearInterval(timer);
-    }, [connectionId, loadInstances]);
+    }, [watchedKey, loadMachines]);
 
-    const connection = overview?.connections.find((one) => one.id === connectionId) ?? null;
     const manage = overview?.manage ?? false;
+    const chosen = connections.find((one) => one.id === shown) ?? null;
+    const creatable = chosen ?? connections[0] ?? null;
 
-    const power = async (instance: InstanceSummary, action: "start" | "stop" | "restart") => {
-        setBusy((all) => ({ ...all, [instance.name]: t(`power.busy.${action}`) }));
-        const answer = await actions.powerAction({ connectionId, name: instance.name, action });
-        setBusy(({ [instance.name]: _dropped, ...rest }) => rest);
-        if (!answer.ok) setError(answer.error);
-        await loadInstances(connectionId);
+    const rows = useMemo<Row[]>(() => watched.flatMap((connection) => (machines[connection.id] ?? []).map((machine) => ({ connection, machine }))), [watched, machines]);
+    const found = useMemo(() => {
+        const words = search.trim().toLowerCase();
+        return rows.filter(
+            ({ connection, machine }) => inState(machine, state) && (!words || [machine.name, machine.image ?? "", connection.name].some((text) => text.toLowerCase().includes(words)))
+        );
+    }, [rows, search, state]);
+    const waiting = watched.some((one) => machines[one.id] === undefined && failures[one.id] === undefined);
+    const opened = open ? (rows.find((row) => row.connection.id === open.connectionId && row.machine.name === open.name) ?? null) : null;
+
+    const power = async (row: Row, action: Power) => {
+        const id = idOf(row);
+        setBusy((all) => ({ ...all, [id]: t(`power.busy.${action}`) }));
+        const answer = await actions.powerAction({ connectionId: row.connection.id, name: row.machine.name, action });
+        setError(answer.ok ? null : answer.error);
+        await loadMachines(row.connection.id);
+        setBusy(({ [id]: _dropped, ...rest }) => rest);
     };
 
-    const remove = async (instance: InstanceSummary) => {
+    const remove = async (row: Row) => {
+        const { connection, machine } = row;
         const yes = await confirm({
-            title: t("delete.title", { name: instance.name }),
-            description: t("delete.description"),
+            title: t("delete.title", { name: machine.name }),
+            description: t(machine.status === "Stopped" ? "delete.description" : "delete.runningDescription"),
             confirmLabel: t("delete.confirm"),
             danger: true
         });
         if (!yes) return;
         // Optimistic: gone from the list now, back if the hypervisor refuses.
-        const before = instances;
-        setInstances((list) => list?.filter((one) => one.name !== instance.name) ?? null);
-        const answer = await actions.deleteAction({ connectionId, name: instance.name });
+        const before = machines[connection.id];
+        setMachines((all) => ({ ...all, [connection.id]: (all[connection.id] ?? []).filter((one) => one.name !== machine.name) }));
+        const answer = await actions.deleteAction({ connectionId: connection.id, name: machine.name });
         if (!answer.ok) {
-            setInstances(before);
+            if (before) setMachines((all) => ({ ...all, [connection.id]: before }));
             setError(answer.error);
-        }
+        } else setError(null);
     };
 
     /** The connection holds a credential, so it stays until the server drops it. */
     const [forgetting, setForgetting] = useState(false);
     const forget = async () => {
-        if (!connection) return;
+        if (!chosen) return;
         await confirm({
-            title: t("connections.forgetTitle", { name: connection.name }),
+            title: t("connections.forgetTitle", { name: chosen.name }),
             description: t("connections.forgetDescription"),
             confirmLabel: t("connections.forget"),
             pendingLabel: t("connections.forgetting"),
             danger: true,
-            run: () => forgetNow(connection.id)
+            run: () => forgetNow(chosen.id)
         });
     };
 
@@ -155,7 +218,30 @@ export function MachinesScreen({ initialConnection }: { initialConnection?: stri
         setForgetting(false);
     };
 
-    const options = useMemo(() => overview?.connections.map((one) => ({ value: one.id, label: one.name })) ?? [], [overview]);
+    const menuOf = (row: Row): MenuAction[] => {
+        const { machine } = row;
+        const opens: MenuAction = { key: "open", label: t("machines.open"), icon: SquareArrowOutUpRight, run: () => setOpen({ connectionId: row.connection.id, name: machine.name }) };
+        // Nothing else can be done to it until it has arrived.
+        if (machine.moving) return [opens];
+        const act = (key: Power, icon: LucideIcon): MenuAction => ({ key, icon, label: t(`power.${key}`), run: () => void power(row, key) });
+        const frozen = machine.status === "Frozen";
+        return [
+            opens,
+            ...(frozen ? [act("resume", Play)] : []),
+            ...(!machine.running && !frozen ? [act("start", Play)] : []),
+            ...(machine.running ? [act("pause", Pause)] : []),
+            ...(machine.running || frozen ? [act("stop", Square), act("restart", RotateCw)] : []),
+            ...(manage
+                ? [
+                      { key: "copy", label: t("copy.open"), icon: Copy, run: () => setCopying(row) },
+                      ...(connections.length > 1 ? [{ key: "move", label: t("move.open"), icon: ArrowRightLeft, run: () => setMoving(row) }] : []),
+                      { key: "delete", label: t("delete.open"), icon: Trash2, run: () => void remove(row) }
+                  ]
+                : [])
+        ];
+    };
+
+    const failed = watched.filter((one) => failures[one.id] !== undefined);
 
     return (
         <div className="flex min-h-0 flex-col gap-4 p-4 md:p-6">
@@ -164,18 +250,32 @@ export function MachinesScreen({ initialConnection }: { initialConnection?: stri
                     <h1 className="truncate text-lg font-semibold">{t("title")}</h1>
                     <p className="truncate text-sm text-muted-foreground">{t("subtitle")}</p>
                 </div>
-                {options.length > 1 && (
+                {connections.length > 1 && (
                     <div className="w-56 max-w-full">
-                        <Select value={connectionId} onValueChange={setConnectionId} options={options} aria-label={t("connections.pick")} />
+                        <Select
+                            value={shown}
+                            onValueChange={(value) => {
+                                setShown(value);
+                                setLimit(PAGE);
+                            }}
+                            options={[{ value: ALL, label: t("connections.all") }, ...connections.map((one) => ({ value: one.id, label: one.name }))]}
+                            aria-label={t("connections.pick")}
+                        />
                     </div>
                 )}
-                {connection && (
-                    <Button variant="outline" size="sm" onClick={() => void loadInstances(connectionId)} aria-label={t("refresh")}>
-                        <RefreshCw className="size-4 shrink-0" />
-                    </Button>
+                {connections.length > 0 && (
+                    <>
+                        <Button variant="outline" size="sm" onClick={() => watched.forEach((one) => void loadMachines(one.id))} aria-label={t("refresh")}>
+                            <RefreshCw className="size-4 shrink-0" />
+                        </Button>
+                        <Button variant="outline" size="sm" onClick={() => setActivity(true)}>
+                            <History className="size-4 shrink-0" />
+                            {t("activity.title")}
+                        </Button>
+                    </>
                 )}
-                {manage && connection && (
-                    <Button size="sm" onClick={() => setCreating(true)}>
+                {manage && creatable && (
+                    <Button size="sm" onClick={() => setCreatingOn(creatable)}>
                         <Plus className="size-4 shrink-0" />
                         {t("create.open")}
                     </Button>
@@ -183,19 +283,22 @@ export function MachinesScreen({ initialConnection }: { initialConnection?: stri
                 {manage && (
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                disabled={forgetting}
-                                aria-label={t("connections.menu")}
-                            >
+                            <Button variant="ghost" size="sm" disabled={forgetting} aria-label={t("connections.menu")}>
                                 <MoreHorizontal className="size-4 shrink-0" />
                                 {forgetting && t("connections.forgetting")}
                             </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                             <DropdownMenuItem onSelect={() => setConnecting(true)}>{t("connections.add")}</DropdownMenuItem>
-                            {connection && <DropdownMenuItem onSelect={() => void forget()}>{t("connections.forget")}</DropdownMenuItem>}
+                            {chosen ? (
+                                <DropdownMenuItem onSelect={() => void forget()}>{t("connections.forget")}</DropdownMenuItem>
+                            ) : (
+                                connections.map((one) => (
+                                    <DropdownMenuItem key={one.id} onSelect={() => setShown(one.id)}>
+                                        {t("connections.show", { name: one.name })}
+                                    </DropdownMenuItem>
+                                ))
+                            )}
                         </DropdownMenuContent>
                     </DropdownMenu>
                 )}
@@ -206,80 +309,85 @@ export function MachinesScreen({ initialConnection }: { initialConnection?: stri
                     {error}
                 </p>
             )}
+            {failed.map((one) => (
+                <p key={one.id} role="alert" className="rounded-md border border-danger-edge bg-danger-soft px-3 py-2 text-sm text-danger-ink">
+                    {one.name}: {failures[one.id]}
+                </p>
+            ))}
 
             {overview === null ? (
                 <Skeleton className="h-40 w-full" />
-            ) : overview.connections.length === 0 ? (
+            ) : connections.length === 0 ? (
                 <EmptyState
                     icon={<Server className="size-5" />}
                     title={t("connections.empty")}
                     description={manage ? t("connections.emptyHint") : t("connections.emptyAskAdmin")}
                     action={manage ? <Button onClick={() => setConnecting(true)}>{t("connections.add")}</Button> : undefined}
                 />
-            ) : instances === null ? (
+            ) : rows.length === 0 && waiting ? (
                 <Skeleton className="h-40 w-full" />
-            ) : instances.length === 0 ? (
+            ) : rows.length === 0 && failed.length > 0 ? null : rows.length === 0 ? (
                 <EmptyState
                     icon={<MonitorCog className="size-5" />}
                     title={t("machines.empty")}
                     description={manage ? t("machines.emptyHint") : t("machines.emptyReadOnly")}
-                    action={manage ? <Button onClick={() => setCreating(true)}>{t("create.open")}</Button> : undefined}
+                    action={manage && creatable ? <Button onClick={() => setCreatingOn(creatable)}>{t("create.open")}</Button> : undefined}
                 />
             ) : (
-                <div className="overflow-x-auto rounded-lg border border-border">
-                    <table className="w-full min-w-[640px] text-sm">
-                        <thead className="text-left text-xs text-muted-foreground">
-                            <tr>
-                                <th className="px-3 py-2 font-medium">{t("machines.name")}</th>
-                                <th className="px-3 py-2 font-medium">{t("machines.kind")}</th>
-                                <th className="px-3 py-2 font-medium">{t("machines.status")}</th>
-                                <th className="px-3 py-2 font-medium">{t("machines.size")}</th>
-                                <th className="w-12 px-3 py-2" />
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {instances.map((instance) => (
-                                <tr key={instance.name} className="border-t border-border">
-                                    <td className="max-w-[260px] px-3 py-2">
-                                        <button type="button" className="block max-w-full truncate font-medium hover:underline" title={instance.name} onClick={() => setOpen(instance)}>
-                                            {instance.name}
-                                        </button>
-                                        {instance.image && (
-                                            <span className="block truncate text-xs text-muted-foreground" title={instance.image}>
-                                                {instance.image}
-                                            </span>
-                                        )}
-                                    </td>
-                                    <td className="px-3 py-2">{t(instance.kind === "virtual-machine" ? "machines.vm" : "machines.container")}</td>
-                                    <td className="px-3 py-2">
-                                        <Badge variant={busy[instance.name] ? "warning" : instance.running ? "success" : "neutral"}>
-                                            {busy[instance.name] ?? statusLabel(t, instance.status)}
-                                        </Badge>
-                                    </td>
-                                    <td className="px-3 py-2 text-muted-foreground">
-                                        {t("machines.sizeValue", { cpus: instance.cpus ?? "-", memory: instance.memoryMiB ? Math.round(instance.memoryMiB / 102.4) / 10 : "-" })}
-                                    </td>
-                                    <td className="px-3 py-2 text-right">
-                                        <DropdownMenu>
-                                            <DropdownMenuTrigger asChild>
-                                                <Button variant="ghost" size="sm" aria-label={t("machines.actions", { name: instance.name })} disabled={Boolean(busy[instance.name])}>
-                                                    <MoreHorizontal className="size-4 shrink-0" />
-                                                </Button>
-                                            </DropdownMenuTrigger>
-                                            <DropdownMenuContent align="end">
-                                                <DropdownMenuItem onSelect={() => setOpen(instance)}>{t("machines.open")}</DropdownMenuItem>
-                                                {!instance.running && <DropdownMenuItem onSelect={() => void power(instance, "start")}>{t("power.start")}</DropdownMenuItem>}
-                                                {instance.running && <DropdownMenuItem onSelect={() => void power(instance, "stop")}>{t("power.stop")}</DropdownMenuItem>}
-                                                {instance.running && <DropdownMenuItem onSelect={() => void power(instance, "restart")}>{t("power.restart")}</DropdownMenuItem>}
-                                                {manage && <DropdownMenuItem onSelect={() => void remove(instance)}>{t("delete.open")}</DropdownMenuItem>}
-                                            </DropdownMenuContent>
-                                        </DropdownMenu>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
+                <>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Input
+                            className="min-w-0 flex-1 basis-48 sm:max-w-xs"
+                            value={search}
+                            onChange={(event) => {
+                                setSearch(event.target.value);
+                                setLimit(PAGE);
+                            }}
+                            placeholder={t("machines.search")}
+                            aria-label={t("machines.search")}
+                        />
+                        <div className="w-44 max-w-full">
+                            <Select
+                                value={state}
+                                onValueChange={(value) => {
+                                    setState(value as StateFilter);
+                                    setLimit(PAGE);
+                                }}
+                                aria-label={t("machines.status")}
+                                options={STATES.map((one) => ({ value: one, label: t(`machines.states.${one}`, { count: rows.filter((row) => inState(row.machine, one)).length }) }))}
+                            />
+                        </div>
+                    </div>
+                    {found.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">{t("machines.noMatch")}</p>
+                    ) : (
+                        <div className="overflow-x-auto rounded-lg border border-border">
+                            <table className="w-full min-w-[760px] text-sm">
+                                <thead className="text-left text-xs text-muted-foreground">
+                                    <tr>
+                                        <th className="px-3 py-2 font-medium">{t("machines.name")}</th>
+                                        <th className="px-3 py-2 font-medium">{t("machines.status")}</th>
+                                        <th className="px-3 py-2 font-medium">{t("machines.kind")}</th>
+                                        <th className="px-3 py-2 font-medium">{t("machines.size")}</th>
+                                        {watched.length > 1 && <th className="px-3 py-2 font-medium">{t("connections.pick")}</th>}
+                                        <th className="px-3 py-2 font-medium">{t("machines.created")}</th>
+                                        <th className="w-12 px-3 py-2" />
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {found.slice(0, limit).map((row) => (
+                                        <MachineRow key={idOf(row)} row={row} busy={busy[idOf(row)]} showConnection={watched.length > 1} menu={menuOf(row)} />
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                    {found.length > limit && (
+                        <Button variant="outline" size="sm" className="self-center" onClick={() => setLimit((count) => count + PAGE)}>
+                            {t("activity.more")}
+                        </Button>
+                    )}
+                </>
             )}
 
             {connecting && (
@@ -288,28 +396,92 @@ export function MachinesScreen({ initialConnection }: { initialConnection?: stri
                     onConnected={async (made) => {
                         setConnecting(false);
                         await loadOverview();
-                        setConnectionId(made.id);
+                        setShown(made.id);
                     }}
                 />
             )}
-            {creating && connection && (
+            {creatingOn && (
                 <CreateDialog
-                    connection={connection}
-                    onClose={() => setCreating(false)}
+                    connection={creatingOn}
+                    connections={connections}
+                    onPick={setCreatingOn}
+                    onClose={() => setCreatingOn(null)}
                     onCreated={async () => {
-                        setCreating(false);
-                        await loadInstances(connectionId);
+                        const { id } = creatingOn;
+                        setCreatingOn(null);
+                        await loadMachines(id);
                     }}
                 />
             )}
-            {open && connection && (
-                <Dialog open onOpenChange={(next) => !next && setOpen(null)}>
-                    <DialogContent className="max-h-[90vh] w-[min(56rem,calc(100vw-2rem))] max-w-none overflow-y-auto">
+            {copying && (
+                <CopyDialog
+                    target={{ connectionId: copying.connection.id, name: copying.machine.name }}
+                    snapshot={null}
+                    onClose={() => setCopying(null)}
+                    onCopied={async () => {
+                        const { id } = copying.connection;
+                        setCopying(null);
+                        await loadMachines(id);
+                    }}
+                />
+            )}
+            {moving && (
+                <MoveDialog
+                    target={{ connectionId: moving.connection.id, name: moving.machine.name }}
+                    connections={connections}
+                    onClose={() => setMoving(null)}
+                    onStarted={async () => {
+                        const { id } = moving.connection;
+                        setMoving(null);
+                        await loadMachines(id);
+                    }}
+                />
+            )}
+            {activity && (
+                <Dialog open onOpenChange={(next) => !next && setActivity(false)}>
+                    <DialogContent className="max-h-[90vh] w-[min(44rem,calc(100vw-2rem))] max-w-none overflow-y-auto">
                         <DialogHeader>
-                            <DialogTitle className="truncate">{open.name}</DialogTitle>
-                            <DialogDescription>{t(open.kind === "virtual-machine" ? "machines.vm" : "machines.container")}</DialogDescription>
+                            <DialogTitle>{t("activity.title")}</DialogTitle>
+                            <DialogDescription>{t("activity.description")}</DialogDescription>
                         </DialogHeader>
-                        <MachinePanel connection={connection} instance={open} manage={manage} onChanged={() => void loadInstances(connectionId)} />
+                        {activityError && (
+                            <p role="alert" className="text-sm text-danger-ink">
+                                {activityError}
+                            </p>
+                        )}
+                        <ActivityList {...(chosen ? { connectionId: chosen.id } : {})} onError={setActivityError} />
+                    </DialogContent>
+                </Dialog>
+            )}
+            {opened && (
+                <Dialog open onOpenChange={(next) => !next && setOpen(null)}>
+                    <DialogContent className="max-h-[90vh] w-[min(60rem,calc(100vw-2rem))] max-w-none overflow-y-auto">
+                        <DialogHeader>
+                            <DialogTitle className="flex min-w-0 items-center gap-2">
+                                <span className="truncate" title={opened.machine.name}>
+                                    {opened.machine.name}
+                                </span>
+                                <StateBadge machine={opened.machine} busy={busy[idOf(opened)]} />
+                            </DialogTitle>
+                            <DialogDescription>
+                                {t(opened.machine.kind === "virtual-machine" ? "machines.vm" : "machines.container")}
+                                {(opened.machine.moving || opened.machine.pausesAt || opened.machine.pausedIdle) && <span aria-hidden> - </span>}
+                                <PausesIn machine={opened.machine} />
+                            </DialogDescription>
+                        </DialogHeader>
+                        <div className="flex min-w-0 flex-col gap-4">
+                            <div className="flex flex-wrap gap-2">
+                                {menuOf(opened)
+                                    .filter((one) => one.key !== "open" && one.key !== "delete")
+                                    .map((one) => (
+                                        <Button key={one.key} size="sm" variant="outline" disabled={Boolean(busy[idOf(opened)])} onClick={one.run}>
+                                            <one.icon className="size-4 shrink-0" />
+                                            {one.label}
+                                        </Button>
+                                    ))}
+                            </div>
+                            <MachinePanel connection={opened.connection} instance={opened.machine} manage={manage} backups={overview?.backups ?? false} ports={overview?.ports ?? false} onChanged={() => void loadMachines(opened.connection.id)} />
+                        </div>
                         <DialogFooter>
                             <Button variant="outline" onClick={() => setOpen(null)}>
                                 {t("close")}
@@ -323,8 +495,97 @@ export function MachinesScreen({ initialConnection }: { initialConnection?: stri
     );
 }
 
+function StateBadge({ machine, busy }: { machine: MachineView; busy: string | undefined }) {
+    const t = useVmT();
+    return <Badge variant={busy || machine.status === "Frozen" ? "warning" : machine.running ? "success" : "neutral"}>{busy ?? statusLabel(t, machine.status)}</Badge>;
+}
+
+function movingLabel(t: ReturnType<typeof useVmT>, { to, stage, bytes }: NonNullable<MachineView["moving"]>): string {
+    if (stage === "cleaning") return t("move.finishing", { to });
+    return bytes > 0 ? t("move.progressSize", { to, size: bytesLabel(bytes) }) : t("move.progress", { to });
+}
+
+/** Where it is going, when it pauses if nobody uses it, or that it did. */
+function PausesIn({ machine }: { machine: MachineView }) {
+    const t = useVmT();
+    if (machine.moving) return <span className="text-xs text-muted-foreground">{movingLabel(t, machine.moving)}</span>;
+    if (machine.pausedIdle) return <span className="text-xs text-muted-foreground">{t("machines.pausedIdle")}</span>;
+    if (!machine.pausesAt) return null;
+    // The check runs every minute, so the last one is already on its way.
+    const soon = Date.parse(machine.pausesAt) - Date.now() < 60_000;
+    return (
+        <span className="text-xs text-muted-foreground">
+            {t(soon ? "machines.pausesSoon" : "machines.pauses")} {!soon && <hostUi.relativeTime.RelativeTime iso={machine.pausesAt} tense="future" />}
+        </span>
+    );
+}
+
+function MachineRow({ row, busy, showConnection, menu }: { row: Row; busy: string | undefined; showConnection: boolean; menu: MenuAction[] }) {
+    const t = useVmT();
+    const { connection, machine } = row;
+    return (
+        <ContextMenu>
+            <ContextMenuTrigger asChild>
+                <tr className="border-t border-border">
+                    <td className="max-w-[260px] px-3 py-2">
+                        <button type="button" className="block max-w-full truncate font-medium hover:underline" title={machine.name} onClick={menu[0]!.run}>
+                            {machine.name}
+                        </button>
+                        {machine.image && (
+                            <span className="block truncate text-xs text-muted-foreground" title={machine.image}>
+                                {machine.image}
+                            </span>
+                        )}
+                    </td>
+                    <td className="px-3 py-2">
+                        <div className="flex flex-col items-start gap-1">
+                            <StateBadge machine={machine} busy={busy} />
+                            {!busy && <PausesIn machine={machine} />}
+                        </div>
+                    </td>
+                    <td className="px-3 py-2">{t(machine.kind === "virtual-machine" ? "machines.vm" : "machines.container")}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">
+                        {t("machines.sizeValue", { cpus: machine.cpus ?? "-", memory: machine.memoryMiB ? Math.round(machine.memoryMiB / 102.4) / 10 : "-" })}
+                    </td>
+                    {showConnection && (
+                        <td className="max-w-[180px] truncate px-3 py-2 text-muted-foreground" title={connection.name}>
+                            {connection.name}
+                        </td>
+                    )}
+                    <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{machine.createdAt ? <hostUi.relativeTime.RelativeTime iso={machine.createdAt} /> : "-"}</td>
+                    <td className="px-3 py-2 text-right">
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" size="sm" aria-label={t("machines.actions", { name: machine.name })} disabled={Boolean(busy)}>
+                                    <MoreHorizontal className="size-4 shrink-0" />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                                {menu.map((one) => (
+                                    <DropdownMenuItem key={one.key} onSelect={one.run}>
+                                        <one.icon className="size-4 shrink-0" />
+                                        {one.label}
+                                    </DropdownMenuItem>
+                                ))}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    </td>
+                </tr>
+            </ContextMenuTrigger>
+            <ContextMenuContent>
+                {menu.map((one) => (
+                    <ContextMenuItem key={one.key} disabled={Boolean(busy) && one.key !== "open"} onSelect={one.run}>
+                        <one.icon className="size-4 shrink-0" />
+                        {one.label}
+                    </ContextMenuItem>
+                ))}
+            </ContextMenuContent>
+        </ContextMenu>
+    );
+}
+
 /** Incus's state word, in the reader's language where it is one Polaris knows. */
 export function statusLabel(t: ReturnType<typeof useVmT>, status: string): string {
-    const known = ["Running", "Stopped", "Frozen", "Error", "Starting", "Stopping"];
-    return known.includes(status) ? t(`status.${status.toLowerCase()}`) : status;
+    const known = (["running", "stopped", "frozen", "error", "starting", "stopping"] as const).find((one) => one === status.toLowerCase());
+    return known ? t(`status.${known}`) : status;
 }

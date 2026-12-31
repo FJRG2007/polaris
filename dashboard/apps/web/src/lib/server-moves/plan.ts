@@ -72,7 +72,23 @@ export type MoveRefusal =
     | "deploying"
     | "old-server-away"
     | "new-server-away"
+    /** A database of several containers, or one that starts from an archive. */
+    | "cluster"
+    /** A database inside another instance, which moves with it. */
+    | "inside"
     | "missing";
+
+/** What a move would be like, or why there would be none. */
+export type MoveForecast =
+    | { readonly refused: MoveRefusal; readonly detail?: string }
+    | {
+          /** Nothing to notice, a wait at the end, or not running at all. */
+          readonly cut: "none" | "waits" | "stopped";
+          /** The addresses somebody has to change themselves, and what to. */
+          readonly manual: readonly { readonly hostname: string; readonly to: string | null }[];
+          /** Free addresses that stop with the old copy. */
+          readonly replaced: readonly string[];
+      };
 
 export type MoveFailureCode =
     | MoveRefusal
@@ -85,6 +101,10 @@ export type MoveFailureCode =
     | "release"
     /** The new server and the one with what it uses could not find each other. */
     | "private-path"
+    /** Whoever arrives during the change could not be kept waiting. Nothing moved. */
+    | "no-wait"
+    /** The files of a database only open on the kind of processor that wrote them. */
+    | "other-processor"
     | "unexpected";
 
 export interface MoveProblem {

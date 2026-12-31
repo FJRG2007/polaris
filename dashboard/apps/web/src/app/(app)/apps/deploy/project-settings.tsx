@@ -17,6 +17,7 @@ import { TokensSection } from "./settings/tokens-section";
 import { DangerSection } from "./settings/danger-section";
 import { GeneralSection } from "./settings/general-section";
 import { MembersSection } from "./settings/members-section";
+import { LogDrainsSection } from "./settings/log-drains-section";
 import { WebhooksSection } from "./settings/webhooks-section";
 import { AutomationsSection } from "./settings/automations-section";
 import { EnvironmentsSection, type PromotionReach } from "./settings/environments-section";
@@ -103,6 +104,7 @@ export function ProjectSettings({
                     {current.slug === "automations" && (
                         <AutomationsSection projectId={settings.id} />
                     )}
+                    {current.slug === "logs" && <LogDrainsSection settings={settings} />}
                     {current.slug === "flags" && (
                         <FeatureFlagsSection settings={settings} canManage={canManage} />
                     )}

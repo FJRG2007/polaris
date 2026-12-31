@@ -85,6 +85,12 @@ const PartyInviteButton = dynamic(
     { ssr: false }
 );
 
+/** The shared ports of a machine an app runs. Drawn in its own tab only. */
+const MachinePorts = dynamic(
+    () => import("@/components/machine-ports").then((module) => module.MachinePorts),
+    { ssr: false }
+);
+
 /** "Send to" beside a remote support code. */
 const RemoteHelpSendButton = dynamic(
     () =>
@@ -445,6 +451,7 @@ export const clientHost = {
     pagedPicker: { PagedPicker },
     partyInvite: { PartyInviteButton },
     remoteHelp: { RemoteHelpSendButton },
+    machinePorts: { MachinePorts },
     polar: { usePolarAllowed },
     qrCode: { QRCodeSVG },
     qrScan: { QrScanPanel },

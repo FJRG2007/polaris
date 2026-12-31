@@ -46,9 +46,9 @@ const TAKE_OVER_POLLS = 40;
 /** How long a server may take to answer before the move is refused. */
 const REACH_MS = 20_000;
 
-class LeaseLost extends Error {}
+export class LeaseLost extends Error {}
 
-class MoveFailed extends Error {
+export class MoveFailed extends Error {
     public constructor(public readonly problem: plan.MoveProblem) {
         super(problem.code);
         this.name = "MoveFailed";
@@ -85,7 +85,7 @@ export async function targetFor(serverId: string, ownerId: string) {
 }
 
 /** Whether a server answers and can run a container right now. */
-async function reachable(target: TargetRow, ownerId: string): Promise<boolean> {
+export async function reachable(target: TargetRow, ownerId: string): Promise<boolean> {
     let ports: RuntimePorts | undefined;
     try {
         ports = await getPorts(target, ownerId, AbortSignal.timeout(REACH_MS));
@@ -98,12 +98,36 @@ async function reachable(target: TargetRow, ownerId: string): Promise<boolean> {
     }
 }
 
-export async function startServerMove(input: {
+/** Whether two servers are one machine connected twice: the same container is on both.
+ *  Copying a volume onto itself would clear the files a running service is using, and
+ *  undoing it would take that service down. */
+export async function oneMachine(
+    from: TargetRow,
+    to: TargetRow,
+    ownerId: string,
+    container: string
+): Promise<boolean> {
+    const idOn = async (target: TargetRow) => {
+        const ports = await getPorts(target, ownerId);
+        try {
+            const seen = await ports.inspect(container).catch(() => null);
+            return (seen as { Id?: unknown } | null)?.Id ?? null;
+        } finally {
+            await ports.dispose().catch(() => undefined);
+        }
+    };
+    const [old, next] = await Promise.all([idOn(from), idOn(to)]);
+    return old !== null && old === next;
+}
+
+type Refused = Extract<StartResult, { refused: unknown }>;
+
+/** Everything that would refuse a move, asked without starting it. */
+async function checkServerMove(input: {
     applicationId: string;
     ownerId: string;
-    actorId: string;
     serverId: string;
-}): Promise<StartResult> {
+}): Promise<Refused | { app: MovingApp; to: NonNullable<Awaited<ReturnType<typeof targetFor>>> }> {
     const app = await prisma.application.findFirst({
         where: {
             id: input.applicationId,
@@ -115,10 +139,7 @@ export async function startServerMove(input: {
     const to = await targetFor(input.serverId, input.ownerId);
     if (!to) return { refused: "missing" };
     if (to.id === app.targetId) return { refused: "same-server" };
-    if (!app.currentDeploymentId) {
-        await deployService.setApplicationServer(app.id, input.ownerId, input.serverId);
-        return { done: true };
-    }
+    if (!app.currentDeploymentId) return { app, to };
     if (app.target.runtime === "swarm" || to.runtime === "swarm") return { refused: "swarm" };
     if (app.sourceType === "compose") return { refused: "compose-file" };
     const beside = await neighborsOf(app);
@@ -144,6 +165,49 @@ export async function startServerMove(input: {
     ]);
     if (!newAnswers) return { refused: "new-server-away" };
     if (!oldAnswers) return { refused: "old-server-away" };
+    const { name } = await currentReleaseRef(app);
+    if (await oneMachine(app.target as TargetRow, to as TargetRow, input.ownerId, name))
+        return { refused: "same-server" };
+    return { app, to };
+}
+
+/** What moving a service would be like, said before anything is touched. */
+export async function serverMoveForecast(input: {
+    applicationId: string;
+    ownerId: string;
+    serverId: string;
+}): Promise<plan.MoveForecast> {
+    const checked = await checkServerMove(input);
+    if ("refused" in checked) return checked;
+    const { app, to } = checked;
+    if (!app.currentDeploymentId) return { cut: "stopped", manual: [], replaced: [] };
+    const found = await names.planNames(
+        await nameInput({ fromTargetId: app.targetId, toTargetId: to.id }, app),
+        true
+    );
+    const running = app.desiredState !== "stopped";
+    return {
+        cut: !running ? "stopped" : app.volumes.length > 0 ? "waits" : "none",
+        manual: found
+            .filter((name) => name.how === "manual")
+            .map((name) => ({ hostname: name.hostname, to: name.to })),
+        replaced: found.filter((name) => name.how === "replaced").map((name) => name.hostname)
+    };
+}
+
+export async function startServerMove(input: {
+    applicationId: string;
+    ownerId: string;
+    actorId: string;
+    serverId: string;
+}): Promise<StartResult> {
+    const checked = await checkServerMove(input);
+    if ("refused" in checked) return checked;
+    const { app, to } = checked;
+    if (!app.currentDeploymentId) {
+        await deployService.setApplicationServer(app.id, input.ownerId, input.serverId);
+        return { done: true };
+    }
 
     let row: { id: string };
     try {
@@ -223,7 +287,7 @@ export async function startOnStandby(app: {
     return true;
 }
 
-function kick(id: string): void {
+export function kick(id: string): void {
     void runServerMove(id).catch((error: unknown) =>
         console.error("polaris: a server move failed to run:", error)
     );
@@ -249,7 +313,7 @@ export async function sweepServerMoves(): Promise<{ resumed: number }> {
 // The worker
 // ---------------------------------------------------------------------------
 
-interface Held {
+export interface Held {
     readonly id: string;
     readonly lease: string;
 }
@@ -264,11 +328,15 @@ async function takeLease(id: string): Promise<string | null> {
     return taken.count === 1 ? token : null;
 }
 
-/** Write to the move as the worker that holds it. */
-async function save(held: Held, data: Prisma.ServerMoveUpdateManyMutationInput): Promise<void> {
+/**
+ * Write to the move as the worker that holds it, which keeps holding it. The lease goes
+ * with every write: an update with nothing to set is one Prisma never sends, and its count
+ * of none would read here as the move having been taken by another worker.
+ */
+export async function save(held: Held, data: Prisma.ServerMoveUpdateManyMutationInput): Promise<void> {
     const written = await prisma.serverMove.updateMany({
         where: { id: held.id, leaseToken: held.lease },
-        data
+        data: { leaseUntil: new Date(Date.now() + LEASE_MS), ...data }
     });
     if (written.count === 0) throw new LeaseLost();
 }
@@ -279,7 +347,7 @@ export async function runServerMove(id: string): Promise<void> {
     if (!lease) return;
     const held: Held = { id, lease };
     const beat = setInterval(() => {
-        void save(held, { leaseUntil: new Date(Date.now() + LEASE_MS) }).catch(() => undefined);
+        void save(held, {}).catch(() => undefined);
     }, HEARTBEAT_MS);
     beat.unref?.();
     try {
@@ -362,6 +430,8 @@ async function step(
     row: hooks.MoveRow,
     state: plan.ServerMoveState
 ): Promise<"next" | "wait"> {
+    if (row.kind === "database")
+        return (await import("./database")).stepDatabase(held, row, state);
     const app = await prisma.application.findUnique({
         where: { id: row.applicationId },
         include: APP
@@ -398,7 +468,10 @@ async function step(
     return settle(held, row, app);
 }
 
-async function openPaths(row: hooks.MoveRow, app: MovingApp): Promise<void> {
+export async function openPaths(
+    row: hooks.MoveRow,
+    app: { readonly id: string; readonly environmentId: string }
+): Promise<void> {
     try {
         await paths.openForMove(app, row.toTargetId);
     } catch (error) {
@@ -415,7 +488,8 @@ async function openPaths(row: hooks.MoveRow, app: MovingApp): Promise<void> {
  * Whether whoever arrives while the service is stopped for its last files can wait for
  * it instead of being turned away: its server and the new one have a way between them,
  * and every edge that serves its addresses can use it. A service that is not stopped
- * needs none. Failing here costs that wait, never the move.
+ * needs none. One that does and cannot have it is not moved: being turned away for the
+ * length of the change is never a surprise. Stopping it first is the way to move it then.
  */
 async function holdsVisitors(row: hooks.MoveRow, app: MovingApp): Promise<boolean> {
     if (!row.running || row.lost || app.volumes.length === 0) return false;
@@ -434,7 +508,7 @@ async function holdsVisitors(row: hooks.MoveRow, app: MovingApp): Promise<boolea
     }
     try {
         await paths.openFront({
-            applicationId: app.id,
+            service: { kind: "application", id: app.id },
             ownerId: row.ownerId,
             toTargetId: row.toTargetId,
             edges,
@@ -447,9 +521,19 @@ async function holdsVisitors(row: hooks.MoveRow, app: MovingApp): Promise<boolea
         });
         return true;
     } catch (error) {
-        console.warn(`polaris: server move ${row.id} cannot hold its visitors:`, error);
-        return false;
+        throw cannotWait(row, error);
     }
+}
+
+/** The move ends here, with everything still where it was. */
+export function cannotWait(row: hooks.MoveRow, error: unknown): Error {
+    if (!(error instanceof paths.PathFailed))
+        return error instanceof Error ? error : new Error(String(error));
+    console.warn(`polaris: server move ${row.id} cannot keep anybody waiting:`, error);
+    return new MoveFailed({
+        code: "no-wait",
+        ...(error.server ? { detail: error.server } : {})
+    });
 }
 
 /** How long an edge may take to read a changed route: it looks every two seconds. */
@@ -462,7 +546,11 @@ const EDGE_READS_MS = 5_000;
 async function handOver(row: hooks.MoveRow): Promise<void> {
     if (row.front !== "ready") return;
     try {
-        await paths.answerThroughFront(row.applicationId, row.fromTargetId, row.toTargetId);
+        await paths.answerThroughFront(
+            { kind: "application", id: row.applicationId },
+            row.fromTargetId,
+            row.toTargetId
+        );
     } catch (error) {
         if (!(error instanceof paths.PathFailed)) throw error;
         // It worked when the move began. Nothing has stopped, so nothing is lost by
@@ -491,13 +579,16 @@ async function handBack(row: hooks.MoveRow): Promise<void> {
     await paths.closeFront(row.applicationId, row.toTargetId);
 }
 
-async function nameInput(row: hooks.MoveRow, app: MovingApp): Promise<names.MoveNamesInput> {
+async function nameInput(
+    row: Pick<hooks.MoveRow, "fromTargetId" | "toTargetId">,
+    app: MovingApp
+): Promise<names.MoveNamesInput> {
     const [from, to] = await Promise.all([endOf(row.fromTargetId), endOf(row.toTargetId)]);
     const { ownerId, orgId } = app.environment.project;
     return { applicationId: app.id, owner: { ownerId, orgId }, from, to };
 }
 
-async function targetRow(id: string) {
+export async function targetRow(id: string) {
     const target = await prisma.deployTarget.findUnique({
         where: { id },
         include: { host: { select: { name: true, address: true } } }
@@ -512,7 +603,7 @@ async function endOf(targetId: string): Promise<names.MoveEnd> {
 }
 
 /** Open both servers for `work`, and close them however it ends. */
-async function withBoth<T>(
+export async function withBoth<T>(
     row: hooks.MoveRow,
     work: (from: RuntimePorts, to: RuntimePorts) => Promise<T>
 ): Promise<T> {
@@ -556,14 +647,21 @@ function readCopied(row: { copied: string }): Record<string, number> {
     }
 }
 
-/** Start the two waiting containers and hand their sides over, volume by volume. */
-async function withHelpers<T>(
-    row: hooks.MoveRow,
-    app: MovingApp,
-    from: RuntimePorts,
-    to: RuntimePorts,
-    work: (sides: { id: string; from: copy.CopySide; to: copy.CopySide }[]) => Promise<T>
-): Promise<T> {
+/** What of a service is on its server, and where each piece goes on the other. */
+export interface Cargo {
+    /** The compose project it runs as on the new server. */
+    readonly project: string;
+    /** Its files are only good on the kind of processor that wrote them. */
+    readonly sameProcessor?: boolean;
+    readonly volumes: readonly {
+        readonly id: string;
+        readonly from: ReturnType<typeof volumeMountSource>;
+        readonly to: ReturnType<typeof volumeMountSource>;
+    }[];
+}
+
+/** The volumes of a service, by the names each server has for them. */
+async function cargoOf(row: hooks.MoveRow, app: MovingApp, from: RuntimePorts): Promise<Cargo> {
     const volumes = carried(app);
     const serving = { ...app, currentDeploymentId: row.fromDeploymentId };
     const inspect = await from.inspect((await currentReleaseRef(serving)).name);
@@ -576,20 +674,40 @@ async function withHelpers<T>(
         if (!name) throw new MoveFailed({ code: "volume-missing", detail: volume.name });
         return { kind, source: name };
     });
+    return {
+        project: projectOf(app),
+        volumes: volumes.map((volume, index) => ({
+            id: volume.id,
+            from: oldVolumes[index]!,
+            to: volumeMountSource(volume)
+        }))
+    };
+}
+
+/** Start the two waiting containers and hand their sides over, volume by volume. */
+async function withHelpers<T>(
+    row: hooks.MoveRow,
+    cargo: Cargo,
+    from: RuntimePorts,
+    to: RuntimePorts,
+    work: (sides: { id: string; from: copy.CopySide; to: copy.CopySide }[]) => Promise<T>
+): Promise<T> {
+    const { volumes } = cargo;
     const fromHelper = plan.helperSpec({
         moveId: row.id,
         side: "from",
         project: plan.helperName(row.id, "from"),
-        volumes: oldVolumes
+        volumes: volumes.map((volume) => volume.from)
     });
     const toHelper = plan.helperSpec({
         moveId: row.id,
         side: "to",
-        project: projectOf(app),
-        volumes: volumes.map((volume) => volumeMountSource(volume))
+        project: cargo.project,
+        volumes: volumes.map((volume) => volume.to)
     });
     try {
         await Promise.all([from.composeUp(fromHelper), to.composeUp(toHelper)]);
+        if (cargo.sameProcessor) await sameProcessor(row, from, to);
         return await work(
             volumes.map((volume, index) => ({
                 id: volume.id,
@@ -613,14 +731,36 @@ async function withHelpers<T>(
     }
 }
 
+async function sameProcessor(
+    row: hooks.MoveRow,
+    from: RuntimePorts,
+    to: RuntimePorts
+): Promise<void> {
+    const kind = async (ports: RuntimePorts, side: plan.HelperSide) => {
+        const said = await ports.runIn(plan.helperName(row.id, side), ["uname", "-m"]);
+        if (said.code !== 0) throw new MoveFailed({ code: "copy", detail: said.output.slice(0, 300) });
+        return said.output.trim();
+    };
+    const [old, next] = await Promise.all([kind(from, "from"), kind(to, "to")]);
+    if (old !== next) throw new MoveFailed({ code: "other-processor" });
+}
+
 /** Carry the files while the service runs, as many times as it pays. */
 async function copyLive(held: Held, row: hooks.MoveRow, app: MovingApp): Promise<void> {
     if (carried(app).length === 0) return;
+    await copyRunning(held, row, (from) => cargoOf(row, app, from));
+}
+
+export async function copyRunning(
+    held: Held,
+    row: hooks.MoveRow,
+    cargo: (from: RuntimePorts) => Promise<Cargo>
+): Promise<void> {
     const copied = readCopied(row);
     let done = 0;
     let known = 0;
-    await withBoth(row, (from, to) =>
-        withHelpers(row, app, from, to, async (sides) => {
+    await withBoth(row, async (from, to) =>
+        withHelpers(row, await cargo(from), from, to, async (sides) => {
             for (const side of sides) {
                 let before: number | null = null;
                 for (let passes = 1; ; passes += 1) {
@@ -665,17 +805,43 @@ async function stopOld(row: hooks.MoveRow, app: MovingApp, from: RuntimePorts): 
     const found = running
         .filter((one) => one.running && releaseBase(one.project) === project)
         .map((one) => one.name);
-    const stopped = found.length > 0 ? found : [(await currentReleaseRef(serving)).name];
+    await stopThere(
+        row,
+        from,
+        found.length > 0 ? found : [(await currentReleaseRef(serving)).name]
+    );
+}
+
+/** Stop these on the old server, and see that they did. */
+export async function stopThere(
+    row: hooks.MoveRow,
+    from: RuntimePorts,
+    stopped: readonly string[],
+    /** How long it may take to finish writing before it is killed. */
+    graceSeconds?: number
+): Promise<void> {
     await prisma.serverMove.update({
         where: { id: row.id },
         data: { stopped: JSON.stringify(stopped), stoppedAt: new Date() }
     });
     hooks.holdMoving(row.id, row.applicationId);
-    for (const name of stopped) {
-        await from.container(name, "stop").catch(() => undefined);
-        const { status } = parseContainerState(await from.inspect(name).catch(() => null));
-        if (status === "running" || status === "restarting")
-            throw new MoveFailed({ code: "still-running", detail: name });
+    for (const name of stopped) await stopAndSee(from, name, graceSeconds);
+}
+
+/** Stop a container and see that it did. */
+export async function stopAndSee(
+    ports: RuntimePorts,
+    name: string,
+    graceSeconds?: number
+): Promise<void> {
+    await ports.container(name, "stop", graceSeconds).catch(() => undefined);
+    // A stop that takes long outlives the request that asked for it.
+    const deadline = Date.now() + (graceSeconds ?? 0) * 1000;
+    for (;;) {
+        const { status } = parseContainerState(await ports.inspect(name).catch(() => null));
+        if (status !== "running" && status !== "restarting") return;
+        if (Date.now() >= deadline) throw new MoveFailed({ code: "still-running", detail: name });
+        await sleep(1_000);
     }
 }
 
@@ -684,12 +850,21 @@ async function copyStopped(row: hooks.MoveRow, app: MovingApp): Promise<void> {
     if (row.running) await handOver(row);
     await withBoth(row, async (from, to) => {
         if (row.running) await stopOld(row, app, from);
-        if (carried(app).length === 0) return;
-        const copied = readCopied(row);
-        await withHelpers(row, app, from, to, async (sides) => {
-            for (const side of sides)
-                await copy.finalCopy(side.from, side.to, copied[side.id] ?? 0);
-        });
+        if (carried(app).length > 0)
+            await bringLast(row, await cargoOf(row, app, from), from, to);
+    });
+}
+
+/** What changed since the live copy, and the check that both servers hold the same. */
+export async function bringLast(
+    row: hooks.MoveRow,
+    cargo: Cargo,
+    from: RuntimePorts,
+    to: RuntimePorts
+): Promise<void> {
+    const copied = readCopied(row);
+    await withHelpers(row, cargo, from, to, async (sides) => {
+        for (const side of sides) await copy.finalCopy(side.from, side.to, copied[side.id] ?? 0);
     });
 }
 
@@ -881,17 +1056,7 @@ export async function bringLastFilesFirst(
  *  goes, what was stopped on the old one starts. The old one first - it is the one
  *  somebody is waiting for. */
 async function rollBack(row: hooks.MoveRow, app: MovingApp): Promise<void> {
-    if (row.stopped) {
-        const from = await getPorts((await targetRow(row.fromTargetId)) as TargetRow, row.ownerId);
-        try {
-            const parsed: unknown = JSON.parse(row.stopped);
-            for (const name of Array.isArray(parsed) ? parsed : [])
-                if (typeof name === "string") await from.container(name, "start");
-            await from.composeDown(plan.helperName(row.id, "from")).catch(() => undefined);
-        } finally {
-            await from.dispose().catch(() => undefined);
-        }
-    }
+    await startOldAgain(row);
     await handBack(row).catch((error: unknown) =>
         console.warn("polaris: the way a move handed visitors over was left there:", error)
     );
@@ -904,6 +1069,20 @@ async function rollBack(row: hooks.MoveRow, app: MovingApp): Promise<void> {
         .catch((error: unknown) =>
             console.warn("polaris: what a move started on the new server was left there:", error)
         );
+}
+
+/** Start what was stopped on the old server. */
+export async function startOldAgain(row: hooks.MoveRow): Promise<void> {
+    if (!row.stopped) return;
+    const from = await getPorts((await targetRow(row.fromTargetId)) as TargetRow, row.ownerId);
+    try {
+        const parsed: unknown = JSON.parse(row.stopped);
+        for (const name of Array.isArray(parsed) ? parsed : [])
+            if (typeof name === "string") await from.container(name, "start");
+        await from.composeDown(plan.helperName(row.id, "from")).catch(() => undefined);
+    } finally {
+        await from.dispose().catch(() => undefined);
+    }
 }
 
 /** Take down the copy the old server still runs. Its volumes stay. */

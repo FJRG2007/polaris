@@ -136,9 +136,12 @@ function Launcher() {
     /** The text the rows on screen answered, and the id of the row highlighted in them. */
     const answeredText = useRef<string | null>(null);
     const highlighted = useRef<string | null>(null);
+    /** The text in the field now, for a refresh asked by the main process. */
+    const typedNow = useRef("");
 
     /** `keep`: the row the keys stay on, after an action changed the list under them. */
     const search = useCallback(async (text: string, keep = 0) => {
+        typedNow.current = text;
         const mine = ++asked.current;
         const answer = await window.polarisLauncher.query(text).catch(() => null);
         if (mine !== asked.current || !answer) return;
@@ -166,6 +169,14 @@ function Launcher() {
             void search(typed);
             field.current?.focus();
         });
+        // Put away: emptied now, so the next show's first frame is already a fresh one.
+        window.polarisLauncher.onHidden(() => {
+            setPanel(null);
+            setHistory(null);
+            setQuery("");
+            void search("");
+        });
+        window.polarisLauncher.onRefreshed?.(() => void search(typedNow.current));
     }, [search]);
 
     useEffect(() => {

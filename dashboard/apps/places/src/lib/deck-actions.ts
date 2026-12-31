@@ -650,7 +650,10 @@ const naturalRows = z.object({
 /** The icon a device kind is drawn with on a key. */
 const KIND_ICONS: Readonly<Record<string, string>> = {
     light: "lightbulb",
-    switch: "zap",
+    // A wall switch is how a light is wired far more often than anything else,
+    // and its key showed the bulb before kinds were drawn; a bolt read as
+    // "electricity" rather than the lamp the owner switches.
+    switch: "lightbulb",
     outlet: "plug",
     climate: "snowflake",
     air: "fan",

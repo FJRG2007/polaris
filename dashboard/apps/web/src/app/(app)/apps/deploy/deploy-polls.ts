@@ -54,6 +54,13 @@ export const serverMove = (applicationId: string, signal?: AbortSignal) =>
         signal
     );
 
+export const databaseMove = (databaseId: string, signal?: AbortSignal) =>
+    readPoll<Answer<typeof serverMoves.databaseMoveAction>>(
+        "/api/deploy/database-move",
+        { databaseId },
+        signal
+    );
+
 export const externalServiceStatus = (projectId: string, id: string, signal?: AbortSignal) =>
     readPoll<Answer<typeof external.refreshExternalServiceAction>>(
         "/api/deploy/external-services/status",
@@ -81,6 +88,9 @@ export const imageUpdate = (applicationId: string, signal?: AbortSignal) =>
         { applicationId },
         signal
     );
+
+export const crash = (kind: "application" | "database", id: string, signal?: AbortSignal) =>
+    readPoll<Answer<typeof glance.crashAction>>("/api/deploy/crash", { kind, id }, signal);
 
 export const deployments = (applicationId: string, signal?: AbortSignal) =>
     readPoll<Answer<typeof actions.listDeploymentsAction>>(

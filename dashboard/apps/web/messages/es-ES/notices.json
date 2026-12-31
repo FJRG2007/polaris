@@ -336,6 +336,22 @@
         "failedTitle": "Falló una tarea programada: {job}",
         "didNotFinish": "No terminó."
     },
+    "crashes": {
+        "loopingTitle": "{name} se cae una y otra vez",
+        "downTitle": "{name} se ha parado",
+        "steadyTitle": "{name} vuelve a aguantar",
+        "loopingBody": "Se ha caído {count, plural, one {una vez} other {# veces}} seguidas: {reason}. Ábrelo para ver qué escribió.",
+        "downBody": "No ha vuelto a arrancar: {reason}. Ábrelo para ver qué escribió.",
+        "steadyBody": "Lleva diez minutos en marcha.",
+        "reasons": {
+            "memory": "se quedó sin memoria",
+            "error": "el programa terminó con un error",
+            "killed": "se cerró a la fuerza",
+            "stopped": "algo en el servidor lo paró",
+            "finished": "el programa terminó por sí solo",
+            "unknown": "no quedó registrado el motivo"
+        }
+    },
     "automations": {
         "failedTitle": "Falló la automatización: {name}",
         "failedBody": "Una acción no funcionó. Abre las automatizaciones del proyecto para ver cuál.",
