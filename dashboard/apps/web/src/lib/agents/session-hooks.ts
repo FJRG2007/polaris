@@ -66,6 +66,15 @@ export const CLAUDE_HOOK_EVENTS = [
     { event: "SessionEnd", matcher: null }
 ] as const;
 
+/** Prints the status line command set in the checkout or by the person, the way
+ *  Claude Code ranks them: local, the repository's, the person's own. */
+const OWN_STATUS_LINE = [
+    'const fs=require("fs"),home=process.env.CLAUDE_CONFIG_DIR||(process.env.HOME||"")+"/.claude";',
+    'for(const file of [".claude/settings.local.json",".claude/settings.json",home+"/settings.json"]){',
+    "try{const line=JSON.parse(fs.readFileSync(file,\"utf8\")).statusLine;",
+    'if(line&&line.type==="command"&&typeof line.command==="string"){process.stdout.write(line.command);break}}catch{}}'
+].join("");
+
 /** The status line's payload, named for the ingest. */
 export const STATUS_LINE_EVENT = "StatusLine";
 
@@ -152,8 +161,8 @@ export function claudeHookSettings(
         permissions: { allow: [`mcp__${TOOLS_SERVER_NAME}`, `mcp__${BROWSER_SERVER_NAME}`] },
         skipDangerousModePermissionPrompt: true,
         // The one place Claude Code states how much of the plan is used
-        // (https://code.claude.com/docs/en/statusline). The script prints
-        // nothing, so the line stays empty.
+        // (https://code.claude.com/docs/en/statusline). The script then
+        // shows the line the person or the repository set, if any.
         ...(reportLimits
             ? { statusLine: { type: "command", command: `POLARIS_HOOK_EVENT=${STATUS_LINE_EVENT} sh ${shellQuote(scriptPath)}` } }
             : {}),
@@ -326,7 +335,13 @@ export function hookScript(
                   "fi"
               ]
             : []),
-        // A status line shows what its command prints, so that one prints nothing.
+        // A status line shows what its command prints. Polaris's took the place of
+        // the one the person or the repository set, so that one is run and shown;
+        // with none set, nothing is.
+        'if [ "$event" = "StatusLine" ] && command -v node >/dev/null 2>&1; then',
+        `    line=$(node -e ${shellQuote(OWN_STATUS_LINE)} 2>/dev/null || true)`,
+        '    if [ -n "$line" ]; then printf %s "$payload" | sh -c "$line"; fi',
+        "fi",
         'if [ -n "$answer" ]; then printf %s "$answer"; elif [ "$event" != "StatusLine" ]; then printf "{}"; fi',
         "exit 0",
         ""

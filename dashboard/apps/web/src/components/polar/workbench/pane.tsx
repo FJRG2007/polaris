@@ -12,7 +12,9 @@ import { createPortal } from "react-dom";
 import type { ModelChoice } from "@/lib/polar/shared";
 import type { PolarCodeAccess } from "@/lib/polar/code";
 import type { PickedElement } from "@/lib/agents/preview-picker";
-import { createContext, useContext, type ReactNode } from "react";
+import { cn } from "@polaris/ui";
+import { SlidersHorizontal } from "lucide-react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Tab, TabTarget } from "@/lib/polar/workbench/layout";
 import type { PolarCodeHistory } from "@/components/polar/polar-code";
 import type { SkillTrial } from "@/components/polar/polar-skill-trial";
@@ -47,10 +49,57 @@ export function usePolarPane(): PolarPane | null {
     return useContext(PaneContext);
 }
 
-/** The buttons of what a tab shows, drawn on the strip above it. */
-export function PaneActions({ children }: { children: ReactNode }) {
+/** The buttons of what a tab shows, drawn on the strip above it. With `folded`
+ *  they wait behind one button of that name, so the strip keeps its room for
+ *  tabs; they stay mounted there, as a dialog one opened lives in it. */
+export function PaneActions({ children, folded }: { children: ReactNode; folded?: string }) {
     const pane = usePolarPane();
-    return pane?.visible && pane.slot ? createPortal(children, pane.slot) : null;
+    const [open, setOpen] = useState(false);
+    const box = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (!open) return;
+        const away = (event: PointerEvent) => {
+            if (!box.current?.contains(event.target as Node)) setOpen(false);
+        };
+        const escape = (event: KeyboardEvent) => {
+            if (event.key === "Escape") setOpen(false);
+        };
+        document.addEventListener("pointerdown", away);
+        document.addEventListener("keydown", escape);
+        return () => {
+            document.removeEventListener("pointerdown", away);
+            document.removeEventListener("keydown", escape);
+        };
+    }, [open]);
+    if (!pane?.visible || !pane.slot) return null;
+    if (!folded) return createPortal(children, pane.slot);
+    return createPortal(
+        <div ref={box} className="relative flex">
+            <button
+                type="button"
+                aria-expanded={open}
+                aria-label={folded}
+                title={folded}
+                onClick={() => setOpen(!open)}
+                className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/[0.08] hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring aria-expanded:bg-foreground/10 aria-expanded:text-foreground [@media(pointer:coarse)]:size-11"
+            >
+                <SlidersHorizontal className="size-4" />
+            </button>
+            <div
+                role="group"
+                aria-label={folded}
+                hidden={!open}
+                onClick={() => setOpen(false)}
+                className={cn(
+                    "absolute end-0 top-full z-40 mt-1 items-center gap-0.5 rounded-lg border border-border bg-elevated p-1 shadow-lg",
+                    open && "flex"
+                )}
+            >
+                {children}
+            </div>
+        </div>,
+        pane.slot
+    );
 }
 
 /** What a tab is opened with besides its target: read once, by the tab. */

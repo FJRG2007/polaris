@@ -9,7 +9,9 @@
 
 import * as ui from "@polaris/ui";
 import { useLayout } from "./use-layout";
+import { neighbourSession, useCodeKeys } from "@/components/polar/polar-code-keys";
 import { TabContent } from "./tab-content";
+import { StatusBar, StepButtons, useSteps, WorkbenchRail } from "./chrome";
 import { AgentLogo } from "@/components/logos";
 import { useWide } from "@/components/polar/use-wide";
 import * as bench from "@/lib/polar/workbench/layout";
@@ -229,6 +231,12 @@ export function PolarWorkbench({
         if (how.beside && wide) return open(target, { title: how.title, beside: true });
         change((now) => bench.openTab(now, target, { title: how.title, preview: how.preview }));
     };
+    const splitHere = (zone: "right" | "down") => {
+        if (!wide) return false;
+        change((now) =>
+            bench.splitWith(now, now.focused, zone, { target: { kind: "new", mode: "chat" } })
+        );
+    };
     const startNew = (mode: "chat" | "code", projectId: string | null = null) => {
         setDrawer(false);
         change((now) => {
@@ -384,10 +392,10 @@ export function PolarWorkbench({
                 fromList({ kind: "chat", threadId }, { title: byThread.get(threadId)?.title ?? "" })
             }
             onNew={(projectId) => startNew("chat", projectId)}
-            codeReview={code.access !== null && code.access !== "none"}
             searchesCode={code.access !== null && code.access !== "none"}
-            top={
-                code.access === null || code.access === "none" ? null : (
+            bench={{
+                steps: <StepButtons {...steps} />,
+                projects: code.access === null || code.access === "none" ? null : (
                     <ProjectTree
                         history={shared}
                         canManage={codeOpen}
@@ -398,19 +406,58 @@ export function PolarWorkbench({
                         onNew={() => startNew("code")}
                     />
                 )
-            }
+            }}
+        />
+    );
+    const steps = useSteps(
+        focusedTab?.id ?? null,
+        (tab) => bench.findTab(layout, tab) !== null,
+        (tab) => change((now) => bench.activate(now, tab))
+    );
+    const nextSession = (step: 1 | -1) => () => {
+        const next = neighbourSession((rows ?? []).map((row) => row.id), session, step);
+        if (next === null) return false;
+        open({ kind: "session", sessionId: next });
+    };
+    useCodeKeys(root, true, {
+        "code.newSession": () => startNew(codeOpen ? "code" : "chat"),
+        "code.nextSession": nextSession(1),
+        "code.previousSession": nextSession(-1),
+        "code.toggleHistory": toggleSidebar,
+        "code.toggleWorkspace": () => showDock(dock ? null : "files"),
+        "code.newTab": () => startNew("chat"),
+        "code.closeTab": () => {
+            if (!focusedTab) return false;
+            change((now) => bench.closeTabs(now, [focusedTab.id]));
+        },
+        "code.reopenTab": () => change(bench.reopenClosed),
+        "code.nextTab": () => change((now) => bench.cycleTab(now, 1)),
+        "code.previousTab": () => change((now) => bench.cycleTab(now, -1)),
+        "code.splitRight": () => splitHere("right"),
+        "code.splitDown": () => splitHere("down"),
+        "code.nextPane": () => change((now) => bench.cycleGroup(now, 1)),
+        "code.previousPane": () => change((now) => bench.cycleGroup(now, -1))
+    });
+    const waitingRows = (rows ?? []).filter((row) => row.state === "waiting");
+    const rail = (
+        <WorkbenchRail
+            code={code.access !== null && code.access !== "none"}
+            asking={waitingRows.length}
+            onHome={() => showSide(true)}
         />
     );
     const sideShown = wide && !sideHidden;
     const dockShown = wide && dock !== null;
 
     return (
-        <div ref={root} className="relative flex h-full min-h-0 min-w-0 flex-1 bg-surface">
+        <div ref={root} className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-muted">
+            <div className="relative flex min-h-0 min-w-0 flex-1">
+            {wide ? rail : null}
             {sideShown ? (
                 <>
                     <aside
                         style={{ width: sideWidth }}
-                        className="flex min-h-0 shrink-0 flex-col bg-surface"
+                        className="flex min-h-0 shrink-0 flex-col bg-muted"
                     >
                         {list({
                             label: t("history.hide"),
@@ -440,9 +487,10 @@ export function PolarWorkbench({
                     <ui.DialogContent
                         showClose={false}
                         aria-describedby={undefined}
-                        className="left-0 top-0 flex h-full max-h-none w-80 max-w-[88vw] translate-x-0 translate-y-0 flex-col overflow-hidden rounded-none rounded-r-xl border-y-0 border-l-0 bg-surface p-0 data-[state=open]:zoom-in-100 data-[state=open]:slide-in-from-left-4"
+                        className="left-0 top-0 flex h-full max-h-none w-[22rem] max-w-[92vw] translate-x-0 translate-y-0 flex-row gap-0 overflow-hidden rounded-none rounded-r-xl border-y-0 border-l-0 bg-muted p-0 data-[state=open]:zoom-in-100 data-[state=open]:slide-in-from-left-4"
                     >
                         <ui.DialogTitle className="sr-only">{t("history.title")}</ui.DialogTitle>
+                        {rail}
                         {list({
                             label: t("history.close"),
                             icon: X,
@@ -455,7 +503,8 @@ export function PolarWorkbench({
             <main
                 className={ui.cn(
                     "relative min-h-0 min-w-0 flex-1 overflow-hidden bg-card",
-                    wide && "border-s border-border"
+                    // One card on the frame, rounded where the frame shows.
+                    wide && "rounded-b-lg border-x border-b border-border"
                 )}
             >
                 {shownGroups.map((group) => {
@@ -597,7 +646,7 @@ export function PolarWorkbench({
                     <aside
                         aria-label={t("bench.dock.title")}
                         style={{ width: dockWidth }}
-                        className="min-h-0 shrink-0 border-s border-border"
+                        className="min-h-0 shrink-0"
                     >
                         <WorkbenchDock
                             sessionId={session}
@@ -612,13 +661,25 @@ export function PolarWorkbench({
                     </aside>
                 </>
             ) : null}
+            </div>
+            {wide ? (
+                <StatusBar
+                    sessionId={session}
+                    working={(rows ?? []).filter((row) => row.state === "working").length}
+                    asking={waitingRows.length}
+                    onAsking={() => {
+                        const row = waitingRows.at(-1);
+                        if (row) open({ kind: "session", sessionId: row.id }, { title: row.title });
+                    }}
+                />
+            ) : null}
             {drag ? (
                 // Over everything while a tab is dragged, or a preview's frame
                 // would take the pointer and the drag would stop there.
                 <div className="fixed inset-0 z-50 cursor-grabbing">
                     <span
                         aria-hidden
-                        className="absolute max-w-[220px] truncate rounded-lg border border-border bg-popover px-2 py-1 text-[0.8125rem] text-foreground shadow-lg"
+                        className="absolute max-w-[220px] truncate rounded-lg border border-border bg-elevated px-2 py-1 text-[0.8125rem] text-foreground shadow-lg"
                         style={{ left: drag.x + 10, top: drag.y + 10 }}
                     >
                         {(() => {

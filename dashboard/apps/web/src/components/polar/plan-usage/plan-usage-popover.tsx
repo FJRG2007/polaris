@@ -62,7 +62,17 @@ export function barAccount(
     return found;
 }
 
-export function PlanUsagePopover({ sessionId = null }: { sessionId?: string | null }) {
+/** Accounts the bottom bar has room for; the rest are in the list it opens. */
+const IN_BAR = 5;
+
+export function PlanUsagePopover({
+    sessionId = null,
+    bar: inBar = false
+}: {
+    sessionId?: string | null;
+    /** In the bar along the bottom: every account's figure, one after another. */
+    bar?: boolean;
+}) {
     const t = useTranslations("polar");
     const now = useNow();
     const locale = useLocale();
@@ -141,12 +151,37 @@ export function PlanUsagePopover({ sessionId = null }: { sessionId?: string | nu
                             : t("planUsage.title")
                     }
                     className={cn(
-                        "flex h-7 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-                        (blocked || stale) && "opacity-60"
+                        "flex shrink-0 items-center rounded-md transition-colors hover:text-foreground",
+                        inBar
+                            ? "h-5 min-w-0 gap-3 px-1 text-[0.6875rem] text-foreground hover:bg-foreground/[0.08]"
+                            : "h-7 gap-1.5 px-1.5 text-xs text-muted-foreground hover:bg-muted",
+                        !inBar && (blocked || stale) && "opacity-60"
                     )}
                 >
                     {accounts === null ? (
                         <Skeleton className="h-1.5 w-12" />
+                    ) : inBar ? (
+                        <>
+                            <span className="text-muted-foreground">
+                                {t(shows === "left" ? "planUsage.barLeft" : "planUsage.barUsed")}
+                            </span>
+                            {accounts.slice(0, IN_BAR).map((account) => {
+                                const percent = shape.tightestWindow(account.reading.windows, now)?.usedPercent ?? null;
+                                return (
+                                    <span
+                                        key={account.id}
+                                        title={account.name || shape.PLAN_PROVIDER_NAMES[account.provider]}
+                                        className="flex items-center gap-1 tabular-nums"
+                                    >
+                                        <IntegrationLogo
+                                            slug={shape.PLAN_PROVIDER_LOGOS[account.provider]}
+                                            className="size-3 shrink-0"
+                                        />
+                                        {percent === null ? "-" : `${shape.shownPercent(percent, shows)}%`}
+                                    </span>
+                                );
+                            })}
+                        </>
                     ) : (
                         <>
                             <IntegrationLogo
@@ -161,7 +196,7 @@ export function PlanUsagePopover({ sessionId = null }: { sessionId?: string | nu
                     )}
                 </button>
             </PopoverTrigger>
-            <PopoverContent align="end" className="flex max-h-[min(32rem,80dvh)] w-[440px] max-w-[calc(100vw-1rem)] flex-col p-0">
+            <PopoverContent align={inBar ? "start" : "end"} className="flex max-h-[min(32rem,80dvh)] w-[440px] max-w-[calc(100vw-1rem)] flex-col p-0">
                 <div className="flex items-start gap-2 px-3.5 pb-2 pt-3">
                     <div className="min-w-0 flex-1">
                         <p className="truncate text-[13px] font-semibold text-foreground">{t("planUsage.title")}</p>

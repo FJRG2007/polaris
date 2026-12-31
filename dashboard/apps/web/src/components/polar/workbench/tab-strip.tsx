@@ -144,7 +144,7 @@ export function TabStrip({
         <div
             data-tab-strip={group.id}
             className={ui.cn(
-                "flex h-9 min-w-0 shrink-0 items-center gap-1 border-b border-border px-1.5 [@media(pointer:coarse)]:h-12",
+                "flex h-9 min-w-0 shrink-0 items-center gap-1 border-b border-border bg-background px-1.5 [@media(pointer:coarse)]:h-12",
                 !focused && split && "[&_[data-strip-actions]]:opacity-60"
             )}
             onDoubleClick={(event) => {
