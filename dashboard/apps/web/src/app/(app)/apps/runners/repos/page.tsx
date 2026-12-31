@@ -48,14 +48,16 @@ export default async function RunnerReposPage() {
                 title={t("repos.title")}
                 description={t("repos.description")}
             />
-            <ReposView pools={pools} />
-            {withSecrets.length > 0 ? (
-                <section className="mt-6 flex flex-col gap-2">
-                    <h2 className="text-sm font-medium">{t("secrets.title")}</h2>
-                    <p className="text-xs text-muted-foreground">{t("secrets.description")}</p>
-                    <SecretsView pools={withSecrets} />
-                </section>
-            ) : null}
+            <div className="flex flex-col gap-6">
+                <ReposView pools={pools} />
+                {withSecrets.length > 0 ? (
+                    <section className="flex flex-col gap-2">
+                        <h2 className="text-sm font-medium">{t("secrets.title")}</h2>
+                        <p className="text-xs text-muted-foreground">{t("secrets.description")}</p>
+                        <SecretsView pools={withSecrets} />
+                    </section>
+                ) : null}
+            </div>
         </>
     );
 }

@@ -27,6 +27,7 @@ const PLAIN_PRE: Record<string, string> = {
     "apps/translate/src/screens/website-mode.tsx": "a translated web page's own <pre> content",
     "apps/web/src/app/(app)/polar/code-review/runs/run-row.tsx": "a failed gate step's log",
     "apps/web/src/app/(app)/apps/databases/workbench.tsx": "a stored value that is not JSON",
+    "apps/web/src/app/(app)/apps/runners/adopt-dialog.tsx": "a workflow file's line diff, colored per added or removed line",
     "apps/web/src/app/(app)/apps/deploy/cron-panel.tsx": "a cron run's output",
     "apps/web/src/app/(app)/apps/deploy/settings/automations-section.tsx": "a step's output",
     "apps/web/src/components/rich-text/document-blocks.tsx": "LaTeX or Mermaid source, shown while its drawing loads or on request; neither has a grammar",
