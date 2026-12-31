@@ -17,7 +17,7 @@ import { SetupNotice } from "@/app/(app)/polar/code-review/setup-notice";
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
-    const [{ user }, t] = await Promise.all([requireCodeReviewAccess(), getTranslations("polar")]);
+    const { user } = await requireCodeReviewAccess();
     return (
         <div className="flex min-w-0 flex-col gap-4">
             <Suspense fallback={null}>
@@ -29,11 +29,6 @@ export default async function Page() {
             <Suspense fallback={<Skeleton className="h-24 w-full" />}>
                 <Summary userId={user.id} isAdmin={user.isAdmin} />
             </Suspense>
-            <p className={settingType.hint}>
-                <Link href={codeReviewPagePath("pulls")} className="text-primary underline">
-                    {t("codeReview.overview.openPulls")}
-                </Link>
-            </p>
         </div>
     );
 }
@@ -86,18 +81,27 @@ async function Summary({ userId, isAdmin }: { userId: string; isAdmin: boolean }
                     })}
                 </p>
             ) : null}
-            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                {stats.map((stat) => (
-                    <Card key={stat.label}>
-                        <CardBody className="flex min-w-0 flex-col gap-1">
-                            <dt className={cn(settingType.small, "text-muted-foreground")}>
-                                {stat.label}
-                            </dt>
-                            <dd className="text-[1.0625rem] font-semibold tabular-nums">{stat.value}</dd>
-                        </CardBody>
-                    </Card>
-                ))}
-            </dl>
+            {connected === 0 ? null : (
+                <>
+                    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                        {stats.map((stat) => (
+                            <Card key={stat.label}>
+                                <CardBody className="flex min-w-0 flex-col gap-1">
+                                    <dt className={cn(settingType.small, "text-muted-foreground")}>
+                                        {stat.label}
+                                    </dt>
+                                    <dd className="text-[1.0625rem] font-semibold tabular-nums">{stat.value}</dd>
+                                </CardBody>
+                            </Card>
+                        ))}
+                    </dl>
+                    <p className={settingType.hint}>
+                        <Link href={codeReviewPagePath("pulls")} className="text-primary underline">
+                            {t("codeReview.overview.openPulls")}
+                        </Link>
+                    </p>
+                </>
+            )}
         </>
     );
 }

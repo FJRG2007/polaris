@@ -4954,7 +4954,8 @@
                 "findings": "Hallazgos",
                 "anyFindings": "Todo hallazgo",
                 "openFindings": "Con hallazgos abiertos",
-                "author": "Autor"
+                "author": "Autor",
+                "label": "Filtros"
             }
         },
         "findings": {
@@ -5073,6 +5074,52 @@
                 "noBase": "Haz un análisis completo.",
                 "unchanged": "Sin cambios desde el último.",
                 "unreachable": "GitHub no responde."
+            }
+        },
+        "memory": {
+            "title": "Memoria de las revisiones",
+            "intro": "Las siguientes revisiones siguen la guía confirmada y los hallazgos descartados.",
+            "empty": "Nada todavía. Un pulgar abajo o una respuesta a un hallazgo aparecen aquí.",
+            "suggestions": "Sugerido por respuestas",
+            "saved": "Guía",
+            "dismissed": "Hallazgos descartados",
+            "guidanceLabel": "Guía",
+            "reasonLabel": "Por qué se descartó",
+            "where": "{path} en #{number}",
+            "replied": "{author} respondió. Edítalo y confírmalo para usarlo.",
+            "confirm": "Usar como guía",
+            "ignore": "Ignorar",
+            "save": "Guardar",
+            "remove": "Quitar",
+            "restore": "Volver a avisar",
+            "retry": "Reintentar",
+            "previous": "Ant.",
+            "next": "Sig.",
+            "pageOf": "{page} de {pages}",
+            "open": "Memoria",
+            "errors": {
+                "failed": "No se ha podido. Inténtalo de nuevo."
+            }
+        },
+        "analytics": {
+            "period": "Periodo",
+            "days": "{days} días",
+            "reviews": "Revisiones",
+            "firstReview": "Hasta la primera revisión",
+            "accepted": "Corregidos",
+            "acceptedOf": "{fixed} corregidos, {dismissed} descartados",
+            "open": "Aún abiertos",
+            "bySeverity": "Hallazgos por gravedad",
+            "noFindings": "Sin hallazgos en este periodo.",
+            "seconds": "{count} s",
+            "minutes": "{count} min",
+            "hours": "{count} h",
+            "severity": {
+                "critical": "Crítica",
+                "major": "Grave",
+                "minor": "Leve",
+                "nit": "Menor",
+                "other": "Otra"
             }
         }
     },

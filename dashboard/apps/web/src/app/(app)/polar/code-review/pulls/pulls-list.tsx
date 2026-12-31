@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ExternalLink, GitPullRequest } from "lucide-react";
 import type { VirtualRowProps } from "@/components/paged-list/virtual-table-body";
+import { ListFilters } from "@/components/paged-list/list-filters";
 import type { PullStateFilter, ReviewPull } from "@/lib/code-review/pull-requests";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
@@ -273,7 +274,17 @@ export function PullsList({
                 query={table.query}
                 setQuery={table.setQuery}
                 searchLabel={t("codeReview.pulls.search")}
+                compact
             >
+                <ListFilters
+                    label={t("codeReview.pulls.filters.label")}
+                    active={
+                        Number(filter.repoId !== ALL) +
+                        Number(filter.state !== "all") +
+                        Number(filter.findings !== "all") +
+                        Number(filter.author !== "")
+                    }
+                >
                 <Select
                     value={filter.repoId}
                     onValueChange={(repoId) => setFilter({ ...filter, repoId })}
@@ -310,6 +321,7 @@ export function PullsList({
                     placeholder={t("codeReview.pulls.filters.author")}
                     aria-label={t("codeReview.pulls.filters.author")}
                 />
+                </ListFilters>
             </PagedTableToolbar>
             {error ? (
                 <p role="alert" className={settingType.error}>
