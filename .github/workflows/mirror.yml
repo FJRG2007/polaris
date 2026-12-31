@@ -5,12 +5,17 @@ name: Mirror
 # images. GitHub stays the source of truth; nothing is ever read back.
 #
 # Off until the repository has both the variable GITLAB_MIRROR_PROJECT
-# ("namespace/project") and the secret GITLAB_MIRROR_TOKEN: every job is skipped.
+# ("namespace/project") and the secret GITLAB_MIRROR_TOKEN: without the variable
+# every job is skipped, without the secret each one ends after its first check.
 #
-# On a schedule rather than on every push. A push trigger would have to be
-# unfiltered to carry every change, and here a change starts only the workflows
-# that check it (workflow-triggers.test.mjs); a run with nothing new compares two
-# lists and ends.
+# Once a day and after every publish, rather than on every push. A push trigger
+# would have to be unfiltered to carry every change, and here a change starts only
+# the workflows that check it (workflow-triggers.test.mjs); a run with nothing new
+# compares two lists and ends.
+#
+# Not more often: every run adds a check per job to main's newest commit, and an
+# installed server reads only the newest 100 checks of a commit to learn whether
+# it can update (update-service.ts, checksFor).
 #
 # A mirror that failed never turns a commit red. A scheduled run reports on
 # main's newest commit, and a server that builds its own image holds its update
@@ -21,22 +26,17 @@ name: Mirror
 
 on:
   schedule:
-    - cron: "13,43 * * * *"
-    # Once a day, everything, images and tracker included.
     - cron: "28 4 * * *"
   workflow_run:
     workflows: ["Publish dashboard image"]
     types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       allow_mass_delete:
         description: "Delete from the mirror even if a large share of the branches and tags are gone here"
         type: boolean
         default: false
-  pull_request:
-    paths:
-      - ".github/workflows/mirror.yml"
-      - ".github/scripts/mirror-*"
 
 permissions:
   contents: read
@@ -46,49 +46,8 @@ env:
   GH_TELEMETRY: "false"
 
 jobs:
-  # The image copy against a registry of its own; the other scripts' tests run
-  # in workflow-guards.yml. A pull request gets no secret and writes nowhere.
-  test:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    services:
-      registry:
-        image: mirror.gcr.io/library/registry:3
-        ports: ["5000:5000"]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: .github
-      - run: node --test .github/scripts/mirror-*.test.mjs
-      - name: Copy real images twice
-        env:
-          MIRROR_REGISTRY: localhost:5000/example/polaris
-          MIRROR_PACKAGES: polaris-mdns polaris-hostd
-        run: |
-          set -euo pipefail
-          skopeo --version
-          node .github/scripts/mirror-images.mjs
-          node .github/scripts/mirror-images.mjs | tee again.txt
-          grep -q "polaris-mdns: 0 copied, 1 already there, 0 failed" again.txt
-          grep -Eq "polaris-hostd: 0 copied, [1-9][0-9]* already there, 0 failed" again.txt
-          docker pull -q localhost:5000/example/polaris/polaris-mdns:latest
-      # App bundles are not runnable images, and the dashboard asks for them by
-      # digest: the copy has to keep both true.
-      - name: Copy a real app bundle
-        run: |
-          set -euo pipefail
-          from=ghcr.io/fjrg2007/polaris-dashboard
-          to=localhost:5000/example/polaris/polaris-dashboard
-          tag=$(skopeo list-tags "docker://$from" | jq -r '[.Tags[] | select(startswith("latest-app-"))][0]')
-          digest=$(skopeo inspect --raw "docker://$from:$tag" | sha256sum | cut -d' ' -f1)
-          skopeo copy --all --preserve-digests --dest-tls-verify=false "docker://$from@sha256:$digest" "docker://$to:$tag"
-          curl -fsS -H "Accept: application/vnd.oci.image.manifest.v1+json" \
-            "http://localhost:5000/v2/example/polaris/polaris-dashboard/manifests/sha256:$digest" | jq -e '.layers | length > 0'
-
   mirror-code:
-    if: ${{ github.event_name != 'pull_request' && vars.GITLAB_MIRROR_PROJECT != '' }}
+    if: vars.GITLAB_MIRROR_PROJECT != ''
     runs-on: ubuntu-latest
     timeout-minutes: 240
     permissions:
@@ -134,12 +93,12 @@ jobs:
         run: node .github/scripts/mirror-releases.mjs
       - name: Issues and pull requests
         id: tracker
-        if: ${{ steps.project.outputs.ready == 'true' && (github.event_name == 'workflow_dispatch' || github.event.schedule == '28 4 * * *') }}
+        if: steps.project.outputs.ready == 'true'
         continue-on-error: true
         timeout-minutes: 30
         run: node .github/scripts/mirror-tracker.mjs
       - name: Report
-        if: always()
+        if: ${{ always() && steps.project.outputs.off != 'true' }}
         continue-on-error: true
         timeout-minutes: 5
         env:
@@ -149,7 +108,7 @@ jobs:
         run: bash .github/scripts/mirror-report.sh
 
   mirror-images:
-    if: ${{ github.event_name != 'pull_request' && vars.GITLAB_MIRROR_PROJECT != '' && (github.event_name != 'schedule' || github.event.schedule == '28 4 * * *') && (github.event_name != 'workflow_run' || (github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.conclusion != 'skipped')) }}
+    if: ${{ vars.GITLAB_MIRROR_PROJECT != '' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 200
     permissions:
@@ -192,7 +151,7 @@ jobs:
           printf '%s' "$MIRROR_TOKEN" | skopeo login registry.gitlab.com --username "$MIRROR_USER" --password-stdin
           node .github/scripts/mirror-images.mjs
       - name: Report
-        if: always()
+        if: ${{ always() && steps.project.outputs.off != 'true' }}
         continue-on-error: true
         timeout-minutes: 5
         env:

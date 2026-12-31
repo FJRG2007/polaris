@@ -10,7 +10,8 @@
  * token is about to expire, because a mirror that quietly stopped is found out
  * on the day it is needed.
  *
- * Writes the token's username to GITHUB_OUTPUT, which the registry login needs.
+ * Writes the token's username to GITHUB_OUTPUT, which the registry login needs,
+ * or `off=true` when there is no token: the mirror is not set up yet.
  */
 
 import { resolve } from "node:path";
@@ -50,9 +51,15 @@ export async function prepareProject(gitlab, { now = new Date(), log = console.l
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+    const output = (text) => process.env.GITHUB_OUTPUT && appendFileSync(process.env.GITHUB_OUTPUT, text);
+    if (!process.env.MIRROR_TOKEN) {
+        console.log("::notice::The mirror is off: the secret GITLAB_MIRROR_TOKEN is not set");
+        output("off=true\n");
+        process.exit(0);
+    }
     try {
         const { username, expiry } = await prepareProject(gitlabFromEnv());
-        if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `username=${username}\nready=true\n`);
+        output(`username=${username}\nready=true\n`);
         if (expiry) throw new Error(expiry);
     } catch (error) {
         console.error(`::error::${error.message}`);

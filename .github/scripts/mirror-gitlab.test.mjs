@@ -4,16 +4,20 @@
  */
 
 import test from "node:test";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
 import { PACKAGES, selectTags } from "./mirror-images.mjs";
 import { GitLab, packageFileName } from "./mirror-gitlab.mjs";
 import { mirrorTracker, nextPage } from "./mirror-tracker.mjs";
 import { daysLeft, prepareProject } from "./mirror-project.mjs";
 import { mirrorReleases, planDeletions } from "./mirror-releases.mjs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 
 const PROJECT = "example/polaris";
 const TOKEN = "fixture-token";
@@ -173,6 +177,50 @@ test("the tracker is exported whole, a week is kept, and a collapsed one replace
     assert.equal(nextPage('<https://x/a?page=1>; rel="prev"'), null);
 });
 
+test("a tracker export that was cut short is tried again the same day, and one that arrived is not", async (t) => {
+    const s = await servers(t);
+    s.state.tracker = { issues: [{ number: 1 }, { number: 2 }], pulls: [{ number: 2 }] };
+    await s.gitlab.uploadText("tracker", "2026-12-01", "issues.jsonl.gz", "partial");
+    await s.tracker("2026-12-01T04:00:00Z");
+    const issues = s.state.files.filter((item) => item.file_name === "issues.jsonl.gz");
+    assert.equal(issues.length, 1);
+    assert.equal(gunzipSync(issues[0].body).toString(), '{"number":1}\n{"number":2}\n');
+    assert.equal(s.state.files.length, 7);
+    s.state.uploads.length = 0;
+    s.state.tracker = {};
+    assert.equal((await s.tracker("2026-12-01T09:00:00Z")).issues, 2);
+    assert.deepEqual(s.state.uploads, []);
+});
+
+test("cut-short tracker exports neither lift the guard nor push out whole ones", async (t) => {
+    const s = await servers(t);
+    const full = { issues: [{ number: 1 }, { number: 2 }, { number: 3 }], pulls: [{ number: 2 }] };
+    s.state.tracker = full;
+    for (let day = 1; day <= 7; day++) await s.tracker(`2026-12-0${day}T04:00:00Z`);
+    for (const day of ["08", "09"]) await s.gitlab.uploadText("tracker", `2026-12-${day}`, "issues.jsonl.gz", "partial");
+    s.state.tracker = {};
+    await assert.rejects(s.tracker("2026-12-10T04:00:00Z"), /GitHub lists 0 issues, down from 3/);
+    s.state.tracker = full;
+    await s.tracker("2026-12-10T04:00:00Z");
+    assert.deepEqual(
+        s.state.packages.map((item) => item.version).sort(),
+        ["02", "03", "04", "05", "06", "07", "10"].map((day) => `2026-12-${day}`)
+    );
+});
+
+test("without the secret the mirror is off, not broken", (t) => {
+    const dir = mkdtempSync(join(tmpdir(), "polaris-mirror-off-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const output = join(dir, "output");
+    const script = fileURLToPath(new URL("mirror-project.mjs", import.meta.url));
+    const run = spawnSync(process.execPath, [script], { encoding: "utf8", env: { ...process.env, MIRROR_PROJECT: PROJECT, MIRROR_TOKEN: "", GITHUB_OUTPUT: output } });
+    assert.equal(run.status, 0, run.stderr);
+    assert.equal(readFileSync(output, "utf8"), "off=true\n");
+    const reports = readFileSync(new URL("mirror.yml", workflows), "utf8").split("- name: Report").slice(1);
+    assert.equal(reports.length, 2);
+    for (const report of reports) assert.ok(report.startsWith("\n        if: ${{ always() && steps.project.outputs.off != 'true' }}\n"));
+});
+
 test("the project is made a read-only copy, and an expiring token is said out loud", async (t) => {
     const s = await servers(t);
     s.state.project = { visibility: "public", issues_access_level: "enabled", builds_access_level: "enabled" };
@@ -217,8 +265,8 @@ test("no mirror job can turn a commit red, or be taken for one that gates the im
     const source = readFileSync(new URL("mirror.yml", workflows), "utf8");
     const jobs = source.slice(source.indexOf("\njobs:")).split(/\n(?= {2}[a-z-]+:\n)/).slice(1);
     const names = jobs.map((job) => /^ {2}([a-z-]+):/.exec(job)[1]);
-    assert.deepEqual(names, ["test", "mirror-code", "mirror-images"]);
-    for (const job of jobs.slice(1)) {
+    assert.deepEqual(names, ["mirror-code", "mirror-images"]);
+    for (const job of jobs) {
         const steps = job.split(/\n {6}- /).slice(1);
         assert.ok(steps.length > 2);
         for (const step of steps) {
@@ -233,4 +281,16 @@ test("no mirror job can turn a commit red, or be taken for one that gates the im
         if (name === "mirror.yml") continue;
         assert.doesNotMatch(readFileSync(new URL(name, workflows), "utf8"), /GITLAB_MIRROR_/, name);
     }
+});
+
+// checksFor reads one page of 100 checks, newest first: runs that pile up on an
+// idle main push the real results off it.
+test("the mirror runs once a day and after a publish, never often enough to bury main's checks", () => {
+    const source = readFileSync(new URL("mirror.yml", workflows), "utf8");
+    const crons = [...source.matchAll(/- cron: "([^"]+)"/g)].map((match) => match[1]);
+    assert.equal(crons.length, 1);
+    assert.match(crons[0], /^\d+ \d+ \* \* \*$/);
+    const triggers = source.slice(source.indexOf("\non:"), source.indexOf("\npermissions:"));
+    assert.deepEqual([...triggers.matchAll(/^ {2}([a-z_]+):/gm)].map((match) => match[1]), ["schedule", "workflow_run", "workflow_dispatch"]);
+    assert.match(triggers, /branches: \[main\]/);
 });

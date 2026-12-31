@@ -8,10 +8,15 @@ blocked, lost or emptied. Nothing is read back from the copy.
 
 | What | Where on GitLab | When |
 | --- | --- | --- |
-| Every branch and tag | The project's repository | Twice an hour |
-| Releases, notes and files | Releases, with the files in the package `releases/<tag>` | Twice an hour, after the tags |
-| Issues, pull requests, comments, labels, milestones | Package `tracker/<date>`, one gzipped JSON lines file per list, the last 7 days | Daily |
+| Every branch and tag | The project's repository | After every publish, and daily |
+| Releases, notes and files | Releases, with the files in the package `releases/<tag>` | After every publish, and daily, after the tags |
+| Issues, pull requests, comments, labels, milestones | Package `tracker/<date>`, one gzipped JSON lines file per list, the last 7 whole exports | Once a day, by the first run that gets through |
 | Published images and app bundles, with their signatures | The project's container registry, same digests | After every publish, and daily |
+
+A change that publishes no image waits for the daily run, or for one started by
+hand. It does not run more often because each run adds checks to `main`'s newest
+commit, and an installed server reads only the newest 100 of them to learn whether
+it can update.
 
 Not copied: the build cache, workflow runs and their artifacts, secrets, and the
 commits of a pull request whose branch was deleted without being merged as is

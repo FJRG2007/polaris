@@ -6,8 +6,10 @@
  *   GITHUB_REPOSITORY=... GH_TOKEN=... MIRROR_PROJECT=... MIRROR_TOKEN=... node .github/scripts/mirror-tracker.mjs
  *
  * One gzipped file of JSON lines per list, exactly as GitHub's API answers them,
- * in the mirror's `tracker/<date>` package. The last week is kept. An export
- * that comes back much smaller than the one before replaces nothing.
+ * in the mirror's `tracker/<date>` package. `counts.json` goes last and marks the
+ * export as whole: a day that has one is not exported again, and a day without one
+ * is tried again by the next run. The last seven whole exports are kept. An export
+ * that comes back much smaller than the last whole one replaces nothing.
  */
 
 import { tmpdir } from "node:os";
@@ -48,18 +50,27 @@ async function readAll(url, token) {
 
 export async function mirrorTracker({ gitlab, repo, token, api = "https://api.github.com", today = new Date(), log = console.log }) {
     const version = today.toISOString().slice(0, 10);
+    const stored = (await gitlab.packages(PACKAGE)).sort((a, b) => (a.version < b.version ? 1 : -1));
+    const whole = [];
+    for (const entry of stored) {
+        const text = await gitlab.text(PACKAGE, entry.version, "counts.json");
+        if (text !== null) whole.push({ ...entry, counts: JSON.parse(text) });
+    }
+    const done = whole.find((entry) => entry.version === version);
+    if (done) {
+        log(`tracker ${version}: already exported`);
+        return done.counts;
+    }
+
     const lists = {};
     for (const [name, path] of Object.entries(LISTS))
         lists[name] = await readAll(`${api}/repos/${repo}/${path}${path.endsWith("?") ? "" : "&"}per_page=100`, token);
     const counts = Object.fromEntries(Object.entries(lists).map(([name, items]) => [name, items.length]));
 
-    const stored = (await gitlab.packages(PACKAGE)).sort((a, b) => (a.version < b.version ? 1 : -1));
-    if (stored[0]) {
-        const before = JSON.parse((await gitlab.text(PACKAGE, stored[0].version, "counts.json")) ?? "{}");
-        for (const name of ["issues", "pulls"])
-            if (counts[name] < (before[name] ?? 0) / 2)
-                throw new Error(`GitHub lists ${counts[name]} ${name}, down from ${before[name]}; the last copies are kept`);
-    }
+    const before = whole[0]?.counts ?? {};
+    for (const name of ["issues", "pulls"])
+        if (counts[name] < (before[name] ?? 0) / 2)
+            throw new Error(`GitHub lists ${counts[name]} ${name}, down from ${before[name]}; the last copies are kept`);
 
     const dir = mkdtempSync(join(tmpdir(), "polaris-tracker-"));
     try {
@@ -72,7 +83,12 @@ export async function mirrorTracker({ gitlab, repo, token, api = "https://api.gi
         rmSync(dir, { recursive: true, force: true });
     }
     await gitlab.uploadText(PACKAGE, version, "counts.json", JSON.stringify(counts));
-    for (const entry of stored.filter((item) => item.version !== version).slice(KEEP - 1)) await gitlab.deletePackage(entry.id);
+    const files = new Set([...Object.keys(lists).map((name) => `${name}.jsonl.gz`), "counts.json"]);
+    const kept = new Set(whole.slice(0, KEEP - 1).map((entry) => entry.id));
+    for (const entry of stored) {
+        if (entry.version === version) await gitlab.tidyPackage(entry.id, files);
+        else if (!kept.has(entry.id)) await gitlab.deletePackage(entry.id);
+    }
     log(`tracker ${version}: ${JSON.stringify(counts)}`);
     return counts;
 }
