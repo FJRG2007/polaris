@@ -143,6 +143,8 @@ export interface ToolState {
   // model that cannot serialize `body` fails loudly instead of looping until it
   // probes the tool with placeholder text. reset by any successful submission.
   noopReviewSubmissions: number;
+  /** The findings of this run were already sent back once to be proven. */
+  verificationAsked?: boolean | undefined;
   backgroundProcesses: Map<string, BackgroundProcess>;
   browserDaemon?: BrowserDaemon | undefined;
   review?: {
