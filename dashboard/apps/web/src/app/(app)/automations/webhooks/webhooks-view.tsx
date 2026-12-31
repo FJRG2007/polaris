@@ -28,6 +28,7 @@ import {
     outboundWebhookInputSchema,
     type NotificationGroup
 } from "@polaris/core";
+import { PolarisAppIcon } from "@/components/polaris-app-icon";
 import { NotificationGroupMark } from "@/components/notification-group-mark";
 import {
     KeyRound,
@@ -64,8 +65,9 @@ export interface EventOption {
     id: string;
     label: string;
     group: string;
-    /** The group's id, for the mark beside its name. */
-    groupId: NotificationGroup;
+    /** The group's id, for the mark beside its name; an app's own events have the app's. */
+    groupId?: NotificationGroup;
+    appId?: string;
 }
 
 type Open =
@@ -392,7 +394,8 @@ function EndpointDialog({
     const [picked, setPicked] = useState<Set<string>>(new Set(hook?.events ?? []));
     const [error, setError] = useState<string | null>(null);
     const groups = [...new Set(events.map((event) => event.group))];
-    const groupIds = new Map(events.map((event) => [event.group, event.groupId]));
+    const marks = new Map<string, EventOption>();
+    for (const event of events) if (!marks.has(event.group)) marks.set(event.group, event);
 
     const checked = outboundWebhookInputSchema.safeParse({
         name: hook ? hook.name : name,
@@ -532,13 +535,7 @@ function EndpointDialog({
                             {groups.map((group) => (
                                 <fieldset key={group} className="mb-2 last:mb-0">
                                     <legend className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                                        {groupIds.get(group) ? (
-                                            <NotificationGroupMark
-                                                group={groupIds.get(group)!}
-                                                label={group}
-                                                size={14}
-                                            />
-                                        ) : null}
+                                        <EventGroupMark of={marks.get(group)!} />
                                         <span className="truncate" title={group}>
                                             {group}
                                         </span>
@@ -584,6 +581,11 @@ function EndpointDialog({
             </DialogContent>
         </Dialog>
     );
+}
+
+function EventGroupMark({ of }: { of: EventOption }) {
+    if (of.groupId) return <NotificationGroupMark group={of.groupId} label={of.group} size={14} />;
+    return of.appId ? <PolarisAppIcon appId={of.appId} label={of.group} size={14} /> : null;
 }
 
 function SecretDialog({ secret, onClose }: { secret: string; onClose: () => void }) {

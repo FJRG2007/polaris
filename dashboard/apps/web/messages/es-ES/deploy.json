@@ -1,7 +1,7 @@
 {
     "view": {
         "emptyEnvironment": "Aún no hay servicios en este entorno",
-        "emptyEnvironmentHint": "Añade un repositorio de GitHub, una imagen de Docker o una base de datos.",
+        "emptyEnvironmentHint": "Añade un repositorio de Git, una imagen de Docker o una base de datos.",
         "notDeployed": "Sin desplegar",
         "removalPending": "Borrado pendiente",
         "autoDeployBadge": "autodespliegue",
@@ -50,8 +50,9 @@
         },
         "copy": "Copiar",
         "types": {
-            "github": "Repositorio de GitHub",
+            "github": "Repositorio de Git",
             "docker": "Imagen Docker",
+            "stack": "Archivo Compose",
             "folder": "Subir una carpeta",
             "template": "Plantilla",
             "fromTemplate": "Desde una plantilla",
@@ -313,7 +314,7 @@
         },
         "github": {
             "nixpacks": "Autodetectar (Nixpacks)",
-            "publicOnly": "Buscando en repositorios públicos. <link>Conecta tu cuenta de GitHub</link> para llegar a los privados y a tu propia lista.",
+            "publicOnly": "Buscando en repositorios públicos. <link>Conecta tu cuenta de Git</link> para llegar a los privados y a tu propia lista.",
             "change": "Cambiar",
             "branch": "Rama",
             "builder": "Compilador",
@@ -429,6 +430,7 @@
             "onPushHint": "Recompila y despliega automáticamente cuando se hace push de un commit que coincide. Necesita que los webhooks de la GitHub App lleguen a esta instancia (dominio público).",
             "branchHint": "Solo esta rama lanza un despliegue. En blanco se usa la rama de la app.",
             "commitFilter": "Filtro de commits",
+            "followsTags": "Sigue los tags {tags}. Cámbialo en los ajustes de este servicio, en Autodespliegue.",
             "commitFilterHint": "Desplegar solo cuando el mensaje del commit contenga esto (p. ej., \"build:\"), o \"{pattern}\". En blanco = cualquier commit.",
             "watchPaths": "Vigilar rutas",
             "watchPathsHint": "Un patrón glob por línea. Solo se despliega si el push tocó alguno, para que un repositorio con varios servicios recompile solo los que cambiaron. Empieza con ! para excluir. En blanco = cualquier cambio."
@@ -450,7 +452,42 @@
         "metricCpu": "{percent} % cpu",
         "metricMem": "{percent} % mem",
         "production": "producción",
-        "elsewhereStatus": "{provider} en su proveedor: {status}"
+        "elsewhereStatus": "{provider} en su proveedor: {status}",
+        "stack": {
+            "file": "Archivo Compose",
+            "pasteHint": "Solo imágenes. Para construir desde código, elige el repositorio.",
+            "paste": "Pegar un archivo",
+            "fromRepository": "Elegir un repositorio",
+            "values": "Valores que pide el archivo",
+            "fillIn": "{count, plural, one {Falta # valor} other {Faltan # valores}}",
+            "deploy": "{count, plural, one {Crear # servicio} other {Crear # servicios}}",
+            "unreachable": "Polaris no ha respondido. Prueba otra vez.",
+            "found": "Este repositorio tiene un archivo Compose. Puedes crear sus servicios juntos.",
+            "useIt": "Usarlo",
+            "builds": "Se construye de {folder}",
+            "address": "Dirección pública",
+            "addressPort": "Dirección, puerto {port}",
+            "addressFor": "Dar a {name} una dirección pública",
+            "taken": "Este entorno ya tiene algo con este nombre.",
+            "leftOut": "Quedan fuera, pero otro servicio arranca después: {names}",
+            "problem": {
+                "noSource": "No indica ninguna imagen ni nada que construir.",
+                "context": "Se construye desde fuera del repositorio.",
+                "name": "Su nombre no sirve como dirección.",
+                "command": "Su comando ocupa varias líneas. Pásalo a un script de la imagen.",
+                "needsRepository": "Se construye desde código, así que elige el repositorio."
+            },
+            "note": {
+                "ignored": "No se aplica: {fields}",
+                "hostPath": "{path} del servidor no se monta.",
+                "folder": "{path} no se copia. {target} empieza como un volumen vacío.",
+                "sharedVolume": "El archivo comparte el volumen {volume}. Aquí cada servicio tiene el suyo.",
+                "fileMissing": "No se ha encontrado {path}, así que queda fuera.",
+                "ports": "No se abren a internet: {ports}",
+                "renamed": "Los demás servicios lo encuentran como {name}.",
+                "runsOnce": "Se ejecuta una vez y termina. Encaja mejor como comando previo al despliegue."
+            }
+        }
     },
     "move": {
         "variables": {
@@ -594,6 +631,7 @@
         "removeLink": "Quitar enlace",
         "online": "En línea",
         "dragToLink": "Arrastra a otro servicio para unir",
+        "moveServer": "Mover a otro servidor",
         "openService": "Abrir servicio",
         "duplicate": "Duplicar",
         "delete": "Eliminar",

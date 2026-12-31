@@ -27,6 +27,7 @@ mod networks;
 mod packages;
 mod security;
 mod server;
+mod service_files;
 mod ups;
 
 use std::io::Read;

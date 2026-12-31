@@ -20,7 +20,8 @@ import {
     deployBehaviourAction,
     setBlockVulnerableDeploysAction,
     setExternalNetworksAction,
-    setOverlapVolumesAction
+    setOverlapVolumesAction,
+    setUpdateImageAction
 } from "./deploy-behaviour-actions";
 import * as polls from "./deploy-polls";
 
@@ -47,8 +48,8 @@ function listOf(rows: readonly NetworkRow[]) {
     }));
 }
 
-/** The three cards this draws, which the Settings tab places in three sections. */
-export type DeployBehaviourPart = "strategy" | "block" | "networks";
+/** The cards this draws, which the Settings tab places in its sections. */
+export type DeployBehaviourPart = "strategy" | "block" | "networks" | "image";
 
 const ALL_PARTS: readonly DeployBehaviourPart[] = ["strategy", "block", "networks"];
 
@@ -56,7 +57,8 @@ const ALL_PARTS: readonly DeployBehaviourPart[] = ["strategy", "block", "network
 const PART_ENTRY = {
     strategy: "deployStrategy",
     block: "blockVulnerable",
-    networks: "externalNetworks"
+    networks: "externalNetworks",
+    image: "updateImage"
 } as const satisfies Record<DeployBehaviourPart, string>;
 
 /**
@@ -169,7 +171,9 @@ export function DeployBehaviourCards({
             ? t("behaviour.title")
             : part === "block"
               ? t("security.blockTitle")
-              : t("behaviour.networks");
+              : part === "image"
+                ? t("behaviour.image")
+                : t("behaviour.networks");
 
     // One card says it, whichever of the cards this draws: the reason is the same.
     if (loadError) {
@@ -224,6 +228,21 @@ export function DeployBehaviourCards({
         if (result.error) {
             setView(before);
             setBlockError(result.error);
+        }
+    }
+
+    /** Shown at once and put back if the server says no. */
+    async function toggleImage(next: boolean) {
+        if (!view || view.updateImage === next) return;
+        const before = view;
+        setError(null);
+        setView({ ...view, updateImage: next });
+        const result = await setUpdateImageAction(applicationId, next).catch(() => ({
+            error: t("security.blockFailed")
+        }));
+        if (result.error) {
+            setView(before);
+            setError(result.error);
         }
     }
 
@@ -292,6 +311,25 @@ export function DeployBehaviourCards({
                             />
                         </div>
                     )}
+                    {error && <p className="text-xs text-danger-ink">{error}</p>}
+                </SettingsCard>
+            )}
+
+            {show("image") && view.updateImage !== null && (
+                <SettingsCard
+                    entry="updateImage"
+                    title={t("behaviour.image")}
+                    description={t("behaviour.imageShort")}
+                    learnMore={t("behaviour.imageHint")}
+                    actions={
+                        <Switch
+                            checked={view.updateImage}
+                            onChange={(next) => void toggleImage(next)}
+                            disabled={!canConfigure}
+                            aria-label={t("behaviour.image")}
+                        />
+                    }
+                >
                     {error && <p className="text-xs text-danger-ink">{error}</p>}
                 </SettingsCard>
             )}

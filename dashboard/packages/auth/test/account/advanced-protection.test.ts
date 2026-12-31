@@ -131,6 +131,36 @@ describe("a session under advanced protection", () => {
         expect(await advancedProtectionOwesKey("user-1", "session-1")).toBe(false);
     });
 
+    it("owes nothing when its code was approved on a device that signed in with a passkey", async () => {
+        // The iPhone app's web view cannot answer a passkey on a self-hosted
+        // address; this is its way in (BUG-0508).
+        enrolled(true);
+        session.findUnique.mockResolvedValue({
+            createdAt: new Date(ENROLLED_AT.getTime() + 1_000)
+        });
+        sessionState.findUnique.mockResolvedValue({
+            userId: "user-1",
+            signInMethod: "qr-code",
+            keyVouched: true,
+            authorizedBySessionId: "session-0"
+        });
+        expect(await advancedProtectionOwesKey("user-1", "session-1")).toBe(false);
+    });
+
+    it("owes a passkey when its code was approved on a device that did not sign in with one", async () => {
+        enrolled(true);
+        session.findUnique.mockResolvedValue({
+            createdAt: new Date(ENROLLED_AT.getTime() + 1_000)
+        });
+        sessionState.findUnique.mockResolvedValue({
+            userId: "user-1",
+            signInMethod: "qr-code",
+            keyVouched: false,
+            authorizedBySessionId: "session-0"
+        });
+        expect(await advancedProtectionOwesKey("user-1", "session-1")).toBe(true);
+    });
+
     it("owes a passkey when its sign-in was never recorded", async () => {
         enrolled(true);
         session.findUnique.mockResolvedValue({

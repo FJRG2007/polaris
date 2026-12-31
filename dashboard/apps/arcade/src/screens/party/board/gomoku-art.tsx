@@ -1,6 +1,7 @@
 /** Gomoku: stones on the crossings of a wooden board. */
 
 import { GOMOKU_COLORS } from "../../kit/palette";
+import { useTone } from "../../kit/tones";
 import { ON_ITSELF, type BoardArt } from "./scene";
 import { gomokuSide } from "../../../lib/party/boards/gomoku";
 import { EMPTY, type Seat } from "../../../lib/party/boards/types";
@@ -24,10 +25,11 @@ function stars(side: number): number[] {
 
 /** The first seat's stone wears a ring, the second a dot. */
 export function Stone({ seat, x, y }: { seat: Seat; x: number; y: number }) {
+    const tone = useTone()(seat);
     return (
         <g>
             <circle cx={x + 3} cy={y + 6} r="43" fill="#00000050" />
-            <circle cx={x} cy={y} r="43" fill={GOMOKU_COLORS.seats[seat]} />
+            <circle cx={x} cy={y} r="43" fill={GOMOKU_COLORS.seats[tone]} />
             <ellipse cx={x - 14} cy={y - 18} rx="17" ry="11" fill="#ffffff" opacity="0.45" />
             {seat === 0 ? (
                 <circle cx={x} cy={y} r="17" fill="none" stroke="#1e1b4b" strokeWidth="7" />

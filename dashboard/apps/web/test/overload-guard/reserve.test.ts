@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { beforeEach, expect, it, vi } from "vitest";
-import { parseReserve, reserveDue } from "@/lib/overload-guard/report";
+import { parseReserve, upkeepDue } from "@/lib/overload-guard/report";
 
 const settings = new Map<string, string>();
 const asked: string[] = [];
@@ -34,7 +34,8 @@ vi.mock("@polaris/hostd-client", () => ({
     }
 }));
 
-const reserve = await import("@/lib/overload-guard/reserve");
+const upkeep = await import("@/lib/overload-guard/upkeep");
+const { RESERVE_SCRIPTS, reserve } = await import("@/lib/overload-guard/reserve");
 
 beforeEach(() => {
     settings.clear();
@@ -47,12 +48,12 @@ it("runs the same scripts, in the same container, as the host daemon", () => {
         new URL("../../../../../crates/polaris-hostd/src/host_security.rs", import.meta.url),
         "utf8"
     );
-    for (const script of Object.values(reserve.RESERVE_SCRIPTS)) {
+    for (const script of Object.values(RESERVE_SCRIPTS)) {
         expect(rust).toContain(`r#"${script}"#`);
         expect(spawnSync("sh", ["-n", "-c", script]).status).toBe(0);
     }
-    expect(rust).toContain(`"${reserve.HOST_CONTAINER}"`);
-    expect(rust).toContain(`"${reserve.TOOLS_IMAGE}"`);
+    expect(rust).toContain(`"${upkeep.HOST_CONTAINER}"`);
+    expect(rust).toContain(`"${upkeep.TOOLS_IMAGE}"`);
 });
 
 it("reads what a machine answers, and nothing else", () => {
@@ -65,29 +66,29 @@ it("reads what a machine answers, and nothing else", () => {
 });
 
 it("reaches a few servers a pass, and leaves the ones it has settled", async () => {
-    expect(await reserve.sweepReserves(1_000)).toBe(3);
+    expect(await reserve.sweep(1_000)).toBe(3);
     expect(asked).toEqual(["local reserve-on", "s1 on", "s2 on"]);
-    expect(await reserve.sweepReserves(2_000)).toBe(2);
+    expect(await reserve.sweep(2_000)).toBe(2);
     expect(asked.slice(3)).toEqual(["s3 on", "s4 on"]);
-    expect(await reserve.sweepReserves(3_000)).toBe(0);
+    expect(await reserve.sweep(3_000)).toBe(0);
 });
 
 it("asks again in a few hours when a server did not answer, and after an update", () => {
     const hour = 3_600_000;
     const silent = { wanted: true, found: null, triedAt: hour, build: null };
-    expect(reserveDue(silent, "b", 2 * hour)).toBe(false);
-    expect(reserveDue(silent, "b", 8 * hour)).toBe(true);
+    expect(upkeepDue(silent, "b", 2 * hour)).toBe(false);
+    expect(upkeepDue(silent, "b", 8 * hour)).toBe(true);
     const settled = { ...silent, build: "a" };
-    expect(reserveDue(settled, "a", 8 * hour)).toBe(false);
-    expect(reserveDue(settled, "b", 8 * hour)).toBe(true);
-    expect(reserveDue(settled, "a", 24 * 8 * hour)).toBe(true);
+    expect(upkeepDue(settled, "a", 8 * hour)).toBe(false);
+    expect(upkeepDue(settled, "b", 8 * hour)).toBe(true);
+    expect(upkeepDue(settled, "a", 24 * 8 * hour)).toBe(true);
 });
 
 it("keeps it off once somebody turned it off", async () => {
     said = "POLARIS_RESERVE=off 0\n";
-    await reserve.chooseReserve("s1", false);
+    await reserve.choose("s1", false);
     await vi.waitFor(async () =>
-        expect(await reserve.readReserve("s1")).toMatchObject({
+        expect(await reserve.read("s1")).toMatchObject({
             wanted: false,
             build: "build-1",
             found: { state: "off" }
@@ -99,7 +100,7 @@ it("keeps it off once somebody turned it off", async () => {
 /** Run a script against a made-up machine: its own folders, and the commands that
  *  would touch the real one answered by hand. */
 function onMachine(
-    action: keyof typeof reserve.RESERVE_SCRIPTS,
+    action: keyof typeof RESERVE_SCRIPTS,
     machine: { swaps?: string; memory: Record<string, number>; freeMb?: number; fstab?: string },
     root = mkdtempSync(join(tmpdir(), "polaris-reserve-")).replaceAll("\\", "/")
 ) {
@@ -116,7 +117,7 @@ function onMachine(
         "chcon() { :; }; sysctl() { :; }; mkswap() { :; }; swapon() { :; }; swapoff() { :; }",
         "command() { return 1; }"
     ];
-    const script = reserve.RESERVE_SCRIPTS[action]
+    const script = RESERVE_SCRIPTS[action]
         .replaceAll("/proc/sys/kernel/panic", `${root}/proc/panic`)
         .replaceAll("/proc/meminfo", `${root}/proc/meminfo`)
         .replaceAll("/proc/swaps", `${root}/proc/swaps`)

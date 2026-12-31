@@ -27,6 +27,8 @@ import {
     quoteArg,
     releaseContainersFromPs,
     renderComposeYaml,
+    serviceFilesDir,
+    writeFilesScript,
     RELEASE_PS_FORMAT,
     type BuildRequest,
     type ComposeSpec,
@@ -94,7 +96,23 @@ export class SshPorts implements RuntimePorts {
         return this.client;
     }
 
+    /** Write the files a spec's services mount, before anything starts on them. */
+    private async writeServiceFiles(spec: ComposeSpec): Promise<void> {
+        const written = writeFilesScript(
+            serviceFilesDir(REMOTE_MOUNT_ROOT, spec.project),
+            `${REMOTE_DEPLOY_ROOT}/${spec.project}/compose.yml`,
+            spec.services.flatMap((service) => service.files ?? []),
+            quoteArg
+        );
+        if (!written) return;
+        const result = await execCommand(await this.connect(), written.script, {
+            input: written.input
+        });
+        if (result.code !== 0) throw new Error("the service's files could not be written");
+    }
+
     public async composeUp(spec: ComposeSpec, onOutput?: OutputSink): Promise<void> {
+        await this.writeServiceFiles(spec);
         // Escaped for compose's own interpolation - see `forCompose`.
         const yaml = renderComposeYaml(forCompose(spec), REMOTE_VOLUME_ROOT, REMOTE_MOUNT_ROOT);
         const b64 = Buffer.from(yaml, "utf8").toString("base64");
@@ -108,21 +126,37 @@ export class SshPorts implements RuntimePorts {
             // made here the first time a service names it (the daemon does the same
             // on Polaris's own machine).
             ...ensurePrivateNetworksScript(spec.networks, false),
-            `docker compose -p ${quoteArg(spec.project)} -f ${quoteArg(file)} up -d --remove-orphans`
+            `docker compose -p ${quoteArg(spec.project)} -f ${quoteArg(file)} up -d --remove-orphans`,
+            // The files of a service that no longer has any: nothing mounts them now.
+            ...(spec.services.some((service) => (service.files ?? []).length > 0)
+                ? []
+                : [`rm -rf ${quoteArg(serviceFilesDir(REMOTE_MOUNT_ROOT, spec.project))}`])
         ].join("; ");
         // Compose fetches any image it does not have yet.
-        await this.holdImages(() => this.run(command, onOutput));
+        let said = "";
+        const keep: OutputSink = (chunk) => {
+            said = `${said}${chunk.toString("utf8")}`.slice(-SAID_KEPT);
+            onOutput?.(chunk);
+        };
+        await this.holdImages(() => this.run(command, keep)).catch((error: unknown) => {
+            const why = lastWords(said);
+            throw why && error instanceof Error ? new Error(`${error.message}: ${why}`) : error;
+        });
     }
 
     public async composeDown(project: string, onOutput?: OutputSink): Promise<void> {
         const file = `${REMOTE_DEPLOY_ROOT}/${project}/compose.yml`;
+        // Its files go with it, unless a container of it is somehow still there.
+        const files = quoteArg(serviceFilesDir(REMOTE_MOUNT_ROOT, project));
+        const left = `docker ps -aq --filter ${quoteArg(`label=com.docker.compose.project=${project}`)}`;
         await this.run(
-            `docker compose -p ${quoteArg(project)} -f ${quoteArg(file)} down`,
+            `docker compose -p ${quoteArg(project)} -f ${quoteArg(file)} down || exit $?; if [ -d ${files} ] && left=$(${left}) && [ -z "$left" ]; then rm -rf ${files}; fi`,
             onOutput
         );
     }
 
     public async stackUp(spec: ComposeSpec, onOutput?: OutputSink): Promise<void> {
+        await this.writeServiceFiles(spec);
         const yaml = renderComposeYaml(forCompose(spec), REMOTE_VOLUME_ROOT, REMOTE_MOUNT_ROOT);
         const b64 = Buffer.from(yaml, "utf8").toString("base64");
         const dir = `${REMOTE_DEPLOY_ROOT}/${spec.project}`;
@@ -169,13 +203,14 @@ export class SshPorts implements RuntimePorts {
                       "d=$(mktemp -d)",
                       "trap 'rm -rf \"$d\"' EXIT",
                       'tar -x -C "$d"',
-                      `nixpacks build "$d"/${quoteArg(root || ".")} --name ${quoteArg(request.tag)}`
+                      `nixpacks build "$d"/${quoteArg(root || ".")} --name ${quoteArg(request.tag)}${request.noCache ? " --no-cache" : ""}`
                   ].join("\n")
                 : [
                       "docker build",
                       `-t ${quoteArg(request.tag)}`,
                       `-f ${quoteArg(dockerfile)}`,
                       ...(request.target ? [`--target ${quoteArg(request.target)}`] : []),
+                      ...(request.noCache ? ["--no-cache --pull"] : []),
                       ...Object.entries(request.buildArgs ?? {}).map(
                           ([key, value]) => `--build-arg ${quoteArg(`${key}=${value}`)}`
                       ),
@@ -510,8 +545,14 @@ export class SshPorts implements RuntimePorts {
         return "gone";
     }
 
-    public async container(ref: string, action: "restart" | "stop" | "start"): Promise<void> {
-        await this.run(`docker ${action} ${quoteArg(ref)}`);
+    public async container(
+        ref: string,
+        action: "restart" | "stop" | "start",
+        graceSeconds?: number
+    ): Promise<void> {
+        const grace =
+            action === "stop" && graceSeconds ? `-t ${Math.trunc(graceSeconds)} ` : "";
+        await this.run(`docker ${action} ${grace}${quoteArg(ref)}`);
     }
 
     public async ensureMount(spec: MountTarget): Promise<boolean> {
@@ -926,6 +967,19 @@ export class SshPorts implements RuntimePorts {
             throw new Error(`remote command exited with code ${result.code}`);
         }
     }
+}
+
+/** How much of what a command prints is kept to say why it failed. */
+const SAID_KEPT = 4_000;
+
+/** The last line a command printed, without the colors and control characters. */
+export function lastWords(said: string): string {
+    const lines = said
+        .replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "")
+        .split(/[\r\n]+/)
+        .map((line) => line.replace(/[\u0000-\u001f\u007f]/g, " ").trim())
+        .filter(Boolean);
+    return (lines.at(-1) ?? "").slice(0, 400);
 }
 
 /** The shape `appVolumeName` gives an app's Docker volume: `polaris-<hash>_<source>`. */

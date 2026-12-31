@@ -16,13 +16,15 @@ import type { DiskHealthAlert } from "@/app/(app)/disk-alert-actions";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 let current: DiskHealthAlert[] = [];
+const repairDiskAction = vi.fn();
 
 vi.mock("@/components/use-live-resource", () => ({
     useLiveRead: () => ({ data: current, refresh: () => undefined })
 }));
 vi.mock("@/components/use-notice-frames", () => ({ useNoticeFrames: () => undefined }));
 vi.mock("@/app/(app)/disk-alert-actions", () => ({
-    copyOwnDataAction: async () => ({ started: false, error: "failed" })
+    copyOwnDataAction: async () => ({ started: false, error: "failed" }),
+    repairDiskAction
 }));
 
 const { DiskHealthBanner } = await import("@/components/disk-health-banner");
@@ -41,7 +43,8 @@ const alert = (findings: DiskFinding[]): DiskHealthAlert => ({
     lines: ["sda has read errors"],
     findings,
     action: "Its data is copied off at once.",
-    canBackup: true
+    canBackup: true,
+    canRepair: false
 });
 
 describe("DiskHealthBanner dismissal", () => {
@@ -88,5 +91,40 @@ describe("DiskHealthBanner dismissal", () => {
 
         const again = render(<DiskHealthBanner />, { wrapper: MessagesWrapper });
         expect(again.queryByRole("alert")).toBeNull();
+    });
+});
+
+describe("repairing a disk", () => {
+    beforeEach(() => {
+        freshWebStorage();
+        current = [];
+        repairDiskAction.mockReset();
+    });
+    afterEach(() => cleanup());
+
+    it("is not offered for a disk that is failing", () => {
+        current = [alert([finding(1)])];
+        const page = render(<DiskHealthBanner />, { wrapper: MessagesWrapper });
+        expect(page.queryByRole("button", { name: "Repair" })).toBeNull();
+    });
+
+    it("asks first, then says what comes next", async () => {
+        repairDiskAction.mockResolvedValue({});
+        current = [{ ...alert([finding(1)]), machine: "s1", level: "warning", canRepair: true }];
+        const page = render(<DiskHealthBanner />, { wrapper: MessagesWrapper });
+        fireEvent.click(page.getByRole("button", { name: "Repair" }));
+        expect(repairDiskAction).not.toHaveBeenCalled();
+        fireEvent.click(await page.findByRole("button", { name: "Restart and repair" }));
+        await page.findByText(/It restarts in a minute\. This warning/);
+        expect(repairDiskAction).toHaveBeenCalledWith("s1");
+    });
+
+    it("says why when it could not", async () => {
+        repairDiskAction.mockResolvedValue({ error: "The disk no longer takes any changes." });
+        current = [{ ...alert([finding(1)]), level: "warning", canRepair: true }];
+        const page = render(<DiskHealthBanner />, { wrapper: MessagesWrapper });
+        fireEvent.click(page.getByRole("button", { name: "Repair" }));
+        fireEvent.click(await page.findByRole("button", { name: "Restart and repair" }));
+        await page.findByText("The disk no longer takes any changes.");
     });
 });

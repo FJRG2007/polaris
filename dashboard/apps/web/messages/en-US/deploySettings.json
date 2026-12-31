@@ -153,6 +153,65 @@
         "syncNamed": "Sync {name}",
         "syncNeedsTwo": "Needs another environment you can deploy to"
     },
+    "logDrains": {
+        "title": "Send logs somewhere else",
+        "description": "Polaris keeps the last week of logs. They can also go to a log service as they are printed.",
+        "empty": "Logs are only kept here",
+        "notYours": "Only people who can change this project's settings and read all its logs see this",
+        "add": "Add a place",
+        "addTitle": "Where to send logs",
+        "editTitle": "Change where logs go",
+        "formHint": "A test line is sent before saving.",
+        "kind": "Service",
+        "json": "Any address (JSON)",
+        "jsonHint": "Each request is a list with the time, the message, the service and its environment.",
+        "name": "Name",
+        "url": "Address",
+        "site": "Datadog site",
+        "region": "Region",
+        "regions": {
+            "us-east-1": "United States",
+            "eu-central-1": "Europe"
+        },
+        "dataset": "Dataset",
+        "username": "User",
+        "optional": "Only if it asks for one",
+        "tokenLabel": "Key or password",
+        "tokenKept": "Leave it empty to keep the one saved",
+        "header": "Header for the key",
+        "headerHint": "Only if it has its own, such as api-key",
+        "environments": "Environments",
+        "environmentsHint": "None chosen sends them all.",
+        "cancel": "Cancel",
+        "save": "Save",
+        "edit": "Change",
+        "editNamed": "Change {name}",
+        "delete": "Remove",
+        "deleteNamed": "Remove {name}",
+        "deleteKind": "place",
+        "deleteTitle": "Stop sending",
+        "deleteDescription": "What it already received stays there.",
+        "sendTo": "Send logs to {name}",
+        "sent": "{count, plural, one {# line sent} other {# lines sent}}, the last on {date}",
+        "nothingYet": "Nothing sent yet",
+        "failed": "That did not work. Try again.",
+        "issues": {
+            "url": "Type an address that starts with https:// or http://",
+            "dataset": "Letters, numbers, dots and dashes only",
+            "username": "It cannot contain a colon",
+            "header": "Letters, numbers and dashes only",
+            "token": "It cannot contain spaces"
+        },
+        "failure": {
+            "refused": "That address is on a private network. An administrator can set it.",
+            "redirect": "It answered with another address. Use that one instead.",
+            "auth": "It did not accept the key",
+            "rejected": "It refused the lines (answer {status})",
+            "http": "It answered with an error ({status})",
+            "timeout": "It took too long to answer",
+            "network": "It could not be reached"
+        }
+    },
     "sections": {
         "title": "Project settings",
         "general": {
@@ -178,6 +237,10 @@
         "automations": {
             "label": "Automations",
             "hint": "Schedules, webhooks and events that act on its services"
+        },
+        "logs": {
+            "label": "Send logs",
+            "hint": "Where else its logs are sent"
         },
         "flags": {
             "label": "Feature flags",

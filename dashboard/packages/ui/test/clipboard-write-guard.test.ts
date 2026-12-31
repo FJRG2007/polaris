@@ -61,7 +61,9 @@ describe("clipboard writes", () => {
             .filter((path) => !(path in allowed))
             .filter(writesDirectly);
         expect(offenders).toEqual([]);
-    });
+        // It reads every source file in the repository: a busy runner took more
+        // than the default 5 s and failed a publish on it.
+    }, 60_000);
 
     it("keeps the allowlist honest", () => {
         const stale = Object.keys(allowed).filter((path) => !writesDirectly(path));
