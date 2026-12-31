@@ -6265,8 +6265,8 @@
             "working": "Working",
             "waiting": "Waiting for you",
             "paused": "Paused",
-            "off": "Off",
-            "idle": "On"
+            "off": "Turned off",
+            "idle": "Ready"
         },
         "new": {
             "title": "New agent",
@@ -6287,7 +6287,7 @@
             "research": "Book",
             "code": "Code",
             "inbox": "Inbox",
-            "star": "Star",
+            "star": "Gold star",
             "bolt": "Lightning"
         },
         "starts": {
@@ -6307,7 +6307,7 @@
                 "instructions": "Research the topics I give you. Cite your sources, keep notes on what you already covered and report only what changed."
             },
             "code": {
-                "name": "Code upkeep",
+                "name": "Code maintenance",
                 "description": "Keeps a project healthy",
                 "instructions": "Keep the project healthy. Fix failing checks, update dependencies with care and propose small improvements."
             },
@@ -6427,7 +6427,7 @@
         },
         "permissionsHint": "Allowed runs by itself, Ask waits for you, Denied never runs.",
         "interval": "Minutes between runs",
-        "runsPerDay": "Runs per day",
+        "runsPerDay": "Runs each day",
         "spend": "Spend per day (USD)",
         "parallel": "Allow runs at the same time",
         "shareHint": "They use their own accounts and data, never yours.",
