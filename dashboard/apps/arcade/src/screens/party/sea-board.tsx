@@ -370,35 +370,66 @@ export function SeaBoard({
 }
 
 /** The fleet as a row of small hulls, the sunk ones struck out. */
+/**
+ * The fleet a board started with, each ship drawn at its length: the ones still
+ * afloat bright, the sunk ones faded and struck through, so which ones are left
+ * to find reads at a glance without counting cells on the board.
+ */
 export function FleetStrip({
     fleet = sea.FLEET,
     sunk,
-    label
+    label,
+    sunkLabel
 }: {
     fleet?: readonly number[];
     sunk: readonly number[];
+    /** Says how many are afloat; shown above the ships. */
     label: string;
+    /** Read out beside a ship that went down. */
+    sunkLabel: string;
 }) {
     return (
-        <div role="img" aria-label={label} className="flex min-w-0 flex-wrap justify-center gap-2">
-            {fleet.map((length, id) => (
-                <svg
-                    key={id}
-                    viewBox={`0 0 ${length * UNIT} ${UNIT}`}
-                    className={cn("h-4 shrink-0", sunk.includes(id) && "opacity-30 grayscale")}
-                    style={{ width: `${length}rem` }}
-                    aria-hidden
-                >
-                    <Hull id={id} length={length} />
-                    {sunk.includes(id) && (
-                        <path
-                            d={`M10 50H${length * UNIT - 10}`}
-                            stroke="#ef4444"
-                            strokeWidth="18"
-                        />
-                    )}
-                </svg>
-            ))}
+        <div className="flex min-w-0 flex-col items-center gap-1.5 rounded-lg border border-border bg-background/60 px-3 py-2">
+            <p className="text-xs font-medium text-muted-foreground">{label}</p>
+            <ul className="flex min-w-0 flex-wrap items-end justify-center gap-x-3 gap-y-2">
+                {fleet.map((length, id) => {
+                    const down = sunk.includes(id);
+                    return (
+                        <li
+                            key={id}
+                            data-fleet-ship={id}
+                            data-sunk={down || undefined}
+                            className="flex shrink-0 flex-col items-center gap-0.5"
+                        >
+                            <svg
+                                viewBox={`0 0 ${length * UNIT} ${UNIT}`}
+                                className={cn("h-6 shrink-0 transition-opacity", down && "opacity-35 grayscale")}
+                                style={{ width: `${length * 1.5}rem` }}
+                                aria-hidden
+                            >
+                                <Hull id={id} length={length} />
+                                {down && (
+                                    <path
+                                        d={`M10 50H${length * UNIT - 10}`}
+                                        stroke="#ef4444"
+                                        strokeWidth="14"
+                                        strokeLinecap="round"
+                                    />
+                                )}
+                            </svg>
+                            <span
+                                className={cn(
+                                    "text-[0.625rem] tabular-nums",
+                                    down ? "text-muted-foreground line-through" : "font-semibold text-foreground"
+                                )}
+                            >
+                                {length}
+                                <span className="sr-only">{down ? `, ${sunkLabel}` : ""}</span>
+                            </span>
+                        </li>
+                    );
+                })}
+            </ul>
         </div>
     );
 }

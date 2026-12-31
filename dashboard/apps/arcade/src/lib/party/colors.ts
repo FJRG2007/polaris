@@ -10,6 +10,8 @@ import type { PartyKind } from "./schema";
 export type ColorWish = number | "random";
 
 const PAWNS = ["yellow", "blue", "red", "green"] as const;
+/** Parchis grows to six and eight arm boards, each arm a color of its own. */
+const PARCHIS = [...PAWNS, "violet", "orange", "teal", "pink"] as const;
 const PUZZLE = ["blue", "orange", "green", "pink"] as const;
 
 /** Each game's colors by name; a game left out has none to choose. */
@@ -23,7 +25,7 @@ export const COLOR_NAMES: Partial<Record<PartyKind, readonly string[]>> = {
     checkers: ["red", "white"],
     dots: ["blue", "orange"],
     mancala: ["teal", "pink"],
-    parchis: PAWNS,
+    parchis: PARCHIS,
     goose: PAWNS,
     memory: PUZZLE,
     mines: PUZZLE,
