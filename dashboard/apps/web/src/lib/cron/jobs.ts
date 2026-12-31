@@ -58,6 +58,7 @@ import { sweepEndedFriendRequestNotices } from "@/lib/friends-service";
 import { probeAllDomains } from "@/lib/domain-health-probe";
 import { tickServiceCrons } from "@/lib/deploy/service-cron";
 import { tickSessionSchedules } from "@/lib/agents/session-schedules";
+import { tickForgeRuns } from "@/lib/forges/executor";
 import { tickDeployAutomations } from "@/lib/deploy/automations";
 import { evaluateAlarms } from "@/lib/watch/alarm-evaluator";
 import { scanServiceUpdates } from "@/lib/deploy/update-scan";
@@ -853,6 +854,13 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         everyMs: MINUTE,
         leaseMs: null,
         run: () => tickSessionSchedules()
+    },
+    {
+        key: "forge-runs",
+        // Schedules, queued runs and finished ones of pipelines on other forges.
+        everyMs: MINUTE,
+        leaseMs: 10 * MINUTE,
+        run: tickForgeRuns
     },
     {
         key: "deploy-automations",

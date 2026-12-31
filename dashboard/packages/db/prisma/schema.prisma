@@ -374,6 +374,7 @@ model User {
     notifyDeliveries    NotificationDelivery[]
     enrollments         Enrollment[]
     runnerPools         RunnerPool[]
+    forgeAccounts       ForgeAccount[]
     agentRepos          AgentRepo[]
     gitlabReviewRepos   GitlabReviewRepo[]
     agentSessionSchedules AgentSessionSchedule[]
@@ -3319,6 +3320,7 @@ model RunnerPool {
     repos   RunnerRepoConfig[]
     agentRepos AgentRepo[]
     agentDefaults AgentDefaults[]
+    forgePipelines ForgePipeline[]
     backendGroup CiBackendGroup? @relation(fields: [backendGroupId], references: [id], onDelete: SetNull)
 
     @@index([ownerId])
@@ -25107,4 +25109,90 @@ model ReviewBoardPreference {
     updatedAt DateTime @updatedAt
 
     user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// A token on a forge, for the pipelines of its repositories.
+model ForgeAccount {
+    id          String   @id @default(uuid(7)) @db.Uuid
+    ownerId     String   @db.Uuid
+    // github | gitlab | gitea | forgejo | bitbucket
+    kind        String
+    baseUrl     String
+    // Who the token is; on Bitbucket, the workspace.
+    login       String
+    sealedToken String
+    createdAt   DateTime @default(now())
+
+    owner     User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+    pipelines ForgePipeline[]
+
+    @@unique([ownerId, kind, baseUrl, login])
+}
+
+/// One repository's pipeline: what starts it and where it runs.
+model ForgePipeline {
+    id            String    @id @default(uuid(7)) @db.Uuid
+    accountId     String    @db.Uuid
+    poolId        String    @db.Uuid
+    // The repository's full path on the forge.
+    repo          String
+    defaultBranch String
+    // One file under .github/workflows, or null for every one that matches.
+    workflow      String?
+    // forgeTriggersSchema from @polaris/core.
+    triggers      Json
+    allowForks    Boolean   @default(false)
+    // NAME=value lines, encrypted. Never given to code from a fork.
+    sealedSecrets String?
+    sealedHookKey String
+    hookId        String?
+    // Parts of the workflows that will not run, per file, as last read.
+    gaps          Json      @default("[]")
+    // Labels the workflows name in runs-on.
+    labels        Json      @default("[]")
+    enabled       Boolean   @default(true)
+    // The next time a schedule trigger is due, or null without one.
+    nextRunAt     DateTime?
+    createdAt     DateTime  @default(now())
+
+    account ForgeAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+    pool    RunnerPool   @relation(fields: [poolId], references: [id], onDelete: Cascade)
+    runs    ForgeRun[]
+
+    @@index([accountId])
+    @@index([poolId])
+    @@index([nextRunAt])
+}
+
+model ForgeRun {
+    id         String    @id @default(uuid(7)) @db.Uuid
+    pipelineId String    @db.Uuid
+    // What makes a redelivery, or a second event for one commit, the same run.
+    dedupe     String
+    trigger    String
+    // The GitHub Actions event the workflows are matched against.
+    event      String
+    // What is shown: a branch, a tag or "#12".
+    ref        String
+    fetchRef   String
+    sha        String
+    actor      String    @default("")
+    payload    Json
+    // Whether this run may read the pipeline's secrets.
+    secrets    Boolean   @default(false)
+    // queued | running | success | failed
+    state      String    @default("queued")
+    // The container on the machine, and the marker its result is printed with.
+    name       String?
+    marker     String?
+    log        String?
+    createdAt  DateTime  @default(now())
+    startedAt  DateTime?
+    finishedAt DateTime?
+
+    pipeline ForgePipeline @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+
+    @@unique([pipelineId, dedupe])
+    @@index([pipelineId, createdAt])
+    @@index([state, createdAt])
 }

@@ -285,7 +285,7 @@ mv "$FILE".part "$FILE"`;
             `chmod 700 ${guardPath}`,
             "unset POLARIS_JOB_GUARD",
             `export ACTIONS_RUNNER_HOOK_JOB_STARTED=${guardPath}`,
-            "exec ./run.sh"
+            input.job ? `exec sh ${guardPath}` : "exec ./run.sh"
         ].join("; ");
         const memory = `${input.limits.memoryMb}m`;
         const caps = [

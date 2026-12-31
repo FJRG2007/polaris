@@ -40,6 +40,7 @@ import {
     Table2,
     FileStack,
     FolderGit2,
+    GitBranch,
     FolderKanban,
     FolderOpen,
     Gamepad2,
@@ -3129,6 +3130,13 @@ export const APP_SUBAPPS: AppSubapp[] = [
                     "env",
                     "tokens"
                 ]
+            },
+            {
+                label: "Any forge", // i18n-ignore
+                href: "/apps/runners/forges",
+                needs: "system.manage",
+                icon: GitBranch,
+                keywords: ["gitlab", "gitea", "forgejo", "bitbucket", "pipelines", "triggers", "cron"]
             },
             {
                 label: "CI providers", // i18n-ignore
