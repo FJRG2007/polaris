@@ -93,6 +93,8 @@ export const marketSearchSchema = z.object({
     capability: z.array(z.enum(MARKET_CAPABILITIES)).max(MARKET_CAPABILITIES.length).nullish(),
     maker: z.array(z.string().trim().min(1).max(80)).max(30).nullish(),
     free: z.boolean().nullish(),
+    // Only what the viewer's own providers serve (`ready.ts`).
+    ready: z.boolean().nullish(),
     license: oneOrMany(z.string().trim().min(1).max(60), 12),
     // A row id, or for a sorted list an encoded position (`encodeSortCursor`).
     cursor: z.string().min(1).max(1200).nullish(),
@@ -110,7 +112,7 @@ function speedWhere(speed: (typeof MARKET_SPEEDS)[number]): Prisma.ModelMarketEn
 }
 
 /** A model the person can download and run: a Hub repository with GGUF files, which every Ollama and llama.cpp loads. */
-const DOWNLOADABLE: Prisma.ModelMarketEntryWhereInput = {
+export const DOWNLOADABLE: Prisma.ModelMarketEntryWhereInput = {
     source: "huggingface",
     tags: { contains: ",gguf," }
 };
@@ -139,13 +141,19 @@ export function capabilityWhere(
     return { contextTokens: { gte: LONG_CONTEXT } };
 }
 
+/** No row at all. */
+export const NOTHING: Prisma.ModelMarketEntryWhereInput = { id: { in: [] } };
+
 /** Costs nothing both ways, as published; an unpublished price is not free. */
 export const FREE_WHERE: Prisma.ModelMarketEntryWhereInput = { priceIn: 0, priceOut: 0 };
 
 export function marketWhere(
-    search: z.output<typeof marketSearchSchema>
+    search: z.output<typeof marketSearchSchema>,
+    /** What the viewer's providers serve; without it, `ready` matches nothing. */
+    ready: Prisma.ModelMarketEntryWhereInput = NOTHING
 ): Prisma.ModelMarketEntryWhereInput {
     const all: Prisma.ModelMarketEntryWhereInput[] = [];
+    if (search.ready) all.push(ready);
     if (search.q) {
         all.push({
             OR: [

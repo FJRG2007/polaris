@@ -2071,7 +2071,6 @@
         "unreachable": "No se pudo cargar esta sesión.",
         "retry": "Reintentar",
         "quiet": "Aún nada. El agente está preparando su máquina.",
-        "starting": "Iniciando la sesión. Tu mensaje llega al agente en cuanto esté listo.",
         "ended": "Esta sesión terminó.",
         "continue": "Seguir en una sesión nueva",
         "continueFailed": "No se pudo seguir con esta sesión. Inténtalo de nuevo.",
