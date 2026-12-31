@@ -29,6 +29,8 @@ import { engineEndpoint, engineFetch, endpointFetch } from "@/lib/polar/server-m
 import type { EngineRow } from "@/lib/polar/server-models/service";
 import * as rows from "@/lib/polar/server-models/rows";
 import * as la from "./llama-args";
+import * as engines from "./engine-service";
+import * as releases from "./engine-releases";
 import type * as params from "./params";
 import { isHfRef } from "./hf";
 
@@ -341,6 +343,8 @@ export interface StartInput {
     readonly hardware: core.LocalHardware | null;
     readonly installed: readonly InstalledFacts[];
     readonly onDemand: boolean;
+    /** Set when going back after a newer build failed; otherwise the server's channel decides. */
+    readonly build?: string;
 }
 
 async function takenPorts(targetId: string): Promise<Set<number>> {
@@ -402,7 +406,13 @@ export async function startRunner(input: StartInput): Promise<LlamaRefusal | nul
         existing?.port
     );
     if (port === null) return "ports";
-    const image = la.llamaImage(variant);
+    const [channel, known] = await Promise.all([
+        engines.channelOf(engine.id).catch(() => releases.DEFAULT_CHANNEL),
+        engines.knownReleases().catch(() => [])
+    ]);
+    const build = input.build ?? releases.nextBuild(channel, known);
+    const fallback = releases.settledBuild(channel);
+    const image = releases.engineImage(variant, build, known);
     const data = {
         draftTag: draft?.tag ?? null,
         port,
@@ -440,7 +450,62 @@ export async function startRunner(input: StartInput): Promise<LlamaRefusal | nul
         })
         .finally(() => state.starting.delete(keyOf(engine.id, tag)));
     state.starting.set(keyOf(engine.id, tag), started);
+    if (!input.build && releases.buildOfImage(image) !== fallback && channel.policy === "auto") {
+        void started
+            .then(() => checkNewBuild(input, build, fallback))
+            .catch((error: unknown) => {
+                console.warn(
+                    "polar: a new llama.cpp build was not checked:",
+                    error instanceof Error ? error.message : error
+                );
+            });
+    }
     return null;
+}
+
+/** Whether the runner of `tag` loads within the time an answer waits for it. */
+async function loaded(engine: StartInput["engine"], tag: string): Promise<boolean> {
+    const until = Date.now() + ON_DEMAND_WAIT_MS;
+    while (Date.now() < until) {
+        const runner = await runnerOf(engine.id, tag);
+        if (!runner) return false;
+        const status = await runnerStatus(engine, runner);
+        if (status.state === "ready") return true;
+        if (status.state === "failed") return false;
+        await new Promise((resolve) => setTimeout(resolve, 2_000));
+    }
+    return false;
+}
+
+async function checkNewBuild(input: StartInput, build: string, fallback: string): Promise<void> {
+    const { engine, tag } = input;
+    await engines.verifyBuild({
+        engineId: engine.id,
+        tag,
+        build,
+        fallback,
+        ready: () => loaded(engine, tag),
+        fetcher: async (url, init) => {
+            const runner = await runnerOf(engine.id, tag);
+            if (!runner) throw new Error("the model was unloaded");
+            return runnerFetch(engine.id, runner.port)(url, init);
+        },
+        restart: async (previous) => {
+            await startRunner({ ...input, build: previous });
+            await registry().starting.get(keyOf(engine.id, tag));
+        }
+    });
+}
+
+/** Measure one loaded model now. Null when it is not ready or did not answer. */
+export async function benchmarkRunner(
+    engine: Pick<EngineRow, "id" | "ownerId">,
+    tag: string
+): Promise<engines.Benchmark | null> {
+    const runner = await runnerOf(engine.id, tag);
+    if (!runner || (await runnerStatus(engine, runner)).state !== "ready") return null;
+    const build = releases.buildOfImage(runner.image);
+    return engines.measure(engine.id, tag, build, runnerFetch(engine.id, runner.port));
 }
 
 /** Take one model's runner down. Its row stays, failed, when the server does not answer. */

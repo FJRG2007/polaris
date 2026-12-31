@@ -3250,6 +3250,40 @@
         "startFailed": "The session could not start on this computer.",
         "preparingStep": "{tool}: {percent}%"
     },
+    "localEngine": {
+        "title": "llama.cpp engine",
+        "inUse": "Build {build} in use",
+        "newer": "{build} available",
+        "latest": "Up to date",
+        "update": "Update",
+        "check": "Check now",
+        "again": "Try again",
+        "unread": "The engine could not be read.",
+        "policy": {
+            "label": "How this server updates",
+            "auto": "Automatic",
+            "ask": "Ask me",
+            "pin": "Keep this one"
+        },
+        "hint": {
+            "auto": "Newer builds are used the next time a model loads. A build that fails is undone.",
+            "ask": "A newer build waits for you to press Update.",
+            "pin": "This server stays on this build."
+        },
+        "change": {
+            "updated": "Updated on {date}",
+            "rolled_back": "A newer build failed and was undone on {date}"
+        },
+        "measure": "Measure",
+        "measuring": "Measuring...",
+        "measured": "{speed} tokens/s, first token in {wait} s ({build})",
+        "unmeasured": "Not measured yet",
+        "failed": {
+            "step": "That could not be done. Try again.",
+            "check": "The list of releases could not be reached. Try again later.",
+            "measure": "The model did not answer the measurement. Check that it is loaded."
+        }
+    },
     "localModels": {
         "label": "Your computers",
         "studio": {

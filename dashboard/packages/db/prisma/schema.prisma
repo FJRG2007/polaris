@@ -20258,6 +20258,38 @@ model PolarLlamaRunner {
     @@index([engineId])
 }
 
+// A published llama.cpp build whose images were found in the registry, with the
+// digest each image is pinned to.
+model PolarEngineRelease {
+    build       String   @id
+    digests     Json
+    publishedAt DateTime
+    checkedAt   DateTime @default(now())
+}
+
+// Which llama.cpp build one model server runs, and how it moves to a newer one.
+model PolarEngineChannel {
+    engineId      String    @id @db.Uuid
+    policy        String    @default("auto")
+    build         String?
+    previousBuild String?
+    badBuilds     String[]  @default([])
+    change        String?
+    changedAt     DateTime?
+}
+
+// What one model measured on one server with one build.
+model PolarEngineBenchmark {
+    engineId        String   @db.Uuid
+    tag             String
+    build           String
+    tokensPerSecond Float
+    ttftMs          Int
+    measuredAt      DateTime @default(now())
+
+    @@id([engineId, tag, build])
+}
+
 // A Hugging Face download onto a model server, kept so a restart of the
 // dashboard does not lose it: a row still "downloading" with no pull running in
 // this process is shown paused, and Resume picks it up from the layers Ollama

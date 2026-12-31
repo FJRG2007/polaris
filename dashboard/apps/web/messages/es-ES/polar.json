@@ -3250,6 +3250,40 @@
         "startFailed": "La sesión no pudo iniciarse en este equipo.",
         "preparingStep": "{tool}: {percent} %"
     },
+    "localEngine": {
+        "title": "Motor llama.cpp",
+        "inUse": "Versión {build} en uso",
+        "newer": "{build} disponible",
+        "latest": "Al día",
+        "update": "Actualizar",
+        "check": "Comprobar",
+        "again": "Reintentar",
+        "unread": "No se pudo leer el motor.",
+        "policy": {
+            "label": "Cómo se actualiza este servidor",
+            "auto": "Automático",
+            "ask": "Preguntarme",
+            "pin": "Mantener esta"
+        },
+        "hint": {
+            "auto": "Las versiones nuevas se usan al cargar un modelo. Si una falla, se deshace.",
+            "ask": "Una versión nueva espera a que pulses Actualizar.",
+            "pin": "Este servidor se queda en esta versión."
+        },
+        "change": {
+            "updated": "Actualizado el {date}",
+            "rolled_back": "Una versión nueva falló y se deshizo el {date}"
+        },
+        "measure": "Medir",
+        "measuring": "Midiendo...",
+        "measured": "{speed} tokens/s, primer token en {wait} s ({build})",
+        "unmeasured": "Sin medir",
+        "failed": {
+            "step": "No se pudo hacer. Inténtalo de nuevo.",
+            "check": "No se pudo consultar la lista de versiones. Prueba más tarde.",
+            "measure": "El modelo no respondió a la medición. Comprueba que está cargado."
+        }
+    },
     "localModels": {
         "label": "Tus equipos",
         "studio": {

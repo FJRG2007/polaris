@@ -802,6 +802,15 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: async () => (await import("@/lib/polar/media/service")).sweepMediaJobs()
     },
     {
+        key: "polar-engine-updates",
+        // Daily: asks llama.cpp's releases for a newer build. Nothing restarts;
+        // a server takes it the next time it loads a model.
+        everyMs: 24 * HOUR,
+        leaseMs: 10 * MINUTE,
+        run: async () =>
+            (await import("@/lib/polar/local-models/engine-service")).checkEngineReleases()
+    },
+    {
         key: "polar-unsent-files",
         // A file given to Polar that no saved message carries: taken out of the
         // composer, or left there when the tab closed. Hourly; it only reclaims disk.
