@@ -82,6 +82,9 @@ export interface RepoSettings {
   // cross-repo access a run gets when its payload carries none. null keeps the
   // run single-repo, which is also what an older control plane sends.
   xrepo: XrepoConfig | null;
+  // a Polaris field: findings are proven against the code before they are
+  // posted. on unless the operator turned it off.
+  verifyFindings: boolean;
 }
 
 /**
@@ -144,6 +147,7 @@ const defaultSettings: RepoSettings = {
   xrepoLearnings: null,
   xrepoLearningsHeadings: [],
   xrepo: null,
+  verifyFindings: true,
 };
 
 const defaultRunContext: RunContext = {
