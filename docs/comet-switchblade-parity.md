@@ -65,7 +65,7 @@ context at the right, 22 px icons, inset 12 px-radius highlight, 44 px footer
 | --- | --- | --- | --- |
 | Search apps, commands, ranked by use | `sb:src/search/` | `main/launcher.ts` `rowsFor`, `main/launcher-usage.ts` | - |
 | File search | `sb:src/search/` | Drive's files through `/files` in the dashboard palette | Files on the computer |
-| System settings pages | `sb:src/search/` | None | Rows for the OS settings pages |
+| System settings pages | `sb:src/search/` | Windows and macOS pages by name or another word (`shared/system-settings.ts`) | Linux |
 | Calculator, units, %, time zones | `sb:src/calc/` | `dashboard/packages/core/src/calculate.ts`, `shared/quick-answer.ts` | - |
 | Clipboard history | `sb:src/clipboard/` | Encrypted text, retention, concealed copies skipped (`main/launcher.ts` `watchClipboard`, `shared/clipboard-history.ts`) | By app, by day, images, pins, queue and paste several |
 | Window snapping and switching | `sb:src/windows/` | None | All |

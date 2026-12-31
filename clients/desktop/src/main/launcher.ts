@@ -62,10 +62,11 @@ import { recordLauncherUse, usageScores } from "./launcher-usage";
 import { gameKinds, setGameKind } from "./game-kinds";
 import { ACTION_KIND, kindAction, LAUNCHER_ROW_ACTIONS, treatedAsGame } from "@/shared/game-kinds";
 import { searchableCommand, systemCommands, type SystemCommand } from "@/shared/system-commands";
+import { settingsPages } from "@/shared/system-settings";
 import { byFrecency } from "../../../../dashboard/packages/core/src/frecency";
 import { typedUrl } from "../../../../dashboard/packages/core/src/typed-url";
 import { isGameLauncher, isGamesQuery, LAUNCHER_CHANNELS, LAUNCHER_COMMAND_KEYS_MAX, rankAcross, scoredMatches, webSearchUrl, type LauncherAnswer, type LauncherCommandKey, type LauncherRow } from "@/shared/launcher";
-import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, net, powerMonitor, safeStorage, screen, session, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, net, powerMonitor, safeStorage, screen, session, shell, type IpcMainInvokeEvent } from "electron";
 
 /** How long after start the hidden window is made, so it does not compete with the main window's first load. */
 export const WARM_DELAY_MS = 4_000;
@@ -394,6 +395,15 @@ function rowsFor(text: string, answer: QuickAnswer | null, hostOnly = false): La
                 { kind: "system", title: command.label, subtitle: command.confirm ? "System - asks before it runs" : "System", command: command.id },
                 () => void runSystemCommand(command),
                 commandKey(command)
+            )
+        );
+        // The system's own settings pages, by name or another word for them.
+        const settingsKey = (page: { id: string; }) => `settings:${page.id}`;
+        take(scoredMatches(query, settingsPages(process.platform).map((page) => ({ ...page, context: "System settings" })), 3, settingsKey, uses), (page) =>
+            add(
+                { kind: "system", title: page.label, subtitle: "System settings" },
+                () => void shell.openExternal(page.uri).catch(() => showNotice({ title: `${page.label} did not open`, body: "This computer refused it. Open it from the system's own menu.", tag: "launcher-system" })),
+                settingsKey(page)
             )
         );
         // "games": every game and game launcher, most used first (Raycast's Game Launcher), above the rest: they are what the command asked for.
