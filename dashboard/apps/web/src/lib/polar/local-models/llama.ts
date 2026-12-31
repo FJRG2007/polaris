@@ -501,6 +501,21 @@ async function checkNewBuild(input: StartInput, build: string, fallback: string)
     });
 }
 
+/** What a runner wrote while loading, where llama.cpp states the memory it took. */
+async function runnerOutput(engine: Pick<EngineRow, "id" | "ownerId">, tag: string): Promise<string> {
+    let output = "";
+    await withPorts(engine, (ports) =>
+        ports.logs(
+            la.runnerProject(engine.id, tag),
+            (chunk: Buffer) => {
+                if (output.length < 256_000) output += chunk.toString("utf8");
+            },
+            { tail: 1000 }
+        )
+    );
+    return output;
+}
+
 /** Measure one loaded model now. Null when it is not ready or did not answer. */
 export async function benchmarkRunner(
     engine: Pick<EngineRow, "id" | "ownerId">,
@@ -509,7 +524,8 @@ export async function benchmarkRunner(
     const runner = await runnerOf(engine.id, tag);
     if (!runner || (await runnerStatus(engine, runner)).state !== "ready") return null;
     const build = releases.buildOfImage(runner.image);
-    return engines.measure(engine.id, tag, build, runnerFetch(engine.id, runner.port));
+    const memory = core.bufferBytes(await runnerOutput(engine, tag).catch(() => ""));
+    return engines.measure(engine.id, tag, build, runnerFetch(engine.id, runner.port), memory);
 }
 
 /** Take one model's runner down. Its row stays, failed, when the server does not answer. */

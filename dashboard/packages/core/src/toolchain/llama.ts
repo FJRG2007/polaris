@@ -59,3 +59,10 @@ export function llamaCandidates(
 export function llamaFileUrl(build: string, name: string): string {
     return `https://github.com/ggml-org/llama.cpp/releases/download/${build}/${name}`;
 }
+
+/** The memory llama.cpp says it took, from what it wrote while loading. Pure. */
+export function bufferBytes(output: string): number | undefined {
+    let mib = 0;
+    for (const found of output.matchAll(/buffer size\s*=\s*([\d.]+) MiB/g)) mib += Number(found[1]);
+    return mib > 0 ? Math.round(mib * 1024 * 1024) : undefined;
+}

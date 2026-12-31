@@ -128,13 +128,6 @@ export function chooseEngine(settings: Settings, speeds: State["speeds"], tag: s
     return llama && ollama && llama > ollama * FASTER_BY ? { engine: "llamacpp", reason: "faster" } : { engine: "ollama", reason: "default" };
 }
 
-/** The memory llama.cpp says it took, from what it wrote while loading. Pure. */
-export function bufferBytes(output: string): number | undefined {
-    let mib = 0;
-    for (const found of output.matchAll(/buffer size\s*=\s*([\d.]+) MiB/g)) mib += Number(found[1]);
-    return mib > 0 ? Math.round(mib * 1024 * 1024) : undefined;
-}
-
 /** The flags one load starts with (`tools/server/README.md`). Pure. */
 export function llamaArguments(file: string, tag: string, port: number, settings: Pick<Settings, "contextLength" | "gpuLayers">): string[] {
     return [
@@ -321,7 +314,7 @@ export class ComputerEngines {
         const body = await this.#post(`${instance.url}/completion`, { prompt: MEASURE_PROMPT, n_predict: MEASURE_TOKENS, cache_prompt: false }, instance.key);
         const timings = body?.timings as { predicted_per_second?: unknown; prompt_ms?: unknown; } | undefined;
         if (typeof timings?.predicted_per_second !== "number" || !(timings.predicted_per_second > 0)) return null;
-        const memory = bufferBytes(instance.child.output?.() ?? "");
+        const memory = llamaPins.bufferBytes(instance.child.output?.() ?? "");
         return {
             tag: instance.tag,
             engine: "llamacpp",

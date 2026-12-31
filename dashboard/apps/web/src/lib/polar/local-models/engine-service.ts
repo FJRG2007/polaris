@@ -234,7 +234,8 @@ export async function measure(
     engineId: string,
     tag: string,
     build: string,
-    fetcher: typeof fetch
+    fetcher: typeof fetch,
+    memoryBytes?: number
 ): Promise<Benchmark | null> {
     const response = await fetcher("http://runner/completion", {
         method: "POST",
@@ -250,7 +251,13 @@ export async function measure(
         ? releases.readTimings(await response.json().catch(() => null))
         : null;
     if (!timings) return null;
-    const row = { tag, build, ...timings, measuredAt: new Date() };
+    const row = {
+        tag,
+        build,
+        ...timings,
+        ...(memoryBytes ? { memoryBytes } : {}),
+        measuredAt: new Date()
+    };
     await db().polarEngineBenchmark.upsert({
         where: { engineId_tag_build: { engineId, tag, build } },
         create: { engineId, ...row },

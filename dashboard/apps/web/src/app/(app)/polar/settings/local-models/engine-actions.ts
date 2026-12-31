@@ -28,6 +28,7 @@ export interface EngineStatusView {
         build: string;
         tokensPerSecond: number;
         ttftMs: number;
+        memoryBytes: number | null;
     }[];
 }
 
@@ -62,11 +63,12 @@ export async function engineStatusAction(serverId: unknown): Promise<EngineStatu
         changedAt: channel.changedAt?.toISOString() ?? null,
         previous: channel.previousBuild,
         loaded: runners.filter((runner) => runner.status === "ready").map((runner) => runner.tag),
-        measured: measured.map(({ tag, build, tokensPerSecond, ttftMs }) => ({
+        measured: measured.map(({ tag, build, tokensPerSecond, ttftMs, memoryBytes }) => ({
             tag,
             build,
             tokensPerSecond,
-            ttftMs
+            ttftMs,
+            memoryBytes: memoryBytes ?? null
         }))
     };
 }
