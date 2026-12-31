@@ -263,6 +263,16 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
         ["modelPicker", "codeComposer", "polar.code", ["Alt+m"]],
         ["toggleHistory", "codePanels", "polar.code", ["Alt+b"]],
         ["toggleWorkspace", "codePanels", "polar.code", ["Alt+w"]],
+        // The tabs of Polar's page. A browser keeps Ctrl+T/W/Tab for its own.
+        ["newTab", "codeTabs", "polar.code", ["Alt+t"]],
+        ["closeTab", "codeTabs", "polar.code", ["Alt+Shift+w"]],
+        ["reopenTab", "codeTabs", "polar.code", ["Alt+Shift+t"]],
+        ["nextTab", "codeTabs", "polar.code", ["Alt+]"]],
+        ["previousTab", "codeTabs", "polar.code", ["Alt+["]],
+        ["splitRight", "codeTabs", "polar.code", ["Alt+\\"]],
+        ["splitDown", "codeTabs", "polar.code", ["Alt+Shift+d"]],
+        ["nextPane", "codeTabs", "polar.code", ["Alt+Shift+ArrowRight"]],
+        ["previousPane", "codeTabs", "polar.code", ["Alt+Shift+ArrowLeft"]],
         ["help", "codePanels", "polar.code", ["?"]]
     ]),
     // The notes screen: jump to any note by name, and start a new one.

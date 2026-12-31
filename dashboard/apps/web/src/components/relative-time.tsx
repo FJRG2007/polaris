@@ -19,6 +19,7 @@ export function RelativeTime({
     tense = "past",
     formatStyle,
     threshold,
+    micro = false,
     className
 }: {
     iso: string;
@@ -42,6 +43,8 @@ export function RelativeTime({
      * happened in. The element's own default is 30 days.
      */
     threshold?: string;
+    /** Only the figure and its unit, "4m": a row's last column. */
+    micro?: boolean;
     className?: string;
 }): ReactElement {
     const format = useDisplayFormat();
@@ -58,7 +61,8 @@ export function RelativeTime({
             tense,
             // Only when asked for: an attribute set to undefined is not written,
             // so everything already using this keeps the element's own defaults.
-            ...(formatStyle ? { formatStyle } : {}),
+            ...(formatStyle ? { "format-style": formatStyle } : {}),
+            ...(micro ? { format: "micro" } : {}),
             ...(threshold ? { threshold } : {}),
             ...(className ? { className } : {}),
             title: absolute

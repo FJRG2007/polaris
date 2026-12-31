@@ -45,6 +45,7 @@ import {
     cn,
     Button,
     Dialog,
+    Skeleton,
     CopyIcon,
     useCopied,
     useToast,
@@ -1084,6 +1085,13 @@ export function PolarChat({
         conversationRef.current({ id: threadId, lines });
     }, [busy, threadId, chat.messages]);
     const runMarks = polarRuns.usePolarRuns(showHistory && !pane, busy);
+    // In the workbench one list marks every tab: it is told of this one's turns.
+    const inPane = pane !== null;
+    const wasRunning = useRef(false);
+    useEffect(() => {
+        if (inPane && wasRunning.current !== busy) polarRuns.runsChanged();
+        wasRunning.current = busy;
+    }, [inPane, busy]);
     /** The stop button: leaving a chat never stops its answer, this does. */
     const stopAnswer = () =>
         Promise.all([chat.stop(), polarRuns.stopPolarAnswer(live.current.threadId)]);
@@ -1389,12 +1397,19 @@ export function PolarChat({
     /** Opens a stored conversation. `show` puts it on screen on its own side -
      *  Code for a Code task, else Chat; a reload behind a Code session named in
      *  the address loads it without taking the screen from that session. */
-    const openThread = async (id: string, show = true, restoring = false) => {
+    const openThread = async (
+        id: string,
+        show = true,
+        restoring = false
+    ): Promise<"gone" | "failed" | undefined> => {
         setCodeTask(null);
         const response = await fetch(`/api/polar/threads/${id}`).catch(() => null);
         // A remembered chat that was deleted, or belongs to another account.
-        if (response?.status === 404) forgetThread(threadKey, id);
-        if (!response?.ok) return;
+        if (response?.status === 404) {
+            forgetThread(threadKey, id);
+            return "gone";
+        }
+        if (!response?.ok) return "failed";
         const { thread } = (await response.json().catch(() => ({}))) as {
             thread?: {
                 id: string;
@@ -1407,7 +1422,7 @@ export function PolarChat({
             };
         };
         // An answer that is not a chat (a proxy page, an older server) opens nothing.
-        if (!Array.isArray(thread?.messages)) return;
+        if (!Array.isArray(thread?.messages)) return "failed";
         // A reopened Code task must not take the chat words were handed to.
         if (restoring && handed.current && thread.code) return;
         // Every stored version goes into the tree; the newest path is shown.
@@ -1450,6 +1465,20 @@ export function PolarChat({
             setAgent((current) => (current?.id === id ? (name ? { id, name } : null) : current))
         );
     };
+    // The chat a tab of the workbench is about. Until it is read, and when it
+    // could not be, the tab stays that chat's: it is never swapped for a new one.
+    const tabThread = pane?.tab.target.kind === "chat" ? pane.tab.target.threadId : null;
+    const [tabRead, setTabRead] = useState<"reading" | "gone" | "failed" | null>(
+        tabThread ? "reading" : null
+    );
+    const openTab = () => {
+        if (!tabThread) return;
+        setTabRead("reading");
+        void openThread(tabThread, true, true).then((problem) => {
+            setTabRead(problem ?? null);
+            if (!problem) setReopened(true);
+        });
+    };
     // A chat named in the page's address (a shared chat just continued, a
     // chat picked beside the settings) opens once, and the address goes back
     // to plain /polar; `new` starts one, in the project it names if any, and
@@ -1461,7 +1490,7 @@ export function PolarChat({
         if (pane) {
             const { target } = pane.tab;
             if (target.kind === "chat") {
-                void openThread(target.threadId, true, true).finally(() => setReopened(true));
+                openTab();
                 return;
             }
             if (target.kind === "new" && target.projectId) setNewProject(target.projectId);
@@ -1559,6 +1588,7 @@ export function PolarChat({
     const become = pane?.become;
     useEffect(() => {
         if (!become || !reopened) return;
+        if (threadShown && tabThread === threadId && !temporary) return;
         if (threadShown)
             become(
                 started && !temporary
@@ -3036,7 +3066,7 @@ export function PolarChat({
                 </div>
             ) : null}
             <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-                {pane && !started && !code.selected ? (
+                {pane && !started && !code.selected && !tabThread ? (
                     <div className="flex h-11 shrink-0 items-center justify-center">
                         <PolarModeSwitch code={code} />
                     </div>
@@ -3091,7 +3121,15 @@ export function PolarChat({
                                 <Share2 />
                             </MessageAction>
                         )}
-                        <PlanUsagePopover sessionId={code.mode === "code" ? (code.selected ?? null) : null} />
+                        {pane ? null : <PlanUsagePopover sessionId={code.mode === "code" ? (code.selected ?? null) : null} />}
+                        {pane && !threadShown ? null : pane ? (
+                            <MessageAction
+                                label={t("commands.manage")}
+                                onClick={() => setManaging(true)}
+                            >
+                                <SquareSlash />
+                            </MessageAction>
+                        ) : (
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                                 <MessageAction label={t("actions.more")}>
@@ -3117,6 +3155,7 @@ export function PolarChat({
                                 </DropdownMenuItem>
                             </DropdownMenuContent>
                         </DropdownMenu>
+                        )}
                     </>
                     {pane ? null : fullPage ? (
                         !wide || collapsed ? (
@@ -3183,7 +3222,31 @@ export function PolarChat({
                     hidden={threadShown ? undefined : true}
                     inert={threadShown ? undefined : true}
                 >
-                    {comparison ? (
+                    {tabRead === "reading" ? (
+                        <div
+                            className="mx-auto w-full max-w-3xl flex-1 space-y-4 overflow-hidden p-4"
+                            aria-busy
+                        >
+                            {[45, 90, 75, 60].map((width, index) => (
+                                <Skeleton
+                                    key={width}
+                                    className={cn("h-4", index === 0 && "ms-auto h-9 rounded-lg")}
+                                    style={{ width: `${width}%` }}
+                                />
+                            ))}
+                        </div>
+                    ) : tabRead ? (
+                        <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+                            <p role="alert" className="text-sm text-muted-foreground">
+                                {t(tabRead === "gone" ? "bench.chatGone" : "bench.chatFailed")}
+                            </p>
+                            {tabRead === "failed" ? (
+                                <Button size="sm" variant="outline" onClick={openTab}>
+                                    {t("code.retry")}
+                                </Button>
+                            ) : null}
+                        </div>
+                    ) : comparison ? (
                         <polarCompare.PolarCompare
                             comparison={comparison}
                             onChange={setComparison}

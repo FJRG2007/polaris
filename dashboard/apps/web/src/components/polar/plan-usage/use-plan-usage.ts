@@ -7,7 +7,8 @@
  */
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { loadPlanUsageAction } from "@/app/(app)/polar/settings/usage/plan-actions";
+import { readPoll } from "@/lib/poll-fetch";
+import type { loadPlanUsageAction } from "@/app/(app)/polar/settings/usage/plan-actions";
 import type { PlanAccountUsage, PlanShows } from "@/lib/polar/plan-usage/shape";
 
 export interface PlanUsageState {
@@ -36,7 +37,10 @@ async function ask(refresh: boolean): Promise<void> {
     askedAt = Date.now();
     set({ refreshing: true });
     try {
-        const result = await loadPlanUsageAction({ refresh });
+        const result = await readPoll<Awaited<ReturnType<typeof loadPlanUsageAction>>>(
+            "/api/polar/plan-usage",
+            { refresh: refresh ? "1" : "0" }
+        );
         if (result.accounts) set({ accounts: result.accounts, failed: false });
         else set({ failed: true });
     } catch {

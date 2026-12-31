@@ -846,18 +846,17 @@ export function PolarCodeView({
     const step = (direction: 1 | -1) => () => {
         const next = neighbourSession(sessionIds, code.selected, direction);
         if (next === null) return false;
-        if (pane) pane.open({ kind: "session", sessionId: next });
-        else code.open(next);
+        code.open(next);
     };
     // Of several on screen, the keys are for the one being used.
     const listening = fullPage && (pane?.focused ?? true);
-    useCodeKeys(keysRoot, listening, {
+    useCodeKeys(keysRoot, listening && !pane, {
         "code.newSession": () => code.open(null),
         "code.nextSession": step(1),
         "code.previousSession": step(-1),
-        "code.toggleHistory": () => (onToggleHistory ?? onHistory)(),
-        "code.help": () => setKeysHelp(true)
+        "code.toggleHistory": () => (onToggleHistory ?? onHistory)()
     });
+    useCodeKeys(keysRoot, listening, { "code.help": () => setKeysHelp(true) });
     const frame = (children: ReactNode) => (
         <div ref={keysRoot} data-code-theme={theme} className="contents">
             {children}
@@ -2194,7 +2193,7 @@ function CodeThread({
 
     // Stopping is steering the session, not starting one: whoever manages it may.
     const canStop = live && (thread?.canManage ?? false);
-    useCodeKeys(keysRoot, fullPage, {
+    useCodeKeys(keysRoot, fullPage && (pane?.focused ?? true), {
         // One press, as Claude Code's "esc to interrupt"; idle, Escape is left alone.
         "code.interrupt": () => {
             // A stop already on its way is not asked for again.
@@ -2207,7 +2206,8 @@ function CodeThread({
             focusInput(inputId);
         },
         "code.toggleWorkspace": () => {
-            if (!thread?.canManage) return false;
+            // The workbench has its own panel for these.
+            if (pane || !thread?.canManage) return false;
             if (workspace) setSheet(false);
             else openPane(null);
         }
@@ -2803,14 +2803,14 @@ function CodeThread({
 
     const sessionBar = (
         <>
-            {session ? (
+            {session && !pane ? (
                 <span className="flex shrink-0 items-center gap-1.5">
                     <StateDot state={session.state} />
                     {session.stateLabel}
                 </span>
             ) : null}
             {hasSteps ? <StepsToggle view={stepView} /> : null}
-            {thread?.canManage ? (
+            {thread?.canManage && !pane ? (
                 <button
                     type="button"
                     onClick={() => openPane(null)}
@@ -2831,7 +2831,7 @@ function CodeThread({
     return (
         <>
             {pane ? (
-                <PaneActions>{sessionBar}</PaneActions>
+                <PaneActions folded={t("bench.tools")}>{sessionBar}</PaneActions>
             ) : (
                 <CodeSessionBar
                     fullPage={fullPage}

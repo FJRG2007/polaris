@@ -5316,7 +5316,24 @@
             "noSession": "Open a Code session to see its files and changes.",
             "readOnly": "Only people who can start sessions see its files and changes.",
             "truncated": "Showing the first {count, number} files. Search to find the rest."
-        }
+        },
+        "search": "Search",
+        "chats": "Chats",
+        "back": "Back",
+        "forward": "Forward",
+        "tools": "Session tools",
+        "working": "{count, plural, one {# working} other {# working}}",
+        "asking": "{count, plural, one {# needs you} other {# need you}}",
+        "rail": {
+            "title": "Polar pages",
+            "work": "Chats and sessions",
+            "board": "Board",
+            "scheduled": "Scheduled",
+            "review": "Code review",
+            "artifacts": "Artifacts"
+        },
+        "chatGone": "This chat was deleted.",
+        "chatFailed": "This chat could not be read."
     },
     "planUsage": {
         "title": "Plan usage",
@@ -5393,7 +5410,9 @@
             "nothing": "There was nothing to reset. No reset was used.",
             "none": "You have no resets left.",
             "failed": "That did not work. Trying again will not use a second reset."
-        }
+        },
+        "barUsed": "Used",
+        "barLeft": "Left"
     },
     "menu": {
         "title": "Add to the message",

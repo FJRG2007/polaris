@@ -1,0 +1,193 @@
+"use client";
+
+/** What frames the tabs: the rail of Polar's other pages, the back and forward
+ *  buttons, and the bar along the bottom. */
+
+import Link from "next/link";
+import * as ui from "@polaris/ui";
+import { SIDE_ACTION } from "./project-tree";
+import { useEffect, useRef, useState } from "react";
+import { useTranslations } from "@/components/i18n/i18n-provider";
+import { PlanUsagePopover } from "@/components/polar/plan-usage/plan-usage-popover";
+import {
+    ArrowLeft,
+    ArrowRight,
+    CalendarClock,
+    FileBox,
+    GitPullRequest,
+    KanbanSquare,
+    Layers,
+    LoaderCircle,
+    MessageCircleQuestion,
+    Settings2
+} from "lucide-react";
+
+const LINKS = [
+    { href: "/polar/board", icon: KanbanSquare, label: "board", code: true },
+    { href: "/polar/scheduled", icon: CalendarClock, label: "scheduled", code: false },
+    { href: "/polar/code-review", icon: GitPullRequest, label: "review", code: true },
+    { href: "/polar/artifacts", icon: FileBox, label: "artifacts", code: false }
+] as const;
+
+const RAIL =
+    "flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring aria-[current=page]:bg-foreground/10 aria-[current=page]:text-foreground [@media(pointer:coarse)]:size-11 [&_svg]:size-4";
+
+export function WorkbenchRail({
+    code,
+    asking,
+    onHome
+}: {
+    /** Whether Code is open to them. */
+    code: boolean;
+    /** Sessions waiting for an answer. */
+    asking: number;
+    onHome: () => void;
+}) {
+    const t = useTranslations("polar");
+    return (
+        <nav
+            aria-label={t("bench.rail.title")}
+            className="flex w-10 shrink-0 flex-col items-center gap-1.5 border-e border-border py-1 [@media(pointer:coarse)]:w-14"
+        >
+            <button
+                type="button"
+                aria-current="page"
+                aria-label={t("bench.rail.work")}
+                title={t("bench.rail.work")}
+                onClick={onHome}
+                className={ui.cn(RAIL, "relative")}
+            >
+                <Layers />
+                {asking > 0 ? (
+                    <span className="absolute -end-0.5 -top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-warning px-0.5 text-[0.5625rem] font-semibold leading-none text-background">
+                        {asking > 9 ? "9+" : asking}
+                    </span>
+                ) : null}
+            </button>
+            {LINKS.filter((link) => code || !link.code).map(({ href, icon: Icon, label }) => (
+                <Link
+                    key={href}
+                    href={href}
+                    prefetch={false}
+                    aria-label={t(`bench.rail.${label}`)}
+                    title={t(`bench.rail.${label}`)}
+                    className={RAIL}
+                >
+                    <Icon />
+                </Link>
+            ))}
+            <span className="flex-1" />
+            <Link
+                href="/polar/settings"
+                prefetch={false}
+                aria-label={t("settings.open")}
+                title={t("settings.open")}
+                className={RAIL}
+            >
+                <Settings2 />
+            </Link>
+        </nav>
+    );
+}
+
+/** Back and forward through the tabs looked at, as a browser goes through pages. */
+export function useSteps(
+    current: string | null,
+    exists: (tab: string) => boolean,
+    go: (tab: string) => void
+): { back: (() => void) | null; forward: (() => void) | null } {
+    const [trail, setTrail] = useState<{ list: readonly string[]; at: number }>({ list: [], at: -1 });
+    const going = useRef<string | null>(null);
+    useEffect(() => {
+        if (!current) return;
+        if (going.current === current) {
+            going.current = null;
+            return;
+        }
+        setTrail((now) => {
+            if (now.list[now.at] === current) return now;
+            const list = [...now.list.slice(0, now.at + 1), current].slice(-50);
+            return { list, at: list.length - 1 };
+        });
+    }, [current]);
+    const step = (by: 1 | -1) => {
+        let at = trail.at + by;
+        // Closed since, or where it already is.
+        while (trail.list[at] && (!exists(trail.list[at]!) || trail.list[at] === current)) at += by;
+        const tab = trail.list[at];
+        if (!tab) return null;
+        return () => {
+            going.current = tab;
+            setTrail({ ...trail, at });
+            go(tab);
+        };
+    };
+    return { back: step(-1), forward: step(1) };
+}
+
+export function StepButtons({ back, forward }: ReturnType<typeof useSteps>) {
+    const t = useTranslations("polar");
+    return (
+        <>
+            <button
+                type="button"
+                className={ui.cn(SIDE_ACTION, "disabled:pointer-events-none disabled:opacity-40")}
+                disabled={!back}
+                aria-label={t("bench.back")}
+                title={t("bench.back")}
+                onClick={back ?? undefined}
+            >
+                <ArrowLeft className="rtl:rotate-180" />
+            </button>
+            <button
+                type="button"
+                className={ui.cn(SIDE_ACTION, "disabled:pointer-events-none disabled:opacity-40")}
+                disabled={!forward}
+                aria-label={t("bench.forward")}
+                title={t("bench.forward")}
+                onClick={forward ?? undefined}
+            >
+                <ArrowRight className="rtl:rotate-180" />
+            </button>
+        </>
+    );
+}
+
+/** The bar along the bottom: what is left of each plan, and what the agents
+ *  are doing. */
+export function StatusBar({
+    sessionId,
+    working,
+    asking,
+    onAsking
+}: {
+    sessionId: string | null;
+    working: number;
+    asking: number;
+    /** Goes to the session that has waited longest. */
+    onAsking: () => void;
+}) {
+    const t = useTranslations("polar");
+    return (
+        <footer className="flex h-6 shrink-0 items-center gap-3 overflow-hidden bg-muted px-2 text-[0.6875rem] text-muted-foreground">
+            <PlanUsagePopover sessionId={sessionId} bar />
+            <span className="flex-1" />
+            {asking > 0 ? (
+                <button
+                    type="button"
+                    onClick={onAsking}
+                    className="flex h-5 shrink-0 items-center gap-1 rounded px-1 text-warning hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                >
+                    <MessageCircleQuestion className="size-3" aria-hidden />
+                    {t("bench.asking", { count: asking })}
+                </button>
+            ) : null}
+            {working > 0 ? (
+                <span className="flex shrink-0 items-center gap-1">
+                    <LoaderCircle className="size-3 motion-safe:animate-spin" aria-hidden />
+                    {t("bench.working", { count: working })}
+                </span>
+            ) : null}
+        </footer>
+    );
+}

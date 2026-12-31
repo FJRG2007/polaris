@@ -19,6 +19,7 @@
  * the actions are `usePolarSidebar`'s.
  */
 
+import { SIDE_ACTION, SideHeading } from "@/components/polar/workbench/project-tree";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -53,6 +54,7 @@ import {
     MoreHorizontal,
     Pencil,
     Pin,
+    Plus,
     PinOff,
     Search,
     Share2,
@@ -189,7 +191,7 @@ export function PolarThreads({
     newLabel,
     codeReview = false,
     searchesCode = Boolean(code),
-    top = null
+    bench = null
 }: {
     sidebar: PolarSidebar;
     activeId: string;
@@ -208,8 +210,9 @@ export function PolarThreads({
     codeReview?: boolean;
     /** Whether the search looks through Code sessions too. */
     searchesCode?: boolean;
-    /** What goes over the chats: the workbench's projects. */
-    top?: ReactNode;
+    /** Set in the workbench: what goes over the chats, and the buttons beside
+     *  the title. Its rail has the links the list has elsewhere. */
+    bench?: { projects: ReactNode; steps: ReactNode } | null;
 }) {
     const t = useTranslations("polar");
     const inCodeReview = usePathname()?.startsWith("/polar/code-review") ?? false;
@@ -258,7 +261,7 @@ export function PolarThreads({
                 ? (sections.projects.get(project.id) ?? []).map((row) => row.id)
                 : []
         ),
-        ...(folded ? [] : recentGroups.flatMap((group) => group.rows.map((row) => row.id)))
+        ...(folded && !bench ? [] : recentGroups.flatMap((group) => group.rows.map((row) => row.id)))
     ].join(",");
     const order = useMemo(
         () => [...new Set(orderKey === "" ? [] : orderKey.split(","))],
@@ -363,18 +366,56 @@ export function PolarThreads({
     };
 
     return (
-        <nav aria-label={t("history.title")} className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <div className="flex h-11 shrink-0 items-center gap-1 ps-4 pe-2">
-                <span className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
-                    {t("page.title")}
-                </span>
-                <IconButton label={t("history.search")} onClick={() => setSearching(true)}>
-                    <Search className="size-4" />
-                </IconButton>
-                <IconButton label={hide.label} onClick={hide.onClick}>
-                    <HideIcon className="size-4" />
-                </IconButton>
-            </div>
+        <nav
+            aria-label={t("history.title")}
+            className={cn(
+                "flex min-h-0 min-w-0 flex-1 flex-col",
+                // On the workbench's frame the usual hover would be darker than it.
+                bench && "[--card-hover:var(--option-hover)]"
+            )}
+        >
+            {bench ? (
+                <>
+                    <div className="flex h-9 shrink-0 items-center gap-1.5 px-2 [@media(pointer:coarse)]:h-12">
+                        <span className="min-w-0 truncate ps-1 text-[0.8125rem] font-semibold text-foreground">
+                            {t("page.title")}
+                        </span>
+                        <button
+                            type="button"
+                            className={SIDE_ACTION}
+                            aria-label={hide.label}
+                            title={hide.label}
+                            onClick={hide.onClick}
+                        >
+                            <HideIcon />
+                        </button>
+                        <span className="flex-1" />
+                        {bench.steps}
+                    </div>
+                    <div className="shrink-0 px-2 pb-2 pt-1">
+                        <button
+                            type="button"
+                            onClick={() => setSearching(true)}
+                            className="flex h-8 w-full min-w-0 items-center gap-2 rounded-lg bg-foreground/[0.06] px-2.5 text-start text-[0.8125rem] text-muted-foreground transition-colors hover:bg-foreground/10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [@media(pointer:coarse)]:h-11"
+                        >
+                            <Search className="size-4 shrink-0" aria-hidden />
+                            <span className="min-w-0 truncate">{t("bench.search")}</span>
+                        </button>
+                    </div>
+                </>
+            ) : (
+                <div className="flex h-11 shrink-0 items-center gap-1 ps-4 pe-2">
+                    <span className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
+                        {t("page.title")}
+                    </span>
+                    <IconButton label={t("history.search")} onClick={() => setSearching(true)}>
+                        <Search className="size-4" />
+                    </IconButton>
+                    <IconButton label={hide.label} onClick={hide.onClick}>
+                        <HideIcon className="size-4" />
+                    </IconButton>
+                </div>
+            )}
             {chosen.length > 0 ? (
                 <SelectionBar count={chosen.length} actions={chosenActions} />
             ) : null}
@@ -388,10 +429,12 @@ export function PolarThreads({
                 }}
                 className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2"
             >
-                <NavRow icon={SquarePen} onClick={() => onNew(null)}>
-                    {newLabel ?? t("actions.new")}
-                </NavRow>
-                {codeReview ? (
+                {bench ? null : (
+                    <NavRow icon={SquarePen} onClick={() => onNew(null)}>
+                        {newLabel ?? t("actions.new")}
+                    </NavRow>
+                )}
+                {codeReview && !bench ? (
                     <Link
                         href="/polar/code-review"
                         prefetch={false}
@@ -402,10 +445,51 @@ export function PolarThreads({
                         <span className="min-w-0 truncate">{t("codeReview.nav")}</span>
                     </Link>
                 ) : null}
-                <NavRow icon={Link2} onClick={() => setManagingShares(true)}>
-                    {t("sharing.links")}
-                </NavRow>
-                {top}
+                {bench ? (
+                    <>
+                        {bench.projects}
+                        <div className={cn(bench.projects && "mb-1 mt-2 border-t border-border-strong")} />
+                        <SideHeading
+                            actions={
+                                <>
+                                    <button
+                                        type="button"
+                                        className={SIDE_ACTION}
+                                        aria-label={t("sharing.links")}
+                                        title={t("sharing.links")}
+                                        onClick={() => setManagingShares(true)}
+                                    >
+                                        <Link2 />
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className={SIDE_ACTION}
+                                        aria-label={t("history.newProject")}
+                                        title={t("history.newProject")}
+                                        onClick={() => setProjectForm({ project: null, moving: null })}
+                                    >
+                                        <FolderPlus />
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className={SIDE_ACTION}
+                                        aria-label={t("actions.new")}
+                                        title={t("actions.new")}
+                                        onClick={() => onNew(null)}
+                                    >
+                                        <Plus />
+                                    </button>
+                                </>
+                            }
+                        >
+                            {t("bench.chats")}
+                        </SideHeading>
+                    </>
+                ) : (
+                    <NavRow icon={Link2} onClick={() => setManagingShares(true)}>
+                        {t("sharing.links")}
+                    </NavRow>
+                )}
                 {rows === null ? (
                     <ListSkeleton />
                 ) : (
@@ -416,13 +500,19 @@ export function PolarThreads({
                                 <MoreButton sidebar={sidebar} list="pinned" />
                             </Section>
                         ) : null}
-                        <Section id="polar-projects" label={t("history.projects")}>
-                            <NavRow
-                                icon={FolderPlus}
-                                onClick={() => setProjectForm({ project: null, moving: null })}
-                            >
-                                {t("history.newProject")}
-                            </NavRow>
+                        <Section
+                            id="polar-projects"
+                            label={t("history.projects")}
+                            unnamed={bench !== null}
+                        >
+                            {bench ? null : (
+                                <NavRow
+                                    icon={FolderPlus}
+                                    onClick={() => setProjectForm({ project: null, moving: null })}
+                                >
+                                    {t("history.newProject")}
+                                </NavRow>
+                            )}
                             {(projects ?? []).map((project) => (
                                 <ProjectItem
                                     key={project.id}
@@ -476,9 +566,10 @@ export function PolarThreads({
                             <CodeList code={code} query="" emptyPresses={emptyPresses} />
                         ) : null}
                         <SharedWithYou rowClass={SHARED_ROW} />
-                        <div className="pt-4">
+                        <div className={bench ? undefined : "pt-4"}>
                             <button
                                 type="button"
+                                hidden={bench !== null}
                                 aria-expanded={!folded}
                                 aria-controls="polar-recents"
                                 onClick={() => {
@@ -486,7 +577,8 @@ export function PolarThreads({
                                     writeFolded(!folded);
                                 }}
                                 className={cn(
-                                    "flex w-full items-center gap-1 rounded-md px-2 pb-1 text-start hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                    !bench && "flex",
+                                    "w-full items-center gap-1 rounded-md px-2 pb-1 text-start hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                                     HEADING
                                 )}
                             >
@@ -497,7 +589,7 @@ export function PolarThreads({
                                     <ChevronDown className="size-3.5 shrink-0" />
                                 )}
                             </button>
-                            {folded ? null : (
+                            {folded && !bench ? null : (
                                 <div id="polar-recents">
                                     {sections.recents.length === 0 ? (
                                         <p className="px-2 py-1.5 text-[0.8125rem] leading-5 text-muted-foreground">
@@ -679,17 +771,20 @@ function Section({
     id,
     label,
     action,
+    unnamed = false,
     children
 }: {
     id: string;
     label: string;
+    /** Its heading is only read out: what is over it already says what it is. */
+    unnamed?: boolean;
     /** A link beside the heading, such as the Code board. */
     action?: ReactNode;
     children: ReactNode;
 }) {
     return (
-        <div role="group" aria-labelledby={id} className="pt-4">
-            <div className="flex min-w-0 items-center gap-2 px-2 pb-1">
+        <div role="group" aria-labelledby={id} className={unnamed ? undefined : "pt-4"}>
+            <div className={unnamed ? "sr-only" : "flex min-w-0 items-center gap-2 px-2 pb-1"}>
                 <p id={id} className={cn("min-w-0 flex-1 truncate", HEADING)}>
                     {label}
                 </p>
@@ -1115,7 +1210,7 @@ function CodeItem({
                         chosen
                             ? "bg-primary/10 ring-1 ring-inset ring-primary/40"
                             : active
-                              ? "bg-primary/15"
+                              ? "bg-foreground/10"
                               : "hover:bg-card-hover focus-within:bg-card-hover"
                     )}
                 >
@@ -1809,19 +1904,27 @@ function ThreadItem({
                         pick.chosen
                             ? "bg-primary/10 ring-1 ring-inset ring-primary/40"
                             : active
-                              ? "bg-primary/15"
+                              ? "bg-foreground/10"
                               : "hover:bg-card-hover focus-within:bg-card-hover"
                     )}
                 >
                     {renaming ? null : (
-                        <span
-                            className={cn(
-                                "flex w-6 shrink-0 items-center justify-center ps-1 transition-opacity duration-fast [@media(pointer:coarse)]:w-10",
-                                pick.selecting
-                                    ? "opacity-100"
-                                    : "opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 [@media(hover:none)]:hidden"
-                            )}
-                        >
+                        <span className="relative flex w-[30px] shrink-0 items-center ps-2 [@media(pointer:coarse)]:w-10">
+                            <MessageSquare
+                                aria-hidden
+                                className={cn(
+                                    "size-4 text-foreground-subtle transition-opacity duration-fast group-focus-within/row:opacity-0 group-hover/row:opacity-0 [@media(hover:none)]:!opacity-100",
+                                    pick.selecting && "!opacity-0"
+                                )}
+                            />
+                            <span
+                                className={cn(
+                                    "absolute inset-y-0 start-2 flex items-center transition-opacity duration-fast",
+                                    pick.selecting
+                                        ? "opacity-100"
+                                        : "opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 [@media(hover:none)]:hidden"
+                                )}
+                            >
                             <Checkbox
                                 checked={pick.chosen}
                                 tabIndex={-1}
@@ -1832,6 +1935,7 @@ function ThreadItem({
                                     pick.press(event, true);
                                 }}
                             />
+                            </span>
                         </span>
                     )}
                     {renaming ? (

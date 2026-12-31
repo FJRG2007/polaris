@@ -5316,7 +5316,24 @@
             "noSession": "Abre una sesión de Code para ver sus archivos y cambios.",
             "readOnly": "Solo quien puede iniciar sesiones ve sus archivos y cambios.",
             "truncated": "Primeros {count, number} archivos. Busca para ver el resto."
-        }
+        },
+        "search": "Buscar",
+        "chats": "Chats",
+        "back": "Atrás",
+        "forward": "Adelante",
+        "tools": "Herramientas",
+        "working": "{count, plural, one {# en curso} other {# en curso}}",
+        "asking": "{count, plural, one {# te espera} other {# te esperan}}",
+        "rail": {
+            "title": "Páginas de Polar",
+            "work": "Chats y sesiones",
+            "board": "Tablero",
+            "scheduled": "Programadas",
+            "review": "Code review",
+            "artifacts": "Artefactos"
+        },
+        "chatGone": "Este chat se eliminó.",
+        "chatFailed": "No se pudo leer este chat."
     },
     "planUsage": {
         "title": "Uso del plan",
@@ -5393,7 +5410,9 @@
             "nothing": "No había nada que reiniciar. No se ha gastado ninguno.",
             "none": "No te quedan reinicios.",
             "failed": "No ha funcionado. Reintentar no gastará un segundo reinicio."
-        }
+        },
+        "barUsed": "Usado",
+        "barLeft": "Queda"
     },
     "menu": {
         "title": "Añadir al mensaje",
