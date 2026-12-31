@@ -134,7 +134,7 @@ export function ProvidersView({
                                 <Card>
                                     <CardBody className="flex flex-wrap items-center gap-2">
                                         <span
-                                            className="min-w-0 flex-1 truncate text-sm font-medium"
+                                            className="min-w-0 flex-1 basis-48 truncate text-sm font-medium"
                                             title={entry.label}
                                         >
                                             {serviceName(t, entry)} - {entry.label}
@@ -195,7 +195,7 @@ export function ProvidersView({
                             <li key={entry.id}>
                                 <Card>
                                     <CardBody className="flex flex-wrap items-center gap-2">
-                                        <span className="min-w-0 flex-1">
+                                        <span className="min-w-0 flex-1 basis-48">
                                             <span className="block truncate text-sm font-medium" title={entry.name}>
                                                 {entry.name}
                                             </span>
