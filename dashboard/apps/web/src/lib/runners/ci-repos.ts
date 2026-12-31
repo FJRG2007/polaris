@@ -1,0 +1,241 @@
+/**
+ * A connected repository's CI, from the Runners screen: the choice it holds, the
+ * workflows that follow it, the pull request that makes one follow it, and the
+ * lease that says the runners are up.
+ *
+ * Every repository a pool serves is treated alike. Everything here is read from
+ * and written to GitHub, so nothing about a particular repository is stored.
+ */
+
+import { prisma } from "@polaris/db";
+import { PICK_FILES } from "./pick-files";
+import { parseLabels } from "./runner-labels";
+import { runnerApiToken } from "@/lib/github-runners";
+import { createPullRequest } from "@/lib/github-service";
+import { adoptWorkflow, planWorkflow, type WorkflowPlan } from "./adopt-workflow";
+import {
+    CI_LABEL,
+    CI_LEASE_SECONDS,
+    CI_VARIABLE,
+    ciWorkflowFileSchema,
+    parseCiChoice,
+    RUNNER_JOB_LIVE_STATES,
+    type CiChoice
+} from "@polaris/core";
+
+const API = "https://api.github.com";
+const MAX_WORKFLOWS = 30;
+const RENEW_EVERY_MS = 5 * 60 * 1000;
+
+/** A repository a contained pool with a `polaris` label serves. */
+export interface CiRepo {
+    readonly key: string;
+    readonly owner: string;
+    readonly repo: string;
+    readonly label: string;
+    /** Whether a pool serving it is on and reaching its machine. */
+    readonly up: boolean;
+    readonly free: number;
+    readonly waiting: number;
+}
+
+export async function listCiRepos(ownerId?: string): Promise<CiRepo[]> {
+    const pools = await prisma.runnerPool.findMany({
+        where: { isolation: "container", ...(ownerId ? { ownerId } : {}) },
+        include: {
+            targets: { orderBy: { key: "asc" } },
+            jobs: { where: { state: { in: [...RUNNER_JOB_LIVE_STATES] } }, select: { state: true } }
+        }
+    });
+    const found = new Map<string, CiRepo>();
+    for (const pool of pools) {
+        const label = parseLabels(pool.labels).find((entry) => CI_LABEL.test(entry));
+        if (!label) continue;
+        const up = pool.enabled && pool.error === null;
+        const free = up ? Math.max(0, pool.maxConcurrent - pool.jobs.filter((job) => job.state === "busy").length) : 0;
+        for (const target of pool.targets) {
+            if (!target.repo) continue;
+            const held = found.get(target.key);
+            if (held?.up && !up) continue;
+            found.set(target.key, {
+                key: target.key,
+                owner: target.owner,
+                repo: target.repo,
+                label,
+                up: up && target.blocked === null,
+                free,
+                waiting: target.queued
+            });
+        }
+    }
+    return [...found.values()];
+}
+
+async function github(repo: CiRepo, path: string, init: RequestInit = {}): Promise<Response> {
+    const token = await runnerApiToken(repo.owner, repo.repo);
+    return fetch(`${API}/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}${path}`, {
+        ...init,
+        headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/vnd.github+json",
+            "Content-Type": "application/json"
+        },
+        cache: "no-store",
+        signal: AbortSignal.timeout(10_000)
+    });
+}
+
+/** The screen refreshes itself every few seconds; GitHub is asked far less often. */
+const READ_TTL_MS = 60 * 1000;
+const reads = new Map<string, { at: number; value: Promise<unknown> }>();
+
+function recent<T>(key: string, read: () => Promise<T>): Promise<T> {
+    const held = reads.get(key);
+    if (held && Date.now() - held.at < READ_TTL_MS) return held.value as Promise<T>;
+    const value = read();
+    reads.set(key, { at: Date.now(), value });
+    return value;
+}
+
+/** `choice` is null when the variable is not set; `denied` when the GitHub App
+ *  lacks the Variables permission or GitHub did not answer. */
+export function readCiChoice(repo: CiRepo): Promise<{ choice: CiChoice | null; denied: boolean }> {
+    return recent(`choice:${repo.key}`, () => fetchCiChoice(repo));
+}
+
+async function fetchCiChoice(repo: CiRepo): Promise<{ choice: CiChoice | null; denied: boolean }> {
+    try {
+        const res = await github(repo, `/actions/variables/${CI_VARIABLE}`);
+        if (res.status === 404) return { choice: null, denied: false };
+        if (!res.ok) return { choice: null, denied: true };
+        const body = (await res.json()) as { value?: unknown };
+        return { choice: typeof body.value === "string" ? parseCiChoice(body.value) : null, denied: false };
+    } catch {
+        return { choice: null, denied: true };
+    }
+}
+
+export async function writeCiChoice(repo: CiRepo, choice: CiChoice): Promise<boolean> {
+    reads.delete(`choice:${repo.key}`);
+    const body = JSON.stringify({ name: CI_VARIABLE, value: JSON.stringify(choice) });
+    try {
+        const res = await github(repo, `/actions/variables/${CI_VARIABLE}`, { method: "PATCH", body });
+        if (res.status !== 404) return res.ok;
+        return (await github(repo, "/actions/variables", { method: "POST", body })).ok;
+    } catch {
+        return false;
+    }
+}
+
+/** The choice with the runners' current state on it. */
+export function leased(choice: CiChoice, repo: CiRepo, now: number): CiChoice {
+    return {
+        ...choice,
+        label: repo.label,
+        until: repo.up ? Math.floor(now / 1000) + CI_LEASE_SECONDS : 0,
+        free: repo.free,
+        waiting: repo.waiting
+    };
+}
+
+let renewedAt = 0;
+
+/** Tell every repository that opted in whether its runners are up. A Polaris that
+ *  stops doing this is read as down once the lease runs out. */
+export async function renewCiLeases(now = Date.now()): Promise<void> {
+    if (now - renewedAt < RENEW_EVERY_MS) return;
+    renewedAt = now;
+    for (const repo of await listCiRepos()) {
+        const { choice } = await readCiChoice(repo);
+        if (choice && choice.mode !== "github") await writeCiChoice(repo, leased(choice, repo, now));
+    }
+}
+
+export interface RepoWorkflow {
+    readonly file: string;
+    readonly text: string;
+    readonly plan: WorkflowPlan;
+}
+
+/** The repository's workflow files and what could be moved in each, or null when
+ *  GitHub would not say. */
+export function listWorkflows(repo: CiRepo): Promise<RepoWorkflow[] | null> {
+    return recent(`workflows:${repo.key}`, () => fetchWorkflows(repo));
+}
+
+async function fetchWorkflows(repo: CiRepo): Promise<RepoWorkflow[] | null> {
+    try {
+        const res = await github(repo, "/contents/.github/workflows");
+        if (res.status === 404) return [];
+        if (!res.ok) return null;
+        const entries = (await res.json()) as Array<{ name?: unknown }>;
+        const files = entries
+            .map((entry) => String(entry.name))
+            .filter((name) => ciWorkflowFileSchema.safeParse(name).success)
+            .slice(0, MAX_WORKFLOWS);
+        return await Promise.all(
+            files.map(async (file) => {
+                const content = await github(repo, `/contents/.github/workflows/${file}`);
+                if (!content.ok) throw new Error(`GitHub answered ${content.status}`);
+                const body = (await content.json()) as { content?: unknown };
+                const text = Buffer.from(String(body.content ?? ""), "base64").toString("utf8");
+                return { file, text, plan: planWorkflow(text) };
+            })
+        );
+    } catch {
+        return null;
+    }
+}
+
+export type AdoptionResult = { url: string } | { error: "permission" | "nothing" | "github" };
+
+/** Open the pull request the operator consented to: the pick action and the
+ *  chosen jobs, on a branch of its own. Nothing is pushed to the default branch. */
+export async function openAdoption(
+    repo: CiRepo,
+    chosen: ReadonlyArray<{ file: string; jobs: readonly string[] }>,
+    words: { title: string; body: string }
+): Promise<AdoptionResult> {
+    const workflows = await listWorkflows(repo);
+    if (!workflows) return { error: "github" };
+    const changes = workflows.flatMap((workflow) => {
+        const jobs = chosen.find((entry) => entry.file === workflow.file)?.jobs ?? [];
+        const content = adoptWorkflow(workflow.text, jobs);
+        return content === workflow.text ? [] : [{ path: `.github/workflows/${workflow.file}`, content }];
+    });
+    if (changes.length === 0) return { error: "nothing" };
+
+    const failed = (res: Response) => ({ error: res.status === 403 ? ("permission" as const) : ("github" as const) });
+    const info = await github(repo, "");
+    if (!info.ok) return failed(info);
+    const base = String(((await info.json()) as { default_branch?: unknown }).default_branch ?? "");
+    const head = await github(repo, `/git/ref/heads/${base.split("/").map(encodeURIComponent).join("/")}`);
+    if (!head.ok) return failed(head);
+    const sha = ((await head.json()) as { object?: { sha?: string } }).object?.sha;
+    const branch = `polaris/runners-${Date.now().toString(36)}`;
+    const ref = await github(repo, "/git/refs", {
+        method: "POST",
+        body: JSON.stringify({ ref: `refs/heads/${branch}`, sha })
+    });
+    if (!ref.ok) return failed(ref);
+
+    for (const file of [...PICK_FILES, ...changes]) {
+        const path = `/contents/${file.path}`;
+        const existing = await github(repo, `${path}?ref=${encodeURIComponent(branch)}`);
+        const held = existing.ok ? ((await existing.json()) as { sha?: string }).sha : undefined;
+        const written = await github(repo, path, {
+            method: "PUT",
+            body: JSON.stringify({
+                message: words.title,
+                content: Buffer.from(file.content, "utf8").toString("base64"),
+                branch,
+                sha: held
+            })
+        });
+        if (!written.ok) return failed(written);
+    }
+
+    const token = await runnerApiToken(repo.owner, repo.repo);
+    const pull = await createPullRequest(repo.owner, repo.repo, { head: branch, base, ...words }, token);
+    return pull.ok ? { url: pull.pull.url } : { error: "github" };
+}

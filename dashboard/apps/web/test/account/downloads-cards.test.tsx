@@ -208,7 +208,7 @@ describe("the page", () => {
         expect(mobile).toContain("mobileFiles ?? (");
         expect(mobile).toContain("<MobileMethods");
         expect(mobile).toContain("ios={iosFiles}");
-        expect(source).toContain("iosFiles={<IosFiles");
+        expect(source).toMatch(/iosFiles=\{\s*(<>\s*)?<IosFiles/);
         expect(source).toContain("mobileFiles={");
     });
 });

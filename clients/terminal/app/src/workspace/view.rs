@@ -583,7 +583,9 @@ pub const TOTAL_TAB_BAR_HEIGHT: f32 = TAB_BAR_HEIGHT + TAB_BAR_BORDER_HEIGHT;
 
 const TAB_BAR_ICON_PADDING: f32 = 4.;
 
-const TAB_BAR_PILL_WIDTH: f32 = 100.;
+/// Below this tab bar width the update pill is drawn as an icon, so the tabs and
+/// the controls beside it keep their room.
+const TAB_BAR_COMPACT_UPDATE_WIDTH: f32 = 720.;
 const PILL_FONT_SIZE: f32 = 12.;
 // We use the word "Polaris Terminal" in the Update Ready button to make it obvious that the terminal is Polaris Terminal.
 // This can lead to free advertising when users screen-share Polaris Terminal when an update is available.
@@ -21080,6 +21082,7 @@ impl Workspace {
     fn render_tab_bar_contents(
         &self,
         hover_fixed_width: Option<f32>,
+        compact_update_pill: bool,
         appearance: &Appearance,
         ctx: &AppContext,
     ) -> Box<dyn Element> {
@@ -21212,6 +21215,7 @@ impl Workspace {
                 &mut right_controls,
                 &config,
                 is_web_anonymous_user,
+                compact_update_pill,
                 appearance,
                 ctx,
             );
@@ -21390,6 +21394,7 @@ impl Workspace {
             &mut tab_bar,
             &config,
             is_web_anonymous_user,
+            compact_update_pill,
             appearance,
             ctx,
         );
@@ -21532,6 +21537,7 @@ impl Workspace {
         target: &mut Flex,
         config: &crate::workspace::tab_settings::HeaderToolbarChipSelection,
         is_web_anonymous_user: bool,
+        compact_update_pill: bool,
         appearance: &Appearance,
         ctx: &AppContext,
     ) {
@@ -21539,7 +21545,9 @@ impl Workspace {
             target.add_child(pill);
         }
 
-        if let Some(update_pill) = self.render_tab_overflow_menu(ctx, appearance) {
+        if let Some(update_pill) =
+            self.render_tab_overflow_menu(compact_update_pill, ctx, appearance)
+        {
             target.add_child(
                 Container::new(update_pill)
                     .with_margin_left(TAB_BAR_PADDING_LEFT)
@@ -21646,11 +21654,25 @@ impl Workspace {
         appearance: &Appearance,
         ctx: &AppContext,
     ) -> Box<dyn Element> {
+        let mut contents = self.render_tab_bar_contents(tab_fixed_width, false, appearance, ctx);
+        // Chosen at layout time, so resizing the window switches at once.
+        if self.tab_bar_pill_announces_update(&autoupdate::get_update_state(ctx)) {
+            let compact = self.render_tab_bar_contents(tab_fixed_width, true, appearance, ctx);
+            contents = SizeConstraintSwitch::new(
+                contents,
+                [(
+                    SizeConstraintCondition::WidthLessThan(TAB_BAR_COMPACT_UPDATE_WIDTH),
+                    compact,
+                )],
+            )
+            .finish();
+        }
+
         let bar_contents = ConstrainedBox::new(
             // We can wrap the whole tab bar in the a drop target with the `AfterTabIndex` drop target data since the API for accepting a drop target with nested
             // drop target elements will default to the inner ones (in this case the tabs or the button before the tabs)
             DropTarget::new(
-                self.render_tab_bar_contents(tab_fixed_width, appearance, ctx),
+                contents,
                 TabBarDropTargetData {
                     tab_bar_location: TabBarLocation::AfterTabIndex(self.tabs.len()),
                 },
@@ -22192,6 +22214,7 @@ impl Workspace {
 
     fn render_tab_overflow_menu(
         &self,
+        compact: bool,
         app: &AppContext,
         appearance: &Appearance,
     ) -> Option<Box<dyn Element>> {
@@ -22200,31 +22223,36 @@ impl Workspace {
             return None;
         }
 
-        let pill = ConstrainedBox::new(
+        // Sized by its label: a fixed width let a longer label paint over the
+        // controls next to it.
+        let pill = if compact {
             Container::new(
-                Flex::row()
-                    .with_child(
-                        Text::new_inline(
-                            UPDATE_READY_TEXT,
-                            appearance.ui_font_family(),
-                            PILL_FONT_SIZE,
-                        )
-                        .with_color(Fill::warn().into())
-                        .finish(),
-                    )
-                    .with_main_axis_size(MainAxisSize::Max)
-                    .with_main_axis_alignment(MainAxisAlignment::Center)
+                ConstrainedBox::new(icons::Icon::Download.to_ptermui_icon(Fill::warn()).finish())
+                    .with_width(16.)
+                    .with_height(16.)
                     .finish(),
+            )
+            .with_uniform_padding(4.)
+            .finish()
+        } else {
+            Container::new(
+                Text::new_inline(
+                    UPDATE_READY_TEXT,
+                    appearance.ui_font_family(),
+                    PILL_FONT_SIZE,
+                )
+                .with_color(Fill::warn().into())
+                .finish(),
             )
             .with_border(Border::all(1.).with_border_color(Fill::warn().into()))
             .with_corner_radius(CornerRadius::with_all(Radius::Percentage(50.)))
             .with_uniform_margin(4.)
-            .with_uniform_padding(4.)
-            .with_margin_right(5.)
-            .finish(),
-        )
-        .with_width(TAB_BAR_PILL_WIDTH)
-        .finish();
+            .with_padding_left(10.)
+            .with_padding_right(10.)
+            .with_padding_top(4.)
+            .with_padding_bottom(4.)
+            .finish()
+        };
 
         // Polaris Terminal cannot install this one itself, so the only thing to do with it
         // is fetch it. The overflow menu does offer that in this stage, but
