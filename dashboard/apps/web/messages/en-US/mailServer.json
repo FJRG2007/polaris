@@ -494,8 +494,8 @@
         "arrived": "{rule}: mail arrived at {host}"
     },
     "apps": {
-        "intro": "Your applications can send email through this server: receipts, sign-in codes, notices.",
-        "howTo": "How to send",
+        "intro": "Your applications can send email through this server, such as receipts and sign-in codes, and receive it.",
+        "howTo": "How to use it",
         "allow": "Allow a project",
         "none": "No project sends email yet",
         "noneBody": "Allow one and its services can send from their next deploy, with nothing to configure.",
@@ -505,7 +505,7 @@
         "editNamed": "Edit {name}",
         "removeNamed": "Remove {name}",
         "kind": "sending project",
-        "removeBody": "Its services can no longer send email, starting now. What it already sent stays in the list.",
+        "removeBody": "Its services can no longer send email, starting now, and its incoming emails are deleted. What it already sent stays in the list.",
         "view": "Show",
         "messages": "Emails",
         "suppressed": "Not sent to",
@@ -548,7 +548,9 @@
             "from": "From",
             "project": "Project",
             "id": "Id",
-            "actions": "Actions"
+            "actions": "Actions",
+            "to": "To",
+            "size": "Size"
         },
         "totals": {
             "sent": "Sent",
@@ -573,6 +575,25 @@
             "bounce": "It does not exist",
             "complaint": "Reported as spam",
             "manual": "Added by hand"
-        }
+        },
+        "receives": "Receives at",
+        "receivesHint": "Mail to these addresses goes to the project instead of a mailbox. Separate several with commas. Kept for 30 days.",
+        "receivesWrong": "{address} is not an address at one of this server's domains.",
+        "receivesAt": "Receives at {addresses}",
+        "webhook": "Tell this address",
+        "webhookHint": "A signed POST each time an email arrives. Without one, the project asks for them.",
+        "webhookWrong": "Write a full address, starting with https://.",
+        "webhookOff": "Its webhook failed again and again and was switched off. Edit and save it to try again.",
+        "webhookFailing": "Its webhook did not take the last notice. Polaris keeps trying.",
+        "stopReceiving": "Saving closes its incoming mailbox and deletes the emails in it.",
+        "received": "Received",
+        "nothingReceived": "Emails that arrive for your applications appear here.",
+        "noSubject": "(no subject)",
+        "hasAttachments": "Has attachments",
+        "spam": "Spam",
+        "fromTo": "{from} to {to}",
+        "receiving": "Receive",
+        "receivingIntro": "Each email that arrives is one notice.",
+        "receivingBody": "Give the project an address and a webhook, then deploy it. The notice says who wrote and about what; the rest is read with the id."
     }
 }

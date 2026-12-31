@@ -867,6 +867,19 @@ export async function appMessagesAction(
     }
 }
 
+export async function appReceivedAction(
+    input: unknown
+): Promise<{ error: string } | { items: records.ReceivedEmail[]; next: string | null }> {
+    const parsed = records.receivedPageSchema.safeParse(input);
+    if (!parsed.success) return invalid(parsed.error);
+    try {
+        await server(parsed.data.serverId);
+        return await records.listReceived(parsed.data);
+    } catch (error) {
+        return failed(error);
+    }
+}
+
 export async function suppressedAction(
     input: unknown
 ): Promise<{ error: string } | { items: records.SuppressedAddress[]; next: string | null }> {

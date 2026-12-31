@@ -34,6 +34,8 @@ export function AllowProjectDialog({
     const [domain, setDomain] = useState("");
     const [trackOpens, setTrackOpens] = useState(false);
     const [trackClicks, setTrackClicks] = useState(false);
+    const [receives, setReceives] = useState("");
+    const [webhook, setWebhook] = useState("");
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
     ui.useResetOnOpen(editing !== null, () => {
@@ -41,16 +43,30 @@ export function AllowProjectDialog({
         setDomain(current?.domain ?? domains[0] ?? "");
         setTrackOpens(current?.trackOpens ?? false);
         setTrackClicks(current?.trackClicks ?? false);
+        setReceives(current?.receives.join(", ") ?? "");
+        setWebhook(current?.webhook?.url ?? "");
         setError(null);
     });
 
+    const addresses = addressesIn(receives);
+    // The last one is still being typed until something follows it.
+    const wrong = addresses.find((address) => !isAddressAt(address, domains));
+    const badWebhook = webhook.trim() !== "" && !/^https?:\/\/[^\s/]+\S*$/i.test(webhook.trim());
+    const blocked = !projectId || !domain || wrong !== undefined || (addresses.length > 0 && badWebhook);
+
     async function save(): Promise<void> {
-        if (!projectId || !domain || pending) return;
+        if (blocked || pending) return;
         setPending(true);
         setError(null);
-        const answer = await allowSenderAction({ serverId, projectId, domain, trackOpens, trackClicks }).catch(
-            () => ({ error: t("common.unreachable") })
-        );
+        const answer = await allowSenderAction({
+            serverId,
+            projectId,
+            domain,
+            trackOpens,
+            trackClicks,
+            receives: addresses,
+            webhook: webhook.trim()
+        }).catch(() => ({ error: t("common.unreachable") }));
         setPending(false);
         if (answer.error) return setError(answer.error);
         onClose();
@@ -113,12 +129,54 @@ export function AllowProjectDialog({
                             aria-label={t("apps.trackClicks")}
                         />
                     </ui.SettingRow>
+                    <Field
+                        label={t("apps.receives")}
+                        hint={t("apps.receivesHint")}
+                        error={wrong ? t("apps.receivesWrong", { address: wrong }) : undefined}
+                    >
+                        {(id) => (
+                            <ui.Input
+                                id={id}
+                                value={receives}
+                                onChange={(event) => setReceives(event.target.value)}
+                                placeholder={`support@${domain || "example.com"}`}
+                                autoComplete="off"
+                                spellCheck={false}
+                                aria-invalid={wrong !== undefined}
+                            />
+                        )}
+                    </Field>
+                    {addresses.length > 0 ? (
+                        <Field
+                            label={t("apps.webhook")}
+                            hint={t("apps.webhookHint")}
+                            error={badWebhook ? t("apps.webhookWrong") : undefined}
+                        >
+                            {(id) => (
+                                <ui.Input
+                                    id={id}
+                                    type="url"
+                                    value={webhook}
+                                    onChange={(event) => setWebhook(event.target.value)}
+                                    placeholder="https://"
+                                    autoComplete="off"
+                                    spellCheck={false}
+                                    aria-invalid={badWebhook}
+                                />
+                            )}
+                        </Field>
+                    ) : null}
+                    {current?.receives.length && addresses.length === 0 ? (
+                        <p className="rounded-md border border-warning-edge bg-warning-soft px-3 py-2 text-xs text-warning-ink">
+                            {t("apps.stopReceiving")}
+                        </p>
+                    ) : null}
                     {error ? <p className="text-xs text-danger">{error}</p> : null}
                     <ui.DialogFooter>
                         <ui.Button type="button" variant="ghost" onClick={onClose}>
                             {tcommon("actions.cancel")}
                         </ui.Button>
-                        <ui.Button type="submit" disabled={!projectId || !domain || pending}>
+                        <ui.Button type="submit" disabled={blocked || pending}>
                             {pending ? tcommon("actions.saving") : tcommon("actions.save")}
                         </ui.Button>
                     </ui.DialogFooter>
@@ -128,7 +186,42 @@ export function AllowProjectDialog({
     );
 }
 
-type Place = "project" | "outside";
+const addressesIn = (typed: string) => [
+    ...new Set(
+        typed
+            .toLowerCase()
+            .split(/[\s,;]+/)
+            .filter(Boolean)
+    )
+];
+
+function isAddressAt(address: string, domains: readonly string[]): boolean {
+    const at = address.lastIndexOf("@");
+    return /^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/.test(address.slice(0, at)) && domains.includes(address.slice(at + 1));
+}
+
+const RECEIVING = `import { createHmac, timingSafeEqual } from "node:crypto";
+
+export async function POST(request) {
+    const body = await request.text();
+    const time = request.headers.get("x-polaris-timestamp");
+    const expected = "sha256=" + createHmac("sha256", process.env.POLARIS_EMAIL_WEBHOOK_SECRET)
+        .update(\`\${time}.\${body}\`)
+        .digest("hex");
+    const given = request.headers.get("x-polaris-signature") ?? "";
+    const genuine = given.length === expected.length
+        && timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+    if (!genuine) return new Response(null, { status: 401 });
+
+    const { data } = JSON.parse(body);
+    const email = await fetch(\`\${process.env.POLARIS_EMAIL_URL}/received/\${data.id}\`, {
+        headers: { Authorization: \`Bearer \${process.env.POLARIS_EMAIL_KEY}\` }
+    }).then((answer) => answer.json());
+    console.log(email.from.address, email.subject, email.text, email.attachments.length);
+    return new Response(null, { status: 204 });
+}`;
+
+type Place = "project" | "outside" | "receive";
 
 export function HowToSendDialog({
     open,
@@ -144,7 +237,7 @@ export function HowToSendDialog({
     const t = useTranslations("mailServer");
     const [place, setPlace] = useState<Place>("project");
     const inside = place === "project";
-    const code = `await fetch(${inside ? "process.env.POLARIS_EMAIL_URL" : JSON.stringify(url)}, {
+    const sending = `await fetch(${inside ? "process.env.POLARIS_EMAIL_URL" : JSON.stringify(url)}, {
     method: "POST",
     headers: {
         Authorization: \`Bearer \${process.env.${inside ? "POLARIS_EMAIL_KEY" : "POLARIS_API_KEY"}}\`,
@@ -163,7 +256,7 @@ export function HowToSendDialog({
             <ui.DialogContent className="w-[min(42rem,95vw)] max-w-[min(42rem,95vw)]">
                 <ui.DialogHeader>
                     <ui.DialogTitle>{t("apps.howTo")}</ui.DialogTitle>
-                    <ui.DialogDescription>{t("apps.howToBody")}</ui.DialogDescription>
+                    <ui.DialogDescription>{t(place === "receive" ? "apps.receivingIntro" : "apps.howToBody")}</ui.DialogDescription>
                 </ui.DialogHeader>
                 <div className="flex min-w-0 flex-col gap-4">
                     <div className="flex">
@@ -174,12 +267,15 @@ export function HowToSendDialog({
                             onValueChange={setPlace}
                             options={[
                                 { value: "project", label: t("apps.fromProject") },
-                                { value: "outside", label: t("apps.fromOutside") }
+                                { value: "outside", label: t("apps.fromOutside") },
+                                { value: "receive", label: t("apps.receiving") }
                             ]}
                         />
                     </div>
                     <p className="text-[0.8125rem] text-muted-foreground">
-                        {inside
+                        {place === "receive"
+                            ? t("apps.receivingBody")
+                            : inside
                             ? t("apps.fromProjectBody")
                             : t.rich("apps.fromOutsideBody", {
                                   link: (chunks) => (
@@ -189,7 +285,7 @@ export function HowToSendDialog({
                                   )
                               })}
                     </p>
-                    <CodeView value={code} language="js" label={t("apps.code")} />
+                    <CodeView value={place === "receive" ? RECEIVING : sending} language="js" label={t("apps.code")} />
                 </div>
             </ui.DialogContent>
         </ui.Dialog>

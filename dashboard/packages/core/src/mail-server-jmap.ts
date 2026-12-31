@@ -498,6 +498,74 @@ export function oldestMessagesCalls(accountId: string, limit: number): JmapCall[
     ];
 }
 
+/** Set on a message Polaris already told its application about. */
+const HANDLED = "polaris-handled";
+
+export interface ArrivedMessage {
+    readonly id: string;
+    readonly size?: number;
+    readonly receivedAt?: string;
+    readonly subject?: string | null;
+    readonly from?: readonly { name?: string | null; email?: string }[] | null;
+    readonly hasAttachment?: boolean;
+    /** The address it was delivered to, whoever its own headers name. */
+    readonly deliveredTo: string | null;
+    readonly spam: boolean;
+}
+
+/** A mailbox's oldest messages that have not been handled yet. */
+export function unhandledMessagesCalls(accountId: string, limit: number): JmapCall[] {
+    return [
+        [
+            "Email/query",
+            {
+                accountId,
+                filter: { notKeyword: HANDLED },
+                sort: [{ property: "receivedAt", isAscending: true }],
+                limit
+            },
+            "q"
+        ],
+        [
+            "Email/get",
+            {
+                accountId,
+                "#ids": { resultOf: "q", name: "Email/query", path: "/ids" },
+                properties: [
+                    "id",
+                    "size",
+                    "receivedAt",
+                    "subject",
+                    "from",
+                    "hasAttachment",
+                    "header:Delivered-To:asText",
+                    "header:X-Spam-Status:asText"
+                ]
+            },
+            "messages"
+        ]
+    ];
+}
+
+export function arrivedMessages(response: unknown): ArrivedMessage[] {
+    const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+    return listOfAnswer<ArrivedMessage & Record<string, unknown>>(response, "messages").map((message) => ({
+        ...message,
+        deliveredTo: text(message["header:Delivered-To:asText"]).toLowerCase() || null,
+        spam: /^yes/i.test(text(message["header:X-Spam-Status:asText"]))
+    }));
+}
+
+export function markHandledCall(accountId: string, emailIds: readonly string[]): JmapCall {
+    const update: Record<string, Record<string, boolean>> = {};
+    for (const id of emailIds) update[id] = { [`keywords/${HANDLED}`]: true };
+    return ["Email/set", { accountId, update }, "handled"];
+}
+
+export function messageBlobCall(accountId: string, emailId: string): JmapCall {
+    return ["Email/get", { accountId, ids: [emailId], properties: ["id", "blobId"] }, "messages"];
+}
+
 export function destroyMessagesCall(accountId: string, emailIds: readonly string[]): JmapCall {
     return ["Email/set", { accountId, destroy: emailIds }, "destroy"];
 }

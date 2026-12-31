@@ -67,7 +67,7 @@ import { tickAppUpdates } from "@/lib/app-bundles/auto-update";
 import { pruneDriveInvites, restoreDriveInviteRemainders } from "@/lib/drive-invites";
 import { expireTransfers } from "@/lib/drive-transfer-service";
 import { sweepDisposableTransfers } from "@/lib/disposable-transfer-service";
-import { runMailServerPass } from "@/lib/mail-server/scheduled";
+import { runAppMailPass, runMailServerPass } from "@/lib/mail-server/scheduled";
 import { runAppStorePass } from "@/lib/deploy/app-store/pass";
 import { runVpnPass } from "@/lib/vpn/wireguard-service";
 import { runDesiredStatePass } from "@/lib/deploy/desired-state";
@@ -686,6 +686,16 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // nothing on a Polaris that has not installed the Mail server app.
         leaseMs: 20 * MINUTE,
         run: runMailServerPass
+    },
+    {
+        key: "app-mail",
+        // Every minute, which is the soonest a message that could not leave is
+        // tried again. One indexed read when nothing is waiting.
+        everyMs: MINUTE,
+        // Leased, so a slow server is not asked by two passes at once. Each
+        // message is claimed on its own besides.
+        leaseMs: 10 * MINUTE,
+        run: runAppMailPass
     },
     {
         key: "app-store",

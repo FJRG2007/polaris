@@ -43,6 +43,10 @@ export const MAIL_REPORTS_NAME = "dmarc-reports";
  *  comes back about a message (a bounce) is addressed to it, with the message's id. */
 export const MAIL_APPS_NAME = "polaris-apps";
 
+/** How the mailbox that takes a project's incoming mail is named, before the
+ *  project's own id. Its addresses are aliases of it. */
+export const MAIL_INBOX_PREFIX = "polaris-in-";
+
 /** The ports a mail server answers on, published on the machine as themselves:
  *  a mail client and another mail server expect these numbers and no others. */
 export const MAIL_SERVER_PORTS = [

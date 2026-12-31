@@ -16,6 +16,7 @@ import { z } from "zod";
 import { MailServerAccessError, unseal } from "./access";
 import * as core from "@polaris/core";
 import { recordAudit } from "@/lib/audit-service";
+import { heardArrivals } from "./app-mail/inbox";
 import { collectReturns, takeNotices } from "./app-mail/upkeep";
 import { notify } from "@/lib/notifications/dispatch";
 import { wordsFor } from "@/lib/notifications/notice-words";
@@ -159,6 +160,11 @@ export async function receiveEvents(
         void collectReturns(server).catch((caught: unknown) =>
             console.error("polaris: could not read what came back about applications' mail:", caught)
         );
+    // Nor for this: an application is told about its mail once the engine was answered.
+    void heardArrivals(
+        server,
+        parsed.events.flatMap((event) => core.readInboundEvent(event)?.to ?? [])
+    ).catch((caught: unknown) => console.error("polaris: could not read an application's incoming mail:", caught));
     const rules = await prisma.mailInboundRule.findMany({
         where: { serverId, enabled: true },
         orderBy: { createdAt: "asc" }

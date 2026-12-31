@@ -26,6 +26,7 @@ import { environmentInputSchema } from "@/lib/agents/environments/schema";
 import { checkEmailSchema } from "@/lib/mail-server/app-mail/check";
 import * as store from "@/lib/deploy/app-store/schema";
 import { sendEmailSchema } from "@/lib/mail-server/app-mail/compose";
+import { receivedQuery } from "@/lib/mail-server/app-mail/received-schema";
 import { MESSAGE_STATUSES, RECIPIENT_STATUSES } from "@/lib/mail-server/app-mail/records";
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "DELETE";
@@ -98,6 +99,18 @@ const formatQuery = z.object({
         .describe("text answers in plain text instead of JSON")
 });
 const redeployQuery = formatQuery.merge(schemas.redeployQuerySchema);
+const emailPerson = z.object({ address: z.string(), name: z.string() });
+
+const receivedEmail = z.object({
+    id: z.string().uuid(),
+    address: z.string().describe("The project's address it arrived at"),
+    from: emailPerson,
+    subject: z.string(),
+    size: z.number().int(),
+    spam: z.boolean(),
+    receivedAt: z.string()
+});
+
 const redeployed = z.boolean().describe("Whether the change is being redeployed");
 const sessionParam = { id: z.string().uuid().describe("A session id") };
 const execParam = { ...sessionParam, exec: z.string().describe("A command's id") };
@@ -1159,6 +1172,60 @@ export const DOCUMENTED_ROUTES: readonly DocumentedRoute[] = [
                             kind: z.enum(["to", "cc", "bcc"]),
                             status: z.enum(RECIPIENT_STATUSES),
                             detail: z.string().nullable()
+                        })
+                    )
+                }),
+                false
+            )
+        }
+    },
+    {
+        method: "GET",
+        path: "/api/v1/email/received",
+        file: "api/v1/email/received/route.ts",
+        tag: "Email",
+        summary: "List received emails",
+        description:
+            "Emails that arrived at the project's own addresses, oldest first, kept for 30 days. Pass the last id as after to ask only for newer ones. Needs mailserver.send, or the project's own key.",
+        changes: false,
+        query: receivedQuery,
+        responses: {
+            200: ok(
+                z.object({
+                    emails: z.array(receivedEmail.extend({ attachments: z.boolean() })),
+                    next: z.string().uuid().nullable()
+                }),
+                false
+            )
+        }
+    },
+    {
+        method: "GET",
+        path: "/api/v1/email/received/{id}",
+        file: "api/v1/email/received/[id]/route.ts",
+        tag: "Email",
+        summary: "Read a received email",
+        description:
+            "Its text, HTML and attachments in base64. The HTML is as its writer sent it: clean it before showing it. Needs mailserver.send, or the project's own key.",
+        changes: false,
+        params: { id: z.string().uuid().describe("The id the webhook or the list gave") },
+        responses: {
+            200: ok(
+                receivedEmail.extend({
+                    to: z.array(emailPerson),
+                    cc: z.array(emailPerson),
+                    replyTo: z.array(emailPerson),
+                    messageId: z.string().nullable(),
+                    inReplyTo: z.string().nullable(),
+                    text: z.string(),
+                    html: z.string().nullable(),
+                    attachments: z.array(
+                        z.object({
+                            filename: z.string(),
+                            contentType: z.string(),
+                            contentId: z.string().nullable(),
+                            size: z.number().int(),
+                            content: z.string()
                         })
                     )
                 }),

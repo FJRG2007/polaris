@@ -6,6 +6,7 @@
 import { z } from "zod";
 import { Prisma, prisma } from "@polaris/db";
 import { addressIsBad, type MessageOutcome } from "./outcome";
+import { receivedView, type ReceivedView } from "./received-view";
 
 /** How long the record of a message is kept. */
 export const KEEP_DAYS = 90;
@@ -237,6 +238,34 @@ export async function sendingTotals(serverId: string, days: number): Promise<Sen
         opened: of(messages, "opened"),
         clicked: of(messages, "clicked")
     };
+}
+
+export const receivedPageSchema = messagesPageSchema.omit({ status: true });
+
+/** What arrived for the projects of a server, newest first. */
+export async function listReceived(
+    input: z.output<typeof receivedPageSchema>
+): Promise<{ items: ReceivedEmail[]; next: string | null }> {
+    const words = { contains: input.query, mode: "insensitive" as const };
+    const rows = await prisma.mailAppReceived.findMany({
+        where: {
+            serverId: input.serverId,
+            ...(input.query ? { OR: [{ subject: words }, { fromAddress: words }, { toAddress: words }] } : {}),
+            ...(input.cursor ? { id: { lt: input.cursor } } : {})
+        },
+        orderBy: { id: "desc" },
+        take: input.limit + 1,
+        include: { sender: { select: { project: { select: { name: true } } } } }
+    });
+    const items = rows.slice(0, input.limit).map((row) => ({
+        ...receivedView(row),
+        project: row.sender.project.name
+    }));
+    return { items, next: rows.length > input.limit ? (items.at(-1)?.id ?? null) : null };
+}
+
+export interface ReceivedEmail extends ReceivedView {
+    readonly project: string;
 }
 
 // ---------------------------------------------------------------------------

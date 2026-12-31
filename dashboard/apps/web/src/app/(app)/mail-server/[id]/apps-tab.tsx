@@ -10,6 +10,7 @@ import { useState } from "react";
 import * as actions from "../actions";
 import * as ui from "@polaris/ui";
 import { AppMailLog } from "./app-mail-log";
+import { ReceivedLog } from "./app-mail-received";
 import { SuppressedList } from "./app-mail-suppressed";
 import { AllowProjectDialog, HowToSendDialog } from "./app-mail-dialogs";
 import { PanelError, usePanelData } from "../ui-bits";
@@ -21,7 +22,7 @@ import type { SenderView } from "@/lib/mail-server/app-mail/senders";
 import type { SendingTotals } from "@/lib/mail-server/app-mail/records";
 
 type Range = "7" | "30" | "90";
-type View = "messages" | "suppressed";
+type View = "messages" | "received" | "suppressed";
 
 export function AppsTab({ serverId }: { serverId: string }) {
     const t = useTranslations("mailServer");
@@ -102,6 +103,19 @@ export function AppsTab({ serverId }: { serverId: string }) {
                                             t("apps.neverSent")
                                         )}
                                     </span>
+                                    {sender.receives.length > 0 ? (
+                                        <span
+                                            className="truncate text-xs text-muted-foreground"
+                                            title={sender.receives.join(", ")}
+                                        >
+                                            {t("apps.receivesAt", { addresses: sender.receives.join(", ") })}
+                                        </span>
+                                    ) : null}
+                                    {sender.webhook?.switchedOff ? (
+                                        <span className="text-xs text-danger">{t("apps.webhookOff")}</span>
+                                    ) : sender.webhook?.lastFailed ? (
+                                        <span className="text-xs text-warning">{t("apps.webhookFailing")}</span>
+                                    ) : null}
                                 </div>
                                 <ui.Button
                                     size="icon"
@@ -136,6 +150,7 @@ export function AppsTab({ serverId }: { serverId: string }) {
                         onValueChange={setView}
                         options={[
                             { value: "messages", label: t("apps.messages") },
+                            { value: "received", label: t("apps.received") },
                             { value: "suppressed", label: t("apps.suppressed") }
                         ]}
                     />
@@ -160,6 +175,8 @@ export function AppsTab({ serverId }: { serverId: string }) {
                         />
                         <AppMailLog serverId={serverId} />
                     </>
+                ) : view === "received" ? (
+                    <ReceivedLog serverId={serverId} />
                 ) : (
                     <SuppressedList serverId={serverId} />
                 )}

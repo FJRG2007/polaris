@@ -20,6 +20,12 @@ export type MailServerPass =
     | { readonly skipped: "not installed" }
     | { readonly checked: number; readonly changed: number; readonly filed: number };
 
+/** Email an application asked for while its mail server was not answering. */
+export async function runAppMailPass(): Promise<{ sent: number }> {
+    if (!(await mailServerAppInstalled())) return { sent: 0 };
+    return (await import("./app-mail/send")).sendWaiting();
+}
+
 export async function runMailServerPass(): Promise<MailServerPass> {
     if (!(await mailServerAppInstalled())) return { skipped: "not installed" };
     const health = await sweepMailServers();

@@ -1076,6 +1076,20 @@
                 "putStoreFilesContent": {
                     "summary": "Write a stored file",
                     "description": "The body is the file as it is, and Content-Type is kept with it. One already there is replaced once all of the new one has arrived. Uses the environment's own key."
+                },
+                "getEmailReceived": {
+                    "summary": "List received emails",
+                    "description": "Emails that arrived at the project's own addresses, oldest first, kept for 30 days. Pass the last id as after to ask only for newer ones. Needs mailserver.send, or the project's own key.",
+                    "params": {
+                        "after": "Only the ones that arrived after this id"
+                    }
+                },
+                "getEmailReceivedById": {
+                    "summary": "Read a received email",
+                    "description": "Its text, HTML and attachments in base64. The HTML is as its writer sent it: clean it before showing it. Needs mailserver.send, or the project's own key.",
+                    "params": {
+                        "id": "The id the webhook or the list gave"
+                    }
                 }
             }
         },

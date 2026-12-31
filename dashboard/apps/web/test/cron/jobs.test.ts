@@ -264,6 +264,8 @@ describe("the work Polaris runs on a schedule", () => {
             "mail-categories",
             "mail-send",
             // Two passes would read the same DMARC report mailbox at once.
+            // Two passes would both ask a mail server that is slow to answer.
+            "app-mail",
             "app-store",
             "mail-server",
             "mail-sync",

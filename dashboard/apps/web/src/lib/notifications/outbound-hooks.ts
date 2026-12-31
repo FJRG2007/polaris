@@ -913,7 +913,7 @@ export async function runOutboundHooks(
 }
 
 /*
- * The same hooks for a thing rather than a person ("status.page:<id>"): signed,
+ * The same hooks for a thing rather than a person ("deploy.project:<id>"): signed,
  * retried and logged exactly as a person's are. Whoever calls these has already
  * decided the caller may manage that thing.
  */
@@ -931,13 +931,14 @@ export async function listSubjectHooks(subject: string): Promise<OutboundHookVie
 export async function createSubjectHook(
     subject: string,
     actorId: string,
-    input: { name: string; url: string }
+    /** `secret`: one the receiver already holds, instead of a new one. */
+    input: { name: string; url: string; secret?: string }
 ): Promise<{ hook: OutboundHookView; secret: string } | { error: HookRefusal }> {
     if (!(await allowed(actorId, "create"))) return { error: "rateLimited" };
     const count = await prisma.outboundWebhook.count({ where: { subject } });
     if (count >= MAX_OUTBOUND_WEBHOOKS) return { error: "limit" };
     if (!(await addressAllowed(input.url))) return { error: "unreachable" };
-    const secret = newSigningSecret();
+    const secret = input.secret ?? newSigningSecret();
     const url = seal(input.url);
     const sealed = seal(secret);
     const row = await prisma.outboundWebhook.create({
@@ -1051,6 +1052,15 @@ export async function sendToSubjectHook(
             select: DELIVERY_FIELDS
         })
     );
+}
+
+/** Where a thing's only hook posts to, for the screen that edits it. */
+export async function subjectHookUrl(subject: string): Promise<string | null> {
+    const row = await prisma.outboundWebhook.findFirst({
+        where: { subject },
+        select: { encryptedUrl: true, urlNonce: true, urlKeyId: true }
+    });
+    return row && open(row.encryptedUrl, row.urlNonce, row.urlKeyId);
 }
 
 export interface SubjectHookState {

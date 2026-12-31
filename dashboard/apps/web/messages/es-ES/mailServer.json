@@ -494,8 +494,8 @@
         "arrived": "{rule}: ha llegado correo a {host}"
     },
     "apps": {
-        "intro": "Tus aplicaciones pueden enviar correo por este servidor: recibos, códigos de acceso, avisos.",
-        "howTo": "Cómo enviar",
+        "intro": "Tus aplicaciones pueden enviar correo por este servidor, como recibos y códigos de acceso, y recibirlo.",
+        "howTo": "Cómo se usa",
         "allow": "Permitir proyecto",
         "none": "Ningún proyecto envía correo aún",
         "noneBody": "Permite uno y sus servicios podrán enviar desde su próximo despliegue, sin configurar nada.",
@@ -505,7 +505,7 @@
         "editNamed": "Editar {name}",
         "removeNamed": "Quitar {name}",
         "kind": "envío",
-        "removeBody": "Sus servicios dejan de poder enviar correo desde ahora. Lo que ya envió sigue en la lista.",
+        "removeBody": "Sus servicios dejan de poder enviar correo desde ahora y se borran los que recibió. Lo que ya envió sigue en la lista.",
         "view": "Ver",
         "messages": "Correos",
         "suppressed": "Excluidos",
@@ -548,7 +548,9 @@
             "from": "De",
             "project": "Proyecto",
             "id": "Id",
-            "actions": "Acciones"
+            "actions": "Acciones",
+            "to": "Para",
+            "size": "Peso"
         },
         "totals": {
             "sent": "Envíos",
@@ -573,6 +575,25 @@
             "bounce": "No existe",
             "complaint": "Marcó spam",
             "manual": "Añadida a mano"
-        }
+        },
+        "receives": "Recibe en",
+        "receivesHint": "El correo a estas direcciones va al proyecto en vez de a un buzón. Sepáralas con comas. Se guarda 30 días.",
+        "receivesWrong": "{address} no es una dirección de los dominios de este servidor.",
+        "receivesAt": "Recibe en {addresses}",
+        "webhook": "Avisar a",
+        "webhookHint": "Un POST firmado por cada correo que llega. Sin él, el proyecto los pide.",
+        "webhookWrong": "Escribe una dirección completa, con https://.",
+        "webhookOff": "Su webhook falló una y otra vez y se apagó. Edítalo y guárdalo para volver a probar.",
+        "webhookFailing": "Su webhook no aceptó el último aviso. Polaris lo sigue intentando.",
+        "stopReceiving": "Al guardar se cierra su buzón de entrada y se borran sus correos.",
+        "received": "Recibidos",
+        "nothingReceived": "Aquí aparecen los correos que llegan a tus aplicaciones.",
+        "noSubject": "(sin asunto)",
+        "hasAttachments": "Con adjuntos",
+        "spam": "Spam",
+        "fromTo": "{from} a {to}",
+        "receiving": "Recibir",
+        "receivingIntro": "Cada correo que llega es un aviso.",
+        "receivingBody": "Dale al proyecto una dirección y un webhook, y despliégalo. El aviso dice quién escribió y sobre qué; el resto se lee con el id."
     }
 }

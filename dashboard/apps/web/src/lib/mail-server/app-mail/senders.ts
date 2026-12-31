@@ -7,7 +7,8 @@ import { z } from "zod";
 import { prepareEngine } from "./engine";
 import { listDomains } from "../operations";
 import type { Caller } from "./send";
-import { readSenderKey, senderKey } from "./keys";
+import { readSenderKey, senderKey, webhookSecret } from "./keys";
+import * as inbox from "./inbox";
 import { recordAudit } from "@/lib/audit-service";
 import { prisma, type MailServer } from "@polaris/db";
 import { requireProjectAccess } from "@/lib/deploy-project-access";
@@ -18,7 +19,11 @@ export const senderSchema = z.object({
     projectId: z.string().uuid(),
     domain: z.string().trim().toLowerCase().min(1).max(253),
     trackOpens: z.boolean().default(false),
-    trackClicks: z.boolean().default(false)
+    trackClicks: z.boolean().default(false),
+    /** Its own addresses, whose mail is the project's. Left out: as they are. */
+    receives: z.array(z.string().trim().toLowerCase().email().max(254)).max(20).optional(),
+    /** Told about each message that arrives. Empty: nobody. Left out: as it is. */
+    webhook: z.union([z.literal(""), z.string().trim().url().max(2000)]).optional()
 });
 export type SenderInput = z.output<typeof senderSchema>;
 
@@ -30,6 +35,8 @@ export interface SenderView {
     readonly trackOpens: boolean;
     readonly trackClicks: boolean;
     readonly lastSentAt: string | null;
+    readonly receives: readonly string[];
+    readonly webhook: inbox.WebhookState | null;
 }
 
 export async function listSenders(serverId: string): Promise<SenderView[]> {
@@ -38,14 +45,19 @@ export async function listSenders(serverId: string): Promise<SenderView[]> {
         include: { project: { select: { name: true } } },
         orderBy: { createdAt: "asc" }
     });
-    return rows.map((row) => ({
+    const webhooks = await Promise.all(
+        rows.map((row) => (row.receives.length > 0 ? inbox.webhookOf(row.id) : null))
+    );
+    return rows.map((row, index) => ({
         id: row.id,
         projectId: row.projectId,
         project: row.project.name,
         domain: row.domain,
         trackOpens: row.trackOpens,
         trackClicks: row.trackClicks,
-        lastSentAt: row.lastSentAt?.toISOString() ?? null
+        lastSentAt: row.lastSentAt?.toISOString() ?? null,
+        receives: row.receives,
+        webhook: webhooks[index] ?? null
     }));
 }
 
@@ -66,6 +78,9 @@ export async function allowSender(actor: MailServerActor, server: MailServer, in
         create: { serverId: server.id, projectId: input.projectId, ...data },
         update: data
     });
+    if (input.receives) await inbox.setReceiving(server, row, input.receives);
+    const receiving = (input.receives ?? row.receives).length > 0;
+    if (input.webhook !== undefined && receiving) await inbox.setWebhook(actor.id, row.id, input.webhook);
     await recordAudit({
         actorId: actor.id,
         action: "mailserver.app.allow",
@@ -77,7 +92,11 @@ export async function allowSender(actor: MailServerActor, server: MailServer, in
 }
 
 export async function removeSender(actor: MailServerActor, server: MailServer, senderId: string): Promise<void> {
-    const { count } = await prisma.mailAppSender.deleteMany({ where: { id: senderId, serverId: server.id } });
+    const sender = await prisma.mailAppSender.findFirst({ where: { id: senderId, serverId: server.id } });
+    if (!sender) return;
+    // First, while there is still a project to say whose mail it is.
+    await inbox.closeInbox(server, sender);
+    const { count } = await prisma.mailAppSender.deleteMany({ where: { id: senderId } });
     if (!count) return;
     await recordAudit({
         actorId: actor.id,
@@ -102,12 +121,13 @@ export async function callerWithKey(key: string): Promise<Caller | null> {
 export async function emailEnv(projectId: string, baseUrl: string): Promise<Record<string, string>> {
     const sender = await prisma.mailAppSender.findUnique({
         where: { projectId },
-        select: { id: true, domain: true }
+        select: { id: true, domain: true, receives: true }
     });
     if (!sender) return {};
     return {
         POLARIS_EMAIL_URL: `${baseUrl.replace(/\/$/, "")}/api/v1/email`,
         POLARIS_EMAIL_KEY: senderKey(sender.id),
-        POLARIS_EMAIL_FROM: `no-reply@${sender.domain}`
+        POLARIS_EMAIL_FROM: `no-reply@${sender.domain}`,
+        ...(sender.receives.length > 0 ? { POLARIS_EMAIL_WEBHOOK_SECRET: webhookSecret(sender.id) } : {})
     };
 }

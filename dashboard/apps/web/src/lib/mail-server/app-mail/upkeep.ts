@@ -1,6 +1,7 @@
 /** What is done about applications' mail without anybody asking. */
 
 import { readReturns } from "./engine";
+import { forgetWebhooks, tidyInboxes } from "./inbox";
 import { ABANDONED_MS } from "./send";
 import { KEEP_DAYS, noteOutcome } from "./records";
 import { prisma, type MailServer } from "@polaris/db";
@@ -38,10 +39,15 @@ const BATCH = 5000;
 
 export async function tidyAppMail(now: Date = new Date()): Promise<void> {
     const servers = await prisma.mailServer.findMany({ where: { status: "ready", appSecret: { not: null } } });
-    for (const server of servers)
+    for (const server of servers) {
         await collectReturns(server).catch((caught: unknown) =>
             console.error("polaris: could not read what came back about applications' mail:", caught)
         );
+        await tidyInboxes(server, now).catch((caught: unknown) =>
+            console.error("polaris: could not read applications' incoming mail:", caught)
+        );
+    }
+    await forgetWebhooks();
     // Polaris stopped while handing these over, and nobody asked again since.
     await prisma.mailAppMessage.updateMany({
         where: { status: "sending", payload: null, updatedAt: { lt: new Date(now.getTime() - 5 * ABANDONED_MS) } },

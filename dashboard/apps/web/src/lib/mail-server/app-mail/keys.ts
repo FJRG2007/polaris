@@ -31,6 +31,9 @@ export function senderKey(senderId: string): string {
     return `pme_${id}_${sign(`sender:${senderId}`, 32)}`;
 }
 
+/** What signs the webhook that tells a project about its incoming mail. */
+export const webhookSecret = (senderId: string) => `whsec_${sign(`webhook:${senderId}`, 43)}`;
+
 export function readSenderKey(key: string): string | null {
     const match = /^pme_([\w-]{22})_([\w-]{32})$/.exec(key);
     if (!match) return null;
