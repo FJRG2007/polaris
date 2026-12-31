@@ -145,6 +145,8 @@ export const turnCompletedSchema = z.object({
 export const itemDeltaSchema = z.object({
     threadId: text(256).optional(),
     itemId: text(256),
+    /** Which titled part of a reasoning summary it adds to. */
+    summaryIndex: z.number().int().optional(),
     delta: z.string()
 });
 

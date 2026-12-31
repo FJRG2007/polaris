@@ -69,6 +69,24 @@ describe("AcpNormalizer", () => {
         ]);
     });
 
+    it("shows what it thinks as a draft of its own until it writes, calls a tool or stops", () => {
+        const normalizer = new AcpNormalizer("s", () => 1);
+        const say = (sessionUpdate: "agent_thought_chunk" | "agent_message_chunk", text: string) =>
+            normalizer.push({ sessionUpdate, content: { type: "text", text } });
+        say("agent_thought_chunk", "The total ");
+        say("agent_thought_chunk", "is off.");
+        expect(normalizer.draft()).toEqual({ id: "thought:1", text: "The total is off." });
+        say("agent_message_chunk", "Found it");
+        say("agent_thought_chunk", "hm");
+        expect(normalizer.draft()).toMatchObject({ text: "Found it" });
+        normalizer.push({ sessionUpdate: "tool_call", toolCallId: "t", title: "Run" });
+        expect(normalizer.draft()).toBeNull();
+        say("agent_thought_chunk", "Again.");
+        expect(normalizer.draft()).toEqual({ id: "thought:2", text: "Again." });
+        expect(normalizer.finish("end_turn")).toEqual([]);
+        expect(normalizer.draft()).toBeNull();
+    });
+
     it("offers the agent's message so far as a draft under its row's id, never the person's", () => {
         const normalizer = new AcpNormalizer("s", () => 1);
         const chunk = (sessionUpdate: "agent_message_chunk" | "user_message_chunk", text: string) => ({
