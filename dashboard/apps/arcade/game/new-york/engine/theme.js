@@ -4,23 +4,23 @@ import { defineTheme, defineWeapons } from '../../../engine/shooter/combat/defin
 const WEAPONS = defineWeapons({
   pistol: {
     id: 'pistol', model: 'pistol', sound: 'pistol', magazine: 12, reserve: 60, rate: 4, automatic: false, reload: 1.3, damage: 34, pellets: 1, range: 120,
-    spread: 0.012, aimSpread: 0.35, moveSpread: 1.8, bloom: 0.01, bloomRecovery: 0.08, recoil: 0.022, recovery: 0.16,
-    aimFov: 0.8
+    spread: 0.012, aimSpread: 0.35, moveSpread: 1.8, bloom: 0.018, bloomRecovery: 0.08, recoil: 0.048, recovery: 0.26,
+    aimFov: 0.8, kick: 1.1, falloff: { start: 25, end: 70, min: 0.5 }, multipliers: { head: 2, body: 1, limb: 0.75 }
   },
   smg: {
     id: 'smg', model: 'smg', sound: 'smg', magazine: 30, reserve: 150, rate: 12, automatic: true, reload: 1.8, damage: 21, pellets: 1, range: 90,
-    spread: 0.03, aimSpread: 0.5, moveSpread: 1.5, bloom: 0.006, bloomRecovery: 0.12, recoil: 0.012, recovery: 0.22,
-    aimFov: 0.78
+    spread: 0.03, aimSpread: 0.5, moveSpread: 1.5, bloom: 0.01, bloomRecovery: 0.12, recoil: 0.024, recovery: 0.22,
+    aimFov: 0.78, kick: 0.7, falloff: { start: 15, end: 55, min: 0.45 }, multipliers: { head: 1.75, body: 1, limb: 0.75 }
   },
   rifle: {
     id: 'rifle', model: 'rifle', sound: 'rifle', magazine: 30, reserve: 120, rate: 9, automatic: true, reload: 2.2, damage: 30, pellets: 1, range: 200,
-    spread: 0.022, aimSpread: 0.25, moveSpread: 2, bloom: 0.006, bloomRecovery: 0.1, recoil: 0.018, recovery: 0.2,
-    aimFov: 0.62
+    spread: 0.022, aimSpread: 0.25, moveSpread: 2, bloom: 0.012, bloomRecovery: 0.1, recoil: 0.036, recovery: 0.22,
+    aimFov: 0.62, kick: 1.1, falloff: { start: 60, end: 160, min: 0.65 }, multipliers: { head: 2.2, body: 1, limb: 0.8 }
   },
   shotgun: {
     id: 'shotgun', model: 'shotgun', sound: 'shotgun', magazine: 6, reserve: 30, rate: 1.2, automatic: false, reload: 2.6, damage: 14, pellets: 9, range: 45,
-    spread: 0.075, aimSpread: 0.7, moveSpread: 1.3, bloom: 0, bloomRecovery: 0.1, recoil: 0.06, recovery: 0.14,
-    aimFov: 0.85
+    spread: 0.075, aimSpread: 0.7, moveSpread: 1.3, bloom: 0.02, bloomRecovery: 0.1, recoil: 0.14, recovery: 0.34,
+    aimFov: 0.85, kick: 2.3, falloff: { start: 7, end: 28, min: 0.2 }, multipliers: { head: 1.5, body: 1, limb: 0.7 }
   }
 });
 

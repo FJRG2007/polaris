@@ -28,11 +28,13 @@ import { getLocalServerName, LOCAL_SERVER_FALLBACK_NAME } from "@/lib/local-serv
 import { deleteGithubRunner, getRunnerAccess, type RunnerTarget } from "@/lib/github-runners";
 import {
     estimateRunnerCapacity,
+    estimateVmCapacity,
     LOCAL_SERVER_ID,
     resolveRunnerIsolation,
     RUNNER_JOB_LIVE_STATES,
     runnerTargetRefusal,
     type CreateRunnerPoolInput,
+    type VmSupport,
     type MachineResources,
     type RunnerIsolation,
     type RunnerJobState,
@@ -226,6 +228,9 @@ export interface RunnerHostReadiness {
     /** How Polaris drives it: over a login, or only through its container engine. */
     reach: "login" | "engine";
     resources: MachineResources;
+    /** Whether it can boot virtual machines, and how many at once. */
+    vm: VmSupport;
+    vmRecommended: number;
     /** Jobs this machine is worth being offered at once, 0 when it cannot take one. */
     recommended: number;
     /** What the machine has, in one line for the form. */
@@ -256,6 +261,8 @@ export async function probeRunnerHost(ownerId: string, serverId: string): Promis
             containerEngine: probed.containerEngine,
             reach: machine.reach,
             resources: probed.resources,
+            vm: probed.vm,
+            vmRecommended: estimateVmCapacity(probed.resources),
             recommended: capacity.recommended,
             capacityNote: capacity.note,
             unsupported: unreachable ?? platform ?? capacity.refusal
@@ -304,15 +311,17 @@ export async function createRunnerPool(ownerId: string, input: CreateRunnerPoolI
     const isolation = resolveRunnerIsolation(input.isolation, {
         platform: readiness.platform === "darwin" ? "darwin" : "linux",
         containerEngine: readiness.containerEngine,
-        reach: readiness.reach
+        reach: readiness.reach,
+        vm: readiness.vm
     });
     if (isolation.refusal) throw new Error(isolation.refusal);
 
     // The form caps this at the same number, but the form is not the gate: a pool
     // sized past the machine fails as a build that ran out of memory hours later.
-    if (input.maxConcurrent > readiness.recommended) {
+    const worth = isolation.isolation === "vm" ? readiness.vmRecommended : readiness.recommended;
+    if (input.maxConcurrent > worth) {
         throw new Error(
-            `This machine is worth about ${readiness.recommended} ${readiness.recommended === 1 ? "job" : "jobs"} at once (${readiness.capacityNote}).`
+            `This machine is worth about ${worth} ${worth === 1 ? "job" : "jobs"} at once (${readiness.capacityNote}).`
         );
     }
 
@@ -364,7 +373,7 @@ export async function createRunnerPool(ownerId: string, input: CreateRunnerPoolI
 export async function updateRunnerPool(ownerId: string, input: UpdateRunnerPoolInput): Promise<boolean> {
     const stored = await prisma.runnerPool.findFirst({
         where: { id: input.id, ownerId },
-        select: { hostId: true, maxConcurrent: true }
+        select: { hostId: true, maxConcurrent: true, isolation: true }
     });
     if (!stored) return false;
 
@@ -374,9 +383,10 @@ export async function updateRunnerPool(ownerId: string, input: UpdateRunnerPoolI
     // possible to turn a pool off on.
     if (input.maxConcurrent !== undefined && input.maxConcurrent > stored.maxConcurrent) {
         const readiness = await probeRunnerHost(ownerId, poolServerId(stored.hostId));
-        if (input.maxConcurrent > readiness.recommended) {
+        const worth = stored.isolation === "vm" ? readiness.vmRecommended : readiness.recommended;
+        if (input.maxConcurrent > worth) {
             throw new Error(
-                `This machine is worth about ${readiness.recommended} ${readiness.recommended === 1 ? "job" : "jobs"} at once (${readiness.capacityNote}).`
+                `This machine is worth about ${worth} ${worth === 1 ? "job" : "jobs"} at once (${readiness.capacityNote}).`
             );
         }
     }

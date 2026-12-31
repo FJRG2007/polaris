@@ -9,6 +9,8 @@ import {
     estimateUpdateMs,
     parseUpdateTiming,
     settleUpdateTiming,
+    updaterWriting,
+    updateRunActive,
     updateUnderway,
     type RunOutcome,
     type UpdateRunTiming,
@@ -36,9 +38,47 @@ async function change(next: (timing: UpdateTiming) => UpdateTiming | null): Prom
     }
 }
 
-/** Note that an update was accepted just now, by the build serving now. */
-export async function markUpdateStarted(now = Date.now()): Promise<void> {
-    await change((timing) => ({ ...timing, run: { startedAt: now, from: runningBuild() } }));
+/**
+ * Start an update unless one is already going, in which case the caller is told
+ * it "started": it attaches to the running one, and no second updater is run
+ * (the host command removes the first one's container, mid-update).
+ *
+ * The claim is a compare-and-swap on the timing row, taken before anything slow,
+ * so it holds across the dashboard being replaced and between two containers. A
+ * start that does not happen gives it back.
+ */
+export async function runUpdateOnce<T extends string>(
+    outcome: RunOutcome | null,
+    start: () => Promise<T>
+): Promise<T | "started"> {
+    const startedAt = Date.now();
+    if (!(await claimRun(outcome, startedAt))) return "started";
+    let trigger: T | undefined;
+    try {
+        trigger = await start();
+        return trigger;
+    } finally {
+        if (trigger !== "started") await releaseRun(startedAt).catch(() => undefined);
+    }
+}
+
+async function claimRun(outcome: RunOutcome | null, now: number): Promise<boolean> {
+    for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
+        const raw = await getSetting(TIMING_KEY);
+        const stored = parseUpdateTiming(raw);
+        const timing = settleUpdateTiming(stored, runningBuild(), outcome, now) ?? stored;
+        if (timing.run && updateRunActive(timing.run, outcome, now)) return false;
+        if (updaterWriting(outcome, now)) return false;
+        const claimed = { ...timing, run: { startedAt: now, from: runningBuild() } };
+        if (await swapSetting(TIMING_KEY, raw, JSON.stringify(claimed))) return true;
+    }
+    return false;
+}
+
+async function releaseRun(startedAt: number): Promise<void> {
+    await change((timing) =>
+        timing.run?.startedAt === startedAt ? { ...timing, run: null } : null
+    );
 }
 
 /**
@@ -49,7 +89,7 @@ export async function markUpdateStarted(now = Date.now()): Promise<void> {
 export async function currentUpdateRun(outcome: RunOutcome | null): Promise<UpdateRunTiming | null> {
     const now = Date.now();
     const timing = await change((stored) => settleUpdateTiming(stored, runningBuild(), outcome, now));
-    if (!timing.run) return null;
+    if (!timing.run || !updateRunActive(timing.run, outcome, now)) return null;
     return { startedAt: timing.run.startedAt, estimateMs: estimateUpdateMs(timing.history) };
 }
 

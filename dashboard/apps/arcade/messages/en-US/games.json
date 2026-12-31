@@ -180,6 +180,20 @@
     "phonePadIntro": "Control a game open on another screen",
     "multiplayerBadge": "Multiplayer",
     "party": {
+        "over": {
+            "won1": "Flawless. Nobody saw that coming.",
+            "won2": "That's how it's done.",
+            "won3": "Victory is yours. Take a bow.",
+            "lost1": "So close. Next one is yours.",
+            "lost2": "Shake it off and go again.",
+            "lost3": "They got you this time.",
+            "winner1": "{name} takes the crown!",
+            "winner2": "All hail {name}!",
+            "winner3": "{name} was unstoppable.",
+            "draw1": "Nobody blinked.",
+            "draw2": "Perfectly matched.",
+            "draw3": "Call it even, for now."
+        },
         "card": "Shared screen, phones or one device",
         "back": "Back",
         "allGames": "All games",
@@ -339,7 +353,7 @@
             "dots": "Take turns drawing one line between two dots. Close the fourth side of a box to claim it and play again. Most boxes wins.",
             "mancala": "Pick one of your pits and its stones are sown one by one around the board. End in your store to play again. End in your own empty pit to capture the stones across. Most stones in the store wins.",
             "chess": "White moves first. Each piece has its own way of moving; give check to the king so that it cannot escape and you win. Castling, en passant and promotion are all there. A draw comes from stalemate, the same position three times, fifty moves with no capture or pawn move, or too little material to mate.",
-            "parchis": "Throw a five to bring a pawn out. Landing on a rival sends it home and gives you 20 squares; reaching the goal gives 10. Gray squares are safe, two pawns of one color block the way, and a third six in a row sends your last pawn home.",
+            "parchis": "Throw a five to bring a pawn out. Landing on a rival sends it home and gives you 20 squares; reaching the goal gives 10. Starred squares are safe, two pawns of one color block the way, and a third six in a row sends your last pawn home.",
             "goose": "The dice move your pawn. From a goose you jump to the next one and throw again. Bridges and dice carry you across, the inn, the well and the prison make you wait, the maze and death send you back. First to reach square 63 wins.",
             "shed": "Play a card matching the color or the mark on top, or a wild. Draw if you cannot. Call when you are down to your last card: whoever catches you first makes you draw two. The first with no cards wins the round and scores what the others hold.",
             "memory": "Turn two cards over. If they match, you keep them; if not, remember where they were. Most pairs wins, or in a race, the first to find them all.",
@@ -369,7 +383,7 @@
         "pingFound": "Sonar: something is there",
         "pingClear": "Sonar: clear water",
         "pingMade": "Sonar ping",
-        "shipsLeft": "Ships afloat: {count}",
+        "shipsLeft": "Ships afloat: {count} of {total}",
         "clockTitle": "Time per player",
         "clockOff": "No clock",
         "minutes": "{count} min",
@@ -494,7 +508,8 @@
                 "dice": "Dice to dice, roll again!",
                 "leave": "A pawn leaves home.",
                 "stuck": "No move possible."
-            }
+            },
+            "teamWins": "{first} and {second} win!"
         },
         "tutorial": {
             "title": "Tutorial",
@@ -840,7 +855,13 @@
                     "captureBonus": "A capture counts 20",
                     "homeBonus": "Reaching the goal counts 10",
                     "barriers": "Two pawns block the way",
-                    "threeSixes": "A third six is punished"
+                    "threeSixes": "A third six is punished",
+                    "startOut": "Start with pawns out",
+                    "splitBonus": "Split a capture's 20 in two",
+                    "doublesOpen": "A double opens your barrier",
+                    "captureAtExit": "Leaving home captures a rival",
+                    "allOutSix": "A six with all pawns out",
+                    "teams": "Partners across (4, 6 or 8)"
                 },
                 "goose": {
                     "players": "Players",
@@ -942,9 +963,9 @@
                 },
                 "dots": {
                     "size": {
-                        "5": "5",
                         "3": "3",
                         "4": "4",
+                        "5": "5",
                         "6": "6",
                         "8": "8"
                     }
@@ -959,7 +980,11 @@
                     "players": {
                         "2": "2",
                         "3": "3",
-                        "4": "4"
+                        "4": "4",
+                        "5": "5",
+                        "6": "6",
+                        "7": "7",
+                        "8": "8"
                     },
                     "dice": {
                         "one": "One die",
@@ -968,6 +993,16 @@
                     "leave": {
                         "five": "A 5",
                         "fiveOrSix": "A 5 or a 6"
+                    },
+                    "startOut": {
+                        "0": "0",
+                        "1": "1",
+                        "2": "2",
+                        "4": "4"
+                    },
+                    "allOutSix": {
+                        "seven": "Counts 7",
+                        "twelve": "Counts 12"
                     }
                 },
                 "goose": {
@@ -1015,10 +1050,10 @@
                         "hard": "Hard"
                     },
                     "teams": {
-                        "off": "No teams",
                         "2": "2 teams",
                         "3": "3 teams",
-                        "4": "4 teams"
+                        "4": "4 teams",
+                        "off": "No teams"
                     },
                     "teamAnswer": {
                         "first": "First answer",

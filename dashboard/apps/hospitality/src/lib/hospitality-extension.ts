@@ -2,8 +2,8 @@
  * Hospitality as the dashboard sees it: screens under `/hospitality` and the
  * live channel under `/api/hospitality/stream`, both served from its routes,
  * a card for the Overview, and the automation steps its manifest declares
- * (`automationSteps`), run through the host. No scheduled job and nothing at
- * boot: a venue with nobody working costs nothing.
+ * (`automationSteps`), run through the host. Nothing at boot, and one scheduled
+ * job (the print outbox), which a venue with no paper owed costs a query.
  */
 
 import "./org-permissions";
@@ -37,6 +37,15 @@ export const hospitalityExtension: AppExtension = {
     // towards the quietest one an update waits for.
     busyNow: async (now) => (await import("./update-activity")).busyNow(now),
     activitySamples: async (since, limit) => (await import("./update-activity")).activitySamples(since, limit),
+    // Kitchen paper a crash or a printer left owing (lib/print-outbox).
+    jobs: () => [
+        {
+            key: "hospitality-print-outbox",
+            everyMs: 15_000,
+            leaseMs: 60_000,
+            run: async () => (await import("./print-outbox")).sweepPrintOutbox()
+        }
+    ],
     // Its Overview card, read only once somebody has it on screen.
     overviewWidgets: () => [
         {

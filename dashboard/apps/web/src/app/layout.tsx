@@ -61,6 +61,8 @@ export async function generateMetadata(): Promise<Metadata> {
             apple: [{ url: seasonIconPng(season, 180), sizes: "180x180", type: "image/png" }]
         },
         ...(await defaultPreviewMetadata(t("meta.description"))),
+        // Tells the iPhone app this Polaris serves its passkey sheet (/oauth/app-passkey).
+        other: { "polaris-app-passkey": "1" },
         // Every page, public or not, stays out of search engines and their
         // caches; next.config's X-Robots-Tag says the same on every response.
         robots: {

@@ -57,9 +57,27 @@ These apply to both:
 
 ### Paid Apple Developer Program
 
-With a membership (99 USD a year) you sign the file yourself, directly or through SideStore or AltStore with that account. The signature lasts a year, the push and VPN entitlements are available, and there is no App Store review.
+With a membership (99 USD a year) your Polaris signs the app and installs it from Safari. No computer and no App Store.
 
-- Calls with the app closed also need an Apple push key in **Admin > Integrations > Apple push**. Push on a re-signed copy of this file has not been tested.
+Once, an administrator:
+
+1. In App Store Connect, under **Users and Access > Integrations**, creates a team key with the **Admin** role and downloads the `.p8` file.
+2. Adds it in **Management > iPhone install** with its Key ID and Issuer ID.
+
+Each person, on the iPhone, in Safari:
+
+1. Opens **Account > Downloads**, picks **iOS**, then **Paid Apple account**.
+2. Downloads the enrollment profile, then installs it in **Settings > Profile Downloaded**.
+3. Taps **Install the app** once it is ready.
+
+Polaris must be open at an HTTPS address with a trusted certificate. The app offers the update when a newer version is published or its signature is about to expire.
+
+Limits:
+
+- Apple registers at most 100 iPhones and 100 iPads per membership year; removing one does not free its place. One person can enroll 5 devices.
+- On a new Apple account a device can take up to 72 hours to be registered.
+- Ad hoc signatures last up to a year.
+- Calls with the app closed also need an Apple push key in **Admin > Integrations > Apple push**, with the app identifier shown in Management > iPhone install. Push on a re-signed copy has not been tested.
 - The published app has no VPN tunnel of its own yet. **Connect** hands the configuration to the WireGuard app.
 
 ### Alternative marketplaces (EU)
