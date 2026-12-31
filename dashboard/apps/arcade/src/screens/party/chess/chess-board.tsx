@@ -27,6 +27,8 @@ export interface BoardMarks {
     /** The last move's squares. */
     readonly last: readonly number[];
     readonly premove: readonly number[];
+    /** Where a pawn is going while its new piece is picked. */
+    readonly promoting: number | null;
     /** The king in check, or null. */
     readonly check: number | null;
     /** The piece that just arrived, and from where. */
@@ -61,11 +63,57 @@ export function ChessBoard({
     const start = useRef<{ x: number; y: number; moved: boolean } | null>(null);
     const handlers = useRef({ pick, drop });
     handlers.current = { pick, drop };
+    const reach = useRef(marks.reach);
+    reach.current = marks.reach;
 
     const column = (square: number) => (flip ? 7 - board.fileOf(square) : board.fileOf(square));
     const row = (square: number) => (flip ? board.rankOf(square) : 7 - board.rankOf(square));
     const x = (square: number) => column(square) * UNIT;
     const y = (square: number) => row(square) * UNIT;
+
+    /**
+     * Where a dragged piece is held: on the nearest of the lines it may move
+     * along, from its square to each square it can reach, so it slides down a
+     * file or a diagonal instead of wandering off to the side. Board units, 0
+     * to 8 from the top left as drawn, plus the square it would land on - its
+     * own square when it is held closer to home than to any target. Null when
+     * the piece has nowhere to go, and then it follows the pointer.
+     */
+    const held = (from: number, clientX: number, clientY: number) => {
+        const rect = area.current?.getBoundingClientRect();
+        const targets = [...reach.current];
+        if (!rect || !rect.width || !rect.height || !targets.length) return null;
+        const px = ((clientX - rect.left) / rect.width) * 8;
+        const py = ((clientY - rect.top) / rect.height) * 8;
+        const center = (square: number) => ({ x: column(square) + 0.5, y: row(square) + 0.5 });
+        const home = center(from);
+        let point = home;
+        let gap = Infinity;
+        for (const target of targets) {
+            const end = center(target);
+            const dx = end.x - home.x;
+            const dy = end.y - home.y;
+            const projected = ((px - home.x) * dx + (py - home.y) * dy) / (dx * dx + dy * dy);
+            const along = Math.max(0, Math.min(1, projected));
+            const on = { x: home.x + along * dx, y: home.y + along * dy };
+            const off = Math.hypot(px - on.x, py - on.y);
+            if (off < gap) {
+                gap = off;
+                point = on;
+            }
+        }
+        let to = from;
+        let near = Math.hypot(point.x - home.x, point.y - home.y);
+        for (const target of targets) {
+            const end = center(target);
+            const distance = Math.hypot(point.x - end.x, point.y - end.y);
+            if (distance < near) {
+                near = distance;
+                to = target;
+            }
+        }
+        return { x: point.x, y: point.y, to };
+    };
 
     useEffect(() => {
         if (!drag) return;
@@ -83,10 +131,14 @@ export function ChessBoard({
         const up = (event: PointerEvent) => {
             setDrag(null);
             if (!start.current?.moved) return;
-            const under = document
-                .elementFromPoint?.(event.clientX, event.clientY)
-                ?.closest<HTMLElement>("[data-target]");
-            const to = under ? Number(under.dataset.target) : from;
+            // A piece with somewhere to go lands where it is held on its lines.
+            const on = held(from, event.clientX, event.clientY);
+            const under = on
+                ? null
+                : document
+                      .elementFromPoint?.(event.clientX, event.clientY)
+                      ?.closest<HTMLElement>("[data-target]");
+            const to = on ? on.to : under ? Number(under.dataset.target) : from;
             if (to !== from) handlers.current.drop(from, to);
         };
         const cancel = () => setDrag(null);
@@ -105,6 +157,7 @@ export function ChessBoard({
     );
     const carried = drag && start.current?.moved ? drag : null;
     const box = carried ? area.current?.getBoundingClientRect() : undefined;
+    const hold = carried ? held(carried.from, carried.x, carried.y) : null;
     const piece = (square: number) => position.squares[square]!;
     const owner = (square: number): board.Color => (piece(square) > 0 ? 1 : -1);
     const tint = (square: number, fill: string, opacity: number, key: string) => (
@@ -224,7 +277,9 @@ export function ChessBoard({
                         data-quiet
                         data-target={square}
                         data-cursor={square === cursor || undefined}
-                        aria-pressed={square === marks.selected || undefined}
+                        aria-pressed={
+                            square === marks.selected || square === marks.promoting || undefined
+                        }
                         aria-label={`${board.squareName(square)}: ${
                             piece(square)
                                 ? t(
@@ -257,10 +312,17 @@ export function ChessBoard({
                         viewBox="0 0 100 100"
                         aria-hidden
                         className="pointer-events-none absolute w-[12.5%]"
-                        style={{
-                            left: carried.x - box.left - box.width / 16,
-                            top: carried.y - box.top - box.height / 16
-                        }}
+                        style={
+                            hold
+                                ? {
+                                      left: (hold.x / 8) * box.width - box.width / 16,
+                                      top: (hold.y / 8) * box.height - box.height / 16
+                                  }
+                                : {
+                                      left: carried.x - box.left - box.width / 16,
+                                      top: carried.y - box.top - box.height / 16
+                                  }
+                        }
                     >
                         <Piece kind={Math.abs(piece(carried.from))} color={owner(carried.from)} />
                     </svg>

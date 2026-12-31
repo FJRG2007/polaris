@@ -134,6 +134,13 @@ export {
     type ComposePullPolicy
 } from "./compose-spec.js";
 export {
+    composeFiles,
+    serviceFilesDir,
+    writeFilesScript,
+    type ComposeSpecFile,
+    type ServiceFile
+} from "./service-files.js";
+export {
     NETWORK_MODES,
     PRIVATE_NETWORK_LABEL,
     PRIVATE_NETWORK_PREFIX,
@@ -142,7 +149,7 @@ export {
     cutLinkNetworkScript,
     ensurePrivateNetworksScript,
     environmentNetwork,
-    fallbackSubnet,
+    privateSubnet,
     isNamesNetwork,
     isPrivateNetwork,
     joinsProxy,

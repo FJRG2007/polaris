@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PartyCover } from "../../../../arcade/src/screens/party-covers";
 import { LocalMatch } from "../../../../arcade/src/screens/party/local-match";
+import { ChessSetup } from "../../../../arcade/src/screens/party/chess/chess-setup";
 import { parseChessRules } from "../../../../arcade/src/lib/party/chess/options";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 
@@ -92,6 +93,7 @@ describe("chess on one device", () => {
                 kind="chess"
                 names={["Ana", "Box"]}
                 level="hard"
+                color={0}
                 rules={parseChessRules({ strength: "easy" })!}
             />
         );
@@ -113,8 +115,44 @@ describe("chess on one device", () => {
         delete (document as { elementFromPoint?: unknown }).elementFromPoint;
     });
 
+    it("holds a dragged piece on its lines, so a sideways drag still lands on the file", () => {
+        render(<LocalMatch kind="chess" names={["Ana", "Ben"]} />);
+        // An 800-pixel board: e2's center is at (450, 650), e4's at (450, 450).
+        const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
+            ...{ left: 0, top: 0, right: 800, bottom: 800, x: 0, y: 0 },
+            ...{ width: 800, height: 800, toJSON: () => ({}) }
+        });
+        document.elementFromPoint = () => target("d4");
+        fireEvent.pointerDown(target("e2"), { button: 0, clientX: 450, clientY: 650 });
+        // Well off to the side of the e-file, beside d4.
+        fireEvent.pointerMove(window, { clientX: 330, clientY: 455 });
+        fireEvent.pointerUp(window, { clientX: 330, clientY: 455 });
+        expect(listed()).toContain("e4");
+        delete (document as { elementFromPoint?: unknown }).elementFromPoint;
+        rect.mockRestore();
+    });
+
     it("has a cover", () => {
         const { container } = render(<PartyCover party="chess" />);
         expect(container.querySelector("svg")).not.toBeNull();
+    });
+});
+
+describe("the chess clock choice", () => {
+    it("says each clock in words and sends one of the player's own only once valid", () => {
+        const onChange = vi.fn();
+        const rules = parseChessRules({ clock: "7+3" })!;
+        render(<ChessSetup rules={rules} onChange={onChange} />);
+        expect(screen.getAllByText("party.chess.clocks.timed:3,2")).toHaveLength(1);
+        const minutes = screen.getByRole("textbox", { name: /party.chess.clocks.minutes/ });
+        fireEvent.change(minutes, { target: { value: "181" } });
+        fireEvent.blur(minutes);
+        expect(screen.getAllByRole("alert").map((each) => each.textContent).join("")).toBe(
+            "party.chess.clocks.range:1,180"
+        );
+        expect(onChange).not.toHaveBeenCalled();
+        fireEvent.change(minutes, { target: { value: "45" } });
+        fireEvent.blur(minutes);
+        expect(onChange).toHaveBeenCalledWith({ ...rules, clock: "45+3" });
     });
 });

@@ -8,19 +8,24 @@ import * as sea from "./rules/sea";
 import * as grid from "./rules/grid";
 import type { PartyKind } from "./schema";
 import { RACES } from "./race/rules";
+import { MINES_OPTIONS } from "./mines/rules";
+import { MEMORY_OPTIONS } from "./memory/rules";
 import { CHESS_OPTIONS } from "./chess/options";
+import { SHED_OPTIONS } from "./shed/options";
 import { DOTS_OPTIONS } from "./boards/dots";
 import { QUIZ_OPTIONS } from "./rules/quiz";
+import { TRIVIA_OPTIONS } from "./trivia/options";
 import { GOMOKU_OPTIONS } from "./boards/gomoku";
 import { MANCALA_OPTIONS } from "./boards/mancala";
 import { REVERSI_OPTIONS } from "./boards/reversi";
 import { CHECKERS_OPTIONS } from "./boards/checkers";
-import type { HouseRules, RuleOption, RuleOptions } from "./rules/options";
+import { offered, type HouseRules, type RuleOption, type RuleOptions } from "./rules/options";
 
 /** Read at the call, never at load: the engine and the schema import each other. */
 export function gameOptions(kind: PartyKind): RuleOptions {
     const all: Record<PartyKind, RuleOptions> = {
         quiz: QUIZ_OPTIONS,
+        trivia: TRIVIA_OPTIONS,
         three: grid.THREE_OPTIONS,
         four: grid.FOUR_OPTIONS,
         sea: sea.SEA_OPTIONS,
@@ -31,7 +36,10 @@ export function gameOptions(kind: PartyKind): RuleOptions {
         mancala: MANCALA_OPTIONS,
         parchis: RACES.parchis.options,
         goose: RACES.goose.options,
-        chess: CHESS_OPTIONS
+        chess: CHESS_OPTIONS,
+        shed: SHED_OPTIONS,
+        memory: MEMORY_OPTIONS,
+        mines: MINES_OPTIONS
     };
     return all[kind];
 }
@@ -39,25 +47,26 @@ export function gameOptions(kind: PartyKind): RuleOptions {
 function valueSchema(option: RuleOption): z.ZodTypeAny {
     if (option.type === "boolean") return z.boolean();
     if (option.type === "number") return z.number().int().min(option.min).max(option.max);
+    if (option.accepts) return z.string().refine(option.accepts);
     return z.enum(option.values as [string, ...string[]]);
 }
 
-/** A game's rules as sent: nothing it does not offer, and every one left out is
- *  the standard one. */
-function rulesSchema(kind: PartyKind) {
+/** A set of rules as sent: nothing that is not offered, and every one left out
+ *  is the standard one. */
+export function parseOptions(options: RuleOptions, input: unknown): HouseRules | null {
     const shape = Object.fromEntries(
-        Object.entries(gameOptions(kind)).map(([key, option]) => [
+        Object.entries(options).map(([key, option]) => [
             key,
             valueSchema(option).default(option.default)
         ])
     );
-    return z.object(shape).strict();
+    const parsed = z.object(shape).strict().safeParse(input);
+    return parsed.success ? (parsed.data as HouseRules) : null;
 }
 
-/** The whole set of rules, or null where any of it is not allowed. */
+/** The whole set of a game's rules, or null where any of it is not allowed. */
 export function parseRules(kind: PartyKind, input: unknown): HouseRules | null {
-    const parsed = rulesSchema(kind).safeParse(input);
-    return parsed.success ? (parsed.data as HouseRules) : null;
+    return parseOptions(gameOptions(kind), input);
 }
 
 export const defaultRules = (kind: PartyKind): HouseRules => parseRules(kind, {})!;
@@ -79,7 +88,7 @@ export function sanitizeRules(kind: PartyKind, stored: unknown): HouseRules {
 export function changedRules(kind: PartyKind, rules: HouseRules): string[] {
     return Object.entries(gameOptions(kind))
         .filter(([key, option]) => {
-            if (option.requires && rules[option.requires] === false) return false;
+            if (!offered(option, rules)) return false;
             return rules[key] !== undefined && rules[key] !== option.default;
         })
         .map(([key]) => key);

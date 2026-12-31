@@ -164,10 +164,14 @@ describe("what it sounds like and what it offers", () => {
     it("launches a firework where the sky is tapped instead of closing", () => {
         layer();
         sounds.rocket.mockClear();
-        act(() => void fireEvent.click(shown()!, { clientX: 10, clientY: 10 }));
+        act(() => void fireEvent.pointerDown(shown()!, { clientX: 10, clientY: 10, button: 0 }));
+        act(() => void fireEvent.click(shown()!, { clientX: 10, clientY: 10, detail: 1 }));
         expect(shown()).not.toBeNull();
         expect(sounds.rocket).toHaveBeenCalledTimes(1);
+        // The rocket is drawn on the press itself, before the bang.
+        expect(document.querySelectorAll(".new-year-rocket").length).toBe(1);
         later(700);
+        expect(document.querySelectorAll(".new-year-rocket").length).toBe(0);
         expect(document.querySelectorAll(".new-year-firework").length).toBeGreaterThan(0);
     });
 

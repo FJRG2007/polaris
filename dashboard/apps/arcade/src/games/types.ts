@@ -1,10 +1,11 @@
 import type { LucideIcon } from "lucide-react";
+import type { LiveKind } from "../lib/live/types";
 import type { PartyKind } from "../lib/party/schema";
 
 /** What kind of game it is, for the library's filters. */
-export type Genre = "board" | "strategy" | "quiz" | "open-world";
+export type Genre = "board" | "strategy" | "quiz" | "cards" | "open-world" | "action";
 
-export const GENRES: readonly Genre[] = ["board", "strategy", "quiz", "open-world"];
+export const GENRES: readonly Genre[] = ["board", "strategy", "quiz", "cards", "action", "open-world"];
 
 export interface GameDefinition {
     /** Its folder, its asset directory and its key in the messages. */
@@ -21,6 +22,8 @@ export interface GameDefinition {
      * or against the computer.
      */
     readonly party?: PartyKind;
+    /** A real-time game: the app's own screens (`screens/live`). */
+    readonly live?: LiveKind;
     /**
      * Rooms: opened from the game's own page and joined by a code, an invite
      * or the public list, and how many may play in one. Declaring it is all a

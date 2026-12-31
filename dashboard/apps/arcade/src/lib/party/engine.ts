@@ -12,16 +12,24 @@ import * as sea from "./rules/sea";
 import type { Position } from "./boards/types";
 import { isBoardKind, playMove, RULES } from "./boards/rules";
 import * as race from "./race/rules";
+import * as mines from "./mines/rules";
+import * as memory from "./memory/rules";
+import { freshSeed } from "./puzzle/seeded";
 import type { RaceState } from "./race/types";
 import type { HouseRules } from "./rules/options";
 import * as grid from "./rules/grid";
 import { quizPoints } from "./rules/quiz";
+import * as trivia from "./trivia/play";
+import { SPIN_MS } from "./trivia/options";
 import * as chess from "./chess/match";
+import * as shed from "./shed/game";
 import type { ChessState } from "./chess/game";
 import { parseChessRules } from "./chess/options";
 import type { Action, PartyKind, Quiz } from "./schema";
 import { MAX_LOCAL_PLAYERS, MAX_QUIZ_PLAYERS } from "./schema";
 import { defaultRules } from "./house-rules";
+import { armsFor, colorOf } from "./race/parchis";
+import { assignColors, colorCount, type ColorWish } from "./colors";
 
 /** A question stays open, and its answer shown, at least this long: a second
  *  press of the same button never skips the step it just opened. */
@@ -39,6 +47,10 @@ export interface Player {
     /** Points from the question just asked. */
     gain: number;
     choice: number | null;
+    /** The side it plays for on the trivia wheel. */
+    side?: string;
+    /** The color they asked for; none keeps the game's standard. */
+    color?: ColorWish;
 }
 
 /** The last thing fired or scanned at sea, for the screens to play out. */
@@ -64,12 +76,26 @@ export interface Match {
     readonly kind: PartyKind;
     /** A quiz on one device: players answer one after another. */
     readonly turns: boolean;
-    readonly quiz: Quiz | null;
+    /** The questions asked; on the trivia wheel, added to as it spins. */
+    quiz: Quiz | null;
+    /** The trivia wheel's game, held by the server only. */
+    trivia: trivia.TriviaState | null;
     /** The house rules it is played by, whole and checked. */
     rules: HouseRules;
     /** The race games, whose rules live in `race`. */
     race: RaceState | null;
     chess: ChessState | null;
+    /** The card game, hands and all: only `shedView` of it ever leaves. */
+    shed: shed.ShedState | null;
+    /** The puzzle games, whose rules live in `memory` and `mines`. */
+    memory: memory.MemoryState | null;
+    mines: mines.MinesState | null;
+    /** What a puzzle is dealt from; a fresh one each round where left out. */
+    seed?: string;
+    /** Each seat's color in the round, by its place in the game's list. */
+    colors: number[];
+    /** Whether a seat that asked for no color is given a random one. */
+    readonly drawColors: boolean;
     phase: Phase;
     players: Player[];
     // Quiz
@@ -112,6 +138,13 @@ export interface Actor {
     readonly playerId: string | null;
 }
 
+/** Whether the game asks questions: a host runs it for any number of players. */
+export const isAsking = (kind: PartyKind): boolean => kind === "quiz" || kind === "trivia";
+
+/** The games one to four may play, every seat on the same footing. */
+export const isPuzzleKind = (kind: PartyKind): kind is "memory" | "mines" =>
+    kind === "memory" || kind === "mines";
+
 export function shapeOf(kind: PartyKind, rules?: HouseRules): grid.GridShape {
     return grid.gridShape(kind === "four", rules);
 }
@@ -121,22 +154,40 @@ export function maxPlayers(
 ): number {
     if (race.isRaceKind(match.kind))
         return race.raceSeats(match.rules ?? race.raceDefaults(match.kind));
-    if (match.kind !== "quiz") return 2;
+    if (match.kind === "shed") return Number(match.rules?.players ?? 4);
+    if (isPuzzleKind(match.kind))
+        return Number((match.rules ?? defaultRules(match.kind)).players);
+    if (!isAsking(match.kind)) return 2;
     return match.turns ? MAX_LOCAL_PLAYERS : MAX_QUIZ_PLAYERS;
 }
 
 export function createMatch(
     kind: PartyKind,
-    options: { quiz?: Quiz | null; turns?: boolean; rules?: HouseRules } = {}
+    options: {
+        quiz?: Quiz | null;
+        turns?: boolean;
+        rules?: HouseRules;
+        /** The questions the trivia wheel draws from. */
+        bank?: readonly trivia.BankQuestion[];
+        seed?: string;
+        drawColors?: boolean;
+    } = {}
 ): Match {
     const rules = options.rules ?? defaultRules(kind);
     return {
         rules,
         kind,
         chess: null,
+        memory: null,
+        mines: null,
+        seed: options.seed,
+        colors: [],
+        drawColors: options.drawColors ?? false,
         turns: options.turns ?? false,
-        quiz: options.quiz ?? null,
+        quiz: options.bank ? { title: "", questions: [] } : (options.quiz ?? null),
+        trivia: options.bank ? trivia.createTrivia(options.bank) : null,
         race: null,
+        shed: null,
         phase: "lobby",
         players: [],
         index: 0,
@@ -171,7 +222,11 @@ function copy(match: Match): Match {
         shots: [[...match.shots[0]], [...match.shots[1]]],
         arsenals: [match.arsenals[0], match.arsenals[1]],
         pings: [[...match.pings[0]], [...match.pings[1]]],
-        banks: [match.banks[0], match.banks[1]]
+        banks: [match.banks[0], match.banks[1]],
+        trivia: match.trivia && {
+            ...match.trivia,
+            sides: match.trivia.sides.map((side) => ({ ...side }))
+        }
     };
 }
 
@@ -179,11 +234,11 @@ function copy(match: Match): Match {
  *  board game starts by itself once both seats are filled. */
 export function joinMatch(
     match: Match,
-    player: { id: string; name: string; computer?: boolean },
+    player: { id: string; name: string; computer?: boolean; color?: ColorWish },
     now = Date.now()
 ): Match | null {
     if (match.players.length >= maxPlayers(match) || match.phase === "over") return null;
-    if (match.kind !== "quiz" && match.phase !== "lobby") return null;
+    if (!isAsking(match.kind) && match.phase !== "lobby") return null;
     const name = player.name.toLocaleLowerCase();
     if (match.players.some((other) => other.name.toLocaleLowerCase() === name)) return null;
     const next = copy(match);
@@ -193,9 +248,11 @@ export function joinMatch(
         computer: player.computer ?? false,
         score: 0,
         gain: 0,
-        choice: null
+        choice: null,
+        ...(player.color === undefined ? {} : { color: player.color })
     });
-    if (next.kind !== "quiz" && next.players.length === maxPlayers(next)) beginRound(next, now);
+    if (next.trivia && next.phase !== "lobby") trivia.seatSide(next, next.players.at(-1)!);
+    if (!isAsking(next.kind) && next.players.length === maxPlayers(next)) beginRound(next, now);
     return next;
 }
 
@@ -220,7 +277,37 @@ function pass(match: Match, now: number) {
     startTurn(match, now);
 }
 
-function beginRound(match: Match, now: number) {
+/** Settles who plays which color for the round about to start. */
+function colorRound(match: Match, rematch: boolean, random: () => number) {
+    // A bigger parchis table has a color for every arm of its board
+    const count =
+        match.kind === "parchis" ? armsFor(match.players.length) : colorCount(match.kind);
+    if (!count) return;
+    const seats = match.players.length;
+    const standard = match.players.map((_, seat) => {
+        // White moves first, so it follows the starter, which a rematch swaps
+        if (match.kind === "chess") return seat === match.starter ? 0 : 1;
+        const kept = rematch ? match.colors[seat] : undefined;
+        return kept ?? (match.kind === "parchis" ? colorOf(seats, seat) : seat);
+    });
+    match.colors = assignColors({
+        wishes: match.players.map((player) => player.color),
+        standard,
+        count,
+        draw: match.drawColors && !rematch,
+        opposite: match.kind === "parchis",
+        random
+    });
+    if (match.kind === "chess") match.starter = match.colors[1] === 0 ? 1 : 0;
+}
+
+function beginRound(
+    match: Match,
+    now: number,
+    rematch = false,
+    random: () => number = Math.random
+) {
+    colorRound(match, rematch, random);
     match.board = grid.emptyBoard(shapeOf(match.kind, match.rules));
     match.position = isBoardKind(match.kind) ? RULES[match.kind].start(match.starter, match.rules) : null;
     match.fleets = [null, null];
@@ -236,21 +323,43 @@ function beginRound(match: Match, now: number) {
     match.banks = [match.clockMs, match.clockMs];
     match.timedOut = false;
     match.race = race.isRaceKind(match.kind)
-        ? race.RACES[match.kind].start(maxPlayers(match), match.starter)
+        ? {
+              ...race.RACES[match.kind].start(maxPlayers(match), match.starter, match.rules),
+              colors: match.colors
+          }
         : null;
     match.phase = match.kind === "sea" ? "placing" : "playing";
     match.chess = null;
+    match.shed =
+        match.kind === "shed"
+            ? shed.startRound(match.players.length, match.starter, match.rules)
+            : null;
     if (match.kind === "chess") {
         chess.beginChess(match);
         match.banks = [match.clockMs, match.clockMs];
     }
+    const deal = [match.rules, match.players.length, match.starter] as const;
+    match.memory =
+        match.kind === "memory"
+            ? memory.startMemory(...deal, match.seed ?? freshSeed(), now)
+            : null;
+    match.mines =
+        match.kind === "mines" ? mines.startMines(...deal, match.seed ?? freshSeed(), now) : null;
     startTurn(match, now);
 }
 
 /** The clock and ending a chess match is played with. */
 const TURNS: chess.Turns = { stop: stopTurn, start: startTurn, finish };
 
-function ask(match: Match, index: number, now: number) {
+function ask(match: Match, index: number, now: number, random: () => number) {
+    if (match.trivia) {
+        const question = trivia.draw(match, random);
+        match.quiz = {
+            title: "",
+            questions: [...match.quiz!.questions.slice(0, index), question]
+        };
+        trivia.chooseEligible(match, index);
+    }
     match.index = index;
     match.phase = "question";
     match.answering = 0;
@@ -261,10 +370,20 @@ function ask(match: Match, index: number, now: number) {
     // In turns mode the clock starts when the player says they are ready
     match.askedAt = now;
     match.steppedAt = now;
-    match.deadline = match.turns ? null : now + (match.quiz?.questions[index]?.seconds ?? 0) * 1000;
+    match.deadline = null;
+    if (!match.turns) openAnswers(match, now);
+}
+
+/** Starts the question's time, after the wheel where this is its first showing. */
+function openAnswers(match: Match, now: number) {
+    match.askedAt = now + (match.trivia && match.answering === 0 ? SPIN_MS : 0);
+    const seconds = match.quiz?.questions[match.index]?.seconds ?? 0;
+    match.deadline = match.askedAt + seconds * 1000;
 }
 
 function reveal(match: Match, now: number) {
+    if (match.trivia)
+        trivia.settle(match, match.quiz?.questions[match.index]?.correct ?? []);
     match.phase = "reveal";
     match.steppedAt = now;
     match.deadline = null;
@@ -274,7 +393,8 @@ function reveal(match: Match, now: number) {
 function passTurn(match: Match, now: number) {
     match.deadline = null;
     match.answering += 1;
-    if (match.answering >= match.players.length) reveal(match, now);
+    if (match.answering >= (match.trivia?.eligible.length ?? match.players.length))
+        reveal(match, now);
 }
 
 /** Closes a question, or ends a board game, whose time ran out; null where
@@ -297,10 +417,15 @@ function answer(match: Match, playerId: string, choice: number, now: number): Ma
     const question = match.quiz?.questions[match.index];
     if (match.phase !== "question" || !question || match.deadline === null) return null;
     if (now > match.deadline || choice >= question.options.length) return null;
+    // Not before the wheel stops, nor once a teammate answered for the side
+    if (match.trivia && (now < match.askedAt || !trivia.mayAnswer(match, playerId))) return null;
     const next = copy(match);
     const player = next.players.find((each) => each.id === playerId);
     if (!player || player.choice !== null) return null;
-    if (next.turns && next.players[next.answering] !== player) return null;
+    const holder = next.trivia
+        ? next.trivia.eligible[next.answering]
+        : next.players[next.answering]?.id;
+    if (next.turns && holder !== playerId) return null;
     player.choice = choice;
     player.gain = quizPoints(
         question.correct.includes(choice),
@@ -308,11 +433,18 @@ function answer(match: Match, playerId: string, choice: number, now: number): Ma
         question.seconds * 1000,
         next.rules.speedBonus !== false
     );
-    player.score += player.gain;
+    // The wheel scores a side as the question closes
+    if (next.trivia) next.trivia.order = [...next.trivia.order, playerId];
+    else player.score += player.gain;
     if (next.turns) passTurn(next, now);
-    else if (next.players.every((each) => each.choice !== null)) reveal(next, now);
+    else if (everyoneAnswered(next)) reveal(next, now);
     return next;
 }
+
+const everyoneAnswered = (match: Match) =>
+    match.trivia
+        ? trivia.allAnswered(match)
+        : match.players.every((each) => each.choice !== null);
 
 function finish(match: Match, winner: grid.Seat | "draw", line: number[]) {
     match.phase = "over";
@@ -449,8 +581,52 @@ function advanceRace(
     next.race = state;
     if (state.winner !== null) {
         next.phase = "over";
+        for (const each of state.winners ?? [state.winner]) {
+            const player = next.players[each];
+            if (player) player.score += 1;
+        }
+    }
+    return next;
+}
+
+/** What a player does at the card table. */
+function playCard(
+    match: Match,
+    seat: number,
+    action: Extract<Action, { type: "card" }>
+): Match | null {
+    if (match.kind !== "shed" || match.phase !== "playing" || !match.shed || seat < 0) return null;
+    if (action.do === "play" && action.card === undefined) return null;
+    const state = shed.act(match.shed, seat, action as shed.CardAction, match.rules);
+    if (!state) return null;
+    const next = copy(match);
+    next.shed = state;
+    if (state.winner !== null) {
+        next.phase = "over";
         const winner = next.players[state.winner];
         if (winner) winner.score += 1;
+    }
+    return next;
+}
+
+/** The match after a puzzle's rules took a move, ended where they say so; null
+ *  where they refused it. */
+function puzzled(
+    match: Match,
+    state: { memory?: memory.MemoryState | null; mines?: mines.MinesState | null }
+): Match | null {
+    const played = state.memory ?? state.mines;
+    if (!played) return null;
+    const next = copy(match);
+    if (state.memory) next.memory = state.memory;
+    else next.mines = state.mines!;
+    if (played.winners) {
+        next.phase = "over";
+        // A win shared around the table counts for each who shares it
+        for (const seat of played.winners) {
+            const player = next.players[seat];
+            if (player) player.score += 1;
+        }
     }
     return next;
 }
@@ -460,14 +636,19 @@ function unseat(match: Match, playerId: string, now: number): Match | null {
     const next = copy(match);
     next.players = next.players.filter((player) => player.id !== playerId);
     if (next.players.length === match.players.length) return null;
-    if (next.kind !== "quiz") {
+    if (!isAsking(next.kind)) {
         next.phase = "lobby";
         next.race = null;
+        next.shed = null;
+        next.memory = null;
+        next.mines = null;
         next.winner = null;
         next.deadline = null;
         next.timedOut = false;
-    } else if (next.phase === "question" && next.players.every((each) => each.choice !== null))
-        reveal(next, now);
+    } else {
+        if (next.trivia) trivia.unseatSide(next, playerId);
+        if (next.phase === "question" && everyoneAnswered(next)) reveal(next, now);
+    }
     return next;
 }
 
@@ -483,10 +664,19 @@ export function act(
     const seat = index === 0 || index === 1 ? (index as grid.Seat) : null;
     switch (action.type) {
         case "start": {
-            if (!actor.host || match.kind !== "quiz" || match.phase !== "lobby") return null;
+            if (!actor.host || match.phase !== "lobby") return null;
+            // A card table may be dealt before every chair is taken
+            if (match.kind === "shed") {
+                if (match.players.length < 2) return null;
+                const dealt = copy(match);
+                beginRound(dealt, now);
+                return dealt;
+            }
+            if (!isAsking(match.kind)) return null;
             if (!match.quiz || match.players.length === 0) return null;
             const next = copy(match);
-            ask(next, 0, now);
+            if (next.trivia && !trivia.formSides(next)) return null;
+            ask(next, 0, now, random);
             return next;
         }
         case "next": {
@@ -496,28 +686,38 @@ export function act(
             const next = copy(match);
             // During a question the host skips the rest of its time
             if (match.phase === "question") reveal(next, now);
-            else if (match.index + 1 < match.quiz.questions.length) ask(next, match.index + 1, now);
+            else if (next.trivia) {
+                if (trivia.finished(next)) next.phase = "over";
+                else {
+                    trivia.passWheel(next);
+                    ask(next, match.index + 1, now, random);
+                }
+            } else if (match.index + 1 < match.quiz.questions.length)
+                ask(next, match.index + 1, now, random);
             else next.phase = "over";
             return next;
         }
         case "ready": {
             if (!match.turns || match.phase !== "question" || match.deadline !== null) return null;
             const next = copy(match);
-            next.askedAt = now;
-            next.deadline = now + (next.quiz?.questions[next.index]?.seconds ?? 0) * 1000;
+            openAnswers(next, now);
             return next;
         }
         case "rematch": {
             if (match.phase !== "over") return null;
             // Either player may ask for another board; only the host restarts a quiz
-            if (!actor.host && (match.kind === "quiz" || index < 0)) return null;
+            if (!actor.host && (isAsking(match.kind) || index < 0)) return null;
             const next = copy(match);
-            if (next.kind === "quiz") {
+            if (isAsking(next.kind)) {
                 for (const player of next.players) player.score = 0;
-                ask(next, 0, now);
-            } else if (next.players.length === maxPlayers(next)) {
+                if (next.trivia && !trivia.formSides(next)) return null;
+                ask(next, 0, now, random);
+            } else if (
+                next.players.length === maxPlayers(next) ||
+                (next.kind === "shed" && next.players.length >= 2)
+            ) {
                 next.starter = next.starter === 0 ? 1 : 0;
-                beginRound(next, now);
+                beginRound(next, now, true, random);
             } else return null;
             return next;
         }
@@ -527,8 +727,23 @@ export function act(
         case "leave":
             // The host ends the match instead
             return actor.host || !actor.playerId ? null : unseat(match, actor.playerId, now);
+        case "color": {
+            const count = colorCount(match.kind);
+            if (!count || index < 0 || (match.phase !== "lobby" && match.phase !== "over"))
+                return null;
+            const { color } = action;
+            // Whoever holds a color keeps it until they let it go
+            const held = (player: Player, seat: number) => seat !== index && player.color === color;
+            if (typeof color === "number" && (color >= count || match.players.some(held)))
+                return null;
+            const next = copy(match);
+            next.players[index]!.color = color;
+            return next;
+        }
         case "answer":
             return actor.playerId ? answer(match, actor.playerId, action.choice, now) : null;
+        case "card":
+            return playCard(match, index, action);
         case "roll":
             return index < 0 ? null : advanceRace(match, index, null, random);
         case "move":
@@ -549,6 +764,23 @@ export function act(
             next.rules = rules;
             return next;
         }
+        case "flip":
+            if (match.phase !== "playing" || !match.memory) return null;
+            return puzzled(match, {
+                memory: memory.flipCard(match.memory, index, action.card, now)
+            });
+        case "power": {
+            if (match.phase !== "playing" || !match.memory) return null;
+            const { power, card } = action;
+            return puzzled(match, {
+                memory: memory.spendPower(match.memory, index, power, card, now, random)
+            });
+        }
+        case "dig":
+            if (match.phase !== "playing" || !match.mines) return null;
+            return puzzled(match, {
+                mines: mines.digMines(match.mines, index, action.cell, action.do, now)
+            });
         case "place":
             return seat === null ? null : place(match, seat, action.ships, now);
         case "shoot":
@@ -557,8 +789,9 @@ export function act(
             // Set between games only: a running clock is never changed under anyone
             // The race games are not played on a clock, and a chess clock is one
             // of its rules, with an increment
-            if (!actor.host || match.kind === "quiz" || match.kind === "chess") return null;
-            if (race.isRaceKind(match.kind)) return null;
+            if (!actor.host || isAsking(match.kind) || match.kind === "chess") return null;
+            if (race.isRaceKind(match.kind) || match.kind === "shed" || isPuzzleKind(match.kind))
+                return null;
             if (match.phase !== "lobby" && match.phase !== "over") return null;
             const next = copy(match);
             next.clockMs = action.minutes * 60_000;
@@ -579,6 +812,7 @@ export interface PublicPlayer {
     readonly name: string;
     readonly score: number;
     readonly computer: boolean;
+    readonly color?: ColorWish;
 }
 
 export interface QuestionView {
@@ -622,6 +856,8 @@ export interface MatchView {
     readonly kind: PartyKind;
     readonly rules: HouseRules;
     readonly chess: ChessState | null;
+    /** Each seat's color; empty until a round starts. */
+    readonly colors: readonly number[];
     readonly phase: Phase;
     readonly turns: boolean;
     readonly title: string | null;
@@ -644,6 +880,9 @@ export interface MatchView {
     readonly board: readonly grid.Cell[];
     readonly position: Position | null;
     readonly race: RaceState | null;
+    readonly shed: shed.ShedView | null;
+    readonly memory: memory.MemoryView | null;
+    readonly mines: mines.MinesView | null;
     /** How many may play. */
     readonly seats: number;
     readonly sides: readonly [SeaSide, SeaSide] | null;
@@ -655,6 +894,8 @@ export interface MatchView {
     /** Null where the game has no clock. */
     readonly clock: Clock | null;
     readonly timedOut: boolean;
+    /** Null but on the trivia wheel, once it starts. */
+    readonly trivia: trivia.TriviaView | null;
 }
 
 function questionView(match: Match, now: number): QuestionView | null {
@@ -665,12 +906,15 @@ function questionView(match: Match, now: number): QuestionView | null {
     const closed = match.phase === "reveal";
     return {
         index: match.index,
-        total: match.quiz!.questions.length,
+        total: match.trivia ? Number(match.rules.rounds) : match.quiz!.questions.length,
         text: hidden ? "" : question.text,
         options: hidden ? [] : question.options,
         image: hidden ? null : question.image,
         seconds: question.seconds,
-        remainingMs: match.deadline === null ? null : Math.max(0, match.deadline - now),
+        remainingMs:
+            match.deadline === null
+                ? null
+                : Math.min(question.seconds * 1000, Math.max(0, match.deadline - now)),
         answered: match.players.filter((player) => player.choice !== null).length,
         correct: closed ? question.correct : null,
         counts: closed
@@ -697,7 +941,7 @@ function seaSide(match: Match, seat: grid.Seat, viewer: grid.Seat | null): SeaSi
 }
 
 function clockView(match: Match, now: number): Clock | null {
-    if (match.kind === "quiz" || !match.clockMs) return null;
+    if (isAsking(match.kind) || !match.clockMs) return null;
     const running = match.phase === "playing" && match.deadline !== null ? match.turn : null;
     const left = (seat: grid.Seat) => {
         if (running === seat) return Math.max(0, match.deadline! - now);
@@ -711,7 +955,7 @@ const ranked = (players: readonly Player[]) => [...players].sort((a, b) => b.sco
 
 /** The players `actor` is sent, see `MatchView.players`. */
 function listed(match: Match, actor: Actor, me: Player | undefined): readonly Player[] {
-    if (match.kind !== "quiz" || actor.host) return match.players;
+    if (!isAsking(match.kind) || actor.host) return match.players;
     if (match.phase === "question") return me ? [me] : [];
     const all = match.phase === "lobby" ? match.players : ranked(match.players);
     const first = all.slice(0, STANDINGS);
@@ -724,7 +968,9 @@ export function viewFor(match: Match, actor: Actor, now: number): MatchView {
     const index = match.players.findIndex((player) => player.id === actor.playerId);
     const me = match.players[index];
     const seat =
-        match.kind !== "quiz" && (index === 0 || index === 1) ? (index as grid.Seat) : null;
+        !isAsking(match.kind) && (index === 0 || index === 1) ? (index as grid.Seat) : null;
+    // A puzzle seats up to four, so its seat is not one of a board game's two
+    const chair = index < 0 ? null : index;
     // A question's points are not known until it closes
     const open = match.phase === "question";
     const placed = me && (match.phase === "reveal" || match.phase === "over");
@@ -732,13 +978,15 @@ export function viewFor(match: Match, actor: Actor, now: number): MatchView {
         kind: match.kind,
         rules: match.rules,
         chess: match.chess,
+        colors: match.colors,
         phase: match.phase,
         turns: match.turns,
-        title: match.quiz?.title ?? null,
-        players: listed(match, actor, me).map(({ id, name, score, gain, computer }) => ({
+        title: match.quiz?.title || null,
+        players: listed(match, actor, me).map(({ id, name, score, gain, computer, color }) => ({
+            ...(color === undefined ? {} : { color }),
             id,
             name,
-            score: open ? score - gain : score,
+            score: open && !match.trivia ? score - gain : score,
             computer
         })),
         playerCount: match.players.length,
@@ -755,6 +1003,9 @@ export function viewFor(match: Match, actor: Actor, now: number): MatchView {
         board: match.board,
         position: match.position,
         race: match.race,
+        shed: match.shed && shed.shedView(match.shed, index < 0 ? null : index, match.rules),
+        memory: match.memory ? memory.memoryView(match.memory, chair, now) : null,
+        mines: match.mines ? mines.minesView(match.mines, chair, now) : null,
         seats: maxPlayers(match),
         sides: match.kind === "sea" ? [seaSide(match, 0, seat), seaSide(match, 1, seat)] : null,
         turn: match.turn,
@@ -763,6 +1014,10 @@ export function viewFor(match: Match, actor: Actor, now: number): MatchView {
         last: match.last,
         strike: match.strike,
         clock: clockView(match, now),
-        timedOut: match.timedOut
+        timedOut: match.timedOut,
+        trivia:
+            match.trivia && match.phase !== "lobby"
+                ? trivia.triviaView(match, actor, now, STANDINGS)
+                : null
     };
 }

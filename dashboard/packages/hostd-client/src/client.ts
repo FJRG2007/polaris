@@ -294,7 +294,10 @@ export class HostdClient {
             | "ssh-confirm"
             | "ssh-off"
             | "reserve-on"
-            | "reserve-off",
+            | "reserve-off"
+            | "watchdog-on"
+            | "watchdog-off"
+            | "disk-repair",
         target: { package?: string; version?: string; apply?: string; ports?: string[] } = {}
     ): Promise<{ exitCode: number; output: string } | "busy" | "timeout" | null> {
         const response = await this.call(
@@ -339,6 +342,34 @@ export class HostdClient {
         return {
             present: parsed.present === true,
             output: typeof parsed.output === "string" ? parsed.output : ""
+        };
+    }
+
+    /**
+     * One of the Starlink dish's reads, asked from the host's network, for when
+     * a private network covers the dish's address inside the dashboard. `reply`
+     * is null when the dish did not answer; the whole answer is null from a
+     * daemon that predates the call.
+     */
+    public async starlinkDish(request: "status" | "history"): Promise<{
+        shadowed: boolean;
+        reply: Uint8Array | null;
+        grpcStatus: number | null;
+    } | null> {
+        const response = await this.call("POST", "/v1/host/dish", JSON.stringify({ request }));
+        if (response.status === 404) return null;
+        if (response.status !== 200) {
+            throw new Error(`hostd dish reading failed (${response.status})`);
+        }
+        const parsed = JSON.parse(response.body) as {
+            shadowed?: unknown;
+            reply?: unknown;
+            grpcStatus?: unknown;
+        };
+        return {
+            shadowed: parsed.shadowed === true,
+            reply: typeof parsed.reply === "string" ? Buffer.from(parsed.reply, "hex") : null,
+            grpcStatus: typeof parsed.grpcStatus === "number" ? parsed.grpcStatus : null
         };
     }
 
@@ -715,6 +746,7 @@ export class HostdClient {
         options: {
             readonly target?: string;
             readonly buildArgs?: Readonly<Record<string, string>>;
+            readonly noCache?: boolean;
         } = {}
     ): Promise<IncomingMessage> {
         const args =
@@ -726,6 +758,7 @@ export class HostdClient {
             // caller checks its capability before asking for either.
             ...(options.target ? { "x-polaris-target": options.target } : {}),
             ...(args ? { "x-polaris-build-args": asciiJson(args) } : {}),
+            ...(options.noCache ? { "x-polaris-no-cache": "1" } : {}),
             "content-type": "application/x-tar",
             "x-polaris-tag": tag,
             "x-polaris-dockerfile": dockerfile,

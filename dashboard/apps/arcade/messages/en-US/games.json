@@ -77,6 +77,36 @@
             "name": "Game of the Goose",
             "summary": "From goose to goose, all the way to square 63.",
             "aliases": "goose, oca, la oca, juego de la oca, dice race"
+        },
+        "prism-rush": {
+            "name": "Prism Rush",
+            "summary": "Match colors and numbers, and empty your hand first.",
+            "aliases": "uno, crazy eights, ocho loco, cartas, card game, shedding, last card"
+        },
+        "trivia": {
+            "name": "Trivia wheel",
+            "summary": "Spin the wheel, answer, collect every token.",
+            "aliases": "trivia, wheel, categories, questions, preguntas, saber, concurso"
+        },
+        "twin-cards": {
+            "name": "Twin Cards",
+            "summary": "Turn cards over and find the pairs.",
+            "aliases": "memory, concentration, pairs, matching, memoria, parejas"
+        },
+        "mine-scout": {
+            "name": "Mine Scout",
+            "summary": "Clear the field without digging a mine.",
+            "aliases": "minesweeper, mines, buscaminas, minas"
+        },
+        "tidepool": {
+            "name": "Tide Pool",
+            "summary": "Eat, grow and split in a pool full of hungry creatures, against the computer or in a room.",
+            "aliases": "agar, eat and grow, grow, blobs, cells, comer y crecer, charca"
+        },
+        "firefly-maze": {
+            "name": "Firefly Maze",
+            "summary": "Gather the dew of a hedge maze while the toads hunt you. Alone, together or versus.",
+            "aliases": "pacman, pac, maze, chase, comecocos, laberinto, luciérnagas"
         }
     },
     "invite": "Invite to play",
@@ -150,6 +180,20 @@
     "phonePadIntro": "Control a game open on another screen",
     "multiplayerBadge": "Multiplayer",
     "party": {
+        "over": {
+            "won1": "Flawless. Nobody saw that coming.",
+            "won2": "That's how it's done.",
+            "won3": "Victory is yours. Take a bow.",
+            "lost1": "So close. Next one is yours.",
+            "lost2": "Shake it off and go again.",
+            "lost3": "They got you this time.",
+            "winner1": "{name} takes the crown!",
+            "winner2": "All hail {name}!",
+            "winner3": "{name} was unstoppable.",
+            "draw1": "Nobody blinked.",
+            "draw2": "Perfectly matched.",
+            "draw3": "Call it even, for now."
+        },
         "card": "Shared screen, phones or one device",
         "back": "Back",
         "allGames": "All games",
@@ -169,6 +213,10 @@
             "computer": {
                 "title": "Against the computer",
                 "body": "Play on your own."
+            },
+            "solo": {
+                "title": "On your own",
+                "body": "Beat your best time."
             }
         },
         "guests": "Let people without an account join",
@@ -191,10 +239,10 @@
         "remove": "Remove {name}",
         "end": "End game",
         "endTitle": "End this game?",
-        "endBody": "Everyone in it is sent out.",
+        "endBody": "Everyone in it is sent out. Leaving a started match counts as a loss.",
         "leave": "Leave",
         "leaveTitle": "Leave this game?",
-        "leaveBody": "You lose your place and your points.",
+        "leaveBody": "You lose your place and your points. Leaving a started match counts as a loss.",
         "quitBody": "The game in progress is lost.",
         "signIn": "Sign in",
         "imageMissing": "The image could not be loaded.",
@@ -305,8 +353,11 @@
             "dots": "Take turns drawing one line between two dots. Close the fourth side of a box to claim it and play again. Most boxes wins.",
             "mancala": "Pick one of your pits and its stones are sown one by one around the board. End in your store to play again. End in your own empty pit to capture the stones across. Most stones in the store wins.",
             "chess": "White moves first. Each piece has its own way of moving; give check to the king so that it cannot escape and you win. Castling, en passant and promotion are all there. A draw comes from stalemate, the same position three times, fifty moves with no capture or pawn move, or too little material to mate.",
-            "parchis": "Throw a five to bring a pawn out. Landing on a rival sends it home and gives you 20 squares; reaching the goal gives 10. Gray squares are safe, two pawns of one color block the way, and a third six in a row sends your last pawn home.",
-            "goose": "The dice move your pawn. From a goose you jump to the next one and throw again. Bridges and dice carry you across, the inn, the well and the prison make you wait, the maze and death send you back. First to reach square 63 wins."
+            "parchis": "Throw a five to bring a pawn out. Landing on a rival sends it home and gives you 20 squares; reaching the goal gives 10. Starred squares are safe, two pawns of one color block the way, and a third six in a row sends your last pawn home.",
+            "goose": "The dice move your pawn. From a goose you jump to the next one and throw again. Bridges and dice carry you across, the inn, the well and the prison make you wait, the maze and death send you back. First to reach square 63 wins.",
+            "shed": "Play a card matching the color or the mark on top, or a wild. Draw if you cannot. Call when you are down to your last card: whoever catches you first makes you draw two. The first with no cards wins the round and scores what the others hold.",
+            "memory": "Turn two cards over. If they match, you keep them; if not, remember where they were. Most pairs wins, or in a race, the first to find them all.",
+            "mines": "Each number counts the mines touching its cell. Dig every other cell. Flag with the right button, a long press or F; press a number whose flags are all placed to open the rest around it."
         },
         "noTouch": "Ships cannot touch, not even at the corners.",
         "shipName": "Ship of {length} cells",
@@ -332,7 +383,7 @@
         "pingFound": "Sonar: something is there",
         "pingClear": "Sonar: clear water",
         "pingMade": "Sonar ping",
-        "shipsLeft": "Ships afloat: {count}",
+        "shipsLeft": "Ships afloat: {count} of {total}",
         "clockTitle": "Time per player",
         "clockOff": "No clock",
         "minutes": "{count} min",
@@ -414,7 +465,25 @@
             "next": "Next move",
             "latest": "Latest move",
             "pgn": "PGN",
-            "download": "Download"
+            "download": "Download",
+            "clocks": {
+                "timed": "{minutes} min + {seconds} s per move",
+                "plain": "{minutes} min, no time added",
+                "bullet": "Bullet",
+                "bulletHint": "No time to think",
+                "blitz": "Blitz",
+                "blitzHint": "A fast game",
+                "rapid": "Rapid",
+                "rapidHint": "Time to plan",
+                "classical": "Classical",
+                "classicalHint": "A long, careful game",
+                "noneHint": "Think as long as you like",
+                "custom": "Custom",
+                "customHint": "Set your own time",
+                "minutes": "Minutes per player",
+                "increment": "Seconds added per move",
+                "range": "Enter {min} to {max}"
+            }
         },
         "race": {
             "roll": "Roll",
@@ -439,7 +508,8 @@
                 "dice": "Dice to dice, roll again!",
                 "leave": "A pawn leaves home.",
                 "stuck": "No move possible."
-            }
+            },
+            "teamWins": "{first} and {second} win!"
         },
         "tutorial": {
             "title": "Tutorial",
@@ -571,6 +641,156 @@
                         "text": "Scores add up after each question. Press Next.",
                         "done": "The highest total wins."
                     }
+                },
+                "parchis": {
+                    "leave": {
+                        "text": "You rolled a 5. A five brings a pawn out. Press it.",
+                        "done": "Your pawn is out on your start square."
+                    },
+                    "move": {
+                        "text": "You rolled a 3. Press your pawn to move it.",
+                        "done": "Pawns move the number shown, along the track."
+                    },
+                    "capture": {
+                        "text": "Land on your rival's pawn to capture it.",
+                        "done": "It goes back home, and you win 20 squares."
+                    },
+                    "bonus": {
+                        "text": "Now move those 20 squares with your pawn.",
+                        "done": "A captured pawn always pays 20 squares."
+                    },
+                    "safe": {
+                        "text": "Move onto the safe square your rival is on.",
+                        "done": "No capture on a safe square: both stay."
+                    },
+                    "barrier": {
+                        "text": "Put your second pawn next to the first one.",
+                        "done": "Two of yours make a barrier: nobody passes."
+                    },
+                    "goal": {
+                        "text": "Take your leading pawn into the goal.",
+                        "done": "Home pays 10 squares. Four pawns home wins."
+                    }
+                },
+                "goose": {
+                    "roll": {
+                        "text": "Press Roll to move your pawn.",
+                        "done": "Your pawn moves as far as the die says."
+                    },
+                    "goose": {
+                        "text": "Roll again. A goose square is within reach.",
+                        "done": "Goose to goose: you jump on and throw again."
+                    },
+                    "bridge": {
+                        "text": "Roll to reach the bridge.",
+                        "done": "The bridge carries you across. Throw again."
+                    },
+                    "inn": {
+                        "text": "Roll. Your pawn is close to the inn.",
+                        "done": "At the inn you miss one turn."
+                    },
+                    "prison": {
+                        "text": "Roll. The prison is just ahead.",
+                        "done": "In prison you miss two turns."
+                    },
+                    "death": {
+                        "text": "Roll. Watch out for the skull.",
+                        "done": "Death sends you back to square 1."
+                    },
+                    "finish": {
+                        "text": "Roll to reach square 63.",
+                        "done": "You win. Rolling past 63 bounces you back."
+                    }
+                },
+                "chess": {
+                    "pawn": {
+                        "text": "Pawns go forward. Move this one two squares.",
+                        "done": "From then on it moves one square at a time."
+                    },
+                    "knight": {
+                        "text": "The knight moves in an L. Develop it.",
+                        "done": "Knights are the only pieces that jump."
+                    },
+                    "bishop": {
+                        "text": "Bishops run diagonally. Bring yours out.",
+                        "done": "A bishop stays on one color all game."
+                    },
+                    "capture": {
+                        "text": "Pawns capture diagonally. Take that pawn.",
+                        "done": "The captured piece leaves the board."
+                    },
+                    "check": {
+                        "text": "Give check: aim your bishop at the king.",
+                        "done": "The king is in check and must answer."
+                    },
+                    "castling": {
+                        "text": "Castle: pick the king, then move it two squares.",
+                        "done": "The king is safe and the rook joins in."
+                    },
+                    "enPassant": {
+                        "text": "Their pawn just passed yours. Capture it.",
+                        "done": "En passant, allowed only right away."
+                    },
+                    "promotion": {
+                        "text": "Take the corner rook with your pawn, pick a queen.",
+                        "done": "A pawn on the last row becomes a new piece."
+                    },
+                    "mate": {
+                        "text": "Finish it: your queen can give checkmate.",
+                        "done": "Checkmate: the king cannot escape. You win."
+                    }
+                },
+                "shed": {
+                    "match": {
+                        "text": "A card goes on top if it shares the color or the number. Play your Ruby 8.",
+                        "done": "That is it. Empty your hand before everyone else."
+                    },
+                    "draw": {
+                        "text": "Nothing matches. Press the face-down pile to draw.",
+                        "done": "If the card you draw fits, you may play it at once."
+                    },
+                    "wild": {
+                        "text": "A wild goes on anything. Play it, then choose Sun.",
+                        "done": "Now everyone has to follow Sun."
+                    },
+                    "call": {
+                        "text": "You have two cards and one fits. Call your last card before playing it.",
+                        "done": "Forget, and whoever catches you makes you draw two."
+                    }
+                },
+                "trivia": {
+                    "answer": {
+                        "text": "The wheel picked a category. Press the right answer.",
+                        "done": "A right answer scores and wins that category's token."
+                    },
+                    "token": {
+                        "text": "Collect every token to win. Press Next.",
+                        "done": "The wheel spins again for the next question."
+                    }
+                },
+                "memory": {
+                    "flip": {
+                        "text": "Turn a card over to see what it hides.",
+                        "done": "Remember what it is and where it is."
+                    },
+                    "pair": {
+                        "text": "This card is its twin. Turn it over too.",
+                        "done": "A pair! It is yours, and you play again."
+                    }
+                },
+                "mines": {
+                    "dig": {
+                        "text": "Dig anywhere to start: the first dig is always safe.",
+                        "done": "Each number counts the mines touching it."
+                    },
+                    "flag": {
+                        "text": "One mine sits here. Choose Flag, then mark it.",
+                        "done": "A flag keeps you from digging it by mistake."
+                    },
+                    "chord": {
+                        "text": "This 1 already has its flag. Press it to open around.",
+                        "done": "That is a chord: it clears the rest at once."
+                    }
                 }
             }
         },
@@ -635,13 +855,71 @@
                     "captureBonus": "A capture counts 20",
                     "homeBonus": "Reaching the goal counts 10",
                     "barriers": "Two pawns block the way",
-                    "threeSixes": "A third six is punished"
+                    "threeSixes": "A third six is punished",
+                    "startOut": "Start with pawns out",
+                    "splitBonus": "Split a capture's 20 in two",
+                    "doublesOpen": "A double opens your barrier",
+                    "captureAtExit": "Leaving home captures a rival",
+                    "allOutSix": "A six with all pawns out",
+                    "teams": "Partners across (4, 6 or 8)"
                 },
                 "goose": {
                     "players": "Players",
                     "dice": "Dice",
                     "death": "Death sends you to the start",
                     "bounce": "Bounce back past the end"
+                },
+                "shed": {
+                    "players": "Players",
+                    "cards": "Cards dealt",
+                    "scoring": "Match length",
+                    "challenge": "Challenge a wild +4",
+                    "stackTwo": "Stack +2 on +2",
+                    "stackFour": "Stack +4 on +4",
+                    "twoOnFour": "Stack +2 on +4",
+                    "fourOnTwo": "Stack +4 on +2",
+                    "jumpIn": "Jump in with a twin card",
+                    "sevenZero": "7 swaps and 0 rotates hands",
+                    "drawUntil": "Draw until you can play",
+                    "forcePlay": "A drawn card must be played"
+                },
+                "trivia": {
+                    "goal": "Goal",
+                    "play": "Turns",
+                    "rounds": "Questions at most",
+                    "seconds": "Seconds per question",
+                    "difficulty": "Difficulty",
+                    "teams": "Teams",
+                    "teamAnswer": "Team's answer",
+                    "speedBonus": "Faster answers score more",
+                    "geography": "Geography",
+                    "history": "History",
+                    "science": "Science",
+                    "sports": "Sports",
+                    "entertainment": "Arts and fun",
+                    "general": "General knowledge"
+                },
+                "memory": {
+                    "players": "Players",
+                    "mode": "Play",
+                    "size": "Cards",
+                    "theme": "Deck",
+                    "keepTurn": "A match plays again",
+                    "powers": "Power-ups",
+                    "daily": "Daily board"
+                },
+                "mines": {
+                    "players": "Players",
+                    "mode": "Play",
+                    "difficulty": "Difficulty",
+                    "width": "Width",
+                    "height": "Height",
+                    "mines": "Mines",
+                    "lives": "Lives",
+                    "hex": "Hexagonal cells",
+                    "noGuess": "Never needs a guess",
+                    "questions": "Question marks",
+                    "daily": "Daily field"
                 }
             },
             "values": {
@@ -685,9 +963,9 @@
                 },
                 "dots": {
                     "size": {
-                        "5": "5",
                         "3": "3",
                         "4": "4",
+                        "5": "5",
                         "6": "6",
                         "8": "8"
                     }
@@ -702,7 +980,11 @@
                     "players": {
                         "2": "2",
                         "3": "3",
-                        "4": "4"
+                        "4": "4",
+                        "5": "5",
+                        "6": "6",
+                        "7": "7",
+                        "8": "8"
                     },
                     "dice": {
                         "one": "One die",
@@ -711,6 +993,16 @@
                     "leave": {
                         "five": "A 5",
                         "fiveOrSix": "A 5 or a 6"
+                    },
+                    "startOut": {
+                        "0": "0",
+                        "1": "1",
+                        "2": "2",
+                        "4": "4"
+                    },
+                    "allOutSix": {
+                        "seven": "Counts 7",
+                        "twelve": "Counts 12"
                     }
                 },
                 "goose": {
@@ -722,6 +1014,85 @@
                     "dice": {
                         "one": "One die",
                         "two": "Two dice"
+                    }
+                },
+                "shed": {
+                    "scoring": {
+                        "match": "To 500 points",
+                        "round": "One round"
+                    }
+                },
+                "trivia": {
+                    "goal": {
+                        "tokens": "Every token",
+                        "points": "Most points"
+                    },
+                    "play": {
+                        "all": "All at once",
+                        "takeTurns": "In turns"
+                    },
+                    "rounds": {
+                        "10": "10",
+                        "20": "20",
+                        "30": "30",
+                        "40": "40"
+                    },
+                    "seconds": {
+                        "10": "10",
+                        "20": "20",
+                        "30": "30",
+                        "60": "60"
+                    },
+                    "difficulty": {
+                        "mixed": "Mixed",
+                        "easy": "Easy",
+                        "medium": "Medium",
+                        "hard": "Hard"
+                    },
+                    "teams": {
+                        "2": "2 teams",
+                        "3": "3 teams",
+                        "4": "4 teams",
+                        "off": "No teams"
+                    },
+                    "teamAnswer": {
+                        "first": "First answer",
+                        "majority": "Most chosen"
+                    }
+                },
+                "memory": {
+                    "mode": {
+                        "turns": "Take turns",
+                        "race": "Race"
+                    },
+                    "size": {
+                        "4x4": "16",
+                        "4x3": "12",
+                        "6x4": "24",
+                        "6x6": "36"
+                    },
+                    "theme": {
+                        "animals": "Animals",
+                        "food": "Food",
+                        "space": "Space",
+                        "shapes": "Shapes"
+                    }
+                },
+                "mines": {
+                    "mode": {
+                        "coop": "Together",
+                        "race": "Race",
+                        "battle": "Battle"
+                    },
+                    "difficulty": {
+                        "beginner": "Beginner",
+                        "intermediate": "Intermediate",
+                        "expert": "Expert",
+                        "custom": "Custom"
+                    },
+                    "lives": {
+                        "one": "1",
+                        "three": "3"
                     }
                 }
             }
@@ -736,6 +1107,222 @@
             "busy": "The game could not start in this call. Try again.",
             "old": "This Polaris needs an update to play this game in a call.",
             "retry": "Try again"
+        },
+        "shed": {
+            "card": "{color} {face}",
+            "faces": {
+                "skip": "Skip",
+                "reverse": "Reverse",
+                "two": "+2",
+                "wild": "Wild",
+                "four": "Wild +4"
+            },
+            "colors": {
+                "ruby": "Ruby",
+                "sun": "Sun",
+                "leaf": "Leaf",
+                "wave": "Wave"
+            },
+            "drawPile": "Draw a card, {count} left",
+            "top": "On top: {card}",
+            "colorNow": "Color: {color}",
+            "clockwise": "Play goes clockwise",
+            "counterclockwise": "Play goes counterclockwise",
+            "cards": "Cards: {count}",
+            "points": "Points: {count}",
+            "owed": "Cards to draw: {count}.",
+            "call": "Last card!",
+            "catch": "Catch {name}",
+            "take": "Draw {count}",
+            "challenge": "Challenge",
+            "pass": "Keep it",
+            "nextRound": "Next round",
+            "pickColor": "Pick a color",
+            "pickPlayer": "Whose hand do you take?",
+            "cancel": "Cancel",
+            "yourHand": "Your hand, cards: {count}",
+            "events": {
+                "deal": "The cards are dealt.",
+                "play": "{name} played.",
+                "jump": "{name} jumped in!",
+                "skip": "{target} misses a turn.",
+                "reverse": "Play turns around.",
+                "penalty": "{target} draws and misses a turn.",
+                "draw": "{name} drew.",
+                "pass": "{name} kept the card.",
+                "reshuffle": "The discards are shuffled back.",
+                "swap": "{name} swaps hands with {target}.",
+                "rotate": "Every hand moves one seat.",
+                "call": "{name}: last card!",
+                "catch": "{target} did not call and draws two.",
+                "bluff": "Caught bluffing: {target} draws.",
+                "honest": "No bluff: two more cards.",
+                "round": "{name} takes the round."
+            }
+        },
+        "trivia": {
+            "spinning": "Spinning the wheel…",
+            "tokens": "{count} of {total} tokens",
+            "team": "Team {number}",
+            "notYourAnswer": "Not yours to answer this time.",
+            "needPlayers": "Teams need at least {count} players.",
+            "ownQuestions": "Add your own questions",
+            "noOwn": "Only the built-in ones",
+            "categories": {
+                "geography": "Geography",
+                "history": "History",
+                "science": "Science",
+                "sports": "Sports",
+                "entertainment": "Arts and fun",
+                "general": "General knowledge",
+                "custom": "Your questions"
+            }
+        },
+        "puzzle": {
+            "allPlay": "Everyone plays",
+            "cleared": "Cleared!",
+            "time": "Time {time}",
+            "best": "Best {time}",
+            "watching": "Each player sees only their own board here."
+        },
+        "memory": {
+            "find": "Find every pair",
+            "moves": "Moves: {count}",
+            "bestMoves": "Fewest moves: {count}",
+            "pairs": "{name}: {count} pairs",
+            "card": "Card {number}",
+            "frozen": "You are frozen for a moment.",
+            "powers": {
+                "peek": "Peek",
+                "shuffle": "Shuffle",
+                "freeze": "Freeze"
+            },
+            "powerHints": {
+                "peek": "See one card that only you are shown.",
+                "shuffle": "Move the cards still in play around.",
+                "freeze": "Make your rivals wait."
+            },
+            "faces": {
+                "animals": {
+                    "0": "Fox",
+                    "1": "Cat",
+                    "2": "Dog",
+                    "3": "Bear",
+                    "4": "Panda",
+                    "5": "Rabbit",
+                    "6": "Lion",
+                    "7": "Tiger",
+                    "8": "Frog",
+                    "9": "Owl",
+                    "10": "Penguin",
+                    "11": "Chick",
+                    "12": "Pig",
+                    "13": "Cow",
+                    "14": "Koala",
+                    "15": "Raccoon",
+                    "16": "Mouse",
+                    "17": "Monkey"
+                },
+                "food": {
+                    "0": "Apple",
+                    "1": "Banana",
+                    "2": "Cherries",
+                    "3": "Carrot",
+                    "4": "Watermelon",
+                    "5": "Grapes",
+                    "6": "Strawberry",
+                    "7": "Bread",
+                    "8": "Cheese",
+                    "9": "Fried egg",
+                    "10": "Ice cream",
+                    "11": "Cupcake",
+                    "12": "Pizza",
+                    "13": "Lemon",
+                    "14": "Mushroom",
+                    "15": "Fish",
+                    "16": "Avocado",
+                    "17": "Donut"
+                },
+                "space": {
+                    "0": "Rocket",
+                    "1": "Ringed planet",
+                    "2": "Blue planet",
+                    "3": "Red planet",
+                    "4": "Crescent moon",
+                    "5": "Sun",
+                    "6": "Comet",
+                    "7": "Flying saucer",
+                    "8": "Alien",
+                    "9": "Helmet",
+                    "10": "Satellite",
+                    "11": "Stars",
+                    "12": "Galaxy",
+                    "13": "Telescope",
+                    "14": "Meteor",
+                    "15": "Rover",
+                    "16": "Black hole",
+                    "17": "Moon flag"
+                },
+                "shapes": {
+                    "0": "Red circle",
+                    "1": "Red square",
+                    "2": "Red triangle",
+                    "3": "Red diamond",
+                    "4": "Red star",
+                    "5": "Red cross",
+                    "6": "Green circle",
+                    "7": "Green square",
+                    "8": "Green triangle",
+                    "9": "Green diamond",
+                    "10": "Green star",
+                    "11": "Green cross",
+                    "12": "Blue circle",
+                    "13": "Blue square",
+                    "14": "Blue triangle",
+                    "15": "Blue diamond",
+                    "16": "Blue star",
+                    "17": "Blue cross"
+                }
+            }
+        },
+        "mines": {
+            "mine": "mine",
+            "number": "{count} mines around",
+            "flag": "flag",
+            "question": "question mark",
+            "hidden": "hidden",
+            "boom": "Boom! That was a mine.",
+            "find": "Clear the field",
+            "teamWon": "Field cleared together!",
+            "together": "One field, one team",
+            "left": "Mines left: {count}",
+            "lives": "Lives: {count}",
+            "points": "{name}: {count} points",
+            "progress": "{name}: {percent}%",
+            "guessing": "This field may need a guess.",
+            "out": "You are out of this race.",
+            "digMode": "Dig",
+            "markMode": "Flag"
+        },
+        "colors": {
+            "label": "Your color",
+            "random": "Random",
+            "hint": "Random online and against the computer if you pick none; on one device, this is Player 1.",
+            "names": {
+                "pink": "Pink",
+                "teal": "Teal",
+                "red": "Red",
+                "yellow": "Yellow",
+                "blue": "Blue",
+                "orange": "Orange",
+                "violet": "Violet",
+                "white": "White",
+                "black": "Black",
+                "green": "Green",
+                "gray": "Gray",
+                "lime": "Lime",
+                "coral": "Coral"
+            }
         }
     },
     "controllers": {
@@ -804,6 +1391,183 @@
         "board": "Board",
         "strategy": "Strategy",
         "quiz": "Quiz",
-        "open-world": "Open world"
+        "open-world": "Open world",
+        "cards": "Cards",
+        "action": "Action"
+    },
+    "progress": {
+        "title": "Your progress",
+        "level": "Level {level}",
+        "xp": "{xp} of {to} XP",
+        "notifyTitle": "{count, plural, one {Achievement unlocked} other {# achievements unlocked}}",
+        "played": "Played",
+        "wins": "Wins",
+        "losses": "Losses",
+        "draws": "Draws",
+        "winRate": "Win rate",
+        "streak": "Streak",
+        "bestStreak": "Best streak",
+        "bestScore": "Best score",
+        "fastestWin": "Fastest win",
+        "serverOnly": "Matches on a TV, online or against the computer count. Games passed around one device do not.",
+        "achievements": {
+            "firstWin": {
+                "title": "First win",
+                "body": "Win a match."
+            },
+            "tenWins": {
+                "title": "Ten wins",
+                "body": "Win ten matches."
+            },
+            "regular": {
+                "title": "Regular",
+                "body": "Play 25 matches."
+            },
+            "streak": {
+                "title": "On a roll",
+                "body": "Win three in a row."
+            },
+            "beatHard": {
+                "title": "Machine beaten",
+                "body": "Beat the hard computer."
+            },
+            "allRounder": {
+                "title": "All-rounder",
+                "body": "Win in five different games."
+            },
+            "veteran": {
+                "title": "Veteran",
+                "body": "Reach level 10."
+            }
+        },
+        "locked": "Locked",
+        "secret": "Hidden achievement",
+        "secretHint": "Keep playing to find it.",
+        "leaderboard": "Leaderboard",
+        "leaderboardEmpty": "Friends and people in your organizations appear here once they play.",
+        "leaderboardFailed": "The leaderboard could not be loaded.",
+        "share": "Show me on leaderboards",
+        "you": "You",
+        "more": "Show more",
+        "failed": "Your progress could not be loaded.",
+        "retry": "Try again",
+        "rowWins": "{wins} wins",
+        "profile": "Level {level} - {wins} wins",
+        "heading": "Achievements"
+    },
+    "live": {
+        "card": "Real time: alone or in a room",
+        "back": "Games",
+        "you": "You",
+        "playerName": "Player {number}",
+        "playHere": "Play on this device",
+        "openRoom": "Open a room",
+        "join": "Join with a code",
+        "asPad": "Use this screen as a controller only",
+        "asToad": "Play as a toad (versus)",
+        "noRooms": "You may not play with others, so rooms are not offered.",
+        "onThisDevice": "People at this device",
+        "menu": "Menu",
+        "resume": "Resume",
+        "leave": "Leave the game",
+        "again": "Play again",
+        "split": "Split",
+        "eject": "Spit",
+        "mass": "Size {mass}",
+        "rank": "Place {rank}",
+        "timeLeft": "Time {time}",
+        "score": "Score {score}",
+        "lives": "Lives {lives}",
+        "level": "Level {level}",
+        "ready": "Get ready",
+        "eaten": "Swallowed. Back in a moment.",
+        "winner": "{name} wins",
+        "over": {
+            "fireflies": "The fireflies win",
+            "toads": "The toads win"
+        },
+        "link": {
+            "live": "Connected",
+            "reconnecting": "Reconnecting",
+            "closed": "This room has ended"
+        },
+        "teams": {
+            "0": "Red team",
+            "1": "Green team",
+            "2": "Blue team"
+        },
+        "ways": {
+            "0": "Up",
+            "1": "Left",
+            "2": "Down",
+            "3": "Right"
+        },
+        "poolScene": "The tide pool",
+        "mazeScene": "The hedge maze",
+        "poolKeys": "Swim with the mouse, a finger, arrows, WASD or a stick. Space splits, E spits.",
+        "mazeKeys": "Steer with arrows, WASD, a swipe, a remote or a gamepad.",
+        "roomCode": "Room code",
+        "copyLink": "Copy link",
+        "copied": "Copied",
+        "tvIntro": "The TV shows the game. Phones join with the room code as controllers.",
+        "tvCode": "Join with {code}",
+        "howTo": "How to play",
+        "step": "Step {at} of {total}",
+        "previous": "Previous",
+        "next": "Next",
+        "done": "Got it",
+        "tutorial": {
+            "swim": "Point, drag or press a direction and your creature swims that way. The bigger it is, the slower.",
+            "eat": "Eat the specks to grow. You can swallow creatures that are clearly smaller than you.",
+            "split": "Split to lunge at prey: half of you flies forward and rejoins later. Spit to feed others or push urchins.",
+            "hazards": "Urchins burst big creatures into pieces. Whirlpools drain anyone who lingers in them.",
+            "gather": "You are a firefly. Gather every drop of dew to clear the hedge maze.",
+            "toads": "Toads hunt you, each in its own way: one chases, one cuts ahead, one guards, one wanders.",
+            "flare": "A flare frightens the toads for a while, and you can send them back to the pond.",
+            "together": "Gather together with others, or take a toad in versus. A star seed is worth extra points."
+        },
+        "options": {
+            "mode": "Mode",
+            "minutes": "Minutes a round",
+            "teams": "Teams",
+            "bots": "Computer players",
+            "size": "Pool size",
+            "hazards": "Urchins and whirlpools",
+            "maze": "Maze",
+            "pace": "Speed",
+            "lives": "Lives",
+            "bonus": "Star seeds",
+            "partners": "Computer fireflies"
+        },
+        "values": {
+            "endless": "Endless",
+            "rounds": "Rounds",
+            "small": "Small",
+            "medium": "Medium",
+            "large": "Large",
+            "classic": "Classic solo",
+            "coop": "Together",
+            "versus": "Versus",
+            "orchard": "Orchard",
+            "lanterns": "Lanterns",
+            "marsh": "Marsh",
+            "normal": "Normal",
+            "calm": "Calm",
+            "brisk": "Brisk"
+        },
+        "errors": {
+            "invalid": "That was not accepted. Try again.",
+            "signin": "Sign in to play in a room.",
+            "denied": "You may not play with others.",
+            "missing": "There is no room with that code.",
+            "full": "No places left right now.",
+            "taken": "That place is taken.",
+            "limited": "Too many tries. Wait a minute.",
+            "refused": "That cannot be done right now.",
+            "failed": "Something went wrong. Try again."
+        },
+        "leaveTitle": "Leave the game?",
+        "leaveBody": "Your place is given up.",
+        "leaveOwner": "The room ends for everybody in it."
     }
 }

@@ -10,18 +10,23 @@ import { MAX_LOCAL_PLAYERS, nicknameSchema, normalizeNickname } from "../../lib/
 
 export function LocalPlayers({
     onStart,
-    onCancel
+    onCancel,
+    needed = 1
 }: {
+    /** The fewest that may start. */
+    needed?: number;
     onStart: (names: string[]) => void;
     onCancel: () => void;
 }) {
     const t = useArcadeT();
     // Names start filled in, so a gamepad can start without typing
     const numbered = (number: number) => t("party.playerNumber", { number });
-    const [names, setNames] = useState(() => [numbered(1), numbered(2)]);
+    const [names, setNames] = useState(() =>
+        Array.from({ length: Math.max(2, needed) }, (_, index) => numbered(index + 1))
+    );
     const clean = names.map(normalizeNickname);
     const unique = new Set(clean.map((name) => name.toLocaleLowerCase())).size === clean.length;
-    const valid = unique && names.every((name) => nicknameSchema.safeParse(name).success);
+    const valid = unique && names.length >= needed && names.every((name) => nicknameSchema.safeParse(name).success);
     return (
         <form
             className="flex w-full max-w-sm flex-col gap-3"

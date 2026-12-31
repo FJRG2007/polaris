@@ -340,6 +340,44 @@ pub(super) fn run_installer(installer_path: &Path) -> Result<()> {
     }
 }
 
+/// The arguments for an update installed as the app quits, or `None` when it
+/// cannot be done unseen: a per-machine install raises a UAC prompt, so it is
+/// left to the next launch.
+pub(super) fn quit_installer_args(
+    install_dir: &Path,
+    scope: Option<InstallScope>,
+    started_marker: &Path,
+) -> Option<Vec<String>> {
+    if scope == Some(InstallScope::Machine) {
+        return None;
+    }
+    let mut args = installer_args(install_dir, scope, started_marker);
+    // The person closed the app, so Setup must not open it again.
+    args.push("/norelaunch=1".to_owned());
+    Some(args)
+}
+
+/// Starts the downloaded installer for a process that is quitting. Setup waits
+/// for this process to exit before it replaces any file.
+#[cfg_attr(not(feature = "release_bundle"), allow(dead_code))]
+pub(super) fn install_after_quit(current: &str) -> Result<()> {
+    let install_dir = install_dir()?;
+    let scope = install_scope(&install_dir);
+    let Some(args) = quit_installer_args(&install_dir, scope, &started_marker_path()) else {
+        return Ok(());
+    };
+    let Some(pending) = super::pending::take_for_quit(&pterm_core::paths::state_dir(), current)
+    else {
+        return Ok(());
+    };
+    log::info!(
+        "Installing the downloaded update to {} on quit",
+        pending.version
+    );
+    Command::new(&pending.installer).args(&args).spawn()?;
+    Ok(())
+}
+
 /// How a spawned installer's first moments went.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum InstallerStart {
@@ -507,10 +545,11 @@ pub(super) fn installer_args(
     let mut args = vec![
         // Skip asking the user to confirm.
         "/SP-".to_owned(),
-        // Do not prompt the user for anything. Note that we do not use "VERYSILENT" so that a
-        // progress bar is still shown. This is useful since the update process may take a few
-        // seconds.
-        "/SILENT".to_owned(),
+        // No window at all, like Polaris desktop's own updates: no wizard, no
+        // progress bar and no message box. The update installs in the background
+        // and Polaris Terminal comes back by itself through the [Run] entry.
+        "/VERYSILENT".to_owned(),
+        "/SUPPRESSMSGBOXES".to_owned(),
         // Do not provide a cancel button on the progress bar page.
         "/NOCANCEL".to_owned(),
         // Indicate that restarting Windows is not necessary.

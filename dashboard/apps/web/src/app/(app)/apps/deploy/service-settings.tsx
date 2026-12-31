@@ -21,6 +21,8 @@ import { DomainCdnButton } from "./domain-cdn";
 import { DomainCutoverButton } from "./domain-cutover";
 import { DomainPrivateButton } from "./domain-private";
 import { EdgeSettings } from "./edge-settings";
+import { PasswordCard } from "./password-card";
+import { MaintenanceCards } from "./maintenance-cards";
 import { ServiceLoginCard } from "./service-login";
 import * as publicNet from "./public-networking";
 import { useProjectCan, useProjectIsOwner } from "./access-context";
@@ -44,6 +46,7 @@ import {
 } from "./service-settings-index";
 import { isTunnelHostname, runtimeVersionSchema } from "@polaris/core";
 import { ServiceTags } from "./variable-groups";
+import { tagPatternSchema } from "@/lib/deploy/tags";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { MoveOutDialog } from "@/app/(app)/apps/deploy/move-dialogs";
 import { CloudflareMark, NgrokMark } from "@/components/brand-icons";
@@ -823,12 +826,22 @@ export function SettingsTab({
                     <UploadedSourceSection applicationId={app.id} onChanged={onChanged} />
                 )}
                 {app.sourceType === "image" && (
-                    <RegistryPickCard applicationId={app.id} canConfigure={configure} />
+                    <>
+                        <DeployBehaviourCards
+                            state={behaviour}
+                            canConfigure={configure}
+                            parts={["image"]}
+                        />
+                        <RegistryPickCard applicationId={app.id} canConfigure={configure} />
+                    </>
                 )}
             </SettingsSection>
 
             <SettingsSection {...head("networking")}>
                 {domains && <PublicNetworking app={app} onChanged={onChanged} />}
+                {domains && (
+                    <MaintenanceCards applicationId={app.id} canEdit onChanged={onChanged} />
+                )}
                 <PrivateNetworkPanel kind="application" id={app.id} embedded />
                 {configure && <ContainerPortCard app={app} onChanged={onChanged} />}
                 <DeployBehaviourCards
@@ -841,6 +854,7 @@ export function SettingsTab({
             <SettingsSection {...head("security")}>
                 {/* Shown to anybody on the tab: who cannot change it is told why. */}
                 <ServiceLoginCard applicationId={app.id} />
+                <PasswordCard applicationId={app.id} canEdit={domains} />
                 {(configure || domains) && (
                     <EdgeSettings
                         applicationId={app.id}
@@ -996,6 +1010,8 @@ function sourceFieldsOf(app: ProjectApp) {
         autoDeploy: app.autoDeploy,
         waitForCi: app.waitForCi,
         branch: app.deployBranch ?? "",
+        followTags: Boolean(app.tagPattern),
+        tagPattern: app.tagPattern ?? "",
         filter: app.commitFilter ?? "",
         watchPaths: app.watchPaths ?? "",
         keepReleases: app.keepReleases
@@ -1017,6 +1033,8 @@ const AUTO_DEPLOY_KEYS = [
     "autoDeploy",
     "waitForCi",
     "branch",
+    "followTags",
+    "tagPattern",
     "filter",
     "watchPaths"
 ] as const satisfies readonly (keyof SourceFields)[];
@@ -1077,6 +1095,7 @@ function useSourceCards(app: ProjectApp, onChanged: () => void) {
                 autoDeploy: next.autoDeploy,
                 waitForCi: next.waitForCi,
                 deployBranch: next.branch.trim() || undefined,
+                tagPattern: next.followTags ? next.tagPattern : null,
                 commitFilter: next.filter.trim() || undefined,
                 watchPaths: next.watchPaths.trim() || undefined,
                 keepReleases: next.keepReleases
@@ -1219,6 +1238,12 @@ function SourceCards({
 }) {
     const t = useTranslations("deployService");
     const { form, draft, bar, savePaths, saveDeploys, runtimeVersionProblem } = state;
+    const tagsProblem =
+        draft.followTags && !tagPatternSchema.safeParse(draft.tagPattern).success
+            ? t("settings.tagPatternInvalid")
+            : null;
+    // An empty field is unfinished, not wrong: only the save button says so.
+    const tagsWrong = tagsProblem !== null && draft.tagPattern.trim() !== "";
     const plain = PLAIN;
 
     if (part === "builder") {
@@ -1384,10 +1409,45 @@ function SourceCards({
                             aria-label={t("settings.deployOnPush")}
                         />
                     }
-                    footer={bar("autoDeploy", AUTO_DEPLOY_KEYS, () =>
-                        saveDeploys("autoDeploy", AUTO_DEPLOY_KEYS)
+                    footer={bar(
+                        "autoDeploy",
+                        AUTO_DEPLOY_KEYS,
+                        () => saveDeploys("autoDeploy", AUTO_DEPLOY_KEYS),
+                        tagsProblem
                     )}
                 >
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        <span>{t("settings.follow")}</span>
+                        <SegmentedControl
+                            aria-label={t("settings.follow")}
+                            size="sm"
+                            value={draft.followTags ? "tags" : "push"}
+                            onValueChange={(next) => form.patch({ followTags: next === "tags" })}
+                            options={[
+                                { value: "push", label: t("settings.followPush") },
+                                { value: "tags", label: t("settings.followTags") }
+                            ]}
+                        />
+                    </div>
+                    {draft.followTags ? (
+                        <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
+                            {t("settings.tagPattern")}
+                            <Input
+                                value={draft.tagPattern}
+                                onChange={(event) => form.patch({ tagPattern: event.target.value })}
+                                // i18n-ignore: an example pattern
+                                placeholder="v*"
+                                aria-invalid={tagsWrong}
+                                {...plain}
+                            />
+                            <span
+                                className={tagsWrong ? "text-danger-ink" : "text-foreground-subtle"}
+                            >
+                                {tagsWrong ? tagsProblem : t("settings.tagPatternHint")}
+                            </span>
+                        </label>
+                    ) : (
+                        <>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
                             {t("settings.branch")}
@@ -1423,6 +1483,8 @@ function SourceCards({
                             {t("settings.watchPathsShort")}
                         </span>
                     </label>
+                        </>
+                    )}
                     <WaitForCiRow
                         applicationId={app.id}
                         checked={draft.waitForCi}

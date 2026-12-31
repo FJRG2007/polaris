@@ -146,6 +146,7 @@ export function ProjectGlanceBar({
     serviceHref: (applicationId: string) => string;
 }) {
     const t = useTranslations("deployProject");
+    const ts = useTranslations("deployService");
     const addresses = useMemo(() => rankedDomains(glance?.addresses ?? []), [glance]);
     const storageKey = `polaris.deploy.glance.${environmentId}`;
     const [picked, setPicked] = useState<string | null>(null);
@@ -270,7 +271,7 @@ export function ProjectGlanceBar({
                     <Link
                         href={serviceHref(firstAttention.applicationId)}
                         title={attention
-                            .map((entry) => `${entry.service}: ${entry.reasons.join(", ")}`)
+                            .map((entry) => `${entry.service}: ${entry.reasons.map((reason) => ts(`attention.${reason}`)).join(", ")}`)
                             .join("\n")}
                         className={cn(
                             statusChipClass("danger"),

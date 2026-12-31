@@ -1202,7 +1202,10 @@
             "accessToken": "Token de acceso",
             "title": "Conectar {provider} con un token",
             "description": "Polaris comprueba el token con {provider} y conecta la cuenta a la que pertenezca.",
-            "createOne": "Crear uno"
+            "createOne": "Crear uno",
+            "server": "Dirección",
+            "serverOptional": "Déjala vacía para gitlab.com.",
+            "serverHint": "La dirección con la que lo abres en el navegador."
         },
         "errors": {
             "noToken": "Ese servicio no se puede conectar con un token",
@@ -1221,7 +1224,12 @@
             "lastfmNameShape": "Letras, números, guiones o guiones bajos, entre 2 y 64.",
             "lastfmUnknown": "Last.fm no tiene ninguna cuenta con ese usuario. Compáralo con la dirección de tu perfil.",
             "lastfmUnavailable": "Last.fm aún no está configurado en este Polaris. Pide a un administrador que añada una clave de API de Last.fm en Integraciones.",
-            "lastfmUnreachable": "No se pudo contactar con Last.fm. Inténtalo de nuevo en un momento."
+            "lastfmUnreachable": "No se pudo contactar con Last.fm. Inténtalo de nuevo en un momento.",
+            "serverAddress": "Escribe una dirección https://. http:// solo vale en tu propia red.",
+            "privateServer": "Ese servidor está en una red privada. Solo un administrador puede conectarlo.",
+            "serverRefusedToken": "{host} no ha aceptado ese token.",
+            "serverUnreachable": "No se ha podido conectar con {host}.",
+            "notThatServer": "{host} no ha respondido lo esperado. Revisa la dirección."
         },
         "enterUsername": "Escribe tu usuario",
         "ownApp": {
@@ -2136,19 +2144,50 @@
             "all": "Ver los {count} asistentes"
         },
         "mobile": {
+            "paidProfileName": "Registrar este iPhone en Polaris",
+            "paidProfileDescription": "Envía a tu Polaris el identificador de este iPhone para poder firmar la app para él.",
+            "paidStepEnroll": "Registra este iPhone",
+            "paidEnroll": "Descargar el perfil de registro",
+            "paidEnrollHint": "En Safari, toca Permitir. Después abre Ajustes, toca Perfil descargado e Instalar.",
+            "paidDevices": "Tus dispositivos registrados: {devices}",
+            "paidStepInstall": "Instala Polaris",
+            "paidInstall": "Instalar la app",
+            "paidOpenOnPhone": "Haz los dos pasos en Safari en el iPhone, con tu sesión iniciada en este Polaris en:",
+            "paidSlots": "Plazas de Apple usadas este año: {iphones} de {limit} iPhone, {ipads} de {limit} iPad.",
+            "paidUnreachable": "No se pudo consultar el estado de la instalación.",
+            "paidRetry": "Reintentar",
+            "paidState": {
+                "off": "Todavía desactivado: antes un administrador tiene que añadir una cuenta de Apple Developer.",
+                "insecure": "iOS solo instala apps desde una dirección HTTPS con un certificado de confianza, y este Polaris no tiene ninguna aquí.",
+                "unpublished": "La app para iPhone aún no se ha publicado.",
+                "enroll": "Registra primero tu iPhone.",
+                "processing": "Apple aún está registrando tu dispositivo. En una cuenta nueva puede tardar hasta 72 horas; esta página se actualiza sola.",
+                "preparing": "Firmando la app para tu dispositivo...",
+                "failed": "No se pudo preparar la app. Un administrador puede ver el motivo en Gestión > App en iPhone."
+            },
+            "paidFix": {
+                "off": "Añadir la cuenta",
+                "insecure": "Poner dirección"
+            },
+            "paidReturn": {
+                "failed": "No se pudo registrar el iPhone. Vuelve a descargar el perfil.",
+                "full": "Ya tienes registrados todos los dispositivos que puede tener una persona."
+            },
             "title": "Polaris en el móvil",
             "description": "Chat, llamadas y todo lo demás en el móvil.",
             "elsewhere": "La app de Android y sus archivos están en la página Descargas de tu Polaris.",
             "guide": "Guía de instalación",
             "obtainiumDetail": "Android: instala el APK desde GitHub Releases. Los pasos están en la guía.",
             "androidLimits": "APK instalado a mano: permite Instalar apps desconocidas; Play Protect puede avisar la primera vez.",
+            "appQr": "En la app de Polaris, elige Escanear el QR y apúntala aquí:",
+            "appQrLabel": "Código QR con la dirección de este Polaris",
             "iosOpen": "Cómo instalar",
             "iosTitle": "Instalar en iPhone",
             "ipa": "Bajar el IPA",
             "recommended": "Recomendado",
             "sidestore": "Gratis; 3 apps, contando SideStore. Renueva cada 7 días en el iPhone. Pide ordenador al configurarlo o si caduca su emparejamiento.",
             "altstore": "Gratis; 3 apps. Cada renovación, cada 7 días, necesita AltServer en un ordenador en la misma Wi-Fi o por cable.",
-            "paid": "99 USD al año. Firma de un año, permisos de push y VPN, sin revisión de App Store. La app aún no tiene túnel VPN propio.",
+            "paid": "Cuenta de Apple de pago: tu Polaris firma la app con su propia cuenta de Apple Developer y la instala desde Safari, sin ordenador. La firma dura un año.",
             "freeTitle": "Límites con un Apple ID gratuito",
             "freeExpiry": "Caduca cada 7 días si no se renueva",
             "freeApps": "3 apps instaladas así, 10 identificadores cada 7 días",
@@ -2166,6 +2205,9 @@
             "sidestoreGuide": "Guía de SideStore",
             "altstorePal": "AltStore PAL (UE, Japón, Brasil) solo instala apps notarizadas, así que esta no.",
             "addTo": "Añadir a {tool}",
+            "scan": "Léelo con la cámara del iPhone",
+            "toolMissing": "{tool} no se abrió. Quizá no está instalada aquí.",
+            "installGuide": "Cómo instalar {tool}",
             "sourceHint": "O añade esta dirección de fuente en {tool}. Las versiones nuevas aparecerán ahí.",
             "version": "Versión {version}",
             "checking": "Comprobando la última versión",
@@ -2829,6 +2871,9 @@
             "notFound": "Ya no puedes acceder a este terminal.",
             "closed": "La conexión se cerró. Cierra esto y vuelve a abrir el terminal.",
             "failed": "No se pudo acceder al terminal. Prueba de nuevo.",
+            "timeout": "Esa terminal no respondió a tiempo. Comprueba que está abierta en ese equipo y reintenta.",
+            "notReady": "Polaris Terminal aún arranca en ese equipo o no tiene ventana. Ábrela y reintenta.",
+            "refused": "Esa terminal se negó: {reason}",
             "linkIntro": "Compartido contigo con un enlace. Puedes mirarlo, no escribir.",
             "retry": "Reintentar"
         },

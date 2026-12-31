@@ -8,6 +8,7 @@
 import { prisma } from "@polaris/db";
 import { hostPortForApp } from "./host-port";
 import { deployStrategy, volumesNotYetMade, type DeployStrategy } from "./releases";
+import { imageRefOf, splitImageRef } from "./update-scan";
 import { storedExternalNetworks, type ExternalNetwork } from "./external-networks";
 
 export interface DeployBehaviourView {
@@ -24,6 +25,9 @@ export interface DeployBehaviourView {
     /** Whether a release with a critical, fixable vulnerability is refused
      *  rather than only marked (see lib/security/deploy-gate.ts). */
     readonly blockVulnerableDeploys: boolean;
+    /** Whether it deploys again when its image's tag gets a new version. Null for one
+     *  that has no such tag: built from code, or pinned to one version. */
+    readonly updateImage: boolean | null;
 }
 
 export async function deployBehaviour(
@@ -41,6 +45,7 @@ export async function deployBehaviour(
             sourceConfig: true,
             overlapVolumes: true,
             blockVulnerableDeploys: true,
+            updateImage: true,
             externalNetworks: true,
             currentDeploymentId: true,
             volumes: { select: { name: true, kind: true, createdAt: true } },
@@ -61,6 +66,7 @@ export async function deployBehaviour(
     // The deploy itself runs in place once more while a volume it would share is
     // not made yet, and the screen says so rather than promising no gap.
     const notYetMade = strategy.mode === "overlap" ? await volumesNotYetMade(app) : [];
+    const imageRef = imageRefOf(app);
     return {
         strategy:
             notYetMade.length > 0
@@ -71,8 +77,28 @@ export async function deployBehaviour(
         overlapVolumes: app.overlapVolumes,
         externalNetworks: storedExternalNetworks(app.externalNetworks),
         defaultAlias: app.slug,
-        blockVulnerableDeploys: app.blockVulnerableDeploys
+        blockVulnerableDeploys: app.blockVulnerableDeploys,
+        updateImage: imageRef && splitImageRef(imageRef) ? app.updateImage : null
     };
+}
+
+/** Deploy again by itself when the image gets a new version, or not. False when nothing
+ *  changed. */
+export async function setUpdateImage(
+    applicationId: string,
+    ownerId: string,
+    value: boolean
+): Promise<boolean> {
+    const { count } = await prisma.application.updateMany({
+        where: {
+            id: applicationId,
+            environment: { project: { ownerId } },
+            sourceType: "image",
+            updateImage: !value
+        },
+        data: { updateImage: value }
+    });
+    return count > 0;
 }
 
 /** Refuse releases a scan found a critical, fixable vulnerability in, or only

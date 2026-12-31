@@ -35,6 +35,12 @@ vi.mock("@/lib/automations/runner", () => ({
 }));
 vi.mock("@/lib/apps/install-presence", () => ({ isAppInstalled: () => installed() }));
 vi.mock("@/lib/session", () => ({ sessionCan: () => can() }));
+const queueHooks = vi.fn(async (..._: unknown[]) => 0);
+const hookFor = vi.fn(async () => false);
+vi.mock("@/lib/notifications/outbound-hooks", () => ({
+    queueAppEventHooks: (...args: unknown[]) => queueHooks(...args),
+    anyHookFor: () => hookFor()
+}));
 vi.mock("@/app/(app)/automations/actions", () => ({}));
 
 import * as core from "@polaris/core";
@@ -161,6 +167,38 @@ describe("picker", () => {
         expect(await events.eventApps(user)).toEqual(["deploy", "chat", "tasks", "mail", "drive", "code"]);
         can.mockResolvedValue(false);
         expect(await events.eventApps(user)).toEqual([]);
+    });
+});
+
+describe("signed webhooks", () => {
+    const moved = { serverId: "s1" };
+
+    it("are told of an app's own event, whether or not an automation listens", async () => {
+        core.registerAppEvents("fixture", [{ name: "fixture.moved", label: "Moved", fields: { serverId: "id" }, permission: "fixture.use" }]);
+        findMany.mockResolvedValue([]);
+        queueHooks.mockResolvedValueOnce(1);
+        const sent = await events.emitOwnAppEvent({ app: "fixture", name: "fixture.moved", payload: moved, key: "1", permission: "fixture.use" });
+        expect(sent).toBe(true);
+        expect(queueHooks).toHaveBeenCalledWith("fixture.moved", moved, expect.objectContaining({ key: "1" }));
+        queueHooks.mockRejectedValueOnce(new Error("down"));
+        vi.spyOn(console, "error").mockImplementationOnce(() => {});
+        armed("a");
+        runners.set("u-a", { id: "u-a", isAdmin: false });
+        expect(await events.emitOwnAppEvent({ app: "fixture", name: "fixture.moved", payload: moved, key: "2", permission: "fixture.use" })).toBe(true);
+        core.registerAppEvents("fixture", []);
+    });
+
+    it("are not told of Polaris's own, which have an alert each", async () => {
+        queueHooks.mockClear();
+        findMany.mockResolvedValue([]);
+        await events.emitAppEvent("deploy.succeeded", deploy, { key: "1", mayReceive: async () => true });
+        expect(queueHooks).not.toHaveBeenCalled();
+    });
+
+    it("count as somebody waiting for the event", async () => {
+        expect(await events.anyListening("fixture.moved")).toBe(false);
+        hookFor.mockResolvedValueOnce(true);
+        expect(await events.anyListening("fixture.moved")).toBe(true);
     });
 });
 
