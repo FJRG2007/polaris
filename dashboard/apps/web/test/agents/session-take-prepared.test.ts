@@ -12,7 +12,8 @@ import * as commands from "@/lib/agents/session-commands";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 
 const HAS_PROC =
-    spawnSync("sh", ["-c", 'grep -q "^State:" /proc/$$/status'], { windowsHide: true }).status === 0;
+    spawnSync("sh", ["-c", 'grep -q "^State:" /proc/$$/status'], { windowsHide: true }).status ===
+    0;
 
 /** Takes over a preparation for `octo/repo` and `agent`, whose process runs
  *  `work`, as a session that wants `codex`. */
@@ -52,7 +53,11 @@ function take(agent: string, work: string, cloned: boolean) {
 
 describe.runIf(HAS_PROC)("taking over a preparation", () => {
     it("waits for its own agent's install", () => {
-        const { dir, done } = take("codex", 'sleep 1; : > "$DIR/prepared/installed"; : > "$DIR/installed"', true);
+        const { dir, done } = take(
+            "codex",
+            'sleep 1; : > "$DIR/prepared/installed"; : > "$DIR/installed"',
+            true
+        );
         expect(done.status, done.stderr).toBe(0);
         expect(done.stdout).toContain("early=yes");
         expect(existsSync(`${dir}/installed`)).toBe(true);

@@ -46,7 +46,8 @@ vi.mock("@/lib/agents/session-ports", async () => ({
             runIn: async (_container: string, argv: string[]) => {
                 const command = argv.join(" ");
                 if (mocks.hang && command.includes(mocks.hang)) return new Promise(() => undefined);
-                if (!mocks.ready && command.includes("polaris-agent-started")) return { code: 1, output: "" };
+                if (!mocks.ready && command.includes("polaris-agent-started"))
+                    return { code: 1, output: "" };
                 // What the live container answered: no runner, so nothing is queued.
                 if (command.includes("/prompts\"")) return { code: 3, output: "" };
                 if (command.includes("capture-pane")) return { code: 0, output: mocks.screen };
@@ -61,7 +62,8 @@ vi.mock("@/lib/agents/session-ports", async () => ({
         })
 }));
 
-const { deliverFirstPrompt, deliverHandoff, dropPendingDeliveries } = await import("@/lib/agents/session-runtime");
+const { deliverFirstPrompt, deliverHandoff, dropPendingDeliveries } =
+    await import("@/lib/agents/session-runtime");
 
 async function deliver(): Promise<void> {
     const done = deliverFirstPrompt("s-1", "Reply with the single word: hola");
@@ -71,7 +73,14 @@ async function deliver(): Promise<void> {
 
 describe("the first prompt of a typed agent", () => {
     beforeEach(() => {
-        Object.assign(mocks, { pastes: 0, enters: 0, dropped: 0, hang: "", screen: "Ask anything", ready: true });
+        Object.assign(mocks, {
+            pastes: 0,
+            enters: 0,
+            dropped: 0,
+            hang: "",
+            screen: "Ask anything",
+            ready: true
+        });
         mocks.typed.length = 0;
         mocks.messages.length = 0;
         vi.useFakeTimers();

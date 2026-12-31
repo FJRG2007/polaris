@@ -2609,7 +2609,9 @@ function CodeThread({
                                         <CodeAgentSwitch
                                             sessionId={sessionId}
                                             disabled={busy}
-                                            onSwitched={(id) => (id === sessionId ? read() : onOpen(id))}
+                                            onSwitched={(id) =>
+                                                id === sessionId ? read() : onOpen(id)
+                                            }
                                             onError={setError}
                                         />
                                     </ClientMessages>

@@ -737,7 +737,9 @@ export class NativeSession {
             } catch (error) {
                 const wait = signal.aborted ? null : patienceFor(error, tried);
                 if (wait === null) throw error;
-                this.options.onHookNotice?.(`the model is busy, trying again in ${Math.round(wait / 1000)} s`);
+                this.options.onHookNotice?.(
+                    `the model is busy, trying again in ${Math.round(wait / 1000)} s`
+                );
                 await (this.options.pause ?? pause)(wait, signal);
             }
         }
@@ -752,7 +754,9 @@ export class NativeSession {
         } catch (error) {
             if (signal.aborted) throw error;
             this.holdCompaction();
-            this.options.onHookNotice?.(`the conversation was not compacted: ${error instanceof Error ? error.message : "the model gave no summary"}`);
+            this.options.onHookNotice?.(
+                `the conversation was not compacted: ${error instanceof Error ? error.message : "the model gave no summary"}`
+            );
         }
     }
 
@@ -768,13 +772,22 @@ export class NativeSession {
         const measured = this.usage.lastInputTokens;
         if (window && measured > 0) {
             const floor = this.compactFloor ?? 0;
-            return measured > window * COMPACT_AT_SHARE && (floor === 0 || measured > floor + window * COMPACT_AGAIN_SHARE);
+            return (
+                measured > window * COMPACT_AT_SHARE &&
+                (floor === 0 || measured > floor + window * COMPACT_AGAIN_SHARE)
+            );
         }
         // Nothing measured yet: a conversation just reopened, or handed to a
         // model with a smaller window.
         const length = JSON.stringify(this.messages).length;
-        const most = window ? window * COMPACT_AT_SHARE * CHARS_PER_TOKEN : (this.options.compactAtChars ?? COMPACT_AT_CHARS);
-        return length > most && (this.compactFloorChars === 0 || length > this.compactFloorChars + most * COMPACT_AGAIN_SHARE);
+        const most = window
+            ? window * COMPACT_AT_SHARE * CHARS_PER_TOKEN
+            : (this.options.compactAtChars ?? COMPACT_AT_CHARS);
+        return (
+            length > most &&
+            (this.compactFloorChars === 0 ||
+                length > this.compactFloorChars + most * COMPACT_AGAIN_SHARE)
+        );
     }
 
     /** One user turn, to its end, an interruption, the step ceiling or the

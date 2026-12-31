@@ -127,7 +127,10 @@ function providerErrorOf(error: unknown): CompatError {
     // long", OpenAI's clients the code, Polaris's own engine either.
     if (isContextOverflow(error)) {
         return {
-            ...compatError("invalid_request_error", "prompt is too long: the conversation does not fit this model's context window."),
+            ...compatError(
+                "invalid_request_error",
+                "prompt is too long: the conversation does not fit this model's context window."
+            ),
             code: "context_length_exceeded",
             status: 400
         };

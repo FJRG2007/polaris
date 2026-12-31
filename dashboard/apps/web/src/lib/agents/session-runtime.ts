@@ -2015,12 +2015,14 @@ export async function deliverFirstPrompt(
                 );
             if (delivery.replaced) return;
             // Cues are extra context: a slow or failed read never costs the prompt.
-            const cues = await within(repoCuesFor(sessionId), PROBE_TIMEOUT_MS, "reading cues").catch(
-                (error: unknown) => {
-                    logDeliveryFailure(sessionId, "first prompt sent without cues", error);
-                    return "";
-                }
-            );
+            const cues = await within(
+                repoCuesFor(sessionId),
+                PROBE_TIMEOUT_MS,
+                "reading cues"
+            ).catch((error: unknown) => {
+                logDeliveryFailure(sessionId, "first prompt sent without cues", error);
+                return "";
+            });
             if (delivery.replaced) return;
             // A session held in Chat from its start (Polar Code holds Claude and
             // Codex there) whose Chat will not start falls back to its terminal
@@ -2097,12 +2099,17 @@ export async function deliverHandoff(
                 throw new Error("its agent never opened a terminal to type into");
             }
             try {
-                const workdir = (await sessionPlacement(session.id))?.workdir || workdirFor(session);
+                const workdir =
+                    (await sessionPlacement(session.id))?.workdir || workdirFor(session);
                 const bytes = new TextEncoder().encode(file.text);
                 for (const command of attachments.attachmentCommands(workdir, [
                     { path: file.path, bytes }
                 ])) {
-                    await steer(session.id, command, "The conversation file did not reach the session");
+                    await steer(
+                        session.id,
+                        command,
+                        "The conversation file did not reach the session"
+                    );
                 }
             } catch (error) {
                 if (delivery.replaced) return;
@@ -2799,7 +2806,8 @@ export async function swapSessionAgent(
         ...target,
         surface: surfaceAfterSwitch(placement, target.cli)
     });
-    if (!changed) throw new SessionRefusal("This session changed while its agent was being switched.");
+    if (!changed)
+        throw new SessionRefusal("This session changed while its agent was being switched.");
     const { session, token, before } = changed;
     let touched = false;
     try {
@@ -2825,7 +2833,10 @@ export async function swapSessionAgent(
             acpDrivers.closeAcpDriver(sessionId);
             touched = true;
             const ran = await within(
-                ports.runIn(containerId, commands.shellArgv(`sh ${script}; code=$?; rm -f ${script}; exit $code`)),
+                ports.runIn(
+                    containerId,
+                    commands.shellArgv(`sh ${script}; code=$?; rm -f ${script}; exit $code`)
+                ),
                 SWAP_TIMEOUT_MS,
                 "switching the agent"
             );

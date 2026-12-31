@@ -615,7 +615,10 @@ async function handToNextAgent(
     to: sessions.SessionView
 ): Promise<void> {
     try {
-        const { note, bare, file } = await handoffs.handoffFor(from, { kind: "switch", targetCli: to.cli });
+        const { note, bare, file } = await handoffs.handoffFor(from, {
+            kind: "switch",
+            targetCli: to.cli
+        });
         if (from.cli !== to.cli)
             await sessions.addSessionMessage(
                 to.id,
@@ -624,7 +627,10 @@ async function handToNextAgent(
             );
         after(() => runtime.deliverHandoff(to, note, file, bare));
     } catch (error) {
-        console.error(`[agent-session] ${to.id}: conversation not carried:`, error instanceof Error ? error.message : "unknown");
+        console.error(
+            `[agent-session] ${to.id}: conversation not carried:`,
+            error instanceof Error ? error.message : "unknown"
+        );
     }
 }
 
@@ -688,7 +694,12 @@ export async function switchSessionAgentAction(
             return { id: session.id };
         }
     } catch (error) {
-        return { error: agentText(t, sessions.readableFailure(error, `switching the agent of ${session.id}`)) };
+        return {
+            error: agentText(
+                t,
+                sessions.readableFailure(error, `switching the agent of ${session.id}`)
+            )
+        };
     }
     let saved: Awaited<ReturnType<typeof runtime.stopSession>>;
     try {

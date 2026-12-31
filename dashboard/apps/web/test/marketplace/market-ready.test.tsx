@@ -140,9 +140,9 @@ describe("the three parts of the catalog", () => {
 
     it("leads somebody with no provider to connect one, or to the whole catalog", () => {
         render(<Screen start={{ ready: true }} empty />, { wrapper: MessagesWrapper });
-        expect(
-            screen.getByRole("link", { name: "Connect a provider" }).getAttribute("href")
-        ).toBe("/polar/settings/providers");
+        expect(screen.getByRole("link", { name: "Connect a provider" }).getAttribute("href")).toBe(
+            "/polar/settings/providers"
+        );
         fireEvent.click(screen.getByRole("button", { name: "See all models" }));
         expect(place()).toBe("all");
     });

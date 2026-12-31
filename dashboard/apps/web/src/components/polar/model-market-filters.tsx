@@ -588,11 +588,7 @@ function ActiveChips({
                     </button>
                 </Badge>
             ))}
-            <Button
-                size="xs"
-                variant="ghost"
-                onClick={() => onChange(cleared(filters))}
-            >
+            <Button size="xs" variant="ghost" onClick={() => onChange(cleared(filters))}>
                 {t("filter.clear")}
             </Button>
         </div>

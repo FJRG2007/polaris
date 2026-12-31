@@ -76,23 +76,31 @@ export const modelFetch: typeof fetch = async (input, init) => {
     return new Promise<Response>((resolve, reject) => {
         const failed = (cause: Error) =>
             // The shape the SDK reads as a connection failure worth retrying.
-            reject(request.signal.aborted ? request.signal.reason : new TypeError("fetch failed", { cause }));
+            reject(
+                request.signal.aborted
+                    ? request.signal.reason
+                    : new TypeError("fetch failed", { cause })
+            );
         const sent = (url.protocol === "https:" ? https : http).request(
             url,
             { method: request.method, headers, signal: request.signal },
             (answer) => {
                 const received = new Headers();
                 for (const [name, value] of Object.entries(answer.headers)) {
-                    if (value !== undefined) received.set(name, Array.isArray(value) ? value.join(", ") : value);
+                    if (value !== undefined)
+                        received.set(name, Array.isArray(value) ? value.join(", ") : value);
                 }
                 const status = answer.statusCode ?? 502;
                 const empty = status === 204 || status === 304;
                 resolve(
-                    new Response(empty ? null : (Readable.toWeb(answer) as ReadableStream<Uint8Array>), {
-                        status,
-                        statusText: answer.statusMessage,
-                        headers: received
-                    })
+                    new Response(
+                        empty ? null : (Readable.toWeb(answer) as ReadableStream<Uint8Array>),
+                        {
+                            status,
+                            statusText: answer.statusMessage,
+                            headers: received
+                        }
+                    )
                 );
             }
         );

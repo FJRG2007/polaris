@@ -9,13 +9,22 @@ import { providerError } from "@/lib/polar/compat/errors";
 import { isContextOverflow } from "@/lib/polar/native/model-wire";
 
 const refusal = (status: number, message: string) =>
-    Object.assign(new Error("refused"), { statusCode: status, responseBody: JSON.stringify({ error: { message } }) });
+    Object.assign(new Error("refused"), {
+        statusCode: status,
+        responseBody: JSON.stringify({ error: { message } })
+    });
 
 /** What each provider says, as its API words it. */
 const TOO_LONG: Array<[string, string]> = [
     ["Anthropic", "prompt is too long: 213462 tokens > 200000 maximum"],
-    ["OpenAI", "Your input exceeds the context window of this model. Please adjust your input and try again."],
-    ["Gemini", "The input token count (1196265) exceeds the maximum number of tokens allowed (1048575)."],
+    [
+        "OpenAI",
+        "Your input exceeds the context window of this model. Please adjust your input and try again."
+    ],
+    [
+        "Gemini",
+        "The input token count (1196265) exceeds the maximum number of tokens allowed (1048575)."
+    ],
     ["xAI", "This model's maximum prompt length is 131072 but the request contains 537812 tokens."],
     ["Groq", "Please reduce the length of the messages or completion."],
     ["Copilot", "prompt token count of 140000 exceeds the limit of 128000"],
@@ -28,12 +37,17 @@ describe("a conversation too long for its model", () => {
         expect(isContextOverflow(refusal(400, message))).toBe(true);
     });
 
-    it.each(TOO_LONG)("is still recognized after Polaris's API answers for %s", (_name, message) => {
-        const answered = providerError(refusal(400, message), { provider: "X", model: "y" });
-        const seen = Object.assign(new Error(answered.message), { statusCode: answered.status });
-        expect(isContextOverflow(seen)).toBe(true);
-        expect(answered.status).toBe(400);
-    });
+    it.each(TOO_LONG)(
+        "is still recognized after Polaris's API answers for %s",
+        (_name, message) => {
+            const answered = providerError(refusal(400, message), { provider: "X", model: "y" });
+            const seen = Object.assign(new Error(answered.message), {
+                statusCode: answered.status
+            });
+            expect(isContextOverflow(seen)).toBe(true);
+            expect(answered.status).toBe(400);
+        }
+    );
 
     it.each([
         "Too many tokens, please wait before trying again.",

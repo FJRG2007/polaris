@@ -9,7 +9,17 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { Button, Card, CardBody, CardHeader, CardTitle, Checkbox, Input, settingType, cn } from "@polaris/ui";
+import {
+    Button,
+    Card,
+    CardBody,
+    CardHeader,
+    CardTitle,
+    Checkbox,
+    Input,
+    settingType,
+    cn
+} from "@polaris/ui";
 import { knownProblem, prove, type Problem } from "./prove";
 
 const ROUTE = "/api/router/portal/account";

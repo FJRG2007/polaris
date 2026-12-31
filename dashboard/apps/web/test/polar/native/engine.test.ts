@@ -273,15 +273,28 @@ describe("native session, end to end with a scripted model", () => {
         let steps = 0;
         const model = new MockLanguageModelV4({
             doGenerate: async (options) => {
-                const asked = JSON.stringify(options.prompt.at(-1)).includes("Summarize this conversation");
+                const asked = JSON.stringify(options.prompt.at(-1)).includes(
+                    "Summarize this conversation"
+                );
                 if (asked) summaries += 1;
                 else steps += 1;
                 const call = !asked && steps < 5;
                 return {
                     content: call
-                        ? [{ type: "tool-call" as const, toolCallId: `c-${steps}`, toolName: "Read", input: JSON.stringify({ file_path: path.join(root, `${steps}.txt`) }) }]
+                        ? [
+                              {
+                                  type: "tool-call" as const,
+                                  toolCallId: `c-${steps}`,
+                                  toolName: "Read",
+                                  input: JSON.stringify({
+                                      file_path: path.join(root, `${steps}.txt`)
+                                  })
+                              }
+                          ]
                         : [{ type: "text" as const, text: asked ? "" : "done" }],
-                    finishReason: call ? { unified: "tool-calls" as const, raw: "tool_use" } : { unified: "stop" as const, raw: "stop" },
+                    finishReason: call
+                        ? { unified: "tool-calls" as const, raw: "tool_use" }
+                        : { unified: "stop" as const, raw: "stop" },
                     usage: USAGE,
                     warnings: []
                 };
