@@ -33,7 +33,6 @@ import {
     sessionMeetsKeyRequirement,
     securityProfileOwesKey,
     securityProfileRequiresKey,
-    sessionOpenedWithPasskey,
     twoFactorEnabled
 } from "@polaris/auth";
 import {
@@ -211,7 +210,7 @@ export async function owesPhishingResistantSignIn(
     if (
         fromNewDevice?.newDeviceRule === "passkey" &&
         fromNewDevice.signInMethod !== "passkey" &&
-        !(await sessionOpenedWithPasskey(sessionId))
+        !(await sessionMeetsKeyRequirement(sessionId))
     )
         return true;
     // The account's own advanced protection asks the same of new sign-ins,
