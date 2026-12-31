@@ -622,7 +622,7 @@ query ($owner: String!, $name: String!, $prNumber: Int!, $cursor: String) {
           isResolved
           path
           comments(first: 1) {
-            nodes { body author { login } reactions(content: THUMBS_DOWN) { totalCount } }
+            nodes { body author { login __typename } reactions(content: THUMBS_DOWN) { totalCount } }
           }
         }
       }
@@ -642,7 +642,7 @@ type OpenFindingsResponse = {
           comments?: {
             nodes?: Array<{
               body?: string;
-              author?: { login: string } | null;
+              author?: { login: string; __typename?: string } | null;
               reactions?: { totalCount: number };
             }>;
           };
@@ -672,7 +672,10 @@ export async function openFindingMarks(
       const threads = response.repository?.pullRequest?.reviewThreads;
       for (const thread of threads?.nodes ?? []) {
         const root = thread.comments?.nodes?.[0];
-        if (!root || !isPolaris(root.author?.login)) continue;
+        // every instance names its own app, so what says it is ours is the mark
+        // under a comment only an app could have written: a person cannot
+        // silence a finding by pasting one.
+        if (!root || root.author?.__typename !== "Bot") continue;
         // Resolved because it was fixed may come back; thumbed down may not.
         if (thread.isResolved && !root.reactions?.totalCount) continue;
         const mark = markOf(root.body ?? "");
