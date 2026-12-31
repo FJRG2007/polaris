@@ -25,6 +25,7 @@
  */
 
 import { z } from "zod";
+import type { HistoryLine } from "@/lib/polar/voice-models";
 import { createHash } from "node:crypto";
 import { ASK_POLAR_TOOL, ELEVENLABS_CALL_SECONDS, type LiveGrant } from "@/lib/polar/live-voice";
 import { ASK_POLAR_DEFINITION, liveInstructions } from "@/lib/polar/voice-realtime";
@@ -167,6 +168,8 @@ export async function mintElevenLabsCall(input: {
     lang: string | null;
     fetch?: Fetch;
     now?: () => number;
+    history?: readonly HistoryLine[];
+    onRefused?: (status: number) => void;
 }): Promise<Extract<LiveGrant, { provider: "elevenlabs" }> | null> {
     const fetcher = input.fetch ?? fetch;
     const now = (input.now ?? Date.now)();
@@ -190,7 +193,7 @@ export async function mintElevenLabsCall(input: {
         return {
             provider: "elevenlabs",
             signedUrl: url,
-            prompt: liveInstructions(input.lang),
+            prompt: liveInstructions(input.lang, input.history),
             language: agentLanguage(input.lang),
             expiresAt: Math.floor(now / 1000) + OPEN_SECONDS
         };
@@ -198,6 +201,7 @@ export async function mintElevenLabsCall(input: {
         // The status or the error's name only: a body may quote the request.
         const reason = error instanceof Refused ? String(error.status) : error instanceof Error ? error.name : "error";
         console.warn(`polar: no ElevenLabs live call (${reason})`);
+        if (error instanceof Refused) input.onRefused?.(error.status);
         return null;
     }
 }

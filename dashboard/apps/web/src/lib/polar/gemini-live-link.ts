@@ -24,7 +24,8 @@ import {
     type RealtimeChannel,
     type RealtimeError,
     type RealtimeLink,
-    type RealtimeSnapshot
+    type RealtimeSnapshot,
+    type SightSource
 } from "@/lib/polar/realtime-link";
 
 export const GEMINI_LIVE_SOCKET =
@@ -45,6 +46,8 @@ export interface LiveAudio {
     setMuted(muted: boolean): void;
     /** 0 to 1. */
     level(): number;
+    /** 0 to 1, the model's voice alone. */
+    outputLevel?(): number;
     stop(): void;
 }
 
@@ -169,6 +172,10 @@ export async function browserAudio(): Promise<LiveAudio> {
                 analyser.getFloatTimeDomainData(frame);
                 return Math.min(1, Math.max(rms(frame), micLevel) * 4);
             },
+            outputLevel: () => {
+                analyser.getFloatTimeDomainData(frame);
+                return Math.min(1, rms(frame) * 4);
+            },
             stop: () => {
                 capture.port.onmessage = null;
                 stopAll();
@@ -231,14 +238,30 @@ export function openGeminiLink(
     /** The next reply reads tool output: it answers a delegated request. */
     let afterTool = false;
     const cancelled = new Set<string>();
+    let sight: SightSource | null = null;
+    /** Sends a picture of what is shared, at the most frequent the API takes. */
+    let watching: ReturnType<typeof setInterval> | null = null;
     let running: Promise<void> = Promise.resolve();
 
     const set = (next: Partial<RealtimeSnapshot>) => {
         state = { ...state, ...next };
         for (const listener of listeners) listener();
     };
+    const look = (source: SightSource | null) => {
+        sight = source;
+        if (watching) clearInterval(watching);
+        watching = source
+            ? setInterval(() => {
+                  const picture = ready ? sight?.frame() : null;
+                  const data = picture?.slice(picture.indexOf(",") + 1);
+                  // One frame a second is the documented maximum.
+                  if (data) send({ realtimeInput: { video: { data, mimeType: "image/jpeg" } } });
+              }, 1000)
+            : null;
+    };
     const teardown = () => {
         pending.abort();
+        look(null);
         audio?.stop();
         audio = null;
         const open = socket;
@@ -300,6 +323,14 @@ export function openGeminiLink(
             reconnects = 0;
             set({ phase: "live" });
             return;
+        }
+        const usage = record(message.usageMetadata);
+        if (usage) {
+            channel.onUsage?.({
+                seconds: 0,
+                inputTokens: Number(usage.promptTokenCount) || 0,
+                outputTokens: Number(usage.responseTokenCount) || 0
+            });
         }
         const resumption = record(message.sessionResumptionUpdate);
         if (resumption?.resumable && typeof resumption.newHandle === "string" && resumption.newHandle) {
@@ -419,6 +450,8 @@ export function openGeminiLink(
             set({ muted });
         },
         level: () => (state.muted && !saying ? 0 : (audio?.level() ?? 0)),
+        outputLevel: () => audio?.outputLevel?.() ?? 0,
+        see: look,
         close: () => {
             if (closed) return;
             closed = true;
