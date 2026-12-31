@@ -12,6 +12,7 @@
  * Server-only apart from the pure readers.
  */
 
+import { parseReport } from "@/lib/agents/run-report";
 import { prisma } from "@polaris/db";
 import { compatModelOf } from "@/lib/agents/repo-model";
 import { limitOf } from "@/lib/agents/account-rotation";
@@ -279,13 +280,15 @@ export async function holdRefusedRun(
             attempt: true,
             limitHolds: true,
             heldUntil: true,
+            report: true,
             repo: { select: { ownerId: true, repoFullName: true, model: true, enabled: true } }
         }
     });
     if (!row?.repo?.enabled) return false;
     // Already waiting: a second closer of the same attempt changes nothing.
     if (row.state === "queued" && row.heldUntil && row.heldUntil.getTime() > now) return true;
-    if (row.limitHolds >= HOLDS_MOST) return false;
+    // Its review is on the pull request already: again would post it twice.
+    if (row.limitHolds >= HOLDS_MOST || parseReport(row.report).review) return false;
     const noted = limitResetOf(row.error, now);
     const reset = noted ?? limitResetOf(failure.error, now);
     if (reset === null) return false;

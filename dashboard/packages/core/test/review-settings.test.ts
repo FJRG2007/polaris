@@ -255,3 +255,11 @@ describe("what the agent knows", () => {
         });
     });
 });
+
+describe("the verification pass", () => {
+    it("is on unless a tier or the repository's file turns it off", () => {
+        expect(resolveReview().verifyFindings).toBe(true);
+        const file = reviewSettingsFromFile({ reviews: { verify_findings: false } });
+        expect(resolveReview(file).verifyFindings).toBe(false);
+    });
+});

@@ -30,6 +30,12 @@ export const MAX_SERVER_RUNS = 2;
  *  room to take its container down. */
 export const LOST_CLAIM_MS = START_TIMEOUT_MS + 5 * 60 * 1000;
 
+/** The reviews nobody asked for by hand, one at a time for a pull request. */
+const PUSH_REVIEWS = ["pr.opened", "pr.updated"];
+
+/** How far past the free slots a pass looks for a run that may start. */
+const CANDIDATES_SPARE = 20;
+
 /** A run that holds a slot: claimed, whether or not its container is up yet. */
 const OCCUPYING = {
     execution: "server",
@@ -110,20 +116,34 @@ async function claimWaiting() {
         let free = 0;
         while (occupying + free < MAX_SERVER_RUNS && machineHasRoom(occupying + free)) free += 1;
         if (free <= 0) return [];
-        const waiting = await tx.agentRun.findMany({
+        // One review of a pull request at a time: the next one reads what this
+        // one posted instead of saying it again beside it.
+        const reviewing = await tx.agentRun.findMany({
+            where: { ...OCCUPYING, trigger: { in: PUSH_REVIEWS }, prNumber: { not: null } },
+            select: { repoId: true, prNumber: true }
+        });
+        const busy = new Set(reviewing.map((run) => `${run.repoId}#${run.prNumber}`));
+        const candidates = await tx.agentRun.findMany({
             where: startable,
             orderBy: { createdAt: "asc" },
-            take: free,
+            take: free + CANDIDATES_SPARE,
             select: {
                 id: true,
                 repoId: true,
+                trigger: true,
                 prompt: true,
                 prNumber: true,
                 repo: { select: { repoFullName: true } }
             }
         });
-        const claimed: typeof waiting = [];
-        for (const run of waiting) {
+        const claimed: typeof candidates = [];
+        for (const run of candidates) {
+            if (claimed.length >= free) break;
+            if (run.prNumber && PUSH_REVIEWS.includes(run.trigger)) {
+                const key = `${run.repoId}#${run.prNumber}`;
+                if (busy.has(key)) continue;
+                busy.add(key);
+            }
             const { count } = await tx.agentRun.updateMany({
                 where: { ...WAITING, id: run.id },
                 data: { startedAt: new Date(), error: null }

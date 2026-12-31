@@ -140,6 +140,9 @@ export const reviewSettingsSchema = z.object({
     /** Run the pinned static analyzers (secrets, shell, Dockerfiles, workflows,
      *  vulnerable dependencies) over the changed files and report their findings. */
     scanners: nullable(z.boolean()),
+    /** Send every finding back once to be proven from the code before it is
+     *  posted, and leave out what cannot be. */
+    verifyFindings: nullable(z.boolean()),
     /** Pre-merge checks, each off, a warning, or an error. */
     titleCheck: nullable(level),
     descriptionCheck: nullable(level),
@@ -216,6 +219,8 @@ export const DEFAULT_REVIEW: ResolvedReview = {
     applyLabels: false,
     suggestReviewers: false,
     scanners: false,
+    // On: one more step of the same run, and fewer findings that are not there.
+    verifyFindings: true,
     titleCheck: "off",
     descriptionCheck: "off",
     issueCheck: "off",

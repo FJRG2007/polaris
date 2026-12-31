@@ -84,7 +84,14 @@ export async function reviewSettingsFor(
 /** How many times new pushes to this pull request have already been reviewed. */
 export async function reviewedPushes(repoId: string, prNumber: number): Promise<number> {
     return prisma.agentRun.count({
-        where: { repoId, prNumber, trigger: "pr.updated", parentRunId: null }
+        // One dropped for a newer push before it started reviewed nothing.
+        where: {
+            repoId,
+            prNumber,
+            trigger: "pr.updated",
+            parentRunId: null,
+            state: { not: "cancelled" }
+        }
     });
 }
 

@@ -301,6 +301,16 @@ async function considerReview(
         }
     }
 
+    await closeStaleRuns(repo.id);
+    // A head whose review failed is tried again when GitLab says it once more.
+    await prisma.gitlabReviewRun.deleteMany({
+        where: {
+            repoId: repo.id,
+            mrIid: attrs.iid,
+            headSha: attrs.last_commit.id,
+            state: "failed"
+        }
+    });
     let runId: string;
     try {
         runId = (
@@ -322,6 +332,7 @@ async function considerReview(
     }
     void runGitlabReview({
         runId,
+        repoId: repo.id,
         ownerId: repo.ownerId,
         projectId: event.project.id,
         iid: attrs.iid,
@@ -330,6 +341,21 @@ async function considerReview(
         review
     });
     return runId;
+}
+
+/** How long a review may say it is running: its model call is bounded at five
+ *  minutes, so one older than this was interrupted, usually by a restart. */
+export const GITLAB_STALE_MS = 15 * 60_000;
+
+async function closeStaleRuns(repoId: string): Promise<void> {
+    await prisma.gitlabReviewRun.updateMany({
+        where: {
+            repoId,
+            state: "running",
+            createdAt: { lt: new Date(Date.now() - GITLAB_STALE_MS) }
+        },
+        data: { state: "failed", error: "The review was interrupted." }
+    });
 }
 
 /** The most diff text one review hands the model. */
@@ -369,6 +395,7 @@ const REVIEW_SYSTEM = [
 
 async function runGitlabReview(params: {
     runId: string;
+    repoId: string;
     ownerId: string;
     projectId: number;
     iid: number;
@@ -376,7 +403,7 @@ async function runGitlabReview(params: {
     token: string;
     review: core.ResolvedReview;
 }): Promise<void> {
-    const finish = (state: "succeeded" | "failed", error: string | null = null) =>
+    const finish = (state: "succeeded" | "failed" | "skipped", error: string | null = null) =>
         prisma.gitlabReviewRun
             .update({ where: { id: params.runId }, data: { state, error } })
             .catch(() => undefined);
@@ -402,6 +429,16 @@ async function runGitlabReview(params: {
             maxOutputTokens: 4000,
             signal: AbortSignal.timeout(5 * 60_000)
         });
+        if (!answer.text.trim()) throw new Error("The model answered nothing.");
+        // A newer push is being reviewed: this one would be about old code.
+        const newer = await prisma.gitlabReviewRun.findFirst({
+            where: { repoId: params.repoId, mrIid: params.iid, id: { gt: params.runId } },
+            select: { id: true }
+        });
+        if (newer) {
+            await finish("skipped");
+            return;
+        }
         await postGitlabNote(
             params.token,
             params.projectId,

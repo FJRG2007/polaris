@@ -127,6 +127,7 @@ const EXACT: Readonly<Record<string, NamespaceKey<"agents">>> = {
     "The run could not be started": "text.runNotStarted",
     "Automatic runs are paused.": "text.pausedStopped",
     "Canceled from Polaris.": "text.cancelled",
+    "Replaced by the review of a newer commit.": "text.superseded",
     // The spelling runs finished before the catalogs moved to US English were stored with.
     "Cancelled from Polaris.": "text.cancelled",
     "The run stopped reporting and was closed out. Its logs, if any, are on the job it ran as.":
