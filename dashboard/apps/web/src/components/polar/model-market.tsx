@@ -28,7 +28,7 @@ import { ModelTable } from "@/components/polar/model-market-table";
 import { ModelDrawer } from "@/components/polar/model-market-drawer";
 import type { MarketSort } from "@/lib/marketplace/search";
 import { ScopePicker, type ScopeChoice } from "@/components/polar/model-market-scope";
-import { EMPTY_FILTERS, type Filters } from "@/components/polar/model-market-filters";
+import { EMPTY_FILTERS, placeFilters, type Filters } from "@/components/polar/model-market-filters";
 import { filtersFromAddress } from "@/lib/marketplace/address";
 import { HubResults } from "@/components/polar/model-market-hub";
 import { DownloadDialog } from "@/components/polar/model-market-download";
@@ -49,7 +49,7 @@ import {
     Input,
     settingType
 } from "@polaris/ui";
-import type { MarketFacets } from "@/lib/marketplace/facets";
+import type { PlacedFacets } from "@/lib/marketplace/facets";
 import type { MarketItem, PickedModel } from "@/lib/marketplace/picks";
 import type { PickScope } from "@/lib/marketplace/pick-scope";
 import type { BedrockListResult } from "@/app/(app)/admin/apps/[appId]/settings/_polar/marketplace/actions";
@@ -201,15 +201,18 @@ export function MarketSection({
     const [picked, setPicked] = useState<PickedModel[]>([]);
     const address = useSearchParams();
     // A link from elsewhere (Local models' "Find models") opens the list narrowed.
-    const [filters, setFilters] = useState<Filters>(() => ({
-        ...EMPTY_FILTERS,
-        ...filtersFromAddress(address)
-    }));
+    const [filters, setFilters] = useState<Filters>(() => {
+        const asked = filtersFromAddress(address);
+        // Opens on what the person can use now, unless a link asked for
+        // something else or it is the deployment's own list.
+        const ready = scopes !== "instance" && Object.keys(asked).length === 0;
+        return { ...EMPTY_FILTERS, ready, ...asked };
+    });
     const [downloading, setDownloading] = useState<{ repo: string; name: string } | null>(null);
     const [installed, setInstalled] = useState<ReadonlySet<string>>(new Set());
     // Whether this person has anywhere to download to; offered until the server says no.
     const [canDownload, setCanDownload] = useState(true);
-    const [facets, setFacets] = useState<MarketFacets | null>(null);
+    const [facets, setFacets] = useState<PlacedFacets | null>(null);
     const [items, setItems] = useState<MarketItem[] | null>(null);
     const [next, setNext] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
@@ -218,6 +221,8 @@ export function MarketSection({
     const [busy, setBusy] = useState(false);
     const [note, setNote] = useState<string | null>(null);
     const generation = useRef(0);
+    // Whether the person has narrowed the list themselves.
+    const touched = useRef(false);
     const [hfConnected, setHfConnected] = useState<boolean | null>(null);
     const [hfDialog, setHfDialog] = useState(false);
     const [sort, setSort] = useState<MarketSort | null>(null);
@@ -263,7 +268,15 @@ export function MarketSection({
 
     // The counts in the filter menus; the page works without them.
     useEffect(() => {
-        void marketFacetsAction().then(setFacets, () => undefined);
+        void marketFacetsAction().then(
+            (read) => {
+                setFacets(read);
+                // Nobody without a provider is met by an empty list.
+                if (read?.ready?.total === 0 && !touched.current)
+                    setFilters((previous) => ({ ...previous, ready: false }));
+            },
+            () => undefined
+        );
     }, []);
 
     const query = useCallback(
@@ -280,6 +293,7 @@ export function MarketSection({
             free: filters.free ? true : null,
             openWeights: filters.openWeights ? true : null,
             uncensored: filters.uncensored ? true : null,
+            ready: filters.ready ? true : null,
             maxPriceIn: filters.maxPriceIn,
             minContext: filters.minContext,
             sort,
@@ -437,8 +451,10 @@ export function MarketSection({
         if (result.ok) void load();
     };
 
-    const patch = (change: Partial<Filters>) =>
+    const patch = (change: Partial<Filters>) => {
+        touched.current = true;
         setFilters((previous) => ({ ...previous, ...change }));
+    };
 
     // The drawer follows the row it opened, so adding or removing shows at once.
     const openedModel = opened ? (items?.find((item) => item.id === opened.id) ?? opened) : null;
@@ -710,8 +726,8 @@ export function MarketSection({
                         setDownloading(null);
                         setFilters((previous) => ({
                             ...previous,
-                            q: name,
-                            runsOn: ["computer", "server"]
+                            ...placeFilters("install"),
+                            q: name
                         }));
                     }}
                 />

@@ -73,7 +73,8 @@ export async function readBroker(broker: NukiBroker): Promise<BrokerContents> {
 export async function watchBroker(
     broker: NukiBroker,
     changed: (deviceId: string) => void,
-    signal: AbortSignal
+    signal: AbortSignal,
+    ready: () => void = () => {}
 ): Promise<void> {
     await watchTopics(
         broker,
@@ -82,7 +83,8 @@ export async function watchBroker(
             const id = topic.split("/")[1];
             if (id) changed(id);
         },
-        signal
+        signal,
+        { onReady: ready }
     );
 }
 

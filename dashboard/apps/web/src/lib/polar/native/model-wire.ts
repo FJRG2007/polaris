@@ -101,8 +101,33 @@ export function contextWindowFor(model: string): number | null {
     return null;
 }
 
+/** How providers say a request is too long for the model. */
+const TOO_LONG = [
+    // Anthropic, and what Polaris's own API answers (`compat/errors.ts`).
+    /prompt is too long/,
+    // OpenAI, OpenRouter, vLLM, Mistral, DeepSeek.
+    /context[ _](length|window)|maximum context|context_length_exceeded/,
+    // Bedrock.
+    /input is too long/,
+    // Gemini.
+    /input token count.*exceeds the maximum/,
+    // xAI.
+    /maximum prompt length/,
+    // Groq.
+    /reduce the length of the messages/,
+    // GitHub Copilot.
+    /prompt token count.*exceeds the limit/,
+    // llama.cpp, LM Studio, Ollama.
+    /exceeds the available context|greater than the context/,
+    /too many tokens/
+];
+
+/** A limit on tokens over time, which some providers also word as too many
+ *  tokens (Bedrock's throttling): waiting fixes it, a shorter request does not. */
+const THROTTLED = /rate limit|too many requests|throttl|please wait|per (minute|hour|day)/;
+
 /** Whether a provider's refusal says the request was too long for the model. */
 export function isContextOverflow(error: unknown): boolean {
     const text = `${(error as { message?: string })?.message ?? ""} ${JSON.stringify((error as { responseBody?: unknown })?.responseBody ?? "")}`.toLowerCase();
-    return /prompt is too long|context length|context window|maximum context|too many tokens|input is too long|context_length_exceeded/.test(text);
+    return !THROTTLED.test(text) && TOO_LONG.some((said) => said.test(text));
 }

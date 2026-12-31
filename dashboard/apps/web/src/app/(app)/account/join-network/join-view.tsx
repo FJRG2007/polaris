@@ -7,7 +7,7 @@ import { useState, type FormEvent } from "react";
 import { answerDeviceRequestAction } from "./actions";
 import { QuickPinInput, pinReady } from "@/components/quick-pin-input";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { Button, Card, CardBody, cn, settingType } from "@polaris/ui";
+import { Button, Card, CardBody, Checkbox, cn, settingType } from "@polaris/ui";
 import type { DeviceRequestView } from "@/lib/router/portal/device-request";
 
 export function JoinNetworkView({
@@ -88,8 +88,7 @@ export function JoinNetworkView({
                                 {request.terms}
                             </p>
                             <label className={cn("flex items-start gap-2", settingType.body)}>
-                                <input
-                                    type="checkbox"
+                                <Checkbox
                                     checked={accept}
                                     onChange={(event) => setAccept(event.target.checked)}
                                 />

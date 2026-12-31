@@ -39,7 +39,7 @@ import { goesTogether } from "./step-batch";
 import { inOrder } from "./drivers/write-batch";
 import type { NoticeDelivery } from "@polaris/core";
 import type { DeviceAction, DeviceCommand, IndicatorMode } from "./device-kinds";
-import { AsyncLocalStorage } from "node:async_hooks";
+import { causeContext } from "./automation-cause";
 import {
     durationSeconds,
     sunEventOn,
@@ -362,16 +362,6 @@ export interface CentralBurst {
     readonly windowMs: number;
 }
 
-/** Which run, if any, the current work is being done on behalf of - so a device
- *  it moves passes its depth on to whatever that change fires. */
-const causeContext = new AsyncLocalStorage<{
-    readonly depth: number;
-    /** The automation whose step moved the device, and whether that step was a
-     *  mirror: a mirror never answers the change it just made. */
-    readonly origin?: string;
-    readonly mirror?: boolean;
-}>();
-
 /** Central firings remembered as handed over; the oldest is forgotten first. */
 const DELIVERED_KEPT = 5000;
 
@@ -614,12 +604,16 @@ export function createEngine(ports: EnginePorts) {
         if (!ports.central) return false;
         const key = `${automation.id}|${automation.armedAt.getTime()}|${firingKey}`;
         if (delivered.has(key)) return false;
-        const started = await ports.central(
-            automation,
-            firingKey,
-            cause,
-            depth,
-            causedByDevices(cause) ? { max: BURST_MAX, windowMs: BURST_WINDOW_MS } : undefined
+        // The depth goes over as a value; what the central run arms must not inherit it.
+        const central = ports.central;
+        const started = await causeContext.exit(() =>
+            central(
+                automation,
+                firingKey,
+                cause,
+                depth,
+                causedByDevices(cause) ? { max: BURST_MAX, windowMs: BURST_WINDOW_MS } : undefined
+            )
         );
         if (delivered.size >= DELIVERED_KEPT) {
             const oldest = delivered.values().next();

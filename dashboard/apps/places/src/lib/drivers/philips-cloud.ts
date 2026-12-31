@@ -851,6 +851,8 @@ async function afterFile(email: string, state: PairingState) {
 
 export const philipsCloudDriver: DeviceDriver = {
     connection: PHILIPS_CLOUD,
+    polledBecause:
+        "Not built yet: the cloud behind the Philips app carries device updates over MQTT.",
 
     pair: {
         async start(fields) {
