@@ -1,0 +1,821 @@
+"use client";
+
+/**
+ * Polar's page: every conversation and Code session as a tab, side by side in
+ * as many panes as the screen holds, with the projects on the left and the
+ * session's files and changes docked on the right. What is open is kept on the
+ * server (`lib/polar/workbench/store`), so it is there on the next visit.
+ */
+
+import * as ui from "@polaris/ui";
+import { useLayout } from "./use-layout";
+import { TabContent } from "./tab-content";
+import { AgentLogo } from "@/components/logos";
+import { useWide } from "@/components/polar/use-wide";
+import * as bench from "@/lib/polar/workbench/layout";
+import { useTabDrag, type TabDrop } from "./use-tab-drag";
+import { readWarmLayout } from "@/lib/polar/workbench/warm";
+import { chatTabState, sessionTabState } from "./tab-state";
+import { usePolarCode } from "@/components/polar/polar-code";
+import { usePolarRuns } from "@/components/polar/polar-runs";
+import { usePageNavDrawer } from "@/components/page-nav-drawer";
+import { PolarContext } from "@/components/polar/polar-state";
+import { REPLY_PARAM } from "@/lib/notifications/view-subject";
+import { PolarThreads } from "@/components/polar/polar-threads";
+import { ProjectTree, type OpenFromList } from "./project-tree";
+import { useTranslations } from "@/components/i18n/i18n-provider";
+import { DOCK_VIEWS, WorkbenchDock, type DockView } from "./dock";
+import { handTo, PolarPaneProvider, type PolarPane } from "./pane";
+import { STRIP_BUTTON, TabStrip, type TabFace } from "./tab-strip";
+import { usePolarSidebar } from "@/components/polar/use-polar-sidebar";
+import { tryProviderOf } from "@/lib/polar/try-provider";
+import { trialFromAddress } from "@/components/polar/polar-skill-trial";
+import { CHAT_MODEL_PARAM, modelFromAddress } from "@/lib/polar/chat-link";
+import { readStored, REPLY_TO_KEY, SIDEBAR_KEY, writeStored } from "@/lib/polar/stored";
+import {
+    Code2,
+    FileBox,
+    FileCode2,
+    FolderTree,
+    GitCompare,
+    GitPullRequest,
+    Globe,
+    MessageSquare,
+    MousePointer2,
+    PanelLeft,
+    PanelLeftClose,
+    PanelRight,
+    SquareTerminal,
+    X
+} from "lucide-react";
+import {
+    useCallback,
+    useContext,
+    useEffect,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState,
+    type PointerEvent as ReactPointerEvent
+} from "react";
+
+const DOCK_KEY = "polar.bench.dock";
+const DOCK_WIDTH_KEY = "polar.bench.dockWidth";
+const SIDE_WIDTH_KEY = "polar.bench.sideWidth";
+const SIDE = { first: 280, min: 220, max: 500 };
+const DOCK = { first: 350, min: 220, max: 720 };
+/** Tabs looked at lately that stay running behind the ones on screen, so going
+ *  back to one finds its terminal, its draft and its place. */
+const KEPT_WARM = 12;
+/** The longest text a page can hand over through the address. */
+const MAX_HANDED_PROMPT = 6_000;
+
+const VIEW_ICONS = {
+    files: FolderTree,
+    changes: GitCompare,
+    terminal: SquareTerminal,
+    preview: Globe,
+    browser: MousePointer2,
+    artifacts: FileBox,
+    pull: GitPullRequest
+} as const;
+
+function sizeOf(key: string, size: { first: number; min: number; max: number }): number {
+    const kept = Number(readStored(key));
+    return kept ? Math.min(size.max, Math.max(size.min, kept)) : size.first;
+}
+
+/** The session a tab is about, whichever way it shows it. */
+function sessionOf(tab: bench.Tab | null): string | null {
+    return tab && "sessionId" in tab.target ? tab.target.sessionId : null;
+}
+
+export function PolarWorkbench({
+    first,
+    saves,
+    userName
+}: {
+    /** What was left open, read with the page. */
+    first: bench.WorkbenchLayout;
+    saves: boolean;
+    userName: string | null;
+}) {
+    const t = useTranslations("polar");
+    const wide = useWide();
+    const [layout, change] = useLayout(readWarmLayout() ?? first, saves);
+    const root = useRef<HTMLDivElement>(null);
+    const [slots, setSlots] = useState<Readonly<Record<string, HTMLElement | null>>>({});
+    const onSlot = useCallback(
+        (group: string, slot: HTMLElement | null) =>
+            setSlots((now) => (now[group] === slot ? now : { ...now, [group]: slot })),
+        []
+    );
+
+    const [sideHidden, setSideHidden] = useState(false);
+    const [drawer, setDrawer] = useState(false);
+    const [sideWidth, setSideWidth] = useState(SIDE.first);
+    const [dock, setDock] = useState<DockView | null>(null);
+    const [dockWidth, setDockWidth] = useState(DOCK.first);
+    // Before the first paint, so the panels do not jump to the size they had.
+    useLayoutEffect(() => {
+        setSideHidden(readStored(SIDEBAR_KEY) === "hidden");
+        setSideWidth(sizeOf(SIDE_WIDTH_KEY, SIDE));
+        setDockWidth(sizeOf(DOCK_WIDTH_KEY, DOCK));
+        const kept = readStored(DOCK_KEY);
+        setDock(DOCK_VIEWS.find((view) => view === kept) ?? null);
+    }, []);
+    const showSide = useCallback((shown: boolean) => {
+        setSideHidden(!shown);
+        writeStored(SIDEBAR_KEY, shown ? "shown" : "hidden");
+    }, []);
+    const showDock = (view: DockView | null) => {
+        setDock(view);
+        writeStored(DOCK_KEY, view ?? "");
+    };
+    const openDrawer = useCallback(() => setDrawer(true), []);
+    usePageNavDrawer(wide ? null : openDrawer);
+    const toggleSidebar = useCallback(() => {
+        if (wide) showSide(sideHidden);
+        else setDrawer((open) => !open);
+    }, [wide, sideHidden, showSide]);
+
+    // The lists every tab shares.
+    const code = usePolarCode({ always: true });
+    const closeTarget = useRef<(target: bench.TabTarget) => void>(() => undefined);
+    closeTarget.current = (target) =>
+        change((now) => {
+            const found = bench.findTarget(now, target);
+            const next = found ? bench.closeTabs(now, [found.tab.id]) : now;
+            // Deleted for good: there is nothing to reopen.
+            const key = bench.targetKey(target);
+            return next === now
+                ? now
+                : { ...next, closed: next.closed.filter((each) => bench.targetKey(each.tab.target) !== key) };
+        });
+    const sidebar = usePolarSidebar({
+        enabled: true,
+        onRemoved: (threadId) => closeTarget.current({ kind: "chat", threadId })
+    });
+    const runs = usePolarRuns(true, layout.recent[0]);
+    const { history } = code;
+    const removeSession = useCallback(
+        async (id: string) => {
+            const ok = await history.remove(id);
+            if (ok) closeTarget.current({ kind: "session", sessionId: id });
+            return ok;
+        },
+        [history]
+    );
+    const shared = useMemo(() => ({ ...history, remove: removeSession }), [history, removeSession]);
+
+    // What is on screen, and what stays running behind it.
+    const focusedGroup = layout.groups.find((group) => group.id === layout.focused)!;
+    const focusedTab = focusedGroup.tabs.find((tab) => tab.id === focusedGroup.active) ?? null;
+    const shownGroups = wide ? layout.groups : [focusedGroup];
+    const visible = new Set(shownGroups.flatMap((group) => group.active ?? []));
+    const visited = useRef(new Set<string>());
+    visible.forEach((tab) => visited.current.add(tab));
+    const warm = new Set(
+        layout.recent.filter((tab) => visited.current.has(tab)).slice(0, KEPT_WARM)
+    );
+    const mounted = layout.groups
+        .flatMap((group) => group.tabs.map((tab) => ({ tab, group: group.id })))
+        .filter(({ tab }) => visible.has(tab.id) || warm.has(tab.id))
+        // In one order for good: moving a frame in the page reloads it.
+        .sort((a, b) => (a.tab.id < b.tab.id ? -1 : 1));
+
+    // A session that stopped working while nobody was looking at it.
+    const rows = code.history.rows;
+    const [unread, setUnread] = useState<ReadonlySet<string>>(new Set());
+    const before = useRef(new Map<string, string>());
+    const looking = [...visible]
+        .map((tab) => sessionOf(bench.findTab(layout, tab)?.tab ?? null))
+        .filter((id): id is string => id !== null);
+    const lookingKey = looking.sort().join(",");
+    useEffect(() => {
+        const seen = new Set(lookingKey.split(","));
+        const ended = (rows ?? []).filter((row) => {
+            const was = before.current.get(row.id);
+            before.current.set(row.id, row.state);
+            return (was === "working" || was === "starting") && row.state === "idle";
+        });
+        setUnread((now) => {
+            const next = new Set([...now].filter((id) => !seen.has(id)));
+            for (const row of ended) if (!seen.has(row.id)) next.add(row.id);
+            return next.size === now.size && [...next].every((id) => now.has(id)) ? now : next;
+        });
+    }, [rows, lookingKey]);
+
+    // Opening things.
+    const open = useCallback<PolarPane["open"]>(
+        (target, options = {}) =>
+            change((now) => {
+                const there = bench.findTarget(now, target);
+                if (there) return bench.activate(now, there.tab.id);
+                const fresh = target.kind === "new";
+                if (!options.beside)
+                    return bench.openTab(now, target, { title: options.title, again: fresh });
+                // The pane to the right when there is one, else one split off.
+                const order = bench.groupsOf(now.root);
+                const next = order[order.indexOf(now.focused) + 1];
+                return next
+                    ? bench.openTab(now, target, { title: options.title, group: next })
+                    : bench.splitWith(now, now.focused, "right", { target, title: options.title });
+            }),
+        [change]
+    );
+    const fromList: OpenFromList = (target, how) => {
+        setDrawer(false);
+        if (how.beside && wide) return open(target, { title: how.title, beside: true });
+        change((now) => bench.openTab(now, target, { title: how.title, preview: how.preview }));
+    };
+    const startNew = (mode: "chat" | "code", projectId: string | null = null) => {
+        setDrawer(false);
+        change((now) => {
+            // An untouched new one is used before another is added.
+            const found = projectId ? null : bench.findTarget(now, { kind: "new", mode });
+            return found
+                ? bench.activate(now, found.tab.id)
+                : bench.openTab(now, { kind: "new", mode, projectId }, { again: true });
+        });
+    };
+
+    // What the address asks for: a chat, a session, a new one with its words.
+    useEffect(() => {
+        const params = new URLSearchParams(window.location.search);
+        const thread = params.get("thread");
+        const fresh = params.get("new");
+        const session = params.get("session");
+        const tried = tryProviderOf(window.location.search) !== null;
+        if (!thread && !fresh && !session) {
+            change((now) =>
+                now.groups.some((group) => group.tabs.length > 0) && !tried
+                    ? now
+                    : bench.openTab(now, { kind: "new", mode: "chat" })
+            );
+            return;
+        }
+        window.history.replaceState(null, "", window.location.pathname);
+        if (session && session !== "new") {
+            if (params.get(REPLY_PARAM) === "1") writeStored(REPLY_TO_KEY, session, "session");
+            return open({ kind: "session", sessionId: session });
+        }
+        if (thread) return open({ kind: "chat", threadId: thread });
+        const target: bench.TabTarget = {
+            kind: "new",
+            mode: session ? "code" : "chat",
+            projectId: fresh && fresh !== "1" ? fresh : null
+        };
+        change((now) => {
+            const next = bench.openTab(now, target, { again: true });
+            const tab = next.recent[0];
+            if (tab && next !== now)
+                handTo(tab, {
+                    prompt: params.get("prompt")?.slice(0, MAX_HANDED_PROMPT),
+                    model: modelFromAddress(params.get(CHAT_MODEL_PARAM)),
+                    agent: params.get("agent"),
+                    skill: trialFromAddress(params.get("skill"))
+                });
+            return next;
+        });
+    }, []);
+    // Words asked about from elsewhere go to the conversation on screen; with
+    // a file or a terminal on screen there is none, so one is opened.
+    const state = useContext(PolarContext);
+    const waiting = Boolean(state?.asked || state?.drafted);
+    const talks = focusedTab !== null && ["new", "chat", "session"].includes(focusedTab.target.kind);
+    useEffect(() => {
+        if (waiting && !talks) startNew("chat");
+    }, [waiting, talks]);
+
+    const drop = (tabId: string, to: TabDrop) =>
+        change((now) =>
+            to.kind === "strip"
+                ? bench.moveTab(now, tabId, to.group, to.index)
+                : bench.dropTab(now, tabId, to.group, to.zone)
+        );
+    const { drag, start, dragged } = useTabDrag(root, drop);
+
+    // How each tab is named and marked, from the lists.
+    const byRow = useMemo(() => new Map((rows ?? []).map((row) => [row.id, row])), [rows]);
+    const byThread = useMemo(
+        () => new Map((sidebar.rows ?? []).map((row) => [row.id, row])),
+        [sidebar.rows]
+    );
+    const faceOf = (tab: bench.Tab): TabFace => {
+        const { target } = tab;
+        if (target.kind === "new") {
+            const title = t(target.mode === "code" ? "bench.newTask" : "bench.newChat");
+            const Icon = target.mode === "code" ? Code2 : MessageSquare;
+            return { icon: <Icon />, title, full: title, state: null };
+        }
+        if (target.kind === "chat") {
+            const title = byThread.get(target.threadId)?.title || tab.title || t("bench.chat");
+            return {
+                icon: <MessageSquare />,
+                title,
+                full: title,
+                state: chatTabState(runs[target.threadId])
+            };
+        }
+        const row = byRow.get(target.sessionId);
+        const session = row?.title || tab.title || t("board.untitled");
+        if (target.kind === "session")
+            return {
+                icon: row?.cli ? <AgentLogo id={row.cli} label="" className="size-3.5" /> : <Code2 />,
+                title: session,
+                full: row?.repo ? `${session} - ${row.repo}` : session,
+                state: row ? sessionTabState(row.state, unread.has(row.id)) : null
+            };
+        if (target.kind === "file")
+            return {
+                icon: <FileCode2 />,
+                title: target.path.split("/").at(-1) ?? target.path,
+                full: target.path,
+                state: null
+            };
+        const Icon = VIEW_ICONS[target.view];
+        const title = t(`code.pane.${target.view}`);
+        return { icon: <Icon />, title, full: `${title} - ${session}`, state: null };
+    };
+    // The last known name of each open tab, kept for the next visit's first
+    // paint and for one whose row is past the pages of the list that were read.
+    useEffect(() => {
+        change((now) => {
+            let next = now;
+            for (const group of now.groups)
+                for (const tab of group.tabs) {
+                    const title =
+                        tab.target.kind === "chat"
+                            ? byThread.get(tab.target.threadId)?.title
+                            : byRow.get(sessionOf(tab) ?? "")?.title;
+                    if (title && title !== tab.title)
+                        next = bench.editTab(next, tab.id, { title: title.slice(0, 300) });
+                }
+            return next;
+        });
+    }, [byThread, byRow, change, layout.groups.length]);
+
+    const { groups: rects, seams } = bench.placed(
+        wide ? layout.root : { type: "group", group: layout.focused }
+    );
+    const rectOf = new Map(rects.map((rect) => [rect.group, rect]));
+    const session = sessionOf(focusedTab);
+    const codeOpen = code.access === "manage";
+    const openSessions = useMemo(
+        () =>
+            new Set(
+                layout.groups.flatMap((group) =>
+                    group.tabs.flatMap((tab) =>
+                        tab.target.kind === "session" ? [tab.target.sessionId] : []
+                    )
+                )
+            ),
+        [layout.groups]
+    );
+
+    const list = (hide: Parameters<typeof PolarThreads>[0]["hide"]) => (
+        <PolarThreads
+            sidebar={sidebar}
+            activeId={focusedTab?.target.kind === "chat" ? focusedTab.target.threadId : ""}
+            runs={runs}
+            hide={hide}
+            onOpen={(threadId) =>
+                fromList({ kind: "chat", threadId }, { title: byThread.get(threadId)?.title ?? "" })
+            }
+            onNew={(projectId) => startNew("chat", projectId)}
+            codeReview={code.access !== null && code.access !== "none"}
+            searchesCode={code.access !== null && code.access !== "none"}
+            top={
+                code.access === null || code.access === "none" ? null : (
+                    <ProjectTree
+                        history={shared}
+                        canManage={codeOpen}
+                        unread={unread}
+                        current={session}
+                        openTabs={openSessions}
+                        onOpen={fromList}
+                        onNew={() => startNew("code")}
+                    />
+                )
+            }
+        />
+    );
+    const sideShown = wide && !sideHidden;
+    const dockShown = wide && dock !== null;
+
+    return (
+        <div ref={root} className="relative flex h-full min-h-0 min-w-0 flex-1 bg-surface">
+            {sideShown ? (
+                <>
+                    <aside
+                        style={{ width: sideWidth }}
+                        className="flex min-h-0 shrink-0 flex-col bg-surface"
+                    >
+                        {list({
+                            label: t("history.hide"),
+                            icon: PanelLeftClose,
+                            onClick: () => showSide(false)
+                        })}
+                    </aside>
+                    <ui.ResizeHandle
+                        axis="x"
+                        size={sideWidth}
+                        min={SIDE.min}
+                        max={SIDE.max}
+                        label={t("bench.sideWidth")}
+                        onChange={(size) => {
+                            setSideWidth(size);
+                            writeStored(SIDE_WIDTH_KEY, String(size));
+                        }}
+                        onReset={() => {
+                            setSideWidth(SIDE.first);
+                            writeStored(SIDE_WIDTH_KEY, "");
+                        }}
+                    />
+                </>
+            ) : null}
+            {!wide ? (
+                <ui.Dialog open={drawer} onOpenChange={setDrawer}>
+                    <ui.DialogContent
+                        showClose={false}
+                        aria-describedby={undefined}
+                        className="left-0 top-0 flex h-full max-h-none w-80 max-w-[88vw] translate-x-0 translate-y-0 flex-col overflow-hidden rounded-none rounded-r-xl border-y-0 border-l-0 bg-surface p-0 data-[state=open]:zoom-in-100 data-[state=open]:slide-in-from-left-4"
+                    >
+                        <ui.DialogTitle className="sr-only">{t("history.title")}</ui.DialogTitle>
+                        {list({
+                            label: t("history.close"),
+                            icon: X,
+                            onClick: () => setDrawer(false)
+                        })}
+                    </ui.DialogContent>
+                </ui.Dialog>
+            ) : null}
+
+            <main
+                className={ui.cn(
+                    "relative min-h-0 min-w-0 flex-1 overflow-hidden bg-card",
+                    wide && "border-s border-border"
+                )}
+            >
+                {shownGroups.map((group) => {
+                    const rect = rectOf.get(group.id)!;
+                    const atLeft = rect.left < 0.001 && rect.top < 0.001;
+                    const atRight = rect.left + rect.width > 0.999 && rect.top < 0.001;
+                    return (
+                        <section
+                            key={group.id}
+                            aria-label={t("bench.pane")}
+                            data-focused={group.id === layout.focused || undefined}
+                            onPointerDownCapture={() => change((now) => bench.focusGroup(now, group.id))}
+                            onFocusCapture={() => change((now) => bench.focusGroup(now, group.id))}
+                            style={{
+                                left: `${rect.left * 100}%`,
+                                top: `${rect.top * 100}%`,
+                                width: `${rect.width * 100}%`,
+                                height: `${rect.height * 100}%`
+                            }}
+                            className="pointer-events-none absolute flex flex-col overflow-hidden [&>*]:pointer-events-auto"
+                        >
+                            <TabStrip
+                                layout={layout}
+                                group={group}
+                                faceOf={faceOf}
+                                change={change}
+                                drag={drag}
+                                onDragStart={start}
+                                dragged={dragged}
+                                onSlot={onSlot}
+                                codeOpen={codeOpen}
+                                lead={
+                                    wide && sideHidden && atLeft ? (
+                                        <button
+                                            type="button"
+                                            className={STRIP_BUTTON}
+                                            aria-label={t("history.show")}
+                                            title={t("history.show")}
+                                            onClick={() => showSide(true)}
+                                        >
+                                            <PanelLeft />
+                                        </button>
+                                    ) : null
+                                }
+                                trail={
+                                    wide && dock === null && atRight ? (
+                                        <button
+                                            type="button"
+                                            className={STRIP_BUTTON}
+                                            aria-label={t("bench.dock.show")}
+                                            title={t("bench.dock.show")}
+                                            onClick={() => showDock("files")}
+                                        >
+                                            <PanelRight />
+                                        </button>
+                                    ) : null
+                                }
+                            />
+                            <div
+                                data-pane-body={group.id}
+                                className="relative min-h-0 flex-1"
+                                // The tab itself is drawn over this, in one place for good.
+                                style={{ pointerEvents: group.active ? "none" : undefined }}
+                            >
+                                {group.active ? null : (
+                                    <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+                                        <p className="text-sm text-muted-foreground">{t("bench.empty")}</p>
+                                        <div className="flex flex-wrap justify-center gap-2">
+                                            <ui.Button size="sm" onClick={() => startNew("chat")}>
+                                                <MessageSquare className="size-4" />
+                                                {t("bench.newChat")}
+                                            </ui.Button>
+                                            {codeOpen ? (
+                                                <ui.Button
+                                                    size="sm"
+                                                    variant="outline"
+                                                    onClick={() => startNew("code")}
+                                                >
+                                                    <Code2 className="size-4" />
+                                                    {t("bench.newTask")}
+                                                </ui.Button>
+                                            ) : null}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        </section>
+                    );
+                })}
+
+                {mounted.map(({ tab, group }) => {
+                    const rect = rectOf.get(group);
+                    const shown = visible.has(tab.id) && rect !== undefined;
+                    return (
+                        <TabFrame
+                            key={tab.id}
+                            tab={tab}
+                            group={group}
+                            rect={shown ? rect : null}
+                            focused={shown && group === layout.focused}
+                            slot={slots[group] ?? null}
+                            sidebar={sidebar}
+                            access={code.access}
+                            history={shared}
+                            refreshCode={code.refresh}
+                            open={open}
+                            change={change}
+                            toggleSidebar={toggleSidebar}
+                            userName={userName}
+                        />
+                    );
+                })}
+
+                {seams.map((seam) => (
+                    <Seam key={seam.path} seam={seam} change={change} label={t("bench.resize")} />
+                ))}
+
+                {drag ? <DropShade drag={drag} rectOf={rectOf} /> : null}
+            </main>
+
+            {dockShown ? (
+                <>
+                    <ui.ResizeHandle
+                        axis="x"
+                        side="end"
+                        size={dockWidth}
+                        min={DOCK.min}
+                        max={DOCK.max}
+                        label={t("bench.dockWidth")}
+                        onChange={(size) => {
+                            setDockWidth(size);
+                            writeStored(DOCK_WIDTH_KEY, String(size));
+                        }}
+                        onReset={() => {
+                            setDockWidth(DOCK.first);
+                            writeStored(DOCK_WIDTH_KEY, "");
+                        }}
+                    />
+                    <aside
+                        aria-label={t("bench.dock.title")}
+                        style={{ width: dockWidth }}
+                        className="min-h-0 shrink-0 border-s border-border"
+                    >
+                        <WorkbenchDock
+                            sessionId={session}
+                            file={focusedTab?.target.kind === "file" ? focusedTab.target.path : null}
+                            view={dock}
+                            onView={showDock}
+                            onOpen={(target, preview) =>
+                                change((now) => bench.openTab(now, target, { preview }))
+                            }
+                            onHide={() => showDock(null)}
+                        />
+                    </aside>
+                </>
+            ) : null}
+            {drag ? (
+                // Over everything while a tab is dragged, or a preview's frame
+                // would take the pointer and the drag would stop there.
+                <div className="fixed inset-0 z-50 cursor-grabbing">
+                    <span
+                        aria-hidden
+                        className="absolute max-w-[220px] truncate rounded-lg border border-border bg-popover px-2 py-1 text-[0.8125rem] text-foreground shadow-lg"
+                        style={{ left: drag.x + 10, top: drag.y + 10 }}
+                    >
+                        {(() => {
+                            const tab = bench.findTab(layout, drag.tabId)?.tab;
+                            return tab ? tab.name || faceOf(tab).title : null;
+                        })()}
+                    </span>
+                </div>
+            ) : null}
+        </div>
+    );
+}
+
+/** One tab's content, laid over its pane. It is the same element wherever the
+ *  tab goes, so nothing in it starts over when a pane is split or closed. */
+function TabFrame({
+    tab,
+    group,
+    rect,
+    focused,
+    slot,
+    sidebar,
+    access,
+    history,
+    refreshCode,
+    open,
+    change,
+    toggleSidebar,
+    userName
+}: Omit<PolarPane, "visible" | "become"> & {
+    group: string;
+    rect: bench.GroupRect | null;
+    change: (step: (layout: bench.WorkbenchLayout) => bench.WorkbenchLayout) => void;
+    userName: string | null;
+}) {
+    const visible = rect !== null;
+    const become = useCallback(
+        (target: bench.TabTarget) => change((now) => bench.retarget(now, tab.id, target)),
+        [change, tab.id]
+    );
+    const pane = useMemo<PolarPane>(
+        () => ({
+            tab,
+            visible,
+            focused,
+            slot,
+            sidebar,
+            access,
+            history,
+            refreshCode,
+            open,
+            become,
+            toggleSidebar
+        }),
+        [tab, visible, focused, slot, sidebar, access, history, refreshCode, open, become, toggleSidebar]
+    );
+    const focus = () => change((now) => bench.focusGroup(now, group));
+    return (
+        <div
+            role="tabpanel"
+            hidden={!visible}
+            inert={!visible}
+            data-tab-panel={tab.id}
+            onPointerDownCapture={focus}
+            onFocusCapture={focus}
+            style={
+                rect
+                    ? {
+                          left: `${rect.left * 100}%`,
+                          top: `calc(${rect.top * 100}% + var(--strip))`,
+                          width: `${rect.width * 100}%`,
+                          height: `calc(${rect.height * 100}% - var(--strip))`
+                      }
+                    : undefined
+            }
+            className={ui.cn(
+                "absolute min-h-0 min-w-0 overflow-hidden bg-card [--strip:36px] [@media(pointer:coarse)]:[--strip:48px]",
+                visible && "flex"
+            )}
+        >
+            <PolarPaneProvider value={pane}>
+                <TabContent target={tab.target} userName={userName} />
+            </PolarPaneProvider>
+        </div>
+    );
+}
+
+const RESIZE_STEP = 0.02;
+
+/** The line between two panes, dragged or moved with the arrows. */
+function Seam({
+    seam,
+    change,
+    label
+}: {
+    seam: bench.SeamRect;
+    change: (step: (layout: bench.WorkbenchLayout) => bench.WorkbenchLayout) => void;
+    label: string;
+}) {
+    const row = seam.direction === "row";
+    const { box, ratio, path } = seam;
+    const set = (next: number) => change((now) => bench.resizeSplit(now, path, next));
+    const move = (event: ReactPointerEvent<HTMLDivElement>) => {
+        if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+        const stage = event.currentTarget.parentElement!.getBoundingClientRect();
+        set(
+            row
+                ? ((event.clientX - stage.left) / stage.width - box.left) / box.width
+                : ((event.clientY - stage.top) / stage.height - box.top) / box.height
+        );
+    };
+    return (
+        <div
+            role="separator"
+            tabIndex={0}
+            aria-label={label}
+            aria-orientation={row ? "vertical" : "horizontal"}
+            aria-valuemin={Math.round(bench.MIN_RATIO * 100)}
+            aria-valuemax={Math.round((1 - bench.MIN_RATIO) * 100)}
+            aria-valuenow={Math.round(ratio * 100)}
+            onPointerDown={(event) => {
+                if (event.button === 0) event.currentTarget.setPointerCapture(event.pointerId);
+            }}
+            onPointerMove={move}
+            onDoubleClick={() => set(0.5)}
+            onKeyDown={(event) => {
+                const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
+                if (!step) return;
+                event.preventDefault();
+                set(ratio + step * RESIZE_STEP);
+            }}
+            style={
+                row
+                    ? {
+                          left: `${(box.left + box.width * ratio) * 100}%`,
+                          top: `${box.top * 100}%`,
+                          height: `${box.height * 100}%`
+                      }
+                    : {
+                          top: `${(box.top + box.height * ratio) * 100}%`,
+                          left: `${box.left * 100}%`,
+                          width: `${box.width * 100}%`
+                      }
+            }
+            className={ui.cn(
+                "group/seam absolute z-20 touch-none outline-none",
+                row ? "w-[7px] -translate-x-1/2 cursor-col-resize" : "h-[7px] -translate-y-1/2 cursor-row-resize"
+            )}
+        >
+            <span
+                className={ui.cn(
+                    "absolute bg-border-strong transition-colors delay-200 group-hover/seam:bg-muted-foreground group-focus-visible/seam:bg-ring group-active/seam:bg-muted-foreground group-active/seam:delay-0",
+                    row ? "inset-y-0 start-1/2 w-px" : "inset-x-0 top-1/2 h-px"
+                )}
+            />
+        </div>
+    );
+}
+
+/** Where the dragged tab would go: the whole pane, or the half it splits. */
+function DropShade({
+    drag,
+    rectOf
+}: {
+    drag: { readonly drop: TabDrop | null };
+    rectOf: ReadonlyMap<string, bench.GroupRect>;
+}) {
+    if (drag.drop?.kind !== "body") return null;
+    const rect = rectOf.get(drag.drop.group);
+    if (!rect) return null;
+    const { zone } = drag.drop;
+    const half = {
+        center: "inset-0",
+        left: "inset-y-0 left-0 w-1/2",
+        right: "inset-y-0 right-0 w-1/2",
+        up: "inset-x-0 top-0 h-1/2",
+        down: "inset-x-0 bottom-0 h-1/2"
+    }[zone];
+    return (
+        <div
+            aria-hidden
+            className="pointer-events-none absolute z-30 p-1.5 pt-[42px]"
+            style={{
+                left: `${rect.left * 100}%`,
+                top: `${rect.top * 100}%`,
+                width: `${rect.width * 100}%`,
+                height: `${rect.height * 100}%`
+            }}
+        >
+            <div className="relative h-full w-full">
+                <div
+                    className={ui.cn(
+                        "absolute rounded-lg border border-primary bg-primary/15 transition-all duration-fast",
+                        half
+                    )}
+                />
+            </div>
+        </div>
+    );
+}

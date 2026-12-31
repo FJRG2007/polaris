@@ -5237,5 +5237,73 @@
             "sent": "Guardado como tarea.",
             "noList": "Crea primero una lista de tareas y vuelve a informarlo aqui."
         }
+    },
+    "bench": {
+        "tabs": "Pestañas abiertas",
+        "pane": "Panel",
+        "chat": "Chat",
+        "newTab": "Nueva pestaña",
+        "newChat": "Nuevo chat",
+        "newTask": "Nueva tarea",
+        "close": "Cerrar",
+        "closeNamed": "Cerrar {name}",
+        "closeOthers": "Cerrar las demás",
+        "closeLeft": "Cerrar a la izquierda",
+        "closeRight": "Cerrar a la derecha",
+        "closeAll": "Cerrar todas",
+        "reopen": "Reabrir pestaña",
+        "rename": "Renombrar",
+        "pin": "Fijar",
+        "unpin": "Dejar de fijar",
+        "color": "Color",
+        "paneMenu": "Opciones del panel",
+        "splitRight": "Dividir a la derecha",
+        "splitDown": "Dividir abajo",
+        "moveRight": "Mover a un panel derecho",
+        "moveDown": "Mover a un panel inferior",
+        "equalize": "Igualar paneles",
+        "merge": "Unir con el siguiente",
+        "resize": "Ajustar paneles",
+        "sideWidth": "Ancho de la barra",
+        "dockWidth": "Ancho del panel",
+        "empty": "Nada abierto aquí.",
+        "projects": "Proyectos",
+        "noRepo": "Sin repositorio",
+        "openBeside": "Abrir al lado",
+        "showMore": "Ver {count} más",
+        "sort": {
+            "title": "Ordenar sesiones",
+            "recent": "Más recientes",
+            "attention": "Pendientes de ti",
+            "name": "Por nombre"
+        },
+        "state": {
+            "working": "En curso",
+            "asking": "Te espera",
+            "failed": "Falló",
+            "unread": "Terminada, sin ver",
+            "done": "Lista",
+            "off": "Parada"
+        },
+        "colors": {
+            "none": "Sin color",
+            "blue": "Azul",
+            "purple": "Morado",
+            "pink": "Rosa",
+            "red": "Rojo",
+            "orange": "Naranja",
+            "yellow": "Amarillo",
+            "green": "Verde",
+            "teal": "Turquesa",
+            "gray": "Gris"
+        },
+        "dock": {
+            "title": "Panel de la sesión",
+            "show": "Mostrar el panel",
+            "hide": "Ocultar el panel",
+            "noSession": "Abre una sesión de Code para ver sus archivos y cambios.",
+            "readOnly": "Solo quien puede iniciar sesiones ve sus archivos y cambios.",
+            "truncated": "Primeros {count, number} archivos. Busca para ver el resto."
+        }
     }
 }
