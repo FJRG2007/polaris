@@ -447,6 +447,9 @@ export interface FeedbackDeps {
     /** Starts the repository's reviewer on this head when one is due
      *  (`session-reviewer-service.ts`). Optional: absent starts none. */
     review?(sessionId: string, number: number): void;
+    /** Merges or follows a pull request its task left to finish on its own
+     *  (`session-finish.ts`). Optional: absent follows none. */
+    follow?(sessionId: string, repoFullName: string): Promise<void>;
 }
 
 const DEFAULT_DEPS: FeedbackDeps = {
@@ -495,6 +498,10 @@ const DEFAULT_DEPS: FeedbackDeps = {
         void import("@/lib/agents/session-reviewer-service")
             .then((service) => service.requestReview({ sessionId, number, trigger: "auto" }))
             .catch((error) => console.error(`[agent-session] ${sessionId}: the reviewer could not be asked`, error));
+    },
+    follow: async (sessionId, repoFullName) => {
+        const finish = await import("@/lib/agents/session-finish");
+        await finish.followFinish(sessionId, repoFullName);
     }
 };
 
@@ -513,6 +520,7 @@ export async function reactToPullFacts(
             await deps.notice(sessionId, kind, { prNumber: facts.number, headSha: facts.headSha || null });
         await routeFeedback(input, deps);
         if (facts.state === "open" && facts.headSha) deps.review?.(sessionId, facts.number);
+        await deps.follow?.(sessionId, input.repoFullName);
     } catch (error) {
         console.error(`[agent-session] ${sessionId}: pull request feedback could not be routed`, error);
     }

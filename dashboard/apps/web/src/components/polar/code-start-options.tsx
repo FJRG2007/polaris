@@ -12,7 +12,9 @@ import { cn } from "@polaris/ui";
 import * as core from "@polaris/core";
 import type { PolarCodeComputer } from "@/lib/polar/code";
 import * as acpProviders from "@/lib/agents/acp/providers";
-import { ShieldCheck, SlidersHorizontal } from "lucide-react";
+import type { FinishMode } from "@/lib/polar/finish";
+import { FinishItems, finishWords } from "@/components/polar/code-finish";
+import { Moon, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import type { CodeSource } from "@/lib/polar/agents/code-sources";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { MODEL_TRIGGER } from "@/components/polar/elements/model-selector";
@@ -34,6 +36,8 @@ import {
 export interface CodeStartOptionsProps {
     /** Null when the tool takes no permission mode. */
     mode: { value: core.SessionPermissionMode; onChange: (mode: core.SessionPermissionMode) => void } | null;
+    /** Null when the work has no repository to end up in. */
+    finish?: { value: FinishMode | null; onChange: (mode: FinishMode | null) => void } | null;
     /** Null when the agent cannot be driven in Chat. */
     surface: {
         value: acpProviders.SessionSurface;
@@ -54,27 +58,43 @@ export interface CodeStartOptionsProps {
     disabled: boolean;
 }
 
-export function CodeStartOptions({ mode, surface, engine, place, disabled }: CodeStartOptionsProps) {
+export function CodeStartOptions({ mode, finish = null, surface, engine, place, disabled }: CodeStartOptionsProps) {
     const t = useTranslations("polar");
-    if (!mode && !surface && !engine && !place) return null;
+    if (!mode && !finish && !surface && !engine && !place) return null;
     const machine = place?.value
         ? (place.computers?.find((computer) => computer.id === place.value)?.name ?? null)
         : null;
     const chosen = [
         mode ? `${t("code.mode.label")}: ${permissionModeWords(t, mode.value).name}` : null,
+        finish ? `${t("code.finish.label")}: ${finishWords(t, finish.value).name}` : null,
         surface ? `${t("code.surface.label")}: ${t(`code.surface.${surface.value}.name`)}` : null,
         engine
             ? `${t("settings.engine.label")}: ${engine.value ? engineName(engine.value, t) : t("settings.engine.yourSetting")}`
             : null,
         place ? `${t("code.place.label")}: ${machine ?? t("code.place.polaris")}` : null
     ].filter((line): line is string => line !== null);
-    const label = mode ? permissionModeWords(t, mode.value).name : t("code.options.label");
-    const Icon = mode ? ShieldCheck : SlidersHorizontal;
+    // Work that ends on its own is the choice worth seeing before it starts.
+    const label = finish?.value
+        ? finishWords(t, finish.value).name
+        : mode
+          ? permissionModeWords(t, mode.value).name
+          : t("code.options.label");
+    const Icon = finish?.value ? Moon : mode ? ShieldCheck : SlidersHorizontal;
+    const stops = finish?.value && mode && mode.value !== "full";
     const sections = [
         mode ? (
             <div key="mode" role="group" aria-label={t("code.mode.label")}>
                 <SheetMenuLabel>{t("code.mode.label")}</SheetMenuLabel>
                 <PermissionModeItems value={mode.value} onChange={mode.onChange} />
+            </div>
+        ) : null,
+        finish ? (
+            <div key="finish" role="group" aria-label={t("code.finish.label")}>
+                <SheetMenuLabel>{t("code.finish.label")}</SheetMenuLabel>
+                <FinishItems value={finish.value} onChange={finish.onChange} />
+                {stops ? (
+                    <p className="px-2 py-1.5 text-xs text-warning-ink">{t("code.finish.stops")}</p>
+                ) : null}
             </div>
         ) : null,
         surface ? (

@@ -10,6 +10,8 @@
  * branches in a submenu.
  */
 
+import type { FinishMode } from "@/lib/polar/finish";
+import { FinishItems } from "@/components/polar/code-finish";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import Link from "next/link";
 import { settingsSection } from "@/lib/polar/settings-path";
@@ -923,10 +925,13 @@ export function permissionModeWords(
 export function PermissionModePicker({
     value,
     onChange,
+    finish = null,
     disabled
 }: {
     value: core.SessionPermissionMode;
     onChange: (mode: core.SessionPermissionMode) => void;
+    /** What the work does once it is done; null where it has no repository. */
+    finish?: { value: FinishMode | null; onChange: (mode: FinishMode | null) => void } | null;
     disabled: boolean;
 }) {
     const t = useTranslations("polar");
@@ -949,6 +954,13 @@ export function PermissionModePicker({
             <SheetMenuContent title={t("code.mode.label")} align="start" className="w-72 max-w-[calc(100vw-2rem)]">
                 <SheetMenuLabel>{t("code.mode.label")}</SheetMenuLabel>
                 <PermissionModeItems value={value} onChange={onChange} />
+                {finish ? (
+                    <>
+                        <SheetMenuSeparator />
+                        <SheetMenuLabel>{t("code.finish.label")}</SheetMenuLabel>
+                        <FinishItems value={finish.value} onChange={finish.onChange} />
+                    </>
+                ) : null}
             </SheetMenuContent>
         </SheetMenu>
     );

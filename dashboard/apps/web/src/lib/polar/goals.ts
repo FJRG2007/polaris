@@ -18,6 +18,7 @@
 
 import { z } from "zod";
 import type { UIMessage } from "ai";
+import * as finishes from "@/lib/polar/finish";
 
 /** Longest condition, as Claude Code allows. */
 export const GOAL_CONDITION_MAX = 4000;
@@ -71,7 +72,10 @@ export const polarGoalSchema = z.object({
     /** When it stopped being active; null while it is. */
     endedAt: z.number().int().min(0).nullable(),
     verdict: z.enum(GOAL_VERDICTS).nullable(),
-    reason: z.string().max(GOAL_REASON_MAX).nullable()
+    reason: z.string().max(GOAL_REASON_MAX).nullable(),
+    /** What a Code task does with its result when left to finish on its own
+     *  (`lib/polar/finish.ts`); absent when the person is there. */
+    finish: finishes.finishSchema.nullish()
 });
 export type PolarGoal = z.infer<typeof polarGoalSchema>;
 
@@ -81,21 +85,27 @@ export function readGoal(value: unknown): PolarGoal | null {
     return parsed.success ? parsed.data : null;
 }
 
-/** A goal just set. */
-export function newGoal(id: string, condition: string, now: number): PolarGoal {
+/** A goal just set. One left to finish on its own gets a night, not an hour. */
+export function newGoal(
+    id: string,
+    condition: string,
+    now: number,
+    finish: finishes.FinishMode | null = null
+): PolarGoal {
     return {
         id,
         condition,
         status: "active",
         turns: 0,
-        maxTurns: GOAL_TURNS_MAX,
+        maxTurns: finish ? finishes.FINISH_TURNS_MAX : GOAL_TURNS_MAX,
         idle: 0,
         tokens: 0,
         startedAt: now,
-        deadline: now + GOAL_MINUTES_MAX * 60_000,
+        deadline: now + (finish ? finishes.FINISH_MINUTES_MAX : GOAL_MINUTES_MAX) * 60_000,
         endedAt: null,
         verdict: null,
-        reason: null
+        reason: null,
+        ...(finish ? { finish: finishes.newFinish(finish, now) } : {})
     };
 }
 
@@ -153,7 +163,10 @@ export function continuationText(goal: PolarGoal): string {
     return [
         `Keep working toward the goal: ${goal.condition}`,
         goal.reason ? `Not met yet: ${goal.reason}` : null,
-        `Turn ${goal.turns + 1} of ${goal.maxTurns}. Show the evidence that the condition holds once it does.`
+        `Turn ${goal.turns + 1} of ${goal.maxTurns}. Show the evidence that the condition holds once it does.`,
+        goal.finish
+            ? `Nobody is there to answer: decide what is open yourself. Once everything is done, checked and committed, end with a line saying only ${finishes.FINISH_DONE_MARK}.`
+            : null
     ]
         .filter(Boolean)
         .join("\n\n");

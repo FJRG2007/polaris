@@ -46,13 +46,13 @@ async function summaryForRefusedResume(sessionId: string): Promise<string | null
  * when used: the queue reaches back into the runtime that holds these drivers.
  */
 async function afterTurnEnd(sessionId: string): Promise<void> {
-    const [{ noteTurnFinished }, { deliverNextQueued }, { judgeSessionGoal }] = await Promise.all([
+    const [{ noteTurnFinished }, { deliverNextQueued }, { settleTurn }] = await Promise.all([
         import("../account-rotation"),
         import("../session-prompt-queue"),
-        import("../session-goal")
+        import("../session-finish")
     ]);
     await noteTurnFinished(sessionId);
-    if (!(await deliverNextQueued(sessionId))) await judgeSessionGoal(sessionId);
+    if (!(await deliverNextQueued(sessionId))) await settleTurn(sessionId);
 }
 
 const deps: DriverDeps = {
@@ -91,6 +91,9 @@ const deps: DriverDeps = {
     },
     permission: (sessionId) => sessionPermissionHandler(sessionId),
     async ask(sessionId, request, signal) {
+        const { unattendedAnswer } = await import("../session-finish");
+        const alone = await unattendedAnswer(sessionId, "questions");
+        if (alone) return alone;
         const id = await openPermissionRequest(sessionId, {
             tool: request.tool,
             detail: request.detail,

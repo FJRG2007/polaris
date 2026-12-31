@@ -1,0 +1,339 @@
+/**
+ * A Code session left to finish on its own (`lib/polar/finish.ts`): what
+ * follows each of its turns, and what follows each change GitHub reports on its
+ * pull request.
+ *
+ * When its goal ends the branch is pushed and the pull request opened with the
+ * account of whoever started it; a "merge it" task is merged once its checks
+ * pass and nobody objects, pinned to the commit that passed. Feedback turns
+ * (`session-feedback.ts`) push again. Work that stops short still leaves its
+ * pull request, is never merged, and the person is told why.
+ *
+ * Every step reads its state from the row and writes over exactly the state it
+ * read, so a turn's end, a webhook and the poll can arrive together, and a
+ * restart loses nothing: the next poll carries on.
+ *
+ * Server-only.
+ */
+
+import * as github from "@/lib/github-service";
+import { appBaseUrl } from "@/lib/domain-service";
+import * as finishes from "@/lib/polar/finish";
+import { prisma, type Prisma } from "@polaris/db";
+import { noticeSessionFinish, polarSessionHref } from "@/lib/agents/agent-notices";
+import * as review from "@/lib/agents/session-review";
+import { checksTally } from "@/lib/agents/session-review-loop";
+import { sessionViewById } from "@/lib/agents/session-service";
+import { continuesAfter, readGoal, type PolarGoal } from "@/lib/polar/goals";
+import { judgeSessionGoal, sessionGoal, setSessionGoal } from "@/lib/agents/session-goal";
+
+/** The states in which the agent may still add to the branch. */
+const BUSY = new Set(["queued", "starting", "working", "waiting"]);
+
+interface FinishRow {
+    goal: PolarGoal;
+    finish: finishes.PolarFinish;
+    state: string;
+    ownerId: string;
+}
+
+async function finishRow(sessionId: string): Promise<FinishRow | null> {
+    const row = await prisma.agentSession.findUnique({
+        where: { id: sessionId },
+        select: { goal: true, state: true, startedById: true }
+    });
+    const goal = readGoal(row?.goal);
+    if (!row?.startedById || !goal?.finish) return null;
+    return { goal, finish: goal.finish, state: row.state, ownerId: row.startedById };
+}
+
+/** Writes the finish only over the one it was read from; false when it moved. */
+async function saveFinish(
+    sessionId: string,
+    from: FinishRow,
+    change: Partial<finishes.PolarFinish>
+): Promise<boolean> {
+    const finish = { ...from.finish, ...change };
+    const { count } = await prisma.agentSession.updateMany({
+        where: {
+            id: sessionId,
+            AND: [
+                { goal: { path: ["id"], equals: from.goal.id } },
+                { goal: { path: ["turns"], equals: from.goal.turns } },
+                { goal: { path: ["finish", "mode"], equals: from.finish.mode } },
+                { goal: { path: ["finish", "status"], equals: from.finish.status } },
+                { goal: { path: ["finish", "at"], equals: from.finish.at } }
+            ]
+        },
+        data: { goal: { ...from.goal, finish } as unknown as Prisma.InputJsonValue }
+    });
+    return count > 0;
+}
+
+/** Leave a session to finish on its own from its creation. */
+export async function startFinish(
+    sessionId: string,
+    mode: finishes.FinishMode,
+    task: string,
+    condition: string | null = null
+): Promise<void> {
+    await setSessionGoal(sessionId, condition ?? finishes.finishCondition(task), Date.now(), mode);
+}
+
+/**
+ * Change what a running session does with its work, or hand it back (`null`).
+ * One already under way keeps its goal and only changes its end; one with no
+ * goal, or whose goal is over, gets one from what it was last asked.
+ */
+export async function changeFinish(sessionId: string, mode: finishes.FinishMode | null): Promise<void> {
+    const goal = await sessionGoal(sessionId);
+    if (goal && (goal.status === "active" || finishes.finishActive(goal.finish))) {
+        const now = Date.now();
+        const next: PolarGoal = {
+            ...goal,
+            // From an hour to a night, and never back: the time already
+            // promised stands.
+            ...(mode
+                ? {
+                      maxTurns: Math.max(goal.maxTurns, finishes.FINISH_TURNS_MAX),
+                      deadline: Math.max(goal.deadline, now + finishes.FINISH_MINUTES_MAX * 60_000)
+                  }
+                : {}),
+            finish: mode
+                ? { ...(goal.finish ?? finishes.newFinish(mode, now)), mode }
+                : null
+        };
+        await prisma.agentSession.updateMany({
+            where: { id: sessionId, goal: { path: ["id"], equals: goal.id } },
+            data: { goal: next as unknown as Prisma.InputJsonValue }
+        });
+        return;
+    }
+    if (!mode) return;
+    const asked = await prisma.agentSessionMessage.findFirst({
+        where: { sessionId, role: "user", kind: "text" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        select: { body: true }
+    });
+    await setSessionGoal(sessionId, finishes.finishCondition(asked?.body ?? ""), Date.now(), mode);
+}
+
+/** Carry a session on from where it stands, once it was left to finish. */
+export async function nudgeFinish(sessionId: string): Promise<void> {
+    const row = await finishRow(sessionId);
+    if (row && row.state === "idle") await settleTurn(sessionId);
+}
+
+/**
+ * What nobody being there answers for a question or a plan, or null when the
+ * person is there to be asked.
+ */
+export async function unattendedAnswer(
+    sessionId: string,
+    kind: "questions" | "plan"
+): Promise<{ status: "allow" | "deny"; answer: { feedback?: string } } | null> {
+    const row = await finishRow(sessionId).catch(() => null);
+    if (!row || !finishes.finishActive(row.finish)) return null;
+    return kind === "plan"
+        ? { status: "allow", answer: {} }
+        : { status: "deny", answer: { feedback: finishes.NOBODY_THERE } };
+}
+
+/**
+ * After a turn ends with nothing queued behind it: judge the goal, and once
+ * there is nothing left to continue, ship the work. Never throws.
+ */
+export async function settleTurn(sessionId: string): Promise<void> {
+    const judged = await judgeSessionGoal(sessionId);
+    try {
+        const row = await finishRow(sessionId);
+        if (!row || !finishes.finishActive(row.finish)) return;
+        if (row.goal.status === "active") {
+            // Not judged (it waits on a person, or was stopped), or going on.
+            if (!judged || continuesAfter(judged)) return;
+        } else if (BUSY.has(row.state) && !judged) return;
+        await ship(sessionId, row);
+    } catch (error) {
+        console.error(`[agent-session] ${sessionId}: the finished work could not be shipped`, error);
+    }
+}
+
+/** Why the goal ended without being met; null when it was. */
+function shortfall(goal: PolarGoal): finishes.FinishReason | null {
+    if (goal.status === "met") return null;
+    if (goal.status === "limit" || goal.status === "impossible") return goal.status;
+    return "idle";
+}
+
+async function ship(sessionId: string, row: FinishRow): Promise<void> {
+    const session = await sessionViewById(sessionId);
+    if (!session) return;
+    const short = shortfall(row.goal);
+    const stop = async (reason: finishes.FinishReason, number = row.finish.number) => {
+        if (await saveFinish(sessionId, row, { status: "stopped", reason, number, at: Date.now() }))
+            await noticeSessionFinish(sessionId, "stopped", { reason, number });
+    };
+    const push = await review.sessionPushSetting(sessionId);
+
+    if (row.finish.mode === "branch") {
+        if (review.shipBlocked(session, push)) return stop("push");
+        const pushed = await review.shipDeps.push(session);
+        if (pushed.kind === "kept") return stop("push");
+        if (short) return stop(short);
+        if (await saveFinish(sessionId, row, { status: "saved", reason: null, at: Date.now() }))
+            await noticeSessionFinish(sessionId, "saved", { reason: null, number: null });
+        return;
+    }
+
+    const result = await review.openSessionPullRequest(
+        session,
+        push,
+        await pullDraft(sessionId, row.ownerId, session.title, row.goal, short),
+        { ...review.shipDeps, token: (owner) => review.pullRequestToken(row.ownerId, owner) }
+    );
+    if (result.kind === "refused")
+        return stop(
+            short ??
+                (result.reason === "noChanges"
+                    ? "noChanges"
+                    : result.reason === "github" || result.reason === "missing"
+                      ? "github"
+                      : "push")
+        );
+    const number = result.pull.number;
+    if (short) return stop(short, number);
+    await saveFinish(sessionId, row, {
+        status: result.pull.state === "merged" ? "merged" : "opened",
+        reason: null,
+        number,
+        at: Date.now()
+    });
+}
+
+/** The pull request's words, in the language of whoever started the session. */
+async function pullDraft(
+    sessionId: string,
+    ownerId: string,
+    title: string,
+    goal: PolarGoal,
+    short: finishes.FinishReason | null
+): Promise<{ title: string; body: string }> {
+    const { wordsFor } = await import("@/lib/notifications/notice-words");
+    const [t, first, base] = await Promise.all([
+        wordsFor(ownerId, "agents"),
+        prisma.agentSessionMessage.findFirst({
+            where: { sessionId, role: "user" },
+            orderBy: { createdAt: "asc" },
+            select: { body: true }
+        }),
+        appBaseUrl()
+    ]);
+    const draft = review.pullRequestDraft({
+        title,
+        prompt: first?.body ?? null,
+        sessionUrl: `${base.replace(/\/+$/, "")}${polarSessionHref(sessionId)}`,
+        words: {
+            fallbackTitle: t("session.ship.draftTitle"),
+            asked: t("session.ship.draftAsked"),
+            openedFrom: (url) => t("session.ship.draftFrom", { url })
+        }
+    });
+    if (!short) return draft;
+    const why = [t("session.ship.draftUnfinished"), goal.reason].filter(Boolean).join(" ");
+    return { ...draft, body: `${why}\n\n${draft.body}` };
+}
+
+/** GitHub's answers a merge is decided on. */
+async function mergeFacts(
+    sessionId: string,
+    row: FinishRow,
+    owner: string,
+    repo: string,
+    token: string
+): Promise<{ facts: finishes.MergeFacts; sha: string } | null> {
+    const number = row.finish.number!;
+    const [pull, checks, stored] = await Promise.all([
+        github.readPullRequest(owner, repo, number, token),
+        github.pullRequestChecks(owner, repo, number, token),
+        prisma.sessionPullFacts.findFirst({
+            where: { sessionId, number },
+            select: { review: true, unresolvedComments: true }
+        })
+    ]);
+    if (!pull || !checks) return null;
+    const passes = await prisma.sessionReview.findMany({
+        where: { sessionId, number, headSha: checks.sha },
+        orderBy: { startedAt: "desc" },
+        take: 1,
+        select: { state: true, verdict: true }
+    });
+    const tally = checksTally(checks.checks);
+    return {
+        sha: checks.sha,
+        facts: {
+            state: pull.state,
+            draft: pull.draft,
+            mergeState: checks.mergeableState,
+            pending: tally.pending,
+            failed: tally.failed,
+            changesRequested:
+                stored?.review === "changes_requested" || passes[0]?.verdict === "changes_requested",
+            openThreads: stored?.unresolvedComments ?? 0,
+            reviewing: passes[0]?.state === "running",
+            busy: BUSY.has(row.state)
+        }
+    };
+}
+
+/** Which way to merge, in the order tried: a repository may allow only some. */
+const METHODS: readonly github.MergeMethod[] = ["squash", "merge", "rebase"];
+
+/**
+ * After GitHub reported a session's pull request: merge it when the task was
+ * to, follow it to its end otherwise. Called for every stored observation,
+ * webhook or poll. Never throws.
+ */
+export async function followFinish(sessionId: string, repoFullName: string): Promise<void> {
+    try {
+        const row = await finishRow(sessionId);
+        if (row?.finish.status !== "opened" || !row.finish.number) return;
+        const [owner, repo] = repoFullName.split("/");
+        if (!owner || !repo) return;
+        const token = await review.pullRequestToken(row.ownerId, owner);
+        if (!token) return;
+        const read = await mergeFacts(sessionId, row, owner, repo, token);
+        if (!read) return;
+        const number = row.finish.number;
+        const step = finishes.mergeStep(row.finish, read.facts, row.goal.deadline, Date.now());
+        const stop = async (reason: finishes.FinishReason) => {
+            if (await saveFinish(sessionId, row, { status: "stopped", reason, at: Date.now() }))
+                await noticeSessionFinish(sessionId, "stopped", { reason, number });
+        };
+        if (step === "merged" || step === "closed") {
+            await saveFinish(sessionId, row, { status: step, at: Date.now() });
+            return;
+        }
+        // A pull request that was all that was asked for waits for its person.
+        if (row.finish.mode !== "merge" || step === "wait") return;
+        if (step === "late" || step === "protected") return stop(step);
+        if ((await review.sessionPushSetting(sessionId)) === "disabled") return stop("push");
+        if (step === "update") {
+            // Claimed first: the checks start again on the commit this makes.
+            if (await saveFinish(sessionId, row, { at: Date.now() }))
+                await github.updatePullRequestBranch(owner, repo, number, read.sha, token);
+            return;
+        }
+        for (const method of METHODS) {
+            const merged = await github.mergePullRequest(owner, repo, number, { method, sha: read.sha }, token);
+            if (merged.ok) {
+                await saveFinish(sessionId, row, { status: "merged", at: Date.now() });
+                return;
+            }
+            if (merged.reason === "notAllowed") return stop("refused");
+            // The head moved, or GitHub was away: the next report decides again.
+            if (merged.reason !== "notMergeable") return;
+        }
+    } catch (error) {
+        console.error(`[agent-session] ${sessionId}: the pull request could not be followed`, error);
+    }
+}
