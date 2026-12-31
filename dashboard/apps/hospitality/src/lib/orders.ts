@@ -2474,7 +2474,10 @@ export async function splitOrder(input: SplitInput, actor: Actor): Promise<strin
                 const own = leaving.get(l.id);
                 if (own && !(l.setOf && !l.remakeOf))
                     return [{ ...l, id: own.quantity < l.quantity ? own.newLineId : l.id, quantity: Math.min(own.quantity, l.quantity) }];
-                return l.setOf && leaving.has(l.setOf) ? [l] : [];
+                const dish = l.setOf ? leaving.get(l.setOf) : undefined;
+                const head = dish ? all.find((x) => x.id === l.setOf) : undefined;
+                if (!dish || !head) return [];
+                return [{ ...l, quantity: leavingShare(l.quantity, dish.quantity, head.quantity) }];
             });
             const told = await cooking(tx, order.venueId, moving);
             if (told.length > 0)
@@ -2502,11 +2505,11 @@ export async function splitOrder(input: SplitInput, actor: Actor): Promise<strin
                     where: { id: line.id },
                     data: { orderId: targetId }
                 });
-                if (line.status === SET_STATUS)
-                    await tx.hospitalityOrderLine.updateMany({
-                        where: { orderId: order.id, setOf: line.id },
-                        data: { orderId: targetId }
-                    });
+                // A set menu's dishes, and the lines of options made elsewhere, go with their dish.
+                await tx.hospitalityOrderLine.updateMany({
+                    where: { orderId: order.id, setOf: line.id },
+                    data: { orderId: targetId }
+                });
                 continue;
             }
             // Part of a set menu's line would leave its dishes behind: set menus move whole.
@@ -2550,6 +2553,10 @@ export async function splitOrder(input: SplitInput, actor: Actor): Promise<strin
                     discount: discountFor(1)
                 }
             });
+            const parted = [{ from: line.id, to: move.newLineId }];
+            if (hasStationOption(line.modifiers))
+                parted.push(...(await splitOptionLines(tx, line, quantity, move.newLineId, targetId)));
+            await oweMovedUnits(tx, order.id, parted);
         }
         await audit(tx, actor, {
             venueId: order.venueId,
@@ -2563,6 +2570,74 @@ export async function splitOrder(input: SplitInput, actor: Actor): Promise<strin
     });
     publishHospitalityChange({ venueId: order.venueId, actorId: actor.id, topic: "orders" });
     return targetId;
+}
+
+/** How many of an option's line leave with `moving` of a dish's `of` units. */
+function leavingShare(quantity: number, moving: number, of: number): number {
+    return Math.round((quantity * Math.min(moving, of)) / of);
+}
+
+/** Part of a dish leaves: the lines of its options made elsewhere leave in the same proportion. */
+async function splitOptionLines(
+    tx: Prisma.TransactionClient,
+    dish: Prisma.HospitalityOrderLineGetPayload<object>,
+    moving: number,
+    newDishId: string,
+    targetId: string
+): Promise<Array<{ from: string; to: string }>> {
+    const made: Array<{ from: string; to: string }> = [];
+    const children = await tx.hospitalityOrderLine.findMany({
+        where: { orderId: dish.orderId, setOf: dish.id }
+    });
+    const optionIds = readModifiers(dish.modifiers).flatMap((m) => (m.id ? [m.id] : []));
+    for (const child of children) {
+        const goes = leavingShare(child.quantity, moving, dish.quantity);
+        if (goes === 0) continue;
+        const option = optionIds.find((id) => childId(dish.id, id) === child.id);
+        await tx.hospitalityOrderLine.update({
+            where: { id: child.id },
+            data: { quantity: child.quantity - goes }
+        });
+        const { id: _id, orderId: _orderId, ...rest } = child;
+        const id = option ? childId(newDishId, option) : randomUUID();
+        made.push({ from: child.id, to: id });
+        await tx.hospitalityOrderLine.create({
+            data: {
+                ...rest,
+                id,
+                orderId: targetId,
+                setOf: newDishId,
+                quantity: goes,
+                modifiers: (child.modifiers ?? []) as Prisma.InputJsonValue,
+                discount:
+                    child.discount === null
+                        ? Prisma.DbNull
+                        : (child.discount as Prisma.InputJsonValue)
+            }
+        });
+    }
+    return made;
+}
+
+/** A station ticket still owed for a line also owes the units split off it, or they are never cooked. */
+async function oweMovedUnits(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+    parted: ReadonlyArray<{ from: string; to: string }>
+): Promise<void> {
+    const jobs = await tx.hospitalityPrintJob.findMany({
+        where: { orderId, kind: "kitchen", state: { in: ["pending", "printing", "failed"] } },
+        select: { id: true, lineIds: true },
+        take: 100
+    });
+    for (const job of jobs) {
+        const more = parted.filter((p) => job.lineIds.includes(p.from)).map((p) => p.to);
+        if (more.length > 0)
+            await tx.hospitalityPrintJob.update({
+                where: { id: job.id },
+                data: { lineIds: [...job.lineIds, ...more] }
+            });
+    }
 }
 
 /** Saves a room's plan: tables kept are moved, new ones made, missing ones removed. */
@@ -2667,7 +2742,9 @@ export async function voidOrder(
             id: true,
             venueId: true,
             status: true,
-            total: true,
+            discount: true,
+            taxIncluded: true,
+            serviceBp: true,
             lines: { where: { status: { not: "void" } } },
             _count: { select: { payments: { where: STANDING } } },
             channel: true
@@ -2697,6 +2774,17 @@ export async function voidOrder(
                       .map(voidedLine)
               }
             : null;
+    // Worked out here: an open check stores no total until it is paid.
+    const total = orderTotals(
+        order.lines.map((l) => ({
+            ...l,
+            modifiers: readModifiers(l.modifiers),
+            discount: readDiscount(l.discount)
+        })),
+        readDiscount(order.discount),
+        order.taxIncluded,
+        order.serviceBp
+    ).total;
     const language = await ticketLanguage();
     await prisma.$transaction(async (tx) => {
         await touchOrder(tx, order.id, actor, input.version);
@@ -2730,7 +2818,7 @@ export async function voidOrder(
                 lines: order.lines.length,
                 fired,
                 // What the check came to when it was closed unpaid: the voids report's amount.
-                total: order.total,
+                total,
                 approvedBy: approvedBy
                     ? { id: approvedBy.id, name: approvedBy.name, via: approvedBy.via }
                     : null
