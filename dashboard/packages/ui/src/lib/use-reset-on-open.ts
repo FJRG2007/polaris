@@ -31,6 +31,7 @@ export const DIALOG_WIPE_MS = 400;
 export function useResetOnOpen(isOpen: boolean | undefined, reset: () => void): void {
     const open = isOpen === true;
     const [shown, setShown] = useState(open);
+    const [, setWipes] = useState(0);
     const latest = useRef(reset);
     useEffect(() => {
         latest.current = reset;
@@ -44,7 +45,14 @@ export function useResetOnOpen(isOpen: boolean | undefined, reset: () => void): 
     }
     useEffect(() => {
         if (open) return;
-        const timer = setTimeout(() => latest.current(), DIALOG_WIPE_MS);
+        const timer = setTimeout(() => {
+            // First, so this component renders even when the wipe changes nothing.
+            // React keeps such an update waiting for the next render, and when that
+            // is the one that opens the dialog, the reset above is lost with it: an
+            // edit form came up empty.
+            setWipes((count) => count + 1);
+            latest.current();
+        }, DIALOG_WIPE_MS);
         return () => clearTimeout(timer);
     }, [open]);
 }

@@ -215,9 +215,14 @@ function listed(t: NamespaceTranslator<"notices">, scopes: string[]): string {
  * the announcement goes out then rather than at the next sweep, and that the
  * sweep does not repeat it.
  */
-export async function noteConnectionRefused(userId: string, provider: string): Promise<void> {
+export async function noteConnectionRefused(
+    userId: string,
+    provider: string,
+    /** The one link refused, where several can be on different servers. */
+    connectionId?: string
+): Promise<void> {
     const rows = await prisma.userConnection.findMany({
-        where: { userId, provider },
+        where: { userId, provider, ...(connectionId ? { id: connectionId } : {}) },
         select: { id: true, userId: true, label: true, method: true, healthNotice: true }
     });
     for (const row of rows) await record(row, "expired").catch(() => undefined);

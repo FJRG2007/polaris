@@ -31,6 +31,7 @@ import { CloudProviderIcon, DbEngineIcon } from "@/components/db-engine-icon";
 import { dbEngineOptions } from "@/components/db-engine-select";
 import { CloudDatabaseForm } from "./cloud-database-form";
 import { Field } from "./form-field";
+import { NewStackForm, type StackRepository } from "./stack-form";
 import { databaseFormAccess, offeredServiceTypes } from "./service-type-access";
 import { isLocalDomain, isTunnelEntry, primaryDomain } from "./domain-rank";
 import { stageDatabaseDeleteAction } from "./project-actions";
@@ -38,7 +39,14 @@ import type { ServiceAttention } from "@/lib/deploy/attention";
 import { runStateTone, type ServiceRunState } from "@/lib/deploy/run-state";
 import type { ElsewhereSummary } from "@/lib/deploy/external-services";
 import { DockerMark, GitHubMark } from "@/components/brand-icons";
-import { RepoPicker, type PickerRepo } from "@/components/repo-picker";
+import type { ForgeKind } from "@/lib/forges/address";
+import { repoAddress } from "@/lib/repo-picker-accounts";
+import { RepoHostMark, RepoPicker, type PickerRepo } from "@/components/repo-picker";
+import {
+    inspectRepositoryAction,
+    repositoriesAction,
+    searchRepositoriesAction
+} from "./repository-actions";
 import { SERVICE_LIST_METRICS_MS, useServiceMetrics } from "./service-metrics";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import {
@@ -83,6 +91,7 @@ import {
 import {
     ArrowLeft,
     CheckCircle2,
+    Layers,
     LayoutTemplate,
     ChevronRight,
     Copy,
@@ -161,6 +170,8 @@ export interface ProjectSummary {
             /** A push deploys only once every GitHub check on it has passed. */
             waitForCi: boolean;
             deployBranch: string | null;
+            /** Tags it deploys instead of pushes to a branch, such as `v*`. */
+            tagPattern: string | null;
             commitFilter: string | null;
             /** Globs a push must touch to redeploy this one, for a shared repository. */
             watchPaths: string | null;
@@ -178,6 +189,8 @@ export interface ProjectSummary {
             runtimeVersion: string | null;
             /** Where a built site's files end up, when not the framework's default. */
             outputDirectory: string | null;
+            /** Taken off the air on purpose: its visitors get the maintenance page. */
+            maintenance?: boolean;
             /** How many copies of it run now. */
             replicas: number;
             /** The container port the app listens on (for the IP:port link and routes). */
@@ -910,16 +923,25 @@ export function CopyRow({
 export const SERVICE_TYPES = [
     { id: "github", label: "view.types.github", icon: <GitHubMark className="size-5" /> },
     { id: "docker", label: "view.types.docker", icon: <DockerMark className="size-5" /> },
+    { id: "stack", label: "view.types.stack", icon: <Layers className="size-5" /> },
     { id: "folder", label: "view.types.folder", icon: <FolderUp className="size-5" /> },
     { id: "template", label: "view.types.template", icon: <LayoutTemplate className="size-5" /> },
     { id: "database", label: "view.types.database", icon: <Database className="size-5" /> }
 ] as const;
 
-export type ServiceView = "list" | "github" | "docker" | "folder" | "template" | "database";
+export type ServiceView =
+    | "list"
+    | "github"
+    | "docker"
+    | "stack"
+    | "folder"
+    | "template"
+    | "database";
 
 const SERVICE_TITLES = {
     github: "view.types.github",
     docker: "view.types.docker",
+    stack: "view.types.stack",
     folder: "view.types.folder",
     template: "view.types.fromTemplate",
     database: "view.types.database"
@@ -943,6 +965,11 @@ export function NewServiceDialog({
     onChanged: () => void;
 }) {
     const t = useTranslations("deploy");
+    // A repository picked for one service that turned out to describe several.
+    const [stackFrom, setStackFrom] = useState<StackRepository | null>(null);
+    useEffect(() => {
+        if (!open || view === "list") setStackFrom(null);
+    }, [open, view]);
 
     function done() {
         onOpenChange(false);
@@ -951,7 +978,7 @@ export function NewServiceDialog({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-md">
+            <DialogContent className={view === "stack" ? "max-w-xl" : "max-w-md"}>
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
                         {view !== "list" && (
@@ -973,7 +1000,16 @@ export function NewServiceDialog({
                 ) : view === "database" ? (
                     <NewDatabaseForm environmentId={environmentId} onDone={done} />
                 ) : view === "github" ? (
-                    <NewGithubForm environmentId={environmentId} onDone={done} />
+                    <NewGithubForm
+                        environmentId={environmentId}
+                        onDone={done}
+                        onStack={(repository) => {
+                            setStackFrom(repository);
+                            onViewChange("stack");
+                        }}
+                    />
+                ) : view === "stack" ? (
+                    <NewStackForm environmentId={environmentId} initial={stackFrom} onDone={done} />
                 ) : view === "folder" ? (
                     <NewUploadForm environmentId={environmentId} onDone={done} />
                 ) : view === "template" ? (
@@ -1128,11 +1164,12 @@ function NewImageForm({ environmentId, onDone }: { environmentId: string; onDone
     );
 }
 
-/** What the picker settled on. `fullName` is null for a git URL somewhere other
- *  than GitHub, which is what decides whether the clone is authenticated. */
+/** What the picker settled on. `fullName` is null for an address on a server
+ *  that can only be cloned from: nothing about it is known until it builds. */
 interface RepoChoice {
     url: string;
     fullName: string | null;
+    host?: ForgeKind;
     defaultBranch: string;
     private: boolean;
 }
@@ -1157,13 +1194,23 @@ function nameFromUrl(url: string): string {
  * The repository field is the shared picker; everything below it is what only a
  * deploy asks for - the name, the branch, the builder and where it runs.
  */
-function NewGithubForm({ environmentId, onDone }: { environmentId: string; onDone: () => void }) {
+function NewGithubForm({
+    environmentId,
+    onDone,
+    onStack
+}: {
+    environmentId: string;
+    onDone: () => void;
+    /** Create every service its Compose file describes instead. */
+    onStack: (repository: StackRepository) => void;
+}) {
     // Null until the picker's first read answers, so the "not connected" notice
     // does not flash before anybody has been asked.
     const t = useTranslations("deploy");
     const connectionsLink = useConnectionsHref("github");
     const [connected, setConnected] = useState<boolean | null>(null);
     const [choice, setChoice] = useState<RepoChoice | null>(null);
+    const asked = useRef(0);
     const [name, setName] = useState("");
     const [branch, setBranch] = useState("");
     const [builder, setBuilder] = useState<Builder>("dockerfile");
@@ -1173,6 +1220,7 @@ function NewGithubForm({ environmentId, onDone }: { environmentId: string; onDon
     const [imported, setImported] = useState<ImportedConfig | null>(null);
     const [useRepoConfig, setUseRepoConfig] = useState(true);
     const [inspecting, setInspecting] = useState(false);
+    const [hasStack, setHasStack] = useState(false);
     const { servers, serverId, setServerId } = useDeployServers(environmentId);
     const [error, setError] = useState<string | null>(null);
     const [login, setLogin] = useState<LoginOnCreateValue>(null);
@@ -1181,53 +1229,67 @@ function NewGithubForm({ environmentId, onDone }: { environmentId: string; onDon
     // Whether the account is connected decides one line of copy here and whether
     // the clone is authenticated, so it is read alongside the picker's own load.
     const listRepos = useCallback(async () => {
-        const result = await deployActions.githubReposAction();
+        const result = await repositoriesAction();
         setConnected(result.connected);
         return result;
     }, []);
 
     function pickRepo(repo: PickerRepo) {
-        setChoice({
-            url: `https://github.com/${repo.fullName}`,
-            fullName: repo.fullName,
-            defaultBranch: repo.defaultBranch,
-            private: repo.private
-        });
-        setName(repo.fullName.split("/")[1] ?? "");
+        const url = repoAddress(repo);
+        setChoice({ ...repo, url });
+        setName(repo.fullName.split("/").pop() ?? "");
         setBranch(repo.defaultBranch);
         setFramework(null);
         setImported(null);
         setUseRepoConfig(true);
+        setHasStack(false);
+        inspect(url, repo.defaultBranch);
+    }
+
+    /** Fill in how to build what was chosen. An answer about a repository that is
+     *  no longer the one chosen is dropped. */
+    function inspect(url: string, known?: string) {
+        const mine = ++asked.current;
         setInspecting(true);
-        const [owner, repoName] = repo.fullName.split("/");
-        void deployActions
-            .inspectRepoAction({
-                owner: owner ?? "",
-                repo: repoName ?? "",
-                branch: repo.defaultBranch
-            })
-            .then((inspection) => {
+        void inspectRepositoryAction({ url, branch: known })
+            .then((found) => {
+                if (mine !== asked.current || !found) return;
+                const { inspection, repo } = found;
+                if (repo) {
+                    setChoice({ ...repo, url: repoAddress(repo) });
+                    setBranch((typed) => typed || repo.defaultBranch);
+                }
                 setBuilder(inspection.builder);
                 setDockerfilePath(inspection.dockerfile ?? "Dockerfile");
                 setFramework(inspection.framework);
                 setImported(inspection.imported);
+                setHasStack((inspection.stackFiles?.length ?? 0) > 0);
             })
             .catch(() => undefined)
-            .finally(() => setInspecting(false));
+            .finally(() => {
+                if (mine === asked.current) setInspecting(false);
+            });
     }
 
-    /** A git URL outside GitHub: nothing can be read from it up front, so the
-     *  branch and the builder are left for the operator to state. */
+    /** A git address outside GitHub. One on a server that can be asked fills in
+     *  its branch and builder; any other leaves them for the operator to state. */
     function pickUrl(url: string) {
         setChoice({ url, fullName: null, defaultBranch: "", private: false });
         setName(nameFromUrl(url));
         setBranch("");
         setBuilder("nixpacks");
         setFramework(null);
+        setImported(null);
+        setUseRepoConfig(true);
+        setHasStack(false);
+        inspect(url);
     }
 
     function clearChoice() {
+        asked.current += 1;
+        setInspecting(false);
         setChoice(null);
+        setHasStack(false);
         setName("");
         setBranch("");
     }
@@ -1248,8 +1310,7 @@ function NewGithubForm({ environmentId, onDone }: { environmentId: string; onDon
                 dockerfilePath:
                     builder === "dockerfile" ? dockerfilePath.trim() || undefined : undefined,
                 rootDirectory: rootDirectory.trim() || undefined,
-                // Only a GitHub repository can be cloned with the stored credentials.
-                provider: connected && choice.fullName ? "github" : undefined,
+                provider: choice.fullName ? (choice.host ?? "github") : undefined,
                 serverId,
                 useRepoConfig: imported !== null && useRepoConfig
             });
@@ -1279,7 +1340,7 @@ function NewGithubForm({ environmentId, onDone }: { environmentId: string; onDon
             {choice ? (
                 <div className="flex items-center gap-2 rounded-md border border-border/60 px-3 py-2">
                     {choice.fullName ? (
-                        <GitHubMark className="size-4 shrink-0 text-muted-foreground" />
+                        <RepoHostMark host={choice.host} className="size-4 shrink-0" />
                     ) : (
                         <Globe
                             className="size-4 shrink-0 text-muted-foreground"
@@ -1299,12 +1360,34 @@ function NewGithubForm({ environmentId, onDone }: { environmentId: string; onDon
                     cacheKey="deploy"
                     autoFocus
                     list={listRepos}
-                    search={deployActions.searchGithubReposAction}
+                    search={searchRepositoriesAction}
                     onPick={pickRepo}
                     onPickUrl={pickUrl}
                 />
             )}
 
+            {choice?.fullName && hasStack && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/60 bg-surface/40 px-3 py-2">
+                    <p className="min-w-0 flex-1 basis-48 text-xs text-muted-foreground">
+                        {t("view.stack.found")}
+                    </p>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                            onStack({
+                                url: choice.url,
+                                host: choice.host,
+                                fullName: choice.fullName ?? "",
+                                branch: branch.trim() || choice.defaultBranch
+                            })
+                        }
+                    >
+                        {t("view.stack.useIt")}
+                    </Button>
+                </div>
+            )}
             {choice && (
                 <>
                     <div className="grid grid-cols-2 gap-3">
@@ -1844,6 +1927,13 @@ function AutoDeployDialog({
                             aria-label={t("view.autoDeployDialog.onPush")}
                         />
                     </div>
+                    {app.tagPattern && (
+                        <p className="text-sm text-muted-foreground">
+                            {t("view.autoDeployDialog.followsTags", { tags: app.tagPattern })}
+                        </p>
+                    )}
+                    {!app.tagPattern && (
+                        <>
                     <Field
                         label={t("view.github.branch")}
                         hint={t("view.autoDeployDialog.branchHint")}
@@ -1881,6 +1971,8 @@ function AutoDeployDialog({
                             spellCheck={false}
                         />
                     </Field>
+                        </>
+                    )}
                     {error && <p className="text-sm text-danger">{error}</p>}
                     <div className="flex flex-wrap justify-end gap-2">
                         <Button variant="ghost" onClick={() => onOpenChange(false)}>

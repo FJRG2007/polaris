@@ -25,7 +25,12 @@ import { useLiveRead } from "@/components/use-live-resource";
 import { useNoticeFrames } from "@/components/use-notice-frames";
 import { announcedFrom, isNews } from "@/lib/disk-health/assess";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { copyOwnDataAction, type DiskHealthAlert } from "@/app/(app)/disk-alert-actions";
+import { useConfirm } from "@/components/confirm-dialog";
+import {
+    copyOwnDataAction,
+    repairDiskAction,
+    type DiskHealthAlert
+} from "@/app/(app)/disk-alert-actions";
 
 /** A disk does not change between two glances. */
 const REFRESH_MS = 5 * 60_000;
@@ -63,7 +68,9 @@ export function DiskHealthBanner() {
     const [dismissed, setDismissed] = useState<Dismissed>({});
     useEffect(() => setDismissed(dismissedNow()), []);
     const [busy, setBusy] = useState(false);
-    const [said, setSaid] = useState<{ text: string; ok: boolean } | null>(null);
+    const [said, setSaid] = useState<{ text: string; ok: boolean; machine: string } | null>(null);
+    const [repairing, setRepairing] = useState<string | null>(null);
+    const [confirm, confirmDialog] = useConfirm();
 
     const load = useCallback(() => polls.diskHealth(), []);
     const { data, refresh } = useLiveRead<DiskHealthAlert[]>({
@@ -105,14 +112,35 @@ export function DiskHealthBanner() {
                               ? "diskHealth.copied"
                               : "diskHealth.copiedLocal"
                       ),
-                      ok: true
+                      ok: true,
+                      machine: "local"
                   }
-                : { text: result.error ?? t("diskHealth.copyFailed"), ok: false }
+                : {
+                      text: result.error ?? t("diskHealth.copyFailed"),
+                      ok: false,
+                      machine: "local"
+                  }
         );
+    };
+
+    const repair = async ({ machine, name }: DiskHealthAlert) => {
+        const sure = await confirm({
+            title: t("diskHealth.repair.title", { name }),
+            description: t("diskHealth.repair.description"),
+            confirmLabel: t("diskHealth.repair.confirm")
+        });
+        if (!sure) return;
+        setRepairing(machine);
+        const { error } = await repairDiskAction(machine).catch(() => ({
+            error: t("diskHealth.repair.unreachable")
+        }));
+        setRepairing(null);
+        setSaid({ text: error ?? t("diskHealth.repair.scheduled"), ok: !error, machine });
     };
 
     return (
         <div className="flex flex-col gap-2">
+            {confirmDialog}
             {shown.map((alert) => {
                 const critical = alert.level === "critical";
                 return (
@@ -137,7 +165,7 @@ export function DiskHealthBanner() {
                                 ))}
                             </ul>
                             <p className="mt-1 text-xs font-medium">{alert.action}</p>
-                            {said && alert.machine === "local" ? (
+                            {said && alert.machine === said.machine ? (
                                 <p className={cn("mt-1 text-xs", said.ok ? "" : "font-medium")}>
                                     {said.text}
                                 </p>
@@ -166,6 +194,22 @@ export function DiskHealthBanner() {
                                         <Link href="/apps/backups">{t("diskHealth.backups")}</Link>
                                     </Button>
                                 </>
+                            ) : null}
+                            {alert.canRepair ? (
+                                <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    disabled={repairing === alert.machine}
+                                    onClick={() => void repair(alert)}
+                                >
+                                    {repairing === alert.machine ? (
+                                        <Loader2
+                                            className="size-4 shrink-0 animate-spin"
+                                            aria-hidden
+                                        />
+                                    ) : null}
+                                    {t("diskHealth.repair.button")}
+                                </Button>
                             ) : null}
                             <Button size="sm" variant="ghost" asChild>
                                 <Link href={`/apps/servers/${encodeURIComponent(alert.machine)}`}>

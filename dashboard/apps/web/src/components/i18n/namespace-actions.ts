@@ -24,7 +24,8 @@ const askable = z
             "office",
             "chat",
             "badges",
-            "accountSecurity"
+            "accountSecurity",
+            "tunnels"
         ])
     )
     .min(1)

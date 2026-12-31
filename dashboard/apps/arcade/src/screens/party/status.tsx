@@ -6,6 +6,7 @@ import { useArcadeT } from "../i18n";
 import { Button, cn } from "@polaris/ui";
 import { Confetti } from "../kit/celebrate";
 import { SEAT_COLORS } from "../kit/palette";
+import { ColorPick } from "../kit/party/color-pick";
 import type { MatchProps } from "./match-view";
 import { PlayerHeader } from "../kit/player-header";
 
@@ -57,10 +58,12 @@ export function BoardStatus({
     const over = view.phase === "over";
     // Lost only where one side is looking: a shared screen celebrates the winner
     const lost = over && winner !== "draw" && winner !== null && mine !== null && winner !== mine;
-    // A chess seat's color is the side it plays this round
-    const colors =
+    // The game's colors, given to the seats as the round handed them out
+    const palette =
         seats?.colors ??
-        (view.chess?.white === 1 ? [...SEAT_COLORS.chess].reverse() : SEAT_COLORS[view.kind]);
+        (view.kind === "quiz" || view.kind === "trivia" ? [] : SEAT_COLORS[view.kind]);
+    const colors = view.players.map((_, seat) => palette[view.colors[seat] ?? seat]!);
+    const held = view.players.find((player) => player.id === you.playerId);
     return (
         <div className="flex w-full min-w-0 shrink-0 flex-col items-center gap-2 text-center">
             <PlayerHeader
@@ -91,6 +94,16 @@ export function BoardStatus({
                 >
                     {t("party.again")}
                 </Button>
+            )}
+            {over && !coach && !shared && held && (
+                <ColorPick
+                    kind={view.kind}
+                    value={held.color ?? null}
+                    taken={view.players.flatMap((player) =>
+                        player.id !== held.id && player.color !== undefined ? [player.color] : []
+                    )}
+                    onChange={(color) => void send({ type: "color", color })}
+                />
             )}
         </div>
     );

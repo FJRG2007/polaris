@@ -25,6 +25,7 @@ type Askable = readonly (
     | "chat"
     | "badges"
     | "accountSecurity"
+    | "tunnels"
 )[];
 
 const kept = new Map<string, Namespaces>();

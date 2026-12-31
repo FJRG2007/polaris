@@ -32,24 +32,30 @@ export const PARCHIS_OPTIONS = {
 };
 
 /** Two players sit across from each other. */
-export const colorOf = (seats: number, seat: number) => (seats === 2 ? seat * 2 : seat);
+export const colorOf = (seats: number, seat: number, colors?: readonly number[]) =>
+    colors?.[seat] ?? (seats === 2 ? seat * 2 : seat);
 
 /** The ring square (1 to 68) a progress stands on, or null off the ring. */
-export function ringSquare(seats: number, seat: number, progress: number): number | null {
+export function ringSquare(
+    seats: number,
+    seat: number,
+    progress: number,
+    colors?: readonly number[]
+): number | null {
     if (progress < 0 || progress > LAST_RING) return null;
-    return ((colorOf(seats, seat) * 17 + 4 + progress) % RING) + 1;
+    return ((colorOf(seats, seat, colors) * 17 + 4 + progress) % RING) + 1;
 }
 
 /** Who stands where `seat`'s `progress` is, off the ring only its own pawns. */
 function occupants(state: base.RaceState, seat: number, progress: number): base.PawnRef[] {
     const seats = state.pawns.length;
-    const square = ringSquare(seats, seat, progress);
+    const square = ringSquare(seats, seat, progress, state.colors);
     return state.pawns.flatMap((own, other) =>
         own.flatMap((at, pawn) =>
             (
                 square === null
                     ? other === seat && at === progress
-                    : ringSquare(seats, other, at) === square
+                    : ringSquare(seats, other, at, state.colors) === square
             )
                 ? [{ seat: other, pawn }]
                 : []
@@ -91,7 +97,7 @@ function landing(
         if (there.length < 2) return { capture: null };
         return rivals.length ? { capture: rivals[rivals.length - 1]! } : null;
     }
-    const square = ringSquare(state.pawns.length, seat, progress);
+    const square = ringSquare(state.pawns.length, seat, progress, state.colors);
     const safe = square === null || SAFE.has(square);
     if (!safe && rivals.length === 1 && there.length === 1) return { capture: rivals[0]! };
     return there.length < 2 ? { capture: null } : null;
@@ -243,13 +249,13 @@ function apply(state: base.RaceState, move: number, rules: HouseRules): base.Rac
 /** Whether a rival could reach `progress` with its next throw. */
 function inDanger(state: base.RaceState, seat: number, progress: number): boolean {
     const seats = state.pawns.length;
-    const square = ringSquare(seats, seat, progress);
+    const square = ringSquare(seats, seat, progress, state.colors);
     if (square === null || SAFE.has(square)) return false;
     return state.pawns.some(
         (own, other) =>
             other !== seat &&
             own.some((at) => {
-                const theirs = ringSquare(seats, other, at);
+                const theirs = ringSquare(seats, other, at, state.colors);
                 if (theirs === null) return false;
                 const away = (square - theirs + RING) % RING;
                 return away >= 1 && away <= 7 && at + away <= LAST_RING;

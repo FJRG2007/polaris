@@ -26,7 +26,7 @@ import {
 const targetSchema = z.discriminatedUnion("kind", [
     z.object({
         kind: z.literal("env"),
-        scope: z.enum(["application", "environment", "group"]),
+        scope: z.enum(["application", "environment", "group", "file"]),
         scopeId: z.string().uuid()
     }),
     z.object({ kind: z.literal("cron"), applicationId: z.string().uuid() }),
@@ -65,7 +65,7 @@ async function resolve(raw: unknown, write: boolean): Promise<Resolved> {
                 return { kind: "env", objectKey, ownerId: group.ownerId, orgId: group.orgId };
             }
             const access =
-                target.scope === "application"
+                target.scope === "application" || target.scope === "file"
                     ? await requireApplicationAccess(
                           target.scopeId,
                           user.id,

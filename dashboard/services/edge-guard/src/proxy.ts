@@ -37,8 +37,17 @@ import { sendBlocked } from "./block-page.js";
 import { sendSignInUnavailable } from "./signin-unavailable.js";
 import { connect as netConnect } from "node:net";
 import { sendChallenge } from "./challenge-page.js";
+import { sendMaintenance } from "./maintenance-page.js";
+import { sendPassword, settlePassword } from "./password-gate.js";
 import { request as httpsRequest } from "node:https";
-import { clientIp, evaluate, requestFacts, type GuardConfig } from "./authz.js";
+import {
+    clientIp,
+    evaluate,
+    requestFacts,
+    type GuardConfig,
+    type GuardDecision,
+    type GuardRequest
+} from "./authz.js";
 import { decodeGuardRule, verifyEdgeOrigin } from "@polaris/core/waf";
 import {
     createServer,
@@ -52,12 +61,16 @@ import {
     frameHeadersFor,
     EMAIL_DECODE_PATH,
     EMAIL_DECODE_SCRIPT,
+    PASSWORD_ATTEMPT_HEADER,
     obfuscateEmailsInHtml,
     VACANT_PATH
 } from "@polaris/core";
 
 /** The header Traefik stamps with the signed upstream for a proxied route. */
 export const ORIGIN_HEADER = "x-polaris-origin";
+
+/** Header carrying the route's rule, stamped by Traefik. */
+const RULE_HEADER = "x-polaris-waf";
 
 /**
  * The most HTML this will hold in memory to rewrite one response.
@@ -119,8 +132,8 @@ function upstreamHeaders(
     const out: Record<string, string | string[]> = {};
     for (const [name, value] of Object.entries(req.headers)) {
         if (value === undefined || HOP_BY_HOP.has(name)) continue;
-        // The guard's own routing header never reaches the app.
-        if (name === ORIGIN_HEADER) continue;
+        // The guard's own headers never reach the app.
+        if (name === ORIGIN_HEADER || name === RULE_HEADER) continue;
         out[name] = value;
     }
     // Ask for plain text when we intend to rewrite it, so there is nothing to
@@ -160,6 +173,23 @@ function downstreamHeaders(
         out[name] = value;
     }
     return out;
+}
+
+/** The facts the rule is judged on, from a request that reached this listener. */
+function guardRequestOf(req: IncomingMessage): GuardRequest {
+    return {
+        wafHeader: header(req, "x-polaris-waf"),
+        forwardedFor: header(req, "x-forwarded-for"),
+        forwardedProto: header(req, "x-forwarded-proto"),
+        forwardedHost: header(req, "x-forwarded-host") ?? header(req, "host"),
+        forwardedUri: req.url ?? "/",
+        forwardedMethod: req.method,
+        userAgent: header(req, "user-agent"),
+        accept: header(req, "accept"),
+        acceptLanguage: header(req, "accept-language"),
+        acceptEncoding: header(req, "accept-encoding"),
+        cookie: header(req, "cookie")
+    };
 }
 
 /**
@@ -221,85 +251,115 @@ export function createProxyServer(config: () => GuardConfig): Server {
         // route is not a route with weaker rules; it is a route whose response also
         // gets rewritten.
         const wafHeader = header(req, "x-polaris-waf");
-        const guardRequest = {
-            wafHeader,
-            forwardedFor: header(req, "x-forwarded-for"),
-            forwardedProto: header(req, "x-forwarded-proto"),
-            forwardedHost: header(req, "x-forwarded-host") ?? header(req, "host"),
-            forwardedUri: url,
-            forwardedMethod: req.method,
-            userAgent: header(req, "user-agent"),
-            accept: header(req, "accept"),
-            acceptLanguage: header(req, "accept-language"),
-            acceptEncoding: header(req, "accept-encoding"),
-            cookie: header(req, "cookie")
-        };
-        const decision = evaluate(guardRequest, cfg);
-        if (decision.status === 403) {
-            // The same answer the forwardAuth path gives, with the same facts: a proxied
-            // route used to drop what decided, so its blocks could not be looked up and
-            // never said how a ban lifts.
-            sendBlocked(res, {
-                host: header(req, "x-forwarded-host") ?? header(req, "host"),
-                ip: clientIp(header(req, "x-forwarded-for")),
-                accept: header(req, "accept"),
-                reason: decision.reason,
-                uri: url,
-                method: req.method,
-                userAgent: header(req, "user-agent"),
-                release: decision.release,
-                acceptLanguage: header(req, "accept-language"),
-                cause: decision.cause,
-                message: decision.message,
-                until: decision.until,
-                switchAccount: decision.switchAccount
-            });
-            return;
-        }
-        if (decision.status === 302) {
-            sendRedirect(res, decision.location, decision.setCookie);
-            return;
-        }
-        if (decision.status === 503) {
-            if ("signInUnavailable" in decision) {
-                sendSignInUnavailable(res, {
+        const guardRequest = guardRequestOf(req);
+        const answer = (decision: Exclude<GuardDecision, { status: 401 }>): void => {
+            if (decision.status === 403) {
+                // The same answer the forwardAuth path gives, with the same facts: a proxied
+                // route used to drop what decided, so its blocks could not be looked up and
+                // never said how a ban lifts.
+                sendBlocked(res, {
                     host: header(req, "x-forwarded-host") ?? header(req, "host"),
-                    accept: header(req, "accept")
+                    ip: clientIp(header(req, "x-forwarded-for")),
+                    accept: header(req, "accept"),
+                    reason: decision.reason,
+                    uri: url,
+                    method: req.method,
+                    userAgent: header(req, "user-agent"),
+                    release: decision.release,
+                    acceptLanguage: header(req, "accept-language"),
+                    cause: decision.cause,
+                    message: decision.message,
+                    until: decision.until,
+                    switchAccount: decision.switchAccount
                 });
                 return;
             }
-            sendChallenge(res, {
-                challenge: decision.challenge,
-                bits: decision.bits,
-                host: header(req, "x-forwarded-host") ?? header(req, "host"),
-                ip: clientIp(header(req, "x-forwarded-for")),
-                accept: header(req, "accept"),
-                secure: (header(req, "x-forwarded-proto") ?? "https") === "https"
-            });
-            return;
-        }
+            if (decision.status === 302) {
+                sendRedirect(res, decision.location, decision.setCookie);
+                return;
+            }
+            if (decision.status === 503) {
+                if ("signInUnavailable" in decision) {
+                    sendSignInUnavailable(res, {
+                        host: header(req, "x-forwarded-host") ?? header(req, "host"),
+                        accept: header(req, "accept")
+                    });
+                    return;
+                }
+                if ("maintenance" in decision) {
+                    sendMaintenance(res, {
+                        maintenance: decision.maintenance,
+                        host: header(req, "x-forwarded-host") ?? header(req, "host"),
+                        accept: header(req, "accept"),
+                        acceptLanguage: header(req, "accept-language"),
+                        now: Math.floor(Date.now() / 1000)
+                    });
+                    return;
+                }
+                sendChallenge(res, {
+                    challenge: decision.challenge,
+                    bits: decision.bits,
+                    host: header(req, "x-forwarded-host") ?? header(req, "host"),
+                    ip: clientIp(header(req, "x-forwarded-for")),
+                    accept: header(req, "accept"),
+                    secure: (header(req, "x-forwarded-proto") ?? "https") === "https"
+                });
+                return;
+            }
 
-        const rule = decodeGuardRule(wafHeader);
-        const frame = rule.frameAncestors;
-        // Decided once per request, before the upstream answers: the conditions read
-        // the request, so every branch of the response gets the same answer.
-        const framing =
-            frame === undefined
-                ? undefined
-                : decideFraming(frame, rule.frameRules ?? [], requestFacts(guardRequest));
-        const shape: HeaderShape =
-            framing === undefined
-                ? (headers) => headers
-                : (headers) => frameHeadersFor(headers, framing);
-        forward(req, res, origin, rule.emailObfuscation === true, shape);
+            const rule = decodeGuardRule(wafHeader);
+            const frame = rule.frameAncestors;
+            // Decided once per request, before the upstream answers: the conditions read
+            // the request, so every branch of the response gets the same answer.
+            const framing =
+                frame === undefined
+                    ? undefined
+                    : decideFraming(frame, rule.frameRules ?? [], requestFacts(guardRequest));
+            const shape: HeaderShape =
+                framing === undefined
+                    ? (headers) => headers
+                    : (headers) => frameHeadersFor(headers, framing);
+            forward(req, res, origin, rule.emailObfuscation === true, shape);
+        };
+        const decision = evaluate(guardRequest, cfg);
+        if (decision.status !== 401) return answer(decision);
+        void settlePassword(guardRequest, cfg, decision.password, {
+            authorization: header(req, "authorization"),
+            fromPage: header(req, PASSWORD_ATTEMPT_HEADER) !== undefined
+        })
+            .then((outcome) => {
+                if (outcome.kind === "decision") return answer(outcome.decision);
+                sendPassword(res, outcome, {
+                    host: guardRequest.forwardedHost,
+                    accept: guardRequest.accept,
+                    acceptLanguage: guardRequest.acceptLanguage
+                });
+            })
+            .catch(() => {
+                if (!res.headersSent) res.writeHead(500);
+                res.end();
+            });
     });
 
     // A WebSocket (or any other upgrade) cannot be rewritten and must not be broken by
     // sitting behind something that tries. It is spliced through at the socket level.
     server.on("upgrade", (req, clientSocket, head) => {
-        const origin = verifyEdgeOrigin(header(req, ORIGIN_HEADER), config().secret);
+        const cfg = config();
+        const origin = verifyEdgeOrigin(header(req, ORIGIN_HEADER), cfg.secret);
         if (!origin) {
             clientSocket.destroy();
+            return;
+        }
+        // Judged like any other request: on a route this proxy is the upstream of,
+        // nothing else asks. It used to go straight through, past the denylist, the
+        // login and everything else the route's rule says.
+        const { status } = evaluate(guardRequestOf(req), cfg);
+        if (status !== 200) {
+            clientSocket.on("error", () => clientSocket.destroy());
+            const refused = status === 401 || status === 302 ? "401 Unauthorized" : "403 Forbidden";
+            clientSocket.end(
+                `HTTP/1.1 ${refused}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`
+            );
             return;
         }
         splice(req, clientSocket, head, origin);
@@ -450,7 +510,7 @@ function splice(req: IncomingMessage, clientSocket: Duplex, head: Buffer, origin
     const upstream = netConnect(port, target.hostname, () => {
         const lines = [`${req.method} ${req.url} HTTP/1.1`];
         for (const [name, value] of Object.entries(req.headers)) {
-            if (value === undefined || name === ORIGIN_HEADER) continue;
+            if (value === undefined || name === ORIGIN_HEADER || name === RULE_HEADER) continue;
             for (const entry of Array.isArray(value) ? value : [value])
                 lines.push(`${name}: ${entry}`);
         }

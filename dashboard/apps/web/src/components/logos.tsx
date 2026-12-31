@@ -257,6 +257,8 @@ const SERVICE_IMAGES: Record<string, string> = {
     criminalip: "/logos/criminalip.webp",
     // Simple Icons 13.21.0 `gitlab.svg` (CC0), in GitLab's own orange.
     gitlab: "/logos/gitlab.svg",
+    // Simple Icons 13.21.0 `gitea.svg` (CC0), in Gitea's own green.
+    gitea: "/logos/gitea.svg",
     // Tuya publish no vector mark anywhere that is theirs to take one from, so
     // this is their own icon file. One flat brand orange on nothing, which is why
     // it reads on both surfaces without being touched.

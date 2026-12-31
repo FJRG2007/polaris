@@ -231,6 +231,14 @@
             "label": "Despliegue correcto",
             "description": "Un servicio o una base de datos ha terminado de desplegarse y está funcionando."
         },
+        "serviceCrashing": {
+            "label": "Un servicio se cae sin parar",
+            "description": "Un servicio o una base de datos se ha caído varias veces seguidas o no ha vuelto a arrancar."
+        },
+        "serviceSteady": {
+            "label": "Un servicio ya aguanta",
+            "description": "Un servicio o una base de datos que se caía lleva diez minutos en marcha."
+        },
         "cronFailed": {
             "label": "Falló una tarea programada",
             "description": "El comando programado de un servicio falló en su último intento o se quedó sin tiempo."

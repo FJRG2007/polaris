@@ -26,7 +26,11 @@ export function tabAttention(
 ): Partial<Record<string, string>> {
     if (!attention) return {};
     return {
-        ...(attention.deployFailed ? { Deployments: t("attention.deployFailed") } : {}),
+        ...(attention.crashing
+            ? { Deployments: t("attention.crashing") }
+            : attention.deployFailed
+              ? { Deployments: t("attention.deployFailed") }
+              : {}),
         ...(attention.domainDown ? { Settings: t("attention.domainDown") } : {}),
         ...(attention.cronFailing ? { Cron: t("attention.cronFailing") } : {})
     };
