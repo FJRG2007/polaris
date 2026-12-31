@@ -3372,6 +3372,8 @@ async function buildAppPlan(
               : base;
     const source = JSON.parse(app.sourceConfig) as Record<string, unknown>;
     const build = JSON.parse(app.buildConfig) as Record<string, unknown>;
+    // What a linked group follows in a secret manager may have changed since.
+    await (await import("@/lib/deploy/secret-sources/service")).refreshForDeploy(app.id);
     // References to other services and databases are read here, inside this
     // service's environment, so a cloned environment's copy finds the clone's
     // database under the same name. What cannot be resolved goes back to the

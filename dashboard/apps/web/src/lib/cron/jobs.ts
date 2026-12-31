@@ -1006,6 +1006,14 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: async () => (await import("@/lib/deploy/page-previews")).sweepPagePreviews()
     },
     {
+        key: "secret-sources",
+        // Ticks every minute; each source is read every five.
+        everyMs: MINUTE,
+        // Leased, so a change restarts the services that use it once.
+        leaseMs: 10 * MINUTE,
+        run: async () => (await import("@/lib/deploy/secret-sources/service")).sweepSecretSources()
+    },
+    {
         key: "registry-logins",
         // Hourly, for logins last tried over a day ago and tokens about to expire, and
         // for servers that do not have the Docker Hub mirror yet.

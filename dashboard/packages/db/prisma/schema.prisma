@@ -350,6 +350,7 @@ model User {
     vpnProxyUsage       VpnProxyUsage[]
     apiKeys             ApiKey[]
     ciRules DeployCiRule[]
+    secretSources VariableGroupSource[]
     blockedDevices      BlockedDevice[]
     oauthGrants         OAuthGrant[]
     twoFactors          TwoFactor[]
@@ -7269,7 +7270,8 @@ model VariableGroup {
     createdAt   DateTime @default(now())
     updatedAt   DateTime @updatedAt
 
-    links VariableGroupLink[]
+    links  VariableGroupLink[]
+    source VariableGroupSource?
 
     @@index([ownerId])
     @@index([orgId])
@@ -7293,6 +7295,36 @@ model DeployTemplate {
 
     @@index([ownerId, name])
     @@index([orgId, name])
+}
+
+// Where a group's values are kept, when that is a secret manager (see
+// lib/deploy/secret-sources).
+model VariableGroupSource {
+    groupId   String    @id @db.Uuid
+    // doppler | infisical | vault | onepassword | aws
+    kind      String
+    // Sealed JSON: where it is and what opens it.
+    config    String
+    // Whether services restart by themselves when a value changes.
+    redeploy  Boolean   @default(false)
+    // Who connected it, told when it stops working; the group's owner once they left.
+    userId    String?   @db.Uuid
+    // Raised by every change, so an answer to the old settings is not kept.
+    version   Int       @default(0)
+    // JSON lists of names: those it keeps up to date, those somebody had added by
+    // hand, and those no variable can hold.
+    keys      String    @default("[]")
+    byHand    String    @default("[]")
+    unusable  String    @default("[]")
+    syncedAt  DateTime?
+    triedAt   DateTime?
+    problem   String?
+
+    group VariableGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+    user  User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+    @@index([triedAt])
+    @@index([userId])
 }
 
 // One service reading one group. `position` is the order the groups are

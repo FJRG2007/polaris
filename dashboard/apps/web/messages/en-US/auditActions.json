@@ -467,6 +467,8 @@
     "deploy.project.webhook.add": "Added a project webhook",
     "deploy.registry.delete": "Removed a registry",
     "deploy.page-previews": "Changed whether sites are shown on project cards",
+    "deploy.secret-source.connect": "Connected a variable group to a secret manager",
+    "deploy.secret-source.disconnect": "Disconnected a variable group from its secret manager",
     "deploy.registry.mirror": "Changed the Docker Hub mirror",
     "deploy.registry.save": "Saved a registry",
     "deploy.share.open": "Opened a share link to an app",

@@ -517,5 +517,15 @@
         "removeFailed": "No se pudo quitar el repositorio",
         "checkDetails": "Revisa lo que has escrito",
         "exists": "Ya confías en ese repositorio con la misma rama y el mismo entorno."
+    },
+    "secretSources": {
+        "denied": "Rechazó estas credenciales o no pueden leer esto.",
+        "missing": "No se encontró nada ahí. Revisa los nombres.",
+        "unreachable": "No respondió. Revisa la dirección e inténtalo otra vez.",
+        "private": "Esa dirección es de una red privada. Tiene que conectarla un administrador.",
+        "empty": "Ahí no hay valores.",
+        "failed": "No se entendió su respuesta. Revisa la dirección.",
+        "invalid": "Revisa los campos: falta algo o no es válido.",
+        "again": "Escribe otra vez el secreto: se guardó para otra cosa."
     }
 }

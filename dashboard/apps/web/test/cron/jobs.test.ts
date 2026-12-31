@@ -347,6 +347,8 @@ describe("the work Polaris runs on a schedule", () => {
             "service-sleep",
             "task-reminders",
             "task-trackers",
+            // Two passes would each restart the services a changed value reaches.
+            "secret-sources",
             // Two passes would work out every limit twice.
             "telemetry-metrics",
             // Two passes would fold the same hours into their day twice.

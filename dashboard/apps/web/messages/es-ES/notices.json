@@ -837,5 +837,9 @@
             "demote": "Quitar a {account} como administrador",
             "delete": "Eliminar la cuenta {account}"
         }
+    },
+    "secretSources": {
+        "title": "{name} ya no recibe sus valores",
+        "body": "El gestor de secretos se negó o los valores ya no están. Los servicios conservan los últimos; abre el grupo de variables para arreglarlo."
     }
 }

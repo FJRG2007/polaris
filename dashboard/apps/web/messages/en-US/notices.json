@@ -837,5 +837,9 @@
             "demote": "Remove {account} as an administrator",
             "delete": "Delete the account {account}"
         }
+    },
+    "secretSources": {
+        "title": "{name} no longer gets its values",
+        "body": "The secret manager refused, or the values are gone. Services keep the last ones; open the variable group to fix it."
     }
 }

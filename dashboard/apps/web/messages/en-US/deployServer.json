@@ -517,5 +517,15 @@
         "removeFailed": "Could not remove the repository",
         "checkDetails": "Check what you typed",
         "exists": "That repository is already trusted with the same branch and environment."
+    },
+    "secretSources": {
+        "denied": "It refused these credentials, or they may not read this.",
+        "missing": "Nothing was found there. Check the names.",
+        "unreachable": "It did not answer. Check the address and try again.",
+        "private": "That address is on a private network. An administrator has to connect it.",
+        "empty": "There are no values there.",
+        "failed": "Its answer could not be read. Check the address.",
+        "invalid": "Check the fields: something is missing or not valid.",
+        "again": "Enter its secret again: it was saved for something else."
     }
 }
