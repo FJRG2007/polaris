@@ -275,7 +275,8 @@ describe("the hub's event stream", () => {
         await dirigeraHubDriver.listen!(
             { host: "10.0.1.25", token: "hub-token", fingerprint: PIN },
             (ids) => changed.push(ids),
-            new AbortController().signal
+            new AbortController().signal,
+            () => {}
         );
         expect(stream.opened[0]).toMatchObject({
             url: "wss://10.0.1.25:8443/v1",

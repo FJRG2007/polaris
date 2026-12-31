@@ -189,3 +189,25 @@ describe("a channel that drops", () => {
         expect(opened).toHaveLength(1);
     });
 });
+
+describe("a channel that carries every change", () => {
+    it("is counted while it says so, and lapses with a read when it closes", async () => {
+        let close = () => {};
+        mocks.listen.mockImplementation(
+            (_credentials: unknown, _changed: unknown, _signal: unknown, live: (on: boolean) => void) => {
+                live(true);
+                return new Promise<void>((resolve) => (close = resolve));
+            }
+        );
+        const dropped = vi.fn();
+        push.keepListening(INSTALL, [HA], read, dropped);
+        await vi.advanceTimersByTimeAsync(0);
+        expect([...push.liveAccounts(INSTALL)]).toEqual(["ha"]);
+        close();
+        await vi.advanceTimersByTimeAsync(push.PUSH_MIN_GAP_MS);
+        expect([...push.liveAccounts(INSTALL)]).toEqual([]);
+        expect(dropped).toHaveBeenCalledTimes(1);
+        expect(read).toHaveBeenCalledWith("ha");
+        push.stopListening(INSTALL);
+    });
+});

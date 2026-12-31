@@ -40,7 +40,8 @@ vi.mock("@polaris/db", () => ({
 
 vi.mock("@polaris-app/places/src/lib/device-push", () => ({
     keepListening: mocks.keepListening,
-    stopListening: mocks.stopListening
+    stopListening: mocks.stopListening,
+    liveAccounts: () => new Set()
 }));
 
 vi.mock("@polaris-app/places/src/lib/device-accounts", () => ({
@@ -174,6 +175,7 @@ describe("the makes that push", () => {
         expect(mocks.keepListening).toHaveBeenCalledWith(
             INSTALL,
             [expect.objectContaining({ id: "nuki", connection: "nuki-web" })],
+            expect.any(Function),
             expect.any(Function)
         );
         // What a change on a channel does: read that account through the one path.
@@ -355,5 +357,25 @@ describe("an automation is somebody waiting", () => {
         expect(mocks.runCount).toHaveBeenCalledWith({
             where: expect.objectContaining({ automation: { installedAppId: INSTALL } })
         });
+    });
+});
+
+describe("an account whose every change is pushed", () => {
+    it("is only read to reconcile", async () => {
+        const { dueAccounts, RECONCILE_MS } = await import(
+            "@polaris-app/places/src/lib/device-watch"
+        );
+        const now = Date.parse("2026-09-30T06:00:00.000Z");
+        const list = [
+            {
+                id: "tuya",
+                connection: "tuya-app",
+                lastSyncedAt: new Date(now - 60_000).toISOString()
+            }
+        ];
+        const pushed = new Set(["tuya"]);
+        expect(dueAccounts(list, new Map(), now).due).toEqual(["tuya"]);
+        expect(dueAccounts(list, new Map(), now, { pushed }).due).toEqual([]);
+        expect(dueAccounts(list, new Map(), now + RECONCILE_MS, { pushed }).due).toEqual(["tuya"]);
     });
 });
