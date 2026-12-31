@@ -8,7 +8,7 @@
 
 import { createHash } from "node:crypto";
 import { encodeGuardRule } from "@polaris/core/waf";
-import type { AppEdgeConfig, WafCustomRule, WafPrincipalGrant } from "@polaris/core";
+import type { AppEdgeConfig, GuardPassword, WafCustomRule, WafPrincipalGrant } from "@polaris/core";
 import {
     declaresFraming,
     EMPTY_EDGE_CONFIG,
@@ -78,6 +78,8 @@ export interface TraefikWaf {
     readonly emailObfuscation?: boolean;
     /** Ask visitors for proof of a browser. Needs the guard, like the denylist. */
     readonly challenge?: boolean;
+    /** Asked of every visitor before the service is reached. Needs the guard. */
+    readonly password?: GuardPassword;
     /**
      * Who may frame the service besides the site itself; absent when framing
      * protection is off. Labels cannot route through the guard's proxy (see
@@ -136,7 +138,8 @@ function wafNeedsGuard(waf: TraefikWaf): boolean {
         waf.browserIntegrity === true ||
         waf.sqlInjectionProtection === true ||
         waf.xssProtection === true ||
-        waf.challenge === true
+        waf.challenge === true ||
+        waf.password !== undefined
     );
 }
 
@@ -177,11 +180,18 @@ function wafMiddlewares(
                 sqlInjectionProtection: waf.sqlInjectionProtection === true,
                 xssProtection: waf.xssProtection === true,
                 emailObfuscation: waf.emailObfuscation === true,
-                challenge: waf.challenge === true
+                challenge: waf.challenge === true,
+                password: waf.password
             });
         labels["traefik.http.middlewares.polaris-waf-guard.forwardauth.address"] =
             `${guardUrl()}/authz`;
         app.push(`${ctx}@docker`, "polaris-waf-guard@docker");
+        if (waf.password) {
+            const done = `${serviceName}-waf-done`;
+            labels[`traefik.http.middlewares.${done}.headers.customrequestheaders.X-Polaris-Waf`] =
+                "";
+            app.push(`${done}@docker`);
+        }
     }
     return { app, http };
 }

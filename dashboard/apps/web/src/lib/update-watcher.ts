@@ -293,6 +293,12 @@ async function firstSeen(
  */
 export async function startUpdate(): Promise<UpdateTrigger> {
     await publishUpdateSource(await getUpdateSource());
+    // Only where an update can start at all: otherwise the copy is for nothing.
+    // Loaded here, not at the top: every backup source comes with it.
+    if (getCapabilities().autoUpdate) {
+        const { copyBeforeUpdate } = await import("@/lib/backups/before-update");
+        await copyBeforeUpdate();
+    }
     const trigger = await startHostUpdate();
     if (trigger === "started") {
         // Timed from here, for the progress bar on the Updates screen.

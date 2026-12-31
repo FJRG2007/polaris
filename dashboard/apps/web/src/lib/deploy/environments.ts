@@ -32,17 +32,18 @@ import { copyGroupLinks } from "./variable-groups";
 import * as quotas from "@/lib/orgs/quotas";
 import * as quota from "@/lib/orgs/quota-service";
 import * as activity from "../activity/activity";
-import { parseGithubRepo } from "../repo-reference";
-import { githubTokenForOwner } from "../github-access";
+import { repositoryName, shortRepositoryName } from "../forges/address";
+import { sourceRepository, type SourceRepository } from "./source-repository";
 import { createNotification } from "../notification-service";
 import {
+    edgeConfigForCopy,
     isGitBranchName,
     isRedisClusterMasters,
     parseProjectFlags,
     resolveTopology,
     topologyRequest
 } from "@polaris/core";
-import { listOpenPullRequests, pullRequestIsOpen, type OpenPullRequest } from "../github-service";
+import type { OpenPullRequest } from "../github-service";
 import { recipientShelf } from "../workspace-scope";
 import { wordsFor } from "@/lib/notifications/notice-words";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
@@ -303,6 +304,9 @@ export async function copyApplicationInto(
             cpuLimit: application.cpuLimit,
             memoryLimitMb: application.memoryLimitMb,
             commitFilter: application.commitFilter,
+            // Nothing to follow in a branch's own environment, which is also gone
+            // before a tag would matter to it.
+            tagPattern: into.branch ? null : application.tagPattern,
             watchPaths: application.watchPaths,
             waitForCi: application.waitForCi,
             // The edge settings and whether the port is open come over too:
@@ -310,7 +314,7 @@ export async function copyApplicationInto(
             // without the original's rate limits, is not a copy.
             publishPort: application.publishPort,
             publishPortChosen: application.publishPortChosen,
-            edgeConfig: application.edgeConfig
+            edgeConfig: edgeConfigForCopy(application.edgeConfig)
         }
     });
     // And its firewall: every clone gets a public address, and a preview
@@ -319,6 +323,11 @@ export async function copyApplicationInto(
     const own = await copyScopeValues(
         { scopeType: "application", scopeId: application.id },
         { scopeType: "application", scopeId: created.id },
+        { secrets: options.secrets }
+    );
+    const files = await copyScopeValues(
+        { scopeType: "file", scopeId: application.id },
+        { scopeType: "file", scopeId: created.id },
         { secrets: options.secrets }
     );
     // The copy reads the same variable groups; a preview skips any
@@ -344,7 +353,7 @@ export async function copyApplicationInto(
             ...(volume.sizeLimit ? { sizeLimit: volume.sizeLimit } : {})
         });
     }
-    return { id: created.id, withheld: [...new Set([...own.withheld, ...linked.withheld])] };
+    return { id: created.id, withheld: [...new Set([...own.withheld, ...files.withheld, ...linked.withheld])] };
 }
 
 /**
@@ -358,7 +367,12 @@ async function discardClone(environmentId: string, ownerId: string): Promise<voi
             select: { id: true }
         });
         await prisma.envVar.deleteMany({
-            where: { scopeType: "environment", scopeId: environmentId }
+            where: {
+                OR: [
+                    { scopeType: "environment", scopeId: environmentId },
+                    { scopeType: "file", scopeId: { in: applications.map((one) => one.id) } }
+                ]
+            }
         });
         await prisma.wafRule.deleteMany({
             where: {
@@ -463,15 +477,20 @@ export async function deployEnvironment(
     return { started, failed };
 }
 
-/** "owner/repo" of a service's GitHub repository, lower-cased, or null. */
-function repositoryOf(sourceConfig: string): string | null {
+/** The address of a service's repository, or "". */
+function repoUrlOf(sourceConfig: string): string {
     try {
         const source = JSON.parse(sourceConfig) as Record<string, unknown>;
-        const parsed = typeof source.repoUrl === "string" ? parseGithubRepo(source.repoUrl) : null;
-        return parsed ? `${parsed.owner}/${parsed.repo}`.toLowerCase() : null;
+        return typeof source.repoUrl === "string" ? source.repoUrl : "";
     } catch {
-        return null;
+        return "";
     }
+}
+
+/** The name of a service's repository, lower-cased: "owner/repo" on GitHub, the
+ *  server in front anywhere else. Null when it has none. */
+function repositoryOf(sourceConfig: string): string | null {
+    return repositoryName(repoUrlOf(sourceConfig));
 }
 
 /**
@@ -522,7 +541,7 @@ export const FORK_REFUSAL =
 /** A preview's name. The repository is in it: one project can build from several,
  *  and each has its own pull request 12. */
 export function previewName(repo: string, number: number): string {
-    return `PR ${number} ${repo.toLowerCase()}`;
+    return `PR ${number} ${shortRepositoryName(repo.toLowerCase())}`;
 }
 
 /** The keys named in a sentence short enough for a notification. */
@@ -704,14 +723,17 @@ export async function reconcilePullRequestPreviews(): Promise<void> {
         })
     ]);
     const baselines = new Map(stored.map((row) => [row.key, row.value]));
-    const openByRepo = new Map<string, OpenPullRequest[] | null>();
+    const openByRepo = new Map<
+        string,
+        { repository: SourceRepository | null; open: OpenPullRequest[] | null }
+    >();
     for (const project of projects) {
         const enabled = parseProjectFlags(project.flags).previewEnvironments;
         const base = project.environments.find((one) => one.isDefault);
-        const repos = new Set(
+        const repos = new Map(
             (base?.applications ?? []).flatMap((one) => {
                 const repo = repositoryOf(one.sourceConfig);
-                return repo ? [repo] : [];
+                return repo ? [[repo, repoUrlOf(one.sourceConfig)] as const] : [];
             })
         );
         const previews = project.environments.flatMap((one) =>
@@ -740,7 +762,17 @@ export async function reconcilePullRequestPreviews(): Promise<void> {
             }
         }
         if (!enabled) continue;
-        for (const repo of repos) {
+        for (const [repo, repoUrl] of repos) {
+            const key = `${project.ownerId}:${repo}`;
+            let asked = openByRepo.get(key);
+            if (!asked) {
+                const repository = await sourceRepository(project.ownerId, repoUrl);
+                asked = { repository, open: (await repository?.openPulls()) ?? null };
+                openByRepo.set(key, asked);
+            }
+            const { repository, open } = asked;
+            // Not a server whose pull requests can be read.
+            if (!repository) continue;
             const sinceKey = `${prefix}${repo}`;
             let since = baselines.get(sinceKey);
             if (!since) {
@@ -748,17 +780,11 @@ export async function reconcilePullRequestPreviews(): Promise<void> {
                 await setSetting(sinceKey, since);
                 baselines.set(sinceKey, since);
             }
-            const [owner, name] = repo.split("/") as [string, string];
-            const token = await githubTokenForOwner(project.ownerId, owner);
-            const key = `${project.ownerId}:${repo}`;
-            if (!openByRepo.has(key))
-                openByRepo.set(key, await listOpenPullRequests(owner, name, token));
-            const open = openByRepo.get(key);
             if (!open) continue;
             const numbers = new Set(open.map((pull) => pull.number));
             for (const preview of previews) {
                 if (preview.repo !== repo || numbers.has(preview.pullRequest)) continue;
-                if ((await pullRequestIsOpen(owner, name, preview.pullRequest, token)) === false) {
+                if ((await repository.pullIsOpen(preview.pullRequest)) === false) {
                     await removePreview(
                         preview.id,
                         project.ownerId,

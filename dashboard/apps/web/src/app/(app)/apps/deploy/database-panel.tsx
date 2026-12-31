@@ -36,9 +36,11 @@ import {
     RotateCcw,
     Trash2
 } from "lucide-react";
+import { CrashCallout } from "./crash-callout";
 import { DatabaseWorkspace } from "./database-workspace";
 import { ProcessesSection, UsersSection, hasAccountTabs } from "./database-accounts-panel";
 import { TuningSection } from "./database-tuning-panel";
+import { DatabaseServerSection } from "./database-server-section";
 import {
     Badge,
     Button,
@@ -89,12 +91,15 @@ export function DatabaseManageDialog({
     database,
     open,
     deployManage,
+    at,
     onOpenChange
 }: {
     database: { id: string; name: string; engine: string };
     open: boolean;
     /** `deploy.manage`, which every action in the database workspace also asks for. */
     deployManage: boolean;
+    /** Where it opens, when somebody asked for one thing in particular. */
+    at?: "server";
     onOpenChange: (open: boolean) => void;
 }) {
     const t = useTranslations("deployData");
@@ -102,13 +107,13 @@ export function DatabaseManageDialog({
     const manage = can("databases.manage");
     const [overview, setOverview] = useState<Overview | null>(null);
     const [error, setError] = useState<string | null>(null);
-    const [tab, setTab] = useState<Tab>("database");
+    const [tab, setTab] = useState<Tab>(at ? "settings" : "database");
     const [full, setFull] = useState(false);
     const [confirm, setConfirm] = useState<Confirmation | null>(null);
     const [confirmError, setConfirmError] = useState<string | null>(null);
     useResetOnOpen(open, () => {
         setError(null);
-        setTab("database");
+        setTab(at ? "settings" : "database");
         setConfirm(null);
         setConfirmError(null);
     });
@@ -292,6 +297,7 @@ export function DatabaseManageDialog({
                                 onFixed={() => void load()}
                             />
                         ) : null}
+                        <CrashCallout kind="database" id={database.id} />
                         {tabs.length > 1 ? (
                             <ScrollRow>
                                 <SegmentedControl
@@ -326,6 +332,15 @@ export function DatabaseManageDialog({
                                 {overview.topology ? <ClusterSection overview={overview} /> : null}
                                 <LimitsSection overview={overview} manage={manage} ask={ask} />
                                 <SettingsSection overview={overview} manage={manage} ask={ask} />
+                                {overview.server ? (
+                                    <DatabaseServerSection
+                                        databaseId={overview.id}
+                                        server={overview.server}
+                                        manage={manage && deployManage}
+                                        jump={at === "server"}
+                                        onMoved={load}
+                                    />
+                                ) : null}
                             </div>
                         ) : current === "users" ? (
                             <UsersSection databaseId={database.id} manage={manage} ask={ask} />

@@ -22,12 +22,16 @@ export interface BuildArgRow {
 
 export interface BuildOptionsInput {
     readonly targetStage: string;
+    /** Build with the service's own directory as everything the Dockerfile sees,
+     *  so its paths start there; otherwise it sees the whole repository. */
+    readonly ownFolder?: boolean;
     readonly args: readonly BuildArgRow[];
 }
 
 export function normalizeBuildOptions(input: BuildOptionsInput): BuildOptionsInput {
     return {
         targetStage: input.targetStage.trim(),
+        ...(input.ownFolder ? { ownFolder: true } : {}),
         args: input.args
             .map((row) => ({ key: row.key.trim(), value: row.value.trim() }))
             .filter((row) => row.key !== "" || row.value !== "")
@@ -38,6 +42,7 @@ export function normalizeBuildOptions(input: BuildOptionsInput): BuildOptionsInp
  *  so an oversized body is refused before anything else reads it. */
 export const buildOptionsShape = z.object({
     targetStage: z.string().max(256),
+    ownFolder: z.boolean().optional(),
     args: z
         .array(z.object({ key: z.string().max(256), value: z.string().max(MAX_BUILD_ARG_VALUE * 2) }))
         .max(MAX_BUILD_ARGS * 2)
@@ -46,6 +51,7 @@ export const buildOptionsShape = z.object({
 export const buildOptionsSchema = z
     .object({
         targetStage: z.string().refine((value) => value === "" || STAGE.test(value), "stage"),
+        ownFolder: z.boolean().optional(),
         args: z
             .array(
                 z.object({
@@ -104,6 +110,7 @@ export function buildOptionsView(build: Record<string, unknown>): BuildOptionsIn
             : [];
     const candidate = normalizeBuildOptions({
         targetStage: typeof build.targetStage === "string" ? build.targetStage : "",
+        ...(build.ownFolder === true ? { ownFolder: true } : {}),
         args
     });
     const parsed = buildOptionsSchema.safeParse(candidate);

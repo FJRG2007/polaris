@@ -11,6 +11,7 @@ import { z } from "zod";
 import { domainPrivateInputSchema } from "@/lib/deploy/private-domain";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
+import { tagPatternSchema } from "@/lib/deploy/tags";
 import * as follow from "@/lib/follow/follow";
 import { listHosts } from "@/lib/host-service";
 import { failure, firstIssue, reply } from "./reply";
@@ -27,9 +28,8 @@ import * as activity from "@/lib/activity/activity";
 import * as comments from "@/lib/comments/comments";
 import * as deployService from "@/lib/deploy-service";
 import type { DomainOwner } from "@/lib/owner-domains";
-import { parseGithubRepo } from "@/lib/repo-reference";
 import { getNetworkStatus } from "@/lib/network-service";
-import { githubRepoChoiceRefusal, githubTokenForUser } from "@/lib/github-access";
+import { repoChoiceRefusal, repoReaderFor } from "@/lib/deploy/repository-access";
 import * as environments from "@/lib/deploy/environments";
 import { guardSupportsChallenge } from "@/lib/deploy/router";
 import { NEW_ENVIRONMENT_NETWORK_MODE } from "@/lib/deploy/service-networks";
@@ -41,7 +41,7 @@ import { resolveScope, scopeOrgIdFor } from "@/lib/workspace-scope";
 import { getFlagsForEnvironment } from "@/lib/deploy-project-service";
 import { ensurePublicIp, getDomainConfig } from "@/lib/domain-service";
 import { deployTargetOrgId, recordDeployAudit } from "@/lib/deploy-audit";
-import { pickerRepoList, pickerRepoSearch } from "@/lib/github-repo-picker";
+import { pickerRepoList } from "@/lib/github-repo-picker";
 import { provisionHostnameDns, type HostnameDnsResult } from "@/lib/domain-dns";
 import { applyImportedAfterCreate, importedCreate } from "@/lib/deploy/repo-import";
 import { getOrCreateLocalTarget, getOrCreateHostTarget } from "@/lib/deploy-target-service";
@@ -52,12 +52,7 @@ import {
     WAF_LIST_MAX,
     wafPrincipalGrantSchema
 } from "@polaris/core";
-import {
-    inspectGithubRepo,
-    readGithubRepoSetup,
-    type GithubRepo,
-    type RepoInspection
-} from "@/lib/github-service";
+import { readRepoSetup, type GithubRepo } from "@/lib/github-service";
 import {
     getDomainZones,
     isBaseZoneKey,
@@ -482,7 +477,7 @@ export async function createApplicationAction(input: {
         // The clone goes out as the owner's account or the instance's App, so the
         // repository has to be one this person can see on GitHub themselves.
         if (isGit) {
-            const refusal = await githubRepoChoiceRefusal(
+            const refusal = await repoChoiceRefusal(
                 user,
                 owner,
                 sourceConfig.repoUrl as string
@@ -504,22 +499,20 @@ export async function createApplicationAction(input: {
         // unless the project has turned that default off in its flags.
         const flags = await getFlagsForEnvironment(input.environmentId);
         const branch = input.branch?.trim() || undefined;
-        // What the repository's own deploy files set, read as the creator - only a
-        // GitHub repository can be read before it is cloned.
-        const github =
-            isGit && input.provider === "github"
-                ? parseGithubRepo(sourceConfig.repoUrl as string)
+        // What the repository's own deploy files set, read as the creator, when it
+        // was picked from a server that can be read before it is cloned.
+        const reader =
+            isGit && input.provider && branch && input.useRepoConfig !== false
+                ? await repoReaderFor(user.id, sourceConfig.repoUrl as string, branch).catch(
+                      () => null
+                  )
                 : null;
-        const setup =
-            github && branch && input.useRepoConfig !== false
-                ? await readGithubRepoSetup(
-                      github.owner,
-                      github.repo,
-                      branch,
-                      (sourceConfig.rootDirectory as string | undefined) ?? "",
-                      await githubTokenForUser(user.id, github.owner)
-                  ).catch(() => null)
-                : null;
+        const setup = reader
+            ? await readRepoSetup(
+                  reader,
+                  (sourceConfig.rootDirectory as string | undefined) ?? ""
+              ).catch(() => null)
+            : null;
         const fromRepo = isGit
             ? importedCreate(setup?.imported ?? null, {
                   rootDirectory: input.rootDirectory,
@@ -650,6 +643,8 @@ export async function setAutoDeployAction(input: {
     watchPaths?: string;
     keepReleases?: boolean;
     waitForCi?: boolean;
+    /** Tags to follow instead of the branch; null for the branch. */
+    tagPattern?: string | null;
 }): Promise<{ error?: string }> {
     const user = await requirePermission("deploy.manage");
     try {
@@ -658,7 +653,10 @@ export async function setAutoDeployAction(input: {
             user.id,
             "service.configure"
         );
+        const tags = input.tagPattern ? tagPatternSchema.safeParse(input.tagPattern) : null;
+        if (tags && !tags.success) return { error: await reply("service.tagPattern") };
         await deployService.updateAutoDeploy(input.applicationId, access.ownerId, {
+            ...(input.tagPattern === undefined ? {} : { tagPattern: tags?.data ?? null }),
             autoDeploy: input.autoDeploy,
             deployBranch: input.deployBranch,
             commitFilter: input.commitFilter,
@@ -901,7 +899,9 @@ export async function deleteServiceCommentAction(input: {
 }
 
 export async function deployApplicationAction(
-    applicationId: string
+    applicationId: string,
+    /** Build every step again instead of reusing what earlier builds left. */
+    noCache?: boolean
 ): Promise<{ error?: string; deploymentId?: string }> {
     const user = await requirePermission("deploy.manage");
     try {
@@ -918,7 +918,8 @@ export async function deployApplicationAction(
         const deploymentId = await deployService.deployApplication(
             applicationId,
             access.ownerId,
-            user.id
+            user.id,
+            noCache === true ? { noCache: true } : undefined
         );
         // The audit entry is the deploy's own; only the service's history is ours.
         await activity.record({
@@ -2160,22 +2161,6 @@ export async function listRegistryCredentialsAction(): Promise<RegistryCredentia
     return shelf?.registries ?? [];
 }
 
-/** Inspect a repo to auto-configure a deploy (find a Dockerfile, detect the
- *  framework). Gated on deploy.manage. */
-export async function inspectRepoAction(input: {
-    owner: string;
-    repo: string;
-    branch: string;
-}): Promise<RepoInspection> {
-    const user = await requirePermission("deploy.manage");
-    try {
-        const token = await githubTokenForUser(user.id, input.owner);
-        return await inspectGithubRepo(input.owner, input.repo, input.branch, token);
-    } catch {
-        return { dockerfile: null, framework: null, builder: "nixpacks", imported: null };
-    }
-}
-
 export async function listVolumesAction(applicationId: string): Promise<VolumeView[]> {
     const user = await requirePermission("deploy.read");
     const access = await requireApplicationAccess(applicationId, user.id, "project.read");
@@ -2343,22 +2328,4 @@ export async function githubReposAction(): Promise<{
 }> {
     const user = await requirePermission("deploy.manage");
     return pickerRepoList(user.id);
-}
-
-/**
- * Repositories matching what was typed in the Deploy picker, beyond the connected
- * account's own list: the exact repository when the input names one (a pasted URL,
- * an SSH remote, `owner/repo`), and GitHub's public search otherwise.
- *
- * Called as the operator types, so a query GitHub will not answer - too short,
- * rate limited, no such repository - is an empty list rather than an error; the
- * field keeps showing whatever the local list already matched. Gated on
- * deploy.manage.
- */
-export async function searchGithubReposAction(
-    query: string,
-    owner?: string
-): Promise<{ repos: GithubRepo[] }> {
-    const user = await requirePermission("deploy.manage");
-    return { repos: await pickerRepoSearch(user.id, query, { owner }) };
 }

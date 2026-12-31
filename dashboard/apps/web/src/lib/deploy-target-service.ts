@@ -36,13 +36,14 @@ export async function getOrCreateLocalTarget(ownerId: string) {
     });
 }
 
-/** Adopt an existing SSH `Host` as a deploy target, defaulting new remote
- *  targets to the scalability-oriented swarm engine. Idempotent by (owner, host). */
+/** Adopt an existing SSH `Host` as a deploy target. Compose, as on this machine: nothing
+ *  here makes a server a swarm, and one that is not takes no stack. Idempotent by
+ *  (owner, host). */
 export async function getOrCreateHostTarget(
     hostId: string,
     ownerId: string,
     name: string,
-    runtime: DeployRuntime = "swarm"
+    runtime: DeployRuntime = "compose"
 ) {
     const existing = await prisma.deployTarget.findFirst({
         where: { ownerId, kind: "host", hostId }

@@ -130,11 +130,32 @@ export const SERVICE_SETTINGS_INDEX = {
             es: ["puerto", "puerto del contenedor", "escucha"]
         }
     },
+    maintenance: {
+        section: "networking",
+        keywords: {
+            en: ["maintenance", "offline", "coming back", "holding page", "503"],
+            es: ["mantenimiento", "fuera de linea", "volvemos", "pausa"]
+        }
+    },
+    downPage: {
+        section: "networking",
+        keywords: {
+            en: ["error page", "down", "bad gateway", "502", "504", "custom page"],
+            es: ["pagina de error", "caido", "no responde", "pagina propia"]
+        }
+    },
     externalNetworks: {
         section: "networking",
         keywords: {
             en: ["docker network", "external network", "alias"],
             es: ["red docker", "red externa", "alias"]
+        }
+    },
+    password: {
+        section: "security",
+        keywords: {
+            en: ["password", "protect", "preview", "private", "basic auth"],
+            es: ["contrasena", "proteger", "previsualizacion", "privado", "clave"]
         }
     },
     publishPort: {
@@ -170,6 +191,13 @@ export const SERVICE_SETTINGS_INDEX = {
         keywords: {
             en: ["redirect", "rewrite", "edge rules", "www", "https"],
             es: ["redireccion", "reescritura", "reglas del borde"]
+        }
+    },
+    updateImage: {
+        section: "source",
+        keywords: {
+            en: ["update", "new version", "image", "automatic", "watchtower"],
+            es: ["actualizar", "version nueva", "imagen", "automatico"]
         }
     },
     blockVulnerable: {

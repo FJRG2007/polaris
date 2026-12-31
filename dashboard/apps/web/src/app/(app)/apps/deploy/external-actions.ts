@@ -20,7 +20,7 @@ import { recordDeployAudit } from "@/lib/deploy-audit";
 import type { ProjectCapability } from "@polaris/core";
 import { listConnections } from "@/lib/connections/store";
 import * as external from "@/lib/deploy/external-services";
-import { githubRepoChoiceRefusal } from "@/lib/github-access";
+import { repoChoiceRefusal } from "@/lib/deploy/repository-access";
 import { firstDeployTarget, targetLabel } from "@/lib/deploy-target-service";
 import { localServerName } from "@/lib/local-server";
 import type { ProviderChoice } from "@/lib/deploy/providers/contract";
@@ -423,7 +423,7 @@ export async function moveHomeAction(
         await requireServiceAccess(projectId, service.data, user.id, "project.read");
         // Built here, the clone goes out as the owner's account or the
         // instance's App, so the repository has to be one this person can see.
-        const refusal = await githubRepoChoiceRefusal(user, access.ownerId, parsed.data.repoUrl);
+        const refusal = await repoChoiceRefusal(user, access.ownerId, parsed.data.repoUrl);
         if (refusal) return { error: refusal };
         const result = await migrate.moveHome(user.id, projectId, service.data, parsed.data);
         await recordDeployAudit({

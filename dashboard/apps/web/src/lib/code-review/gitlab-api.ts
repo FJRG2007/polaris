@@ -36,6 +36,8 @@ export async function gitlabTokenForUser(userId: string): Promise<string | null>
     for (const link of links) {
         if (link.method === "manual") continue;
         const credential = await readCredential(link.id).catch(() => null);
+        // A token for a GitLab somebody runs themselves is never sent to gitlab.com.
+        if (credential?.instance) continue;
         const token = credential?.token ?? credential?.accessToken;
         if (token) return token;
     }

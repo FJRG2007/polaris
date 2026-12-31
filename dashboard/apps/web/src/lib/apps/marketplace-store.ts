@@ -6,8 +6,8 @@
  */
 
 import type { Permission } from "@polaris/core";
-import { APP_SECTIONS, POLARIS_APPS, type AppEntry } from "@/lib/apps";
-import { appReplaces, type ReplacedProduct } from "@/lib/apps/replaces";
+import { POLARIS_APPS, type AppEntry } from "@/lib/apps";
+import { appReplaces } from "@/lib/apps/replaces";
 import { appProvenance } from "@/lib/apps/provenance";
 import { BUNDLED_APPS, bundledApp } from "@/lib/apps/bundled-apps";
 import { hasScreenshots } from "@/lib/apps/app-screenshots";
@@ -323,23 +323,16 @@ export interface BuiltInAlternative {
     permission?: Permission;
 }
 
-function alternativeFor(entry: AppEntry, item: ReplacedProduct): BuiltInAlternative | undefined {
-    if (!item.section)
-        return { label: entry.label, href: entry.href, permission: entry.permission };
-    // The screen may have grown into an app of its own (Analytics left Apps), so
-    // it is looked for in every rail rather than only the claiming app's.
-    const section = Object.values(APP_SECTIONS)
-        .flat()
-        .find((candidate) => candidate.href === item.section);
-    if (!section) return undefined;
-    // A section that is the app's own landing page ("Overview") is named after
-    // the app, which is what the card is pointing somebody to.
-    const app = POLARIS_APPS.find((candidate) => candidate.href === section.href);
-    return {
-        label: app?.label ?? section.label,
-        href: section.href,
-        permission: section.needs ?? entry.permission
-    };
+/**
+ * The apps that can do a template's job: the ones every Polaris comes with, and
+ * Analytics, which is installed but still runs nothing of its own.
+ */
+function alternativeApps(): AppEntry[] {
+    return [...builtInApps(), ...POLARIS_APPS.filter((app) => app.id === "analytics")];
+}
+
+function alternativeFor(entry: AppEntry): BuiltInAlternative {
+    return { label: entry.label, href: entry.href, permission: entry.permission };
 }
 
 /**
@@ -349,29 +342,21 @@ function alternativeFor(entry: AppEntry, item: ReplacedProduct): BuiltInAlternat
  * second table: a built-in that lists a template's own product - the product's
  * tile is named after the template id, as Vaultwarden's is `vaultwarden` - does
  * that template's job, so the card can say so. A claim only has to be made once,
- * in the table the store page and the README already read. Where the product
- * names one screen of its own (Umami's is Analytics), that screen
- * is the screen, with the permission it needs rather than the app's.
+ * in the table the store page and the README already read.
  */
 export function builtInAlternative(app: AppManifest): BuiltInAlternative | undefined {
     const product = app.deployTemplate;
     if (!product) return undefined;
-    for (const entry of builtInApps()) {
-        const item = appReplaces(entry.id).find((candidate) => candidate.logo === product);
-        if (item) return alternativeFor(entry, item);
-    }
-    return undefined;
+    const entry = alternativeApps().find((candidate) =>
+        appReplaces(candidate.id).some((item) => item.logo === product)
+    );
+    return entry && alternativeFor(entry);
 }
 
 /** Every screen `builtInAlternative` can name, once each, for the server to ask
  *  which of them a reader may open. */
 export function builtInAlternatives(): BuiltInAlternative[] {
-    const byHref = new Map<string, BuiltInAlternative>();
-    for (const entry of builtInApps()) {
-        for (const item of appReplaces(entry.id)) {
-            const alternative = alternativeFor(entry, item);
-            if (alternative) byHref.set(alternative.href, alternative);
-        }
-    }
-    return [...byHref.values()];
+    return alternativeApps()
+        .filter((entry) => appReplaces(entry.id).length > 0)
+        .map(alternativeFor);
 }

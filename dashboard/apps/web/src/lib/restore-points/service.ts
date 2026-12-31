@@ -36,7 +36,7 @@ function splitKey(objectKey: string): [string, string] {
     return [objectKey.slice(0, at), objectKey.slice(at + 1)];
 }
 
-/** Variables, keyed "<application|environment>:<id>". A secret keeps its envelope. */
+/** Variables, and a service's files, keyed "<application|environment|file>:<id>". A secret keeps its envelope. */
 const env: Adapter = {
     async capture(objectKey) {
         const [scopeType, scopeId] = splitKey(objectKey);
@@ -455,7 +455,7 @@ export async function restorePoint(
 
 /** Keys used by the code that captures, so every caller writes the same one. */
 export const restoreKeys = {
-    env: (scope: "application" | "environment" | "group", scopeId: string) => `${scope}:${scopeId}`,
+    env: (scope: "application" | "environment" | "group" | "file", scopeId: string) => `${scope}:${scopeId}`,
     firewall: (scopeType: string, scopeId: string) => `${scopeType}:${scopeId}`,
     cron: (applicationId: string) => applicationId,
     routes: (applicationId: string) => applicationId,

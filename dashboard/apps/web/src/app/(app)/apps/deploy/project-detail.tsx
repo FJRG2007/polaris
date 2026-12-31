@@ -166,13 +166,18 @@ export function ProjectDetail({
     /** Open or close the service panel, keeping the URL on the service so the page
      *  can be linked to, reloaded and shared where it was left. Written straight to
      *  history rather than navigated, since the panel is already rendered. */
-    function showService(app: ProjectApp | null) {
+    function showService(app: ProjectApp | null, at?: "server") {
         setDetailAppId(app?.id ?? null);
         const url = new URL(window.location.href);
         if (app) url.searchParams.set("service", app.id);
         else url.searchParams.delete("service");
         // A linked tab (`?tab=vulnerabilities`) is for the service it opened.
         url.searchParams.delete("tab");
+        url.searchParams.delete("at");
+        if (app && at) {
+            url.searchParams.set("tab", "settings");
+            url.searchParams.set("at", at);
+        }
         window.history.replaceState(null, "", url);
     }
 

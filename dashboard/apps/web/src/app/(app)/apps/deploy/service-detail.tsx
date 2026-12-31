@@ -20,6 +20,7 @@ import { SettingsSection } from "./settings-kit";
 import { TerminalPanel } from "./terminal-panel";
 import { useProjectCan, useProjectMayExport } from "./access-context";
 import { relativeTime } from "@/lib/relative-time";
+import { CrashCallout } from "./crash-callout";
 import { DeployCallouts } from "./deploy-callouts";
 import { LogViewer } from "@/components/log-viewer";
 import type { HttpLogEntry } from "@polaris/deploy";
@@ -29,6 +30,7 @@ import { DependenciesPanel } from "./dependencies-panel";
 import { useSearchParams } from "next/navigation";
 import { ImageVulnerabilitiesPanel } from "./image-vulnerabilities-panel";
 import { LinkedGroupsPanel } from "./variable-groups";
+import { ServiceFilesPanel } from "./service-files-panel";
 import { Discussion } from "@/components/discussion";
 import { isInFlightStatus } from "@/lib/deploy/status";
 import { RuntimeLogs } from "@/components/runtime-logs";
@@ -86,6 +88,7 @@ import {
     Bug,
     Clock,
     FolderOpen,
+    Hammer,
     HardDrive,
     MessageSquare,
     Rocket,
@@ -216,6 +219,7 @@ export function ServiceDetail({
     onClose: () => void;
 }) {
     const t = useTranslations("deployService");
+    const tConfig = useTranslations("deployConfig");
     const can = useProjectCan();
     const tabs = TABS.filter((name) => TAB_CAPABILITY[name].some(can));
     const linked = tabFromQuery(useSearchParams()?.get("tab"));
@@ -259,6 +263,11 @@ export function ServiceDetail({
                         {app.name}
                     </DialogTitle>
                     {app.deployStatus && <RunStatePill app={app} />}
+                    {app.maintenance && (
+                        <Badge variant="warning" className="shrink-0">
+                            {tConfig("maintenance.active")}
+                        </Badge>
+                    )}
                     {staged && (
                         <span className="min-w-0 max-w-full shrink-0 truncate rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary" title={t("panel.removalPending")}>
                             {t("panel.removalPending")}
@@ -337,7 +346,11 @@ export function ServiceDetail({
                     {tab !== "Settings" && (
                         <TabFrame tab={tab} id={app.id}>
                             {tab === "Deployments" && (
-                                <DeploymentsTab app={app} onChanged={onChanged} />
+                                <DeploymentsTab
+                                    app={app}
+                                    onChanged={onChanged}
+                                    onSettings={() => selectTab("Settings")}
+                                />
                             )}
                             {tab === "Variables" && <VariablesTab app={app} />}
                             {tab === "Metrics" && <MetricsTab applicationId={app.id} />}
@@ -525,6 +538,8 @@ function deploySubtitle(
                   ? t("deployments.viaPromotion")
                   : deployment.trigger === "move"
                     ? t("deployments.viaMove")
+                  : deployment.trigger === "image"
+                    ? t("deployments.viaImage")
                   : deployment.trigger === "preview"
                     ? t("deployments.viaPreview", { source })
                     : deployment.trigger === "push"
@@ -655,9 +670,9 @@ function DeploymentMenu({
      * there looking untouched while a build runs, and clicking it again opens the
      * log of the deployment that was replaced, which reads as the UI being stuck.
      */
-    function redeploy() {
+    function redeploy(noCache = false) {
         startTransition(async () => {
-            const result = await deployActions.deployApplicationAction(app.id).catch(() => ({
+            const result = await deployActions.deployApplicationAction(app.id, noCache).catch(() => ({
                 error: t("errors.deployNotStarted"),
                 deploymentId: undefined
             }));
@@ -713,10 +728,15 @@ function DeploymentMenu({
                         <Undo2 className="size-4" /> {t("menu.rollBack")}
                     </DropdownMenuItem>
                 )}
-                <DropdownMenuItem onSelect={redeploy}>
+                <DropdownMenuItem onSelect={() => redeploy()}>
                     <RotateCw className="size-4" />{" "}
                     {isActive ? t("menu.redeploy") : t("menu.deployLatest")}
                 </DropdownMenuItem>
+                {(app.sourceType === "dockerfile" || app.sourceType === "nixpacks") && (
+                    <DropdownMenuItem onSelect={() => redeploy(true)}>
+                        <Hammer className="size-4" /> {t("menu.rebuild")}
+                    </DropdownMenuItem>
+                )}
                 {deployment.imageKept && (
                     <DropdownMenuItem
                         onSelect={() =>
@@ -797,7 +817,15 @@ function DeploymentMenu({
     );
 }
 
-function DeploymentsTab({ app, onChanged }: { app: ProjectApp; onChanged: () => void }) {
+function DeploymentsTab({
+    app,
+    onChanged,
+    onSettings
+}: {
+    app: ProjectApp;
+    onChanged: () => void;
+    onSettings: () => void;
+}) {
     const t = useTranslations("deployService");
     const can = useProjectCan();
     const format = useDisplayFormat();
@@ -930,6 +958,12 @@ function DeploymentsTab({ app, onChanged }: { app: ProjectApp; onChanged: () => 
                     </Button>
                 )}
             </div>
+
+            <CrashCallout
+                kind="application"
+                id={app.id}
+                {...(can("service.configure") ? { onMemory: onSettings } : {})}
+            />
 
             {items === null ? (
                 <Loading />
@@ -2187,7 +2221,15 @@ function VariablesTab({ app }: { app: ProjectApp }) {
                 onConfigureShared={() => setScope("environment")}
             />
             {scope === "application" && (
-                <LinkedGroupsPanel applicationId={app.id} canDeploy={can("deploy.run")} />
+                <>
+                    <LinkedGroupsPanel applicationId={app.id} canDeploy={can("deploy.run")} />
+                    <ServiceFilesPanel
+                        applicationId={app.id}
+                        deployed={Boolean(app.currentDeploymentId)}
+                        canWrite={can("variables.write")}
+                        canDeploy={can("deploy.run")}
+                    />
+                </>
             )}
         </div>
     );

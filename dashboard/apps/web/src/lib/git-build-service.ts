@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { constants } from "node:fs";
 import { spawn } from "node:child_process";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
-import { lstat, mkdtemp, open, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdtemp, open, readdir, realpath, rm, stat, writeFile } from "node:fs/promises";
 import {
     detectBuild,
     generateDockerfile,
@@ -52,6 +52,9 @@ export interface GitSource {
      * authorized - is one only they can answer.
      */
     explain?: () => Promise<string | null>;
+    /** Pack this directory of the checkout alone, for a Dockerfile written to see
+     *  its own folder as everything there is. */
+    onlyDirectory?: string;
     /**
      * The exact commit to build, when one is known.
      *
@@ -398,7 +401,7 @@ export function gitBuildContext(
         }
 
         if (onCheckout) await onCheckout(dir).catch(() => undefined);
-        return contextFromDirectory(dir, onOutput, commands);
+        return contextFromDirectory(dir, onOutput, commands, source.onlyDirectory);
     };
 }
 
@@ -410,9 +413,18 @@ export function gitBuildContext(
 export async function contextFromDirectory(
     dir: string,
     onOutput: (chunk: Buffer) => void,
-    commands?: BuildCommands
+    commands?: BuildCommands,
+    /** Send this directory of it alone, as the whole context. */
+    onlyDirectory?: string
 ): Promise<BuildContext> {
     const log = (line: string): void => onOutput(Buffer.from(line));
+    let packed = dir;
+    try {
+        if (onlyDirectory) packed = await directoryInside(dir, onlyDirectory);
+    } catch (error) {
+        await rm(dir, { recursive: true, force: true });
+        throw error;
+    }
     // Best-effort: a source that defeats detection still deploys exactly as it
     // did before, with the builder left to its own devices.
     let configured: { root?: string; dockerfile?: string } = {};
@@ -427,12 +439,26 @@ export async function contextFromDirectory(
     }
 
     // Tar the working tree (excluding any .git dir) as the build context.
-    const child = spawn("tar", ["-C", dir, "--exclude=./.git", "-c", "."]);
+    const child = spawn("tar", ["-C", packed, "--exclude=./.git", "-c", "."]);
     child.stderr.on("data", (chunk: Buffer) => onOutput(chunk));
     const cleanup = (): void => void rm(dir, { recursive: true, force: true });
     child.stdout.on("close", cleanup);
     child.stdout.on("error", cleanup);
     return { tar: child.stdout, ...configured };
+}
+
+/**
+ * A directory of a checkout, resolved for real: a link in a repository can point
+ * anywhere on this machine, and what it points at must never be packed.
+ */
+export async function directoryInside(dir: string, directory: string): Promise<string> {
+    const root = await realpath(dir);
+    const found = await realpath(join(root, directory)).catch(() => null);
+    if (!found || !(await stat(found)).isDirectory())
+        throw new Error(`The source has no folder called ${directory}.`);
+    if (found !== root && !found.startsWith(root + sep))
+        throw new Error(`The folder ${directory} points outside the source.`);
+    return found;
 }
 
 /**
