@@ -1024,7 +1024,8 @@ async function sendUnguarded(
     // `@polar`, or a reply to one of Polar's messages, asks Polar, which answers
     // in the conversation - see `polar-mention`. Loaded only for a message that
     // may ask it.
-    if (/@polar/i.test(input.body) || quoted) {
+    // `@<agent name>` asks an always-on agent the same way.
+    if (input.body.includes("@") || quoted) {
         void import("./polar-mention")
             .then((polar) =>
                 polar.answerPolarLater({

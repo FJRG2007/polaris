@@ -1,0 +1,108 @@
+/**
+ * The tools of an agent's run, assembled the way a chat turn assembles them:
+ * the person's own Polaris tools and connectors, the web when the agent reads
+ * it, the agent's rules, the person's permissions and hooks and the AI rules.
+ * Never the owner's when somebody else is running it. Server-only.
+ */
+
+import type { ToolSet } from "ai";
+import type { AgentRecord } from "./db";
+import { polarSkillTools } from "@/lib/polar/skills/tools";
+import { agentSkills } from "@/lib/polar/skills/store";
+import { agentOwnTools } from "./memory";
+import { polarTools } from "@/lib/polar/tools";
+import { polarLockdownOn } from "@polaris/auth";
+import type { SessionUser } from "@/lib/session";
+import type { PolarAccess } from "@/lib/polar/access";
+import type { ResolvedModel } from "@/lib/polar/models";
+import { withRuleApproval } from "@/lib/polar/rules/approval";
+import { polarWebTools, WEB_APPROVAL } from "@/lib/polar/web";
+import { permissionState } from "@/lib/polar/permission-store";
+import type { SearchEntry } from "@/lib/polar/tool-relevance";
+import { polarConnectorTools } from "@/lib/polar/connectors/tools";
+import { gateApproval, withGate } from "@/lib/polar/permission-gate";
+import { withChatHooks, chatHooks } from "@/lib/polar/user-hooks/chat";
+import { rulesOf, type PermissionRule } from "@/lib/polar/agents/permissions";
+import { agentApproval, withAgentRules } from "@/lib/polar/agents/chat-permissions";
+
+export interface AgentToolkit {
+    tools: ToolSet;
+    /** What a chat would ask about, by tool name. */
+    approval: Record<string, unknown>;
+    catalog: SearchEntry[];
+    /** Sent on every step: the tools that are not found by searching. */
+    always: string[];
+    /** Name of a tool as a person reads it. */
+    title: (name: string) => string;
+}
+
+export async function agentToolkit(input: {
+    agent: AgentRecord;
+    user: SessionUser;
+    access: PolarAccess;
+    resolved: ResolvedModel;
+    threadId: string;
+}): Promise<AgentToolkit> {
+    const { agent, user, access, resolved, threadId } = input;
+    const owner = agent.ownerId === user.id;
+    const rules: PermissionRule[] = rulesOf(agent.permission);
+    const lockdown = await polarLockdownOn(user.id);
+    const only = owner && agent.connectorIds.length > 0 ? new Set(agent.connectorIds) : null;
+    const [own, connectors, permissions, hooks] = await Promise.all([
+        polarTools(user, null, { tools: [], servers: [], lockdown }),
+        polarConnectorTools(user, access, only),
+        permissionState(user.id),
+        chatHooks(user.id, threadId, resolved.model).catch(() => null)
+    ]);
+    const web =
+        agent.web && !lockdown ? polarWebTools(resolved.credential.provider, resolved.option.model) : {};
+    const mine = agentOwnTools({ agentId: agent.id, userId: user.id, owner, limits: agent.limits });
+    const listed = owner ? await agentSkills(user.id, agent.skills) : [];
+    const skills = listed.length > 0 ? polarSkillTools(listed) : {};
+    const described = { ...own.described, ...connectors.described };
+    const tools: ToolSet = {
+        ...own.tools,
+        ...(lockdown ? {} : connectors.tools),
+        ...web,
+        ...skills,
+        ...mine
+    };
+    const names = Object.keys(tools);
+    const gate = { ...permissions, rules: [...permissions.rules] };
+    const chatApproval = withRuleApproval(
+        agentApproval(
+            gateApproval(
+                { ...own.approval, ...connectors.approval, ...(agent.web ? WEB_APPROVAL : {}) },
+                names,
+                gate,
+                described
+            ),
+            names,
+            rules,
+            new Set(
+                Object.entries(own.described)
+                    .filter(([, entry]) => entry.grantable === false)
+                    .map(([name]) => name)
+            )
+        ),
+        names,
+        () => ({
+            userId: user.id,
+            surface: "chat",
+            canAsk: true,
+            provider: resolved.option.provider,
+            model: resolved.option.model,
+            costInput: resolved.option.costInput
+        })
+    ) as Record<string, unknown>;
+    // The agent's notes and check-back are its own; nothing asks about them
+    // unless a rule of the agent's names them.
+    const guarded = withChatHooks(withGate(withAgentRules(tools, rules), gate, described), hooks);
+    return {
+        tools: guarded,
+        approval: chatApproval,
+        catalog: [...own.catalog, ...(lockdown ? [] : connectors.catalog)],
+        always: [...Object.keys(web), ...Object.keys(skills), ...Object.keys(mine)].filter((name) => name in guarded),
+        title: (name) => described[name]?.title ?? name
+    };
+}

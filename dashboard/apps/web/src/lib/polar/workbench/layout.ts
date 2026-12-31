@@ -43,6 +43,8 @@ export const tabTargetSchema = z.discriminatedUnion("kind", [
     /** A new task or chat, before its first message. */
     z.object({ kind: z.literal("new"), mode: z.enum(["chat", "code"]), projectId: id.nullish() }),
     z.object({ kind: z.literal("chat"), threadId: id }),
+    /** An always-on agent's page. */
+    z.object({ kind: z.literal("agent"), agentId: id }),
     z.object({ kind: z.literal("session"), sessionId: id }),
     z.object({
         kind: z.literal("view"),
@@ -242,6 +244,8 @@ export function targetKey(target: TabTarget): string {
             return `new:${target.mode}:${target.projectId ?? ""}`;
         case "chat":
             return `chat:${target.threadId}`;
+        case "agent":
+            return `agent:${target.agentId}`;
         case "session":
             return `session:${target.sessionId}`;
         case "view":
