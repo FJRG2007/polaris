@@ -6,6 +6,8 @@ import { host } from "@polaris/app-host";
 import * as http from "../../../../lib/party/http";
 import { player } from "../../../../lib/party/player";
 import { ownedQuiz } from "../../../../lib/party/quiz-store";
+import { readyQuiz } from "../../../../lib/party/trivia/bank/ready-made";
+import { readySchema } from "../../../../lib/party/trivia/ready-options";
 import { isAsking } from "../../../../lib/party/engine";
 import { openMatch } from "../../../../lib/party/match-store";
 import { parseRules } from "../../../../lib/party/house-rules";
@@ -26,6 +28,8 @@ const bodySchema = z
     .object({
         kind: z.enum(PARTY_KINDS),
         quizId: z.string().uuid().optional(),
+        /** A quiz made from the built-in questions, in place of one's own. */
+        ready: readySchema.optional(),
         /** The opener plays on this device too, rather than only showing the game. */
         play: z.boolean(),
         guests: z.boolean(),
@@ -55,6 +59,7 @@ export async function POST(request: Request): Promise<Response> {
     if (user instanceof Response) return user;
     const body = await http.readBody(request, bodySchema);
     if (!body || (body.names && body.kind !== "trivia")) return http.refuse("invalid");
+    if (body.ready && (body.kind !== "quiz" || body.quizId)) return http.refuse("invalid");
     // Playing with others needs its own permission; one device and the computer
     // are nobody else
     const alone = body.computer !== undefined && !isAsking(body.kind);
@@ -68,7 +73,12 @@ export async function POST(request: Request): Promise<Response> {
     let quiz: Quiz | null = null;
     // The wheel has its own questions; a quiz of the host's adds a slice to it
     if (body.kind === "quiz" || (body.kind === "trivia" && body.quizId)) {
-        quiz = body.quizId ? await ownedQuiz(user.id, body.quizId) : null;
+        quiz = body.ready
+            ? readyQuiz(body.locale, body.ready)
+            : body.quizId
+              ? await ownedQuiz(user.id, body.quizId)
+              : null;
+        if (quiz && quiz.questions.length === 0) quiz = null;
         if (!quiz) return http.refuse("missing");
     }
     if (body.names && body.names.length < playersNeeded(rules)) return http.refuse("invalid");

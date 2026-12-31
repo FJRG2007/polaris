@@ -278,6 +278,13 @@
         "quizzes": "Tus quizzes",
         "newQuiz": "Crear quiz",
         "noQuizzes": "Aún no hay cuestionarios. Crea uno para empezar a jugar.",
+        "readyMade": {
+            "title": "Cuestionarios listos para jugar",
+            "everything": "Un poco de todo",
+            "categories": "Categorías",
+            "count": "Preguntas",
+            "pick": "Elige al menos una categoría."
+        },
         "questions": "Preguntas: {count}",
         "edit": "Editar",
         "delete": "Borrar",
