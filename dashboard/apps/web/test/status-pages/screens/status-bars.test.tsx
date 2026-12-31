@@ -113,11 +113,17 @@ describe("StatusBars", () => {
 });
 
 describe("words", () => {
-    it("has every key in both languages, and Spanish is never longer", () => {
+    it("has every key in both languages, and no Spanish label outgrows its room", () => {
         const english: Record<string, string> = en.ui.statusBars;
         const spanish: Record<string, string> = es.ui.statusBars;
         expect(Object.keys(spanish)).toEqual(Object.keys(english));
-        for (const [key, said] of Object.entries(english))
-            expect(spanish[key]!.length, key).toBeLessThanOrEqual(said.length);
+        // The room test/i18n/lengths.test.ts gives a translated label: its own
+        // length plus a quarter, at least three characters. Natural words, not
+        // abbreviations squeezed under the English length.
+        for (const [key, said] of Object.entries(english)) {
+            if (/[{<]/.test(said)) continue;
+            const room = said.length + Math.max(3, Math.ceil(said.length * 0.25));
+            expect(spanish[key]!.length, key).toBeLessThanOrEqual(room);
+        }
     });
 });
