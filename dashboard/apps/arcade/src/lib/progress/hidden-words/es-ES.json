@@ -86,5 +86,17 @@
     "flock": {
         "title": "Bandada",
         "body": "Cae en tres ocas."
+    },
+    "swift": {
+        "title": "Madrugador",
+        "body": "Gana un bingo en 55 bolas o menos."
+    },
+    "sweep": {
+        "title": "Pleno",
+        "body": "Llévate todos los premios de una partida."
+    },
+    "locksmith": {
+        "title": "Cerrajero",
+        "body": "Gana la partida con una tranca."
     }
 }

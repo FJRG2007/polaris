@@ -107,6 +107,16 @@
             "name": "Firefly Maze",
             "summary": "Gather the dew of a hedge maze while the toads hunt you. Alone, together or versus.",
             "aliases": "maze, chase, comecocos, laberinto, luciérnagas"
+        },
+        "bingo": {
+            "name": "Bingo",
+            "summary": "Mark your cards as the balls come out.",
+            "aliases": "bingo, lotto, housie, loteria, cartones"
+        },
+        "dominoes": {
+            "name": "Dominoes",
+            "summary": "Match the ends and empty your hand.",
+            "aliases": "domino, dominoes, tiles, fichas"
         }
     },
     "invite": "Invite to play",
@@ -365,7 +375,9 @@
             "goose": "The dice move your pawn. From a goose you jump to the next one and throw again. Bridges and dice carry you across, the inn, the well and the prison make you wait, the maze and death send you back. First to reach square 63 wins.",
             "shed": "Play a card matching the color or the mark on top, or a wild. Draw if you cannot. Call when you are down to your last card: whoever catches you first makes you draw two. The first with no cards wins the round and scores what the others hold.",
             "memory": "Turn two cards over. If they match, you keep them; if not, remember where they were. Most pairs wins, or in a race, the first to find them all.",
-            "mines": "Each number counts the mines touching its cell. Dig every other cell. Flag with the right button, a long press or F; press a number whose flags are all placed to open the rest around it."
+            "mines": "Each number counts the mines touching its cell. Dig every other cell. Flag with the right button, a long press or F; press a number whose flags are all placed to open the rest around it.",
+            "bingo": "Balls come out one at a time. Claim a line, two lines or the full house as soon as your card has it.",
+            "dominoes": "Lay a tile that matches an open end. Go out first, or hold the fewest pips when nobody can play."
         },
         "noTouch": "Ships cannot touch, not even at the corners.",
         "shipName": "Ship of {length} cells",
@@ -799,6 +811,30 @@
                         "text": "This 1 already has its flag. Press it to open around.",
                         "done": "That is a chord: it clears the rest at once."
                     }
+                },
+                "bingo": {
+                    "mark": {
+                        "text": "The 7 is out. Press it on your card to mark it.",
+                        "done": "Marks are for you: a claim is checked against the balls."
+                    },
+                    "claim": {
+                        "text": "Your top row is complete. Call the line.",
+                        "done": "Next come two lines and the full house."
+                    }
+                },
+                "dominoes": {
+                    "play": {
+                        "text": "The chain ends in 4 and 6. Lay your tile with a 6.",
+                        "done": "Its other half is now the open end."
+                    },
+                    "end": {
+                        "text": "This tile fits both ends. Pick it, then the left end.",
+                        "done": "Choosing the end decides what the rival can play."
+                    },
+                    "pass": {
+                        "text": "None of your tiles has a 6. Pass your turn.",
+                        "done": "If nobody can play, the lowest pips win the round."
+                    }
                 }
             }
         },
@@ -928,6 +964,21 @@
                     "noGuess": "Never needs a guess",
                     "questions": "Question marks",
                     "daily": "Daily field"
+                },
+                "bingo": {
+                    "variant": "Balls",
+                    "twoLines": "Prize for two lines",
+                    "pattern": "Winning pattern",
+                    "pace": "Calling pace",
+                    "autoMark": "Cards mark themselves",
+                    "penalty": "A false claim costs turns",
+                    "players": "Players here or with computer"
+                },
+                "dominoes": {
+                    "players": "Players",
+                    "teams": "Pairs, two against two",
+                    "mode": "When you cannot play",
+                    "target": "Points to win"
                 }
             },
             "values": {
@@ -1101,6 +1152,41 @@
                     "lives": {
                         "one": "1",
                         "three": "3"
+                    }
+                },
+                "bingo": {
+                    "variant": {
+                        "90": "90 balls",
+                        "75": "75 balls"
+                    },
+                    "pattern": {
+                        "line": "Any line",
+                        "corners": "The corners",
+                        "cross": "Cross",
+                        "frame": "Frame",
+                        "full": "Full card"
+                    },
+                    "pace": {
+                        "normal": "Normal",
+                        "slow": "Slow",
+                        "fast": "Fast"
+                    }
+                },
+                "dominoes": {
+                    "players": {
+                        "2": "2",
+                        "3": "3",
+                        "4": "4"
+                    },
+                    "mode": {
+                        "block": "Pass",
+                        "draw": "Draw"
+                    },
+                    "target": {
+                        "100": "100",
+                        "50": "50",
+                        "150": "150",
+                        "200": "200"
                     }
                 }
             }
@@ -1348,6 +1434,63 @@
                 "lime": "Lime",
                 "coral": "Coral"
             }
+        },
+        "bingo": {
+            "caller": "Caller",
+            "recent": "Last balls",
+            "board": "Called numbers",
+            "voice": "Say numbers",
+            "pause": "Pause",
+            "resume": "Resume",
+            "paused": "The calling is paused.",
+            "calling": "The balls are coming out.",
+            "pickCards": "Choose your cards before the first ball.",
+            "cardCount": "Number of cards",
+            "cards": "{count, plural, one {# card} other {# cards}}",
+            "card": "Card {number}",
+            "reroll": "New numbers",
+            "begin": "Start calling",
+            "free": "Free",
+            "frozen": "Wait a few balls before claiming again.",
+            "falseClaim": "{name} called it, but it is not there.",
+            "playingFor": {
+                "line": "Playing for a line",
+                "two": "Playing for two lines",
+                "house": "Playing for the full house",
+                "pattern": "Playing for the pattern"
+            },
+            "claim": {
+                "line": "Line!",
+                "two": "Two lines!",
+                "house": "Bingo!",
+                "pattern": "Bingo!"
+            },
+            "won": {
+                "line": "{name} takes the line.",
+                "two": "{name} takes two lines.",
+                "house": "{name} takes the full house.",
+                "pattern": "{name} completes the pattern."
+            }
+        },
+        "dominoes": {
+            "table": "{count, plural, one {# tile} other {# tiles}} on the table",
+            "leftEnd": "Left end: {value}",
+            "rightEnd": "Right end: {value}",
+            "pickEnd": "Choose an end for that tile.",
+            "yourTiles": "Your tiles: {count}",
+            "tile": "Tile {first} and {second}",
+            "draw": "Draw a tile",
+            "pass": "Pass",
+            "passed": "{name} passed.",
+            "next": "Next round",
+            "goal": "First to {count} points",
+            "stock": "To draw: {count}",
+            "tiles": "{count, plural, one {# tile} other {# tiles}}",
+            "points": "{count, plural, one {# point} other {# points}}",
+            "team": "Team {number}",
+            "out": "Out: {name}, +{count} points.",
+            "locked": "Locked: {name}, +{count} points.",
+            "tied": "Locked and tied: no points."
         }
     },
     "controllers": {

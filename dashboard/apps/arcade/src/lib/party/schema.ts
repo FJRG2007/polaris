@@ -5,6 +5,7 @@ import { z } from "zod";
 import { BOARD_KINDS } from "./boards/types";
 import { RACE_KINDS } from "./race/types";
 import { MEMORY_POWERS } from "./memory/rules";
+import { MAX_BINGO_PLAYERS, MAX_CARDS } from "./bingo/rules";
 import { MAX_SHIPS, SEA_SIZE, WEAPONS } from "./rules/sea";
 
 export const PARTY_KINDS = [
@@ -18,7 +19,9 @@ export const PARTY_KINDS = [
     ...BOARD_KINDS,
     ...RACE_KINDS,
     "memory",
-    "mines"
+    "mines",
+    "bingo",
+    "dominoes"
 ] as const;
 export type PartyKind = (typeof PARTY_KINDS)[number];
 
@@ -212,6 +215,39 @@ export const actionSchema = z.discriminatedUnion("type", [
             type: z.literal("dig"),
             cell: z.number().int().min(0).max(719),
             do: z.enum(["open", "mark", "chord"])
+        })
+        .strict(),
+    /** What a bingo player or its caller does. */
+    z
+        .object({
+            type: z.literal("bingo"),
+            do: z.enum(["cards", "begin", "mark", "claim", "pause", "resume"]),
+            /** How many cards to be dealt, afresh. */
+            count: z.number().int().min(1).max(MAX_CARDS).optional(),
+            /** The card claimed with. */
+            card: z
+                .number()
+                .int()
+                .min(0)
+                .max(MAX_CARDS - 1)
+                .optional(),
+            number: z.number().int().min(1).max(90).optional(),
+            /** Whose cards, on one shared device. */
+            seat: z
+                .number()
+                .int()
+                .min(0)
+                .max(MAX_BINGO_PLAYERS - 1)
+                .optional()
+        })
+        .strict(),
+    /** A dominoes turn, or dealing the next round. */
+    z
+        .object({
+            type: z.literal("domino"),
+            do: z.enum(["play", "draw", "pass", "next"]),
+            tile: z.number().int().min(0).max(27).optional(),
+            end: z.enum(["left", "right"]).optional()
         })
         .strict(),
     z.object({ type: z.literal("chat"), text: chatTextSchema }).strict(),

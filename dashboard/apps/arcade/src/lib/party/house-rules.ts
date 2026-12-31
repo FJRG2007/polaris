@@ -9,6 +9,8 @@ import * as grid from "./rules/grid";
 import type { PartyKind } from "./schema";
 import { RACES } from "./race/rules";
 import { MINES_OPTIONS } from "./mines/rules";
+import { BINGO_OPTIONS } from "./bingo/rules";
+import { DOMINOES_OPTIONS } from "./dominoes/rules";
 import { MEMORY_OPTIONS } from "./memory/rules";
 import { CHESS_OPTIONS } from "./chess/options";
 import { SHED_OPTIONS } from "./shed/options";
@@ -39,7 +41,9 @@ export function gameOptions(kind: PartyKind): RuleOptions {
         chess: CHESS_OPTIONS,
         shed: SHED_OPTIONS,
         memory: MEMORY_OPTIONS,
-        mines: MINES_OPTIONS
+        mines: MINES_OPTIONS,
+        bingo: BINGO_OPTIONS,
+        dominoes: DOMINOES_OPTIONS
     };
     return all[kind];
 }

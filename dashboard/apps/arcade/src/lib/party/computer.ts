@@ -11,6 +11,8 @@ import { isBoardKind } from "./boards/rules";
 import { isRaceKind, RACES } from "./race/rules";
 import { minesBot } from "./mines/rules";
 import { memoryBot } from "./memory/rules";
+import { bingoBot } from "./bingo/rules";
+import { dominoBot } from "./dominoes/rules";
 import { boardMove } from "./boards/computer";
 import type { Action } from "./schema";
 import { botAction } from "./shed/bot";
@@ -27,8 +29,14 @@ export const CATCH_THINK_MS = 2500;
 /** A puzzle's computer is slower when easy: in a race that is its handicap. */
 const PUZZLE_THINK_MS = { easy: 1800, hard: 1000 } as const;
 
+const BINGO_CLAIM_MS = { easy: 3200, hard: 1800 } as const;
+const DOMINO_THINK_MS = 1300;
+
 /** How long the computer waits before its next move in this match. */
 export function thinkMs(match: Pick<engine.Match, "kind" | "shed">, level: ai.Level): number {
+    // Slow enough that a person who has the same line may say it first
+    if (match.kind === "bingo") return BINGO_CLAIM_MS[level];
+    if (match.kind === "dominoes") return DOMINO_THINK_MS;
     if (engine.isPuzzleKind(match.kind)) return PUZZLE_THINK_MS[level];
     if (isRaceKind(match.kind)) return RACE_THINK_MS;
     if (match.shed) return match.shed.exposed === null ? RACE_THINK_MS : CATCH_THINK_MS;
@@ -67,6 +75,20 @@ export function computerAction(match: engine.Match, seat: number, level: ai.Leve
         const { mines } = match;
         const dug = mines && minesBot(mines, seat, level, Math.random);
         return match.phase === "playing" && dug ? { type: "dig", ...dug } : null;
+    }
+    if (match.kind === "bingo") {
+        const card =
+            match.phase === "playing" && match.bingo
+                ? bingoBot(match.bingo, seat, match.rules)
+                : null;
+        return card === null ? null : { type: "bingo", do: "claim", card };
+    }
+    if (match.kind === "dominoes") {
+        const move =
+            match.phase === "playing" && match.dominoes
+                ? dominoBot(match.dominoes, seat, match.rules, level, Math.random)
+                : null;
+        return move && { type: "domino", ...move };
     }
     if (seat !== 0 && seat !== 1) return null;
     if (match.phase === "placing")

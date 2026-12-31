@@ -29,7 +29,9 @@ import { RaceView } from "./race-view";
 import { ShedView } from "./shed-view";
 import { MemoryView } from "./memory/view";
 import { MinesView } from "./mines/view";
-import { isPuzzleKind } from "../../lib/party/engine";
+import { BingoView } from "./bingo/view";
+import { DominoesView } from "./dominoes/view";
+import { fewestToStart, isPuzzleKind, isTableKind } from "../../lib/party/engine";
 import { Bot, GraduationCap, UserMinus, Users } from "lucide-react";
 import type { Level } from "../../lib/party/ai";
 import { hostUi } from "@polaris/app-host/client";
@@ -247,6 +249,7 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
             ) : (
                 !isAsking(view.kind) &&
                 view.kind !== "shed" &&
+                !isTableKind(view.kind) &&
                 !isRaceKind(view.kind) &&
                 !isPuzzleKind(view.kind) && <ClockChoice view={view} send={send} />
             )}
@@ -256,13 +259,17 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
                 (isRaceKind(view.kind) ||
                     view.kind === "shed" ||
                     isPuzzleKind(view.kind) ||
+                    isTableKind(view.kind) ||
                     !view.players.some((player) => player.computer)) && (
                     <AddComputer
                         send={send}
                         // Chess sets its own strength with the rest of the match
                         levels={view.kind !== "chess"}
                         name={
-                            isRaceKind(view.kind) || view.kind === "shed" || isPuzzleKind(view.kind)
+                            isRaceKind(view.kind) ||
+                            view.kind === "shed" ||
+                            isPuzzleKind(view.kind) ||
+                            isTableKind(view.kind)
                                 ? freeName(t("party.computer"), view)
                                 : t("party.computer")
                         }
@@ -273,16 +280,14 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
                     {t("party.trivia.needPlayers", { count: playersNeeded(view.rules) })}
                 </p>
             )}
-            {host && (isAsking(view.kind) || view.kind === "shed") && (
+            {host && (isAsking(view.kind) || fewestToStart(view.kind) > 0) && (
                 <Button
                     size="lg"
                     disabled={
                         view.playerCount <
                         (view.kind === "trivia"
                             ? playersNeeded(view.rules)
-                            : view.kind === "shed"
-                              ? 2
-                              : 1)
+                            : fewestToStart(view.kind) || 1)
                     }
                     onClick={() => send({ type: "start" })}
                 >
@@ -330,6 +335,10 @@ function Play({ view, send, shared, code, onTv, coach }: MatchProps & { code?: s
           ? MemoryView
           : view.kind === "mines"
           ? MinesView
+          : view.kind === "bingo"
+          ? BingoView
+          : view.kind === "dominoes"
+          ? DominoesView
           : isAsking(view.kind)
           ? QuizView
           : view.kind === "chess"

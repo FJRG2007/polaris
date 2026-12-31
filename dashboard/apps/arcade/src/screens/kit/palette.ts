@@ -90,7 +90,10 @@ export const SEAT_COLORS = {
     parchis: ["#facc15", "#ef4444"],
     goose: ["#facc15", "#3b82f6"],
     memory: SEAT_PALETTE,
-    mines: SEAT_PALETTE
+    mines: SEAT_PALETTE,
+    // A hall of sixteen has no color a seat: each takes its name's
+    bingo: [],
+    dominoes: SEAT_PALETTE
 } as const;
 
 /** One color a ship of the fleet, in the order of `FLEET`. */
@@ -113,7 +116,9 @@ export const ACCENTS = {
     parchis: "#a16207",
     goose: "#166534",
     memory: "#6d28d9",
-    mines: "#0f766e"
+    mines: "#0f766e",
+    bingo: "#be123c",
+    dominoes: "#3f6212"
 } as const;
 
 const AVATARS = [

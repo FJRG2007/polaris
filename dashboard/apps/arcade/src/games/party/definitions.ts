@@ -15,7 +15,9 @@ import {
     Grid3x3,
     LayoutGrid,
     Sailboat,
-    Shell
+    Shell,
+    Ticket,
+    Dice4
 } from "lucide-react";
 
 export const PARTY_GAMES: readonly GameDefinition[] = [
@@ -146,5 +148,21 @@ export const PARTY_GAMES: readonly GameDefinition[] = [
         solo: true,
         genres: ["strategy"],
         party: "mines"
+    },
+    {
+        id: "bingo",
+        icon: Ticket,
+        multiplayer: true,
+        solo: true,
+        genres: ["board"],
+        party: "bingo"
+    },
+    {
+        id: "dominoes",
+        icon: Dice4,
+        multiplayer: true,
+        solo: true,
+        genres: ["board", "strategy"],
+        party: "dominoes"
     }
 ];

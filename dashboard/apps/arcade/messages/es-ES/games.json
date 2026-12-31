@@ -107,6 +107,16 @@
             "name": "Luciérnagas",
             "summary": "Recoge el rocío de un laberinto mientras los sapos te cazan. Solo, en equipo o versus.",
             "aliases": "comecocos, laberinto, persecución, firefly maze"
+        },
+        "bingo": {
+            "name": "Bingo",
+            "summary": "Marca tus cartones según salen las bolas.",
+            "aliases": "bingo, lotería, cartones, tombola"
+        },
+        "dominoes": {
+            "name": "Dominó",
+            "summary": "Casa los extremos y quédate sin fichas.",
+            "aliases": "domino, dominó, fichas, mula"
         }
     },
     "invite": "Invitar a jugar",
@@ -365,7 +375,9 @@
             "goose": "Los dados mueven tu ficha. De oca a oca saltas y vuelves a tirar. Puentes y dados te llevan al otro, la posada, el pozo y la cárcel te hacen esperar, el laberinto y la muerte te devuelven atrás. Gana quien llegue antes a la casilla 63.",
             "shed": "Echa una carta del mismo color o marca que la de arriba, o un comodín. Si no puedes, roba. Avisa cuando te quede la última carta: quien te pille antes te hace robar dos. Quien se quede sin cartas gana la ronda y suma lo que tengan los demás.",
             "memory": "Levanta dos cartas. Si son iguales, te las quedas; si no, recuerda dónde estaban. Gana quien más parejas tenga o, en carrera, quien las encuentre antes.",
-            "mines": "Cada número cuenta las minas que tocan su casilla. Destapa las demás. Marca con el botón derecho, pulsación larga o F; pulsa un número con sus banderas puestas para abrir el resto."
+            "mines": "Cada número cuenta las minas que tocan su casilla. Destapa las demás. Marca con el botón derecho, pulsación larga o F; pulsa un número con sus banderas puestas para abrir el resto.",
+            "bingo": "Las bolas salen de una en una. Canta línea, dos líneas o bingo en cuanto tu cartón lo tenga.",
+            "dominoes": "Pon una ficha que case con un extremo. Cierra primero o quédate con menos puntos si nadie puede."
         },
         "noTouch": "Los barcos no pueden tocarse, ni en las esquinas.",
         "shipName": "Barco de {length} casillas",
@@ -799,6 +811,30 @@
                         "text": "Este 1 ya tiene su bandera. Púlsalo para abrir alrededor.",
                         "done": "Así se abre de golpe todo lo demás."
                     }
+                },
+                "bingo": {
+                    "mark": {
+                        "text": "Ha salido el 7. Púlsalo en tu cartón para marcarlo.",
+                        "done": "Las marcas son para ti: al cantar se miran las bolas."
+                    },
+                    "claim": {
+                        "text": "Tu fila de arriba está completa. Canta línea.",
+                        "done": "Después vienen dos líneas y el bingo."
+                    }
+                },
+                "dominoes": {
+                    "play": {
+                        "text": "La cadena acaba en 4 y 6. Pon tu ficha con un 6.",
+                        "done": "Su otra mitad es ahora el extremo abierto."
+                    },
+                    "end": {
+                        "text": "Esta ficha vale en los dos lados. Elígela y pulsa izquierda.",
+                        "done": "Elegir el lado decide qué puede jugar el rival."
+                    },
+                    "pass": {
+                        "text": "Ninguna ficha tuya tiene un 6. Pasa el turno.",
+                        "done": "Si nadie puede, gana quien tenga menos puntos."
+                    }
                 }
             }
         },
@@ -928,6 +964,21 @@
                     "noGuess": "Nunca exige adivinar",
                     "questions": "Interrogaciones",
                     "daily": "Campo del día"
+                },
+                "bingo": {
+                    "variant": "Bolas",
+                    "twoLines": "Premio a dos líneas",
+                    "pattern": "Figura ganadora",
+                    "pace": "Ritmo del bombo",
+                    "autoMark": "Los cartones se marcan solos",
+                    "penalty": "Cantar en falso penaliza",
+                    "players": "Jugadores aquí o contra PC"
+                },
+                "dominoes": {
+                    "players": "Jugadores",
+                    "teams": "Por parejas, dos contra dos",
+                    "mode": "Si no puedes jugar",
+                    "target": "Puntos para ganar"
                 }
             },
             "values": {
@@ -1101,6 +1152,41 @@
                     "lives": {
                         "one": "1",
                         "three": "3"
+                    }
+                },
+                "bingo": {
+                    "variant": {
+                        "90": "90 bolas",
+                        "75": "75 bolas"
+                    },
+                    "pattern": {
+                        "line": "Una línea",
+                        "corners": "Las esquinas",
+                        "cross": "En cruz",
+                        "frame": "Marco",
+                        "full": "Cartón lleno"
+                    },
+                    "pace": {
+                        "normal": "Normal",
+                        "slow": "Lento",
+                        "fast": "Rápido"
+                    }
+                },
+                "dominoes": {
+                    "players": {
+                        "2": "2",
+                        "3": "3",
+                        "4": "4"
+                    },
+                    "mode": {
+                        "block": "Se pasa",
+                        "draw": "Se roba"
+                    },
+                    "target": {
+                        "100": "100",
+                        "50": "50",
+                        "150": "150",
+                        "200": "200"
                     }
                 }
             }
@@ -1348,6 +1434,63 @@
                 "lime": "Lima",
                 "coral": "Coral"
             }
+        },
+        "bingo": {
+            "caller": "Bombo",
+            "recent": "Últimas bolas",
+            "board": "Números cantados",
+            "voice": "Cantar números",
+            "pause": "Pausar",
+            "resume": "Seguir",
+            "paused": "El bombo está en pausa.",
+            "calling": "Van saliendo las bolas.",
+            "pickCards": "Elige tus cartones antes de la primera bola.",
+            "cardCount": "Número de cartones",
+            "cards": "{count, plural, one {# cartón} other {# cartones}}",
+            "card": "Cartón {number}",
+            "reroll": "Otros números",
+            "begin": "Empezar a cantar",
+            "free": "Libre",
+            "frozen": "Espera unas bolas antes de volver a cantar.",
+            "falseClaim": "{name} ha cantado en falso.",
+            "playingFor": {
+                "line": "Se juega la línea",
+                "two": "Se juegan dos líneas",
+                "house": "Se juega el bingo",
+                "pattern": "Se juega la figura"
+            },
+            "claim": {
+                "line": "¡Línea!",
+                "two": "¡Dos líneas!",
+                "house": "¡Bingo!",
+                "pattern": "¡Bingo!"
+            },
+            "won": {
+                "line": "{name} se lleva la línea.",
+                "two": "{name} se lleva las dos líneas.",
+                "house": "{name} canta bingo.",
+                "pattern": "{name} completa la figura."
+            }
+        },
+        "dominoes": {
+            "table": "{count, plural, one {# ficha} other {# fichas}} en la mesa",
+            "leftEnd": "Izquierda: {value}",
+            "rightEnd": "Derecha: {value}",
+            "pickEnd": "Elige un extremo para esa ficha.",
+            "yourTiles": "Tus fichas: {count}",
+            "tile": "Ficha {first} y {second}",
+            "draw": "Robar ficha",
+            "pass": "Pasar",
+            "passed": "{name} ha pasado.",
+            "next": "Siguiente mano",
+            "goal": "A {count} puntos",
+            "stock": "Por robar: {count}",
+            "tiles": "{count, plural, one {# ficha} other {# fichas}}",
+            "points": "{count, plural, one {# punto} other {# puntos}}",
+            "team": "Pareja {number}",
+            "out": "Cierra {name}: +{count} puntos.",
+            "locked": "Tranca: {name}, +{count} puntos.",
+            "tied": "Tranca empatada: sin puntos."
         }
     },
     "controllers": {
