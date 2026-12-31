@@ -5394,5 +5394,78 @@
             "none": "You have no resets left.",
             "failed": "That did not work. Trying again will not use a second reset."
         }
+    },
+    "menu": {
+        "title": "Add to the message",
+        "attached": "Attached to this message",
+        "remove": "Remove {name}",
+        "cancel": "Cancel",
+        "add": "Add",
+        "more": "Show more",
+        "failed": "Couldn't load this.",
+        "retry": "Try again",
+        "filesUnavailable": "Files show while the session is running.",
+        "manage": "Connectors",
+        "nothing": "Nothing matches.",
+        "typeMore": "Type to search.",
+        "noTools": "This server has no tools you can use.",
+        "noServers": "No servers connected yet.",
+        "search": "Search connectors",
+        "checkFailed": "Couldn't check what you attached. Try again.",
+        "queueBusy": "Wait for the answer to finish to send what you attached.",
+        "groups": {
+            "skills": "Skills",
+            "agentCommands": "Agent commands",
+            "servers": "Connected servers",
+            "tools": "Tools",
+            "prompts": "Server prompts",
+            "files": "Files",
+            "chats": "Conversations",
+            "projects": "Projects",
+            "agents": "Agents",
+            "resources": "Server resources",
+            "people": "People",
+            "recent": "Recent"
+        },
+        "kinds": {
+            "drive": "File",
+            "session-file": "File",
+            "repo-file": "File",
+            "thread": "Chat",
+            "session": "Code",
+            "project": "Project",
+            "agent": "Agent",
+            "person": "Person",
+            "resource": "Resource",
+            "prompt": "Prompt",
+            "tool": "Tool"
+        },
+        "server": {
+            "use": "Use in this conversation",
+            "on": "On",
+            "off": "Off here",
+            "offHint": "Off in this conversation. Turn it on to use its tools.",
+            "offEverywhere": "Off in Connectors",
+            "signIn": "Needs sign in",
+            "error": "Not answering",
+            "tools": "{count, plural, one {# tool} other {# tools}}",
+            "chatOnly": "Used in Chat, not by a session's agent"
+        },
+        "problem": {
+            "unreachable": "{name} did not answer.",
+            "sign_in": "{name} needs you to sign in again.",
+            "failed": "{name} could not be read."
+        },
+        "refused": {
+            "gone": "{name} is no longer available to you. Remove it and send again.",
+            "connector_off": "The connector behind {name} is off. Turn it on in Connectors.",
+            "connector_sign_in": "Sign in to the connector behind {name} again.",
+            "connector_unreachable": "The server behind {name} did not answer. Try again.",
+            "not_text": "{name} can't be read as text. Attach it as a file instead.",
+            "args": "{name} is missing a required value. Remove it and add it again.",
+            "failed": "{name} could not be read. Try again.",
+            "tool_in_code": "{name} is a Chat tool; a session's agent can't use it.",
+            "agent_in_code": "{name} runs in Code. Start a task with that agent."
+        }
     }
 }

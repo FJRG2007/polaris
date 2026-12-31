@@ -5394,5 +5394,78 @@
             "none": "No te quedan reinicios.",
             "failed": "No ha funcionado. Reintentar no gastará un segundo reinicio."
         }
+    },
+    "menu": {
+        "title": "Añadir al mensaje",
+        "attached": "Adjunto a este mensaje",
+        "remove": "Quitar {name}",
+        "cancel": "Cancelar",
+        "add": "Añadir",
+        "more": "Ver más",
+        "failed": "No se ha podido cargar.",
+        "retry": "Reintentar",
+        "filesUnavailable": "Los archivos se ven con la sesión en marcha.",
+        "manage": "Conectores",
+        "nothing": "No hay coincidencias.",
+        "typeMore": "Escribe para buscar.",
+        "noTools": "Este servidor no tiene herramientas disponibles.",
+        "noServers": "Aún no hay servidores conectados.",
+        "search": "Buscar conectores",
+        "checkFailed": "No se ha podido comprobar lo adjunto. Reinténtalo.",
+        "queueBusy": "Espera a que termine la respuesta para enviar lo adjunto.",
+        "groups": {
+            "skills": "Habilidades",
+            "agentCommands": "Comandos del agente",
+            "servers": "Servidores conectados",
+            "tools": "Herramientas",
+            "prompts": "Prompts de servidores",
+            "files": "Archivos",
+            "chats": "Conversaciones",
+            "projects": "Proyectos",
+            "agents": "Agentes",
+            "resources": "Recursos de servidores",
+            "people": "Personas",
+            "recent": "Recientes"
+        },
+        "kinds": {
+            "drive": "Archivo",
+            "session-file": "Archivo",
+            "repo-file": "Archivo",
+            "thread": "Chat",
+            "session": "Code",
+            "project": "Proyecto",
+            "agent": "Agente",
+            "person": "Persona",
+            "resource": "Recurso",
+            "prompt": "Prompt",
+            "tool": "Herramienta"
+        },
+        "server": {
+            "use": "Usar en esta conversación",
+            "on": "Activado",
+            "off": "Apagado aquí",
+            "offHint": "Apagado en esta conversación. Actívalo para usar sus herramientas.",
+            "offEverywhere": "Apagado en Conectores",
+            "signIn": "Falta iniciar sesión",
+            "error": "No responde",
+            "tools": "{count, plural, one {# herramienta} other {# herramientas}}",
+            "chatOnly": "Se usa en Chat, no en el agente de una sesión"
+        },
+        "problem": {
+            "unreachable": "{name} no responde.",
+            "sign_in": "{name} necesita que vuelvas a iniciar sesión.",
+            "failed": "No se ha podido leer {name}."
+        },
+        "refused": {
+            "gone": "{name} ya no está disponible para ti. Quítalo y vuelve a enviar.",
+            "connector_off": "El conector de {name} está apagado. Actívalo en Conectores.",
+            "connector_sign_in": "Vuelve a iniciar sesión en el conector de {name}.",
+            "connector_unreachable": "El servidor de {name} no responde. Reinténtalo.",
+            "not_text": "{name} no se puede leer como texto. Adjúntalo como archivo.",
+            "args": "A {name} le falta un valor obligatorio. Quítalo y añádelo de nuevo.",
+            "failed": "No se ha podido leer {name}. Reinténtalo.",
+            "tool_in_code": "{name} es una herramienta de Chat; el agente de una sesión no puede usarla.",
+            "agent_in_code": "{name} funciona en Code. Empieza una tarea con ese agente."
+        }
     }
 }

@@ -7,7 +7,7 @@
  * is sent, and Enigma's, handed to the session's agent as typed.
  */
 
-import { useId, useState } from "react";
+import { useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     Activity,
@@ -47,22 +47,20 @@ import {
     Wand2,
     Webhook
 } from "lucide-react";
-import type { KeyboardEvent as ReactKeyboardEvent } from "react";
-import {
-    firstPickable,
-    stepPickable,
-    suggestionOptionId,
-    type SuggestionListItem
-} from "@/components/rich-text/suggestion-list";
 import * as polarSlash from "@/lib/polar/slash";
 import * as codeCommands from "@/lib/polar/code-commands";
 import * as enigmaSlash from "@/lib/polar/enigma-slash";
 import type { PolarCommandRow } from "@/lib/polar/shared";
-import { PolarSlashMenu } from "@/components/polar/polar-slash-menu";
+import type { Mention } from "@/lib/polar/menu/mentions";
+import type { MenuGroupId } from "@/lib/polar/menu/rows";
+import type { MenuScope } from "@/components/polar/menu/use-menu-groups";
+import type { MenuOption } from "@/components/polar/menu/composer-menu";
+import { useComposerMenu } from "@/components/polar/menu/use-composer-menu";
+import type { ConversationServers } from "@/components/polar/menu/menu-store";
 
 type CodeCommand = codeCommands.CodeCommand;
 
-const COMMAND_ICONS: Record<CodeCommand, SuggestionListItem["icon"]> = {
+const COMMAND_ICONS: Record<CodeCommand, MenuOption["icon"]> = {
     help: CircleHelp,
     new: Plus,
     resume: History,
@@ -138,6 +136,18 @@ export type CodeSlashMatch =
     | { kind: "own"; row: PolarCommandRow }
     | { kind: "enigma"; command: enigmaSlash.EnigmaSlashCommand };
 
+export interface CodeMenuOptions {
+    readonly slashGroups: readonly MenuGroupId[];
+    readonly atGroups: readonly MenuGroupId[];
+    readonly mentions: readonly Mention[];
+    readonly onMentions: (mentions: Mention[]) => void;
+    readonly scope?: MenuScope;
+    readonly servers?: ConversationServers;
+    readonly enabled?: boolean;
+    /** Where the words go: a session's agent, or a Chat that has tools. */
+    readonly surface?: "chat" | "session";
+}
+
 /** The rows that match what has been typed: Code's commands, the skills, the
  *  person's own, then Enigma's. One of theirs that shares a command's name is
  *  hidden by it, as in Chat, and Enigma's steps aside for any name above it. */
@@ -190,7 +200,8 @@ export function useCodeSlash({
     place = "thread",
     commands = [],
     enigma = [],
-    onCommand
+    onCommand,
+    menu
 }: {
     value: string;
     onValueChange: (value: string) => void;
@@ -201,20 +212,19 @@ export function useCodeSlash({
     commands?: readonly CodeCommand[];
     enigma?: readonly enigmaSlash.EnigmaSlashCommand[];
     onCommand?: (command: CodeCommand, rest: string) => void;
+    /** What the shared menu needs beyond Code's own "/" rows: the references
+     *  and the server groups. Left out, only those rows are listed. */
+    menu?: CodeMenuOptions;
 }) {
     const t = useTranslations("polar");
-    const listId = useId();
-    const [active, setActive] = useState(0);
-    // Escape closes the list for the "/" token it was open on.
-    const [dismissed, setDismissed] = useState<string | null>(null);
     const found = codeSlashMatches(value, onSkill ? skills : [], own, commands, enigma);
-    const items: SuggestionListItem[] = found.map((match) =>
+    const items = found.map((match) =>
         match.kind === "command"
             ? {
                   key: `command:${match.command}`,
                   label: `/${match.command}`,
                   detail: t(commandKey(match.command, place) as never),
-                  icon: COMMAND_ICONS[match.command],
+                  icon: COMMAND_ICONS[match.command]!,
                   group: t("slash.groups.code")
               }
             : match.kind === "skill"
@@ -241,14 +251,10 @@ export function useCodeSlash({
                       group: t("slash.groups.own")
                   }
     );
-    const open = dismissed !== value && items.length > 0;
-    const highlight =
-        items[active] && !items[active].disabled ? active : firstPickable(items);
 
     const pick = (index: number) => {
         const match = found[index];
         if (!match) return;
-        setActive(0);
         if (match.kind === "command") {
             // One that takes words waits for them; the rest run at once.
             if (codeCommands.takesText(match.command)) return onValueChange(`/${match.command} `);
@@ -270,53 +276,38 @@ export function useCodeSlash({
         const match = found[index];
         if (!match) return;
         if (match.kind === "skill") return pick(index);
-        setActive(0);
         onValueChange(
             `/${match.kind === "command" ? match.command : match.kind === "enigma" ? match.command.name : match.row.shortcut} `
         );
     };
 
-    const onKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
-        if (!open || event.nativeEvent.isComposing) return;
-        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-            event.preventDefault();
-            setActive(stepPickable(items, highlight, event.key === "ArrowDown" ? 1 : -1));
-        } else if (event.key === "Tab" && !event.shiftKey) {
-            if (highlight < 0) return;
-            event.preventDefault();
-            complete(highlight);
-        } else if (event.key === "Enter" && !event.shiftKey) {
-            if (highlight < 0) return;
-            event.preventDefault();
-            pick(highlight);
-        } else if (event.key === "Escape") {
-            event.preventDefault();
-            event.stopPropagation();
-            setDismissed(value);
-        }
-    };
-
-    const list = (
-        <PolarSlashMenu
-            open={open}
-            id={listId}
-            label={t("slash.title")}
-            items={items}
-            active={highlight}
-            onHover={setActive}
-            onPick={pick}
-            onDismiss={() => setDismissed(value)}
-        />
-    );
+    const rows: MenuOption[] = items.map((item, index) => ({
+        ...item,
+        run: () => pick(index),
+        complete: () => complete(index)
+    }));
+    const [ownMentions, setOwnMentions] = useState<Mention[]>([]);
+    const shared = useComposerMenu({
+        value,
+        onValueChange,
+        commands: rows,
+        slashGroups: menu?.slashGroups ?? [],
+        atGroups: menu?.atGroups ?? [],
+        mentions: menu?.mentions ?? ownMentions,
+        onMentions: menu?.onMentions ?? setOwnMentions,
+        scope: menu?.scope,
+        servers: menu?.servers,
+        surface: menu?.surface ?? "session",
+        enabled: menu?.enabled ?? true
+    });
 
     return {
-        list,
-        textareaProps: {
-            onKeyDown,
-            "aria-controls": open ? listId : undefined,
-            "aria-activedescendant":
-                open && highlight >= 0 ? suggestionOptionId(listId, highlight) : undefined
-        },
+        list: shared.list,
+        fields: shared.fields,
+        marks: shared.marks,
+        /** The references in the text, sent with it. */
+        mentions: shared.active,
+        textareaProps: shared.textareaProps,
         /** Runs the Code command the text is, typed whole; true when it was
          *  one, and then nothing is left to send as typed. */
         run: (text: string): boolean => {
