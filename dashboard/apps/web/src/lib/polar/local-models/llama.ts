@@ -411,7 +411,11 @@ export async function startRunner(input: StartInput): Promise<LlamaRefusal | nul
         engines.knownReleases().catch(() => [])
     ]);
     const build = input.build ?? releases.nextBuild(channel, known);
-    const fallback = releases.settledBuild(channel);
+    // An update the person pressed has the build it replaced to go back to.
+    const fallback =
+        channel.policy === "ask" && channel.change === "updated"
+            ? (channel.previousBuild ?? la.LLAMA_BUILD)
+            : releases.settledBuild(channel);
     const image = releases.engineImage(variant, build, known);
     const data = {
         draftTag: draft?.tag ?? null,
@@ -450,7 +454,7 @@ export async function startRunner(input: StartInput): Promise<LlamaRefusal | nul
         })
         .finally(() => state.starting.delete(keyOf(engine.id, tag)));
     state.starting.set(keyOf(engine.id, tag), started);
-    if (!input.build && releases.buildOfImage(image) !== fallback && channel.policy === "auto") {
+    if (!input.build && releases.buildOfImage(image) !== fallback && channel.policy !== "pin") {
         void started
             .then(() => checkNewBuild(input, build, fallback))
             .catch((error: unknown) => {
