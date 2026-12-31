@@ -72,6 +72,11 @@ describe("the cards", () => {
         expect(screen.getByText(/150 g/)).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "More servings" }));
         expect(screen.getByText(/225 g/)).toBeTruthy();
+        const salt = screen.getByRole("checkbox", { name: "salt" }) as HTMLInputElement;
+        fireEvent.click(salt);
+        expect(salt.checked).toBe(true);
+        fireEvent.click(salt);
+        expect(salt.checked).toBe(false);
         fireEvent.click(screen.getByRole("button", { name: "1 min" }));
         act(() => void vi.advanceTimersByTime(30_000));
         expect(screen.getByRole("button", { name: "Stop the timer" }).textContent).toBe("0:30");

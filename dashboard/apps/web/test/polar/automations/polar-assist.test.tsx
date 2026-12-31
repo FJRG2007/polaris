@@ -10,16 +10,14 @@ import { MessagesWrapper } from "../../setup/i18n";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
-const polar = vi.hoisted(() => ({ allowed: true, missing: false, ask: vi.fn() }));
+const polar = vi.hoisted(() => ({ allowed: true, missing: false, askAbout: vi.fn() }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/components/polar/polar-reach", () => ({
     usePolarReach: () => (polar.missing ? null : polar)
 }));
-const screenContext = vi.hoisted(() => vi.fn());
-vi.mock("@/components/polar/polar-state", () => ({ usePolarContext: screenContext }));
 
-const { PolarAssist, PolarAutomationMenu, assistEdgeOf } =
+const { PolarAssist, assistEdgeOf } =
     await import("@/app/(app)/automations/polar-assist");
 const { finishedWrites } = await import("@/lib/polar/tool-changes");
 
@@ -27,8 +25,7 @@ const AUTOMATION = "11111111-1111-4111-8111-111111111111";
 
 afterEach(() => {
     cleanup();
-    polar.ask.mockReset();
-    screenContext.mockReset();
+    polar.askAbout.mockReset();
 });
 
 function draw(edge: string | null = null) {
@@ -60,17 +57,16 @@ describe("Build with Polar", () => {
         draw("start:next>tell");
         fireEvent.click(screen.getByRole("button", { name: "Build with Polar" }));
         fireEvent.change(screen.getByRole("textbox"), { target: { value: "wait five minutes" } });
-        fireEvent.click(screen.getByRole("button", { name: "Ask Polar" }));
-        await vi.waitFor(() => expect(polar.ask).toHaveBeenCalled());
-        const [quote, draft, send] = polar.ask.mock.calls[0]!;
-        expect(quote).toBe("");
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await vi.waitFor(() => expect(polar.askAbout).toHaveBeenCalled());
+        const [about, draft, send] = polar.askAbout.mock.calls[0]!;
         expect(send).toBe(true);
         // The chat shows the person's words; which automation and connection
-        // travel as the page's context, out of sight.
+        // travel with the message, out of sight.
         expect(draft).not.toContain(AUTOMATION);
         expect(draft).not.toContain("start");
         expect(draft).toContain("wait five minutes");
-        expect(screenContext).toHaveBeenCalledWith({
+        expect(about).toEqual({
             record: { kind: "automation", id: AUTOMATION },
             selection: ["insert on connection start (next) -> tell"]
         });
@@ -87,15 +83,19 @@ describe("Build with Polar", () => {
         fireEvent.change(screen.getByRole("textbox"), {
             target: { value: `${lead} cinema mode` }
         });
-        fireEvent.click(screen.getByRole("button", { name: "Ask Polar" }));
-        await vi.waitFor(() => expect(polar.ask).toHaveBeenCalled());
-        expect(polar.ask.mock.calls[0]).toEqual(["", `${lead} cinema mode`, true]);
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await vi.waitFor(() => expect(polar.askAbout).toHaveBeenCalled());
+        expect(polar.askAbout.mock.calls[0]).toEqual([
+            { selection: ["create in the personal space"] },
+            `${lead} cinema mode`,
+            true
+        ]);
     });
 
     it("sends nothing for an empty request", () => {
         draw();
         fireEvent.click(screen.getByRole("button", { name: "Build with Polar" }));
-        expect(screen.getByRole("button", { name: "Ask Polar" })).toHaveProperty("disabled", true);
+        expect(screen.getByRole("button", { name: "Send" })).toHaveProperty("disabled", true);
     });
 });
 
@@ -132,37 +132,5 @@ describe("what the panel announces", () => {
         ]);
         expect([...found.keys()]).toEqual(["a"]);
         expect(found.get("a")).toEqual({ tool: "automations_update", automationId: AUTOMATION });
-    });
-});
-
-describe("Polar on an automation", () => {
-    const menu = () =>
-        render(
-            <MessagesWrapper>
-                <PolarAutomationMenu automationId={AUTOMATION} />
-            </MessagesWrapper>
-        );
-
-    it("is not drawn for an account Polar is not for", () => {
-        polar.allowed = false;
-        const { container } = menu();
-        expect(container.querySelector("[data-polar-assist]")).toBeNull();
-        polar.allowed = true;
-    });
-
-    it.each([
-        ["Improve it", "Improve this automation"],
-        ["Fix what went wrong", "Find and fix what is wrong"]
-    ])("%s asks Polar about this automation, sent at once", async (item, words) => {
-        menu();
-        const trigger = screen.getByRole("button", { name: "Ask Polar about this automation" });
-        fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: "mouse" });
-        fireEvent.click(await screen.findByRole("menuitem", { name: item }));
-        await vi.waitFor(() => expect(polar.ask).toHaveBeenCalled());
-        const [quote, draft, send] = polar.ask.mock.calls[0]!;
-        expect(quote).toBe("");
-        expect(send).toBe(true);
-        expect(draft).not.toContain(AUTOMATION);
-        expect(draft).toBe(words);
     });
 });

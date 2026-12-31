@@ -10,10 +10,11 @@
 
 import { MessagesWrapper } from "../setup/i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 type Prepare = (input: { messages: unknown[] }) => { body: Record<string, unknown> };
 let prepare: Prepare | null = null;
+const delivered: unknown[] = [];
 /** The panel's own storage; not every test environment has one. */
 const kept = new Map<string, string>();
 
@@ -30,7 +31,7 @@ vi.mock("@ai-sdk/react", () => ({
         status: "ready",
         messages: [],
         error: undefined,
-        sendMessage: async () => undefined,
+        sendMessage: async (message: unknown) => void delivered.push(message),
         stop: async () => undefined,
         setMessages: () => undefined,
         regenerate: async () => undefined,
@@ -53,6 +54,7 @@ const PROVIDERS = [
 
 beforeEach(() => {
     prepare = null;
+    delivered.length = 0;
     kept.clear();
     document.title = "Sprint board";
     vi.stubGlobal("localStorage", {
@@ -76,7 +78,7 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-const { PolarChat } = await import("@/components/polar/polar-panel");
+const { PolarChat, PolarProvider, usePolar } = await import("@/components/polar/polar-panel");
 
 async function mount() {
     render(<PolarChat />, { wrapper: MessagesWrapper });
@@ -99,5 +101,25 @@ describe("the page Polar is asked on", () => {
         kept.set("polar.sharePage", "off");
         await mount();
         await waitFor(() => expect(sent().context).toBeNull());
+    });
+
+    it("carries the record a button asked about, with sharing off, for that message only", async () => {
+        kept.set("polar.sharePage", "off");
+        const record = { kind: "game server", id: "srv-1", name: "Survival" };
+        function Asker() {
+            const { askAbout } = usePolar();
+            return <button onClick={() => askAbout({ record }, "How is it doing?", true)}>Ask</button>;
+        }
+        render(
+            <PolarProvider>
+                <Asker />
+                <PolarChat />
+            </PolarProvider>,
+            { wrapper: MessagesWrapper }
+        );
+        fireEvent.click(screen.getByText("Ask"));
+        await waitFor(() => expect(delivered).toHaveLength(1));
+        expect(sent().context).toMatchObject({ record });
+        expect(sent().context).toBeNull();
     });
 });
