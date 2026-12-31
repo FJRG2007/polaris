@@ -210,7 +210,7 @@ export function MediaEditor({ mediaId, onClose }: { mediaId: string; onClose: ()
                 className="flex h-[100dvh] max-h-[100dvh] w-screen max-w-none flex-col gap-0 overflow-hidden p-0 sm:h-[92dvh] sm:w-[94vw] sm:max-w-6xl"
             >
                 <header className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
-                    <DialogTitle className="min-w-0 flex-1 truncate text-sm">
+                    <DialogTitle className="min-w-0 flex-[1_1_8rem] truncate text-sm">
                         {t("media.editorTitle")}
                     </DialogTitle>
                     <DialogDescription className="sr-only">
@@ -339,7 +339,7 @@ export function MediaEditor({ mediaId, onClose }: { mediaId: string; onClose: ()
                     )}
                 </div>
 
-                <footer className="max-h-[45%] space-y-2 overflow-y-auto border-t border-border p-3">
+                <footer className="max-h-[45%] space-y-2 overflow-y-auto overscroll-contain border-t border-border p-3">
                     <div className="flex flex-wrap items-center gap-1">
                         {TOOLS.map(({ id, icon: Icon }) => (
                             <Button

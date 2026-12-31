@@ -49,6 +49,8 @@ const KNOWN: Record<string, { count: number; why: string }> = {
     "web/src/app/(app)/tasks/task-subwork.tsx": { count: 1, why: "quick-add of sub-work inside one task, the task-app standard" },
     "web/src/components/rule-list-input.tsx": { count: 1, why: "a multi-value form field" },
     "web/src/components/rules/chip-list.tsx": { count: 1, why: "a multi-value form field" },
+    "web/src/components/polar/menu/mention-fields.tsx": { count: 1, why: "the arguments of the prompt just picked in the composer's menu, not a list screen" },
+    "web/src/components/polar/rules/conditions.tsx": { count: 2, why: "condition and group rows inside the dialog of one rule" },
     "web/src/components/rules/value-pickers.tsx": { count: 1, why: "a multi-value form field" },
 };
 

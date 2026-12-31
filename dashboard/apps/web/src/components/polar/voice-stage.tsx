@@ -279,7 +279,7 @@ export function VoiceStage(props: VoiceStageProps) {
                     </div>
                 </div>
                 {heard || said ? (
-                    <div aria-live="polite" className="flex max-h-32 w-full max-w-2xl shrink-0 flex-col-reverse overflow-y-auto text-sm">
+                    <div aria-live="polite" className="flex max-h-32 w-full max-w-2xl shrink-0 flex-col-reverse overflow-y-auto overscroll-contain text-sm">
                         <div className="flex flex-col gap-1">
                             {heard ? (
                                 <p className="min-w-0 break-words text-muted-foreground">

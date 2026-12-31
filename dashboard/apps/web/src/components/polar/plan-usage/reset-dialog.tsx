@@ -72,7 +72,7 @@ export function ResetDialog({
                     <DialogDescription>{t("planUsage.reset.intro", { count: credits.available })}</DialogDescription>
                 </DialogHeader>
                 {credits.expiries.length > 0 ? (
-                    <ul className="max-h-40 overflow-y-auto rounded-md border border-border text-xs">
+                    <ul className="max-h-40 overflow-y-auto overscroll-contain rounded-md border border-border text-xs">
                         {credits.expiries.map((at, index) => (
                             <li key={`${at}:${index}`} className="border-b border-border px-3 py-2 last:border-b-0">
                                 {t("planUsage.reset.expiresAt", { at: format.dateTime(new Date(at).toISOString()) })}

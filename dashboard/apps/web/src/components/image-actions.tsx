@@ -73,9 +73,8 @@ export function sharable(url: string): boolean {
  */
 export async function copyImage(url: string): Promise<"copied" | "refused"> {
     try {
-        const response = await fetch(url);
-        const blob = await response.blob();
-        const painted = await toPng(blob);
+        // Handed over as a promise: Safari only takes a copy that starts inside the press.
+        const painted = fetch(url).then(async (response) => toPng(await response.blob()));
         await navigator.clipboard.write([new ClipboardItem({ "image/png": painted })]);
         return "copied";
     } catch {

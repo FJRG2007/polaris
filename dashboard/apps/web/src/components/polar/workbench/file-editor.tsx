@@ -274,7 +274,7 @@ export function FileEditor({
             {conflict ? (
                 <div
                     role="alert"
-                    className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-warning/10 px-3 py-1.5 text-xs text-foreground"
+                    className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-warning-soft px-3 py-1.5 text-xs text-foreground"
                 >
                     <span className="min-w-0 flex-1">
                         {t(deleted ? "bench.editor.deleted" : "bench.editor.changed")}
@@ -297,7 +297,7 @@ export function FileEditor({
                     </ui.Button>
                 </div>
             ) : problem ? (
-                <p role="alert" className="shrink-0 border-b border-border bg-danger/10 px-3 py-1.5 text-xs">
+                <p role="alert" className="shrink-0 border-b border-border bg-danger-soft px-3 py-1.5 text-xs">
                     {t(`bench.problem.${problem}`)}
                 </p>
             ) : null}

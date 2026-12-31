@@ -117,24 +117,3 @@ export function usePrice() {
         [locale]
     );
 }
-
-export async function copyImage(url: string): Promise<boolean> {
-    try {
-        // The promise goes into the item itself: Safari only allows a copy
-        // that starts inside the click.
-        const png = (async () => {
-            const bitmap = await createImageBitmap(await (await fetch(url)).blob());
-            const canvas = document.createElement("canvas");
-            canvas.width = bitmap.width;
-            canvas.height = bitmap.height;
-            canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
-            return new Promise<Blob>((resolve, reject) =>
-                canvas.toBlob((blob) => (blob ? resolve(blob) : reject()), "image/png")
-            );
-        })();
-        await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
-        return true;
-    } catch {
-        return false;
-    }
-}

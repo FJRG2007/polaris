@@ -71,8 +71,10 @@ describe("ReviewFields", () => {
 
     it("marks every setting as inherited until it is set here", () => {
         render(<Harness initial={core.INHERIT_REVIEW} />, { wrapper: MessagesWrapper });
+        // The five lists wear a badge; a count says it in its own field.
         const before = screen.getAllByText("Inherited").length;
-        expect(before).toBeGreaterThan(8);
+        expect(before).toBe(5);
+        expect(screen.getAllByPlaceholderText(/^Inherited: /).length).toBe(2);
         const buttons = screen.getAllByRole("button", { name: "Set here" }).length;
         // Every "Set here" so far is a button; none is a badge.
         expect(screen.getAllByText("Set here").length).toBe(buttons);

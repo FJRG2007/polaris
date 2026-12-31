@@ -78,7 +78,7 @@ export function WorkbenchRail({
             ))}
             <span className="flex-1" />
             <Link
-                href="/polar/settings"
+                href="/polar/settings/providers"
                 prefetch={false}
                 aria-label={t("settings.open")}
                 title={t("settings.open")}

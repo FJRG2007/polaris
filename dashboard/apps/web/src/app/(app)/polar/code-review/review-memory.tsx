@@ -142,7 +142,7 @@ export function ReviewMemory({
                         </Group>
                     ) : null}
                     {view.pages > 1 ? (
-                        <div className="flex items-center justify-end gap-2">
+                        <div className="flex flex-wrap items-center justify-end gap-2">
                             <Button
                                 size="sm"
                                 variant="secondary"

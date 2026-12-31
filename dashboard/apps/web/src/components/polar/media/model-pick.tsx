@@ -62,7 +62,7 @@ export function ModelPick({
             </DropdownMenuTrigger>
             <DropdownMenuContent
                 align="start"
-                className="max-h-72 w-72 max-w-[calc(100vw-2rem)] overflow-y-auto"
+                className="max-h-[min(18rem,var(--radix-dropdown-menu-content-available-height))] w-72 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain"
             >
                 {usable.map((model) => (
                     <DropdownMenuItem
