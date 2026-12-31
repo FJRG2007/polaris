@@ -13,6 +13,8 @@ import type { Position } from "./boards/types";
 import { isBoardKind, playMove, RULES } from "./boards/rules";
 import * as race from "./race/rules";
 import * as mines from "./mines/rules";
+import * as word from "./word/rules";
+import * as reaction from "./reaction/rules";
 import * as memory from "./memory/rules";
 import { freshSeed } from "./puzzle/seeded";
 import type { RaceState } from "./race/types";
@@ -92,6 +94,10 @@ export interface Match {
     level?: number;
     memory: memory.MemoryState | null;
     mines: mines.MinesState | null;
+    word: word.WordState | null;
+    reaction: reaction.ReactionState | null;
+    /** The reader's language, where the deal depends on it. */
+    locale?: string;
     /** What a puzzle is dealt from; a fresh one each round where left out. */
     seed?: string;
     /** Each seat's color in the round, by its place in the game's list. */
@@ -144,8 +150,8 @@ export interface Actor {
 export const isAsking = (kind: PartyKind): boolean => kind === "quiz" || kind === "trivia";
 
 /** The games one to four may play, every seat on the same footing. */
-export const isPuzzleKind = (kind: PartyKind): kind is "memory" | "mines" =>
-    kind === "memory" || kind === "mines";
+export const isPuzzleKind = (kind: PartyKind): kind is "memory" | "mines" | "word" | "reaction" =>
+    kind === "memory" || kind === "mines" || kind === "word" || kind === "reaction";
 
 export function shapeOf(kind: PartyKind, rules?: HouseRules): grid.GridShape {
     return grid.gridShape(kind === "four", rules);
@@ -175,6 +181,7 @@ export function createMatch(
         drawColors?: boolean;
         /** A level of the Twin cards path. */
         level?: number;
+        locale?: string;
     } = {}
 ): Match {
     const rules = options.rules ?? defaultRules(kind);
@@ -184,6 +191,9 @@ export function createMatch(
         chess: null,
         memory: null,
         mines: null,
+        word: null,
+        reaction: null,
+        locale: options.locale,
         seed: options.seed,
         level: options.level,
         colors: [],
@@ -350,7 +360,21 @@ function beginRound(
             : null;
     match.mines =
         match.kind === "mines" ? mines.startMines(...deal, match.seed ?? freshSeed(), now) : null;
+    match.word =
+        match.kind === "word"
+            ? word.startWord(...deal, {
+                  seed: match.seed ?? freshSeed(),
+                  now,
+                  locale: match.locale,
+                  rematch
+              })
+            : null;
+    match.reaction =
+        match.kind === "reaction"
+            ? reaction.startReaction(match.rules, match.players.length, match.seed ?? freshSeed(), now)
+            : null;
     startTurn(match, now);
+    if (match.reaction) match.deadline = reaction.dueAt(match.reaction);
 }
 
 /** The clock and ending a chess match is played with. */
@@ -407,6 +431,10 @@ function passTurn(match: Match, now: number) {
 export function tick(match: Match, now: number): Match | null {
     if (match.deadline === null || now < match.deadline) return null;
     if (match.phase !== "question" && match.phase !== "playing") return null;
+    if (match.reaction) {
+        const state = reaction.expire(match.reaction, now);
+        return state && puzzled(match, { reaction: state });
+    }
     const next = copy(match);
     if (next.phase === "playing") {
         stopTurn(next, now);
@@ -618,13 +646,23 @@ function playCard(
  *  where they refused it. */
 function puzzled(
     match: Match,
-    state: { memory?: memory.MemoryState | null; mines?: mines.MinesState | null }
+    state: {
+        memory?: memory.MemoryState | null;
+        mines?: mines.MinesState | null;
+        word?: word.WordState | null;
+        reaction?: reaction.ReactionState | null;
+    }
 ): Match | null {
-    const played = state.memory ?? state.mines;
+    const played = state.memory ?? state.mines ?? state.word ?? state.reaction;
     if (!played) return null;
     const next = copy(match);
     if (state.memory) next.memory = state.memory;
-    else next.mines = state.mines!;
+    else if (state.mines) next.mines = state.mines;
+    else if (state.word) next.word = state.word;
+    else {
+        next.reaction = state.reaction!;
+        next.deadline = reaction.dueAt(next.reaction);
+    }
     if (played.winners) {
         next.phase = "over";
         // A win shared around the table counts for each who shares it
@@ -647,6 +685,8 @@ function unseat(match: Match, playerId: string, now: number): Match | null {
         next.shed = null;
         next.memory = null;
         next.mines = null;
+        next.word = null;
+        next.reaction = null;
         next.winner = null;
         next.deadline = null;
         next.timedOut = false;
@@ -786,6 +826,20 @@ export function act(
             return puzzled(match, {
                 mines: mines.digMines(match.mines, index, action.cell, action.do, now)
             });
+        case "guess": {
+            if (match.phase !== "playing" || !match.word) return null;
+            return puzzled(match, { word: word.makeGuess(match.word, index, action.word) });
+        }
+        case "arm":
+            if (match.phase !== "playing" || !match.reaction) return null;
+            return puzzled(match, { reaction: reaction.arm(match.reaction, index, now) });
+        case "tap": {
+            if (match.phase !== "playing" || !match.reaction) return null;
+            const { round, ms } = action;
+            return puzzled(match, {
+                reaction: reaction.tap(match.reaction, index, round, ms, now)
+            });
+        }
         case "place":
             return seat === null ? null : place(match, seat, action.ships, now);
         case "shoot":
@@ -888,6 +942,8 @@ export interface MatchView {
     readonly shed: shed.ShedView | null;
     readonly memory: memory.MemoryView | null;
     readonly mines: mines.MinesView | null;
+    readonly word: word.WordView | null;
+    readonly reaction: reaction.ReactionView | null;
     /** How many may play. */
     readonly seats: number;
     readonly sides: readonly [SeaSide, SeaSide] | null;
@@ -1011,6 +1067,8 @@ export function viewFor(match: Match, actor: Actor, now: number): MatchView {
         shed: match.shed && shed.shedView(match.shed, index < 0 ? null : index, match.rules),
         memory: match.memory ? memory.memoryView(match.memory, chair, now) : null,
         mines: match.mines ? mines.minesView(match.mines, chair, now) : null,
+        word: match.word ? word.wordView(match.word, chair) : null,
+        reaction: match.reaction ? reaction.reactionView(match.reaction, now) : null,
         seats: maxPlayers(match),
         sides: match.kind === "sea" ? [seaSide(match, 0, seat), seaSide(match, 1, seat)] : null,
         turn: match.turn,

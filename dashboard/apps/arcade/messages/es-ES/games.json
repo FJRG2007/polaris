@@ -107,6 +107,21 @@
             "name": "Luciérnagas",
             "summary": "Recoge el rocío de un laberinto mientras los sapos te cazan. Solo, en equipo o versus.",
             "aliases": "comecocos, laberinto, persecución, firefly maze"
+        },
+        "five-keys": {
+            "name": "Cinco Llaves",
+            "summary": "Descubre la palabra oculta de cinco letras en seis intentos.",
+            "aliases": "palabra del dia, adivina la palabra, palabra diaria, cinco letras, daily word"
+        },
+        "spark": {
+            "name": "Chispazo",
+            "summary": "Espera la luz y pulsa antes que nadie.",
+            "aliases": "reflejos, tiempo de reaccion, reaccion, reaction time"
+        },
+        "ribbon-run": {
+            "name": "Cinta Glotona",
+            "summary": "Recoge semillas, crece sin morderte, a solas o contra otras cintas.",
+            "aliases": "serpiente, culebrilla, gusano, snake, juego de la serpiente"
         }
     },
     "invite": "Invitar a jugar",
@@ -365,7 +380,9 @@
             "goose": "Los dados mueven tu ficha. De oca a oca saltas y vuelves a tirar. Puentes y dados te llevan al otro, la posada, el pozo y la cárcel te hacen esperar, el laberinto y la muerte te devuelven atrás. Gana quien llegue antes a la casilla 63.",
             "shed": "Echa una carta del mismo color o marca que la de arriba, o un comodín. Si no puedes, roba. Avisa cuando te quede la última carta: quien te pille antes te hace robar dos. Quien se quede sin cartas gana la ronda y suma lo que tengan los demás.",
             "memory": "Levanta dos cartas. Si son iguales, te las quedas; si no, recuerda dónde estaban. Gana quien más parejas tenga o, en carrera, quien las encuentre antes.",
-            "mines": "Cada número cuenta las minas que tocan su casilla. Destapa las demás. Marca con el botón derecho, pulsación larga o F; pulsa un número con sus banderas puestas para abrir el resto."
+            "mines": "Cada número cuenta las minas que tocan su casilla. Destapa las demás. Marca con el botón derecho, pulsación larga o F; pulsa un número con sus banderas puestas para abrir el resto.",
+            "word": "Adivina la palabra de cinco letras. Casilla rellena: letra en su sitio; con borde: está en otro sitio; atenuada: no está en la palabra.",
+            "reaction": "Espera a que la luz se ponga verde y pulsa. Pulsar antes es falta. Cinco rondas."
         },
         "noTouch": "Los barcos no pueden tocarse, ni en las esquinas.",
         "shipName": "Barco de {length} casillas",
@@ -799,6 +816,26 @@
                         "text": "Este 1 ya tiene su bandera. Púlsalo para abrir alrededor.",
                         "done": "Así se abre de golpe todo lo demás."
                     }
+                },
+                "word": {
+                    "guess": {
+                        "text": "Escribe METAL y pulsa Enviar.",
+                        "done": "La letra con borde está en la palabra, pero en otro sitio."
+                    },
+                    "solve": {
+                        "text": "Ahora prueba PIANO.",
+                        "done": "Todas rellenas: has descubierto la palabra."
+                    }
+                },
+                "reaction": {
+                    "arm": {
+                        "text": "Pulsa el panel para prepararte.",
+                        "done": "Ahora no le quites ojo."
+                    },
+                    "tap": {
+                        "text": "El panel está verde: púlsalo.",
+                        "done": "Ese ha sido tu tiempo de reacción."
+                    }
                 }
             }
         },
@@ -928,6 +965,18 @@
                     "noGuess": "Nunca exige adivinar",
                     "questions": "Interrogaciones",
                     "daily": "Campo del día"
+                },
+                "word": {
+                    "players": "Jugadores",
+                    "mode": "Modo",
+                    "language": "Idioma",
+                    "daily": "Palabra del día",
+                    "hard": "Usar las letras halladas",
+                    "listed": "Solo palabras de la lista"
+                },
+                "reaction": {
+                    "players": "Jugadores",
+                    "mode": "Modo"
                 }
             },
             "values": {
@@ -1101,6 +1150,23 @@
                     "lives": {
                         "one": "1",
                         "three": "3"
+                    }
+                },
+                "word": {
+                    "mode": {
+                        "race": "Carrera",
+                        "coop": "Por turnos"
+                    },
+                    "language": {
+                        "auto": "El mío",
+                        "en": "Inglés",
+                        "es": "Español"
+                    }
+                },
+                "reaction": {
+                    "mode": {
+                        "together": "Misma señal",
+                        "turns": "Por turnos"
                     }
                 }
             }
@@ -1348,6 +1414,45 @@
                 "lime": "Lima",
                 "coral": "Coral"
             }
+        },
+        "word": {
+            "daily": "Palabra del día, {day}",
+            "practice": "Palabra de práctica",
+            "find": "Descubre la palabra",
+            "together": "Un tablero, por turnos",
+            "found": "¡Acertada!",
+            "lost": "La palabra era {word}",
+            "enter": "Enviar",
+            "erase": "Borrar letra",
+            "short": "Faltan letras",
+            "unlisted": "Esa palabra no está en la lista",
+            "hard": "Usa las letras que ya tienes",
+            "repeated": "Ya la probaste",
+            "row": "Intento {row}: {content}",
+            "tile": "{letter}, {state}",
+            "blank": "vacía",
+            "right": "en su sitio",
+            "near": "en otro sitio",
+            "absent": "no está",
+            "share": "Copiar resultado",
+            "copied": "Copiado",
+            "other": "Tablero de {name}"
+        },
+        "reaction": {
+            "start": "Pulsa cuando quieras",
+            "wait": "Espera...",
+            "go": "¡Pulsa ya!",
+            "early": "¡Antes de tiempo!",
+            "missed": "Fallada",
+            "watch": "Esperando a {name}",
+            "pressed": "Esperando al resto",
+            "round": "Ronda {round} de {total}",
+            "ms": "{ms} ms",
+            "best": "Mejor {ms} ms",
+            "average": "Media {ms} ms",
+            "points": "{name}: {count} rondas",
+            "pad": "Panel de señal",
+            "results": "Resultados"
         }
     },
     "controllers": {
@@ -1478,7 +1583,8 @@
         "retry": "Reintentar",
         "rowWins": "{wins} ganadas",
         "profile": "Nivel {level} - {wins} victorias",
-        "heading": "Logros"
+        "heading": "Logros",
+        "bestAverage": "Mejor media"
     },
     "live": {
         "card": "En tiempo real: solo o en sala",
@@ -1549,7 +1655,11 @@
             "gather": "Eres una luciérnaga y nunca te paras: vuelas hasta topar con un seto. Pide el giro antes y se hará donde haya paso. Recoge todas las gotas de rocío.",
             "toads": "Los sapos alternan entre vigilar sus esquinas y cazar: uno persigue, uno se adelanta, uno ataca por el otro lado, uno se acobarda de cerca.",
             "flare": "Un destello asusta a los sapos un rato y puedes mandarlos de vuelta al estanque.",
-            "together": "Recoge con otros o toma un sapo en versus. Una semilla estrella vale puntos extra."
+            "together": "Recoge con otros o toma un sapo en versus. Una semilla estrella vale puntos extra.",
+            "steer": "Gira con las flechas, deslizando o con un mando. La cinta no puede darse la vuelta.",
+            "seeds": "Come semillas para crecer. Cuanto más larga, más rápida.",
+            "crash": "Chocar con un muro o una cinta termina tu carrera. Con bordes atravesables sales por el otro lado.",
+            "rivals": "Jugad varios en este dispositivo o en una sala. Gana la última cinta en movimiento."
         },
         "options": {
             "mode": "Modo",
@@ -1562,7 +1672,10 @@
             "pace": "Ritmo",
             "lives": "Vidas",
             "bonus": "Estrellas",
-            "partners": "Luciérnagas automáticas"
+            "partners": "Luciérnagas automáticas",
+            "walls": "Bordes",
+            "rival": "Cinta de la máquina",
+            "color": "Primera cinta"
         },
         "values": {
             "endless": "Sin fin",
@@ -1578,7 +1691,14 @@
             "marsh": "Pantano",
             "normal": "Normal",
             "calm": "Lenta",
-            "brisk": "Rápida"
+            "brisk": "Rápida",
+            "walls": "Muros",
+            "wrap": "Atravesables",
+            "lime": "Lima",
+            "coral": "Coral",
+            "sky": "Cielo",
+            "violet": "Violeta",
+            "random": "Al azar"
         },
         "errors": {
             "invalid": "No se ha aceptado. Prueba otra vez.",
@@ -1593,6 +1713,13 @@
         },
         "leaveTitle": "¿Salir de la partida?",
         "leaveBody": "Dejas libre tu sitio.",
-        "leaveOwner": "La sala termina para todos."
+        "leaveOwner": "La sala termina para todos.",
+        "snakeScene": "El jardín, con las cintas y las semillas",
+        "snakeKeys": "Flechas, WASD, deslizar o mando para girar. P abre el menú.",
+        "length": "Largo: {length}",
+        "best": "Mejor: {score}",
+        "newBest": "¡Nueva marca!",
+        "snakeOver": "Fin de la partida",
+        "snakeScore": "Has recogido {score}"
     }
 }

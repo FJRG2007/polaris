@@ -11,6 +11,9 @@ import { LEVEL_MODE } from "./level-stars";
 import { levelOf, matchXp, XP } from "./levels";
 import { ACHIEVEMENTS, met, type Achievement } from "./achievements";
 
+/** Games whose score is a time, so the best one is the lowest. */
+const LOWEST_BEST: ReadonlySet<string> = new Set(["reaction"]);
+
 export async function recordMatch(result: MatchResult): Promise<void> {
     const fresh = await write(result);
     if (fresh.length) await announce(result, fresh);
@@ -62,7 +65,10 @@ function write(result: MatchResult): Promise<Achievement[]> {
         const bests = {
             streak,
             bestStreak: Math.max(row.bestStreak, streak),
-            bestScore: score === null ? row.bestScore : Math.max(row.bestScore ?? score, score),
+            bestScore:
+                score === null
+                    ? row.bestScore
+                    : (LOWEST_BEST.has(game) ? Math.min : Math.max)(row.bestScore ?? score, score),
             fastestWinMs: won && !result.forfeit
                 ? Math.min(row.fastestWinMs ?? durationMs, durationMs)
                 : row.fastestWinMs

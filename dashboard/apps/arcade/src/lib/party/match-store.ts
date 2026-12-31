@@ -541,6 +541,7 @@ export function openMatch(options: {
             rules: options.rules,
             drawColors: true,
             level: options.level,
+            locale: options.locale,
             turns: Boolean(options.names),
             bank:
                 options.kind === "trivia"

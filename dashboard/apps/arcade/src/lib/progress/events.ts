@@ -4,6 +4,8 @@
  */
 
 import * as sea from "../party/rules/sea";
+import { SHARP_TRIES, TRIES, boardOf } from "../party/word/rules";
+import { FLASH_MS, HITS_FOR_AVERAGE, averageOf, hitsOf } from "../party/reaction/rules";
 import type { Match } from "../party/engine";
 
 /** Takes one event of one player. */
@@ -108,6 +110,13 @@ export function endEvents(
         }
         return;
     }
+    const { word, reaction } = match;
+    for (const [at, player] of match.players.entries()) {
+        const tries = word?.winners?.includes(at) && word.boards[boardOf(word, at)]!.length;
+        if (tries && tries <= SHARP_TRIES) emit(player.id, "sharp");
+        if (reaction && hitsOf(reaction.results, at).some((ms) => ms < FLASH_MS))
+            emit(player.id, "flash");
+    }
     const seat = winnerOf(match);
     if (typeof seat !== "number") return;
     const id = match.players[seat]?.id;
@@ -138,6 +147,16 @@ export function endEvents(
 /** A player's score where the game has one, for personal bests. */
 export function scoreOf(match: Match, seat: number): number | null {
     if (match.quiz) return match.players[seat]!.score;
+    // Tries to spare, so fewer is better; nothing for a word not found
+    if (match.word)
+        return match.word.winners?.includes(seat)
+            ? TRIES + 1 - match.word.boards[boardOf(match.word, seat)]!.length
+            : null;
+    // An average in milliseconds, kept lowest (`record.ts`)
+    if (match.reaction) {
+        const { results } = match.reaction;
+        return hitsOf(results, seat).length >= HITS_FOR_AVERAGE ? averageOf(results, seat) : null;
+    }
     const position = match.position;
     if (!position) return null;
     if (match.kind === "reversi") return position.cells.filter((cell) => cell === seat).length;

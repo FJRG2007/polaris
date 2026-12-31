@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import type { Match } from "../party/engine";
 import type { Mode, Outcome } from "./levels";
 import { levelRules, levelStars } from "../party/memory/levels";
+import { dailyMatchId } from "../party/word/rules";
 import { endEvents, scoreOf, stepEvents, winnerOf, type Emit } from "./events";
 
 export interface Round {
@@ -58,7 +59,9 @@ export function hasStarted(match: Match): boolean {
         match.chess?.san.length ||
         match.shed?.ply ||
         puzzled ||
-        match.mines?.mine
+        match.mines?.mine ||
+        match.word?.boards.some((board) => board.length) ||
+        match.reaction?.results[0]!.some((each) => each !== null)
     );
 }
 
@@ -124,7 +127,8 @@ function resultOf(
     const bot = seats.computers.size > 0;
     const person = users.some((each, other) => other !== seat && each);
     return {
-        matchId: round.id,
+        // A daily word counts once however often it is opened
+        matchId: match.word?.day ? dailyMatchId(match.word.lang, match.word.day) : round.id,
         userId,
         game: match.kind,
         mode: bot ? "bot" : "online",
@@ -147,14 +151,20 @@ function resultsOf(round: Round, match: Match, seats: Seats, now: number): Match
     const top = Math.max(...standings);
     const tied = standings.filter((each) => each === top).length > 1;
     // A puzzle may be won by several at once, or by nobody
-    const winners = match.race?.winners ?? match.memory?.winners ?? match.mines?.winners;
+    const winners =
+        match.race?.winners ??
+        match.memory?.winners ??
+        match.mines?.winners ??
+        match.word?.winners ??
+        match.reaction?.winners;
     const hard = [...seats.computers.values()].includes("hard");
     const table = match.memory;
     const path = table?.level ? levelRules(table.level) : null;
     return match.players.flatMap((player, seat) => {
         let outcome: Outcome;
         // Outlasting somebody who walked out is not playing alone
-        if (match.players.length === 1 && !round.left.size) outcome = "solo";
+        // A word is found or it is not, alone too: that is what its streak counts
+        if (match.players.length === 1 && !round.left.size && !match.word) outcome = "solo";
         else if (match.quiz) {
             const own = sides?.find((side) => side.id === player.side) ?? player;
             outcome = ranked(own) < top ? "loss" : tied ? "draw" : "win";

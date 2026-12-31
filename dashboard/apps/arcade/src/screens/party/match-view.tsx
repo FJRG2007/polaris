@@ -29,6 +29,8 @@ import { RaceView } from "./race-view";
 import { ShedView } from "./shed-view";
 import { MemoryView } from "./memory/view";
 import { MinesView } from "./mines/view";
+import { WordView } from "./word/view";
+import { ReactionView } from "./reaction/view";
 import { isPuzzleKind } from "../../lib/party/engine";
 import { Bot, GraduationCap, UserMinus, Users } from "lucide-react";
 import type { Level } from "../../lib/party/ai";
@@ -330,6 +332,10 @@ function Play({ view, send, shared, code, onTv, coach }: MatchProps & { code?: s
           ? MemoryView
           : view.kind === "mines"
           ? MinesView
+          : view.kind === "word"
+          ? WordView
+          : view.kind === "reaction"
+          ? ReactionView
           : isAsking(view.kind)
           ? QuizView
           : view.kind === "chess"
