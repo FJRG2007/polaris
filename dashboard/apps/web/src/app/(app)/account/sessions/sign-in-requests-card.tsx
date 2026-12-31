@@ -6,7 +6,9 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { QuickPinInput, pinReady } from "@/components/quick-pin-input";
+import { SetPinDialog } from "@/app/(app)/account/security/pin-dialogs";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { SignInRequest } from "@/lib/device-approval";
 import { Button, Card, CardBody, CardHeader, CardTitle, cn, settingType } from "@polaris/ui";
@@ -16,10 +18,12 @@ const POLL_MS = 3_000;
 
 export function SignInRequestsCard({
     initial,
-    pinLength
+    pinLength,
+    hasPin
 }: {
     initial: SignInRequest[];
     pinLength: number | null;
+    hasPin: boolean;
 }) {
     const t = useTranslations("accountSecurity");
     const [requests, setRequests] = useState(initial);
@@ -49,6 +53,7 @@ export function SignInRequestsCard({
                         key={request.id}
                         request={request}
                         pinLength={pinLength}
+                        hasPin={hasPin}
                         onAnswered={(result) => {
                             setMessage(t(`signInRequests.result.${result}`));
                             void refresh();
@@ -68,15 +73,19 @@ export function SignInRequestsCard({
 function RequestRow({
     request,
     pinLength,
+    hasPin,
     onAnswered
 }: {
     request: SignInRequest;
     pinLength: number | null;
+    hasPin: boolean;
     onAnswered: (result: Awaited<ReturnType<typeof answerSignInRequestAction>>["result"]) => void;
 }) {
     const t = useTranslations("accountSecurity");
     const [pin, setPin] = useState("");
     const [busy, setBusy] = useState(false);
+    const [settingPin, setSettingPin] = useState(false);
+    const router = useRouter();
     const guest = request.purpose === "portal" || request.purpose === "portal-web";
     const where = [request.device, request.ip, request.place].filter(Boolean).join(" - ");
 
@@ -96,20 +105,40 @@ function RequestRow({
                 {guest ? t("signInRequests.guest") : t("signInRequests.signIn")}
             </p>
             <p className={cn(settingType.hint, "break-words")}>{where}</p>
-            <p className={settingType.hint}>{t("signInRequests.pinThenPick")}</p>
-            <QuickPinInput
-                length={pinLength}
-                value={pin}
-                onValueChange={setPin}
-                aria-label={t("signInRequests.pin")}
-            />
+            {hasPin ? (
+                <>
+                    <p className={settingType.hint}>{t("signInRequests.pinThenPick")}</p>
+                    <QuickPinInput
+                        length={pinLength}
+                        value={pin}
+                        onValueChange={setPin}
+                        aria-label={t("signInRequests.pin")}
+                    />
+                </>
+            ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                    <p className={cn(settingType.body, "min-w-0 flex-1 basis-60")}>{t("signInRequests.noPinBody")}</p>
+                    <Button type="button" onClick={() => setSettingPin(true)}>
+                        {t("signInRequests.setPin")}
+                    </Button>
+                    <SetPinDialog
+                        open={settingPin}
+                        hasPin={false}
+                        onOpenChange={(open) => {
+                            setSettingPin(open);
+                            // The page reads the new PIN's length, so its boxes appear here.
+                            if (!open) router.refresh();
+                        }}
+                    />
+                </div>
+            )}
             <div className="flex flex-wrap items-center gap-2">
                 {request.choices.map((choice) => (
                     <Button
                         key={choice}
                         variant="outline"
                         className="min-w-16 font-mono tabular-nums"
-                        disabled={busy || !pinReady(pin, pinLength)}
+                        disabled={busy || !hasPin || !pinReady(pin, pinLength)}
                         onClick={() => void answer(true, choice)}
                     >
                         {choice}
