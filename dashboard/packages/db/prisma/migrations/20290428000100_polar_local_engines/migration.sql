@@ -1,7 +1,7 @@
 -- The llama.cpp releases Polaris has checked in the registry, which one each model
 -- server runs, and what each model measured on it. Additive only.
 
-CREATE TABLE "PolarEngineRelease" (
+CREATE TABLE IF NOT EXISTS "PolarEngineRelease" (
     "build" TEXT NOT NULL,
     "digests" JSONB NOT NULL,
     "publishedAt" TIMESTAMP(3) NOT NULL,
@@ -11,7 +11,7 @@ CREATE TABLE "PolarEngineRelease" (
     CONSTRAINT "PolarEngineRelease_pkey" PRIMARY KEY ("build")
 );
 
-CREATE TABLE "PolarEngineChannel" (
+CREATE TABLE IF NOT EXISTS "PolarEngineChannel" (
     "engineId" UUID NOT NULL,
     "runtime" TEXT NOT NULL DEFAULT 'llamacpp',
     "policy" TEXT NOT NULL DEFAULT 'auto',
@@ -24,7 +24,7 @@ CREATE TABLE "PolarEngineChannel" (
     CONSTRAINT "PolarEngineChannel_pkey" PRIMARY KEY ("engineId", "runtime")
 );
 
-CREATE TABLE "PolarEngineBenchmark" (
+CREATE TABLE IF NOT EXISTS "PolarEngineBenchmark" (
     "engineId" UUID NOT NULL,
     "tag" TEXT NOT NULL,
     "build" TEXT NOT NULL,
@@ -38,7 +38,7 @@ CREATE TABLE "PolarEngineBenchmark" (
 
 -- Which answer a person picked when they compared models, one row per answer.
 
-CREATE TABLE "PolarCompareVote" (
+CREATE TABLE IF NOT EXISTS "PolarCompareVote" (
     "userId" UUID NOT NULL,
     "threadId" UUID NOT NULL,
     "model" TEXT NOT NULL,
@@ -48,10 +48,10 @@ CREATE TABLE "PolarCompareVote" (
     CONSTRAINT "PolarCompareVote_pkey" PRIMARY KEY ("userId", "threadId")
 );
 
-CREATE INDEX "PolarCompareVote_userId_createdAt_idx" ON "PolarCompareVote"("userId", "createdAt");
+CREATE INDEX IF NOT EXISTS "PolarCompareVote_userId_createdAt_idx" ON "PolarCompareVote"("userId", "createdAt");
 
 -- Who may use one model of a model server. No row: whoever may use server models.
-CREATE TABLE "PolarModelAccess" (
+CREATE TABLE IF NOT EXISTS "PolarModelAccess" (
     "engineId" UUID NOT NULL,
     "tag" TEXT NOT NULL,
     "principalType" TEXT NOT NULL,
@@ -60,4 +60,4 @@ CREATE TABLE "PolarModelAccess" (
     CONSTRAINT "PolarModelAccess_pkey" PRIMARY KEY ("engineId", "tag", "principalType", "principalId")
 );
 
-CREATE INDEX "PolarModelAccess_principalType_principalId_idx" ON "PolarModelAccess"("principalType", "principalId");
+CREATE INDEX IF NOT EXISTS "PolarModelAccess_principalType_principalId_idx" ON "PolarModelAccess"("principalType", "principalId");
