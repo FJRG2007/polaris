@@ -18,6 +18,7 @@ vi.mock("@polaris/db", () => ({
     prisma: {
         managedDatabase: { findFirst: mocks.findFirst },
         environment: { findFirst: async () => ({ id: ENV }) },
+        serverMove: { findUnique: async () => null },
         deployTarget: { findFirst: async () => ({ id: "target-1", runtime: "swarm" }) }
     }
 }));

@@ -12,6 +12,7 @@ import {
     Boxes,
     Flag,
     Gauge,
+    ScrollText,
     KeyRound,
     SlidersHorizontal,
     TriangleAlert,
@@ -64,6 +65,12 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
         label: "sections.automations.label",
         icon: Workflow,
         hint: "sections.automations.hint"
+    },
+    {
+        slug: "logs",
+        label: "sections.logs.label",
+        icon: ScrollText,
+        hint: "sections.logs.hint"
     },
     { slug: "flags", label: "sections.flags.label", icon: Flag, hint: "sections.flags.hint" },
     {

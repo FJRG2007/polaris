@@ -158,6 +158,7 @@ const load = {
     chatGameBridge: once(() => import("@/lib/chat/e2ee/sealed-game")),
     chatGameInvites: once(() => import("@/lib/chat/game-server-card-post")),
     chatLive: once(() => import("@/lib/chat/live")),
+    chatMatchRoom: once(() => import("@/lib/chat/match-room")),
     chatMeetingEvents: once(() => import("@/lib/chat/meeting-events")),
     chatMeetings: once(() => import("@/lib/chat/meetings")),
     containerFilesService: once(() => import("@/lib/container-files-service")),
@@ -178,6 +179,7 @@ const load = {
     envVarService: once(() => import("@/lib/env-var-service")),
     footageStorage: once(() => import("@/lib/footage-storage")),
     hostService: once(() => import("@/lib/host-service")),
+    machinePorts: once(() => import("@/lib/deploy/wireguard/machine-ports")),
     networkLegs: once(() => import("@/lib/router/equipment/leg-service")),
     tvControl: once(() => import("@/lib/cast/tv-control")),
     speakers: once(() => import("@/lib/cast/speakers")),
@@ -306,6 +308,16 @@ export const serverHost = {
         search: later(load.notesHost, "searchNotes"),
         shelves: later(load.notesHost, "noteShelves"),
         create: later(load.notesHost, "createNote")
+    },
+    // Host API 1.33: a port of a machine an app runs on one of the reader's servers, on an
+    // address of its own. Sharing asks for `deploy.manage`, checked there.
+    machinePorts: {
+        mayShare: later(load.machinePorts, "mayShare"),
+        portsOf: later(load.machinePorts, "portsOf"),
+        openPort: later(load.machinePorts, "openPort"),
+        closePort: later(load.machinePorts, "closePort"),
+        openPorts: later(load.machinePorts, "openPorts"),
+        followPort: later(load.machinePorts, "followPort")
     },
     apiSession: {
         apiUser: later(load.apiSession, "apiUser")
@@ -533,6 +545,13 @@ export const serverHost = {
         // A link that now shows a sealed conversation in a game, or no longer
         // does: the game bridge joins its group now, or forgets it.
         syncGameBridge: later(load.chatGameBridge, "syncGameBridge")
+    },
+    // The conversation a game match is talked in.
+    chatMatchRooms: {
+        openMatchRoom: later(load.chatMatchRoom, "openMatchRoom"),
+        addToMatchRoom: later(load.chatMatchRoom, "addToMatchRoom"),
+        removeFromMatchRoom: later(load.chatMatchRoom, "removeFromMatchRoom"),
+        closeMatchRoom: later(load.chatMatchRoom, "closeMatchRoom")
     },
     chatLive: {
         publishChatChange: later(load.chatLive, "publishChatChange")

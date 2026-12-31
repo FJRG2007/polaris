@@ -38,6 +38,7 @@ use serde::Deserialize;
 use crate::config::Config;
 use crate::networks;
 use crate::security::{self, PathError};
+use crate::service_files::{self, FileSpec};
 
 /// A deploy request: one compose project made of one or more services.
 #[derive(Debug, Deserialize)]
@@ -158,6 +159,9 @@ pub struct ServiceSpec {
     /// Typed as addresses, so nothing but an address can reach the fence script.
     #[serde(default)]
     pub fence_allow: Vec<std::net::Ipv4Addr>,
+    /// Files written on the host and mounted read-only (see `service_files`).
+    #[serde(default)]
+    pub files: Vec<FileSpec>,
 }
 
 /// The most addresses one fence may let through.
@@ -425,6 +429,15 @@ pub fn validate_spec(spec: &DeploySpec, config: &Config) -> Result<(), String> {
         }
         for volume in &service.volumes {
             validate_volume(volume, config)?;
+        }
+        service_files::validate(&service.files)?;
+        for file in &service.files {
+            if service.volumes.iter().any(|v| v.target == file.path) {
+                return Err(format!(
+                    "{} is already a volume of {}",
+                    file.path, service.name
+                ));
+            }
         }
         if let Some(health) = &service.healthcheck {
             if health.test.is_empty() {
@@ -730,7 +743,11 @@ fn validate_volume(volume: &VolumeSpec, config: &Config) -> Result<(), String> {
         "nas" => {
             // Like "bind", but confined under the mount root, where storage
             // connections are mounted (`<mount_root>/<connectionId>/...`). Same
-            // confinement guarantee: never an arbitrary host path.
+            // confinement guarantee: never an arbitrary host path. The files of
+            // every service live there too, and belong to no share.
+            if service_files::is_reserved(&volume.source) {
+                return Err("nas source belongs to Polaris".into());
+            }
             match security::resolve_within(&config.mount_root, &volume.source) {
                 Ok(_) => Ok(()),
                 Err(PathError::Nul) => Err("nas source contains a NUL byte".into()),
@@ -869,7 +886,7 @@ pub fn render_compose(spec: &DeploySpec, config: &Config) -> String {
                 ));
             }
         }
-        if !service.volumes.is_empty() {
+        if !service.volumes.is_empty() || !service.files.is_empty() {
             out.push_str("    volumes:\n");
             for volume in &service.volumes {
                 let source = match volume.kind.as_str() {
@@ -888,6 +905,13 @@ pub fn render_compose(spec: &DeploySpec, config: &Config) -> String {
                 out.push_str(&format!(
                     "      - {}\n",
                     yaml_quote(&format!("{}:{}", source, volume.target))
+                ));
+            }
+            for file in &service.files {
+                let source = service_files::dir(&config.mount_root, &spec.project).join(&file.id);
+                out.push_str(&format!(
+                    "      - {}\n",
+                    yaml_quote(&format!("{}:{}:ro", source.to_string_lossy(), file.path))
                 ));
             }
         }
@@ -1446,7 +1470,22 @@ pub fn compose_down(config: &Config, project: &str) -> io::Result<Box<dyn Read +
         .arg(&file)
         .arg("down")
         .stdin(Stdio::null());
-    stream_command(cmd)
+    Ok(Box::new(service_files::ForgetAfter::new(
+        stream_command(cmd)?,
+        &config.mount_root,
+        project,
+    )))
+}
+
+/// Write the files a spec's services mount, before anything starts on them.
+/// What neither this spec nor the compose file it replaces names is removed: the
+/// container still running until compose replaces it keeps its own.
+pub fn write_service_files(config: &Config, spec: &DeploySpec) -> io::Result<()> {
+    let files: Vec<&FileSpec> = spec.services.iter().flat_map(|s| &s.files).collect();
+    let before = project_dir(config, &spec.project)
+        .and_then(|dir| std::fs::read_to_string(dir.join("compose.yml")))
+        .unwrap_or_default();
+    service_files::write(&config.mount_root, &spec.project, &files, &before)
 }
 
 /// `docker stack deploy` a rendered compose file onto a swarm, streaming output.
@@ -1485,6 +1524,8 @@ pub fn stack_down(project: &str) -> io::Result<Box<dyn Read + Send>> {
 pub struct BuildOptions {
     pub target: Option<String>,
     pub args: Vec<(String, String)>,
+    /// Build every step again and fetch the base images anew.
+    pub no_cache: bool,
 }
 
 /// The most build arguments one build takes, and the longest value.
@@ -1533,6 +1574,7 @@ pub fn parse_build_options(target: &str, args: &str) -> Result<BuildOptions, Str
     Ok(BuildOptions {
         target: (!target.is_empty()).then(|| target.to_string()),
         args: parsed,
+        no_cache: false,
     })
 }
 
@@ -1548,6 +1590,10 @@ pub fn build_args(tag: &str, dockerfile: &str, options: &BuildOptions) -> Vec<St
     if let Some(target) = &options.target {
         argv.push("--target".into());
         argv.push(target.clone());
+    }
+    if options.no_cache {
+        argv.push("--no-cache".into());
+        argv.push("--pull".into());
     }
     for (key, value) in &options.args {
         argv.push("--build-arg".into());
@@ -1726,6 +1772,7 @@ pub fn build_nixpacks(
     tag: &str,
     context_dir: &std::path::Path,
     root: &str,
+    no_cache: bool,
 ) -> io::Result<Box<dyn Read + Send>> {
     let source = if root.is_empty() {
         context_dir.to_path_buf()
@@ -1734,11 +1781,13 @@ pub fn build_nixpacks(
     };
     let mut cmd = Command::new("sh");
     cmd.arg("-c")
-        .arg("nixpacks build \"$1\" --name \"$2\" 2>&1; code=$?; rm -rf \"$3\"; exit $code")
+        .arg("nixpacks build \"$1\" --name \"$2\" $4 2>&1; code=$?; rm -rf \"$3\"; exit $code")
         .arg("sh")
         .arg(&source)
         .arg(tag)
         .arg(context_dir)
+        // Unquoted in the script on purpose: empty is no argument at all.
+        .arg(if no_cache { "--no-cache" } else { "" })
         .stdin(Stdio::null());
     stream_command(cmd)
 }
@@ -1998,6 +2047,23 @@ mod tests {
         assert_eq!(
             build_args("app:1", "Dockerfile", &BuildOptions::default()),
             vec!["build", "-t", "app:1", "-f", "Dockerfile", "-"]
+        );
+        let fresh = BuildOptions {
+            no_cache: true,
+            ..BuildOptions::default()
+        };
+        assert_eq!(
+            build_args("app:1", "Dockerfile", &fresh),
+            vec![
+                "build",
+                "-t",
+                "app:1",
+                "-f",
+                "Dockerfile",
+                "--no-cache",
+                "--pull",
+                "-"
+            ]
         );
         for bad in ["-x", "a b", "a;b", "--target"] {
             assert!(parse_build_options(bad, "").is_err(), "{bad}");
@@ -2624,6 +2690,32 @@ mod tests {
         let bad_project =
             spec(r#"{"project":"Bad Proj","services":[{"name":"a","image":"nginx"}]}"#);
         assert!(validate_spec(&bad_project, &config).is_err());
+    }
+
+    #[test]
+    fn mounts_a_service_file_read_only_and_never_over_a_volume() {
+        let config = test_config();
+        let id = "a".repeat(32);
+        let with = |path: &str| {
+            spec(&format!(
+                r#"{{"project":"p","services":[{{"name":"a","image":"nginx",
+                "volumes":[{{"source":"data","target":"/data","kind":"volume"}}],
+                "files":[{{"id":"{id}","path":"{path}","content":"x: $HOME\n"}}]}}]}}"#
+            ))
+        };
+        let ok = with("/etc/app.yml");
+        assert!(validate_spec(&ok, &config).is_ok());
+        let source = service_files::dir(&config.mount_root, "p").join(&id);
+        assert!(render_compose(&ok, &config).contains(&yaml_quote(&format!(
+            "{}:/etc/app.yml:ro",
+            source.to_string_lossy()
+        ))));
+        assert!(validate_spec(&with("/data"), &config).is_err());
+        assert!(validate_spec(&with("/etc/../x"), &config).is_err());
+        let stolen = spec(
+            r#"{"project":"p","services":[{"name":"a","image":"nginx","volumes":[{"source":".service-files/other","target":"/d","kind":"nas"}]}]}"#,
+        );
+        assert!(validate_spec(&stolen, &config).is_err());
     }
 
     #[test]

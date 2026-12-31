@@ -396,7 +396,15 @@ impl Action {
     }
 
     pub fn params_as<T: DeserializeOwned>(&self) -> Result<T, ControlError> {
-        serde_json::from_value(self.params.clone()).map_err(|err| {
+        // A missing or `null` value means "no parameters", the same as `{}`: a
+        // struct with no fields rejects `null`, which used to refuse every
+        // parameterless request a client sent that way.
+        let params = if self.params.is_null() {
+            serde_json::Value::Object(serde_json::Map::new())
+        } else {
+            self.params.clone()
+        };
+        serde_json::from_value(params).map_err(|err| {
             ControlError::with_details(
                 ErrorCode::InvalidParams,
                 format!("failed to decode {} parameters", self.kind.as_str()),

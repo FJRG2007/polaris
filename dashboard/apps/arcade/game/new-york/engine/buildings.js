@@ -36,7 +36,7 @@ import {
 import { GEO } from './nyc-geodata.js';
 import { REAL_BUILDINGS } from './building-geodata.js';
 import { createBuildingFootprints } from './building-footprints.js';
-import { polygonContains, polygonBoxOverlaps } from './building-collision.js';
+import { polygonContains, polygonBoxOverlaps } from '../../../engine/shooter/world/building-collision.js';
 import { pavedPlazaRects, parkTreeSites, sidewalkBlocks } from './city-grid.js';
 import { lightBudget } from './quality.js';
 import { buildSlice } from './build-slice.js';

@@ -110,7 +110,8 @@
         "from": {
             "cli": "Puerto {port} en {label}, desde la CLI, por {server}",
             "desktop": "Puerto {port} en {label}, desde la app de escritorio, por {server}",
-            "server": "Puerto {port} del servidor {label}, por {server}"
+            "server": "Puerto {port} del servidor {label}, por {server}",
+            "machine": "Puerto {port} de {label}, a través de {server}"
         },
         "firewall": "Se entra por el puerto {protocol} {port} de {server}. Si no llega, ábrelo en su firewall."
     },
@@ -143,7 +144,9 @@
             "never": "Nunca"
         },
         "share": "Compartir",
-        "sharing": "Abriendo"
+        "sharing": "Abriendo",
+        "machineTitle": "Compartir un puerto de {name}",
+        "machineDescription": "El servicio debe escuchar en más que 127.0.0.1 dentro de la máquina."
     },
     "shareRefusals": {
         "notFound": "Este puerto compartido ya no existe.",

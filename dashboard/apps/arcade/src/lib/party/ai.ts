@@ -3,6 +3,7 @@
 
 import * as grid from "./rules/grid";
 import * as sea from "./rules/sea";
+import type { HouseRules } from "./rules/options";
 
 export type Level = "easy" | "hard";
 
@@ -49,24 +50,32 @@ function judge(board: readonly grid.Cell[], shape: grid.GridShape, seat: grid.Se
     return total;
 }
 
-function search(
-    board: grid.Cell[],
+/** What `move` is worth to the one who made it, searching `depth` more. */
+function score(
+    played: grid.Played,
     shape: grid.GridShape,
     seat: grid.Seat,
     depth: number,
     alpha: number,
     beta: number
 ): number {
-    const moves = grid.legalMoves(board, shape);
-    if (moves.length === 0) return 0;
-    if (depth === 0) return judge(board, shape, seat);
-    for (const move of moves) {
-        const cell = grid.landing(board, shape, move)!;
-        board[cell] = seat;
-        const value = grid.winningLine(board, shape)
-            ? WIN + depth
-            : -search(board, shape, seat === 0 ? 1 : 0, depth - 1, -beta, -alpha);
-        board[cell] = null;
+    if (played.winner === "draw") return 0;
+    if (played.winner !== null) return played.winner === seat ? WIN + depth : -WIN - depth;
+    return -search(played.board, shape, seat === 0 ? 1 : 0, depth, alpha, beta);
+}
+
+function search(
+    board: readonly grid.Cell[],
+    shape: grid.GridShape,
+    seat: grid.Seat,
+    depth: number,
+    alpha: number,
+    beta: number
+): number {
+    if (depth === 0) return judge(board, shape, seat) * (shape.misere ? -1 : 1);
+    for (const move of grid.legalMoves(board, shape, seat)) {
+        const played = grid.playGrid(board, shape, seat, move)!;
+        const value = score(played, shape, seat, depth - 1, -beta, -alpha);
         if (value > alpha) alpha = value;
         if (alpha >= beta) break;
     }
@@ -80,24 +89,27 @@ export function gridMove(
     level: Level,
     random: () => number = Math.random
 ): number {
-    const moves = grid.legalMoves(board, shape);
+    const moves = grid.legalMoves(board, shape, seat);
     const other: grid.Seat = seat === 0 ? 1 : 0;
-    const wins = (who: grid.Seat) =>
-        moves.find((move) => {
-            const tried = [...board];
-            tried[grid.landing(board, shape, move)!] = who;
-            return grid.winningLine(tried, shape) !== null;
-        });
-    const urgent = wins(seat) ?? wins(other);
-    if (urgent !== undefined) return urgent;
-    if (level === "easy") return pick(moves, random);
-    // Three in a row is searched to the end; four to a depth that stays instant
-    const depth = shape.gravity ? 5 : shape.width * shape.height;
+    const wins = moves.find((move) => grid.playGrid(board, shape, seat, move)!.winner === seat);
+    if (wins !== undefined) return wins;
+    // Where a line loses there is nothing to block
+    const block = shape.misere
+        ? undefined
+        : moves.find((move) => grid.playGrid(board, shape, other, move)?.winner === other);
+    if (block !== undefined) return block;
+    if (level === "easy") {
+        const safe = moves.filter(
+            (move) => grid.playGrid(board, shape, seat, move)!.winner !== other
+        );
+        return pick(safe.length ? safe : moves, random);
+    }
+    // The 3x3 board is searched to the end; larger ones to a depth that stays instant
+    const cells = shape.width * shape.height;
+    const depth = shape.gravity ? (shape.popOut ? 4 : 5) : cells <= 9 ? cells : 4;
     const scored = moves.map((move) => {
-        const tried = [...board];
-        tried[grid.landing(tried, shape, move)!] = seat;
-        const value = -search(tried, shape, other, depth - 1, -WIN * 2, WIN * 2);
-        return { move, value };
+        const played = grid.playGrid(board, shape, seat, move)!;
+        return { move, value: score(played, shape, seat, depth - 1, -WIN * 2, WIN * 2) };
     });
     const best = Math.max(...scored.map((each) => each.value));
     return pick(
@@ -136,7 +148,8 @@ export function seaShot(
     sunk: readonly (readonly number[])[],
     level: Level,
     random: () => number = Math.random,
-    clear: ReadonlySet<number> = new Set()
+    clear: ReadonlySet<number> = new Set(),
+    rules: HouseRules = {}
 ): number {
     const size = sea.SEA_SIZE;
     const fired = new Set(shots.map((shot) => shot.cell));
@@ -144,7 +157,8 @@ export function seaShot(
         (cell) => !fired.has(cell)
     );
     // Easy does not reason from ships being unable to touch
-    const empty = level === "hard" ? ruledOut(shots, sunk) : new Set<number>();
+    const empty =
+        level === "hard" && !sea.mayTouch(rules) ? ruledOut(shots, sunk) : new Set<number>();
     const likely = unfired.filter((cell) => !empty.has(cell) && !clear.has(cell));
     const open = likely.length ? likely : unfired;
     const wounded = wounds(shots, sunk);
@@ -167,8 +181,11 @@ export function seaShot(
     }
     if (level === "hard" && inLine.length) return pick(inLine, random);
     if (near.length) return pick(near, random);
-    // Hunting: the shortest ship covers two cells, so every other square finds them all
-    const checker = open.filter((c) => ((c % size) + Math.floor(c / size)) % 2 === 0);
+    // Hunting: where the shortest ship covers two cells, every other square finds them all
+    const singles = Math.min(...sea.fleetFor(rules)) < 2;
+    const checker = singles
+        ? []
+        : open.filter((c) => ((c % size) + Math.floor(c / size)) % 2 === 0);
     return pick(level === "hard" && checker.length ? checker : open, random);
 }
 
@@ -179,6 +196,7 @@ export interface SeaKnowledge {
     readonly pings: readonly { readonly cell: number; readonly found: boolean }[];
     /** The specials it still holds. */
     readonly arsenal: sea.Arsenal;
+    readonly rules?: HouseRules;
 }
 
 export interface SeaMove {
@@ -201,11 +219,14 @@ export function seaMove(
     const fired = new Set(shots.map((shot) => shot.cell));
     const clear = new Set(pings.filter((p) => !p.found).flatMap((p) => sea.area(p.cell, 1)));
     const plain = (): SeaMove => ({
-        cell: seaShot(shots, sunk, level, random, clear),
+        cell: seaShot(shots, sunk, level, random, clear, known.rules),
         weapon: "shot"
     });
     if (wounds(shots, sunk).length) return plain();
-    const empty = level === "hard" ? ruledOut(shots, sunk) : new Set<number>();
+    const empty =
+        level === "hard" && !sea.mayTouch(known.rules)
+            ? ruledOut(shots, sunk)
+            : new Set<number>();
     const unknown = (cell: number) => !fired.has(cell) && !empty.has(cell) && !clear.has(cell);
     // A scan that found something, with no hit there since, is followed up first
     const scanned = pings

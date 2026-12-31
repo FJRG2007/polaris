@@ -18,7 +18,7 @@ import { notificationSoundEnabled, soundGain } from "@/lib/notification-sound";
 export const BELL_GAP_S = 1.1;
 export const BELLS = 12;
 /** Seconds from launch to the bang, which is when the burst is drawn. */
-export const ROCKET_CLIMB_S = 0.6;
+export const ROCKET_CLIMB_S = 0.35;
 
 let context: AudioContext | null = null;
 let noise: AudioBuffer | null = null;

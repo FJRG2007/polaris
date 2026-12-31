@@ -20,6 +20,9 @@ vi.mock("@polaris/db", () => ({
         setting: { findMany: settingFindMany }
     }
 }));
+vi.mock("../../src/lib/service-crashes/service", () => ({
+    crashingServices: async () => new Set(["worker"])
+}));
 vi.mock("../../src/lib/deploy-project-access", () => ({ projectAccess: async () => null }));
 
 const { projectGlance, serviceAttention } = await import("../../src/lib/deploy/project-glance");
@@ -40,9 +43,9 @@ describe("serviceAttention", () => {
         domainFindMany.mockResolvedValue([{ applicationId: "api" }]);
         cronFindMany.mockResolvedValue([{ applicationId: "worker" }]);
         const result = await serviceAttention(["web", "api", "worker", "idle"]);
-        expect(result.get("web")).toEqual({ deployFailed: true, domainDown: false, cronFailing: false });
-        expect(result.get("api")).toEqual({ deployFailed: false, domainDown: true, cronFailing: false });
-        expect(result.get("worker")).toEqual({ deployFailed: false, domainDown: false, cronFailing: true });
+        expect(result.get("web")).toEqual({ deployFailed: true, domainDown: false, cronFailing: false, crashing: false });
+        expect(result.get("api")).toEqual({ deployFailed: false, domainDown: true, cronFailing: false, crashing: false });
+        expect(result.get("worker")).toEqual({ deployFailed: false, domainDown: false, cronFailing: true, crashing: true });
         expect(needsAttention(result.get("idle"))).toBe(false);
     });
 
@@ -99,7 +102,7 @@ describe("projectGlance", () => {
         expect(glance.prod?.lastDeploy).toMatchObject({ applicationId: "api", service: "API", status: "failed" });
         expect(glance.dev?.lastDeploy).toMatchObject({ applicationId: "dev-web", status: "deploying" });
         expect(glance.prod?.attention).toEqual([
-            { applicationId: "api", service: "API", reasons: ["last deploy failed"] }
+            { applicationId: "api", service: "API", reasons: ["deployFailed"] }
         ]);
         expect(glance.dev?.attention).toEqual([]);
     });

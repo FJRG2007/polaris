@@ -20,7 +20,10 @@ import {
 export async function databaseOverview(databaseId: string, ownerId: string) {
     const row = await prisma.managedDatabase.findFirst({
         where: { id: databaseId, environment: { project: { ownerId } } },
-        include: { parent: { select: { name: true } } }
+        include: {
+            parent: { select: { name: true } },
+            target: { select: { kind: true, hostId: true, host: { select: { name: true } } } }
+        }
     });
     if (!row) throw new DatabaseOperationError("That database is not there any more.");
     const engine = row.engine as ManagedEngine;
@@ -104,6 +107,17 @@ export async function databaseOverview(databaseId: string, ownerId: string) {
                   }
                 : null,
         // A hosted database runs in its parent's container, so the parent's limits are its own.
+        // Where it runs, and may be moved from.
+        server:
+            hosted || cloud
+                ? null
+                : {
+                      id: row.target.kind === "local" ? "local" : (row.target.hostId ?? "local"),
+                      name: row.target.host?.name ?? "",
+                      environmentId: row.environmentId,
+                      openPort: row.exposePort,
+                      keptVersion: row.previousVolumeName ? row.previousVersion : null
+                  },
         limits: hosted || cloud ? null : { cpus: row.cpuLimit, memoryMb: row.memoryLimitMb },
         pitr: engine === "postgres" && dedicated ? await pitrWindow(databaseId, ownerId) : null,
         recovery: row.recoveryTarget

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { LAMP_GLOW } from './player-rules.js';
+import { LAMP_GLOW } from '../../../engine/shooter/player/player-rules.js';
 import { cityUniforms } from './tsl-materials.js';
 import {
   Fn,
@@ -1343,8 +1343,9 @@ function carPlateTexture() {
  * Every mask is built once and shared by the colour, roughness, metalness & emissive graphs (TSL turns nodes used
  * more than once into temporaries), so the fragment shader evaluates each SDF a single time.
  */
-function createLoftedCarMaterial(spec, fixedColorHex = null) {
-  const cacheKey = `${spec.name}_${fixedColorHex ?? 'instanced'}`;
+// `owner` keeps one caller's lamps (the carState uniform) apart from another's of the same paint
+function createLoftedCarMaterial(spec, fixedColorHex = null, owner = '') {
+  const cacheKey = `${spec.name}_${fixedColorHex ?? 'instanced'}_${owner}`;
   if (_carMaterialCache.has(cacheKey)) {
     return _carMaterialCache.get(cacheKey);
   }
@@ -1354,7 +1355,8 @@ function createLoftedCarMaterial(spec, fixedColorHex = null) {
   const fixed = fixedColorHex !== null;
   const stateUniform = fixed ? uniform(new THREE.Vector4(0, 0, 0, 0)) : null;
   const state = fixed ? stateUniform : attribute('carState', 'vec4');
-  const paint = fixed ? color(fixedColorHex) : attribute('paintColor', 'vec3');
+  // A uniform rather than a constant, so every color of one body shares one compiled program
+  const paint = fixed ? uniform(new THREE.Color(fixedColorHex)) : attribute('paintColor', 'vec3');
 
   // Decode per-instance style code (livery 0..7, metallic 0..1, trim 0..3, wheel 0..3) in the vertex stage
   const wCode = fixed ? float(0.0) : state.w;

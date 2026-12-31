@@ -76,23 +76,32 @@ export function PlayerHeader({
     players,
     turn,
     colors,
-    clock
+    clock,
+    note
 }: {
     players: readonly PublicPlayer[];
     /** The seat to move, or null once nobody is. */
     turn: number | null;
     colors: readonly string[];
     clock?: Clock | null;
+    note?: (seat: number) => string;
 }) {
     const t = useArcadeT();
     return (
-        <ul className="flex w-full min-w-0 max-w-2xl items-stretch justify-center gap-3 px-2">
+        <ul
+            className={cn(
+                "flex w-full min-w-0 max-w-2xl items-stretch justify-center gap-3 px-2",
+                // Four names side by side leave a phone no room for any of them
+                players.length > 2 && "flex-wrap"
+            )}
+        >
             {players.map((player, seat) => (
                 <li
                     key={player.id}
                     aria-current={turn === seat ? "true" : undefined}
                     className={cn(
                         "flex min-w-0 flex-1 items-center gap-2 rounded-xl border-2 bg-muted px-3 py-1.5 transition-transform duration-300",
+                        players.length > 2 && "basis-36",
                         turn === seat ? "scale-105" : "border-transparent opacity-70"
                     )}
                     style={turn === seat ? { borderColor: colors[seat] } : undefined}
@@ -102,6 +111,11 @@ export function PlayerHeader({
                         <span className="block truncate font-medium" title={player.name}>
                             {player.name}
                         </span>
+                        {note && (
+                            <span className="block truncate text-sm text-muted-foreground">
+                                {note(seat)}
+                            </span>
+                        )}
                         {clock && !player.computer && (
                             <Time clock={clock} seat={seat as 0 | 1} name={player.name} />
                         )}

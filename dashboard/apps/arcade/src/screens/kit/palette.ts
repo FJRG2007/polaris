@@ -35,6 +35,17 @@ export const CHECKERS_COLORS = {
     dark: "#475569"
 } as const;
 
+export const CHESS_COLORS = {
+    white: { fill: "#f8fafc", edge: "#1e293b", line: "#334155" },
+    black: { fill: "#1f2937", edge: "#0b1120", line: "#e2e8f0" },
+    light: "#ecdcb8",
+    dark: "#8c6647",
+    last: "#facc15",
+    premove: "#38bdf8",
+    check: "#ef4444",
+    hint: "#14532d"
+} as const;
+
 export const DOTS_COLORS = {
     seats: ["#38bdf8", "#fb923c"],
     paper: "#1e293b",
@@ -48,16 +59,38 @@ export const MANCALA_COLORS = {
     stones: ["#38bdf8", "#4ade80", "#f472b6", "#facc15", "#c084fc"]
 } as const;
 
+/** One color a seat in the games one to four may play. */
+export const SEAT_PALETTE = ["#38bdf8", "#fb923c", "#4ade80", "#f472b6"] as const;
+
 export const SEAT_COLORS = {
     quiz: ["#a78bfa", "#fbbf24"],
+    trivia: ["#38bdf8", "#fbbf24"],
     three: THREE_COLORS.seats,
     four: FOUR_COLORS.seats,
     sea: ["#7dd3fc", "#fb923c"],
     gomoku: GOMOKU_COLORS.seats,
     reversi: REVERSI_COLORS.seats,
     checkers: CHECKERS_COLORS.seats,
+    chess: ["#f8fafc", "#94a3b8"],
+    shed: [
+        "#fb7185",
+        "#fbbf24",
+        "#4ade80",
+        "#60a5fa",
+        "#a78bfa",
+        "#f472b6",
+        "#2dd4bf",
+        "#fb923c",
+        "#a3e635",
+        "#cbd5e1"
+    ],
     dots: DOTS_COLORS.seats,
-    mancala: MANCALA_COLORS.seats
+    mancala: MANCALA_COLORS.seats,
+    // The race games color their seats from the pawns (`kit/race/pawn`)
+    parchis: ["#facc15", "#ef4444"],
+    goose: ["#facc15", "#3b82f6"],
+    memory: SEAT_PALETTE,
+    mines: SEAT_PALETTE
 } as const;
 
 /** One color a ship of the fleet, in the order of `FLEET`. */
@@ -66,14 +99,21 @@ export const SHIP_COLORS = ["#a78bfa", "#34d399", "#fbbf24", "#f472b6", "#cbd5e1
 /** The glow behind a game's table. */
 export const ACCENTS = {
     quiz: "#7c3aed",
+    trivia: "#4338ca",
     three: "#0f766e",
     four: "#2563eb",
     sea: "#0369a1",
     gomoku: "#a16207",
     reversi: "#15803d",
     checkers: "#b91c1c",
+    chess: "#92400e",
+    shed: "#6d28d9",
     dots: "#0e7490",
-    mancala: "#c2410c"
+    mancala: "#c2410c",
+    parchis: "#a16207",
+    goose: "#166534",
+    memory: "#6d28d9",
+    mines: "#0f766e"
 } as const;
 
 const AVATARS = [

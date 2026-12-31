@@ -12,9 +12,8 @@ import { drawn, Placing } from "./sea-placing";
 import * as sea from "../../lib/party/rules/sea";
 import type { SeaSide, Strike } from "../../lib/party/engine";
 import { FleetStrip, SeaBoard, type DrawnShip } from "./sea-board";
-import { Bomb, Crosshair, Radar, Rocket, Sparkles } from "lucide-react";
+import { WeaponArt } from "./sea-weapon-art";
 
-const ICONS = { shot: Crosshair, sonar: Radar, torpedo: Rocket, cluster: Sparkles, bomb: Bomb };
 
 /** The hulls a viewer may draw: their whole fleet, or only what they have sunk. */
 function hulls(side: SeaSide): DrawnShip[] {
@@ -85,6 +84,7 @@ function Waters({
                             ? `${name}, ${t(`party.weapons.${attack.weapon}`)}`
                             : name,
                     "data-cursor": cell === 44 && attack !== null ? true : undefined,
+                    "data-target": attack ? cell : undefined,
                     className: open ? "cursor-crosshair hover:bg-white/15" : undefined,
                     onClick: () => {
                         if (!open) return;
@@ -125,26 +125,30 @@ function Weapons({
                 className="flex w-full min-w-0 flex-wrap justify-center gap-1.5"
             >
                 {sea.WEAPONS.map((weapon) => {
-                    const Icon = ICONS[weapon];
                     const why = blocked(weapon, mine, theirs);
                     const count = weapon === "shot" ? "∞" : mine.arsenal[weapon];
                     return (
                         <button
                             key={weapon}
                             type="button"
+                            data-weapon={weapon}
                             aria-pressed={armed === weapon}
                             aria-disabled={why !== null}
                             title={t(`party.weaponHints.${weapon}`)}
                             onClick={() => why === null && pick(weapon)}
                             className={cn(
-                                "flex min-w-16 flex-1 flex-col items-center gap-0.5 rounded-lg border-2 bg-muted px-1 py-1.5 text-xs",
-                                armed === weapon ? "border-primary" : "border-transparent",
+                                "kit-lift flex min-w-16 flex-1 flex-col items-center gap-0.5 rounded-xl border-2 bg-muted px-1 py-1.5 text-xs transition-transform",
+                                armed === weapon
+                                    ? "scale-105 border-primary bg-primary/10 shadow-md"
+                                    : "border-transparent",
                                 why !== null && "opacity-40"
                             )}
                         >
-                            <span className="flex items-center gap-1">
-                                <Icon className="h-4 w-4 shrink-0" aria-hidden />
-                                <span className="font-bold tabular-nums">{count}</span>
+                            <span className="relative">
+                                <WeaponArt weapon={weapon} className="h-9 w-9 shrink-0 drop-shadow" />
+                                <span className="absolute -end-2 -top-1 min-w-5 rounded-full bg-background px-1 text-center text-[0.7rem] font-bold tabular-nums shadow">
+                                    {count}
+                                </span>
                             </span>
                             <span className="max-w-full truncate">
                                 {t(`party.weapons.${weapon}`)}
@@ -167,7 +171,7 @@ function Weapons({
     );
 }
 
-export function SeaView({ view, send, shared }: MatchProps) {
+export function SeaView({ view, send, shared, coach }: MatchProps) {
     const t = useArcadeT();
     const [weapon, setWeapon] = useState<sea.Weapon>("shot");
     const [horizontal, setHorizontal] = useState(true);
@@ -175,7 +179,8 @@ export function SeaView({ view, send, shared }: MatchProps) {
     if (!sides) return null;
     const seat = view.you.seat;
     if (view.phase === "placing") {
-        if (seat !== null && !sides[seat].ready) return <Placing send={send} />;
+        if (seat !== null && !sides[seat].ready)
+            return <Placing send={send} rules={view.rules} />;
         const ships = seat === null ? null : sides[seat].ships;
         return (
             <div className="flex w-full min-w-0 flex-col items-center gap-3">
@@ -214,7 +219,7 @@ export function SeaView({ view, send, shared }: MatchProps) {
                 if (event.key.toLowerCase() === "r" && armed === "torpedo") turnTorpedo();
             }}
         >
-            <BoardStatus view={view} send={send} shared={shared} />
+            <BoardStatus view={view} send={send} shared={shared} coach={coach} />
             {view.strike && (
                 <p
                     key={view.strike.seq}
@@ -278,12 +283,16 @@ export function SeaView({ view, send, shared }: MatchProps) {
                                 }
                             />
                             <FleetStrip
+                                fleet={sea.fleetFor(view.rules)}
                                 sunk={side.sunkIds}
                                 label={t("party.shipsLeft", {
-                                    count: sea.FLEET.length - side.sunk.length
+                                    count: sea.fleetFor(view.rules).length - side.sunk.length
                                 })}
                             />
-                            {seat !== null && each === enemy && view.phase === "playing" && (
+                            {view.rules.weapons !== false &&
+                                seat !== null &&
+                                each === enemy &&
+                                view.phase === "playing" && (
                                 <Weapons
                                     mine={sides[seat]}
                                     theirs={side}

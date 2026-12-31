@@ -40,6 +40,7 @@ import { sweepRetention } from "@/lib/retention-service";
 import { syncAllPolicies } from "@/lib/router/equipment/clients/policies";
 import { reconcileSavedWifi } from "@/lib/router/equipment/wifi-reconcile";
 import { watchRouters } from "@/lib/router/alerts/service";
+import { scanDueRouters } from "@/lib/router/recommendations/service";
 import { runAnnouncementClock } from "@/lib/announcements/service";
 import { compactOutages } from "@/lib/connectivity/outage-tracker";
 import { pollStarlink } from "@/lib/router/starlink/service";
@@ -107,13 +108,17 @@ import { syncTracker, trackersToSync } from "@/lib/tasks/trackers/sync";
 import { reconcilePrivateNetworks } from "@/lib/deploy/service-networks";
 import { ensureManagedCertificates } from "@/lib/tls/managed-certificates";
 import { captureRuntimeLogs, pruneRuntimeLogs } from "@/lib/deploy/runtime-logs";
+import { drainLogs } from "@/lib/deploy/log-drains";
 import { backfillCategories, sweepExpiredCodes } from "@/lib/mailbox/categories";
 import { sweepHostSpace, sweepServerSpace } from "@/lib/deploy/host-housekeeping";
 import { sweepReleaseImages } from "@/lib/deploy/release-retention";
 import { watchDisks } from "@/lib/deploy/disk-watch";
+import { settleEngines } from "@/lib/deploy/server-engine";
 import { watchDiskHealth } from "@/lib/disk-health/service";
+import { watchCrashes } from "@/lib/service-crashes/service";
 import { watchOverload } from "@/lib/overload-guard/service";
-import { sweepReserves } from "@/lib/overload-guard/reserve";
+import { reserve } from "@/lib/overload-guard/reserve";
+import { watchdog } from "@/lib/overload-guard/watchdog";
 import { ensureOwnProtection } from "@/lib/backups/own-protection";
 import { runCutoverPass } from "@/lib/deploy/dns-cutover-service";
 import { reapplyAfterClockChange, refreshServiceCategories } from "@/lib/dns-blocker/service";
@@ -310,6 +315,16 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // Reuses the status and the device list Router already reads; a router that
         // does not answer is itself the news, and the rest keep their state.
         run: () => watchRouters()
+    },
+    {
+        key: "router-recommendations",
+        // Every hour it only looks at the routers whose last scan is six hours old.
+        everyMs: HOUR,
+        // Leased: two runners would send the same notice twice.
+        leaseMs: 2 * HOUR,
+        // Reaches into the operator's routers.
+        heavy: true,
+        run: () => scanDueRouters()
     },
     {
         key: "connectivity-outages",
@@ -949,6 +964,23 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: captureRuntimeLogs
     },
     {
+        key: "log-drains",
+        // Every minute, as often as lines are kept.
+        everyMs: MINUTE,
+        // Leased: two passes would send the same lines twice.
+        leaseMs: 5 * MINUTE,
+        run: () => drainLogs()
+    },
+    {
+        key: "service-crashes",
+        // Every minute: a service that keeps going down is news, and what the
+        // engine says of the last run is only there until the next one starts.
+        everyMs: MINUTE,
+        // Leased: two passes would each tell the same crash.
+        leaseMs: 5 * MINUTE,
+        run: () => watchCrashes()
+    },
+    {
         key: "runtime-logs-prune",
         // Hourly. The bounds are a week and a count per service, and a pass that
         // runs an hour late removes the same lines.
@@ -1128,6 +1160,15 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: watchDisks
     },
     {
+        key: "server-engines",
+        // Ten minutes. Asks only servers recorded as swarms, which almost always turn
+        // out to be none and are never asked again.
+        everyMs: 10 * MINUTE,
+        // Unleased: two passes would write the same answer.
+        leaseMs: null,
+        run: settleEngines
+    },
+    {
         key: "disk-health",
         // Ten minutes. A disk that is dying gives minutes of notice at best -
         // the first read errors, then a filesystem remounted read-only - and
@@ -1156,7 +1197,14 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // Leased: two passes would write the same file at once. Long, because it is
         // written slowly on purpose.
         leaseMs: 60 * MINUTE,
-        run: sweepReserves
+        run: () => reserve.sweep()
+    },
+    {
+        key: "server-watchdog",
+        // A server that would stay frozen is set to restart by itself.
+        everyMs: 10 * MINUTE,
+        leaseMs: 15 * MINUTE,
+        run: () => watchdog.sweep()
     },
     {
         key: "own-data-protection",

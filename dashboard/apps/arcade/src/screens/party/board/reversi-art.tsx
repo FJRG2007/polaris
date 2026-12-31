@@ -1,6 +1,7 @@
 /** Reversi: discs on green felt, which turn over when trapped. */
 
 import { REVERSI_COLORS } from "../../kit/palette";
+import { useTone } from "../../kit/tones";
 import { ON_ITSELF, type BoardArt } from "./scene";
 import { discs } from "../../../lib/party/boards/reversi";
 import { EMPTY, otherSeat, type Seat } from "../../../lib/party/boards/types";
@@ -12,10 +13,11 @@ const y = (cell: number) => Math.floor(cell / 8) * UNIT + UNIT / 2;
 
 /** The first seat's disc wears a ring, the second a diamond. */
 export function Disc({ seat, x, y }: { seat: Seat; x: number; y: number }) {
+    const tone = useTone()(seat);
     return (
         <g>
             <circle cx={x} cy={y + 5} r="40" fill="#00000055" />
-            <circle cx={x} cy={y} r="40" fill={REVERSI_COLORS.seats[seat]} />
+            <circle cx={x} cy={y} r="40" fill={REVERSI_COLORS.seats[tone]} />
             <circle cx={x} cy={y} r="31" fill="none" stroke="#ffffff66" strokeWidth="4" />
             {seat === 0 ? (
                 <circle cx={x} cy={y} r="14" fill="none" stroke="#78350f" strokeWidth="7" />
@@ -37,7 +39,7 @@ export function Disc({ seat, x, y }: { seat: Seat; x: number; y: number }) {
 export const reversiArt: BoardArt = {
     mark: (seat) => <Disc seat={seat} x={50} y={50} />,
     count: (position, seat) => discs(position.cells, seat),
-    scene({ position, moves, names, t }) {
+    scene({ position, moves, names, tone, t }) {
         const open = new Set(moves);
         const [placed, ...turned] = position.changed;
         const flipped = new Set(turned);
@@ -86,7 +88,7 @@ export const reversiArt: BoardArt = {
                         cx={x(cell)}
                         cy={y(cell)}
                         r="13"
-                        fill={REVERSI_COLORS.seats[position.turn]}
+                        fill={REVERSI_COLORS.seats[tone(position.turn)]}
                     />
                 ))}
             </>

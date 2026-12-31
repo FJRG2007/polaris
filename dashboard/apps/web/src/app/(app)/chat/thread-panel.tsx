@@ -40,7 +40,7 @@ import { useChatPane } from "./use-chat-pane";
 import type { PollDraft } from "./poll-dialog";
 import { useChatStream } from "./use-chat-stream";
 import { PersonCardProvider } from "./person-card";
-import { ResizeHandle } from "@polaris/ui";
+import { ResizeHandle, cn } from "@polaris/ui";
 import { resetPaneLayout } from "./pane-preferences";
 import type { ChatMessageView } from "@/lib/chat/messages";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -59,6 +59,7 @@ import { refusalWords } from "./refusal-words";
 const THREAD_PANE = { min: 280, max: 560, fallback: 384 };
 
 export function ThreadPanel({
+    fill = false,
     root,
     rules,
     viewerId,
@@ -73,6 +74,8 @@ export function ThreadPanel({
     onClose,
     onChanged
 }: {
+    /** Takes the whole box it is in, for a conversation embedded elsewhere. */
+    fill?: boolean;
     root: ChatMessageView;
     /** The channel's rules, handed down rather than resolved again: a thread is
      *  in the conversation it hangs off and is under the same limits. */
@@ -218,24 +221,29 @@ export function ThreadPanel({
             {/* The panel is after the line, so dragging towards it widens it -
                 which is what `side` tells the handle. Only where there is a
                 conversation beside it: on a phone the thread is the screen. */}
-            <ResizeHandle
-                axis="x"
-                side="end"
-                size={drawn}
-                min={THREAD_PANE.min}
-                max={ceiling}
-                onChange={resize}
-                onReset={reset}
-                onResetAll={resetPaneLayout}
-                label={t("thread.threadWidth")}
-                className="hidden md:block"
-            />
+            {!fill && (
+                <ResizeHandle
+                    axis="x"
+                    side="end"
+                    size={drawn}
+                    min={THREAD_PANE.min}
+                    max={ceiling}
+                    onChange={resize}
+                    onReset={reset}
+                    onResetAll={resetPaneLayout}
+                    label={t("thread.threadWidth")}
+                    className="hidden md:block"
+                />
+            )}
             <FileDropSinkProvider value={fileDrop.register}>
                 <aside
                     ref={measure}
                     {...fileDrop.dropProps}
                     style={{ "--thread-pane": `${drawn}px` } as CSSProperties}
-                    className="relative flex w-full shrink-0 flex-col border-s border-border md:w-[var(--thread-pane)]"
+                    className={cn(
+                        "relative flex w-full shrink-0 flex-col border-s border-border",
+                        fill ? "min-w-0 flex-1" : "md:w-[var(--thread-pane)]"
+                    )}
                 >
                     <div className="flex h-header shrink-0 items-center justify-between gap-2 border-b border-border px-3">
                         <span className="text-sm font-semibold">{t("thread.thread")}</span>

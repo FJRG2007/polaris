@@ -12,6 +12,7 @@
 //! after it. Only the TCP forwards retransmit, each connection by itself.
 
 use std::collections::{HashMap, VecDeque};
+use std::future::Future;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -1647,15 +1648,38 @@ impl Engine {
 /// long as `wait` allows: a service that is still starting takes the connections that
 /// arrived before it did.
 async fn reach(target: &str, wait: Option<Duration>, answered: &AtomicBool) -> Option<TcpStream> {
-    let started = Instant::now();
+    reach_by(|| TcpStream::connect(target), wait, answered).await
+}
+
+/// `reach`, over any way of connecting.
+///
+/// A connection gives up on a target that answered before it was tried, never on one
+/// that began answering meanwhile. Looking up the name of a container that is not there
+/// yet takes seconds, so an attempt can fail long after the service came up for
+/// somebody else: that one is due a second try, and gets it at once.
+async fn reach_by<T, F: Future<Output = io::Result<T>>>(
+    connect: impl Fn() -> F,
+    wait: Option<Duration>,
+    answered: &AtomicBool,
+) -> Option<T> {
+    let started = tokio::time::Instant::now();
     loop {
-        let connect =
-            tokio::time::timeout(Duration::from_secs(10), TcpStream::connect(target)).await;
-        if let Ok(Ok(stream)) = connect {
+        let known = answered.load(Ordering::Relaxed);
+        let begins_answering = async {
+            while !answered.load(Ordering::Relaxed) {
+                tokio::time::sleep(REACH_EVERY).await;
+            }
+        };
+        let found = tokio::select! {
+            biased;
+            found = tokio::time::timeout(Duration::from_secs(10), connect()) => found,
+            _ = begins_answering, if !known => continue,
+        };
+        if let Ok(Ok(stream)) = found {
             answered.store(true, Ordering::Relaxed);
             return Some(stream);
         }
-        if answered.load(Ordering::Relaxed) || started.elapsed() >= wait.unwrap_or_default() {
+        if known || started.elapsed() >= wait.unwrap_or_default() {
             return None;
         }
         tokio::time::sleep(REACH_EVERY).await;
@@ -1781,6 +1805,52 @@ async fn pump(stream: TcpStream, ends: Ends, notify: Arc<Notify>, streams: Arc<A
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn nobody_there() -> io::Error {
+        io::ErrorKind::NotFound.into()
+    }
+
+    /// Whoever was already waiting when the service came up is let in too, however
+    /// long its own attempt had been going.
+    #[tokio::test(start_paused = true)]
+    async fn an_attempt_begun_before_the_service_answered_is_made_again() {
+        let answered = AtomicBool::new(false);
+        let up = tokio::time::Instant::now() + Duration::from_secs(12);
+        let visit = |arrives: u64| {
+            let answered = &answered;
+            async move {
+                tokio::time::sleep(Duration::from_secs(arrives)).await;
+                let dial = || async move {
+                    if tokio::time::Instant::now() >= up {
+                        return Ok(());
+                    }
+                    // The name is unknown, which takes five seconds to say.
+                    tokio::time::sleep(Duration::from_secs(5)).await;
+                    Err(nobody_there())
+                };
+                let from = tokio::time::Instant::now();
+                let found = reach_by(dial, Some(Duration::from_secs(1800)), answered).await;
+                (found, from.elapsed())
+            }
+        };
+        let (a, b, c, d) = tokio::join!(visit(0), visit(6), visit(9), visit(11));
+        for (found, waited) in [a, b, c, d] {
+            assert_eq!(found, Some(()));
+            assert!(waited < Duration::from_secs(17), "waited {waited:?}");
+        }
+    }
+
+    /// A service that answered and then stopped refuses at once, as it would without
+    /// a tunnel, and so does one nobody asked to wait for.
+    #[tokio::test(start_paused = true)]
+    async fn a_target_that_stopped_answering_is_not_waited_for() {
+        let dial = || async { Err::<(), _>(nobody_there()) };
+        let from = tokio::time::Instant::now();
+        let long = Some(Duration::from_secs(1800));
+        assert_eq!(reach_by(dial, long, &AtomicBool::new(true)).await, None);
+        assert_eq!(reach_by(dial, None, &AtomicBool::new(false)).await, None);
+        assert!(from.elapsed() < Duration::from_secs(1));
+    }
 
     /// A lookup that finishes while the engine's queue is full still reaches
     /// it: a lost answer would leave the name marked as resolving for good.

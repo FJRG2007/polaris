@@ -10,13 +10,13 @@
  */
 
 import type { ReactNode } from "react";
-import * as deployActions from "./actions";
 import type { ProjectApp } from "./deploy-view";
 import { GitHubMark } from "@/components/brand-icons";
 import { useEffect, useState, useTransition } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { ServiceSourceView } from "@/lib/deploy/service-source";
-import { RepoPicker, type PickerRepo } from "@/components/repo-picker";
+import { repositoriesAction, searchRepositoriesAction } from "./repository-actions";
+import { RepoHostMark, RepoPicker, type PickerRepo } from "@/components/repo-picker";
 import { CardError, CardSkeleton, SettingsCard } from "./settings-kit";
 import { changeSourceAction, disconnectSourceAction } from "./source-actions";
 import {
@@ -74,6 +74,8 @@ export function SourceRepositoryView({
         const mark =
             source.provider === "github" ? (
                 <GitHubMark className="size-5 shrink-0" />
+            ) : source.provider !== "git" ? (
+                <RepoHostMark host={source.provider} className="size-5 shrink-0" />
             ) : (
                 <GitBranch className="size-5 shrink-0 text-muted-foreground" aria-hidden />
             );
@@ -108,9 +110,9 @@ export function SourceRepositoryView({
                     <CopyButton value={source.name} className="shrink-0" />
                 </div>
                 <dl className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                    <Fact label={t("sourceCard.branch")}>
-                        <span className="font-mono" title={source.branch || undefined}>
-                            {source.branch || t("sourceCard.defaultBranch")}
+                    <Fact label={t(source.tags ? "settings.tagPattern" : "sourceCard.branch")}>
+                        <span className="font-mono" title={source.tags || source.branch || undefined}>
+                            {source.tags || source.branch || t("sourceCard.defaultBranch")}
                         </span>
                     </Fact>
                     <Fact label={t("sourceCard.root")}>
@@ -337,7 +339,7 @@ function ChangeRepositoryDialog({
         setError(null);
         startTransition(async () => {
             const result = await changeSourceAction(applicationId, {
-                repoFullName: repo.fullName,
+                ...(repo.url ? { repoUrl: repo.url } : { repoFullName: repo.fullName }),
                 branch: branch.trim()
             });
             if (result.error) setError(result.error);
@@ -356,7 +358,7 @@ function ChangeRepositoryDialog({
                 </DialogHeader>
                 {repo ? (
                     <div className="flex min-w-0 items-center gap-2 rounded-md border border-border px-3 py-2">
-                        <GitHubMark className="size-4 shrink-0" />
+                        <RepoHostMark host={repo.host} className="size-4 shrink-0" />
                         <span className="min-w-0 flex-1 truncate text-sm" title={repo.fullName}>
                             {repo.fullName}
                         </span>
@@ -374,8 +376,8 @@ function ChangeRepositoryDialog({
                     <RepoPicker
                         cacheKey="deploy"
                         autoFocus
-                        list={deployActions.githubReposAction}
-                        search={deployActions.searchGithubReposAction}
+                        list={repositoriesAction}
+                        search={searchRepositoriesAction}
                         onPick={(picked) => {
                             setRepo(picked);
                             setBranch(picked.defaultBranch);

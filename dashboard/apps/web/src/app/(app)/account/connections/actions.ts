@@ -22,6 +22,8 @@ import { readGithubAccount } from "@/lib/github-service";
 import { awsIdentity } from "@/lib/integrations/aws-api";
 import { vercelUser } from "@/lib/integrations/vercel-api";
 import { railwayAccount } from "@/lib/integrations/railway-api";
+import { readAccount, ForgeError } from "@/lib/forges/client";
+import { forgeAddress, GITLAB_COM, type ForgeKind } from "@/lib/forges/address";
 import { readGitlabAccount } from "@/lib/code-review/gitlab-api";
 import {
     ConnectionClaimedError,
@@ -96,6 +98,56 @@ const TOKEN_ACCOUNTS: Readonly<
     }
 };
 
+/** The services somebody may be running themselves, and the address each is at
+ *  when none is given. */
+const OWN_SERVERS: Readonly<Record<ForgeKind, string | null>> = {
+    gitlab: GITLAB_COM,
+    gitea: null
+};
+
+/**
+ * Link an account on a Git server by its address. The account is told apart by
+ * the server as well: number 1 exists on every one of them.
+ */
+async function connectOwnServer(
+    user: { readonly id: string; readonly isAdmin: boolean },
+    kind: ForgeKind,
+    base: string,
+    token: string
+): Promise<{ error?: string; login?: string }> {
+    const t = await getTranslations("account");
+    const host = new URL(base).host;
+    let account;
+    try {
+        account = await readAccount({ kind, base, token, allowPrivate: user.isAdmin });
+    } catch (caught) {
+        const problem = caught instanceof ForgeError ? caught : null;
+        if (problem?.refusedAddress && !user.isAdmin)
+            return { error: t("connections.errors.privateServer") };
+        if (problem?.status === 401 || problem?.status === 403)
+            return { error: t("connections.errors.serverRefusedToken", { host }) };
+        return {
+            error: t(
+                problem?.status === null
+                    ? "connections.errors.serverUnreachable"
+                    : "connections.errors.notThatServer",
+                { host }
+            )
+        };
+    }
+    const label = `${account.login}@${host}`;
+    await saveConnection(user.id, {
+        provider: kind,
+        accountId: `${base}#${account.id}`,
+        label,
+        avatarUrl: account.avatarUrl,
+        method: "token",
+        credential: { token, instance: base }
+    });
+    revalidatePath(CONNECTIONS_PATH);
+    return { login: label };
+}
+
 /**
  * Link an account with a token instead of authorizing.
  *
@@ -106,14 +158,17 @@ const TOKEN_ACCOUNTS: Readonly<
  */
 export async function connectTokenAction(
     provider: string,
-    rawToken: string
+    rawToken: string,
+    /** Where the service is, for one people run themselves. */
+    rawAddress?: unknown
 ): Promise<{ error?: string; login?: string }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
 
-    const readAccount = TOKEN_ACCOUNTS[provider];
-    if (!readAccount)
+    const ownServer = provider in OWN_SERVERS ? (provider as ForgeKind) : null;
+    const accountOf = TOKEN_ACCOUNTS[provider];
+    if (!accountOf && !ownServer)
         return { error: (await getTranslations("account"))("connections.errors.noToken") };
 
     const parsed = tokenSchema.safeParse(rawToken);
@@ -121,7 +176,15 @@ export async function connectTokenAction(
         return issue(parsed.error.issues[0]?.message, "connections.errors.pasteToken");
 
     try {
-        const account = await readAccount(parsed.data);
+        if (ownServer) {
+            const typed = z.string().max(512).catch("").parse(rawAddress ?? "");
+            const base = typed.trim() ? forgeAddress(typed) : OWN_SERVERS[ownServer];
+            if (!base) return issue(undefined, "connections.errors.serverAddress");
+            if (base !== GITLAB_COM)
+                return await connectOwnServer(user, ownServer, base, parsed.data);
+        }
+        if (!accountOf) return issue(undefined, "connections.errors.noToken");
+        const account = await accountOf(parsed.data);
         await saveConnection(user.id, {
             provider,
             accountId: account.accountId,
