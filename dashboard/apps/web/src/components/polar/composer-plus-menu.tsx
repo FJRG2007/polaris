@@ -20,6 +20,8 @@ import { ranked } from "@/lib/polar/menu/rank";
 import { connectorServer } from "@/lib/polar/tool-servers";
 import type { ConversationServers } from "@/components/polar/menu/menu-store";
 import {
+    Clapperboard,
+    Image as ImageIcon,
     Paperclip,
     Plug,
     Plus,
@@ -215,7 +217,8 @@ export function ComposerPlusMenu({
     disabled = false,
     views = [],
     registerOpenFiles,
-    servers
+    servers,
+    onMake
 }: {
     attach: PlusMenuAttach;
     /** The id the hidden attach button sits under, for a command that presses it. */
@@ -232,6 +235,8 @@ export function ComposerPlusMenu({
     /** This conversation's connector switches; absent where connectors are
      *  not what answers, as in a Code session. */
     servers?: ConversationServers;
+    /** Make a picture or a video with the next message; Chat only. */
+    onMake?: (kind: "image" | "video") => void;
 }) {
     const t = useTranslations("polar");
     const [open, setOpen] = useState(false);
@@ -290,6 +295,18 @@ export function ComposerPlusMenu({
                     </DropdownMenuItem>
                     {refusal ? (
                         <p className="px-2 pb-1 text-xs text-muted-foreground">{refusal}</p>
+                    ) : null}
+                    {onMake ? (
+                        <>
+                            <DropdownMenuItem onSelect={() => onMake("image")}>
+                                <ImageIcon />
+                                <span className="min-w-0 truncate">{t("media.makeImage")}</span>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => onMake("video")}>
+                                <Clapperboard />
+                                <span className="min-w-0 truncate">{t("media.makeVideo")}</span>
+                            </DropdownMenuItem>
+                        </>
                     ) : null}
                     <DropdownMenuItem
                         disabled={!slashable}
