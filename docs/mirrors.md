@@ -11,7 +11,8 @@ blocked, lost or emptied. Nothing is read back from the copy.
 | Every branch and tag | The project's repository | After every publish, and daily |
 | Releases, notes and files | Releases, with the files in the package `releases/<tag>` | After every publish, and daily, after the tags |
 | Issues, pull requests, comments, labels, milestones | Package `tracker/<date>`, one gzipped JSON lines file per list, the last 7 whole exports | Once a day, by the first run that gets through |
-| Published images and app bundles, with their signatures | The project's container registry, same digests | After every publish, and daily |
+| Published images | The project's container registry, same digests | After every publish, and daily |
+| App bundles, game worlds and image signatures | Package `polaris-dashboard/<tag>`, with the original manifest: GitLab's registry refuses what is not an image ("manifest invalid") | After every publish, and daily |
 
 A change that publishes no image waits for the daily run, or for one started by
 hand. It does not run more often because each run adds checks to `main`'s newest
@@ -76,6 +77,9 @@ failed.
 - Code: `git clone https://gitlab.com/<namespace>/<project>.git`
 - Images: `registry.gitlab.com/<namespace>/<project>/polaris-dashboard:latest`,
   the same digest as `ghcr.io/fjrg2007/polaris-dashboard:latest`
+- App bundles: download the files of the package `polaris-dashboard/<tag>` into a
+  folder, then `skopeo copy --all --preserve-digests dir:<folder> docker://<registry>/<image>:<tag>`
+  puts the bundle in any registry that takes it, with its original digest.
 - To move back to a new GitHub repository: push that clone's branches and tags to
   it, and set its variable and secret again.
 

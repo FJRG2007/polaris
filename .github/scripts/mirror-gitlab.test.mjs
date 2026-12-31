@@ -12,12 +12,12 @@ import { createServer } from "node:http";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { PACKAGES, selectTags } from "./mirror-images.mjs";
 import { GitLab, packageFileName } from "./mirror-gitlab.mjs";
 import { mirrorTracker, nextPage } from "./mirror-tracker.mjs";
 import { daysLeft, prepareProject } from "./mirror-project.mjs";
 import { mirrorReleases, planDeletions } from "./mirror-releases.mjs";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { PACKAGES, isArtifact, selectTags, signedDigests, storeArtifact } from "./mirror-images.mjs";
 
 const PROJECT = "example/polaris";
 const TOKEN = "fixture-token";
@@ -206,6 +206,39 @@ test("cut-short tracker exports neither lift the guard nor push out whole ones",
         s.state.packages.map((item) => item.version).sort(),
         ["02", "03", "04", "05", "06", "07", "10"].map((day) => `2026-12-${day}`)
     );
+});
+
+// The shapes GHCR answers: `latest` is an index around the build cosign signed.
+test("what GitLab's registry refuses is told apart from an image, and a signature is matched to the build inside", () => {
+    const empty = { mediaType: "application/vnd.oci.empty.v1+json" };
+    const build = `sha256:${"b".repeat(64)}`;
+    const latest = { manifests: [{ digest: build, platform: { architecture: "amd64", os: "linux" } }] };
+    assert.equal(isArtifact(latest), false);
+    assert.equal(isArtifact({ config: { mediaType: "application/vnd.oci.image.config.v1+json" }, layers: [] }), false);
+    assert.equal(isArtifact({ artifactType: "application/vnd.polaris.app-bundle.v1+zip", config: empty }), true);
+    assert.equal(isArtifact({ config: empty }), true);
+    assert.equal(isArtifact({ manifests: [{ digest: build, artifactType: "application/vnd.dev.sigstore.bundle.v0.3+json" }] }), true);
+    const signature = build.replace(":", "-");
+    assert.deepEqual(selectTags([signature], signedDigests(`sha256:${"a".repeat(64)}`, latest)), [signature]);
+});
+
+test("an app bundle is stored whole with its manifest last, and a new one replaces it", async (t) => {
+    const s = await servers(t);
+    const dir = mkdtempSync(join(tmpdir(), "polaris-bundle-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const store = (blob, manifest, digest = `sha256:${createHash("sha256").update(manifest).digest("hex")}`) => {
+        for (const file of readdirSync(dir)) rmSync(join(dir, file));
+        writeFileSync(join(dir, blob), blob);
+        writeFileSync(join(dir, "manifest.json"), manifest);
+        writeFileSync(join(dir, "version"), "1.1");
+        return storeArtifact({ gitlab: s.gitlab, name: "polaris-dashboard", tag: "latest-app-home", digest, dir });
+    };
+    await store("aaaa", '{"v":1}');
+    assert.equal(s.state.uploads.at(-1), "latest-app-home/manifest.json");
+    await store("bbbb", '{"v":2}');
+    assert.deepEqual(stored(s.state), ["latest-app-home/bbbb", "latest-app-home/manifest.json", "latest-app-home/version"]);
+    assert.equal(await s.gitlab.text("polaris-dashboard", "latest-app-home", "manifest.json"), '{"v":2}');
+    await assert.rejects(store("cccc", '{"v":3}', "sha256:0"), /stored as/);
 });
 
 test("without the secret the mirror is off, not broken", (t) => {
