@@ -1486,8 +1486,8 @@
             "eat": "Come las motas para crecer. Puedes tragar criaturas claramente más pequeñas que tú.",
             "split": "Divídete para saltar sobre una presa: media parte sale disparada y vuelve. Escupe para alimentar o empujar erizos.",
             "hazards": "Los erizos revientan a las criaturas grandes. Los remolinos desgastan a quien se queda dentro.",
-            "gather": "Eres una luciérnaga. Recoge todas las gotas de rocío para completar el laberinto.",
-            "toads": "Los sapos te cazan, cada uno a su manera: uno persigue, uno se adelanta, uno vigila, uno vaga.",
+            "gather": "Eres una luciérnaga y nunca te paras: vuelas hasta topar con un seto. Pide el giro antes y se hará donde haya paso. Recoge todas las gotas de rocío.",
+            "toads": "Los sapos alternan entre vigilar sus esquinas y cazar: uno persigue, uno se adelanta, uno ataca por el otro lado, uno se acobarda de cerca.",
             "flare": "Un destello asusta a los sapos un rato y puedes mandarlos de vuelta al estanque.",
             "together": "Recoge con otros o toma un sapo en versus. Una semilla estrella vale puntos extra."
         },
