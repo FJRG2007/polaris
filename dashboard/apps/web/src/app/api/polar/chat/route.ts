@@ -136,6 +136,8 @@ import {
 } from "@/lib/polar/web";
 import { readCappedBody } from "@/lib/request-body";
 import { rateLimit } from "@/lib/rate-limit-service";
+import { chatMentions, withMentionNotes } from "@/lib/polar/menu/chat";
+import { refusalSentence } from "@/lib/polar/menu/refusal";
 import { inlinePolarFiles, type UnreadableFile } from "@/lib/polar/attachments";
 import {
     MEMORY_APPROVAL,
@@ -456,7 +458,15 @@ export async function POST(request: Request): Promise<Response> {
     if (!replied) return refuse("invalid", 400);
     // A question the person moved past without answering is settled as such
     // (`ask.ts`), so no call reaches the model without a result.
-    const messages = settleUnansweredAsks(replied).map((message, index, list) =>
+    // What the newest question points at with "@", read as this person now.
+    const pointed = await chatMentions(user, body.data.threadId, replied);
+    if (!pointed.ok) {
+        return NextResponse.json(
+            { error: "mention_refused", message: await refusalSentence(pointed.code, pointed.label) },
+            { status: 409 }
+        );
+    }
+    const messages = settleUnansweredAsks(pointed.messages).map((message, index, list) =>
         // The newest question carries the screen it was asked on, stored with
         // it; older ones keep what they were saved with.
         index === list.length - 1 && message.role === "user"
@@ -802,7 +812,16 @@ export async function POST(request: Request): Promise<Response> {
         },
         signal: parentStop.signal,
         depth: 0,
-        types: subagentTypes(ownAgents),
+        types: subagentTypes([
+            // One asked for by "@" is offered whatever its own settings say
+            // about being picked by name.
+            ...ownAgents.filter((own) => !pointed.agents.some((one) => one.id === own.id)),
+            ...pointed.agents.map((one) => ({
+                ...one,
+                mode: "all" as const,
+                description: one.description || one.name
+            }))
+        ]),
         spent: async (child, usage) => {
             const answered = answeredBy(child);
             await recordPolarUsage({
@@ -863,6 +882,8 @@ export async function POST(request: Request): Promise<Response> {
     }
     const activeFor = (found: ReadonlySet<string>) => {
         const loaded = boundedLoad(found, used);
+            // A tool the person asked for is in reach from the first step.
+            for (const name of pointed.tools) if (!off.has(name)) loaded.add(name);
         if (automationChat) for (const name of AUTOMATION_TOOLS) loaded.add(name);
         return activeToolNames(catalog, always, loaded).filter(
             (name) => !(building && ACTING_TOOLS.has(name)) && !(noSearch && SEARCH_TOOLS.has(name))
@@ -949,7 +970,7 @@ export async function POST(request: Request): Promise<Response> {
         trimEarlierResults(
             withPairedToolCalls(
                 await convertToModelMessages(
-                    withScreenNotes(withoutEarlierReasoning(withoutFailures(sendable))),
+                    withScreenNotes(withMentionNotes(withoutEarlierReasoning(withoutFailures(sendable)))),
                     // Polaris's tools say how their results read to a model.
                     { tools: { ...toolset.tools, ...subagentTasks.taskToolStandIn() } }
                 )
