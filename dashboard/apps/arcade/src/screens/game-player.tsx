@@ -59,11 +59,20 @@ export function GamePlayer({
 
     useEffect(() => {
         setCanFullscreen(document.fullscreenEnabled);
-        const read = () =>
-            setFullscreen(stage.current !== null && document.fullscreenElement === stage.current);
+        const read = () => {
+            const full = stage.current !== null && document.fullscreenElement === stage.current;
+            setFullscreen(full);
+            // Skyline Roam crouches on Ctrl: only with the keyboard locked do Ctrl+W and
+            // Ctrl+R reach the game instead of the browser. Where there is no lock, nothing changes.
+            const { keyboard } = navigator as Navigator & {
+                keyboard?: { lock?: () => Promise<void>; unlock?: () => void };
+            };
+            if (full && gameId === "new-york") void keyboard?.lock?.().catch(() => undefined);
+            else keyboard?.unlock?.();
+        };
         document.addEventListener("fullscreenchange", read);
         return () => document.removeEventListener("fullscreenchange", read);
-    }, []);
+    }, [gameId]);
 
     useGameKeys();
 
