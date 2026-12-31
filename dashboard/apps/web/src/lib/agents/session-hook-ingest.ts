@@ -14,6 +14,8 @@
  */
 
 import { claudeCallResource, matchingRule, rulesOf } from "@/lib/polar/agents/permissions";
+import { STATUS_LINE_EVENT } from "@/lib/agents/session-hooks";
+import { noteSessionStatusLine } from "@/lib/polar/plan-usage/service";
 import { sessionEndIsSwap } from "@/lib/agents/hook-activity";
 import { isTaskTool, readTodos, reportedPermissionMode } from "@/lib/agents/session-asks";
 import { hookConversation, hookEventFailed, normalizeHookEvent } from "@/lib/agents/session-hooks";
@@ -62,6 +64,13 @@ export async function ingestHookPayload(session: HookSession, payload: unknown, 
     if ((payload as { hook_event_name?: unknown } | null)?.hook_event_name === TERMINAL_BACK_EVENT) {
         await reconcileTerminalBack(id, await sessionPlacement(id)).catch((error) =>
             console.error(`[agent-session] ${id}: could not record the terminal taking the session back`, error)
+        );
+        return;
+    }
+    // The status line only says how much of the plan is used.
+    if ((payload as { hook_event_name?: unknown } | null)?.hook_event_name === STATUS_LINE_EVENT) {
+        await noteSessionStatusLine(id, payload).catch((error) =>
+            console.error(`[agent-session] ${id}: could not keep the plan usage`, error)
         );
         return;
     }

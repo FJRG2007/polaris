@@ -26,7 +26,7 @@ import { copilotDomain } from "@/lib/agents/login-instances";
 export const COPILOT_CLIENT_ID = "Ov23li8tweQw6odWQebz";
 // github-copilot.ts lines 23-24.
 export const COPILOT_API_VERSION = "2026-08-01";
-const USER_API_VERSION = "2025-04-01";
+export const USER_API_VERSION = "2025-04-01";
 // github-copilot.ts `oauthURLs`, `userURL`, `baseURL` (GitHub.com).
 export const COPILOT_DEVICE_URL = "https://github.com/login/device/code";
 export const COPILOT_TOKEN_URL = "https://github.com/login/oauth/access_token";
