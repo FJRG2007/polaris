@@ -14,6 +14,8 @@ import * as store from "@/lib/polar/media/store";
 import * as shared from "@/lib/polar/media/shared";
 import * as catalog from "@/lib/polar/media/catalog";
 import { rateLimit } from "@/lib/rate-limit-service";
+import { guardTexts } from "@/lib/polar/rules/guard";
+import { ruleStopOf } from "@/lib/polar/rules/errors";
 import * as providers from "@/lib/polar/media/providers";
 import { polarLimitReached, recordPolarUsage } from "@/lib/polar/usage";
 import {
@@ -47,6 +49,7 @@ export class MediaRefusal extends Error {
 /** The code to say for anything that went wrong; the rest is only logged. */
 export function mediaFailureCode(error: unknown): shared.MediaErrorCode {
     if (error instanceof MediaRefusal || error instanceof providers.MediaError) return error.code;
+    if (ruleStopOf(error)?.code === "rule_blocked") return "rule";
     console.error("polar media: failed", error instanceof Error ? error.message : error);
     return "failed";
 }
@@ -148,6 +151,18 @@ async function ready(
         throw new MediaRefusal("limit");
     }
     return { model, apiKey: credential.secret, payer, keyId: credential.keyId ?? null };
+}
+
+/** The words as the AI rules let them out. What they hid is not kept either:
+ *  a video taken up after a restart sends the stored words. */
+async function allowedWords(userId: string, { model }: Ready, prompt: string): Promise<string> {
+    const [words] = await guardTexts(
+        { userId, provider: model.provider, model: model.model, surface: model.kind },
+        [prompt]
+    ).catch((error: unknown) => {
+        throw new MediaRefusal(mediaFailureCode(error));
+    });
+    return words ?? prompt;
 }
 
 async function admit(userId: string, kind: catalog.MediaKind): Promise<void> {
@@ -336,18 +351,19 @@ export async function generatePicture(
     const settings = await mediaSettings(actor.userId);
     const use = await ready(actor, { kind: "image" }, [input.model, settings.imageModel]);
     await admit(actor.userId, "image");
+    const prompt = await allowedWords(actor.userId, use, input.prompt);
     const row = await begin(actor.userId, {
         kind: "image",
         operation: "generate",
         inChat: input.inChat === true,
         provider: use.model.provider,
         model: use.model.model,
-        prompt: input.prompt,
+        prompt,
         aspect: input.aspect,
         threadId: input.threadId
     });
     return makePicture(actor, use, row, {
-        prompt: input.prompt,
+        prompt,
         aspect: input.aspect,
         signal: input.signal
     });
@@ -394,6 +410,7 @@ export async function editPicture(
         `${parent.provider}/${parent.model}`
     ]);
     await admit(actor.userId, "image");
+    const prompt = await allowedWords(actor.userId, use, input.prompt);
     const source = drawn ?? (await fileOf(actor.userId, parent.attachmentId));
     const row = await begin(
         actor.userId,
@@ -403,14 +420,14 @@ export async function editPicture(
             inChat: input.inChat === true,
             provider: use.model.provider,
             model: use.model.model,
-            prompt: input.prompt,
+            prompt,
             aspect: parent.aspect,
             threadId: input.threadId ?? parent.threadId
         },
         parent
     );
     return makePicture(actor, use, row, {
-        prompt: input.prompt,
+        prompt,
         aspect: null,
         source,
         mask: use.model.mask ? mask : null,
@@ -482,6 +499,7 @@ export async function startVideo(
     const settings = await mediaSettings(actor.userId);
     const use = await ready(actor, { kind: "video" }, [input.model, settings.videoModel]);
     await admit(actor.userId, "video");
+    const prompt = await allowedWords(actor.userId, use, input.prompt);
     const aspect =
         input.aspect && catalog.VIDEO_ASPECTS.includes(input.aspect) ? input.aspect : "16:9";
     const row = await begin(actor.userId, {
@@ -489,7 +507,7 @@ export async function startVideo(
         operation: "generate",
         provider: use.model.provider,
         model: use.model.model,
-        prompt: input.prompt,
+        prompt,
         aspect,
         seconds: input.seconds ?? catalog.VIDEO_SECONDS_DEFAULT,
         threadId: input.threadId ?? source?.threadId ?? null

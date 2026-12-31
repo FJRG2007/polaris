@@ -11,7 +11,8 @@ const state = vi.hoisted(() => ({
     dropped: [] as string[],
     held: new Map<string, string>([["xai", "own"]]),
     requests: 0,
-    cancelDuring: false
+    cancelDuring: false,
+    rule: (text: string): string => text
 }));
 
 const matches = (row: Row, where: Row): boolean =>
@@ -60,6 +61,9 @@ vi.mock("@polaris/db", () => ({
     }
 }));
 vi.mock("@/lib/rate-limit-service", () => ({ rateLimit: async () => ({ ok: true }) }));
+vi.mock("@/lib/polar/rules/guard", () => ({
+    guardTexts: async (_input: unknown, texts: string[]) => texts.map(state.rule)
+}));
 vi.mock("@/lib/polar/usage", () => ({
     polarLimitReached: async () => null,
     recordPolarUsage: async (row: Row) => void state.usage.push(row)
@@ -88,6 +92,7 @@ vi.mock("@/lib/polar/media/providers", async (original) => ({
 }));
 
 import * as service from "@/lib/polar/media/service";
+import { blocked } from "@/lib/polar/rules/errors";
 import { shownOnCard } from "@/lib/polar/media/shared";
 
 const me = { userId: "me" };
@@ -101,6 +106,7 @@ beforeEach(() => {
     state.dropped.length = 0;
     state.requests = 0;
     state.cancelDuring = false;
+    state.rule = (text) => text;
 });
 
 describe("making a picture", () => {
@@ -122,6 +128,16 @@ describe("making a picture", () => {
         await expect(make()).rejects.toMatchObject({ code: "no_model" });
         expect(state.requests).toBe(0);
         state.held = new Map([["xai", "own"]]);
+    });
+
+    it("sends the words as the AI rules leave them, and nothing they stop", async () => {
+        state.rule = (text) => text.replace("a fox", "[ANIMAL_1]");
+        expect((await make()).prompt).toBe("[ANIMAL_1]");
+        state.rule = () => {
+            throw blocked({ id: "r", name: "Animals", definition: { message: "" } });
+        };
+        await expect(make()).rejects.toMatchObject({ code: "rule" });
+        expect(state.requests).toBe(1);
     });
 
     it("stops at the number that may run at once", async () => {

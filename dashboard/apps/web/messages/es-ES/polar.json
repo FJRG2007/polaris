@@ -5702,6 +5702,7 @@
             "limit": "Has llegado al límite de uso de la clave compartida.",
             "rate": "Demasiado de golpe. Prueba en unos minutos.",
             "busy_jobs": "Espera a que termine alguno de los que están en marcha.",
+            "rule": "Una de tus reglas de IA lo ha parado. Cambia la descripción y vuelve a probar.",
             "not_found": "Esto se ha eliminado.",
             "invalid": "No se han podido leer las marcas. Quítalas y prueba otra vez.",
             "too_large": "El archivo es demasiado grande.",
