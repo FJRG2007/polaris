@@ -280,8 +280,9 @@ import { PolarShareDialog } from "@/components/polar/polar-sharing";
 import type { PolarMark } from "@/lib/polar/answer-feedback";
 import type { PolarRefine } from "@/lib/polar/prompt";
 import * as answerActions from "@/components/polar/polar-answer-actions";
-import { VoiceCall, type VoiceNotice } from "@/components/polar/polar-voice";
-import { LiveVoiceCall } from "@/components/polar/live-voice-call";
+import { PolarCall } from "@/components/polar/polar-call";
+import { readsImages } from "@/lib/polar/router/capabilities";
+import type { VoiceNotice } from "@/components/polar/polar-voice";
 import {
     SkillTrialBar,
     trialFromAddress,
@@ -642,6 +643,14 @@ async function checkMentions(mentions: readonly Mention[]): Promise<string | nul
     return data?.message ?? "";
 }
 
+/** Whether the chat's model reads images. Automatic picks one that does. */
+function chatReadsImages(providers: ModelSelectorProvider[] | null, choice: ModelChoice | null): boolean {
+    const model = providers
+        ?.find((provider) => provider.provider === choice?.provider)
+        ?.models.find((entry) => entry.model === choice?.model);
+    return !model || readsImages({ inputs: (model as { inputs?: string[] }).inputs ?? [], attachment: model.attachment ?? false });
+}
+
 export function PolarChat({
     onClose,
     fullPage = false,
@@ -716,6 +725,10 @@ export function PolarChat({
             });
     }, []);
     const [voiceNotice, setVoiceNotice] = useState<VoiceNotice | null>(null);
+    /** Where a call's full screen goes: the chat itself. */
+    const [callHost, setCallHost] = useState<HTMLDivElement | null>(null);
+    /** What the camera or screen showed when the turn about to go was said. */
+    const frameTurn = useRef<string | null>(null);
     const [inCall, setInCall] = useState(false);
     /** This call went on by transcription though live voice was on offer. */
     const [transcribedCall, setTranscribedCall] = useState(false);
@@ -989,8 +1002,11 @@ export function PolarChat({
                     const context =
                         pageTurn.current ?? (live.current.pageOn ? live.current.context : null);
                     pageTurn.current = null;
+                    const frame = frameTurn.current;
+                    frameTurn.current = null;
                     return {
                         body: {
+                            ...(frame ? { frame } : {}),
                             threadId: live.current.threadId,
                             // The clock this browser runs on, for a person on the automatic zone.
                             timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || null,
@@ -2359,11 +2375,13 @@ export function PolarChat({
     });
 
     /** What was said in voice mode, sent as the next message of this thread. */
-    const sendSpoken = async (text: string) => {
+    const sendSpoken = async (text: string, frame: string | null = null) => {
         if (!live.current.choice) return;
         if (chat.status === "submitted" || chat.status === "streaming") await stopAnswer();
         turnChoice.current = null;
         setLastApproved(false);
+        // The picture goes with this turn alone, and is not kept in the chat.
+        frameTurn.current = frame;
         void chat.sendMessage(withScreen({ text }));
     };
 
@@ -2780,38 +2798,28 @@ export function PolarChat({
                     onClear={() => void clearGoal()}
                 />
             ) : null}
-            {inCall && voice.realtime && !transcribedCall ? (
-                <LiveVoiceCall
+            {inCall ? (
+                <PolarCall
+                    host={callHost}
+                    live={!!voice.realtime}
+                    transcribed={transcribedCall}
+                    onTranscribed={setTranscribedCall}
                     threadId={threadId}
                     temporary={temporary}
                     projectId={newProject}
                     provider={choice?.provider ?? null}
                     messages={chat.messages}
                     status={chat.status}
-                    onSend={(text) => void sendSpoken(text)}
+                    chatSees={chatReadsImages(providers, choice)}
+                    onSend={(text, frame) => void sendSpoken(text, frame)}
                     onSaved={(said) => chat.setMessages((list) => [...list, ...said])}
-                    onTranscribed={() => setTranscribedCall(true)}
-                    onEnd={() => {
-                        setInCall(false);
-                        requestAnimationFrame(() => textarea.current?.focus());
-                    }}
-                />
-            ) : inCall ? (
-                // Above the box, which stays in use under it.
-                <VoiceCall
-                    mode={{
-                        live: !!voice.realtime,
-                        onLive: () => setTranscribedCall(false)
-                    }}
-                    messages={chat.messages}
-                    status={chat.status}
+                    onAttach={(file) => addFiles([file])}
                     speech={voice.speech}
                     payer={choice?.payer}
                     transcriber={voice.transcriber}
                     transcribers={voice.transcribers}
                     onTranscriber={chooseTranscriber}
                     tools={tools}
-                    onSend={(text) => void sendSpoken(text)}
                     onStop={stopTurn}
                     onApprove={(id, approved) => {
                         setLastApproved(approved);
@@ -3074,7 +3082,7 @@ export function PolarChat({
     );
 
     return (
-        <div className="relative flex h-full min-h-0 min-w-0 flex-1" {...dropHandlers}>
+        <div ref={setCallHost} className="relative flex h-full min-h-0 min-w-0 flex-1" {...dropHandlers}>
             {dragging ? (
                 // The whole chat takes the drop, so it is the whole chat that says so.
                 <div
