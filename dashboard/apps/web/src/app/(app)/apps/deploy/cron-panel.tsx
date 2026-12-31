@@ -15,6 +15,7 @@ import { CronScheduleField, browserTimeZone } from "@/components/cron-schedule-f
 import * as core from "@polaris/core";
 import { useProjectCan } from "./access-context";
 import { relativeTime } from "@/lib/relative-time";
+import { useCronWords } from "@/components/use-cron-words";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useEffect, useMemo, useState, useTransition } from "react";
@@ -129,6 +130,7 @@ function StatusChip({ status }: { status: string | null }) {
 }
 
 export function CronPanel({ applicationId }: { applicationId: string }) {
+    const words = useCronWords();
     const t = useTranslations("deployConfig");
     const can = useProjectCan();
     const manage = can("console.use");
@@ -246,7 +248,7 @@ export function CronPanel({ applicationId }: { applicationId: string }) {
                                             {cron.name}
                                         </span>
                                         <span className="block truncate text-xs text-muted-foreground">
-                                            {cron.scheduleText}
+                                            {words(cron.schedule)}
                                             {cron.timezone !== "UTC"
                                                 ? // i18n-ignore: a time zone name
                                                   ` (${cron.timezone})`

@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import * as core from "@polaris/core";
 import { Input, TimeZoneSelect, cn } from "@polaris/ui";
+import { useCronWords } from "@/components/use-cron-words";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
@@ -49,6 +50,7 @@ export function CronScheduleField({
 }) {
     const t = useTranslations("deployConfig");
     const format = useDisplayFormat();
+    const words = useCronWords();
     const next = useMemo(() => {
         try {
             return core.nextCronRun(core.parseCron(schedule), new Date(), timezone || "UTC");
@@ -97,7 +99,7 @@ export function CronScheduleField({
                 <span className="text-xs text-danger">{error}</span>
             ) : (
                 <span className="text-xs text-muted-foreground">
-                    {core.describeCron(schedule)}
+                    {words(schedule)}
                     {next ? t("cron.next", { when: format.dateTime(next.toISOString()) }) : ""}
                 </span>
             )}

@@ -4,6 +4,7 @@ import { AgentLogo } from "@/components/logos";
 import Link from "next/link";
 import { runAction } from "@/lib/run-action";
 import { relativeTime } from "@/lib/relative-time";
+import { useCronWords } from "@/components/use-cron-words";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Plus } from "lucide-react";
@@ -35,6 +36,7 @@ interface Draft {
 export function RepoSchedulesSection({ repoId }: { repoId: string }) {
     const t = useTranslations("agents");
     const format = useDisplayFormat();
+    const words = useCronWords();
     const [rows, setRows] = useState<SessionScheduleView[] | undefined>(undefined);
     const [agents, setAgents] = useState<{ id: string; label: string }[]>([]);
     const [draft, setDraft] = useState<Draft | null>(null);
@@ -230,7 +232,7 @@ export function RepoSchedulesSection({ repoId }: { repoId: string }) {
                             >
                                 {t("repoSchedules.summary", {
                                     agent: agentLabel(row.cli),
-                                    when: row.scheduleText,
+                                    when: words(row.schedule),
                                     zone: row.timezone
                                 })}
                                 {row.enabled && row.nextRunAt ? (
