@@ -18,6 +18,7 @@
 
 import { appBaseUrl } from "@/lib/domain-service";
 import * as oauth from "@/lib/polar/connectors/oauth";
+import * as context from "@/lib/polar/connectors/context";
 import * as store from "@/lib/polar/connectors/store";
 import { hostAllowed } from "@/lib/polar/connectors/shared";
 import { connectorFetch } from "@/lib/polar/connectors/fetch";
@@ -359,4 +360,96 @@ export async function finishSignIn(
     }
     await checkConnector(ownerId, id);
     return id;
+}
+
+/** How long one prompt or resource call may take. */
+const CONTEXT_TIMEOUT_MS = 10_000;
+/** How long a server's prompt and resource lists are reused. */
+const CONTEXT_TTL_MS = 60_000;
+/** Lists kept at once, oldest out first. */
+const CONTEXT_CACHE_MOST = 500;
+
+export interface ConnectorContext {
+    prompts: context.ConnectorPrompt[];
+    resources: context.ConnectorResource[];
+}
+
+const contextCache = new Map<string, { at: number; value: Promise<ConnectorContext> }>();
+
+/** The connector a person may use right now: theirs, on, on an allowed host. */
+async function usableConnector(ownerId: string, id: string) {
+    const found = await store.ownConnector(ownerId, id);
+    if (!found || !found.row.enabled) throw new ConnectorError("failed");
+    return { found, policy: await store.connectorPolicy() };
+}
+
+async function readContext(ownerId: string, id: string): Promise<ConnectorContext> {
+    const { found, policy } = await usableConnector(ownerId, id);
+    return withClient(found, policy, async (client) => {
+        const offers = client.getServerCapabilities();
+        const options = { timeout: CONTEXT_TIMEOUT_MS };
+        const list = (
+            method: "listPrompts" | "listResources" | "listResourceTemplates",
+            key: string
+        ) =>
+            context.readPages(
+                (cursor) => client[method](cursor ? { cursor } : undefined, options),
+                key
+            );
+        // A server may declare a capability and still not answer one of its
+        // lists; what it does answer is kept.
+        const none = () => [] as unknown[];
+        const [prompts, resources, templates] = await Promise.all([
+            offers?.prompts ? list("listPrompts", "prompts").catch(none) : none(),
+            offers?.resources ? list("listResources", "resources").catch(none) : none(),
+            offers?.resources ? list("listResourceTemplates", "resourceTemplates").catch(none) : none()
+        ]);
+        return {
+            prompts: context.toPrompts(prompts),
+            resources: context.toResources(resources, templates)
+        };
+    });
+}
+
+/**
+ * The prompts and resources of one of the person's connectors, cached briefly
+ * so typing in a menu does not reconnect on every letter. A failure is not
+ * cached. Who may use it is checked before the cache answers.
+ */
+export async function connectorContext(ownerId: string, id: string): Promise<ConnectorContext> {
+    const { found, policy } = await usableConnector(ownerId, id);
+    if (!hostAllowed(found.row.url, policy.hosts)) throw new ConnectorError("host");
+    const key = `${ownerId}:${id}:${found.row.url}`;
+    const held = contextCache.get(key);
+    if (held && Date.now() - held.at < CONTEXT_TTL_MS) return held.value;
+    const value = readContext(ownerId, id);
+    contextCache.delete(key);
+    contextCache.set(key, { at: Date.now(), value });
+    const oldest = contextCache.keys().next().value;
+    if (contextCache.size > CONTEXT_CACHE_MOST && oldest !== undefined) contextCache.delete(oldest);
+    value.catch(() => contextCache.delete(key));
+    return value;
+}
+
+export async function getConnectorPrompt(
+    ownerId: string,
+    id: string,
+    name: string,
+    args: Record<string, string>
+): Promise<unknown> {
+    const { found, policy } = await usableConnector(ownerId, id);
+    return withClient(found, policy, (client) =>
+        client.getPrompt({ name, arguments: args }, { timeout: CONTEXT_TIMEOUT_MS })
+    );
+}
+
+export async function readConnectorResource(
+    ownerId: string,
+    id: string,
+    uri: string
+): Promise<unknown> {
+    const { found, policy } = await usableConnector(ownerId, id);
+    return withClient(found, policy, (client) =>
+        client.readResource({ uri }, { timeout: CONTEXT_TIMEOUT_MS })
+    );
 }
