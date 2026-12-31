@@ -13,6 +13,8 @@ inputs:
 outputs:
   label:
     description: The self-hosted label to run on, or empty for GitHub's machines.
+  vm_label:
+    description: The label for jobs that need a container engine, or empty for GitHub's machines.
 runs:
   using: node24
   main: pick.mjs

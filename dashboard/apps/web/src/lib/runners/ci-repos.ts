@@ -27,12 +27,14 @@ const API = "https://api.github.com";
 const MAX_WORKFLOWS = 30;
 const RENEW_EVERY_MS = 5 * 60 * 1000;
 
-/** A repository a contained pool with a `polaris` label serves. */
+/** A repository a contained or virtual-machine pool with a `polaris` label serves. */
 export interface CiRepo {
     readonly key: string;
     readonly owner: string;
     readonly repo: string;
     readonly label: string;
+    /** The label of a virtual-machine pool serving it, or null. */
+    readonly vmLabel: string | null;
     /** Whether a pool serving it is on and reaching its machine. */
     readonly up: boolean;
     readonly free: number;
@@ -41,7 +43,7 @@ export interface CiRepo {
 
 export async function listCiRepos(ownerId?: string): Promise<CiRepo[]> {
     const pools = await prisma.runnerPool.findMany({
-        where: { isolation: "container", ...(ownerId ? { ownerId } : {}) },
+        where: { isolation: { in: ["container", "vm"] }, ...(ownerId ? { ownerId } : {}) },
         include: {
             targets: { orderBy: { key: "asc" } },
             jobs: { where: { state: { in: [...RUNNER_JOB_LIVE_STATES] } }, select: { state: true } }
@@ -56,13 +58,21 @@ export async function listCiRepos(ownerId?: string): Promise<CiRepo[]> {
         for (const target of pool.targets) {
             if (!target.repo) continue;
             const held = found.get(target.key);
-            if (held?.up && !up) continue;
+            const serving = up && target.blocked === null;
+            const vmLabel = pool.isolation === "vm" && serving ? label : (held?.vmLabel ?? null);
+            // A contained pool's label stays the repository's own; the machine
+            // pool is named beside it, for the jobs that need one.
+            if (held?.up && (!serving || pool.isolation === "vm")) {
+                found.set(target.key, { ...held, vmLabel });
+                continue;
+            }
             found.set(target.key, {
                 key: target.key,
                 owner: target.owner,
                 repo: target.repo,
                 label,
-                up: up && target.blocked === null,
+                vmLabel,
+                up: serving,
                 free,
                 waiting: target.queued
             });
@@ -132,6 +142,7 @@ export function leased(choice: CiChoice, repo: CiRepo, now: number): CiChoice {
     return {
         ...choice,
         label: repo.label,
+        vm: repo.vmLabel ?? undefined,
         until: repo.up ? Math.floor(now / 1000) + CI_LEASE_SECONDS : 0,
         free: repo.free,
         waiting: repo.waiting
@@ -160,7 +171,7 @@ export interface RepoWorkflow {
 /** The repository's workflow files and what could be moved in each, or null when
  *  GitHub would not say. */
 export function listWorkflows(repo: CiRepo): Promise<RepoWorkflow[] | null> {
-    return recent(`workflows:${repo.key}`, () => fetchWorkflows(repo));
+    return recent(`workflows:${repo.key}:${repo.vmLabel !== null}`, () => fetchWorkflows(repo));
 }
 
 async function fetchWorkflows(repo: CiRepo): Promise<RepoWorkflow[] | null> {
@@ -179,7 +190,7 @@ async function fetchWorkflows(repo: CiRepo): Promise<RepoWorkflow[] | null> {
                 if (!content.ok) throw new Error(`GitHub answered ${content.status}`);
                 const body = (await content.json()) as { content?: unknown };
                 const text = Buffer.from(String(body.content ?? ""), "base64").toString("utf8");
-                return { file, text, plan: planWorkflow(text) };
+                return { file, text, plan: planWorkflow(text, repo.vmLabel !== null) };
             })
         );
     } catch {
@@ -200,7 +211,7 @@ export async function openAdoption(
     if (!workflows) return { error: "github" };
     const changes = workflows.flatMap((workflow) => {
         const jobs = chosen.find((entry) => entry.file === workflow.file)?.jobs ?? [];
-        const content = adoptWorkflow(workflow.text, jobs);
+        const content = adoptWorkflow(workflow.text, jobs, repo.vmLabel !== null);
         return content === workflow.text ? [] : [{ path: `.github/workflows/${workflow.file}`, content }];
     });
     if (changes.length === 0) return { error: "nothing" };
