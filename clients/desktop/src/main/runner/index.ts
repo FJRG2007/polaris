@@ -28,13 +28,15 @@ import { ChatHost, type ClaudeSdk } from "./chat";
 import * as localModels from "./local-models";
 import * as hardware from "./hardware";
 import { LocalInstaller } from "./model-install";
+import { ComputerEngines } from "./computer-engine";
+import { createServer } from "node:net";
 import { execFile } from "node:child_process";
 import { Folders } from "./folders";
 import { createReadStream } from "node:fs";
 import * as workspace from "./workspace";
 import * as transcript from "./transcript";
 import * as snapshots from "./snapshots";
-import { copyFile, lstat, mkdir, open, readdir, readFile, realpath, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { copyFile, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import * as native from "./native-agent";
 import { RunnerConnection, type RunnerSocket, type RunnerState, type ServerFrame } from "./connection";
 import { SessionHost, type SpawnTerminal, type Terminal, type ToolchainProgressFrame } from "./sessions";
@@ -293,8 +295,18 @@ class RunnerService {
     #modelsSeen = "";
     readonly #local = new localModels.LocalChat({
         send: (frame) => this.#connection?.send(frame) ?? false,
-        lanHosts: () => this.#lanHosts
+        lanHosts: () => this.#lanHosts,
+        engines: {
+            route: async (tag, context) => {
+                // Stopped engines start again for the turn that needs them.
+                if (this.#engines.stopped) await this.#installer.ensureRunning();
+                return this.#engines.route(tag, context);
+            },
+            settingsFor: (tag) => this.#engines.settingsFor(tag)
+        }
     });
+    /** The last Ollama listing, announced while the person has the engines stopped. */
+    #ollamaListed: localModels.LocalServer | null = null;
     /** Hardware read at most this often; GPUs and RAM do not change in a session. */
     #hardware: { at: number; value: Promise<Awaited<ReturnType<typeof hardware.detectHardware>>>; } | null = null;
     #announceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -326,8 +338,42 @@ class RunnerService {
         },
         hardware: () => this.#readHardware(),
         freeDisk: (dir) => hardware.defaultFreeDisk(dir),
+        changed: () => this.#announceSoon(),
+        engines: () => this.#engines
+    });
+    readonly #engines = new ComputerEngines({
+        platform: process.platform,
+        arch: process.arch,
+        toolRoot: this.#toolRoot(),
+        modelsDirs: [this.#modelsDir(), process.env.OLLAMA_MODELS ?? join(homedir(), ".ollama", "models")],
+        fetch: (url, init) => fetch(url, init),
+        install: (root, item) =>
+            toolchain.installTool(item, { root, platform: process.platform, fetch: (url, init) => fetch(url, init), run: toolchain.spawnRun }),
+        spawn: (file, args, env) => spawnKept(file, args, env),
+        freePort,
+        gpuVendors: async () => (await this.#readHardware()).gpus.map((gpu) => gpu.vendor),
+        ollama: {
+            ensureRunning: () => this.#installer.ensureRunning(),
+            stop: () => this.#installer.stop()
+        },
+        read: (file) => readFile(file, "utf8").catch(() => null),
+        write: async (file, text) => {
+            await writeFile(`${file}.tmp`, text);
+            await rename(`${file}.tmp`, file);
+        },
+        exists: existsSync,
+        remove: (dir) => rm(dir, { recursive: true, force: true }),
+        list: (dir) => readdir(dir).catch(() => []),
+        stateFile: join(app.getPath("userData"), "local-engine.json"),
         changed: () => this.#announceSoon()
     });
+
+    /** What it serves, with its stopped Ollama's models still offered: a turn starts it again. */
+    #listed(found: localModels.LocalServer[]): localModels.LocalServer[] {
+        const own = found.find((one) => one.server === "ollama" && one.host === "loopback") ?? null;
+        if (own) this.#ollamaListed = own;
+        return !own && this.#engines.stopped && this.#ollamaListed ? [...found, this.#ollamaListed] : found;
+    }
     readonly #chat = new ChatHost({
         send: (frame) => this.#connection?.send(frame) ?? false,
         prepare: () => this.#prepareChat(),
@@ -413,6 +459,7 @@ class RunnerService {
 
     /** Stop what this app started (the managed model runtime) as it quits. */
     dispose(): void {
+        this.#engines.dispose();
         this.#installer.dispose();
     }
 
@@ -631,9 +678,10 @@ class RunnerService {
             shells: [],
             clis: ready.filter((item) => agentSet.has(item.tool)).map((item) => ({ id: item.tool, version: item.version, signedIn: "unknown" as const })),
             maxSessions: MAX_SESSIONS,
-            features: ["toolchain", "claude-chat", "workspace-read", "transcript-read", "local-models", "workspace-snapshot", "local-install", "native-agent", "hf-pull"],
+            features: ["toolchain", "claude-chat", "workspace-read", "transcript-read", "local-models", "workspace-snapshot", "local-install", "native-agent", "hf-pull", "local-engine"],
             toolchain: ready,
-            localModels: await localModels.detectLocalServers(this.#lanHosts, fetch, localModels.readableServers(this.#connection?.localServers)),
+            localModels: this.#listed(await localModels.detectLocalServers(this.#lanHosts, fetch, localModels.readableServers(this.#connection?.localServers))),
+            localEngine: await this.#engines.snapshot(),
             lanHosts: this.#lanHosts,
             hardware: await this.#readHardware(),
             ...(this.#installer.runtime() ? { localRuntime: this.#installer.runtime() } : {}),
@@ -646,6 +694,37 @@ class RunnerService {
  *  managed npm, integrity-checked like the agent CLIs. */
 /** How often the runner looks again for model servers on this computer. */
 const MODEL_WATCH_MS = 60_000;
+/** How much of a program's output is kept: enough for what it says while loading. */
+const OUTPUT_KEPT = 64 * 1024;
+
+/** A long-running program with no shell and no window, its last words kept. */
+function spawnKept(file: string, args: readonly string[], env: Record<string, string>): { kill(): void; exited: Promise<number>; output(): string; } {
+    const child = spawn(file, [...args], { env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+    let said = "";
+    const keep = (chunk: Buffer) => {
+        said = (said + chunk.toString("utf8")).slice(-OUTPUT_KEPT);
+    };
+    child.stdout?.on("data", keep);
+    child.stderr?.on("data", keep);
+    const exited = new Promise<number>((resolve) => {
+        child.once("error", () => resolve(1));
+        child.once("exit", (code) => resolve(code ?? 1));
+    });
+    return { kill: () => void child.kill(), exited, output: () => said };
+}
+
+/** A port nothing on loopback holds right now. */
+function freePort(): Promise<number> {
+    return new Promise((resolve, reject) => {
+        const server = createServer();
+        server.once("error", reject);
+        server.listen(0, "127.0.0.1", () => {
+            const address = server.address();
+            server.close(() => (typeof address === "object" && address ? resolve(address.port) : reject(new Error("no port"))));
+        });
+    });
+}
+
 /** How long the hardware reading is kept. */
 const HARDWARE_TTL_MS = 5 * 60_000;
 /** Fewest milliseconds between two capability announcements for install progress. */

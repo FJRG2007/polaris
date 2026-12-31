@@ -68,6 +68,12 @@ export interface InstallDeps {
     readonly freeDisk: (dir: string) => Promise<number | null>;
     /** Something changed: announce capabilities (throttled by the caller). */
     readonly changed: () => void;
+    /** The `local-engine` steps (`computer-engine.ts`). */
+    readonly engines?: () => {
+        load(tag: string, settings: protocol.ComputerLoadSettings, offer?: protocol.LlamaOffer): Promise<boolean>;
+        unload(tag: string): Promise<void>;
+        stop(): Promise<void>;
+    };
     readonly sleep?: (ms: number) => Promise<void>;
 }
 
@@ -226,7 +232,21 @@ export class LocalInstaller {
             else this.#drop("pull", action.tag);
             return;
         }
-        if (action.kind === "remove") return this.#remove(action.tag);
+        if (action.kind === "remove") {
+            await this.deps.engines?.().unload(action.tag);
+            return this.#remove(action.tag);
+        }
+        if (action.kind === "load") return void (await this.deps.engines?.().load(action.tag, action.settings, action.llama));
+        if (action.kind === "unload") return void (await this.deps.engines?.().unload(action.tag));
+        if (action.kind === "stop-engine") return void (await this.deps.engines?.().stop());
+    }
+
+    /** Stop the Ollama Polaris runs here; the next load or turn starts it again. */
+    async stop(): Promise<void> {
+        const serve = this.#serve;
+        this.#serve = null;
+        serve?.kill();
+        if (serve) await Promise.race([serve.exited, new Promise((resolve) => setTimeout(resolve, 5000))]);
     }
 
     /** Install (when needed) and start the runtime. True once it answers. */
@@ -356,6 +376,7 @@ export class LocalInstaller {
     }
 
     async #uninstall(withModels: boolean): Promise<void> {
+        await this.deps.engines?.().stop();
         for (const abort of this.#aborts.values()) abort.abort();
         this.#aborts.clear();
         const serve = this.#serve;
