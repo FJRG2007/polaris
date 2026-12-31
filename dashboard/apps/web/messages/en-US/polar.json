@@ -3284,6 +3284,30 @@
             "measure": "The model did not answer the measurement. Check that it is loaded."
         }
     },
+    "compareMore": {
+        "blind": "Hide model names until I pick",
+        "anonymous": "Model {letter}",
+        "instructions": "Instructions for this model",
+        "instructionsHint": "Extra instructions only this model gets",
+        "followUp": "Ask all of them a follow-up",
+        "send": "Send to all",
+        "wait": "Wait for every answer to finish",
+        "best": "Best answer",
+        "picked": "Your pick",
+        "picks": "Your picks so far",
+        "won": "{wins} of {shown}",
+        "seconds": "{seconds} s",
+        "tokens": "{count} tokens",
+        "specs": "Compare specs",
+        "specsIntro": "What each model is published to do and cost.",
+        "context": "Context",
+        "price": "Price per million tokens",
+        "reasoning": "Reasoning",
+        "images": "Reads images",
+        "free": "Free",
+        "yes": "Yes",
+        "no": "No"
+    },
     "localModels": {
         "label": "Your computers",
         "studio": {

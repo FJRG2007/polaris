@@ -3284,6 +3284,30 @@
             "measure": "El modelo no respondió a la medición. Comprueba que está cargado."
         }
     },
+    "compareMore": {
+        "blind": "Ocultar los nombres hasta que elija",
+        "anonymous": "Modelo {letter}",
+        "instructions": "Instrucciones para este modelo",
+        "instructionsHint": "Instrucciones que solo recibe este modelo",
+        "followUp": "Repregunta a todos a la vez",
+        "send": "Enviar a todos",
+        "wait": "Espera a que terminen todas las respuestas",
+        "best": "La mejor",
+        "picked": "Tu elección",
+        "picks": "Tus elecciones",
+        "won": "{wins} de {shown}",
+        "seconds": "{seconds} s",
+        "tokens": "{count} tokens",
+        "specs": "Comparar fichas",
+        "specsIntro": "Lo que cada modelo publica que hace y cuesta.",
+        "context": "Contexto",
+        "price": "Precio por millón de tokens",
+        "reasoning": "Razonamiento",
+        "images": "Lee imágenes",
+        "free": "Gratis",
+        "yes": "Sí",
+        "no": "No"
+    },
     "localModels": {
         "label": "Tus equipos",
         "studio": {

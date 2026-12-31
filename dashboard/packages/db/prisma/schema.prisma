@@ -20258,6 +20258,18 @@ model PolarLlamaRunner {
     @@index([engineId])
 }
 
+// Which answer a person picked when they compared models, one row per answer.
+model PolarCompareVote {
+    userId    String   @db.Uuid
+    threadId  String   @db.Uuid
+    model     String
+    won       Boolean
+    createdAt DateTime @default(now())
+
+    @@id([userId, threadId])
+    @@index([userId, createdAt])
+}
+
 // A published llama.cpp build whose images were found in the registry, with the
 // digest each image is pinned to.
 model PolarEngineRelease {

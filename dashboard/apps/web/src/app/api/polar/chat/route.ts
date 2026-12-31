@@ -269,6 +269,8 @@ const bodySchema = z.object({
     serversOff: z.array(z.string().max(300)).max(100).default([]),
     /** An answer asked again from its row with more detail or fewer words. */
     refine: z.enum(POLAR_REFINES).nullable().default(null),
+    /** The person's own instructions for one column of a comparison. */
+    columnPrompt: z.string().trim().max(4000).nullable().default(null),
     /** Whether the person left their connectors on for this turn. */
     connectors: z.boolean().default(true),
     /** A skill being tried before it is added: honored in a temporary chat only. */
@@ -1112,6 +1114,9 @@ export async function POST(request: Request): Promise<Response> {
             // Only on a turn asked again from an answer's row: that turn's
             // prefix is not cached, every other one is.
             refineLine(body.data.refine),
+            body.data.columnPrompt
+                ? `The person's instructions for this answer:\n${body.data.columnPrompt}`
+                : "",
             submitted.context.length > 0
                 ? `<user-prompt-submit-hook>\n${submitted.context.join("\n")}\n</user-prompt-submit-hook>`
                 : ""

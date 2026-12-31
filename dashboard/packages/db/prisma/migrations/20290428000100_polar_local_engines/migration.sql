@@ -32,3 +32,17 @@ CREATE TABLE "PolarEngineBenchmark" (
 
     CONSTRAINT "PolarEngineBenchmark_pkey" PRIMARY KEY ("engineId", "tag", "build")
 );
+
+-- Which answer a person picked when they compared models, one row per answer.
+
+CREATE TABLE "PolarCompareVote" (
+    "userId" UUID NOT NULL,
+    "threadId" UUID NOT NULL,
+    "model" TEXT NOT NULL,
+    "won" BOOLEAN NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "PolarCompareVote_pkey" PRIMARY KEY ("userId", "threadId")
+);
+
+CREATE INDEX "PolarCompareVote_userId_createdAt_idx" ON "PolarCompareVote"("userId", "createdAt");
