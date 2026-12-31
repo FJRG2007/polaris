@@ -78,7 +78,7 @@ and asks `.github/scripts/publish-superseded.mjs` whether a newer commit already
 published it. `ghcr-prune.yml` deletes nothing pushed since the oldest publish
 still running began.
 
-The price is runners: overlapping publishes each build, and none is cancelled.
+The price is runners: overlapping publishes each build, and none is canceled.
 If pushes start waiting for machines, give the workflow two concurrency lanes.
 
 ## What is left to get under 15 minutes
