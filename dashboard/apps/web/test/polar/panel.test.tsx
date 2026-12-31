@@ -314,13 +314,13 @@ describe("the / commands", () => {
         mount();
         await ready();
         slash("/");
-        // Polar's eight (with /config and /hooks), the sixteen that act on the chat (with /btw and /recap),
+        // Polar's ten (with /config, /hooks, /image and /video), the sixteen that act on the chat (with /btw and /recap),
         // then the entry that writes a new one.
-        expect(options()).toHaveLength(25);
+        expect(options()).toHaveLength(27);
         expect(screen.getByText("Keep working until a condition is met")).toBeTruthy();
         expect(options().some((option) => option?.startsWith("/btw"))).toBe(true);
         expect(options().some((option) => option?.startsWith("/recap"))).toBe(true);
-        expect(options()[24]).toMatch(/^New command/);
+        expect(options()[26]).toMatch(/^New command/);
         expect(highlighted()).toMatch(/^\/new/);
         const box = screen.getByLabelText("Message Polar");
         expect(box.getAttribute("aria-activedescendant")).toBe(
@@ -349,7 +349,7 @@ describe("the / commands", () => {
         expect(highlighted()).toMatch(/^\/tools/);
         // "/call" is not ready yet, so down from "/tools" skips it.
         fireEvent.keyDown(box, { key: "ArrowDown" });
-        expect(highlighted()).toMatch(/^\/clear/);
+        expect(highlighted()).toMatch(/^\/image/);
         fireEvent.keyDown(box, { key: "ArrowUp" });
         expect(highlighted()).toMatch(/^\/tools/);
         fireEvent.keyDown(box, { key: "Enter" });
