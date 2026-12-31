@@ -4,8 +4,9 @@
  * Hand a running Code session to another agent or model, beside the composer.
  * The picker offers the person's own sources that can sign in, the ones a start
  * offers; the server resolves the pick again and refuses one that is not
- * theirs. The switch shows at once and goes back if the server refuses it; on
- * success the new session, carrying the conversation, opens here.
+ * theirs. The switch shows at once and goes back if the server refuses it. The
+ * answer is the session that carries on: this one, or a new one when its
+ * machine could not take another agent.
  */
 
 import { useCallback, useState } from "react";

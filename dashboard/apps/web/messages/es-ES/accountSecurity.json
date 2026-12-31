@@ -1139,6 +1139,8 @@
         "guest": "Un equipo está entrando en una red de invitados con tu cuenta.",
         "pinThenPick": "Si eres tú, escribe tu PIN y elige el número que muestra la otra pantalla.",
         "pin": "Tu PIN",
+        "noPinBody": "Para aprobar aquí necesitas un PIN. Créalo ahora.",
+        "setPin": "Crear PIN",
         "deny": "No",
         "result": {
             "approved": "Aprobado.",

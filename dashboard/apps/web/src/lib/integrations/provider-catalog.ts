@@ -25,6 +25,7 @@ import { prisma, type Prisma } from "@polaris/db";
 import { forgetEndpointModels, refreshEndpointModels } from "@/lib/agents/endpoint-models";
 import { MODEL_INTEGRATIONS } from "@/lib/integrations/registry";
 import { PROVIDER_ALIASES } from "@/lib/integrations/provider-aliases";
+import { PROVIDER_ENDPOINTS } from "@/lib/polar/provider-endpoints";
 import { SPEECH_PROVIDER_SEEDS } from "@/lib/integrations/speech-providers";
 import {
     refreshProviderFeed,
@@ -465,16 +466,26 @@ const indexProviderSchema = z.object({
  * Kept: a provider with exactly one variable (more is a cloud needing several
  * credentials), not deliberately excluded, not one already curated in code, and
  * with at least one model an agent can run (tools and a context window). Its
- * default is the newest such model. Its variable must be one no provider
- * already in `taken` reads, or the second key would overwrite the first.
+ * default is the newest such model.
+ *
+ * Several providers may name the same variable: a pay-per-token API, its coding
+ * plan and its other region, each with an address of its own where the others'
+ * keys are refused. The first keeps the variable and the rest get one of their
+ * own (`ownVariable`), or the second key would overwrite the first. One that
+ * also answers at an address already listed is the same provider twice.
  */
 export function parseProviderIndex(
     payload: unknown,
-    taken: { slugs: ReadonlySet<string>; envVars: ReadonlySet<string> }
+    taken: {
+        slugs: ReadonlySet<string>;
+        envVars: ReadonlySet<string>;
+        baseUrls?: ReadonlySet<string>;
+    }
 ): ModelProviderSeed[] {
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) return [];
     const out: ModelProviderSeed[] = [];
     const envVars = new Set(taken.envVars);
+    const baseUrls = new Set(taken.baseUrls);
     for (const raw of Object.values(payload as Record<string, unknown>)) {
         if (out.length >= INDEX_MAX_PROVIDERS) break;
         const parsed = indexProviderSchema.safeParse(raw);
@@ -483,8 +494,12 @@ export function parseProviderIndex(
         if (provider.env.length !== 1) continue;
         if (INDEX_EXCLUDED.has(provider.id) || BUILTIN_INDEX_IDS.has(provider.id)) continue;
         if (taken.slugs.has(provider.id)) continue;
-        const envVar = provider.env[0]!;
-        if (envVars.has(envVar)) continue;
+        const baseUrl = provider.api?.replace(/\/+$/, "");
+        const shared = envVars.has(provider.env[0]!);
+        // Without an address there is nothing to tell the two apart by.
+        if (shared && (!baseUrl || baseUrls.has(baseUrl))) continue;
+        const envVar = shared ? ownVariable(provider.id, envVars) : provider.env[0]!;
+        if (!envVar) continue;
         const best = Object.values(provider.models ?? {})
             .map((model) => indexModelSchema.safeParse(model))
             .filter((model) => model.success)
@@ -499,6 +514,7 @@ export function parseProviderIndex(
                   ? "anthropic"
                   : undefined;
         envVars.add(envVar);
+        if (baseUrl) baseUrls.add(baseUrl);
         out.push({
             slug: provider.id,
             name: provider.name,
@@ -510,10 +526,21 @@ export function parseProviderIndex(
                 label: `${best.name ?? best.id} (${provider.name})`,
                 slug: `${provider.id}/${best.id}`
             },
-            ...(wire && provider.api ? { baseUrl: provider.api.replace(/\/+$/, ""), wire } : {})
+            ...(wire && baseUrl ? { baseUrl, wire } : {})
         });
     }
     return out;
+}
+
+/** A variable for a provider whose own is taken, named after its id so the same
+ *  provider gets the same one from every download. Null when that is taken too. */
+function ownVariable(id: string, taken: ReadonlySet<string>): string | null {
+    const stem = id
+        .toUpperCase()
+        .replace(/[^A-Z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, "");
+    const name = `${/^[0-9]/.test(stem) ? "AI_" : ""}${stem}_API_KEY`;
+    return taken.has(name) ? null : name;
 }
 
 export type IndexDownload =
@@ -580,7 +607,7 @@ export async function storeProviderIndex(
 ): Promise<{ ok: boolean; providers: number; error?: string }> {
     const others = await prisma.modelProviderEntry.findMany({
         where: { source: { not: "index" } },
-        select: { slug: true, envVar: true },
+        select: { slug: true, envVar: true, baseUrl: true },
         take: INDEX_MAX_PROVIDERS + 2000
     });
     const taken = {
@@ -596,6 +623,12 @@ export async function storeProviderIndex(
                 ...Object.values(BUILTIN_ENV),
                 ...SPEECH_PROVIDER_SEEDS.map((s) => s.envVar)
             ].filter(Boolean)
+        ),
+        baseUrls: new Set(
+            [
+                ...others.map((row) => row.baseUrl),
+                ...Object.values(PROVIDER_ENDPOINTS).map((endpoint) => endpoint.baseUrl)
+            ].filter((url): url is string => Boolean(url))
         )
     };
     const providers = parseProviderIndex(payload, taken);

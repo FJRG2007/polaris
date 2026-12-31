@@ -154,6 +154,33 @@ describe("the public index", () => {
         expect(rows.map((row) => row.slug)).toEqual([]);
     });
 
+    it("lists a plan or a region that shares its key variable with another provider", () => {
+        const entry = (id: string, api?: string) => ({
+            id,
+            name: id,
+            env: ["ACME_KEY"],
+            npm: "@ai-sdk/openai-compatible",
+            ...(api ? { api } : {}),
+            models: { m: model }
+        });
+        const rows = catalog.parseProviderIndex(
+            {
+                acme: entry("acme", "https://api.acme.example/v1"),
+                "acme-coding-plan": entry("acme-coding-plan", "https://api.acme.example/plan/v1/"),
+                "9acme-cn": entry("9acme-cn", "https://api.acme.example.cn/v1"),
+                "acme-again": entry("acme-again", "https://api.acme.example/v1/"),
+                "acme-nowhere": entry("acme-nowhere"),
+                "acme-known": entry("acme-known", "https://known.example/v1")
+            },
+            { ...taken, baseUrls: new Set(["https://known.example/v1"]) }
+        );
+        expect(rows.map((row) => [row.slug, row.envVar, row.baseUrl])).toEqual([
+            ["acme", "ACME_KEY", "https://api.acme.example/v1"],
+            ["acme-coding-plan", "ACME_CODING_PLAN_API_KEY", "https://api.acme.example/plan/v1"],
+            ["9acme-cn", "AI_9ACME_CN_API_KEY", "https://api.acme.example.cn/v1"]
+        ]);
+    });
+
     it("stores nothing from a download that carried nothing usable", async () => {
         const result = await catalog.storeProviderIndex({ junk: { id: 1 } }, null);
         expect(result.ok).toBe(false);

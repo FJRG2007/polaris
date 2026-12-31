@@ -350,11 +350,12 @@ export const homeAssistantDriver: DeviceDriver = {
     /** Every entity change, as Home Assistant pushes it over its WebSocket. An
      *  air unit's sensors are entities of their own and are caught by the
      *  next turn instead. */
-    async listen(credentials, changed, signal) {
+    async listen(credentials, changed, signal, live) {
         await ha.listenHomeAssistant(
             homeOf(credentials),
             (entityId) => changed([entityId]),
-            signal
+            signal,
+            () => live(true)
         );
     },
 
