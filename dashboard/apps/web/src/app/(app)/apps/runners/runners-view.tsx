@@ -21,6 +21,7 @@
 import Link from "next/link";
 import { Notice } from "./notice";
 import { PoolDialog } from "./pool-dialog";
+import { ResourcesDialog } from "./resources-dialog";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import type { LocalServer } from "./pool-dialog";
@@ -279,6 +280,7 @@ function PoolCard({
                         </>
                     ) : (
                         <>
+                            <ResourcesDialog pool={pool} />
                             {many ? (
                                 <Button
                                     size="icon"
