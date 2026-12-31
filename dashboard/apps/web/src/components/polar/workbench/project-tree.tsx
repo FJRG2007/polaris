@@ -47,7 +47,7 @@ const FOLDED_KEY = "polar.bench.folded";
 /** Sessions a project shows before "Show more". */
 const SHOWN = 8;
 
-const ACTION =
+export const SIDE_ACTION =
     "inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/[0.08] hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [@media(pointer:coarse)]:size-11 [&_svg]:size-3.5";
 
 export interface OpenFromList {
@@ -57,7 +57,7 @@ export interface OpenFromList {
 /** A sidebar section's heading, which stays in view while its rows scroll. */
 export function SideHeading({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
     return (
-        <div className="sticky top-0 z-10 flex h-8 items-center gap-0.5 bg-surface ps-2 pe-1 text-[0.8125rem] font-medium text-muted-foreground">
+        <div className="sticky top-0 z-10 flex h-8 items-center gap-0.5 bg-muted ps-2 pe-1 text-[0.8125rem] font-medium text-muted-foreground">
             <span className="min-w-0 flex-1 truncate">{children}</span>
             {actions}
         </div>
@@ -122,7 +122,7 @@ export function ProjectTree({
                             <ui.DropdownMenuTrigger asChild>
                                 <button
                                     type="button"
-                                    className={ACTION}
+                                    className={SIDE_ACTION}
                                     aria-label={t("bench.sort.title")}
                                     title={t("bench.sort.title")}
                                 >
@@ -162,7 +162,7 @@ export function ProjectTree({
                         {canManage ? (
                             <button
                                 type="button"
-                                className={ACTION}
+                                className={SIDE_ACTION}
                                 aria-label={t("code.newTask")}
                                 title={t("code.newTask")}
                                 onClick={onNew}
@@ -413,7 +413,7 @@ function SessionCard({
                         )}
                         <span className="relative flex shrink-0 items-center justify-end">
                             <span className="flex items-center gap-1.5 text-[0.6875rem] text-muted-foreground group-focus-within/card:opacity-0 group-hover/card:opacity-0 [@media(pointer:coarse)]:pe-10 [@media(pointer:coarse)]:opacity-100">
-                                {busy ? null : <RelativeTime iso={row.lastAt ?? row.createdAt} formatStyle="narrow" />}
+                                {busy ? null : <RelativeTime iso={row.lastAt ?? row.createdAt} micro />}
                                 {state === "off" || state === "done" ? null : <StateMark state={state} />}
                             </span>
                             <ui.DropdownMenu>
@@ -422,7 +422,7 @@ function SessionCard({
                                         type="button"
                                         aria-label={t("history.options")}
                                         className={ui.cn(
-                                            ACTION,
+                                            SIDE_ACTION,
                                             "absolute -end-1 z-[1] opacity-0 focus-visible:opacity-100 group-hover/card:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100"
                                         )}
                                     >

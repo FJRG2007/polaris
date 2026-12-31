@@ -49,7 +49,7 @@ export function WorkbenchDock({
     const session = thread?.view ?? null;
     const branch = thread?.session.branch ?? "";
     return (
-        <div data-code-theme={theme} className="flex h-full min-h-0 min-w-0 flex-col bg-surface">
+        <div data-code-theme={theme} className="flex h-full min-h-0 min-w-0 flex-col bg-muted">
             <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border px-2 [@media(pointer:coarse)]:h-12">
                 <div role="tablist" aria-label={t("bench.dock.title")} className="flex min-w-0 flex-1 gap-1">
                     {DOCK_VIEWS.map((each) => {

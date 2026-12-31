@@ -41,6 +41,13 @@ export function marksFrom(body: unknown): PolarRunMarks {
     return marks;
 }
 
+const changed = new Set<() => void>();
+
+/** Says a chat started or stopped answering, for a list drawn somewhere else. */
+export function runsChanged(): void {
+    for (const read of changed) read();
+}
+
 /**
  * The marks, read while `enabled`. `nudge` changes when the open chat starts
  * or stops answering, so its own mark follows it without waiting for a poll.
@@ -72,10 +79,12 @@ export function usePolarRuns(enabled: boolean, nudge: unknown): PolarRunMarks {
             void read();
         };
         void read();
+        changed.add(onVisible);
         document.addEventListener("visibilitychange", onVisible);
         return () => {
             gone = true;
             clearTimeout(timer);
+            changed.delete(onVisible);
             document.removeEventListener("visibilitychange", onVisible);
         };
     }, [enabled, nudge]);
