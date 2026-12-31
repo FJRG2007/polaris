@@ -2,12 +2,14 @@
  * Names the main process's units of work (`current-task.ts`) from a few central
  * places instead of at every call site: timers, event listeners, and the calls
  * that are synchronous even when asked for from an `async` function (files,
- * starting a program, the shell, the system's credential store).
+ * starting a program, the shell, the system's credential store), with what a
+ * started program or an opened socket answers later.
  *
  * IPC handlers are named by `ipc-watch.ts`. Free of Electron - `task-install.ts`
  * hands it Electron's objects - so the tests run it on their own.
  */
 
+import { EventEmitter } from "node:events";
 import { runTask } from "./current-task";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- wraps functions of any shape.
@@ -23,14 +25,22 @@ function keeping<T extends AnyFunction>(original: AnyFunction, wrapper: T): T {
     return wrapper;
 }
 
-/** Each of `methods` on `target`, named while it runs. One that cannot be replaced is left as it is. */
-export function labelCalls(target: object, methods: readonly string[], name: (method: string, args: readonly unknown[]) => string): void {
+/**
+ * Each of `methods` on `target`, named while it runs. One that cannot be replaced
+ * is left as it is. With `later`, what the call leads to is named too: a callback
+ * it is given, and the listeners of the process or socket it returns.
+ */
+export function labelCalls(target: object, methods: readonly string[], name: (method: string, args: readonly unknown[]) => string, later?: (args: readonly unknown[]) => string): void {
     const bag = target as Record<string, unknown>;
     for (const method of methods) {
         const original = bag[method];
         if (typeof original !== "function") continue;
         const wrapper = keeping(original as AnyFunction, function (this: unknown, ...args: unknown[]) {
-            return runTask(name(method, args), () => (original as AnyFunction).apply(this, args));
+            const prefix = later?.(args);
+            const passed = prefix === undefined ? args : args.map((arg) => (typeof arg === "function" ? labelCallback(arg as AnyFunction, `${prefix}:callback`) : arg));
+            const result: unknown = runTask(name(method, args), () => (original as AnyFunction).apply(this, passed));
+            if (prefix !== undefined) labelOpened(result, prefix);
+            return result;
         });
         try {
             bag[method] = wrapper;
@@ -40,13 +50,28 @@ export function labelCalls(target: object, methods: readonly string[], name: (me
     }
 }
 
+function labelCallback(callback: AnyFunction, name: string): AnyFunction {
+    return function (this: unknown, ...args: unknown[]) {
+        return runTask(name, () => callback.apply(this, args));
+    };
+}
+
+/** The listeners of a started process and its output, or of a socket. */
+function labelOpened(opened: unknown, prefix: string): void {
+    if (!(opened instanceof EventEmitter)) return;
+    labelEvents(opened, prefix);
+    const { stdout, stderr } = opened as { stdout?: unknown; stderr?: unknown; };
+    if (stdout instanceof EventEmitter) labelEvents(stdout, `${prefix}:stdout`);
+    if (stderr instanceof EventEmitter) labelEvents(stderr, `${prefix}:stderr`);
+}
+
 /** The programs this app starts itself; anything else (a person's own) is not named. */
 const KNOWN_PROGRAMS = new Set(["powershell", "pwsh", "reg", "tasklist", "cmd", "explorer", "docker", "git", "schtasks", "adb", "tar", "claude"]);
 
-/** `spawn:powershell`, from a command that may be a whole path. */
-export function programTask(command: unknown): string {
+/** `spawn:powershell`, from a command that may be a whole path; `child:powershell` for what it answers. */
+export function programTask(command: unknown, kind: "spawn" | "child" = "spawn"): string {
     const base = typeof command === "string" ? (command.split(/[\\/]/).pop() ?? "").toLowerCase().replace(/\.exe$/, "") : "";
-    return `spawn:${KNOWN_PROGRAMS.has(base) ? base : "other"}`;
+    return `${kind}:${KNOWN_PROGRAMS.has(base) ? base : "other"}`;
 }
 
 /** `index.js:812`: the bundle's line that asked, from a stack's first frame. */

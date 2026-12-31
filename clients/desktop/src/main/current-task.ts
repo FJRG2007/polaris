@@ -62,9 +62,9 @@ export function runTask<T>(name: string, work: () => T, now: () => number = () =
     }
 }
 
-/** The longest unit since the last ask, then a fresh count. */
+/** The longest unit since the last ask, its name cut as the shared one is, then a fresh count. */
 export function takeSlowestTask(): { readonly task: string; readonly ms: number; } | null {
     const taken = slowest;
     slowest = null;
-    return taken;
+    return taken && { task: taken.task.slice(-TASK_NAME_BYTES), ms: taken.ms };
 }

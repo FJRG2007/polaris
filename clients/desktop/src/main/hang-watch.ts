@@ -12,8 +12,10 @@
  *
  * Both lines carry `task=`, the unit of work that held the thread when it was
  * found stuck (`current-task.ts`), and `last=`, the last one before it that took
- * a while. `task=none` is time spent outside every named unit: after an `await`,
- * in Electron or Chromium themselves, or collecting memory.
+ * a while. `task=none` is time spent outside every named unit, which does not
+ * clear the app's own code: after an `await`, a callback nothing names (sockets
+ * accepted by a server, responses, file streams, `webRequest`, protocols, menus),
+ * Electron or Chromium themselves, or collecting memory.
  *
  * A watcher that was itself paused - the computer asleep - starts its count
  * over instead of calling the main process stuck.

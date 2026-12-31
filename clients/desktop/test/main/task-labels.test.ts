@@ -1,8 +1,11 @@
 /** The names put on the main process's work for the hang watcher. */
 
+import net from "node:net";
 import { promisify } from "node:util";
+import childProcess from "node:child_process";
 import { EventEmitter } from "node:events";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { perfValue } from "@/main/perf-log";
 import { callSite, labelCalls, labelEvents, labelTimers, programTask } from "@/main/task-labels";
 import { runTask, TASK_NAME_BYTES, TASK_SLOTS, taskBuffer, takeSlowestTask } from "@/main/current-task";
 
@@ -38,9 +41,50 @@ describe("the running task", () => {
         expect(takeSlowestTask()).toEqual({ task: "outer+inner", ms: 900 });
         expect(takeSlowestTask()).toBeNull();
     });
+
+    it("keeps the innermost end of a long name on the slowest unit too", () => {
+        let time = 0;
+        const now = () => time;
+        runTask("a".repeat(90), () => runTask("fs:readFileSync", () => void (time += 900), now), now);
+        const task = takeSlowestTask()?.task ?? "";
+        expect(task).toHaveLength(TASK_NAME_BYTES);
+        expect(task.endsWith("+fs:readFileSync")).toBe(true);
+        expect(perfValue(task)).toBe(task);
+    });
 });
 
 describe("the labels", () => {
+    it("names a program's callback, and the listeners of its process and output", async () => {
+        const target = { spawn: childProcess.spawn, execFile: childProcess.execFile };
+        labelCalls(target, ["spawn", "execFile"], (_method, args) => programTask(args[0]), (args) => programTask(args[0], "child"));
+        const answered = await new Promise<string>((resolve) => target.execFile(process.execPath, ["-e", "console.log(1)"], (_error, stdout) => resolve(`${current()}=${stdout.trim()}`)));
+        expect(answered).toMatch(/child:other:callback=1$/);
+
+        const seen = new Set<string>();
+        const child = target.spawn(process.execPath, ["-e", "console.log(1); console.error(2)"]);
+        child.stdout.on("data", () => seen.add(current()));
+        child.stderr.once("data", () => seen.add(current()));
+        await new Promise<void>((resolve) => child.once("close", () => {
+            seen.add(current());
+            resolve();
+        }));
+        expect([...seen].sort()).toEqual(["child:other:close", "child:other:stderr:data", "child:other:stdout:data"]);
+    });
+
+    it("names the listeners of a socket this app opens", async () => {
+        const target = { connect: net.connect };
+        labelCalls(target, ["connect"], (method) => `net:${method}`, () => "socket");
+        const server = net.createServer((socket) => socket.end("hello"));
+        await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+        try {
+            const socket = target.connect((server.address() as net.AddressInfo).port, "127.0.0.1");
+            expect(await new Promise<string>((resolve) => socket.on("data", () => resolve(current())))).toBe("socket:data");
+            socket.destroy();
+        } finally {
+            server.close();
+        }
+    });
+
     it("names a call and keeps its promisified form", async () => {
         const read = Object.assign(() => current(), { [promisify.custom]: async () => "custom" });
         const target = { read };

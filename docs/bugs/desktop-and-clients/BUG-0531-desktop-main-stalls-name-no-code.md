@@ -36,12 +36,16 @@ Diagnosis only. `main-stuck` and `main-back` now carry `task=` (the unit holding
 the thread) and `last=` (the last one of 20 ms or more); `loop` carries the
 longest unit of its ten seconds (`task=`, `taskMs=`). Units are named centrally:
 IPC handlers, timers, event listeners, and the blocking calls (files, program
-starts, shell, credential store, clipboard).
+starts, shell, credential store, clipboard), and what a started program or an
+opened socket answers later (`child:reg:callback`, `child:powershell:stdout:data`,
+`socket:data`).
 
 `task=none`, or a `taskMs` far below `max`, means the time was spent outside
 every named unit: code after an `await` that makes none of those calls, Electron
-or Chromium themselves, or garbage collection. `webRequest`, protocol and menu
-handlers are not named.
+or Chromium themselves, garbage collection, or a callback of the app's own that
+nothing names. Not named: sockets a server of ours accepts, UDP sockets, network
+responses, file streams, helper (`utilityProcess`) messages, and `webRequest`,
+protocol and menu handlers.
 
 ## Guard
 

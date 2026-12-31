@@ -17,6 +17,7 @@
 
 import { z } from "zod";
 import { dirname } from "node:path";
+import { TASK_NAME_BYTES } from "./current-task";
 import { appendFile, mkdir, rename, stat } from "node:fs/promises";
 
 /** The most one file holds before it becomes `perf.log.1`. */
@@ -49,7 +50,7 @@ export const MAX_MESSAGE_CHARS = 500;
 export function perfValue(value: PerfValue): string {
     if (typeof value === "boolean") return value ? "1" : "0";
     if (typeof value === "number") return Number.isFinite(value) ? String(Math.round(value)) : "-";
-    const token = value.replace(/[^A-Za-z0-9_.:+-]/g, "_").slice(0, 96);
+    const token = value.replace(/[^A-Za-z0-9_.:+-]/g, "_").slice(0, TASK_NAME_BYTES);
     return token.length > 0 ? token : "-";
 }
 
