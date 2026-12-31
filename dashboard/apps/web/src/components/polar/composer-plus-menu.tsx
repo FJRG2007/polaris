@@ -15,6 +15,7 @@ import { POLAR_SETTINGS_PATH } from "@/lib/polar/settings-path";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { needsAttention } from "@/lib/polar/connectors/directory";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
+import { PhotoDialog, SnapshotItems } from "@/components/polar/composer-snapshot";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ranked } from "@/lib/polar/menu/rank";
 import { connectorServer } from "@/lib/polar/tool-servers";
@@ -243,6 +244,8 @@ export function ComposerPlusMenu({
     const [choose, chooser] = useChooseFiles();
     const { rows, attention, failed } = useConnectors(open);
     const takes = "accept" in attach && !attach.disabled;
+    const [photo, setPhoto] = useState(false);
+    const pictures = takes && attach.accept.some((type) => type.startsWith("image/"));
 
     const openFiles = useCallback(async () => {
         if (!("accept" in attach) || attach.disabled) return;
@@ -295,6 +298,13 @@ export function ComposerPlusMenu({
                     </DropdownMenuItem>
                     {refusal ? (
                         <p className="px-2 pb-1 text-xs text-muted-foreground">{refusal}</p>
+                    ) : null}
+                    {pictures ? (
+                        <SnapshotItems
+                            onPhoto={() => setPhoto(true)}
+                            onFiles={attach.onFiles}
+                            onFailed={attach.onFailed}
+                        />
                     ) : null}
                     {onMake ? (
                         <>
@@ -368,6 +378,7 @@ export function ComposerPlusMenu({
                     ))}
                 </DropdownMenuContent>
             </DropdownMenu>
+            {pictures ? <PhotoDialog open={photo} onOpenChange={setPhoto} onFiles={attach.onFiles} /> : null}
         </>
     );
 }

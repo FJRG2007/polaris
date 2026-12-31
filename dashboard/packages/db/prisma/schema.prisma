@@ -20786,6 +20786,9 @@ model PolarPreference {
     // The speech-to-text model dictation and voice mode use, as
     // `provider/model`. Null, or one whose key is gone, is the fastest held.
     transcriptionModel String?
+    // Voice calls: model, voice per model, speed, language, hands-free and
+    // captions (`lib/polar/voice-models.ts`). Null is every default.
+    voice          Json?
     // Whether a suggested next message follows each answer.
     suggestions    Boolean  @default(true)
     // Whether opening Polar brings back the chat open last time. Off opens a

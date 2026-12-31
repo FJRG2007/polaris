@@ -281,6 +281,7 @@ export function openElevenLabsLink(
             set({ muted });
         },
         level: () => (state.muted ? 0 : (audio?.level() ?? 0)),
+        outputLevel: () => audio?.outputLevel?.() ?? 0,
         close: () => {
             if (closed) return;
             flushSaid();
