@@ -15,6 +15,8 @@
  * 5. what the model that actually answered spent is recorded as an `api` call.
  */
 
+import { rulesConcern } from "@/lib/polar/rules/guard";
+import { enterRuleScope } from "@/lib/polar/rules/scope";
 import { quotaError, quotaRetryAfter } from "@/lib/polar/router/quota";
 import { withPairedToolCalls } from "@/lib/polar/tool-pairing";
 import type { z } from "zod";
@@ -35,6 +37,7 @@ import { compatError, providerError, refusalError, type CompatError, type Failed
 import { answeredBy, failedTurn, polarCatalogue, resolvePolarModel, type ResolvedModel } from "@/lib/polar/models";
 import { fallbackDetailOn } from "@/lib/polar/router/detail-setting";
 import { routingHeaders } from "@/lib/polar/router/headers";
+import { contextWindowOf } from "@/lib/polar/compaction";
 import { apiConversation } from "@/lib/polar/router/sticky";
 import { taskTypeOf, type TaskType } from "@/lib/polar/router/scoring";
 import { sendsImages, type CallNeeds } from "@/lib/polar/router/capabilities";
@@ -281,7 +284,13 @@ export function callHeaders(resolved: ResolvedModel, detail: boolean): Record<st
     const timings = routed?.attempts() ?? [];
     const via = answered ?? (routed ? null : resolved);
     return routingHeaders(
-        via ? { provider: via.option.provider, model: via.option.model } : null,
+        via
+            ? {
+                  provider: via.option.provider,
+                  model: via.option.model,
+                  window: contextWindowOf({ provider: via.option.providerContextTokens, catalogue: via.option.contextTokens })
+              }
+            : null,
         passed.map(({ step, kind }) => ({
             provider: step.option.provider,
             model: step.option.model,
@@ -349,10 +358,16 @@ async function failedCall(call: CompatCall, resolved: ResolvedModel, error: unkn
  */
 export async function openCall(call: CompatCall, prepared: PreparedCall): Promise<OpenedCall | CompatError> {
     const { resolved, reasoning } = prepared;
+    // Rules that name a key follow this request into every call it makes.
+    enterRuleScope({ apiKeyId: call.caller.keyId });
+    if (resolved.routed) resolved.routed.context.surface = "api";
+    // A stored answer passed no rule of today's: none is replayed or kept
+    // while one could concern the caller.
+    const ruled = await rulesConcern(call.caller.userId).catch(() => true);
     // The client profile's prompt goes first; the client cannot remove it.
     const messages = withProfilePrompt(call.caller.profile, call.messages);
     const settings = (await gatewaySettings()).cache;
-    const key = cacheEligible(settings, call.caller.cache ?? null, call.temperature)
+    const key = !ruled && cacheEligible(settings, call.caller.cache ?? null, call.temperature)
         ? cacheKey({
               ownerId: call.caller.userId,
               profileId: call.caller.profile?.id ?? null,

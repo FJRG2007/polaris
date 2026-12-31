@@ -11,6 +11,8 @@
  * `failed` that the provider did not mint one.
  */
 
+import { ruleStopOf } from "@/lib/polar/rules/errors";
+import { assertDirectChannel } from "@/lib/polar/rules/guard";
 import { NextResponse } from "next/server";
 import { prisma } from "@polaris/db";
 import { readCappedBody } from "@/lib/request-body";
@@ -70,6 +72,12 @@ export async function POST(request: Request): Promise<Response> {
     // A key on a custom address may not reach the provider's live endpoint.
     if (!credential || credential.source !== "own" || credential.baseUrl) return refuse("no_key", 409);
 
+    try {
+        await assertDirectChannel(user.id, provider);
+    } catch (error) {
+        if (ruleStopOf(error)) return refuse("rule_blocked", 403);
+        throw error;
+    }
     let grant: LiveGrant | null;
     if (provider === "google-ai") {
         grant = await mintGeminiLiveToken({ apiKey: credential.secret, lang: body.data.lang });

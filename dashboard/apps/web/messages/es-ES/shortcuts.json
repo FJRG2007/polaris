@@ -194,7 +194,10 @@
             "splitRight": "Dividir a la derecha",
             "splitDown": "Dividir abajo",
             "nextPane": "Ir al panel siguiente",
-            "previousPane": "Panel anterior"
+            "previousPane": "Panel anterior",
+            "goTo": "Ir a un archivo, sesión o chat",
+            "findInFiles": "Buscar en archivos",
+            "sourceControl": "Abrir control de código"
         },
         "notes": {
             "switcher": "Ir a una nota",

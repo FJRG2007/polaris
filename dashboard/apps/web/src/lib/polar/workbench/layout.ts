@@ -208,6 +208,33 @@ export function parseLayout(raw: unknown): WorkbenchLayout | null {
     return settled(parsed.data);
 }
 
+/** A session's file or folder went from one place to another, or with `to` null
+ *  away: the tabs showing it follow, and cannot be reopened where they were. */
+export function movePaths(
+    layout: WorkbenchLayout,
+    sessionId: string,
+    from: string,
+    to: string | null
+): WorkbenchLayout {
+    const moved = ({ target }: Tab): string | null =>
+        target.kind === "file" &&
+        target.sessionId === sessionId &&
+        (target.path === from || target.path.startsWith(`${from}/`))
+            ? target.path
+            : null;
+    const tabs = layout.groups.flatMap((group) => group.tabs).filter((tab) => moved(tab) !== null);
+    let next = layout;
+    if (to === null) for (const tab of tabs) next = closeTabs(next, [tab.id]);
+    else
+        for (const tab of tabs)
+            next = mapTab(next, tab.id, (each) => ({
+                ...each,
+                target: { kind: "file", sessionId, path: to + moved(each)!.slice(from.length) }
+            }));
+    const closed = next.closed.filter(({ tab }) => moved(tab) === null);
+    return closed.length === next.closed.length ? next : { ...next, closed };
+}
+
 /** One string per thing a tab can show, so opening it twice finds the first. */
 export function targetKey(target: TabTarget): string {
     switch (target.kind) {

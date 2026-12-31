@@ -42,6 +42,7 @@
 import type { LanguageModelMiddleware } from "ai";
 import type { KeyLimits } from "@/lib/agents/key-limits";
 import type { LanguageModelV4 } from "@/lib/polar/credit";
+import { ruleStopOf } from "@/lib/polar/rules/errors";
 import { admit, type Admission } from "@/lib/polar/router/limits";
 import { readsSentFiles, sendsProviderTool, type StandInTarget } from "@/lib/polar/credit";
 import {
@@ -751,6 +752,8 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
                         return null;
                     }
                     if (signal?.aborted) throw error;
+                    // A rule's stop is the call's answer: no other model is asked.
+                    if (ruleStopOf(error)) throw error;
                     const failure = classifyProviderFailure(error);
                     const { kind } = failure;
                     if (isContextOverflow(error)) {

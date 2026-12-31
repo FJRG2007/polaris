@@ -90,6 +90,11 @@ async function runTurn(turnId, text) {
         });
     }
     const message = { type: "agentMessage", id: `${turnId}-a`, text: "" };
+    const think = (summaryIndex, delta) =>
+        send({ method: "item/reasoning/summaryTextDelta", params: { ...base, itemId: "r1", summaryIndex, delta } });
+    think(0, "**Reading");
+    think(0, " it**");
+    think(1, "**Checking**");
     send({ method: "item/started", params: { ...base, item: message } });
     send({ method: "item/agentMessage/delta", params: { ...base, itemId: message.id, delta: "All " } });
     send({ method: "item/agentMessage/delta", params: { ...base, itemId: message.id, delta: "done." } });

@@ -792,6 +792,15 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: sweepUploads
     },
     {
+        key: "polar-media-jobs",
+        // Every minute: a video whose process went away (a restart, an update)
+        // is taken up again, or marked as interrupted when it cannot be.
+        everyMs: MINUTE,
+        // Unleased: each job is claimed on its own row.
+        leaseMs: null,
+        run: async () => (await import("@/lib/polar/media/service")).sweepMediaJobs()
+    },
+    {
         key: "polar-unsent-files",
         // A file given to Polar that no saved message carries: taken out of the
         // composer, or left there when the tab closed. Hourly; it only reclaims disk.

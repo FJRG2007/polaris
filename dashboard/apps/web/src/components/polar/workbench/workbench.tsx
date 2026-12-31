@@ -28,7 +28,10 @@ import { ProjectTree, type OpenFromList } from "./project-tree";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { DOCK_VIEWS, WorkbenchDock, type DockView } from "./dock";
 import { handTo, PolarPaneProvider, type PolarPane } from "./pane";
+import { UnsavedDialog, useUnsavedGuard } from "./unsaved";
+import { WorkbenchPalette, type PaletteEntry } from "./palette";
 import { STRIP_BUTTON, TabStrip, type TabFace } from "./tab-strip";
+import { fileKey, moveDrafts } from "@/lib/polar/workbench/file-drafts";
 import { usePolarSidebar } from "@/components/polar/use-polar-sidebar";
 import { tryProviderOf } from "@/lib/polar/try-provider";
 import { trialFromAddress } from "@/components/polar/polar-skill-trial";
@@ -104,7 +107,8 @@ export function PolarWorkbench({
 }) {
     const t = useTranslations("polar");
     const wide = useWide();
-    const [layout, change] = useLayout(readWarmLayout() ?? first, saves);
+    const [layout, setLayout] = useLayout(readWarmLayout() ?? first, saves);
+    const { change, unsaved, leaving, settle } = useUnsavedGuard(layout, setLayout);
     const root = useRef<HTMLDivElement>(null);
     const [slots, setSlots] = useState<Readonly<Record<string, HTMLElement | null>>>({});
     const onSlot = useCallback(
@@ -340,7 +344,8 @@ export function PolarWorkbench({
                 icon: <FileCode2 />,
                 title: target.path.split("/").at(-1) ?? target.path,
                 full: target.path,
-                state: null
+                state: null,
+                unsaved: unsaved.has(fileKey(target.sessionId, target.path))
             };
         const Icon = VIEW_ICONS[target.view];
         const title = t(`code.pane.${target.view}`);
@@ -414,6 +419,23 @@ export function PolarWorkbench({
         (tab) => bench.findTab(layout, tab) !== null,
         (tab) => change((now) => bench.activate(now, tab))
     );
+    const [palette, setPalette] = useState(false);
+    const paletteEntries = useMemo<PaletteEntry[]>(
+        () => [
+            ...(rows ?? []).map((row) => ({
+                target: { kind: "session" as const, sessionId: row.id },
+                title: row.title || t("board.untitled"),
+                note: row.repo ?? undefined,
+                icon: row.cli ? <AgentLogo id={row.cli} label="" className="size-4" /> : <Code2 />
+            })),
+            ...(sidebar.rows ?? []).map((row) => ({
+                target: { kind: "chat" as const, threadId: row.id },
+                title: row.title || t("bench.chat"),
+                icon: <MessageSquare />
+            }))
+        ],
+        [rows, sidebar.rows, t]
+    );
     const nextSession = (step: 1 | -1) => () => {
         const next = neighborSession((rows ?? []).map((row) => row.id), session, step);
         if (next === null) return false;
@@ -425,6 +447,9 @@ export function PolarWorkbench({
         "code.previousSession": nextSession(-1),
         "code.toggleHistory": toggleSidebar,
         "code.toggleWorkspace": () => showDock(dock ? null : "files"),
+        "code.goTo": () => setPalette(true),
+        "code.findInFiles": () => (wide ? showDock("find") : false),
+        "code.sourceControl": () => (wide ? showDock("git") : false),
         "code.newTab": () => startNew("chat"),
         "code.closeTab": () => {
             if (!focusedTab) return false;
@@ -451,6 +476,16 @@ export function PolarWorkbench({
 
     return (
         <div ref={root} className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-muted">
+            <UnsavedDialog leaving={leaving} settle={settle} />
+            <WorkbenchPalette
+                open={palette}
+                onOpenChange={setPalette}
+                sessionId={codeOpen ? session : null}
+                entries={paletteEntries}
+                onChoose={({ target, title }, beside) =>
+                    fromList(target, { title: target.kind === "file" ? "" : title, beside })
+                }
+            />
             <div className="relative flex min-h-0 min-w-0 flex-1">
             {wide ? rail : null}
             {sideShown ? (
@@ -653,9 +688,15 @@ export function PolarWorkbench({
                             file={focusedTab?.target.kind === "file" ? focusedTab.target.path : null}
                             view={dock}
                             onView={showDock}
-                            onOpen={(target, preview) =>
-                                change((now) => bench.openTab(now, target, { preview }))
+                            onOpen={(target, { preview, beside }) =>
+                                beside
+                                    ? open(target, { beside })
+                                    : change((now) => bench.openTab(now, target, { preview }))
                             }
+                            onMoved={(sessionId, from, to) => {
+                                moveDrafts(sessionId, from, to);
+                                change((now) => bench.movePaths(now, sessionId, from, to));
+                            }}
                             onHide={() => showDock(null)}
                         />
                     </aside>

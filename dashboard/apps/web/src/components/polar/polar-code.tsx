@@ -75,6 +75,7 @@ import { watchSession } from "@/components/polar/session-watch";
 import { useSessionScope } from "@/components/session-scope";
 import { Shimmer } from "@/components/polar/elements/shimmer";
 import { BusyVerb } from "@/components/polar/elements/busy-verb";
+import { Reasoning } from "@/components/polar/elements/reasoning";
 import { BusyTip } from "@/components/polar/elements/busy-tip";
 import { CodeBootDetail, CodeBootLine } from "@/components/polar/polar-code-boot";
 import { ClientMessages } from "@/components/i18n/client-namespaces";
@@ -221,7 +222,7 @@ import {
 } from "lucide-react";
 import * as answerActions from "@/components/polar/polar-answer-actions";
 import type { PolarMark } from "@/lib/polar/answer-feedback";
-import { pickedContext, PICKS_MAX, type PickedElement } from "@/lib/agents/preview-picker";
+import { pickedContext, PICKS_MAX, type Picked } from "@/lib/agents/preview-picker";
 import { PickedChips } from "@/components/preview/picked-chips";
 import { promptTitle } from "@/lib/agents/session-title-text";
 import dynamic from "next/dynamic";
@@ -1830,9 +1831,9 @@ function CodeThread({
     const [busy, startTransition] = useTransition();
     const [confirmRewind, rewindDialog] = useConfirm();
     // Elements picked in the preview, carried ahead of the next message.
-    const [picks, setPicks] = useState<readonly PickedElement[]>([]);
+    const [picks, setPicks] = useState<readonly Picked[]>([]);
     const takePick = useCallback(
-        (element: PickedElement) => {
+        (element: Picked) => {
             setPicks((list) => [...list, element].slice(-PICKS_MAX));
             // What comes next is saying what to do with it.
             window.setTimeout(() => document.getElementById(inputId)?.focus(), 0);
@@ -2918,7 +2919,9 @@ function CodeThread({
                                 </MessageContent>
                             </Message>
                         ) : null}
-                        {draft ? (
+                        {draft && drafts.isThought(draft) ? (
+                            <Reasoning isStreaming text={draft.text} />
+                        ) : draft ? (
                             <Message from="assistant">
                                 <MessageContent from="assistant">
                                     <MessageResponse>{draft.text}</MessageResponse>

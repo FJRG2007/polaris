@@ -14,11 +14,13 @@ import type { UIMessageChunk } from "ai";
 import {
     FAILURE_PART,
     decodeLocalFailure,
+    decodeRuleFailure,
     decodePolarFailure,
     decodeSubscriptionFailure,
     type StoredFailure
 } from "@/lib/polar/provider-failure";
 import { POLAR_VISUAL_TOOL } from "@/lib/polar/visuals";
+import { POLAR_IMAGE_TOOL, POLAR_VIDEO_TOOL } from "@/lib/polar/media/shared";
 import { POLAR_ASK_TOOL } from "@/lib/polar/ask";
 import { POLAR_FORM_TOOL } from "@/lib/polar/forms";
 import { withoutPseudoToolCalls } from "@/lib/polar/pseudo-tools";
@@ -35,6 +37,8 @@ export function answeredNothing(parts: readonly AnswerPart[]): boolean {
             part.type === `tool-${POLAR_VISUAL_TOOL}` ||
             part.type === `tool-${POLAR_ASK_TOOL}` ||
             part.type === `tool-${POLAR_FORM_TOOL}` ||
+            part.type === `tool-${POLAR_IMAGE_TOOL}` ||
+            part.type === `tool-${POLAR_VIDEO_TOOL}` ||
             (part.type === "dynamic-tool" && part.toolName === POLAR_VISUAL_TOOL) ||
             part.state === "approval-requested"
     );
@@ -108,7 +112,8 @@ export function failureIntoAnswer(): TransformStream<UIMessageChunk, UIMessageCh
                 const failure =
                     decodePolarFailure(chunk.errorText) ??
                     decodeSubscriptionFailure(chunk.errorText) ??
-                    decodeLocalFailure(chunk.errorText);
+                    decodeLocalFailure(chunk.errorText) ??
+                    decodeRuleFailure(chunk.errorText);
                 controller.enqueue({
                     type: FAILURE_PART,
                     data: failure ?? { code: "no_answer", reason: "error" }

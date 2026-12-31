@@ -10,6 +10,7 @@
  * offers to try again.
  */
 
+import { Button } from "@polaris/ui";
 import Link from "next/link";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { hasFreeMarker } from "@/lib/polar/credit";
@@ -53,6 +54,12 @@ export function standIn(
     }
     if (failure.kind === "other") return null;
     return models.find((model) => model.provider !== failure.slug) ?? null;
+}
+
+/** Loaded on the click: the notice is drawn far more often than a rule asks. */
+async function sendAnyway(ask: string): Promise<boolean> {
+    const actions = await import("@/app/(app)/polar/settings/rules-actions");
+    return (await actions.grantRuleAskAction(ask)).ok;
 }
 
 /** The provider a failure names, with the model it refused when that is
@@ -115,7 +122,13 @@ export function PolarFailureNotice({
                       : t("errors.fileUnreadable", { name: stored.name })
                 : stored?.code === "too_many_runs"
                   ? t("errors.tooManyRuns", { max: stored.max })
-                  : stored?.code === "hook_blocked"
+                  : stored?.code === "rule"
+                    ? stored.reason === "unavailable"
+                        ? t("rules.notice.unavailable")
+                        : [t(`rules.notice.${stored.reason}`, { name: stored.rule }), stored.message]
+                              .filter(Boolean)
+                              .join(". ")
+                    : stored?.code === "hook_blocked"
                     ? stored.reason
                         ? t("errors.hookBlocked", { reason: stored.reason })
                         : t("errors.hookBlockedPlain")
@@ -148,6 +161,7 @@ export function PolarFailureNotice({
     // A limit or a file is not fixed by asking again; storage that was away may
     // be back.
     const retry =
+        (stored?.code === "rule" && stored.reason !== "unavailable") ||
         stored?.code === "usage_limit" ||
         stored?.code === "route" ||
         (stored?.code === "file_unreadable" && stored.reason !== "missing")
@@ -159,7 +173,17 @@ export function PolarFailureNotice({
             role="alert"
             className="flex flex-col gap-2 rounded-md border border-danger-edge bg-danger-soft p-2 text-sm text-danger-ink"
         >
-            <p>{sentence}</p>
+            <p className="min-w-0 break-words">{sentence}</p>
+            {stored?.code === "rule" && stored.ask && onRetry ? (
+                <Button
+                    variant="outline"
+                    size="sm"
+                    className="self-start"
+                    onClick={() => void sendAnyway(stored.ask!).then((ok) => ok && onRetry())}
+                >
+                    {t("rules.notice.send")}
+                </Button>
+            ) : null}
             {failure?.said && failure.kind !== "content" ? (
                 <p className="min-w-0 break-words">
                     {t("errors.provider.said", { provider: failure.provider, said: failure.said })}

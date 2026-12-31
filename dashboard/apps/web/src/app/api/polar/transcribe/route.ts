@@ -17,6 +17,8 @@
  * stored.
  */
 
+import { ruleStopOf } from "@/lib/polar/rules/errors";
+import { guardTexts } from "@/lib/polar/rules/guard";
 import { NextResponse } from "next/server";
 import { experimental_transcribe as transcribe } from "ai";
 import { polarCaller } from "@/lib/polar/access";
@@ -99,8 +101,15 @@ export async function POST(request: Request): Promise<Response> {
             keyId: transcriber.keyId ?? null,
             surface: "voice"
         }).catch((error) => console.error("polar: could not record a transcription", error));
-        return NextResponse.json({ text: result.text.trim() });
+        // The audio cannot be read before it is heard; the words are checked
+        // before anybody gets them.
+        const [text] = await guardTexts(
+            { userId: user.id, provider: transcriber.option.provider, model: transcriber.option.model, surface: "voice" },
+            [result.text.trim()]
+        );
+        return NextResponse.json({ text });
     } catch (error) {
+        if (ruleStopOf(error)) return refuse("rule_blocked", 403);
         console.error("polar: transcription failed", error);
         return refuse("transcribe_failed", 502);
     }

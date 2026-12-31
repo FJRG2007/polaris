@@ -30,6 +30,8 @@ import { Card, CardBody, settingType, Skeleton } from "@polaris/ui";
 import { PolarBrowserSites } from "./polar-browser-sites";
 import { PolarPermissionSettings } from "./polar-permission-settings";
 import { PolarSkills } from "./polar-skills";
+import { scopeChoices } from "@/lib/polar/rules/access";
+import { RulesScreen } from "@/components/polar/rules/rules-screen";
 import { EnigmaSettings } from "./enigma-settings";
 import { enigmaPrefsOf } from "@/lib/polar/enigma-prefs";
 import { ownEnigma } from "@/lib/agents/agent-defaults-service";
@@ -83,6 +85,7 @@ export async function sectionMetadata(id: PolarSettingsSection): Promise<Metadat
         agents: t("settings.nav.agents"),
         hooks: t("settings.nav.hooks"),
         permissions: t("settings.nav.permissions"),
+        rules: t("rules.title"),
         browser: t("settings.browserSites.title"),
         display: t("settings.opening.nav"),
         extras: t("settings.helper.title"),
@@ -315,6 +318,10 @@ export function ListSkeleton() {
     );
 }
 
+async function RulesSection({ user }: { user: SessionUser }) {
+    return <RulesScreen scopes={await scopeChoices(user)} readOnly={Boolean(user.viewingAs)} />;
+}
+
 export async function SettingsSectionPage({
     id,
     connector = null
@@ -376,6 +383,12 @@ export async function SettingsSectionPage({
                 </section>
             );
         }
+        case "rules":
+            return (
+                <Suspense fallback={<ListSkeleton />}>
+                    <RulesSection user={user} />
+                </Suspense>
+            );
         case "browser": {
             const t = await getTranslations("polar");
             return (

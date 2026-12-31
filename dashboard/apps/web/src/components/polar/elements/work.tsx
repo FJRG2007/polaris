@@ -134,7 +134,7 @@ export function Work({
                 />
             </button>
             {open ? (
-                <div id={id} className="mt-1 flex flex-col gap-1.5 border-s border-border ps-3">
+                <div id={id} className="mb-2 mt-1 flex flex-col gap-1.5 border-s border-border ps-3">
                     {children}
                 </div>
             ) : null}

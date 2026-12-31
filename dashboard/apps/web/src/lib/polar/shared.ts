@@ -283,8 +283,9 @@ export const queueSchema = z.array(queuedMessageSchema).max(MAX_QUEUE);
 
 /** Conversations one page of the history list carries. */
 export const POLAR_THREAD_PAGE = 50;
-/** Most messages of the path one turn sends the model. */
-export const POLAR_SEND_MOST = 100;
+/** Most messages one turn sends. A longer chat is compacted first, so none is
+ *  forgotten without a summary of it. */
+export const POLAR_SEND_MOST = 400;
 
 /**
  * The newest part of a path that one turn sends: at most `POLAR_SEND_MOST`

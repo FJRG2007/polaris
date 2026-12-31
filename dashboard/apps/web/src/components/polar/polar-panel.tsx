@@ -97,7 +97,9 @@ import {
     RotateCw,
     SlidersHorizontal,
     X,
-    Webhook
+    Webhook,
+    Clapperboard,
+    Image as ImageIcon
 } from "lucide-react";
 import * as polarGoal from "@/components/polar/polar-goal";
 import * as polarBtw from "@/components/polar/polar-btw";
@@ -144,6 +146,7 @@ import { BusyVerb } from "@/components/polar/elements/busy-verb";
 import { BusyTip } from "@/components/polar/elements/busy-tip";
 import { Work } from "@/components/polar/elements/work";
 import { Reasoning } from "@/components/polar/elements/reasoning";
+import { joinThoughts, thoughtLine } from "@/lib/polar/thoughts";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { PlanUsagePopover } from "@/components/polar/plan-usage/plan-usage-popover";
 import { UsageDialog } from "@/components/polar/polar-usage";
@@ -167,6 +170,7 @@ import {
     estimateTokens,
     contextWindowOf,
     compactBeforeSending,
+    outgrownSend,
     sendableMessages,
     summaryOf
 } from "@/lib/polar/compaction";
@@ -239,6 +243,8 @@ import {
     MessageContent,
     MessageResponse
 } from "@/components/polar/elements/message";
+import { EditAttached, isMediaPart, MediaPart } from "@/components/polar/media/media-part";
+import { MakeChip, parseMake, startMake, takeMake } from "@/components/polar/media/make-chip";
 import { PolarComposer, type PolarVoiceKit } from "@/components/polar/polar-composer";
 import {
     cleanContextText,
@@ -992,6 +998,7 @@ export function PolarChat({
                             off: live.current.toolsOff,
                             serversOff: live.current.serversOff,
                             connectors: live.current.connectorsOn,
+                            make: takeMake(live.current.threadId),
                             trialSkill: live.current.temporary
                                 ? (live.current.trialSkill?.trial ?? null)
                                 : null,
@@ -1977,6 +1984,7 @@ export function PolarChat({
             draft: estimateTokens(message && "text" in message ? (message.text ?? "") : ""),
             window: windowOf(providers, live.current.choice),
             enabled: display.autoCompact,
+            outgrown: outgrownSend(chat.messages),
             compact: () => compact(null, true),
             send: () => chat.sendMessage(withScreen(message))
         });
@@ -2150,7 +2158,9 @@ export function PolarChat({
     }, [busy, chat.messages]);
 
     const submit = (checked = false) => {
-        const raw = input.trim();
+        // "/image a red fox" asks for the picture in one line.
+        const making = parseMake(input);
+        const raw = making ? making.text : input.trim();
         // A command that acts on the chat runs here, before a person's own
         // command of the same name could: it never reaches the model.
         const control = polarShared.controlCommandIn(raw);
@@ -2158,6 +2168,7 @@ export function PolarChat({
         if (compacting) return;
         const ready = files.filter((file) => !file.pending && !file.failed);
         if ((!raw && ready.length === 0) || !choice || files.some(stillStaging)) return;
+        if (making) startMake(threadId, making.kind);
         const pointed = activeMentions(input, mentions);
         // Asked about before the box is cleared, so one that can no longer be
         // read costs nothing typed. The send checks again.
@@ -2509,6 +2520,22 @@ export function PolarChat({
         run: () => pickSlash(index),
         complete: () => completeSlash(index)
     }));
+    // "/image" and "/video": the next message makes one.
+    const makeRows: MenuOption[] = (["image", "video"] as const)
+        .filter((kind) => `/${kind}`.startsWith(input.toLowerCase()))
+        .map((kind) => ({
+            key: `make:${kind}`,
+            label: `/${kind}`,
+            detail: t(kind === "image" ? "media.makeImage" : "media.makeVideo"),
+            icon: kind === "image" ? ImageIcon : Clapperboard,
+            group: t("slash.groups.polar"),
+            run: () => {
+                startMake(threadId, kind);
+                setInput("");
+                textarea.current?.focus();
+            },
+            complete: () => setInput(`/${kind} `)
+        }));
     const menu = useComposerMenu({
         value: input,
         onValueChange: (value) => {
@@ -2517,7 +2544,7 @@ export function PolarChat({
         },
         textarea,
         // A "/" with words after it is a message, so none of these show.
-        commands: /^\/\S*$/.test(input) ? slashRows : [],
+        commands: /^\/\S*$/.test(input) ? [...slashRows, ...makeRows] : [],
         slashGroups: CHAT_SLASH_GROUPS,
         atGroups: CHAT_MENTION_GROUPS,
         mentions,
@@ -2827,6 +2854,10 @@ export function PolarChat({
                 textareaRef={textarea}
                 marks={menu.marks}
                 servers={conversationServers}
+                onMake={(kind) => {
+                    startMake(threadId, kind);
+                    textarea.current?.focus();
+                }}
                 textareaProps={{
                     ...menu.textareaProps,
                     "aria-describedby": ghost ? ids.suggestion : undefined,
@@ -2843,6 +2874,7 @@ export function PolarChat({
                 header={
                     <>
                         {menu.fields}
+                        <MakeChip threadId={threadId} />
                         {codeTask ? (
                             <Chip
                                 label={t("code.taskOn", {
@@ -3839,15 +3871,17 @@ function MessageView({
     const isTask = (part: UIMessage["parts"][number]) =>
         part.type === `tool-${subagentShared.TASK_TOOL}`;
     const folded = (part: UIMessage["parts"][number]) => {
-        if (part.type === "reasoning") return true;
+        // Thinking that came with no words counts only while it lasts.
+        if (part.type === "reasoning") return streaming || part.text.trim() !== "";
         if (isTask(part) || isAskPart(part) || isFormPart(part)) return false;
+        if (isMediaPart(part)) return false;
         if (isVisualPart(part) || isUiPart(part)) return !drawn(part);
         const found = toolOf(part);
         return !!found && !found.tool.approval && found.tool.state !== "output-error";
     };
     const work = message.parts.filter(folded);
     const toolParts = message.parts.flatMap((part) => {
-        const found = drawn(part) ? null : toolOf(part);
+        const found = drawn(part) || isMediaPart(part) ? null : toolOf(part);
         return found ? [found] : [];
     });
     const failed = toolParts.filter(({ tool }) => tool.state === "output-error").length;
@@ -3861,11 +3895,15 @@ function MessageView({
     // The model is thinking right now: its words are drawn as they arrive, and
     // fold away once the answer starts.
     const thinkingLive = streaming && !answering && lastWork?.type === "reasoning";
+    const worked = joinThoughts(work, (part) => (part.type === "reasoning" ? part.text : null));
+    const thinking = thinkingLive ? worked.at(-1) : undefined;
     const current =
         lastTool &&
         (lastTool.tool.state === "input-streaming" || lastTool.tool.state === "input-available")
             ? stepTitle(lastTool.name, lastTool.tool.input, lastTool.tool.state)
-            : null;
+            : thinking?.text && thinking.parts.includes(lastWork!)
+              ? thoughtLine(thinking.text)
+              : null;
     const workIndex = message.parts.findIndex(folded);
     // Two or more page reads waiting at once: one question for all of them.
     const siteBatch = mine ? null : siteBatchOf(message.parts as never);
@@ -3999,6 +4037,7 @@ function MessageView({
                     size: sizeOf(part.providerMetadata)
                 }))}
             />
+            {mine ? <EditAttached files={files} /> : null}
             {message.parts.map((part, index) => {
                 if (siteBatch?.indexes.includes(index)) {
                     if (index !== siteBatch.first) return null;
@@ -4035,6 +4074,11 @@ function MessageView({
                             }
                             tools={toolParts.length}
                             failed={failed}
+                            summary={
+                                toolParts.length === 0 && typeof meta.workedMs !== "number"
+                                    ? (thoughtLine(worked.at(-1)?.text ?? "") ?? undefined)
+                                    : undefined
+                            }
                             seconds={
                                 typeof meta.workedMs === "number"
                                     ? Math.max(1, Math.round(meta.workedMs / 1000))
@@ -4042,7 +4086,7 @@ function MessageView({
                             }
                         >
                             {codeSteps
-                                .groupRuns(work, (entry) => {
+                                .groupRuns(worked, ({ part: entry }) => {
                                     const found = toolOf(entry);
                                     return found && found.tool.state === "output-available"
                                         ? chatStepGroup(
@@ -4054,7 +4098,7 @@ function MessageView({
                                 })
                                 .map((run) => {
                                     if (run.kind === "group") {
-                                        const members = run.entries.flatMap((entry) => {
+                                        const members = run.entries.flatMap(({ part: entry }) => {
                                             const step = actionOfPart(
                                                 entry,
                                                 message.parts.indexOf(entry)
@@ -4064,7 +4108,7 @@ function MessageView({
                                         if (members.length === 0) return null;
                                         return (
                                             <ActionGroupView
-                                                key={message.parts.indexOf(run.entries[0]!)}
+                                                key={message.parts.indexOf(run.entries[0]!.part)}
                                                 group={{
                                                     id: members[0]!.id,
                                                     family: members[0]!.family,
@@ -4074,14 +4118,14 @@ function MessageView({
                                             />
                                         );
                                     }
-                                    const entry = run.entry;
-                                    return entry.type === "reasoning" ? (
+                                    const { part: entry, text, parts } = run.entry;
+                                    return text !== null ? (
                                         <Reasoning
                                             key={message.parts.indexOf(entry)}
-                                            isStreaming={thinkingLive && entry === lastWork}
-                                        >
-                                            {entry.text}
-                                        </Reasoning>
+                                            isStreaming={thinkingLive && parts.includes(lastWork!)}
+                                            text={text}
+                                            alone={worked.length === 1}
+                                        />
                                     ) : (
                                         renderTool(entry, message.parts.indexOf(entry))
                                     );
@@ -4164,6 +4208,9 @@ function MessageView({
                             }
                         />
                     );
+                }
+                if (isMediaPart(part)) {
+                    return <MediaPart key={index} part={part} />;
                 }
                 if (drawn(part)) {
                     const tool = part as unknown as ToolPart;

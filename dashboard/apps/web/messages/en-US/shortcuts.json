@@ -194,7 +194,10 @@
             "splitRight": "Split to the right",
             "splitDown": "Split below",
             "nextPane": "Go to the next pane",
-            "previousPane": "Previous pane"
+            "previousPane": "Previous pane",
+            "goTo": "Go to a file, session or chat",
+            "findInFiles": "Search in files",
+            "sourceControl": "Open source control"
         },
         "notes": {
             "switcher": "Jump to a note",
