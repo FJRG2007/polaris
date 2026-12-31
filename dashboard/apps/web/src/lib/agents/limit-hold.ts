@@ -171,7 +171,8 @@ function reportHeld(runId: string): void {
     reporting = reporting
         .then(async () => {
             const { reportRunStatus } = await import("@/lib/agents/run-status-comment");
-            await reportRunStatus(runId);
+            const { reportRunCheck } = await import("@/lib/agents/run-check");
+            await Promise.all([reportRunStatus(runId), reportRunCheck(runId)]);
         })
         .catch((error: unknown) => {
             console.error(`[agent-runs] run ${runId}: could not report its status:`, error);
