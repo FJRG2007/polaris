@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { useArcadeT } from "../i18n";
 import { BoardStatus } from "./status";
+import { useTone } from "../kit/tones";
 import { BoardBox } from "../kit/board-box";
 import type { MatchProps } from "./match-view";
 import { shapeOf } from "../../lib/party/engine";
@@ -22,9 +23,10 @@ const CONTROL =
 
 /** A four-in-a-row disc: the first seat wears a ring, the second a diamond. */
 function Disc({ seat, x, y }: { seat: Seat; x: number; y: number }) {
+    const tone = useTone()(seat);
     return (
         <g>
-            <circle cx={x} cy={y} r="42" fill={FOUR_COLORS.seats[seat]} />
+            <circle cx={x} cy={y} r="42" fill={FOUR_COLORS.seats[tone]} />
             {seat === 0 ? (
                 <circle cx={x} cy={y} r="24" fill="none" stroke="#00000040" strokeWidth="8" />
             ) : (
@@ -63,6 +65,7 @@ function FourBoard({ view, send }: MatchProps) {
     const t = useArcadeT();
     const label = useCellLabel(view);
     const shape = shapeOf(view.kind, view.rules);
+    const tone = useTone();
     const [aimed, setAimed] = useState<number | null>(null);
     const mine = moving(view);
     const width = shape.width * UNIT;
@@ -109,7 +112,7 @@ function FourBoard({ view, send }: MatchProps) {
                             cx={center(aimed)}
                             cy={center(Math.floor(aim / shape.width))}
                             r="36"
-                            fill={FOUR_COLORS.seats[view.turn]}
+                            fill={FOUR_COLORS.seats[tone(view.turn)]}
                             opacity="0.3"
                         />
                     </g>
@@ -219,8 +222,9 @@ function FourBoard({ view, send }: MatchProps) {
 
 /** A mark that draws itself, stroke by stroke. */
 function Mark({ seat, x, y, ghost }: { seat: Seat; x: number; y: number; ghost?: boolean }) {
+    const tone = useTone()(seat);
     const paint = {
-        stroke: THREE_COLORS.seats[seat],
+        stroke: THREE_COLORS.seats[tone],
         strokeWidth: 12,
         strokeLinecap: "round" as const,
         fill: "none",

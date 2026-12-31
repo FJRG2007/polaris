@@ -507,10 +507,11 @@ pub(super) fn installer_args(
     let mut args = vec![
         // Skip asking the user to confirm.
         "/SP-".to_owned(),
-        // Do not prompt the user for anything. Note that we do not use "VERYSILENT" so that a
-        // progress bar is still shown. This is useful since the update process may take a few
-        // seconds.
-        "/SILENT".to_owned(),
+        // No window at all, like Polaris desktop's own updates: no wizard, no
+        // progress bar and no message box. The update installs in the background
+        // and Polaris Terminal comes back by itself through the [Run] entry.
+        "/VERYSILENT".to_owned(),
+        "/SUPPRESSMSGBOXES".to_owned(),
         // Do not provide a cancel button on the progress bar page.
         "/NOCANCEL".to_owned(),
         // Indicate that restarting Windows is not necessary.

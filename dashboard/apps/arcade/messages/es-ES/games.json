@@ -451,7 +451,25 @@
             "next": "Siguiente",
             "latest": "Última jugada",
             "pgn": "PGN",
-            "download": "Descargar"
+            "download": "Descargar",
+            "clocks": {
+                "timed": "{minutes} min + {seconds} s por jugada",
+                "plain": "{minutes} min, sin tiempo extra",
+                "bullet": "Bala",
+                "bulletHint": "Sin pensar",
+                "blitz": "Blitz",
+                "blitzHint": "Muy veloz",
+                "rapid": "Rápida",
+                "rapidHint": "Con margen",
+                "classical": "Clásica",
+                "classicalHint": "Larga y con calma",
+                "noneHint": "Piensa cuanto quieras",
+                "custom": "A medida",
+                "customHint": "Elige tu propio tiempo",
+                "minutes": "Minutos por jugador",
+                "increment": "Segundos por jugada",
+                "range": "Escribe de {min} a {max}"
+            }
         },
         "race": {
             "roll": "Tirar",
@@ -1250,6 +1268,26 @@
             "out": "Has quedado fuera de la carrera.",
             "digMode": "Cavar",
             "markMode": "Marcar"
+        },
+        "colors": {
+            "label": "Tu color",
+            "random": "Al azar",
+            "hint": "Si no eliges, sale al azar en línea y contra la máquina; en un solo aparato es el del Jugador 1.",
+            "names": {
+                "pink": "Rosa",
+                "teal": "Cian",
+                "red": "Rojo",
+                "yellow": "Amarillo",
+                "blue": "Azul",
+                "orange": "Naranja",
+                "violet": "Violeta",
+                "white": "Blanco",
+                "black": "Negro",
+                "green": "Verde",
+                "gray": "Gris",
+                "lime": "Lima",
+                "coral": "Coral"
+            }
         }
     },
     "controllers": {
