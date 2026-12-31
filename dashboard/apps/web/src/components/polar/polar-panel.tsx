@@ -97,7 +97,9 @@ import {
     RotateCw,
     SlidersHorizontal,
     X,
-    Webhook
+    Webhook,
+    Clapperboard,
+    Image as ImageIcon
 } from "lucide-react";
 import * as polarGoal from "@/components/polar/polar-goal";
 import * as polarBtw from "@/components/polar/polar-btw";
@@ -239,6 +241,8 @@ import {
     MessageContent,
     MessageResponse
 } from "@/components/polar/elements/message";
+import { EditAttached, isMediaPart, MediaPart } from "@/components/polar/media/media-part";
+import { MakeChip, parseMake, startMake, takeMake } from "@/components/polar/media/make-chip";
 import { PolarComposer, type PolarVoiceKit } from "@/components/polar/polar-composer";
 import {
     cleanContextText,
@@ -992,6 +996,7 @@ export function PolarChat({
                             off: live.current.toolsOff,
                             serversOff: live.current.serversOff,
                             connectors: live.current.connectorsOn,
+                            make: takeMake(live.current.threadId),
                             trialSkill: live.current.temporary
                                 ? (live.current.trialSkill?.trial ?? null)
                                 : null,
@@ -2150,7 +2155,9 @@ export function PolarChat({
     }, [busy, chat.messages]);
 
     const submit = (checked = false) => {
-        const raw = input.trim();
+        // "/image a red fox" asks for the picture in one line.
+        const making = parseMake(input);
+        const raw = making ? making.text : input.trim();
         // A command that acts on the chat runs here, before a person's own
         // command of the same name could: it never reaches the model.
         const control = polarShared.controlCommandIn(raw);
@@ -2158,6 +2165,7 @@ export function PolarChat({
         if (compacting) return;
         const ready = files.filter((file) => !file.pending && !file.failed);
         if ((!raw && ready.length === 0) || !choice || files.some(stillStaging)) return;
+        if (making) startMake(threadId, making.kind);
         const pointed = activeMentions(input, mentions);
         // Asked about before the box is cleared, so one that can no longer be
         // read costs nothing typed. The send checks again.
@@ -2509,6 +2517,22 @@ export function PolarChat({
         run: () => pickSlash(index),
         complete: () => completeSlash(index)
     }));
+    // "/image" and "/video": the next message makes one.
+    const makeRows: MenuOption[] = (["image", "video"] as const)
+        .filter((kind) => `/${kind}`.startsWith(input.toLowerCase()))
+        .map((kind) => ({
+            key: `make:${kind}`,
+            label: `/${kind}`,
+            detail: t(kind === "image" ? "media.makeImage" : "media.makeVideo"),
+            icon: kind === "image" ? ImageIcon : Clapperboard,
+            group: t("slash.groups.polar"),
+            run: () => {
+                startMake(threadId, kind);
+                setInput("");
+                textarea.current?.focus();
+            },
+            complete: () => setInput(`/${kind} `)
+        }));
     const menu = useComposerMenu({
         value: input,
         onValueChange: (value) => {
@@ -2517,7 +2541,7 @@ export function PolarChat({
         },
         textarea,
         // A "/" with words after it is a message, so none of these show.
-        commands: /^\/\S*$/.test(input) ? slashRows : [],
+        commands: /^\/\S*$/.test(input) ? [...slashRows, ...makeRows] : [],
         slashGroups: CHAT_SLASH_GROUPS,
         atGroups: CHAT_MENTION_GROUPS,
         mentions,
@@ -2827,6 +2851,10 @@ export function PolarChat({
                 textareaRef={textarea}
                 marks={menu.marks}
                 servers={conversationServers}
+                onMake={(kind) => {
+                    startMake(threadId, kind);
+                    textarea.current?.focus();
+                }}
                 textareaProps={{
                     ...menu.textareaProps,
                     "aria-describedby": ghost ? ids.suggestion : undefined,
@@ -2843,6 +2871,7 @@ export function PolarChat({
                 header={
                     <>
                         {menu.fields}
+                        <MakeChip threadId={threadId} />
                         {codeTask ? (
                             <Chip
                                 label={t("code.taskOn", {
@@ -3841,13 +3870,14 @@ function MessageView({
     const folded = (part: UIMessage["parts"][number]) => {
         if (part.type === "reasoning") return true;
         if (isTask(part) || isAskPart(part) || isFormPart(part)) return false;
+        if (isMediaPart(part)) return false;
         if (isVisualPart(part) || isUiPart(part)) return !drawn(part);
         const found = toolOf(part);
         return !!found && !found.tool.approval && found.tool.state !== "output-error";
     };
     const work = message.parts.filter(folded);
     const toolParts = message.parts.flatMap((part) => {
-        const found = drawn(part) ? null : toolOf(part);
+        const found = drawn(part) || isMediaPart(part) ? null : toolOf(part);
         return found ? [found] : [];
     });
     const failed = toolParts.filter(({ tool }) => tool.state === "output-error").length;
@@ -3999,6 +4029,7 @@ function MessageView({
                     size: sizeOf(part.providerMetadata)
                 }))}
             />
+            {mine ? <EditAttached files={files} /> : null}
             {message.parts.map((part, index) => {
                 if (siteBatch?.indexes.includes(index)) {
                     if (index !== siteBatch.first) return null;
@@ -4164,6 +4195,9 @@ function MessageView({
                             }
                         />
                     );
+                }
+                if (isMediaPart(part)) {
+                    return <MediaPart key={index} part={part} />;
                 }
                 if (drawn(part)) {
                     const tool = part as unknown as ToolPart;
