@@ -154,7 +154,9 @@ const place: Action = { type: "place", ships: [...TUTORIAL_FLEET] };
 
 /** The sea after the rival has placed, before the learner does. */
 function placing(text: TutorialText, now: number): engine.Match {
-    return engine.act(seated("sea", text, now), RIVAL, place, now)!;
+    // The steps are set out shot for shot, each side in turn: a hit never shoots again here.
+    const rules = { ...defaultRules("sea"), hitAgain: false };
+    return engine.act(seated("sea", text, now, rules), RIVAL, place, now)!;
 }
 
 const shot = (cell: number, weapon: sea.Weapon = "shot"): Action => ({
