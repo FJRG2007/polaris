@@ -192,7 +192,8 @@ async function completion(provider: string, secret: string): Promise<AccountVerd
     if (!endpoint || !slug || !secret.trim()) return UNSUPPORTED;
     const model = slug.startsWith(`${provider}/`) ? slug.slice(provider.length + 1) : slug;
     const anthropic = endpoint.api === "anthropic";
-    const answer = await call(`${endpoint.baseUrl.replace(/\/+$/, "")}/${anthropic ? "messages" : "chat/completions"}`, {
+    const responses = endpoint.api === "responses";
+    const answer = await call(`${endpoint.baseUrl.replace(/\/+$/, "")}/${anthropic ? "messages" : responses ? "responses" : "chat/completions"}`, {
         method: "POST",
         headers: {
             "content-type": "application/json",
@@ -200,7 +201,11 @@ async function completion(provider: string, secret: string): Promise<AccountVerd
                 ? { "x-api-key": secret.trim(), "anthropic-version": "2023-06-01" }
                 : { authorization: `Bearer ${secret.trim()}` })
         },
-        body: JSON.stringify({ model, max_tokens: 1, messages: [{ role: "user", content: "hi" }] })
+        body: JSON.stringify(
+            responses
+                ? { model, max_output_tokens: 16, input: "hi", store: false }
+                : { model, max_tokens: 1, messages: [{ role: "user", content: "hi" }] }
+        )
     });
     if (answer.status >= 200 && answer.status < 300) return { kind: "ready", paid: true };
     return verdictOfFailure(answer.status, answer.body, answer.headers);

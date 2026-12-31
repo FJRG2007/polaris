@@ -19,6 +19,7 @@ import { withPicks } from "@/lib/marketplace/picks-read";
 import { keptKeyListedModels, keyListedModels, type KeyListedModel } from "@/lib/polar/key-models";
 import { copilotModel, gitlabModel, loginListsModel } from "@/lib/polar/login-models";
 import { copilotModelsFor, type CopilotModel } from "@/lib/polar/copilot-models";
+import { statelessResponses } from "@/lib/polar/cloud-gateways";
 import { cloudLanguageModel, cloudListsModel } from "@/lib/polar/cloud-models";
 import { bedrockListFor } from "@/lib/polar/bedrock-list";
 import {
@@ -1408,6 +1409,7 @@ export function languageModel(
     onNoCredit?: () => void
 ): LanguageModel {
     const apiKey = credential.secret;
+    if (isCloudProvider(credential.provider)) return cloudLanguageModel(apiKey, model);
     switch (credential.provider) {
         case "anthropic":
             // A key not tied to one workspace names its workspace on every call.
@@ -1423,12 +1425,6 @@ export function languageModel(
             return copilotModel(credential, model);
         case "gitlab":
             return gitlabModel(credential, model);
-        case "amazon-bedrock":
-        case "azure":
-        case "google-vertex":
-        case "snowflake-cortex":
-        case "digitalocean":
-            return cloudLanguageModel(apiKey, model);
         case ZEN_FREE_SLUG:
             return createOpenAICompatible({
                 name: "opencode",
@@ -1475,6 +1471,9 @@ export function languageModel(
             );
             if (endpoint?.api === "anthropic") {
                 return createAnthropic({ apiKey, baseURL: endpoint.baseUrl, fetch })(model);
+            }
+            if (endpoint?.api === "responses") {
+                return statelessResponses(createOpenAI({ apiKey, baseURL: endpoint.baseUrl, fetch }).responses(model));
             }
             if (endpoint?.api === "mistral") {
                 return createMistral({ apiKey, baseURL: endpoint.baseUrl, fetch })(model);

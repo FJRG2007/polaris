@@ -2,7 +2,7 @@
 
 /**
  * Cloud accounts as AI providers: Amazon Bedrock, Azure OpenAI, Google Vertex
- * AI, Snowflake Cortex and DigitalOcean. Each takes more than one value, so it
+ * AI, Snowflake Cortex, Databricks and the rest. Each takes more than one value, so it
  * has a form of its own instead of the key field; what it ends with is an
  * ordinary key row in the table below. The form checks itself against the
  * schema the server parses with (`cloud-credentials.ts`).
@@ -23,7 +23,8 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
-    SegmentedControl
+    SegmentedControl,
+    Select
 } from "@polaris/ui";
 import { runAction } from "@/lib/run-action";
 import { CodeEditor } from "@/components/json-view";
@@ -33,6 +34,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 import {
     cloudCredentialSchema,
+    WATSONX_REGIONS,
     isCloudProvider,
     mergeCloudDraft,
     type CloudProvider
@@ -47,11 +49,26 @@ const CLOUDS: readonly { provider: CloudProvider; name: string }[] = [
     { provider: "azure", name: "Azure OpenAI" }, // i18n-ignore: product name
     { provider: "google-vertex", name: "Google Vertex AI" }, // i18n-ignore: product name
     { provider: "snowflake-cortex", name: "Snowflake Cortex" }, // i18n-ignore: product name
-    { provider: "digitalocean", name: "DigitalOcean" } // i18n-ignore: product name
+    { provider: "digitalocean", name: "DigitalOcean" }, // i18n-ignore: product name
+    { provider: "databricks", name: "Databricks" }, // i18n-ignore: product name
+    { provider: "watsonx", name: "IBM watsonx.ai" }, // i18n-ignore: product name
+    { provider: "cloudflare-ai-gateway", name: "Cloudflare AI Gateway" }, // i18n-ignore: product name
+    { provider: "sap-ai-core", name: "SAP AI Core" }, // i18n-ignore: product name
+    { provider: "neon", name: "Neon AI Gateway" }, // i18n-ignore: product name
+    { provider: "infomaniak", name: "Infomaniak" } // i18n-ignore: product name
 ];
 
-type FieldKind = "text" | "secret" | "long";
-type MethodKey = "keys" | "api-key" | "key" | "entra" | "service-account" | "pat" | "oauth";
+type FieldKind = "text" | "secret" | "long" | "choice";
+type MethodKey =
+    | "keys"
+    | "api-key"
+    | "key"
+    | "entra"
+    | "service-account"
+    | "service-principal"
+    | "service-key"
+    | "pat"
+    | "oauth";
 type FieldKey =
     | "accessKeyId"
     | "secretAccessKey"
@@ -67,13 +84,33 @@ type FieldKey =
     | "project"
     | "location"
     | "account"
-    | "token";
+    | "token"
+    | "host"
+    | "ibmRegion"
+    | "projectId"
+    | "accountId"
+    | "gatewayId"
+    | "serviceKey"
+    | "resourceGroup"
+    | "gatewayHost"
+    | "productId";
 interface Field {
     key: FieldKey;
     kind: FieldKind;
     optional?: boolean;
     placeholder?: string;
+    options?: readonly { value: string; label: string }[];
 }
+
+/** IBM's regions by the city each is in (cloud.ibm.com/apidocs/watsonx-ai). */
+const IBM_CITIES: Record<(typeof WATSONX_REGIONS)[number], string> = {
+    "us-south": "Dallas", // i18n-ignore: place name
+    "eu-de": "Frankfurt", // i18n-ignore: place name
+    "eu-gb": "London", // i18n-ignore: place name
+    "jp-tok": "Tokyo", // i18n-ignore: place name
+    "au-syd": "Sydney", // i18n-ignore: place name
+    "ca-tor": "Toronto" // i18n-ignore: place name
+};
 
 /** Each provider's ways in, and the fields each one asks for. */
 const METHODS: Record<CloudProvider, Partial<Record<MethodKey, readonly Field[]>>> = {
@@ -119,6 +156,53 @@ const METHODS: Record<CloudProvider, Partial<Record<MethodKey, readonly Field[]>
     digitalocean: {
         oauth: [],
         key: [{ key: "token", kind: "secret" }]
+    },
+    databricks: {
+        pat: [
+            { key: "host", kind: "text", placeholder: "https://my-workspace.cloud.databricks.com" }, // i18n-ignore: example
+            { key: "token", kind: "secret" }
+        ],
+        "service-principal": [
+            { key: "host", kind: "text", placeholder: "https://my-workspace.cloud.databricks.com" }, // i18n-ignore: example
+            { key: "clientId", kind: "text" },
+            { key: "clientSecret", kind: "secret" }
+        ]
+    },
+    watsonx: {
+        key: [
+            { key: "apiKey", kind: "secret" },
+            { key: "projectId", kind: "text" },
+            {
+                key: "ibmRegion",
+                kind: "choice",
+                options: WATSONX_REGIONS.map((region) => ({ value: region, label: `${IBM_CITIES[region]} (${region})` }))
+            }
+        ]
+    },
+    "cloudflare-ai-gateway": {
+        pat: [
+            { key: "accountId", kind: "text" },
+            { key: "gatewayId", kind: "text", placeholder: "default" }, // i18n-ignore: example value
+            { key: "token", kind: "secret" }
+        ]
+    },
+    "sap-ai-core": {
+        "service-key": [
+            { key: "serviceKey", kind: "long" },
+            { key: "resourceGroup", kind: "text", optional: true, placeholder: "default" } // i18n-ignore: example value
+        ]
+    },
+    neon: {
+        pat: [
+            { key: "gatewayHost", kind: "text", placeholder: "https://br-example-api.ai.us-east-2.aws.neon.tech" }, // i18n-ignore: example
+            { key: "token", kind: "secret" }
+        ]
+    },
+    infomaniak: {
+        pat: [
+            { key: "productId", kind: "text", placeholder: "100000" }, // i18n-ignore: example value
+            { key: "token", kind: "secret" }
+        ]
     }
 };
 
@@ -127,7 +211,13 @@ const DOCS: Record<CloudProvider, string> = {
     azure: "https://learn.microsoft.com/en-us/azure/ai-foundry/openai/reference",
     "google-vertex": "https://cloud.google.com/iam/docs/keys-create-delete",
     "snowflake-cortex": "https://docs.snowflake.com/en/user-guide/programmatic-access-tokens",
-    digitalocean: "https://docs.digitalocean.com/products/gradient-ai-platform/how-to/use-serverless-inference/"
+    digitalocean: "https://docs.digitalocean.com/products/gradient-ai-platform/how-to/use-serverless-inference/",
+    databricks: "https://docs.databricks.com/aws/en/dev-tools/auth/oauth-m2m",
+    watsonx: "https://cloud.ibm.com/apidocs/watsonx-ai",
+    "cloudflare-ai-gateway": "https://developers.cloudflare.com/ai-gateway/usage/rest-api/",
+    "sap-ai-core": "https://help.sap.com/docs/sap-ai-core",
+    neon: "https://neon.com/docs/ai-gateway/get-started",
+    infomaniak: "https://developer.infomaniak.com/docs/api"
 };
 
 /** The request body a form's values make, before the schema sees it. */
@@ -140,11 +230,11 @@ export function payloadOf(provider: CloudProvider, method: MethodKey, values: Re
                 .split(/[\s,]+/)
                 .map((entry) => entry.trim())
                 .filter(Boolean);
-        } else if (field.key === "serviceAccount") {
+        } else if (field.kind === "long") {
             try {
-                body.serviceAccount = JSON.parse(value);
+                body[field.key] = JSON.parse(value);
             } catch {
-                body.serviceAccount = null;
+                body[field.key] = null;
             }
         } else if (!(field.optional && value.trim() === "")) {
             body[field.key] = value;
@@ -333,7 +423,7 @@ function CloudDialog({ provider, name, onClose }: { provider: CloudProvider; nam
         </Dialog>
     );
 }
-const DEFAULT_VALUES: Record<string, string> = { location: "global" }; // i18n-ignore: value
+const DEFAULT_VALUES: Record<string, string> = { location: "global", ibmRegion: "us-south" }; // i18n-ignore: value
 
 function methodsOf(provider: CloudProvider): MethodKey[] {
     return Object.keys(METHODS[provider]) as MethodKey[];
@@ -378,6 +468,8 @@ function cloudFailureText(t: ReturnType<typeof useTranslations>, reason: string,
             return t("aiKeys.cloud.refused", { name });
         case "no-deployments":
             return t("aiKeys.cloud.noDeployments");
+        case "no-orchestration":
+            return t("aiKeys.cloud.noOrchestration");
         case "bad-paste":
             return t("aiKeys.cloud.badPaste");
         case "denied":
@@ -424,7 +516,8 @@ export function CloudFields({
     const loadFile = async () => {
         const [file] = await choose({ accept: "application/json,.json" });
         if (!file || file.size > 64 * 1024) return;
-        void file.text().then((content) => set("serviceAccount", content));
+        const target = fields.find((field) => field.kind === "long");
+        if (target) void file.text().then((content) => set(target.key, content));
     };
     return (
         <>
@@ -450,7 +543,7 @@ export function CloudFields({
             </p>
             {children}
             {fields.map((field) => {
-                const holds = field.kind !== "text" && (kept?.has(field.key) ?? false);
+                const holds = (field.kind === "secret" || field.kind === "long") && (kept?.has(field.key) ?? false);
                 return (
                     <label key={field.key} className="flex min-w-0 flex-col gap-1 text-sm">
                         <span className="min-w-0">
@@ -480,6 +573,13 @@ export function CloudFields({
                                 </Button>
                                 {chooser}
                             </>
+                        ) : field.options ? (
+                            <Select
+                                aria-label={t(`aiKeys.cloud.fields.${field.key}`)}
+                                value={values[field.key] ?? ""}
+                                onValueChange={(next) => set(field.key, next)}
+                                options={[...field.options]}
+                            />
                         ) : (
                             <Input
                                 type={field.kind === "secret" ? "password" : "text"}
@@ -511,6 +611,19 @@ const KEPT_SERVICE_ACCOUNT = {
     private_key: "PRIVATE KEY", // i18n-ignore: stand-in
     client_email: "kept@kept.example"
 };
+
+const KEPT_SERVICE_KEY = {
+    clientid: "kept",
+    clientsecret: "kept",
+    url: "https://kept.authentication.sap.hana.ondemand.com",
+    serviceurls: { AI_API_URL: "https://api.ai.kept.hana.ondemand.com" }
+};
+
+/** The stand-in of one stored secret. */
+function keptValue(key: string): unknown {
+    if (key === "serviceAccount") return KEPT_SERVICE_ACCOUNT;
+    return key === "serviceKey" ? KEPT_SERVICE_KEY : "kept-secret";
+}
 
 /** What a cloud key's edit form holds. */
 export interface CloudKeyEdit {
@@ -579,7 +692,7 @@ export function useCloudKeyEdit(
                   provider: cloud,
                   method: view.method,
                   ...Object.fromEntries(
-                      view.kept.map((key) => [key, key === "serviceAccount" ? KEPT_SERVICE_ACCOUNT : "kept-secret"])
+                      view.kept.map((key) => [key, keptValue(key)])
                   )
               }
             : null;
@@ -588,7 +701,7 @@ export function useCloudKeyEdit(
 
     if (!enabled) return null;
     const changed = (field: Field) =>
-        field.kind === "text"
+        field.kind === "text" || field.kind === "choice"
             ? (values[field.key] ?? "").trim() !== (view?.values[field.key] ?? DEFAULT_VALUES[field.key] ?? "").trim()
             : (values[field.key] ?? "").trim() !== "";
     const dirty = !view || method !== view.method || (METHODS[cloud][method] ?? []).some(changed);
