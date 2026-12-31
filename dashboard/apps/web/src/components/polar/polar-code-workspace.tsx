@@ -114,9 +114,6 @@ export function PolarCodeWorkspace({
     const t = useTranslations("polar");
     const theme = useCodeTheme();
     const [pane, setPane] = useState<Pane>("files");
-    const wake = useCheckoutWake({ sessionId: session.id, active: open && live, lastEdit, lastTool });
-    // Bumped after an undo or redo moved the files, so the changes read again.
-    const [stepped, setStepped] = useState(0);
     // Whether the person picked a pane since the workspace opened: until they
     // do, the first web server the session runs brings the preview forward.
     const chosen = useRef(false);
@@ -248,62 +245,98 @@ export function PolarCodeWorkspace({
                         ]}
                     />
                     <div className="min-h-0 flex-1 overflow-hidden">
-                        {pane === "files" ? (
-                            <FilesPane sessionId={session.id} live={live} />
-                        ) : pane === "artifacts" ? (
-                            // A Markdown deliverable draws with the Drive viewer's words.
-                            <ClientMessages
-                                namespaces={["driveViewer"]}
-                                fallback={<ui.Skeleton className="h-24 w-full" />}
-                            >
-                                <SessionArtifacts sessionId={session.id} live={live} />
-                            </ClientMessages>
-                        ) : pane === "preview" ? (
-                            <PreviewPane
-                                sessionId={session.id}
-                                place={session.place}
-                                repoId={session.repoId}
-                                live={live}
-                                lastEdit={wake}
-                                onPick={onPick}
-                            />
-                        ) : pane === "browser" ? (
-                            <BrowserPane sessionId={session.id} live={live} />
-                        ) : pane === "changes" ? (
-                            <div className="h-full overflow-y-auto overscroll-contain">
-                                {/* Code lives under Polar, whose routes hand down no Agents catalog. */}
-                                <ClientMessages
-                                    namespaces={["agents"]}
-                                    fallback={<ui.Skeleton className="h-24 w-full" />}
-                                >
-                                    <SessionTurns session={session} onStepped={() => setStepped((n) => n + 1)} />
-                                    <SessionChanges session={session} wake={stepped ? `${wake ?? ""}#${stepped}` : wake} />
-                                </ClientMessages>
-                            </div>
-                        ) : pane === "pull" ? (
-                            <div className="h-full overflow-y-auto overscroll-contain">
-                                <ClientMessages
-                                    namespaces={["agents"]}
-                                    fallback={<ui.Skeleton className="h-24 w-full" />}
-                                >
-                                    <SessionPullTab session={session} />
-                                </ClientMessages>
-                            </div>
-                        ) : live ? (
-                            <div className="flex h-full min-h-0 flex-col gap-2">
-                                <InterfaceButton sessionId={session.id} />
-                                <SessionTerminal session={session} />
-                            </div>
-                        ) : (
-                            <ui.EmptyState
-                                icon={<SquareTerminal className="size-5" />}
-                                title={t("code.pane.terminalEnded")}
-                            />
-                        )}
+                        <SessionPane
+                            session={session}
+                            pane={pane}
+                            live={live}
+                            active={open}
+                            lastEdit={lastEdit}
+                            lastTool={lastTool}
+                            onPick={onPick}
+                        />
                     </div>
                 </div>
             </ui.SheetContent>
         </ui.Dialog>
+    );
+}
+
+/** One of a session's panes on its own: in the sheet, or as a tab. */
+export function SessionPane({
+    session,
+    pane,
+    live,
+    active,
+    lastEdit = null,
+    lastTool = null,
+    onPick
+}: {
+    session: SessionView;
+    pane: Pane;
+    live: boolean;
+    /** On screen: a pane behind another reads nothing. */
+    active: boolean;
+    lastEdit?: string | null;
+    lastTool?: string | null;
+    onPick?: (element: PickedElement) => void;
+}) {
+    const t = useTranslations("polar");
+    const wake = useCheckoutWake({ sessionId: session.id, active: active && live, lastEdit, lastTool });
+    // Bumped after an undo or redo moved the files, so the changes read again.
+    const [stepped, setStepped] = useState(0);
+    return (
+        pane === "files" ? (
+            <FilesPane sessionId={session.id} live={live} />
+        ) : pane === "artifacts" ? (
+            // A Markdown deliverable draws with the Drive viewer's words.
+            <ClientMessages
+                namespaces={["driveViewer"]}
+                fallback={<ui.Skeleton className="h-24 w-full" />}
+            >
+                <SessionArtifacts sessionId={session.id} live={live} />
+            </ClientMessages>
+        ) : pane === "preview" ? (
+            <PreviewPane
+                sessionId={session.id}
+                place={session.place}
+                repoId={session.repoId}
+                live={live}
+                lastEdit={wake}
+                onPick={onPick}
+            />
+        ) : pane === "browser" ? (
+            <BrowserPane sessionId={session.id} live={live} />
+        ) : pane === "changes" ? (
+            <div className="h-full overflow-y-auto overscroll-contain">
+                {/* Code lives under Polar, whose routes hand down no Agents catalog. */}
+                <ClientMessages
+                    namespaces={["agents"]}
+                    fallback={<ui.Skeleton className="h-24 w-full" />}
+                >
+                    <SessionTurns session={session} onStepped={() => setStepped((n) => n + 1)} />
+                    <SessionChanges session={session} wake={stepped ? `${wake ?? ""}#${stepped}` : wake} />
+                </ClientMessages>
+            </div>
+        ) : pane === "pull" ? (
+            <div className="h-full overflow-y-auto overscroll-contain">
+                <ClientMessages
+                    namespaces={["agents"]}
+                    fallback={<ui.Skeleton className="h-24 w-full" />}
+                >
+                    <SessionPullTab session={session} />
+                </ClientMessages>
+            </div>
+        ) : live ? (
+            <div className="flex h-full min-h-0 flex-col gap-2">
+                <InterfaceButton sessionId={session.id} />
+                <SessionTerminal session={session} />
+            </div>
+        ) : (
+            <ui.EmptyState
+                icon={<SquareTerminal className="size-5" />}
+                title={t("code.pane.terminalEnded")}
+            />
+        )
     );
 }
 
@@ -813,7 +846,7 @@ function PreviewPane({
     );
 }
 
-function FileView({ sessionId, path }: { sessionId: string; path: string }) {
+export function FileView({ sessionId, path }: { sessionId: string; path: string }) {
     const t = useTranslations("polar");
     const [file, setFile] = useState<FileAnswer | null>(null);
     const [failed, setFailed] = useState(false);

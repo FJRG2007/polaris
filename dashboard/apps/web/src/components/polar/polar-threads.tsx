@@ -187,7 +187,9 @@ export function PolarThreads({
     hide,
     code,
     newLabel,
-    codeReview = false
+    codeReview = false,
+    searchesCode = Boolean(code),
+    top = null
 }: {
     sidebar: PolarSidebar;
     activeId: string;
@@ -204,6 +206,10 @@ export function PolarThreads({
     newLabel?: string;
     /** Whether the Code review section is open to them (`agents.read`). */
     codeReview?: boolean;
+    /** Whether the search looks through Code sessions too. */
+    searchesCode?: boolean;
+    /** What goes over the chats: the workbench's projects. */
+    top?: ReactNode;
 }) {
     const t = useTranslations("polar");
     const inCodeReview = usePathname()?.startsWith("/polar/code-review") ?? false;
@@ -399,6 +405,7 @@ export function PolarThreads({
                 <NavRow icon={Link2} onClick={() => setManagingShares(true)}>
                     {t("sharing.links")}
                 </NavRow>
+                {top}
                 {rows === null ? (
                     <ListSkeleton />
                 ) : (
@@ -523,7 +530,7 @@ export function PolarThreads({
             {searching ? (
                 <SearchDialog
                     sidebar={sidebar}
-                    codeSearch={Boolean(code)}
+                    codeSearch={searchesCode}
                     onClose={() => setSearching(false)}
                     onOpen={(row) => {
                         sidebar.know(row);
