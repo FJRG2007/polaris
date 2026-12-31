@@ -41,7 +41,7 @@ afterEach(() => {
 
 describe("a chess match", () => {
     it("refuses setups and actions it does not offer", () => {
-        expect(parseChessRules({ clock: "2+1" })).toBeNull();
+        expect(parseChessRules({ clock: "0+1" })).toBeNull();
         expect(parseChessRules({ other: "x" })).toBeNull();
         expect(actionSchema.safeParse({ type: "move", move: 1, promotion: "k" }).success).toBe(false);
         expect(actionSchema.safeParse({ type: "chess", do: "win" }).success).toBe(false);
@@ -187,6 +187,7 @@ describe("chess on the server", () => {
             quiz: null,
             guests: false,
             playAs: "Ana",
+            color: 0,
             rules: parseChessRules({ strength: "easy" })!
         })!;
         const views: engine.MatchView[] = [];

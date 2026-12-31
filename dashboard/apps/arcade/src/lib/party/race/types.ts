@@ -50,6 +50,8 @@ export interface RaceState {
     readonly again: boolean;
     /** Throws in a row that gave another one. */
     readonly streak: number;
+    /** Each seat's color, where players may choose: it says where they start. */
+    readonly colors?: readonly number[];
     /** Turns each seat still has to miss. */
     readonly skips: readonly number[];
     /** The pawn moved last, by anyone. */

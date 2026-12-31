@@ -13,6 +13,7 @@ import { guestsAllowed, readGuestPolicy } from "../../../../lib/guest-policy";
 import { matchRooms } from "../../../../lib/party/rooms";
 import { playersNeeded } from "../../../../lib/party/trivia/options";
 import {
+    colorWishSchema,
     MAX_LOCAL_PLAYERS,
     nicknameSchema,
     PARTY_KINDS,
@@ -33,6 +34,8 @@ const bodySchema = z
             .object({ level: z.enum(["easy", "hard"]), name: z.string().trim().min(1).max(30) })
             .strict()
             .optional(),
+        /** The color the opener plays; checked against the game's own at the seat. */
+        color: colorWishSchema.optional(),
         /** The house rules, checked against the game's own below. */
         rules: z.record(z.string(), z.unknown()).optional(),
         /** The language of the trivia wheel's built-in questions. */
@@ -77,6 +80,7 @@ export async function POST(request: Request): Promise<Response> {
         guests: !body.names && !alone && guestsAllowed(await readGuestPolicy(), body.guests),
         locale: body.locale,
         names: body.names,
+        color: body.color,
         playAs: body.play || alone ? (name.success ? name.data : "1") : null,
         rooms: alone ? undefined : matchRooms,
         computer: alone ? body.computer : undefined,

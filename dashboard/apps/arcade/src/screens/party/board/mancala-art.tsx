@@ -1,5 +1,6 @@
 /** Mancala: glass stones in a carved wooden tray. */
 
+import { useTone } from "../../kit/tones";
 import { ON_ITSELF, type BoardArt } from "./scene";
 import { MANCALA_COLORS } from "../../kit/palette";
 import type { Seat } from "../../../lib/party/boards/types";
@@ -39,19 +40,25 @@ function Gem({ x, y, tone }: { x: number; y: number; tone: number }) {
     );
 }
 
-export const mancalaArt: BoardArt = {
-    mark: (seat) => (
+/** A seat's store, for the line under the players. */
+function Store({ seat }: { seat: Seat }) {
+    const tone = useTone()(seat);
+    return (
         <g>
-            <circle cx="50" cy="50" r="44" fill={MANCALA_COLORS.seats[seat]} />
+            <circle cx="50" cy="50" r="44" fill={MANCALA_COLORS.seats[tone]} />
             {seat === 0 ? (
                 <circle cx="50" cy="50" r="18" fill="none" stroke="#134e4a" strokeWidth="10" />
             ) : (
                 <path d="M50 28l22 22 -22 22 -22 -22z" fill="#831843" />
             )}
         </g>
-    ),
+    );
+}
+
+export const mancalaArt: BoardArt = {
+    mark: (seat) => <Store seat={seat} />,
     count: (position, seat) => position.cells[storeOf(seat)]!,
-    scene({ position, flip, moves, names, t }) {
+    scene({ position, flip, moves, names, tone, t }) {
         const shown = (hole: number) => (flip ? (hole + 7) % 14 : hole);
         const open = new Set(moves);
         const changed = new Set(position.changed);
@@ -77,7 +84,7 @@ export const mancalaArt: BoardArt = {
                                 height={store ? 260 : 112}
                                 rx="42"
                                 fill={MANCALA_COLORS.pit}
-                                stroke={MANCALA_COLORS.seats[owner(hole)]}
+                                stroke={MANCALA_COLORS.seats[tone(owner(hole))]}
                                 strokeWidth={open.has(hole) ? 7 : 3}
                                 strokeOpacity={open.has(hole) ? 1 : 0.55}
                             />

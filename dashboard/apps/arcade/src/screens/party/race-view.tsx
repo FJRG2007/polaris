@@ -47,7 +47,8 @@ function Race({ view, send, shared, race }: MatchProps & { race: RaceState }) {
     const [picked, setPicked] = useState<number | null>(null);
     const [help, setHelp] = useState(false);
     const seats = view.players.length;
-    const color = (seat: number) => (kind === "parchis" ? colorOf(seats, seat) : seat);
+    const color = (seat: number) =>
+        kind === "parchis" ? colorOf(seats, seat, race.colors) : (view.colors[seat] ?? seat);
     const index = view.players.findIndex((player) => player.id === view.you.playerId);
     const mine = shared || index < 0 ? null : index;
     // On a shared device whoever holds it plays the seat that is due
@@ -180,10 +181,6 @@ export function RaceView(props: MatchProps) {
     const { view, shared } = props;
     const { race } = view;
     const index = view.players.findIndex((player) => player.id === view.you.playerId);
-    const colors = view.players.map(
-        (_, seat) =>
-            PAWN_COLORS[view.kind === "parchis" ? colorOf(view.players.length, seat) : seat]!
-    );
     // In pairs both partners won: neither is told they lost
     const winners = race?.winners;
     const mine = shared || index < 0 ? null : index;
@@ -206,7 +203,7 @@ export function RaceView(props: MatchProps) {
                             line: teamLine,
                             mine,
                             seated: index >= 0,
-                            colors
+                            colors: PAWN_COLORS
                         }}
                     />
                     <Race {...props} race={race} />
