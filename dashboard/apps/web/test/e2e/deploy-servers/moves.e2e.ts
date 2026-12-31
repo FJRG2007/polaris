@@ -22,6 +22,7 @@ import { setEnvVar } from "@/lib/env-var-service";
 import * as databases from "@/lib/database-service";
 import * as moves from "@/lib/server-moves/service";
 import { currentReleaseRef } from "@/lib/deploy/releases";
+import { sweepPagePreviews } from "@/lib/deploy/page-previews";
 import { importPlatform } from "@/lib/deploy/platform-import/create";
 import { readPlatform } from "@/lib/deploy/platform-import/sources";
 import { setUpNewServer } from "@/lib/deploy/server-edge";
@@ -273,6 +274,20 @@ describe("a service in use", () => {
         expect(await deploys.deployAndWait(app.id, ownerId, ownerId)).toBeNull();
         await sleep(15_000);
         expect((await stop("a new deploy")).cut).toEqual([]);
+    });
+
+    it("has a picture of its front page taken, and leaves no browser behind", async () => {
+        const app = await site("pictured", false);
+        // The newest release goes first, so this one is in the first pass.
+        await sweepPagePreviews(Date.now() + 60_000);
+        const taken = await prisma.servicePreview.findUniqueOrThrow({ where: { applicationId: app.id } });
+        expect(taken.takenAt).not.toBeNull();
+        expect(Buffer.from(taken.image!).subarray(8, 12).toString()).toBe("WEBP");
+        const left = execFileSync("sudo", [
+            ...["incus", "exec", "one", "--", "docker", "ps", "-a"],
+            ...["--filter", "name=polaris-preview-", "--format", "{{.Names}}"]
+        ]);
+        expect(left.toString().trim()).toBe("");
     });
 });
 

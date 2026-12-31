@@ -300,6 +300,8 @@ describe("the work Polaris runs on a schedule", () => {
             // other's writes of what the provider said.
             "polar-key-budgets",
             "polar-key-probe",
+            // Two passes would run two browsers for the same page.
+            "page-previews",
             // Two dashboards during an update would each send the heartbeat and
             // could each order the same Polaris Cloud certificate.
             "polaris-cloud",

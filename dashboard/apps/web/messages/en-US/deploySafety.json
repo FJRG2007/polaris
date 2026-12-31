@@ -207,5 +207,10 @@
         "homeNotice": "{count, plural, one {# environment shares} other {# environments share}} one network with every other project.",
         "review": "Review",
         "isolatedOnly": "Done. Nothing was running, so nothing restarts."
+    },
+    "previews": {
+        "title": "Show what each site looks like",
+        "hint": "After a deploy, the server opens the site's front page and keeps a small image of it for the project's card.",
+        "failed": "This could not be changed. Try again."
     }
 }

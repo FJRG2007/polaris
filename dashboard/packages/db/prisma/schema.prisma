@@ -6415,6 +6415,7 @@ model Application {
     fileAccessAccounts FileAccessAccount[]
     fileAccessServer   FileAccessServer?
     variableGroupLinks VariableGroupLink[]
+    preview            ServicePreview?
 
     @@unique([environmentId, slug])
     @@index([targetId])
@@ -7090,6 +7091,20 @@ model Deployment {
     @@index([triggeredById, createdAt])
     // The releases that went live lately, which security scans checks once each.
     @@index([status, createdAt])
+}
+
+// What a deployed site's front page looks like, for its project's card (see
+// lib/deploy/page-previews.ts). A small WebP; null until one was taken.
+model ServicePreview {
+    applicationId     String    @id @db.Uuid
+    image             Bytes?
+    // The release it shows.
+    deploymentId      String?   @db.Uuid
+    takenAt           DateTime?
+    triedDeploymentId String    @db.Uuid
+    triedAt           DateTime
+
+    application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
 }
 
 model Domain {

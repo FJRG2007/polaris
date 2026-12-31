@@ -997,6 +997,15 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: async () => (await import("@/lib/analytics-revenue/service")).syncAllPayments()
     },
     {
+        key: "page-previews",
+        // A few each pass, soon after a release is up.
+        everyMs: 2 * MINUTE,
+        // Leased, so a server never runs two browsers for the same page. As long as
+        // the first pass on a server can take, which fetches the browser.
+        leaseMs: 20 * MINUTE,
+        run: async () => (await import("@/lib/deploy/page-previews")).sweepPagePreviews()
+    },
+    {
         key: "registry-logins",
         // Hourly, for logins last tried over a day ago and tokens about to expire, and
         // for servers that do not have the Docker Hub mirror yet.

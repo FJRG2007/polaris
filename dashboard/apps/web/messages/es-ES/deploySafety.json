@@ -207,5 +207,10 @@
         "homeNotice": "{count, plural, one {# entorno comparte} other {# entornos comparten}} una red con todos los demás proyectos.",
         "review": "Revisar",
         "isolatedOnly": "Hecho. No había nada en marcha, así que nada se reinicia."
+    },
+    "previews": {
+        "title": "Mostrar cómo se ve cada web",
+        "hint": "Tras un despliegue, el servidor abre la portada de la web y guarda una imagen pequeña para la tarjeta del proyecto.",
+        "failed": "No se pudo cambiar. Inténtalo otra vez."
     }
 }

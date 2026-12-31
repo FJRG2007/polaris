@@ -466,6 +466,7 @@
     "deploy.project.visibility": "Cambió la visibilidad de un proyecto",
     "deploy.project.webhook.add": "Añadió un webhook a un proyecto",
     "deploy.registry.delete": "Quitó un registro",
+    "deploy.page-previews": "Cambió si las webs se ven en las tarjetas de proyecto",
     "deploy.registry.mirror": "Cambió el espejo de Docker Hub",
     "deploy.registry.save": "Guardó un registro",
     "deploy.share.open": "Abrió un enlace compartido a una aplicación",
