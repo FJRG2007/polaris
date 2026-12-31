@@ -16,6 +16,7 @@
  */
 
 import { z } from "zod";
+import { historyLineSchema, HISTORY_MOST, VOICE_LANGUAGES } from "@/lib/polar/voice-models";
 
 /**
  * Providers with a speech-to-speech model a browser can be connected to on a
@@ -78,7 +79,16 @@ export const liveBodySchema = z
         threadId: z.string().uuid(),
         lang: z.string().trim().max(35).nullable().default(null),
         /** The provider of the model the chat is on, preferred when it can talk live. */
-        provider: z.string().trim().max(64).nullable().default(null)
+        provider: z.string().trim().max(64).nullable().default(null),
+        /** The call model, voice, speed and language picked; absent, the stored ones. */
+        model: z.string().max(64).optional(),
+        voice: z.string().max(64).optional(),
+        speed: z.number().min(0.75).max(1.5).optional(),
+        language: z.enum(["", ...VOICE_LANGUAGES]).optional(),
+        /** What was said before, for a call that opens or reopens mid-chat. */
+        history: z.array(historyLineSchema).max(HISTORY_MOST).default([]),
+        /** The browser's WebRTC offer, for a model reached through the server. */
+        sdp: z.string().max(64 * 1024).optional()
     })
     .strict();
 
@@ -88,7 +98,9 @@ export type GeminiLiveSetup = Record<string, unknown> & { model: string };
 
 /** What opening a live call answers: which provider, and how to connect. */
 export type LiveGrant =
-    | { provider: "openai"; value: string; expiresAt: number }
+    | { provider: "openai"; value: string; expiresAt: number; model?: string }
+    /** GPT-Live: the server exchanged the offer, so nothing secret is here. */
+    | { provider: "openai"; protocol: "live"; sdp: string; model: string; expiresAt: number }
     | { provider: "google-ai"; token: string; setup: GeminiLiveSetup; expiresAt: number }
     /** The socket address with its one-conversation signature, and what the
      *  call overrides on the stored agent: its instructions, and its language

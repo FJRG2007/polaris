@@ -44,6 +44,7 @@ vi.mock("@/lib/polar/shelf", () => ({ polarShelfOrg: async () => ({ orgId: "org-
 vi.mock("@/lib/rate-limit-service", () => ({ rateLimit: async () => ({ ok: !state.limited }) }));
 vi.mock("@polaris/db", () => ({
     prisma: {
+        polarPreference: { findUnique: async () => null },
         polarThread: {
             findUnique: async () =>
                 state.threadOwner ? { userId: state.threadOwner, choice: state.threadChoice } : null
@@ -130,7 +131,7 @@ describe("POST /api/polar/voice/live", () => {
         const text = await response.text();
         expect(JSON.parse(text)).toEqual({ provider: "openai", value: "ek_fixture", expiresAt: 1_800_000_000 });
         expect(text).not.toContain(KEY);
-        expect(state.mints).toEqual([{ apiKey: `${KEY}-openai`, lang: "en-US" }]);
+        expect(state.mints).toMatchObject([{ apiKey: `${KEY}-openai`, lang: "en-US", history: [] }]);
     });
     it("mints a Gemini Live token on the person's own Google key, never answering the key", async () => {
         state.sources = new Map([["google-ai", "own"]]);
@@ -139,7 +140,7 @@ describe("POST /api/polar/voice/live", () => {
         const text = await response.text();
         expect(JSON.parse(text)).toMatchObject({ provider: "google-ai", token: "auth_tokens/fixture" });
         expect(text).not.toContain(KEY);
-        expect(state.geminiMints).toEqual([{ apiKey: `${KEY}-google-ai`, lang: "en-US" }]);
+        expect(state.geminiMints).toMatchObject([{ apiKey: `${KEY}-google-ai`, lang: "en-US", history: [] }]);
         expect(state.mints).toEqual([]);
         // Only ever asked for the person's own key.
         expect(state.credentials).toEqual([{ provider: "google-ai", payer: "own" }]);
@@ -151,8 +152,19 @@ describe("POST /api/polar/voice/live", () => {
         const text = await response.text();
         expect(JSON.parse(text)).toMatchObject({ provider: "elevenlabs", signedUrl: expect.stringMatching(/^wss:/) });
         expect(text).not.toContain(KEY);
-        expect(state.elevenMints).toEqual([{ apiKey: `${KEY}-elevenlabs`, lang: "en-US" }]);
+        expect(state.elevenMints).toMatchObject([{ apiKey: `${KEY}-elevenlabs`, lang: "en-US", history: [] }]);
         expect(state.credentials).toEqual([{ provider: "elevenlabs", payer: "own" }]);
+    });
+    it("opens on the picked model and voice, and ignores a voice the model lacks", async () => {
+        state.sources = new Map([["openai", "own"], ["google-ai", "own"]]);
+        await open({ threadId: THREAD, model: "gemini-live-1", voice: "Puck", language: "es-ES" });
+        await open({ threadId: THREAD, model: "gpt-realtime-2.1-mini", voice: "Puck", speed: 1.25 });
+        expect(state.geminiMints[0]).toMatchObject({ model: "gemini-live-1", voice: "Puck", lang: "es-ES" });
+        expect(state.mints[0]).toMatchObject({ model: "gpt-realtime-2.1-mini", voice: "marin", speed: 1.25 });
+    });
+    it("needs the browser's offer for a GPT-Live model", async () => {
+        const response = await open({ threadId: THREAD, model: "gpt-live-1.2" });
+        expect(response.status).toBe(400);
     });
     it("never mints Gemini on the deployment's Google key", async () => {
         state.sources = new Map([["google-ai", "instance"]]);

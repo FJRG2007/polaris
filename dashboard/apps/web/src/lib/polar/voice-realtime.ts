@@ -16,6 +16,7 @@
 import { z } from "zod";
 import { asSchema } from "ai";
 import { ASK_POLAR_TOOL } from "@/lib/polar/live-voice";
+import type { HistoryLine } from "@/lib/polar/voice-models";
 import type { RealtimeGrant, RealtimeToolAnswer } from "@/lib/polar/voice-call";
 import {
     delegatorInstructions,
@@ -72,7 +73,12 @@ const mintAnswer = z.object({ value: z.string().min(1), expires_at: z.number() }
  * A client secret for one realtime session, or null when OpenAI refused or
  * did not answer. The key is only sent to OpenAI and never returned.
  */
-async function mintSecret(apiKey: string, session: Record<string, unknown>, send: typeof fetch): Promise<RealtimeGrant | null> {
+async function mintSecret(
+    apiKey: string,
+    session: Record<string, unknown>,
+    send: typeof fetch,
+    onRefused?: (status: number) => void
+): Promise<RealtimeGrant | null> {
     try {
         const response = await send(REALTIME_SECRETS_URL, {
             method: "POST",
@@ -87,6 +93,7 @@ async function mintSecret(apiKey: string, session: Record<string, unknown>, send
         if (!response.ok) {
             // The status only: OpenAI's error body may quote the request.
             console.warn(`polar: OpenAI refused a realtime client secret (${response.status})`);
+            onRefused?.(response.status);
             return null;
         }
         const parsed = mintAnswer.safeParse(await response.json());
@@ -120,13 +127,20 @@ export async function mintRealtimeSecret(input: {
 export const LIVE_TRANSCRIBE_MODEL = "gpt-live-transcribe";
 
 /** What the voice model in a Polar chat is told. */
-export function liveInstructions(lang: string | null): string {
+export function liveInstructions(lang: string | null, history: readonly HistoryLine[] = []): string {
     return [
         "You are Polar, the assistant of a Polaris workspace, talking with the person out loud.",
         "Answer briefly and naturally, as in a phone call: short sentences, no lists, no markdown, no links read out.",
         `Anything that needs Polar's tools, the web, files, tasks, mail, chat, servers, the person's data, or a long written answer: call ${ASK_POLAR_TOOL} with what the person asked, in their words, and then say its answer in a few spoken sentences. Never make up what a tool would have found.`,
         "If the answer says something is waiting for approval on screen, tell the person to approve or decline it there.",
-        lang ? `Speak in the language of the locale ${lang} unless the person speaks another one.` : "Speak in the person's language."
+        lang ? `Speak in the language of the locale ${lang} unless the person speaks another one.` : "Speak in the person's language.",
+        // A call that opens or reopens mid-chat goes on from what was said.
+        ...(history.length
+            ? [
+                  "The conversation so far, to go on from (not to be read out):",
+                  ...history.map((line) => `${line.role === "user" ? "Person" : "Polar"}: ${line.text}`)
+              ]
+            : [])
     ].join("\n");
 }
 
@@ -149,23 +163,34 @@ export const ASK_POLAR_DEFINITION: RealtimeTool = {
 export async function mintLiveSecret(input: {
     apiKey: string;
     lang: string | null;
+    model?: string;
+    voice?: string;
+    speed?: number;
+    history?: readonly HistoryLine[];
+    onRefused?: (status: number) => void;
     fetch?: typeof fetch;
 }): Promise<RealtimeGrant | null> {
+    const language = input.lang?.slice(0, 2).toLowerCase() ?? "";
     return mintSecret(
         input.apiKey,
         {
-            instructions: liveInstructions(input.lang),
+            ...(input.model ? { model: input.model } : {}),
+            instructions: liveInstructions(input.lang, input.history),
             audio: {
                 input: {
-                    transcription: { model: LIVE_TRANSCRIBE_MODEL },
+                    transcription: { model: LIVE_TRANSCRIBE_MODEL, ...(/^[a-z]{2}$/.test(language) ? { language } : {}) },
                     turn_detection: { type: "semantic_vad", interrupt_response: true, create_response: true }
                 },
-                output: { voice: REALTIME_VOICE }
+                output: {
+                    voice: input.voice ?? REALTIME_VOICE,
+                    ...(input.speed && input.speed !== 1 ? { speed: input.speed } : {})
+                }
             },
             tools: [ASK_POLAR_DEFINITION],
             tool_choice: "auto"
         },
-        input.fetch ?? fetch
+        input.fetch ?? fetch,
+        input.onRefused
     );
 }
 
