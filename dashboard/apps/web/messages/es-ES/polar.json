@@ -2702,7 +2702,8 @@
                 "refused": "Tu cuenta de GitHub no puede fusionar el pull request #{number}.",
                 "late": "Pull request #{number} sin fusionar: no estaba listo tras un día."
             }
-        }
+        },
+        "sentBy": "De {title}"
     },
     "compare": {
         "open": "Preguntar a varios",
@@ -5137,7 +5138,9 @@
                 "openFindings": "Con hallazgos abiertos",
                 "author": "Autor",
                 "label": "Filtros"
-            }
+            },
+            "more": "Más acciones de {title}",
+            "moreActions": "Más acciones"
         },
         "findings": {
             "title": "Hallazgos",
@@ -6334,7 +6337,8 @@
             "interrupted": "Un reinicio la interrumpió.",
             "session": "La sesión de código falló.",
             "timeout": "Tardó demasiado.",
-            "failed": "No pudo terminar."
+            "failed": "No pudo terminar.",
+            "unfinished": "Se detuvo antes de terminar. Abre la sesión para ver por qué."
         },
         "memoryHint": "Lo que recuerda de su trabajo para ti.",
         "noNotes": "Nada todavía.",

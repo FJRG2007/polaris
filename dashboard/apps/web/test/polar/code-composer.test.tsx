@@ -183,9 +183,9 @@ describe("Code's composer is Chat's", () => {
             "Microphone and model",
             "Write something to improve it",
             PICKED,
-            // One menu holds the permission mode, the conversation, the engine
+            // One menu holds the permission mode, the end, the conversation, the engine
             // and where the session runs; the chip names the mode.
-            "Session options: Permissions: Full access, Conversation: Terminal, Engine: Your setting, Runs on: Polaris",
+            "Session options: Permissions: Full access, When it's done: Wait for me, Conversation: Terminal, Engine: Your setting, Runs on: Polaris",
             "Start the task first, then talk to it"
         ]);
         const form = box.closest("form") as HTMLFormElement;

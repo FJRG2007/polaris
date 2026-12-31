@@ -14,6 +14,7 @@ const OWNER = "00000000-0000-4000-8000-0000000000aa";
 const world = vi.hoisted(() => ({
     row: null as { goal: any; state: string; startedById: string | null } | null,
     judged: null as unknown,
+    agentRuns: 0,
     pull: { state: "open", draft: false } as { state: string; draft: boolean } | null,
     checks: [] as { name: string; status: string; conclusion: string | null }[],
     mergeableState: "clean",
@@ -43,6 +44,7 @@ vi.mock("@polaris/db", () => ({
             }
         },
         agentSessionMessage: { findFirst: async () => ({ body: "Fix the login" }) },
+        polarAgentRun: { count: async () => world.agentRuns },
         sessionPullFacts: { findFirst: async () => ({ review: "none", unresolvedComments: 0 }) },
         sessionReview: { findMany: async () => (world.review ? [world.review] : []) }
     }
@@ -94,6 +96,7 @@ const now = () => world.row!.goal.finish;
 beforeEach(() => {
     vi.clearAllMocks();
     world.judged = null;
+    world.agentRuns = 0;
     world.pull = { state: "open", draft: false };
     world.checks = [{ name: "test", status: "completed", conclusion: "success" }];
     world.mergeableState = "clean";
@@ -145,6 +148,19 @@ describe("settleTurn", () => {
         expect(world.open).toHaveBeenCalledOnce();
         expect(now().status).toBe("opened");
         expect(now().at).toBeGreaterThan(before);
+    });
+
+    it.each([
+        [0, 1],
+        [1, 0]
+    ])("with nothing to change and %i always-on runs behind it, gives %i notices", async (runs, notices) => {
+        given("pull", met);
+        world.judged = world.row!.goal;
+        world.agentRuns = runs;
+        world.open.mockResolvedValue({ kind: "refused", reason: "noChanges" });
+        await finish.settleTurn(SESSION);
+        expect(now()).toMatchObject({ status: "stopped", reason: "noChanges" });
+        expect(world.notice).toHaveBeenCalledTimes(notices);
     });
 
     it("only pushes the branch when that was what was asked", async () => {

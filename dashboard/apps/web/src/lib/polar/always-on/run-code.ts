@@ -1,8 +1,10 @@
 /**
  * One run of an agent whose engine is a coding tool: a Code session, started
  * through the same admission a scheduled task uses, carrying the agent's rules
- * where the tool asks. The run stays open while the session works; what the
- * session asks is answered on its own screen. Server-only.
+ * where the tool asks. On a repository the session is left to finish on its own
+ * (`lib/agents/session-finish.ts`): Polaris pushes, opens the pull request and
+ * merges it when the agent is set to. The run stays open until that ends; what
+ * the session asks is answered on its own screen. Server-only.
  */
 
 import { prisma } from "@polaris/db";
@@ -11,18 +13,50 @@ import { notesPrompt } from "./memory";
 import { codeModeFor } from "./shared";
 import { runPrompt } from "./run-chat";
 import { settleRun, type Outcome } from "./engine";
+import { readGoal } from "@/lib/polar/goals";
+import { turnOutcome } from "@/lib/agents/session-schedule-notices";
+import { FINISH_MINUTES_MAX, type PolarFinish } from "@/lib/polar/finish";
 import { rulesOf } from "@/lib/polar/agents/permissions";
 import { alwaysOnDb, type AgentRecord, type RunRecord } from "./db";
 
-/** A session that never reported the end of a turn is given up after this. */
-const CODE_RUN_MS = 12 * 3_600_000;
+/** A session that never reported its end is given up after this: longer than
+ *  the day a session left to finish on its own may take. */
+const CODE_RUN_MS = (FINISH_MINUTES_MAX + 120) * 60_000;
 
 export function codePrompt(agent: AgentRecord, run: RunRecord, notes: string): string {
-    const delivery =
-        agent.delivery === "merge"
-            ? "When the work is done and its checks pass, open a pull request and merge it."
-            : "When the work is done, open a pull request. Do not merge it.";
-    return [agent.instructions, notes, runPrompt(agent, run), delivery].join("\n\n");
+    return [
+        agent.instructions,
+        notes,
+        runPrompt(agent, run),
+        "Commit your work when it is done. Do not push, open a pull request or merge: that is done for you once you finish."
+    ].join("\n\n");
+}
+
+/** Where a run stands, from its session; null while it goes on. */
+export function codeRunOutcome(
+    state: core.AgentSessionState,
+    finish: PolarFinish | null,
+    events: readonly { kind: string }[]
+): Outcome | null {
+    if (!finish) {
+        const outcome = turnOutcome(state, events);
+        return outcome && (outcome === "done" ? { ok: true } : { ok: false, error: "session" });
+    }
+    switch (finish.status) {
+        case "saved":
+        case "merged":
+            return { ok: true };
+        case "opened":
+            // A pull request that was all that was asked for waits for a person.
+            return finish.mode === "merge" ? null : { ok: true };
+        case "closed":
+            return { ok: false, error: "unfinished" };
+        case "stopped":
+            // Looked, and there was nothing to change: that is a run that worked.
+            return finish.reason === "noChanges" ? { ok: true } : { ok: false, error: "unfinished" };
+        case "working":
+            return core.isSessionOver(state) ? { ok: false, error: "session" } : null;
+    }
 }
 
 export async function startCodeRun(agent: AgentRecord, run: RunRecord): Promise<Outcome | "later"> {
@@ -70,6 +104,15 @@ export async function startCodeRun(agent: AgentRecord, run: RunRecord): Promise<
             prompt
         );
         await alwaysOnDb().polarAgentRun.updateMany({ where: { id: run.id }, data: { sessionId: admission.session.id } });
+        // Before the first turn can end, so its end already knows what follows.
+        if (repoId) {
+            const { startFinish } = await import("@/lib/agents/session-finish");
+            await startFinish(
+                admission.session.id,
+                agent.delivery === "merge" ? "merge" : "pull",
+                [agent.instructions, runPrompt(agent, run)].join("\n\n")
+            );
+        }
         if (admission.startError) {
             return { ok: false, error: sessions.readableFailure(admission.startError, `an agent run ${run.id}`) };
         }
@@ -92,18 +135,19 @@ export async function followCodeRuns(now = new Date()): Promise<void> {
         take: 100
     });
     if (running.length === 0) return;
-    const { turnOutcome } = await import("@/lib/agents/session-schedule-notices");
     for (const run of running) {
         const [session, events] = await Promise.all([
-            prisma.agentSession.findUnique({ where: { id: run.sessionId! }, select: { state: true } }),
+            prisma.agentSession.findUnique({ where: { id: run.sessionId! }, select: { state: true, goal: true } }),
             prisma.agentSessionEvent.findMany({
                 where: { sessionId: run.sessionId!, kind: { in: ["turn.end", "turn.failed"] }, createdAt: { gte: run.startedAt ?? run.createdAt } },
                 select: { kind: true },
                 take: 5
             })
         ]);
-        const outcome = session ? turnOutcome(session.state as core.AgentSessionState, events) : "failed";
-        if (outcome) await settleRun(run.id, { ok: outcome === "done", error: outcome === "done" ? undefined : "session" }, now);
+        const outcome = session
+            ? codeRunOutcome(session.state as core.AgentSessionState, readGoal(session.goal)?.finish ?? null, events)
+            : { ok: false, error: "session" };
+        if (outcome) await settleRun(run.id, outcome, now);
         else if (now.getTime() - (run.startedAt ?? run.createdAt).getTime() > CODE_RUN_MS) {
             await settleRun(run.id, { ok: false, error: "timeout" }, now);
         }
