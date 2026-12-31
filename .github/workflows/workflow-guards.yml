@@ -45,6 +45,7 @@ jobs:
           sparse-checkout: |
             .github
             crates
+            runner
             dashboard/scripts/test/release-publish-order.test.mjs
             dashboard/package-lock.json
       # The affected-tests selector parses imports with the dashboard's own

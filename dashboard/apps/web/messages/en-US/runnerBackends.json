@@ -18,6 +18,8 @@
         "checking": "Checking...",
         "usageUnknown": "Usage not available",
         "nextUsed": "Skipped for now: the next one in its group takes the jobs.",
+        "waiting": "Waiting",
+        "waitingConfig": "Waiting for this version's runner config to be published.",
         "noneNext": "Skipped for now. No group gives these jobs another one, so they wait."
     },
     "failures": {
@@ -61,9 +63,6 @@
     "fields": {
         "name": "Name",
         "mode": "Mode",
-        "repo": "Repository",
-        "projectSlug": "Project slug",
-        "branch": "Branch",
         "resourceClass": "Machine size",
         "organization": "Organization slug",
         "clusterId": "Cluster ID",
@@ -72,26 +71,20 @@
         "monthlyMinutes": "Minutes a month"
     },
     "hints": {
-        "projectSlug": "In CircleCI, under Project Settings, Overview.",
-        "branch": "The branch Polaris writes the CircleCI file to.",
         "organization": "The name in your Buildkite address, buildkite.com/name.",
         "clusterId": "In Buildkite, under Agents, the cluster's settings.",
         "queue": "A queue of that cluster that uses hosted agents.",
         "monthlyMinutes": "Polaris stops sending jobs here once reached. Empty is no limit."
     },
     "circleci": {
-        "steps": "In CircleCI, create a project for the repository below. Then paste its project slug here.",
-        "repo": "Polaris writes .circleci/config.yml here. Use a private repository kept for this."
+        "steps": "Polaris sets up the CircleCI project for you. Nothing is added to your repositories."
     },
     "buildkite": {
-        "steps": "In Buildkite, make a cluster with a hosted Linux queue. Polaris creates the pipeline and its secret.",
-        "repo": "Buildkite checks it out before each job. Nothing in it is read."
+        "steps": "In Buildkite, make a cluster with a hosted Linux queue. Polaris creates the pipeline and its secret."
     },
     "errors": {
         "invalid": "Check the fields and try again.",
-        "repo": "Pick a repository one of your pools serves.",
         "taken": "Another of your accounts already uses that project.",
-        "noRepo": "No pool serves a repository yet. Create a pool under Overview first.",
         "provider": "The setup did not finish: {reason}",
         "gone": "That is no longer there. Reload the page.",
         "groupRefused": "The group could not be saved. An account in it may have been removed.",

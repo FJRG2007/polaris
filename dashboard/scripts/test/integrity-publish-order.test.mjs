@@ -61,3 +61,12 @@ test("a dashboard held back for its manifest turns the run red", () => {
         /- name: Report a dashboard held back for its integrity manifest\n\s+if: \$\{\{[^}]*needs\.integrity\.result != 'success'[^}]*\}\}/
     );
 });
+
+test("nothing published waits on the CircleCI runner tag", () => {
+    const named = workflow
+        .split("\n")
+        .filter((line) => !line.trim().startsWith("#") && line.includes("circleci-runner-tag"));
+    assert.deepEqual(named, ["  circleci-runner-tag:"]);
+    assert.match(job("circleci-runner-tag"), /^ {4}continue-on-error: true$/m);
+    assert.doesNotMatch(job("circleci-runner-tag"), /^ {4}needs:/m);
+});

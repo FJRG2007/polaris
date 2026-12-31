@@ -13,6 +13,9 @@ import { PAYLOAD_DECRYPT, PAYLOAD_KEY_VARIABLE } from "./payload";
 
 const API = "https://api.buildkite.com/v2";
 const PIPELINE = "polaris-runner";
+/** The API requires a repository on a pipeline. The step skips the checkout, so
+ *  this public one is never read, and none of the person's is named. */
+const UNUSED_REPOSITORY = "https://github.com/actions/runner.git";
 
 const headers = (token: string) => ({ Authorization: `Bearer ${token}` });
 const org = (config: BuildkiteConfig) => `${API}/organizations/${encodeURIComponent(config.organization)}`;
@@ -25,6 +28,8 @@ agents:
   queue: "${queue}"
 steps:
   - label: "Polaris runner"
+    checkout:
+      skip: true
     secrets:
       - ${PAYLOAD_KEY_VARIABLE}
     command: |
@@ -53,7 +58,7 @@ export const buildkiteDriver: CiDriver<BuildkiteConfig> = {
     async setup({ token, config, key }) {
         const pipeline = {
             name: PIPELINE,
-            repository: `https://github.com/${config.repo}.git`,
+            repository: UNUSED_REPOSITORY,
             cluster_id: config.clusterId,
             configuration: buildkiteSteps(config.queue)
         };
@@ -63,7 +68,11 @@ export const buildkiteDriver: CiDriver<BuildkiteConfig> = {
         if (created) {
             await providerRequest(`${org(config)}/pipelines/${PIPELINE}`, headers(token), {
                 method: "PATCH",
-                body: { configuration: pipeline.configuration, cluster_id: config.clusterId }
+                body: {
+                    repository: pipeline.repository,
+                    configuration: pipeline.configuration,
+                    cluster_id: config.clusterId
+                }
             });
         }
 
@@ -101,7 +110,7 @@ export const buildkiteDriver: CiDriver<BuildkiteConfig> = {
                     branch: "main",
                     message: "Polaris runner",
                     ignore_pipeline_branch_filters: true,
-                    env: { POLARIS_PAYLOAD: sealed }
+                    env: { POLARIS_PAYLOAD: sealed, BUILDKITE_SKIP_CHECKOUT: "true" }
                 }
             }
         );

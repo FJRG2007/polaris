@@ -64,13 +64,11 @@ function memberName(t: Translator, member: CiGroupMember, accounts: readonly CiA
 export function ProvidersView({
     accounts,
     groups,
-    pools,
-    repos
+    pools
 }: {
     accounts: CiAccountView[];
     groups: CiGroupView[];
     pools: Pool[];
-    repos: string[];
 }) {
     const t = useTranslations("runnerBackends");
     const locale = useLocale();
@@ -100,6 +98,7 @@ export function ProvidersView({
         if (!backend.ready) {
             return <Badge variant="danger">{t(`failures.${backend.lastFailure ?? "setup"}` as Key)}</Badge>;
         }
+        if (backend.waitingConfig) return <Badge variant="warning">{t("accounts.waiting")}</Badge>;
         if (backend.cooldownUntil) {
             return <Badge variant="warning">{t(`failures.${backend.lastFailure ?? "start"}` as Key)}</Badge>;
         }
@@ -120,6 +119,7 @@ export function ProvidersView({
             backend.monthlyMinutes !== null &&
             backend.minutesUsed !== null &&
             backend.minutesUsed >= backend.monthlyMinutes;
+        if (backend.ready && backend.waitingConfig) return t("accounts.waitingConfig");
         if (backend.ready && !backend.cooldownUntil && !spent && !entry.cloud?.capped) return null;
         const next = groups.some(
             (held) =>
@@ -279,7 +279,7 @@ export function ProvidersView({
             {account?.provider === "cloud" ? (
                 <CloudDialog account={account} onClose={() => setAccount(null)} />
             ) : account ? (
-                <AccountDialog account={account} repos={repos} onClose={() => setAccount(null)} />
+                <AccountDialog account={account} onClose={() => setAccount(null)} />
             ) : null}
             {group ? (
                 <GroupDialog
@@ -306,11 +306,9 @@ function Labeled({ label, hint, children }: { label: string; hint?: string; chil
 
 function AccountDialog({
     account,
-    repos,
     onClose
 }: {
     account: CiAccountView;
-    repos: string[];
     onClose: () => void;
 }) {
     const t = useTranslations("runnerBackends");
@@ -321,13 +319,8 @@ function AccountDialog({
     const github = account.provider === "github";
     const held = (account.backend?.config ?? {}) as Record<string, string | undefined>;
     const [fields, setFields] = useState<Record<string, string>>({
-        repo: held.repo ?? repos[0] ?? "",
         ...(circle
-            ? {
-                  projectSlug: held.projectSlug ?? "",
-                  branch: held.branch ?? "main",
-                  resourceClass: held.resourceClass ?? "medium"
-              }
+            ? { resourceClass: held.resourceClass ?? "medium" }
             : {
                   organization: held.organization ?? "",
                   clusterId: held.clusterId ?? "",
@@ -391,23 +384,8 @@ function AccountDialog({
                     </DialogDescription>
                 </DialogHeader>
                 <div className="flex flex-col gap-3">
-                    {github ? null : repos.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">{t("errors.noRepo")}</p>
-                    ) : (
-                        <Labeled label={t("fields.repo")} hint={circle ? t("circleci.repo") : t("buildkite.repo")}>
-                            <Select
-                                value={fields.repo ?? ""}
-                                onValueChange={set("repo")}
-                                options={repos.map((value) => ({ value, label: value }))}
-                            />
-                        </Labeled>
-                    )}
                     {github ? null : circle ? (
-                        <>
-                            {text("projectSlug")}
-                            {text("branch")}
-                            {choice("resourceClass", CIRCLECI_RESOURCE_CLASSES)}
-                        </>
+                        choice("resourceClass", CIRCLECI_RESOURCE_CLASSES)
                     ) : (
                         <>
                             {text("organization")}

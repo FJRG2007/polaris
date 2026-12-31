@@ -29,7 +29,6 @@ export async function saveBackendAction(input: unknown): Promise<{ error?: strin
     revalidatePath(PATH);
     if (result.ready) return {};
     if (result.error === "invalid" || result.error === "unknown") return { error: t("errors.invalid") };
-    if (result.error === "repo") return { error: t("errors.repo") };
     if (result.error === "taken") return { error: t("errors.taken") };
     return { error: t("errors.provider", { reason: result.error ?? "" }) };
 }

@@ -43,6 +43,7 @@ import {
     type CiMemberState,
     type CiProvider
 } from "@polaris/core";
+import { circleciConfigPublished } from "./circleci-published";
 import { readRepoJobs } from "./demand";
 import {
     cloudCapped,
@@ -286,7 +287,7 @@ async function memberStates(
         used.set(backend.id, token ? ((await githubMinutes(login, token)) ?? 0) : 0);
     }
 
-    const states = members.map((member): CiMemberState => {
+    const states = await Promise.all(members.map(async (member): Promise<CiMemberState> => {
         if (member.kind === "own") {
             return {
                 member,
@@ -328,14 +329,18 @@ async function memberStates(
             member,
             // The pool's own secrets stay on the pool's own machine: they are not
             // handed to a third party.
-            ready: Boolean(backend?.readyAt) && !hasSecrets,
+            // CircleCI waits, without failing, for the tag this build reads.
+            ready:
+                Boolean(backend?.readyAt) &&
+                !hasSecrets &&
+                (backend?.provider !== "circleci" || (await circleciConfigPublished())),
             inFlight: inFlight.get(member.id) ?? 0,
             capacity: CI_BACKEND_CONCURRENT_MOST,
             minutesUsed: minutes.get(member.id) ?? 0,
             monthlyMinutes: backend?.monthlyMinutes ?? null,
             cooldownUntil: backend?.cooldownUntil?.getTime() ?? null
         };
-    });
+    }));
     return { states, backends };
 }
 

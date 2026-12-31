@@ -4,52 +4,42 @@
  * API v2: circleci.com/docs/api/v2. A pipeline is triggered with the sealed start
  * script cut into pipeline parameters (100 of them at most, 512 characters each,
  * and documented as not secret, hence sealed).
+ *
+ * The run endpoint takes no inline configuration, only a branch or tag of a
+ * repository to read it from, so every install points at the same file in Polaris's public
+ * repository. It holds no secret: the start script arrives sealed, per job.
+ * Nothing is created in the person's GitHub account.
  */
 
+import { createHash } from "node:crypto";
 import type { CircleciConfig } from "@polaris/core";
 import type { CiDriver, CiRunState } from "./driver";
+import { CIRCLECI_CHUNKS, renderCircleciConfig } from "./circleci-config";
 import { CiProviderError, providerRequest } from "./http";
 import { PAYLOAD_DECRYPT, PAYLOAD_KEY_VARIABLE } from "./payload";
 
 const API = "https://circleci.com/api/v2";
 const CHUNK = 512;
-const CHUNKS = 40;
+const PROJECT = "polaris-runner";
 
-export const CIRCLECI_CONFIG_PATH = ".circleci/config.yml";
+/**
+ * Where the configuration is read from: FJRG2007/polaris, by GitHub's id, at a
+ * tag named after the content this build was made with. The publish workflow
+ * creates that tag before the image ships and nothing moves it, so a later
+ * change to the file reaches an install only with its update.
+ */
+export const CIRCLECI_CONFIG_SOURCE = {
+    repoId: "1304430440",
+    path: "runner/circleci.yml",
+    tag: `circleci-runner-${createHash("sha256").update(renderCircleciConfig(PAYLOAD_DECRYPT)).digest("hex").slice(0, 16)}`
+} as const;
 
 export function circleciConfigFile(): string {
-    const names = Array.from({ length: CHUNKS }, (_, index) => `p${index}`);
-    const parameters = names.map((name) => `  ${name}:\n    type: string\n    default: ""`).join("\n");
-    const joined = names.map((name) => `<< pipeline.parameters.${name} >>`).join("");
-    return `# Written by Polaris. It boots one GitHub Actions runner for one job.
-# Changes made here are overwritten the next time Polaris sets CircleCI up.
-version: 2.1
-parameters:
-  size:
-    type: string
-    default: medium
-${parameters}
-jobs:
-  runner:
-    machine:
-      image: ubuntu-2404:current
-    resource_class: << pipeline.parameters.size >>
-    steps:
-      - run:
-          name: Polaris runner
-          no_output_timeout: 5h
-          command: |
-            printf '%s' "${joined}" | ${PAYLOAD_DECRYPT}
-workflows:
-  polaris:
-    when: << pipeline.parameters.p0 >>
-    jobs:
-      - runner
-`;
+    return renderCircleciConfig(PAYLOAD_DECRYPT);
 }
 
 export function chunkPayload(sealed: string): Record<string, string> {
-    if (sealed.length > CHUNK * CHUNKS) throw new CiProviderError("setup", null, "The runner start script is too large");
+    if (sealed.length > CHUNK * CIRCLECI_CHUNKS) throw new CiProviderError("setup", null, "The runner start script is too large");
     const parameters: Record<string, string> = {};
     for (let index = 0; index * CHUNK < sealed.length; index += 1) {
         parameters[`p${index}`] = sealed.slice(index * CHUNK, (index + 1) * CHUNK);
@@ -65,38 +55,138 @@ export async function circleciAccount(token: string): Promise<{ accountId: strin
     return { accountId: me.id, label: me.login || me.name || "CircleCI" };
 }
 
+interface Organization {
+    name: string;
+    slug: string;
+    "vcs-type": string;
+}
+
+interface Project {
+    id?: string;
+    slug?: string;
+}
+
+/** Only an organization of CircleCI's own has projects tied to no repository;
+ *  one signed in through GitHub or Bitbucket names a repository per project. */
+export function pickOrganization(all: readonly Organization[]): Organization | null {
+    return all.find((org) => org["vcs-type"] === "circleci") ?? null;
+}
+
+const refused = (caught: unknown): boolean =>
+    caught instanceof CiProviderError && caught.status !== null && caught.status < 500;
+
+/** The project the runs go in: the one made before, or a new one. */
+async function ownProject(
+    token: string,
+    held: string | undefined,
+    taken: readonly string[]
+): Promise<Required<Project>> {
+    const read = async (slug: string): Promise<Required<Project> | null> => {
+        if (taken.includes(slug)) return null;
+        try {
+            const found = await providerRequest<Project>(`${API}/project/${slug}`, headers(token));
+            return found?.id ? { id: found.id, slug: found.slug ?? slug } : null;
+        } catch (caught) {
+            if (refused(caught)) return null;
+            throw caught;
+        }
+    };
+    const before = held ? await read(held) : null;
+    if (before) return before;
+
+    const all = await providerRequest<Organization[]>(`${API}/me/collaborations`, headers(token));
+    const organization = pickOrganization(all ?? []);
+    if (!organization) {
+        throw new CiProviderError(
+            "setup",
+            null,
+            "This CircleCI token has no CircleCI organization (one not tied to GitHub or Bitbucket). Create one at app.circleci.com, then save again"
+        );
+    }
+    // A name already in use is read back; failing that, another one is taken.
+    for (const name of [PROJECT, `${PROJECT}-${taken.length + 2}`]) {
+        try {
+            const made = await providerRequest<Project>(
+                `${API}/organization/${organization.slug}/project`,
+                headers(token),
+                { method: "POST", body: { name } }
+            );
+            if (made?.id && made.slug) return { id: made.id, slug: made.slug };
+        } catch (caught) {
+            if (!refused(caught)) throw caught;
+            const there = await read(`${organization.slug}/${name}`);
+            if (there) return there;
+        }
+    }
+    throw new CiProviderError("setup", null, "CircleCI would not create the project");
+}
+
+interface Definition {
+    id: string;
+    config_source?: { file_path?: string; repo?: { external_id?: string } };
+}
+
+/** The pipeline definition that reads Polaris's file. Only that one: any other
+ *  would run somebody's own pipeline. */
+async function ownDefinition(token: string, projectId: string): Promise<string> {
+    const url = `${API}/projects/${encodeURIComponent(projectId)}/pipeline-definitions`;
+    const found = await providerRequest<{ items?: Definition[] }>(url, headers(token));
+    const { repoId, path } = CIRCLECI_CONFIG_SOURCE;
+    const existing = (found?.items ?? []).find(
+        (entry) =>
+            entry.config_source?.repo?.external_id === repoId &&
+            entry.config_source.file_path === path
+    );
+    if (existing) return existing.id;
+    const source = { provider: "github_app", repo: { external_id: repoId } };
+    try {
+        const made = await providerRequest<{ id?: string }>(url, headers(token), {
+            method: "POST",
+            body: {
+                name: PROJECT,
+                config_source: { ...source, file_path: path },
+                // Required by the API; the job has no checkout step.
+                checkout_source: source
+            }
+        });
+        if (made?.id) return made.id;
+    } catch (caught) {
+        if (!refused(caught)) throw caught;
+    }
+    throw new CiProviderError(
+        "setup",
+        null,
+        "CircleCI would not read the runner configuration from Polaris's repository, so this account cannot run jobs. Nothing was added to your repositories"
+    );
+}
+
 export const circleciDriver: CiDriver<CircleciConfig> = {
-    async setup({ token, config, key, writeFile }) {
-        const project = await providerRequest<{ id?: string }>(`${API}/project/${config.projectSlug}`, headers(token));
-        if (!project?.id) throw new CiProviderError("setup", null, "CircleCI did not find that project");
-        const definitions = await providerRequest<{
-            items?: Array<{ id: string; config_source?: { provider?: string } }>;
-        }>(`${API}/projects/${encodeURIComponent(project.id)}/pipeline-definitions`, headers(token));
-        const items = definitions?.items ?? [];
-        const definition =
-            items.find((entry) => entry.id === config.definitionId) ??
-            items.find((entry) => entry.config_source?.provider?.startsWith("github")) ??
-            items[0];
-        if (!definition) throw new CiProviderError("setup", null, "That CircleCI project has no pipeline yet");
-        await providerRequest(`${API}/project/${config.projectSlug}/envvar`, headers(token), {
+    async setup({ token, config, key, taken, remember }) {
+        const project = await ownProject(token, config.projectSlug, taken);
+        const placed = { ...config, projectSlug: project.slug };
+        await remember(placed);
+        const definitionId = await ownDefinition(token, project.id);
+        await providerRequest(`${API}/project/${project.slug}/envvar`, headers(token), {
             method: "POST",
             body: { name: PAYLOAD_KEY_VARIABLE, value: key }
         });
-        await writeFile(config.repo, config.branch, CIRCLECI_CONFIG_PATH, circleciConfigFile());
-        return { ...config, definitionId: definition.id };
+        return { ...placed, definitionId, source: "polaris" as const };
     },
 
     async start({ token, config, sealed }) {
-        if (!config.definitionId) throw new CiProviderError("setup", null, "CircleCI is not set up yet");
+        const { definitionId, projectSlug, source } = config;
+        const { tag } = CIRCLECI_CONFIG_SOURCE;
+        if (!definitionId || !projectSlug || source !== "polaris")
+            throw new CiProviderError("setup", null, "CircleCI is not set up yet");
         const run = await providerRequest<{ id?: string; number?: number; message?: string }>(
-            `${API}/project/${config.projectSlug}/pipeline/run`,
+            `${API}/project/${projectSlug}/pipeline/run`,
             headers(token),
             {
                 method: "POST",
                 body: {
-                    definition_id: config.definitionId,
-                    config: { branch: config.branch },
-                    checkout: { branch: config.branch },
+                    definition_id: definitionId,
+                    config: { tag },
+                    checkout: { tag },
                     parameters: { size: config.resourceClass, ...chunkPayload(sealed) }
                 }
             }
@@ -105,7 +195,7 @@ export const circleciDriver: CiDriver<CircleciConfig> = {
         if (!run?.id) throw new CiProviderError("setup", 200, run?.message ?? "CircleCI created no pipeline");
         return {
             externalId: run.id,
-            externalUrl: `https://app.circleci.com/pipelines/${config.projectSlug}/${run.number ?? ""}`
+            externalUrl: `https://app.circleci.com/pipelines/${projectSlug}/${run.number ?? ""}`
         };
     },
 

@@ -1587,6 +1587,35 @@ jobs:
   # image it covers was rebuilt. An image held back for its suites turns the
   # run red (`held-back`), so the next one measures from the last run that
   # published everything.
+  # The CircleCI runner backend reads runner/circleci.yml at a tag named after
+  # its content (lib/runners/backends/circleci.ts). It runs beside the images and
+  # nothing waits for it: an update never depends on it, and a failure here does
+  # not fail the run. A build without its tag passes CircleCI over until the tag
+  # exists, and every publish tries again. A tag is only ever created.
+  circleci-runner-tag:
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts
+            runner
+            dashboard/apps/web/src/lib/runners/backends
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: node --experimental-strip-types .github/scripts/circleci-runner.mjs check
+      - name: Tag the CircleCI runner configuration
+        if: ${{ env.PUBLISH == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/circleci-runner.mjs tag
+
   tag:
     needs: [changes, dashboard-checks, dashboard-ci, web, app-bundles, guard, hytale, relay, matter, broker, dnsblock, session, vpn, vision, face, tunnel-manifest, integrity]
     if: ${{ !cancelled() }}
