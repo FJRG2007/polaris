@@ -11,7 +11,7 @@ import { MessageSquare, Plus } from "lucide-react";
 import { NewAgentDialog } from "./new-agent-dialog";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { AgentRow, AgentState } from "@/lib/polar/always-on/shared";
-import { SIDE_ACTION, SideHeading, type OpenFromList } from "@/components/polar/workbench/project-tree";
+import { SIDE_ACTION, SideHeading, type OpenFromList } from "@/components/polar/workbench/side";
 
 export const STATE_DOT: Record<AgentState, string> = {
     working: "bg-primary animate-pulse",

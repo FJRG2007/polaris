@@ -10,7 +10,7 @@ import { polarCaller } from "@/lib/polar/access";
 import { polarShelfOrg } from "@/lib/polar/shelf";
 import { dropGrantsFor } from "@/lib/access/grants";
 import { deletePolarProject, updatePolarProject } from "@/lib/polar/projects";
-import { projectInstructionsSchema, projectNameSchema } from "@/lib/polar/shared";
+import { projectInstructionsSchema, projectNameSchema, projectRepoSchema } from "@/lib/polar/shared";
 
 export const dynamic = "force-dynamic";
 
@@ -19,10 +19,11 @@ const idSchema = z.string().uuid();
 const patchSchema = z
     .object({
         name: projectNameSchema.optional(),
-        instructions: projectInstructionsSchema.optional()
+        instructions: projectInstructionsSchema.optional(),
+        repo: projectRepoSchema.optional()
     })
     .strict()
-    .refine((value) => value.name !== undefined || value.instructions !== undefined);
+    .refine((value) => Object.values(value).some((field) => field !== undefined));
 
 type Params = { params: Promise<{ id: string }> };
 

@@ -338,6 +338,7 @@ export function usePolarSidebar({
     const createProject = async (input: {
         name: string;
         instructions: string;
+        repo?: string;
     }): Promise<PolarProjectRow | null> => {
         const response = await send("/api/polar/projects", "POST", input);
         if (!response?.ok) {
@@ -357,7 +358,7 @@ export function usePolarSidebar({
 
     const updateProject = async (
         id: string,
-        input: { name: string; instructions: string }
+        input: { name: string; instructions: string; repo?: string }
     ): Promise<boolean> => {
         const before = projects?.find((project) => project.id === id);
         setProjects(

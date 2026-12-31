@@ -13,7 +13,10 @@
 import { z } from "zod";
 import type { PolarCodeRow } from "@/lib/polar/code";
 
-type HistoryRow = Pick<PolarCodeRow, "id" | "title" | "repo" | "branch" | "live" | "createdAt">;
+type HistoryRow = Pick<
+    PolarCodeRow,
+    "id" | "title" | "repo" | "branch" | "live" | "createdAt" | "pinnedAt"
+>;
 
 /**
  * Whether the sidebar lists the Code sessions: only on the Code side, and only
@@ -30,6 +33,8 @@ export function listsCodeSessions(
 
 /** Sessions to a page of the history. */
 export const POLAR_CODE_PAGE = 20;
+/** Most pinned or running sessions listed ahead of the pages. */
+export const KEPT_MOST = 100;
 
 /** What makes two sessions the same task: the same words, in the same place. */
 export function codeTaskKey(row: Pick<HistoryRow, "title" | "repo" | "branch">): string {
@@ -42,15 +47,16 @@ function newestFirst(a: HistoryRow, b: HistoryRow): number {
     return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
 }
 
-/** Newest first, each session once and each task once: every live session of
- *  it, or else its newest one. Of two copies of one session, the one earlier
+/** Newest first, each session once and each task once: every live or pinned
+ *  session of it, or else its newest one. Of two copies of one session, the one earlier
  *  in `rows` wins. */
 export function dedupeCodeRows<T extends HistoryRow>(rows: readonly T[]): T[] {
     const ids = new Set<string>();
     const unique = rows.filter((row) => !ids.has(row.id) && Boolean(ids.add(row.id)));
-    const tasks = new Set(unique.filter((row) => row.live).map(codeTaskKey));
+    const kept = (row: T) => row.live || Boolean(row.pinnedAt);
+    const tasks = new Set(unique.filter(kept).map(codeTaskKey));
     return [...unique].sort(newestFirst).filter((row) => {
-        if (row.live) return true;
+        if (kept(row)) return true;
         const key = codeTaskKey(row);
         if (tasks.has(key)) return false;
         tasks.add(key);
@@ -92,7 +98,10 @@ export const polarCodeSubagentSchema = z
     })
     .strict();
 
-/** A change to one row of the Code history, as the sidebar sends it. */
+/** Most sessions one press changes. */
+export const EDIT_MOST = 100;
+
+/** A change to rows of the Code history, as the sidebar sends it. */
 export const polarCodeEditSchema = z.discriminatedUnion("action", [
     z.object({ action: z.literal("delete"), sessionId: z.string().trim().uuid() }).strict(),
     z
@@ -100,6 +109,12 @@ export const polarCodeEditSchema = z.discriminatedUnion("action", [
             action: z.literal("rename"),
             sessionId: z.string().trim().uuid(),
             title: z.string().trim().min(1).max(80)
+        })
+        .strict(),
+    z
+        .object({
+            action: z.enum(["pin", "unpin", "archive"]),
+            sessionIds: z.array(z.string().trim().uuid()).min(1).max(EDIT_MOST)
         })
         .strict()
 ]);

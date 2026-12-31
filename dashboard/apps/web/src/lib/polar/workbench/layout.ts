@@ -41,7 +41,13 @@ const id = z.string().min(1).max(100);
  */
 export const tabTargetSchema = z.discriminatedUnion("kind", [
     /** A new task or chat, before its first message. */
-    z.object({ kind: z.literal("new"), mode: z.enum(["chat", "code"]), projectId: id.nullish() }),
+    z.object({
+        kind: z.literal("new"),
+        mode: z.enum(["chat", "code"]),
+        projectId: id.nullish(),
+        /** The repository a new task starts on, by `owner/name`. */
+        repo: z.string().max(200).nullish()
+    }),
     z.object({ kind: z.literal("chat"), threadId: id }),
     /** An always-on agent's page. */
     z.object({ kind: z.literal("agent"), agentId: id }),
@@ -241,7 +247,7 @@ export function movePaths(
 export function targetKey(target: TabTarget): string {
     switch (target.kind) {
         case "new":
-            return `new:${target.mode}:${target.projectId ?? ""}`;
+            return `new:${target.mode}:${target.projectId ?? target.repo ?? ""}`;
         case "chat":
             return `chat:${target.threadId}`;
         case "agent":
