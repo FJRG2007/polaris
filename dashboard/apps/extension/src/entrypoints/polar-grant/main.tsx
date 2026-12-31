@@ -79,10 +79,10 @@ function Unlock({ id, site }: { id: string; site: string }): React.JSX.Element {
                 </p>
             ) : null}
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                <button className="primary" type="submit" disabled={busy || !password}>
+                <button type="submit" disabled={busy || !password}>
                     {t("polar.signInUnlockAction")}
                 </button>
-                <button type="button" onClick={() => void reply(id, "deny")}>
+                <button className="ghost" type="button" onClick={() => void reply(id, "deny")}>
                     {t("polar.browserDeny")}
                 </button>
             </div>
@@ -154,7 +154,7 @@ function Ask({
             </p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                 <button
-                    className={hint === "always" ? undefined : "primary"}
+                    className={hint === "always" ? "ghost" : undefined}
                     disabled={busy}
                     autoFocus={hint !== "always" && !signIn}
                     onClick={() => void decide("once")}
@@ -162,7 +162,7 @@ function Ask({
                     {t("polar.browserOnce")}
                 </button>
                 <button
-                    className={hint === "always" ? "primary" : undefined}
+                    className={hint === "always" ? undefined : "ghost"}
                     disabled={busy}
                     autoFocus={hint === "always"}
                     onClick={() => void decide("always")}
@@ -170,6 +170,7 @@ function Ask({
                     {t("polar.browserAlways")}
                 </button>
                 <button
+                    className="ghost"
                     disabled={busy}
                     autoFocus={Boolean(signIn)}
                     onClick={() => void decide("deny")}
