@@ -17,6 +17,7 @@ import { join } from "node:path";
 import { prisma } from "@polaris/db";
 import { loadEnv } from "@polaris/config";
 import { withLease } from "@/lib/cron/lease";
+import { recordedOrder } from "./certificate-orders";
 import { orderDns01Certificate } from "./acme-dns01";
 import { createHash, X509Certificate } from "node:crypto";
 import { mkdir, readdir, unlink } from "node:fs/promises";
@@ -203,11 +204,13 @@ async function issue(row: {
         return false;
     }
     try {
-        const provider = await dns01Provider(credential.kind, credential.token, row.domain);
-        const { certificate, key } = await orderDns01Certificate({
-            names: [`*.${row.domain}`, row.domain],
-            provider
-        });
+        const { certificate, key } = await recordedOrder(row.domain, async (onStep) =>
+            orderDns01Certificate({
+                names: [`*.${row.domain}`, row.domain],
+                provider: await dns01Provider(credential.kind, credential.token, row.domain),
+                onStep
+            })
+        );
         const expiresAt = new Date(new X509Certificate(certificate).validTo);
         await prisma.managedCertificate.update({
             where: { id: row.id },

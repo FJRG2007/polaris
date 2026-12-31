@@ -2002,9 +2002,33 @@ model ApiKey {
     tvPreference TvPreference?
     polarGateway PolarGatewayKey?
 
+    repeatables ApiKeyRequest[]
+
     @@index([userId])
     @@index([userId, kind])
     @@index([projectId])
+}
+
+/// A change asked for with an `Idempotency-Key`, and what it was answered, so the
+/// same request sent again is answered again rather than carried out twice. Kept a
+/// day (lib/deploy/api/once.ts).
+model ApiKeyRequest {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    keyId     String   @db.Uuid
+    /// SHA-256 of the header.
+    name      String
+    /// The method and address it was sent to.
+    target    String
+    /// Null while the first one is still being carried out.
+    status    Int?
+    /// Encrypted, as { c, n, k }.
+    answer    String?
+    createdAt DateTime @default(now())
+
+    key ApiKey @relation(fields: [keyId], references: [id], onDelete: Cascade)
+
+    @@unique([keyId, name])
+    @@index([createdAt])
 }
 
 // The one update a connected Polaris TV was last asked to install, from
@@ -8362,6 +8386,26 @@ model ManagedCertificate {
     ownerDomain OwnerDomain? @relation(fields: [ownerDomainId], references: [id], onDelete: Cascade)
 
     @@index([ownerDomainId])
+}
+
+/// One time a wildcard certificate was asked for: what was done, step by step, and
+/// how it ended. Kept a year (lib/tls/certificate-orders.ts).
+model CertificateOrder {
+    id         String    @id @default(uuid(7)) @db.Uuid
+    /// Without the "*.".
+    domain     String
+    /// running | issued | failed
+    status     String    @default("running")
+    /// JSON array of { step, name, at }.
+    steps      String    @default("[]")
+    /// Why it failed, as the certificate authority or the DNS host said it.
+    detail     String?
+    /// Until when the certificate it gave is valid.
+    expiresAt  DateTime?
+    startedAt  DateTime  @default(now())
+    finishedAt DateTime?
+
+    @@index([startedAt])
 }
 
 // Somebody other than the owner on an organization's roster.

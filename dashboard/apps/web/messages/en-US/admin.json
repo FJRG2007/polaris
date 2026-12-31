@@ -876,6 +876,30 @@
             "issue": "Issue now",
             "issuing": "Issuing..."
         },
+        "certHistory": {
+            "title": "History",
+            "description": "Every time a wildcard certificate was requested. Kept for a year.",
+            "search": "Domain",
+            "certificate": "Certificate",
+            "result": "Result",
+            "when": "Date",
+            "noMatch": "No certificate matches.",
+            "empty": "No wildcard certificate has been requested yet.",
+            "validUntil": "Valid until {when}",
+            "status": {
+                "running": "In progress",
+                "issued": "Issued",
+                "failed": "Failed",
+                "cut": "Interrupted"
+            },
+            "steps": {
+                "asked": "Requested from the certificate authority",
+                "published": "Proof added to DNS at {name}",
+                "removed": "Proof removed from {name}"
+            },
+            "done": "Certificate received",
+            "cutHint": "Polaris restarted before it finished. It is requested again on its own."
+        },
         "backup": {
             "title": "Backup access",
             "description": "Keeps your domain reachable from outside when the home line stops taking visitors. The direct path is used while it works, so normal use adds no delay.",

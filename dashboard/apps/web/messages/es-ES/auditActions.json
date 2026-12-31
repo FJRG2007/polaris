@@ -1011,6 +1011,8 @@
     "server.address.recovered": "Recuperó la dirección de un servidor",
     "server.images.superseded.removed": "Quitó imágenes de versiones antiguas de Polaris de un servidor",
     "server.buildcache.reclaimed": "Vació la caché de compilación de un servidor",
+    "terminal.open": "Abrió una terminal",
+    "agents.session.exec": "Ejecutó un comando en una sesión de agente",
     "server.command.cancel": "Canceló un comando de servidor",
     "server.command.queue": "Puso en cola un comando de servidor",
     "server.command.run": "Ejecutó un comando de servidor",

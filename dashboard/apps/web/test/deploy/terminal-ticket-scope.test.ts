@@ -47,6 +47,10 @@ vi.mock("@/lib/deploy/releases", () => ({
     currentReleaseRef: (app: unknown) => currentReleaseRef(app)
 }));
 
+const recordAudit = vi.fn(async (_event: { action: string }) => undefined);
+vi.mock("@/lib/audit-service", () => ({
+    recordAudit: (event: { action: string }) => recordAudit(event)
+}));
 vi.mock("@/lib/container-service", () => ({ accessFor: vi.fn(() => "docker") }));
 vi.mock("@/lib/docker-service", () => ({ resolveDockerTransport: vi.fn() }));
 vi.mock("@/lib/terminal-service", () => ({
@@ -76,6 +80,7 @@ describe("minting a terminal ticket for a service", () => {
         applicationFindUnique.mockReset();
         currentReleaseRef.mockClear();
         mintTerminalTicket.mockClear();
+        recordAudit.mockClear();
         applicationFindUnique.mockResolvedValue({
             id: "app-1",
             slug: "web",
@@ -105,6 +110,19 @@ describe("minting a terminal ticket for a service", () => {
     it("requires logs.read instead when the ticket is for logs", async () => {
         await post({ applicationId: "app-1", mode: "logs" });
         expect(requireApplicationAccess).toHaveBeenCalledWith("app-1", "user-1", "logs.read");
+        expect(recordAudit).not.toHaveBeenCalled();
+    });
+
+    it("writes down who opened a terminal, and on which service", async () => {
+        await post({ applicationId: "app-1", mode: "terminal" });
+        expect(recordAudit).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({
+                actorId: "user-1",
+                action: "terminal.open",
+                targetType: "application",
+                targetId: "app-1"
+            })
+        );
     });
 
     it("answers service not found rather than minting a ticket when access is refused", async () => {

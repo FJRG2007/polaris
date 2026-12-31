@@ -876,6 +876,30 @@
             "issue": "Emitir ahora",
             "issuing": "Emitiendo..."
         },
+        "certHistory": {
+            "title": "Historial",
+            "description": "Cada vez que se pidió un certificado comodín. Se guarda un año.",
+            "search": "Dominio",
+            "certificate": "Certificado",
+            "result": "Resultado",
+            "when": "Fecha",
+            "noMatch": "Ningún certificado coincide.",
+            "empty": "Aún no se ha pedido ningún certificado comodín.",
+            "validUntil": "Válido hasta {when}",
+            "status": {
+                "running": "En curso",
+                "issued": "Emitido",
+                "failed": "Falló",
+                "cut": "Cortado"
+            },
+            "steps": {
+                "asked": "Pedido a la autoridad de certificación",
+                "published": "Prueba añadida al DNS en {name}",
+                "removed": "Prueba retirada de {name}"
+            },
+            "done": "Certificado recibido",
+            "cutHint": "Polaris se reinició antes de acabar. Se vuelve a pedir solo."
+        },
         "backup": {
             "title": "Acceso de reserva",
             "description": "Mantiene tu dominio accesible desde fuera cuando la línea de casa deja de recibir visitas. Mientras la ruta directa funciona se usa esa, así que no añade retraso.",
