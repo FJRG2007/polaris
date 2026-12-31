@@ -44,8 +44,63 @@ export const MAKER_LOGO: Readonly<Record<string, string>> = {
     huggingfacetb: "huggingface",
     nvidia: "nvidia",
     "amazon-bedrock": "aws",
-    ai2: "allenai"
+    ai2: "allenai",
+    // Providers whose published name shares no word with their slug, or whose
+    // first word is another company's.
+    ai: "aiand",
+    "50x": "fiftyx",
+    vertex: "google-vertex",
+    "vertex-anthropic": "google-vertex-anthropic",
+    spacexsi: "xai",
+    coreweave: "wandb",
+    "charm-hyper": "hyper",
+    "tencent-coding-plan": "tencent",
+    "tencent-token-plan": "tencent",
+    "sensenova-china": "sensenova",
+    "ai-power-grid": "aipg",
+    "pareto-by-unbiased": "unbiased",
+    "inference-cooperative": "inference-coop",
+    "huawei-cloud-maas": "huawei-maas",
+    "oci-generative-ai": "oci",
+    "salad-cloud-ai-gateway": "salad-cloud",
+    "saladcloud-ai-gateway": "salad-cloud",
+    "cloudcode-one": "cloudcode",
+    "amd-token-factory-china": "amd",
+    "amd-token-lab-global": "amd-tokenlab",
+    "near-ai-cloud": "nearai",
+    "kimi-for-coding-kimi-com": "moonshotai",
+    "kimi-for-coding-kimi-ai": "moonshotai",
+    superbot: "superbot-gg",
+    privatemode: "privatemode-ai",
+    cheapesttoken: "cheapest-token",
+    qiniu: "qiniu-ai",
+    qihang: "qihang-ai",
+    clinepass: "cline-pass",
+    wafer: "wafer.ai"
 };
+
+/** `name` as a slug: lowercase words joined by dashes. */
+function slugOf(name: string): string {
+    return name
+        .toLowerCase()
+        .replace(/^~/, "")
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+}
+
+/** A name's own slugs, longest first: "Vercel AI Gateway" is also "vercel-ai"
+ *  and "vercel", and "DevPass (LLM Gateway)" is also what its brackets say. */
+function shorterNames(name: string): string[] {
+    const bracket = /\(([^)]+)\)/.exec(name)?.[1];
+    const words = slugOf(name.replace(/\([^)]*\)/g, " ")).split("-");
+    const found: string[] = [];
+    for (let count = words.length; count > 0; count--) {
+        const part = words.slice(0, count);
+        found.push(MAKER_LOGO[part.join("-")] ?? part.join("-"), part.join("-"), part.join(""));
+    }
+    if (bracket) found.push(slugOf(bracket), slugOf(bracket).replace(/-/g, ""));
+    return found.filter(Boolean);
+}
 
 /** The registry slugs of a catalog entry's maker, best first. */
 export function marketLogoCandidates(entry: {
@@ -58,12 +113,9 @@ export function marketLogoCandidates(entry: {
         const slug = entry.id.slice(entry.id.indexOf(":") + 1).split("/")[0];
         if (slug) found.push(slug);
     }
-    const maker = entry.maker
-        .toLowerCase()
-        .replace(/^~/, "")
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "");
+    const maker = slugOf(entry.maker);
     if (maker) found.push(MAKER_LOGO[maker] ?? maker, maker, maker.replace(/-/g, ""));
+    if (maker) found.push(...shorterNames(entry.maker));
     if (entry.source === "bedrock") found.push("aws");
     if (entry.source === "huggingface" && !maker) found.push("huggingface");
     return [...new Set(found)];

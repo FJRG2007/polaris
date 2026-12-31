@@ -116,6 +116,7 @@ export function PolarHere({
                         autoFocus
                         value={words}
                         label={hint}
+                        sendLabel={t("here.send")}
                         placeholder={hint}
                         sending={sending}
                         maxLength={WORDS_MAX}

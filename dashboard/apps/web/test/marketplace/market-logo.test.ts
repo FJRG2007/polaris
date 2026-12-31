@@ -33,6 +33,19 @@ describe("marketLogoCandidates", () => {
         expect(drawnAs(entry("huggingface:black-forest-labs/FLUX.1-dev", "huggingface", "black-forest-labs"))).toBe("black-forest-labs");
     });
 
+    it.each([
+        ["Kilo Gateway", "kilo"],
+        ["Vercel AI Gateway", "vercel"],
+        ["DevPass (LLM Gateway)", "llmgateway"],
+        ["Venice AI", "venice"],
+        ["Alibaba Coding Plan (China)", "alibaba-coding-plan"],
+        ["Vertex (Anthropic)", "google-vertex-anthropic"],
+        ["Inference Cooperative", "inference-coop"],
+        ["CoreWeave", "wandb"]
+    ])("draws the provider listed as %s with its own mark", (name, slug) => {
+        expect(drawnAs(entry("", "", name))).toBe(slug);
+    });
+
     it("reads the router's display names too", () => {
         expect(drawnAs(entry("openrouter:aion-labs/aion-1.0", "openrouter", "AionLabs"))).toBe("aion");
         expect(drawnAs(entry("openrouter:thinking-machines/x", "openrouter", "Thinking Machines"))).toBe("thinkingmachines");

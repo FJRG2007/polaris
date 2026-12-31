@@ -1324,6 +1324,7 @@
         "placeholderCreate": "When a website goes down, send me a notice",
         "placeholderNodes": "Then post the result in the team channel",
         "hint": "Polar builds a draft in the panel. You approve each change.",
+        "send": "Send",
         "cancel": "Cancel",
         "shelfPersonal": "my personal space",
         "shelfOrg": "the organization {name}",
