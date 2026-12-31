@@ -75,6 +75,7 @@ import { watchSession } from "@/components/polar/session-watch";
 import { useSessionScope } from "@/components/session-scope";
 import { Shimmer } from "@/components/polar/elements/shimmer";
 import { BusyVerb } from "@/components/polar/elements/busy-verb";
+import { Reasoning } from "@/components/polar/elements/reasoning";
 import { BusyTip } from "@/components/polar/elements/busy-tip";
 import { CodeBootDetail, CodeBootLine } from "@/components/polar/polar-code-boot";
 import { ClientMessages } from "@/components/i18n/client-namespaces";
@@ -2920,7 +2921,9 @@ function CodeThread({
                                 </MessageContent>
                             </Message>
                         ) : null}
-                        {draft ? (
+                        {draft && drafts.isThought(draft) ? (
+                            <Reasoning isStreaming text={draft.text} />
+                        ) : draft ? (
                             <Message from="assistant">
                                 <MessageContent from="assistant">
                                     <MessageResponse>{draft.text}</MessageResponse>

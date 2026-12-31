@@ -188,6 +188,14 @@ describe("CodexSessionDriver against a fake app-server on stdio", () => {
         await driver.prompt("run tests");
         await until(() => !driver.busy);
         await driver.settled();
+        const thought = drafts.slice(0, drafts.indexOf("end") + 1);
+        expect(thought).toEqual([
+            ["thought:1", "**Reading"],
+            ["thought:1", "**Reading it**"],
+            ["thought:1", "**Reading it**\n\n**Checking**"],
+            "end"
+        ]);
+        drafts.splice(0, thought.length);
         const grown = drafts.filter((call) => call !== "end");
         expect(grown.map((call) => call[1])).toEqual(["All ", "All done."]);
         expect(new Set(grown.map((call) => call[0])).size).toBe(1);
