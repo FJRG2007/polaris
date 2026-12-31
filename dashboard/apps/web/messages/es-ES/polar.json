@@ -6257,7 +6257,7 @@
         "loadFailed": "No se pudo cargar. Reintentar",
         "retry": "Reintentar",
         "gone": "Este agente no está disponible",
-        "unread": "Resultados nuevos",
+        "unread": "Novedades",
         "openChat": "Abrir el último chat con {agent}",
         "cancel": "Cancelar",
         "save": "Guardar",
@@ -6266,7 +6266,7 @@
             "waiting": "Te espera",
             "paused": "En pausa",
             "off": "Apagado",
-            "idle": "Activo"
+            "idle": "Listo"
         },
         "new": {
             "title": "Nuevo agente",
@@ -6283,7 +6283,7 @@
         "avatars": {
             "bot": "Robot",
             "sales": "Gráfica",
-            "support": "Auriculares",
+            "support": "Cascos",
             "research": "Libro",
             "code": "Código",
             "inbox": "Bandeja",
@@ -6302,12 +6302,12 @@
                 "instructions": "Revisa las peticiones nuevas de soporte. Ordénalas por urgencia, redacta respuestas, crea tareas para los fallos y dime lo que solo yo puedo decidir."
             },
             "research": {
-                "name": "Investigación",
+                "name": "Investigar",
                 "description": "Profundiza en un tema",
                 "instructions": "Investiga los temas que te dé. Cita tus fuentes, apunta lo que ya has cubierto y cuenta solo lo que ha cambiado."
             },
             "code": {
-                "name": "Mantenimiento de código",
+                "name": "Mantener el código",
                 "description": "Mantiene sano un proyecto",
                 "instructions": "Mantén sano el proyecto. Arregla las comprobaciones que fallen, actualiza dependencias con cuidado y propón mejoras pequeñas."
             },
@@ -6333,15 +6333,15 @@
             "gone": "Eso ya se había respondido.",
             "failed": "No ha funcionado. Prueba otra vez."
         },
-        "runNow": "Ejecutar ya",
+        "runNow": "Ejecutar",
         "resume": "Reanudar",
         "pause": "Pausar",
         "more": "Más acciones",
-        "reset": "Reiniciar",
+        "reset": "Vaciar",
         "delete": "Eliminar",
         "deleteTitle": "¿Eliminar {agent}?",
         "deleteBody": "Se borran su memoria, historial y disparadores. No se puede deshacer.",
-        "resetTitle": "¿Reiniciar {agent}?",
+        "resetTitle": "¿Vaciar {agent}?",
         "resetBody": "Se borran tu memoria, historial y chats con él. Sus ajustes se mantienen.",
         "stoppedEdited": "Otra persona cambió sus instrucciones. Revísalas y reanúdalo.",
         "stoppedFailures": "Se detuvo tras tres fallos seguidos. Mira el historial y reanúdalo.",
@@ -6355,10 +6355,10 @@
         "approvals": "Te esperan",
         "approve": "Aprobar",
         "deny": "Denegar",
-        "now": "Haciendo ahora",
+        "now": "En curso",
         "history": "Historial",
         "noHistory": "Aún no hay ejecuciones.",
-        "next": "Próxima ejecución",
+        "next": "Próxima vez",
         "trigger": {
             "schedule": "Horario",
             "message": "Mensaje",
@@ -6391,7 +6391,7 @@
         "note": "Nota",
         "editNote": "Editar {name}",
         "forgetNote": "Olvidar {name}",
-        "alwaysOn": "Siempre activo",
+        "alwaysOn": "Permanente",
         "alwaysOnHint": "Trabaja solo cuando salta un disparador.",
         "sections": {
             "triggers": "Cuándo trabaja",
@@ -6416,10 +6416,10 @@
         "delivery": "Al terminar",
         "web": "Usar la web",
         "codeModes": {
-            "ask": "Preguntar antes de actuar",
+            "ask": "Preguntar antes",
             "edits": "Editar archivos sin preguntar",
             "auto": "Decidir qué es seguro",
-            "full": "No preguntar nunca"
+            "full": "No preguntar"
         },
         "deliveries": {
             "pr": "Abrir un pull request",
@@ -6427,7 +6427,7 @@
         },
         "permissionsHint": "Permitido se hace solo, Preguntar te espera, Denegado nunca se hace.",
         "interval": "Minutos entre ejecuciones",
-        "runsPerDay": "Ejecuciones al día",
+        "runsPerDay": "Ejecuciones/día",
         "spend": "Gasto al día (USD)",
         "parallel": "Permitir ejecuciones a la vez",
         "shareHint": "Usan sus propias cuentas y datos, nunca los tuyos.",
@@ -6435,8 +6435,8 @@
         "level": "Acceso de {name}",
         "unshare": "Quitar a {name}",
         "levels": {
-            "chat": "Puede chatear",
-            "edit": "Puede editar"
+            "chat": "Chatear",
+            "edit": "Editar"
         },
         "principal": {
             "user": "Persona",
