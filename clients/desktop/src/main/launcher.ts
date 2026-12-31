@@ -74,6 +74,10 @@ export const WARM_DELAY_MS = 4_000;
 export const REFRESH_AFTER_HIDE_MS = 2_000;
 /** How long Polaris's index is used before an open asks for it again. */
 const INDEX_FRESH_MS = 60_000;
+/** How long an answer waits for a program's picture before going without it: under one frame. */
+const ICON_WAIT_MS = 12;
+/** The most programs whose picture is read ahead of the first search, most used first. */
+const ICONS_AHEAD = 400;
 /** The most rows of each kind, so the list stays one screen. */
 const PER_KIND = 6;
 /** The most games the games command lists. */
@@ -121,6 +125,8 @@ const answeredApps = new Map<number, ReadonlyMap<string, InstalledApp>>();
 const ANSWERS_KEPT = 8;
 /** Program icons already worked out, by the program's `path`. Bounded by the list of installed programs. */
 const appIcons = new Map<string, string | null>();
+/** Pictures being read now, so one program is read once. */
+const iconReads = new Map<string, Promise<string | null>>();
 /** The instance whose `/launcher` page the window shows, or null for the window's own panel. */
 let remote: string | null = null;
 /** Changes with every show, hide and display change, so a check begun for an earlier one stops. */
@@ -498,6 +504,7 @@ function refreshSoon(): void {
         if (window && !window.isDestroyed() && window.isVisible()) return;
         void refreshIndex();
         installedApps();
+        void readIconsAhead();
     }, REFRESH_AFTER_HIDE_MS);
     refreshTimer.unref?.();
 }
@@ -585,14 +592,53 @@ async function iconOf(listed: InstalledApp): Promise<string | null> {
     return url;
 }
 
-/** The rows with each program's icon added. */
+function readIcon(listed: InstalledApp): Promise<string | null> {
+    let read = iconReads.get(listed.path);
+    if (!read) {
+        read = iconOf(listed)
+            .catch(() => null)
+            .finally(() => iconReads.delete(listed.path));
+        iconReads.set(listed.path, read);
+    }
+    return read;
+}
+
+/** The pictures of the programs a search is likeliest to list, one at a time while the launcher is away. */
+async function readIconsAhead(): Promise<void> {
+    const likely = byFrecency(listedApps(), (app) => `app:${app.path}`, usageScores()).slice(0, ICONS_AHEAD);
+    for (const listed of likely) {
+        if (window && !window.isDestroyed() && window.isVisible()) return;
+        if (!appIcons.has(listed.path)) await readIcon(listed);
+    }
+}
+
+/** Ask the launcher's own panel to ask again, for what arrived after its answer. */
+function sayRefreshed(): void {
+    if (window && !window.isDestroyed() && window.isVisible()) window.webContents.send(LAUNCHER_CHANNELS.refreshed);
+}
+
+/**
+ * The rows with each program's icon added. An answer never waits on the disk:
+ * a picture not read within `ICON_WAIT_MS` is left out and the panel asks
+ * again once it is there.
+ */
 async function withIcons(answer: LauncherAnswer): Promise<LauncherAnswer> {
-    const rows = await Promise.all(
-        answer.rows.map(async (row) => {
-            const listed = row.kind === "app" ? appPaths.get(row.id) : undefined;
-            return listed ? { ...row, icon: await iconOf(listed) } : row;
-        })
-    );
+    // Taken now: a newer keystroke numbers its rows while this one is read.
+    const listed = answer.rows.map((row) => (row.kind === "app" ? appPaths.get(row.id) : undefined));
+    const reads = listed.flatMap((app) => (app && !appIcons.has(app.path) ? [readIcon(app)] : []));
+    if (reads.length) {
+        const all = Promise.all(reads);
+        const late = await Promise.race([
+            all.then(() => false),
+            new Promise<boolean>((done) => setTimeout(done, ICON_WAIT_MS, true))
+        ]);
+        if (late) void all.then(sayRefreshed);
+    }
+    const rows = answer.rows.map((row, at) => {
+        const app = listed[at];
+        const icon = app ? appIcons.get(app.path) : undefined;
+        return icon ? { ...row, icon } : row;
+    });
     return { ...answer, rows };
 }
 
@@ -868,6 +914,7 @@ function warm(): void {
     if (!window || window.isDestroyed()) make();
     void refreshIndex();
     installedApps();
+    void installedAppsRead().then(readIconsAhead, () => undefined);
 }
 
 function warmSoon(): void {
@@ -1097,10 +1144,11 @@ export function startLauncher(given: LauncherHost): void {
     ipcMain.handle(LAUNCHER_CHANNELS.query, async (event, raw: unknown, rawMode: unknown) => {
         const text = z.string().max(500).safeParse(raw);
         if (!fromLauncher(event) || !text.success) return { rows: [], notice: null };
-        const answer = await answerWithRates(text.data);
+        const answer = answerWithRates(text.data, sayRefreshed);
         if (rawMode === "host-only") return withIcons(rowsFor(text.data, answer, true));
-        // The first keystrokes after opening wait for the index once, briefly.
-        if (indexing) await Promise.race([indexing, new Promise((resolve) => setTimeout(resolve, 1500))]);
+        // Never waited on: a keystroke answers from what is held (the last index,
+        // stale or not), and the panel asks again when a first one lands.
+        if (indexing && !index) void indexing.then(sayRefreshed);
         return withIcons(rowsFor(text.data, answer));
     });
     ipcMain.handle(LAUNCHER_CHANNELS.open, (event, raw: unknown) => {

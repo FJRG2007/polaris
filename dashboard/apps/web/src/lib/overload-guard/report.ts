@@ -157,29 +157,50 @@ export interface Reserve {
     readonly megabytes: number;
 }
 
-export interface ReserveRecord {
-    /** On unless somebody turned it off. */
-    readonly wanted: boolean;
-    readonly found: Reserve | null;
-    readonly triedAt: number;
-    /** The build that last settled it, or null while there is something to do. */
-    readonly build: string | null;
-}
-
 export function parseReserve(output: string): Reserve | null {
     const said = /^POLARIS_RESERVE=([a-z-]+) (\d+)$/m.exec(output);
     const state = RESERVE_STATES.find((one) => one === said?.[1]);
     return state ? { state, megabytes: Number(said?.[2]) } : null;
 }
 
-const RESERVE_RETRY_MS = 6 * 60 * 60_000;
-const RESERVE_AGAIN_MS = 7 * 24 * 60 * 60_000;
+// ---------------------------------------------------------------------------
+// Restarting when frozen
+// ---------------------------------------------------------------------------
+
+/** Polaris's own, one the machine already had, no way to have one, or turned off. */
+export const WATCHDOG_STATES = ["own", "other", "unsupported", "off"] as const;
+export type WatchdogState = (typeof WATCHDOG_STATES)[number];
+
+export function parseWatchdog(output: string): WatchdogState | null {
+    const said = /^POLARIS_WATCHDOG=([a-z]+)$/m.exec(output)?.[1];
+    return WATCHDOG_STATES.find((one) => one === said) ?? null;
+}
+
+// ---------------------------------------------------------------------------
+// What is kept on every machine
+// ---------------------------------------------------------------------------
+
+export interface UpkeepRecord<Found> {
+    /** On unless somebody turned it off. */
+    readonly wanted: boolean;
+    readonly found: Found | null;
+    readonly triedAt: number;
+    /** The build that last settled it, or null while there is something to do. */
+    readonly build: string | null;
+}
+
+const RETRY_MS = 6 * 60 * 60_000;
+const AGAIN_MS = 7 * 24 * 60 * 60_000;
 
 /** Whether a machine should be looked at: after an update, once a week for one that
- *  has made room since, and every few hours while it does not answer. */
-export function reserveDue(kept: ReserveRecord, build: string | null, now: number): boolean {
+ *  can have it since, and every few hours while it does not answer. */
+export function upkeepDue(
+    kept: UpkeepRecord<unknown>,
+    build: string | null,
+    now: number
+): boolean {
     const since = now - kept.triedAt;
     if (kept.triedAt === 0) return true;
-    if (kept.build === null) return since >= RESERVE_RETRY_MS;
-    return kept.build !== build || since >= RESERVE_AGAIN_MS;
+    if (kept.build === null) return since >= RETRY_MS;
+    return kept.build !== build || since >= AGAIN_MS;
 }

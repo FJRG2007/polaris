@@ -6,7 +6,13 @@ export type HouseRules = Readonly<Record<string, RuleValue>>;
 
 export type RuleOption = (
     | { readonly type: "boolean"; readonly default: boolean }
-    | { readonly type: "choice"; readonly values: readonly string[]; readonly default: string }
+    | {
+          readonly type: "choice";
+          readonly values: readonly string[];
+          readonly default: string;
+          /** Set where more than the listed values may be chosen. */
+          readonly accepts?: (value: string) => boolean;
+      }
     | {
           readonly type: "number";
           readonly min: number;
@@ -16,9 +22,16 @@ export type RuleOption = (
 ) & {
     /** A yes or no option without which this one means nothing. */
     readonly requires?: string;
+    /** An option and the value of it without which this one means nothing. */
+    readonly when?: readonly [string, RuleValue];
 };
 
 export type RuleOptions = Readonly<Record<string, RuleOption>>;
+
+/** Whether an option means anything with the rest of the rules as they are. */
+export const offered = (option: RuleOption, rules: HouseRules): boolean =>
+    !(option.requires && rules[option.requires] === false) &&
+    !(option.when && rules[option.when[0]] !== option.when[1]);
 
 export const toggle = (value: boolean): RuleOption => ({ type: "boolean", default: value });
 

@@ -18,7 +18,8 @@
     "attention": {
         "deployFailed": "El último despliegue falló",
         "domainDown": "Una dirección falla",
-        "cronFailing": "Una tarea programada falla"
+        "cronFailing": "Una tarea programada falla",
+        "crashing": "Se cae una y otra vez"
     },
     "panel": {
         "removalPending": "Borrado pendiente",
@@ -65,6 +66,7 @@
         "status": "Estado: {status}",
         "history": "Historial",
         "builtOn": " - compilado en {machine}",
+        "viaImage": " - versión nueva de su imagen",
         "viaPromotion": " - promovido desde otro entorno",
         "viaMove": " - movido desde otro servidor"
     },
@@ -88,6 +90,7 @@
         "rollBack": "Volver a esta versión",
         "redeploy": "Redesplegar",
         "deployLatest": "Desplegar lo último",
+        "rebuild": "Reconstruir sin caché",
         "unpin": "Dejar de guardar esta versión",
         "pin": "Guardar esta versión",
         "stopTraffic": "Dejar de enviar aquí el {percent} % del tráfico",
@@ -115,6 +118,14 @@
         "started": "{who} lo inició",
         "stopped": "{who} lo detuvo",
         "stoppedUnasked": "{who} lo detuvo: estaba en marcha aunque figuraba como detenido",
+        "crashed": {
+            "memory": "Se quedó sin memoria y se paró",
+            "error": "Se paró con un error",
+            "killed": "Se cerró a la fuerza",
+            "stopped": "Algo en el servidor lo paró",
+            "finished": "El programa terminó por sí solo",
+            "unknown": "Se paró sin avisar"
+        },
         "resumed": "{who} lo puso en marcha de nuevo: se detuvo por no arrancar y ya está en pie",
         "tornDown": "{who} retiró el despliegue en ejecución",
         "duplicated": "{who} lo duplicó",
@@ -338,7 +349,13 @@
         "containerPortShort": "El puerto en el que escucha la app dentro del contenedor. Vacío lo detecta de la imagen.",
         "portInvalid": "Escribe un puerto del 1 al 65535.",
         "buildShort": "Se detectan en el repositorio. Rellena uno solo para cambiarlo.",
-        "autoDeployShort": "Despliega cada push a la rama, filtrado por commit o ruta.",
+        "autoDeployShort": "Despliega cada push a una rama, o cada tag nuevo.",
+        "follow": "Desplegar",
+        "followPush": "Cada push",
+        "followTags": "Tags nuevos",
+        "tagPattern": "Tags",
+        "tagPatternHint": "* es cualquier cosa y ! excluye tags, como en v* !*-rc*. Se despliega la versión más alta: v1.9 nunca reemplaza a v2.0.",
+        "tagPatternInvalid": "Escribe los tags a seguir, como v*",
         "watchPathsShort": "Un glob por línea, ! para excluir. Vacío es cualquier cambio.",
         "keepReleasesShort": "Las versiones anteriores siguen activas, cada una en su dirección.",
         "disableDomainNamed": "Desactivar {hostname}",
@@ -396,6 +413,9 @@
         "hint": "Mueve el servicio a otro servidor conectado mientras sigue funcionando. Primero se copian sus archivos y solo se para para los últimos cambios. Conecta más en Servidores.",
         "moveTo": "Mover a {server}",
         "fallback": "servidor",
+        "databaseHint": "Sus datos se copian mientras responde. Quien se conecte en el cambio espera un momento; lo que esté a medias se repite.",
+        "databaseKept": "Después de moverla ya no podrá volver a la versión {version}.",
+        "databasePort": "Los programas de fuera de Polaris entran por el puerto {port} de {from}. Después tendrán que usar {to}.",
         "move": {
             "thisServer": "este servidor",
             "busyDeploy": "Este servicio se está moviendo a otro servidor. Despliega de nuevo cuando esté allí.",
@@ -405,6 +425,14 @@
             "lastFiles": "Parado en {from} para copiar los últimos cambios a {to}",
             "lastFilesHeld": "Copiando los últimos cambios a {to}. Las visitas esperan y ninguna se pierde.",
             "willPause": "Al final parará un momento, mientras se copian los últimos cambios. Con los puertos UDP {ports} abiertos entre {from} y {to}, las visitas esperarían.",
+            "ahead": {
+                "none": "Primero arranca en {to} y luego toma el relevo. Nadie lo nota.",
+                "waits": "Sigue funcionando mientras se copian sus archivos. Al final las visitas esperan unos segundos.",
+                "connections": "Sigue respondiendo mientras se copian sus datos. Al final las conexiones esperan unos segundos.",
+                "stopped": "Está parado. Sus archivos van con él y sigue parado.",
+                "records": "Tendrás que cambiar el registro DNS de {names}.",
+                "replaced": "Recibe otra dirección gratis. {names} se para con la copia antigua."
+            },
             "undoing": "Devolviéndolo a {from}",
             "progress": "{done} de {total}",
             "settling": "Ya funciona en {to}. La copia de {from} se quita cuando todas las direcciones lleven a {to}.",
@@ -422,9 +450,12 @@
             "withoutConfirm": "Arrancar sin archivos",
             "problem": {
                 "same-server": "Ya funciona en ese servidor.",
+                "cluster": "Son varios contenedores, o se recuperó de un archivo de su servidor. Copia sus datos a una base de datos nueva allí.",
+                "inside": "Está dentro de otra base de datos y se mueve con ella.",
                 "swarm": "Los servicios de un clúster no se pueden mover en marcha.",
                 "compose-file": "Un servicio con su propio archivo compose no se puede mover en marcha.",
                 "neighbors": "Habla con {detail} de una forma que solo funciona en un servidor: un clúster de bases de datos o un servicio con su archivo compose.",
+                "no-wait": "No se ha movido: quien llegara durante el cambio se quedaría fuera, porque {detail} no respondió al otro servidor. Abre allí los puertos UDP 52000-52999 y vuelve a intentarlo, o páralo antes y muévelo parado.",
                 "private-path": "Usa servicios de otros servidores y {detail} no les respondió. Abre allí los puertos UDP 52000-52999 y vuelve a intentarlo.",
                 "busy": "Ya se está moviendo o sus archivos están en uso. Prueba cuando termine.",
                 "deploying": "Se está desplegando. Prueba cuando termine.",
@@ -438,6 +469,7 @@
                 "volume-missing": "El volumen {detail} no está unido al servicio en marcha. Despliégalo una vez y prueba otra vez.",
                 "still-running": "No se paró para la última copia.",
                 "release": "No arrancó allí: {detail}",
+                "other-processor": "El servidor elegido tiene otro tipo de procesador y no puede abrir estos archivos. Copia los datos a una base de datos nueva allí.",
                 "unexpected": "Algo salió mal. Inténtalo de nuevo."
             }
         }
@@ -541,6 +573,21 @@
         "deployLatest": "Desplegar último",
         "newerImage": "Hay una imagen más nueva"
     },
+    "crash": {
+        "restarted": "{count, plural, one {Se paró y volvió a arrancar} other {Se paró # veces y ya funciona}}",
+        "looping": "Se cae sin parar: {count, plural, one {una vez} other {# veces}} seguidas",
+        "down": "Se paró y no volvió a arrancar",
+        "last": "Última vez, {when}.",
+        "memoryLimit": "Cambiar memoria",
+        "reasons": {
+            "memory": "Se quedó sin memoria. Dale más o busca qué la llena.",
+            "error": "El programa terminó con un error (código {code}).",
+            "killed": "Algo lo cerró a la fuerza: suele ser que el servidor va justo de memoria o que tardó demasiado en parar.",
+            "stopped": "Algo en el servidor le pidió que parase.",
+            "finished": "El programa terminó por sí solo. Un servicio tiene que seguir en marcha.",
+            "unknown": "No quedó registrado el motivo. Quizá lo digan sus logs."
+        }
+    },
     "failure": {
         "failedTitle": "Por qué falló",
         "stoppedTitle": "Por qué se detuvo",
@@ -613,6 +660,9 @@
             "networkTwice": "Cada red una sola vez",
             "networkTooMany": "Hasta 8 redes y 8 nombres cada una"
         },
+        "image": "Actualizarse solo",
+        "imageShort": "Vuelve a desplegar cuando sale una versión nueva de su imagen.",
+        "imageHint": "Se busca cada media hora en la etiqueta que usa, como latest o 17. Si la versión nueva no arranca, se queda la que está en marcha y se prueba con la siguiente.",
         "networksShort": "Redes Docker del servidor a las que se une en el próximo despliegue.",
         "nameMissing": "Cada red necesita un nombre.",
         "noNetworks": "Solo la red de su proyecto."
@@ -1034,6 +1084,8 @@
         "description": "Valores que el Dockerfile lee con ARG y la etapa en la que se detiene el build. Quedan en el historial de la imagen: los secretos van en Variables.",
         "target": "Etapa objetivo",
         "targetPlaceholder": "Última etapa",
+        "ownFolder": "Construir solo con su carpeta",
+        "ownFolderHint": "El Dockerfile ve el directorio raíz en vez de todo el repositorio.",
         "name": "Nombre",
         "value": "Valor",
         "add": "Nuevo argumento",

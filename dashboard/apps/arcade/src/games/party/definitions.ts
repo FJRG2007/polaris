@@ -3,11 +3,15 @@ import {
     Bird,
     CircleDot,
     CircleHelp,
+    PieChart,
     Contrast,
     Crown,
     Castle,
+    Bomb,
+    Copy,
     Dices,
     Grid2x2Check,
+    GalleryHorizontalEnd,
     Grid3x3,
     LayoutGrid,
     Sailboat,
@@ -22,6 +26,14 @@ export const PARTY_GAMES: readonly GameDefinition[] = [
         solo: false,
         genres: ["quiz"],
         party: "quiz"
+    },
+    {
+        id: "trivia",
+        icon: PieChart,
+        multiplayer: true,
+        solo: false,
+        genres: ["quiz"],
+        party: "trivia"
     },
     {
         id: "three-in-a-row",
@@ -110,5 +122,29 @@ export const PARTY_GAMES: readonly GameDefinition[] = [
         solo: true,
         genres: ["board"],
         party: "goose"
+    },
+    {
+        id: "prism-rush",
+        icon: GalleryHorizontalEnd,
+        multiplayer: true,
+        solo: true,
+        genres: ["cards"],
+        party: "shed"
+    },
+    {
+        id: "twin-cards",
+        icon: Copy,
+        multiplayer: true,
+        solo: true,
+        genres: ["board"],
+        party: "memory"
+    },
+    {
+        id: "mine-scout",
+        icon: Bomb,
+        multiplayer: true,
+        solo: true,
+        genres: ["strategy"],
+        party: "mines"
     }
 ];

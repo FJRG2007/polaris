@@ -45,7 +45,8 @@ function Race({ view, send, shared, race }: MatchProps & { race: RaceState }) {
     const [picked, setPicked] = useState<number | null>(null);
     const [help, setHelp] = useState(false);
     const seats = view.players.length;
-    const color = (seat: number) => (kind === "parchis" ? colorOf(seats, seat) : seat);
+    const color = (seat: number) =>
+        kind === "parchis" ? colorOf(seats, seat, race.colors) : (view.colors[seat] ?? seat);
     const index = view.players.findIndex((player) => player.id === view.you.playerId);
     const mine = shared || index < 0 ? null : index;
     // On a shared device whoever holds it plays the seat that is due
@@ -100,6 +101,7 @@ function Race({ view, send, shared, race }: MatchProps & { race: RaceState }) {
                         size="lg"
                         data-cursor
                         data-quiet
+                        data-action="roll"
                         disabled={!due}
                         onClick={() => void send({ type: "roll" })}
                     >
@@ -172,10 +174,6 @@ export function RaceView(props: MatchProps) {
     const { view, shared } = props;
     const { race } = view;
     const index = view.players.findIndex((player) => player.id === view.you.playerId);
-    const colors = view.players.map(
-        (_, seat) =>
-            PAWN_COLORS[view.kind === "parchis" ? colorOf(view.players.length, seat) : seat]!
-    );
     return (
         <div className="flex w-full min-w-0 flex-1 flex-col items-center gap-2">
             {race && (
@@ -187,7 +185,7 @@ export function RaceView(props: MatchProps) {
                             winner: race.winner,
                             mine: shared || index < 0 ? null : index,
                             seated: index >= 0,
-                            colors
+                            colors: PAWN_COLORS
                         }}
                     />
                     <Race {...props} race={race} />

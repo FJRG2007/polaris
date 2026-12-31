@@ -14,7 +14,8 @@ import {
     guardChoiceSchema,
     type GuardChoice,
     type GuardEvent,
-    type Reserve
+    type Reserve,
+    type WatchdogState
 } from "@/lib/overload-guard/report";
 import {
     readGuard,
@@ -23,7 +24,8 @@ import {
     setGuardChoice,
     type MachineGuard
 } from "@/lib/overload-guard/service";
-import { chooseReserve, readReserve } from "@/lib/overload-guard/reserve";
+import { reserve as reserves } from "@/lib/overload-guard/reserve";
+import { watchdog as watchdogs } from "@/lib/overload-guard/watchdog";
 
 /** The latest things it did, as many as anybody reads. */
 const EVENTS_SHOWN = 20;
@@ -45,6 +47,8 @@ export interface OverloadView {
     readonly events: readonly OverloadEvent[];
     /** Whether memory in reserve is wanted, and what the server was last found with. */
     readonly reserve: { readonly wanted: boolean; readonly found: Reserve | null };
+    /** Whether it restarts when it freezes. */
+    readonly watchdog: { readonly wanted: boolean; readonly found: WatchdogState | null };
 }
 
 export async function overloadAction(
@@ -53,14 +57,16 @@ export async function overloadAction(
     const user = await requirePermission("system.manage");
     const machine = await machineOf(server, user.id);
     if (!machine) return { error: (await getTranslations("servers"))("errors.notYours") };
-    const [guard, choice, { wanted, found }] = await Promise.all([
+    const [guard, choice, kept, frozen] = await Promise.all([
         readGuard(machine),
         readGuardChoice(machine),
-        readReserve(machine)
+        reserves.read(machine),
+        watchdogs.read(machine)
     ]);
-    const reserve = { wanted, found };
+    const reserve = { wanted: kept.wanted, found: kept.found };
+    const watchdog = { wanted: frozen.wanted, found: frozen.found };
     if (guard.state !== "running")
-        return { view: { state: guard.state, choice, holds: [], events: [], reserve } };
+        return { view: { state: guard.state, choice, holds: [], events: [], reserve, watchdog } };
     const nameOf = await serviceNames(machine);
     const { events, memoryHolds, cpuHolds } = guard.status.state;
     const holds = (rows: typeof memoryHolds, kind: OverloadHold["kind"]) =>
@@ -74,6 +80,7 @@ export async function overloadAction(
             state: guard.state,
             choice,
             reserve,
+            watchdog,
             holds: [...holds(memoryHolds, "memory"), ...holds(cpuHolds, "cpu")],
             events: events
                 .slice(-EVENTS_SHOWN)
@@ -113,24 +120,30 @@ export async function setOverloadAction(
     return {};
 }
 
-/** Keep memory in reserve on a server, or take the file away. */
-export async function setReserveAction(
+const upkeepChoiceSchema = z.object({
+    kind: z.enum(["reserve", "watchdog"]),
+    wanted: z.boolean()
+});
+
+/** What Polaris keeps on a server: memory in reserve, restarting when it freezes. */
+export async function setUpkeepAction(
     server: string,
-    wanted: boolean
+    choice: unknown
 ): Promise<{ error?: string }> {
     const user = await requirePermission("system.manage");
     const t = await getTranslations("servers");
-    const parsed = z.boolean().safeParse(wanted);
+    const parsed = upkeepChoiceSchema.safeParse(choice);
     if (!parsed.success) return { error: t("errors.notASetting") };
     const machine = await machineOf(server, user.id);
     if (!machine) return { error: t("errors.notYours") };
-    await chooseReserve(machine, parsed.data);
+    const { kind, wanted } = parsed.data;
+    await (kind === "reserve" ? reserves : watchdogs).choose(machine, wanted);
     await recordAudit({
         actorId: user.id,
         action: "server.overload",
         targetType: "host",
         targetId: machine,
-        metadata: { reserve: parsed.data }
+        metadata: { [kind]: wanted }
     });
     return {};
 }

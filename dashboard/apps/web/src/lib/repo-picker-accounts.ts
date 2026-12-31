@@ -7,6 +7,14 @@
 /** The smallest a repository has to be to be picked and remembered. */
 interface Named {
     fullName: string;
+    /** Its address when it is not on GitHub. */
+    url?: string;
+}
+
+/** Where a repository is cloned from, which is also what tells two apart: the
+ *  same `team/app` can be on GitHub and on somebody's own GitLab. */
+export function repoAddress(repo: Named): string {
+    return repo.url ?? `https://github.com/${repo.fullName}`;
 }
 
 /** The most repositories a picker remembers picking. */
@@ -39,7 +47,7 @@ export function inAccount<T extends Named>(repos: readonly T[], owner: string | 
 
 /** The remembered list with this repository first, once, and no longer than `RECENT_MAX`. */
 export function withRecent<T extends Named>(recent: readonly T[], repo: T): T[] {
-    return [repo, ...recent.filter((entry) => entry.fullName !== repo.fullName)].slice(0, RECENT_MAX);
+    return [repo, ...recent.filter((entry) => repoAddress(entry) !== repoAddress(repo))].slice(0, RECENT_MAX);
 }
 
 /** A GitHub account or organization name, the only shape a search may be narrowed to. */

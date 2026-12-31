@@ -10,12 +10,13 @@
 
 import { prisma } from "@polaris/db";
 import { trackedBranch } from "./branches";
-import { parseGithubRepo } from "../repo-reference";
-import { githubTokenForOwner } from "../github-access";
-import { compareCommits, type CommitDistance } from "../github-service";
+import { newestTag, trackedTags } from "./tags";
+import { repositoryName } from "../forges/address";
+import { sourceRepository } from "./source-repository";
+import type { CommitDistance } from "../github-service";
 
 export interface DeployFreshness {
-    /** The branch the service builds from. */
+    /** The branch the service builds from, or the newest tag it follows. */
     branch: string;
     /** Commits on that branch the live release does not have. */
     behindBy: number;
@@ -25,12 +26,13 @@ export interface DeployFreshness {
 
 const TTL_MS = 60_000;
 const MAX_ENTRIES = 500;
-const cache = new Map<string, { at: number; value: CommitDistance | null }>();
+type Distance = CommitDistance & { readonly from: string };
+const cache = new Map<string, { at: number; value: Distance | null }>();
 
 async function cachedCompare(
     key: string,
-    load: () => Promise<CommitDistance | null>
-): Promise<CommitDistance | null> {
+    load: () => Promise<Distance | null>
+): Promise<Distance | null> {
     const hit = cache.get(key);
     if (hit && Date.now() - hit.at < TTL_MS) return hit.value;
     const value = await load();
@@ -51,6 +53,7 @@ export async function deployFreshness(applicationId: string): Promise<DeployFres
             sourceType: true,
             sourceConfig: true,
             deployBranch: true,
+            tagPattern: true,
             currentDeploymentId: true,
             environment: { select: { branch: true, project: { select: { ownerId: true } } } }
         }
@@ -71,18 +74,23 @@ export async function deployFreshness(applicationId: string): Promise<DeployFres
     } catch {
         return null;
     }
-    const repo = parseGithubRepo(repoUrl);
+    const repo = repositoryName(repoUrl);
     const branch = trackedBranch(app, app.environment);
-    if (!repo || !branch) return null;
+    const pattern = trackedTags(app, app.environment);
+    if (!repo || (!branch && !pattern)) return null;
 
     // Keyed by who asks as well as what: a repository one owner reaches and
     // another does not must not answer from a cache filled for the first.
     const ownerId = app.environment.project.ownerId;
-    const key = `${ownerId}:${repo.owner}/${repo.repo}@${branch}:${current.commitSha}`.toLowerCase();
+    const key = `${ownerId}:${repo}@${pattern ? `tags ${pattern}` : branch}:${current.commitSha}`;
     const distance = await cachedCompare(key, async () => {
-        const token = await githubTokenForOwner(ownerId, repo.owner);
-        return compareCommits(repo.owner, repo.repo, current.commitSha as string, branch, token);
+        const repository = await sourceRepository(ownerId, repoUrl);
+        if (!repository) return null;
+        const tags = pattern ? await repository.tags() : null;
+        const from = pattern ? newestTag(tags ?? [], pattern)?.name : branch;
+        const found = from ? await repository.compare(current.commitSha as string, from) : null;
+        return from && found ? { ...found, from } : null;
     });
     if (!distance) return null;
-    return { branch, behindBy: distance.aheadBy, compareUrl: distance.htmlUrl };
+    return { branch: distance.from, behindBy: distance.aheadBy, compareUrl: distance.htmlUrl };
 }

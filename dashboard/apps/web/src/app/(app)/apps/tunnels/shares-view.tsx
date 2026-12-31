@@ -15,6 +15,7 @@ import { useEffect, useState } from "react";
 import { ShareDialog } from "./share-dialog";
 import { useUnmountSignal } from "@/lib/poll-fetch";
 import { RelativeTime } from "@/components/relative-time";
+import { SendLinkButton } from "@/components/send-link-button";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { ShareView } from "@/lib/deploy/wireguard/share-service";
 import { Laptop, Server, Share2, Square, Terminal } from "lucide-react";
@@ -114,7 +115,7 @@ function OriginIcon({ origin }: { origin: ShareView["origin"] }) {
     return <Terminal className="size-4 shrink-0" aria-hidden />;
 }
 
-function ShareCard({
+export function ShareCard({
     share,
     status,
     onStop
@@ -159,6 +160,7 @@ function ShareCard({
                         </code>
                     )}
                     <CopyButton value={share.address} />
+                    <SendLinkButton text={share.address} />
                 </div>
             ) : (
                 <p className="text-sm text-muted-foreground">{t("shares.addressUnknown")}</p>
@@ -166,7 +168,7 @@ function ShareCard({
             <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
                 <OriginIcon origin={share.origin} />
                 <span className="min-w-0 truncate">
-                    {t(`shares.from.${share.origin}`, {
+                    {t(`shares.from.${share.ofMachine ? "machine" : share.origin}`, {
                         label: share.originLabel,
                         port: String(share.localPort),
                         server: share.publicServer.name

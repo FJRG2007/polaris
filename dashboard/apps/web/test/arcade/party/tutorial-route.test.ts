@@ -49,7 +49,7 @@ describe("/api/arcade/tutorials", () => {
     });
 
     it("refuses an unknown game, a stranger and a flood", async () => {
-        expect((await get("chess")).status).toBe(400);
+        expect((await get("nope")).status).toBe(400);
         expect((await put({ kind: "sea", extra: 1 })).status).toBe(400);
         state.limited = true;
         expect((await put({ kind: "sea" })).status).toBe(429);

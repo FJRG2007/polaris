@@ -28,7 +28,7 @@ interface Deployable {
     orgId: string | null;
 }
 
-async function describeDeployable(type: string, id: string): Promise<Deployable | null> {
+export async function describeDeployable(type: string, id: string): Promise<Deployable | null> {
     if (type === "application") {
         const app = await prisma.application.findUnique({
             where: { id },

@@ -51,6 +51,16 @@ downloads the build for its system from its own release (`cli-v<version>`,
 attached by `.github/workflows/cli.yml`) and checks it against the SHA-256
 digest GitHub publishes. `POLARIS_TUNNEL_BIN` points at a build of your own.
 
+A virtual machine's port is shared from the machine's Ports tab. It is a server share
+whose sharing end reaches the machine at its own address (`originHost`) on the server that
+runs it, so the machine needs no public address. Each minute the Virtual machines app
+compares that address and server with where the machine is: after a move the new end starts
+before the old one is removed, and the public address stays the same. A share is closed
+once its machine has been gone for ten minutes.
+
+When both ends run on one server, the sharing end dials the public end by its container
+name, not by the server's public address, which often cannot be reached from inside.
+
 ## Protected sites in tunnel mode
 
 A protected site added with "Connect through a tunnel" (Firewall > Sites) is a share

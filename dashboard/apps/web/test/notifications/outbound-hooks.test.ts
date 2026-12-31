@@ -108,8 +108,10 @@ vi.mock("@polaris/db", () => ({
                 hooks.push(row);
                 return pick(row);
             },
-            findMany: async ({ where }: { where: Record<string, unknown> }) =>
-                hooks.filter((h) => matches(h, where)).map(pick),
+            findMany: async ({ where: { user, ...where } }: { where: Record<string, unknown> }) =>
+                hooks
+                    .filter((h) => matches(h, where) && !(user && h.userId === "banned"))
+                    .map((h) => ({ ...h, user: { id: h.userId, isAdmin: false } })),
             findFirst: async ({ where }: { where: Record<string, unknown> }) =>
                 hooks.find((h) => matches(h, where)) ?? null,
             update: async ({
@@ -157,6 +159,14 @@ vi.mock("@polaris/db", () => ({
                 deliveries.push(row);
                 return pick(row);
             },
+            createManyAndReturn: async ({ data }: { data: (Delivery & { dedupeKey: string })[] }) =>
+                data
+                    .filter((one) => !deliveries.some((d) => d.webhookId === one.webhookId && (d as typeof one).dedupeKey === one.dedupeKey))
+                    .map((one) => {
+                        const row = { status: "pending", attempts: 0, responseStatus: null, error: null, durationMs: null, deliveredAt: null, createdAt: new Date(), ...one, id: nextId() };
+                        deliveries.push(row);
+                        return { id: row.id };
+                    }),
             findUnique: async ({ where }: { where: { id: string } }) => {
                 const row = deliveries.find((d) => d.id === where.id);
                 if (!row) return null;
@@ -267,6 +277,7 @@ const {
     DISABLE_AFTER_FAILURES,
     listOutboundDeliveries,
     queueOutboundHooks,
+    queueAppEventHooks,
     listOutboundHooks,
     redeliverOutbound,
     RETRY_DELAYS_MS,
@@ -305,6 +316,51 @@ beforeEach(() => {
     mayUse = true;
     respond = async () => ({ status: 200 });
     notified.mockClear();
+});
+
+describe("what installed apps report", () => {
+    const NAME = "virtual-machines.instance-moved";
+    const moved = { instance: "web-1" };
+    const anyone = { key: "m1", mayReceive: async () => true };
+
+    it("goes signed to the endpoints that asked for it, under its plain name, once", async () => {
+        const { secret } = await addHook([`app:${NAME}`]);
+        await addHook([NAME]);
+        await addHook();
+        expect(await queueAppEventHooks(NAME, moved, anyone)).toBe(1);
+        expect(await queueAppEventHooks(NAME, moved, anyone)).toBe(0);
+        await vi.waitFor(() => expect(deliveries[0]?.status).toBe("sent"));
+        expect(requests).toHaveLength(1);
+        const { headers, body } = requests[0]!.init;
+        expect(headers["X-Polaris-Event"]).toBe(NAME);
+        expect(headers["X-Polaris-Signature"]).toBe(signPayload(secret, Number(headers["X-Polaris-Timestamp"]), body));
+        expect(JSON.parse(body)).toEqual({ event: NAME, at: expect.any(String), data: moved });
+        const page = await listOutboundDeliveries("u1", hooks[0]!.id, null);
+        expect(page.items[0]?.event).toBe(NAME);
+    });
+
+    it("is not sent to somebody who may not see it, nor to a closed account", async () => {
+        await addHook([`app:${NAME}`]);
+        expect(await queueAppEventHooks(NAME, moved, { key: "a", mayReceive: async () => false })).toBe(0);
+        expect(await queueAppEventHooks(NAME, moved, { key: "b", mayReceive: async () => Promise.reject(new Error("down")) })).toBe(0);
+        mayUse = false;
+        expect(await queueAppEventHooks(NAME, moved, anyone)).toBe(0);
+        mayUse = true;
+        hooks[0]!.userId = "banned";
+        expect(await queueAppEventHooks(NAME, moved, anyone)).toBe(0);
+        expect(deliveries).toEqual([]);
+    });
+
+    it("is kept and tried again when the endpoint is down", async () => {
+        await addHook([`app:${NAME}`]);
+        respond = async () => ({ status: 503 });
+        await queueAppEventHooks(NAME, moved, anyone);
+        await vi.waitFor(() => expect(deliveries[0]?.responseStatus).toBe(503));
+        expect(deliveries[0]!.status).toBe("pending");
+        respond = async () => ({ status: 200 });
+        await runOutboundHooks(new Date(Date.now() + 2 * RETRY_DELAYS_MS[0]!));
+        expect(deliveries[0]!.status).toBe("sent");
+    });
 });
 
 describe("signing", () => {

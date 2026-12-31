@@ -12,6 +12,7 @@
 import { resolveNamedAccount } from "@/lib/people-search";
 import { prisma } from "@polaris/db";
 import { createApiKey } from "@polaris/auth";
+import { pullUrls } from "@/lib/forges/access";
 import { contactLines } from "@/lib/privacy-service";
 import { readsOrgWhere } from "@/lib/orgs/org-service";
 import { linksOfLayout, slugify } from "@polaris/deploy";
@@ -66,6 +67,8 @@ export interface ProjectEnvironmentView {
     pullRequest: number | null;
     /** "owner/repo" that pull request is on. */
     previewRepo: string | null;
+    /** The pull request's own page, when its server is known. */
+    previewUrl: string | null;
     /** How its services see each other: "shared", "environment" or "links". */
     networkMode: EnvironmentNetworkMode;
     /** How many links its canvas holds - in "links" mode, the connections made. */
@@ -123,6 +126,10 @@ export async function getProjectSettings(projectId: string): Promise<ProjectSett
         }
     });
     if (!project) throw new Error("Project not found");
+    const pullUrl = await pullUrls(
+        project.ownerId,
+        project.environments.flatMap((environment) => environment.previewRepo ?? [])
+    );
     const environments = project.environments.map((environment) => ({
         id: environment.id,
         name: environment.name,
@@ -133,6 +140,10 @@ export async function getProjectSettings(projectId: string): Promise<ProjectSett
         branch: environment.branch,
         pullRequest: environment.pullRequest,
         previewRepo: environment.previewRepo,
+        previewUrl:
+            environment.previewRepo && environment.pullRequest !== null
+                ? pullUrl(environment.previewRepo, environment.pullRequest)
+                : null,
         networkMode: networkModeOf(environment.networkMode),
         linkCount: linksOfLayout(environment.layout).length,
         stage: effectiveStage(environment)

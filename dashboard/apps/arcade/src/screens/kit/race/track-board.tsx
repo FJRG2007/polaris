@@ -112,6 +112,7 @@ export function TrackBoard({
                             key={`${each.seat}-${each.pawn}`}
                             type="button"
                             data-quiet
+                            data-pawn={`${each.seat}-${each.pawn}`}
                             data-cursor={each === first || undefined}
                             aria-label={each.label}
                             onClick={each.onPress}
