@@ -1750,7 +1750,7 @@ export function interruptTurnCommand(stateDir: string, session = TMUX_SESSION): 
         "fi",
         `: > "${stateDir}/interrupted"`,
         // Parent before child, so a child is never re-parented out of reach.
-        'under() { for c in $(ps -o pid= --ppid "$1" 2>/dev/null); do echo "$c"; under "$c"; done; }',
+        UNDER,
         `pane="$(tmux list-panes -t ${runner} -F '#{pane_pid}' 2>/dev/null | head -n 1)"`,
         // The turn: the runner's `launch.sh --turn` and everything under it.
         "turn() {",
@@ -2226,6 +2226,14 @@ const WRITE_SETUP = [
 /** tmux's argument: the file's name, expanded by the shell that calls tmux. */
 export const SETUP_COMMAND = `"sh '$POLARIS_SETUP_FILE'"`;
 
+/** `under <pid>`: every process below one, parents first. Read from /proc,
+ *  since a slim image has no `ps`. */
+const UNDER =
+    'under() { for c in $(grep -l "^PPid:[[:space:]]*$1$" /proc/[0-9]*/status 2>/dev/null | cut -d/ -f3); do echo "$c"; under "$c"; done; }';
+
+/** The names of everything a boot was given, in its own environment. */
+export const ENV_NAMES = "POLARIS_ENV_NAMES";
+
 /**
  * What a `local` session's container does when it starts.
  *
@@ -2241,6 +2249,11 @@ export const SETUP_COMMAND = `"sh '$POLARIS_SETUP_FILE'"`;
  */
 export const SESSION_BOOT = [
     "set -eu",
+    // A session handed to another agent since (`SWAP_AGENT`) restarts as that
+    // one: the container's own environment still names the first.
+    // Every name the first one was given goes first, so no sign-in of its is
+    // left for the next to find.
+    `if [ -s ${SESSION_ROOT}/claim.env ]; then for name in $(printenv ${ENV_NAMES} || true); do unset "$name"; done; set -a; . ${SESSION_ROOT}/claim.env; set +a; fi`,
     // A container that restarted keeps its /tmp, and with it the flag that said
     // the last agent was up. Left there, a prompt would be typed into the setup.
     `rm -f ${AGENT_READY_FLAG}`,
@@ -2289,6 +2302,107 @@ export const SPARE_BOOT = [
     `set -a; . ${CLAIM_FILE}; set +a`,
     ...SESSION_BOOT.split("\n").slice(1)
 ].join("\n");
+
+/** Why a session's agent was not replaced where it runs. */
+export const NOT_SWAPPED = { oldContainer: 6, noClaim: 7 } as const;
+
+/** Whether this container's boot reads `CLAIM_FILE`, so an agent replaced in it
+ *  stays replaced when it restarts: it was claimed from a spare, or it was
+ *  told the names it was given. Neither is true of one from before this. */
+export const SWAPPABLE_CHECK = `{ [ -s ${CLAIM_FILE} ] || printenv ${ENV_NAMES} >/dev/null 2>&1; }`;
+
+/** Whether an agent was ever launched here: before that the checkout and the
+ *  setup are still being made, and cutting them short would leave half of one. */
+export function launchedCheck(stateDir: string): string {
+    return `[ -f ${shellQuote(`${stateDir}/launch.sh`)} ]`;
+}
+
+/** What the outgoing agent left beside the checkout that the next one must not
+ *  read: its conversation, its settings changed mid-session, its sign-in and
+ *  the turns it had not taken. */
+const OUTGOING_AGENT_FILES = [
+    "agent-session-id",
+    "permission-mode",
+    "model",
+    "effort",
+    "prompts",
+    "steer",
+    "turn.txt",
+    "turn.rc",
+    "turn.log",
+    "interrupted",
+    RUNNER_READY_FILE,
+    CREDENTIALS_FILE,
+    HOOK_ARGS_REFUSED_FILE
+];
+
+/** How long the outgoing agent is given to leave, in tenths of a second. */
+const SWAP_LEAVE_TENTHS = 50;
+
+/**
+ * Hand a running container to another agent: the terminal of the one it has is
+ * closed and the ordinary boot runs again on the same checkout with the next
+ * one's environment, which the caller wrote to `part`. Nothing is pushed,
+ * cloned or installed twice, and work that was never committed stays where it
+ * is.
+ *
+ * Everything that can be refused is refused before the terminal is touched.
+ * The processes are waited for and then ended: an agent still writing its
+ * transcript while the next one starts would be two agents on one checkout.
+ *
+ * A script the caller writes and runs, never an argument: it holds the whole
+ * boot, which is past what an exec takes (`EXEC_ARG_MAX_BYTES`).
+ */
+export function swapAgentScript(stateDir: string, part: string): string {
+    if (!/^[A-Za-z0-9/_.-]+$/.test(part)) throw new Error("That is not a file Polaris wrote.");
+    const boot = SESSION_BOOT.split("\n").slice(0, -1).join("\n");
+    return [
+        "set -u",
+        `[ -s ${part} ] || exit ${NOT_SWAPPED.noClaim}`,
+        `${SWAPPABLE_CHECK} || { rm -f ${part}; exit ${NOT_SWAPPED.oldContainer}; }`,
+        `chmod 0600 ${part} && mv ${part} ${CLAIM_FILE} || exit ${NOT_SWAPPED.noClaim}`,
+        `d=${shellQuote(stateDir)}`,
+        // Everything under its windows, read before they close: what outlives
+        // the terminal's hang-up is no longer found from it.
+        UNDER,
+        // One that ended and was never collected still answers `kill -0`, and
+        // nothing collects it in a container whose first process is `tail`.
+        'running() { grep -q "^State:[[:space:]]*[^ZX[:space:]]" "/proc/$1/status" 2>/dev/null; }',
+        `pids="$(for p in $(tmux list-panes -a -F '#{pane_pid}' 2>/dev/null); do echo "$p"; under "$p"; done)"`,
+        // The whole server: one left running would hand its own, older
+        // environment to every window opened later.
+        "tmux kill-server 2>/dev/null || true",
+        "tries=0",
+        "while :; do",
+        '  alive=""',
+        '  for pid in $pids; do if running "$pid"; then alive="$alive $pid"; fi; done',
+        '  [ -n "$alive" ] || break',
+        "  tries=$((tries + 1))",
+        '  if [ "$tries" -eq 1 ]; then kill -TERM $alive 2>/dev/null || true; fi',
+        `  if [ "$tries" -ge ${SWAP_LEAVE_TENTHS} ]; then kill -KILL $alive 2>/dev/null || true; break; fi`,
+        "  sleep 0.1",
+        "done",
+        ...OUTGOING_AGENT_FILES.map((file) => `rm -rf "$d/${file}"`),
+        // A session that began as a fork opened its parent's conversation once
+        // already; this one is handed its own.
+        ': > "$d/forked"',
+        boot
+    ].join("\n");
+}
+
+/** An environment as `CLAIM_FILE` holds it. */
+export function claimFileBody(env: Readonly<Record<string, string>>): string {
+    return `${Object.entries(env)
+        .map(([key, value]) => `${key}=${shellQuote(value)}`)
+        .join("\n")}\n`;
+}
+
+/** `env` with the list of its own names, which is what lets a later agent's
+ *  boot take every one of them away. */
+export function withEnvNames(env: Readonly<Record<string, string>>): Record<string, string> {
+    const names = Object.keys(env).filter((name) => ENV_NAME.test(name) && name !== "PATH");
+    return { ...env, [ENV_NAMES]: names.join(" ") };
+}
 
 /**
  * What makes one session on an enrolled server its own, prepended to every

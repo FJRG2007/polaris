@@ -102,6 +102,7 @@ import { getCapabilities } from "@polaris/config";
 import { computerSessionRunner, runComputerSnapshot } from "@/lib/computers/computer-workspace";
 import {
     addSessionMessage,
+    changeSessionAgent,
     recordSessionEvents,
     finishSession,
     forkSource,
@@ -111,9 +112,11 @@ import {
     readableFailure,
     reissueSessionToken,
     resolveSessionEnigma,
+    restoreSessionAgent,
     SessionRefusal,
     sessionPlacement,
     sessionViewById,
+    type SessionAgentChange,
     type SessionView
 } from "./session-service";
 
@@ -1119,7 +1122,7 @@ const TELEMETRY_OFF: Record<string, string> = {
 };
 
 function bootEnv(boot: Bootstrap): Record<string, string> {
-    return guardEnv({
+    const env = guardEnv({
         // No tool the agent runs reports home. First, so an environment that
         // wants one of them on says so; the session image sets the same.
         ...TELEMETRY_OFF,
@@ -1202,6 +1205,7 @@ function bootEnv(boot: Bootstrap): Record<string, string> {
         ...(boot.agentHookConfig ? { [boot.agentHookConfig.env]: boot.agentHookConfig.path } : {}),
         ...boot.credentials
     });
+    return commands.withEnvNames(env);
 }
 
 /**
@@ -2684,6 +2688,98 @@ export async function promptMovedAgent(sessionId: string, text: string): Promise
     }
     await promptSession(sessionId, text);
     return true;
+}
+
+/** How long the container is given to close one agent and open the next one's
+ *  terminal. What the next one then installs is watched, not waited for. */
+const SWAP_TIMEOUT_MS = 60_000;
+
+/**
+ * Replace a running session's agent where it runs: same thread, container,
+ * checkout and uncommitted work, another tool, account or model. The machine is
+ * neither stopped nor started, so nothing is pushed, cloned or queued again.
+ *
+ * Null when this session's container cannot do it - it was made before Polaris
+ * could, is not running or still being set up, or its network only lets the
+ * first agent's provider through - and the caller continues the work in a new
+ * one instead. Everything that can be refused is, before the agent that is
+ * there is touched; from then on the session either has its new agent or says
+ * why not, with the work still in its container.
+ */
+export async function swapSessionAgent(
+    sessionId: string,
+    change: SessionAgentChange
+): Promise<SessionView | null> {
+    const placement = await sessionPlacement(sessionId);
+    const containerId = placement?.containerId;
+    if (!placement || placement.place !== "local" || !containerId) return null;
+    const able = await runInSession(
+        sessionId,
+        `${commands.SWAPPABLE_CHECK} && ${commands.launchedCheck(stateDirFor(placement))}`
+    ).catch(() => null);
+    if (able?.code !== 0) return null;
+    // Read while the last agent's transcript is still the session's.
+    await syncFinalSessionHistory(sessionId);
+    const changed = await changeSessionAgent(sessionId, change);
+    if (!changed) throw new SessionRefusal("This session changed while its agent was being switched.");
+    const { session, token, before } = changed;
+    let touched = false;
+    try {
+        const boot = await bootstrapFor(session, token);
+        // What its proxy lets out was settled when the container was made.
+        if (needsEgressProxy(boot.environment)) {
+            await restoreSessionAgent(sessionId, token, before);
+            return null;
+        }
+        const env = commands.claimFileBody(bootEnv(boot));
+        const stamp = randomBytes(8).toString("hex");
+        const part = `${commands.CLAIM_FILE}.${stamp}.part`;
+        const script = `${commands.SESSION_ROOT}/swap.${stamp}.sh`;
+        const code = await withContainerPorts(placement.hostId, async (ports) => {
+            if (!ports.writeFile) return null;
+            for (const [file, text] of [
+                [part, env],
+                [script, commands.swapAgentScript(stateDirFor(placement), part)]
+            ] as const) {
+                const bytes = Buffer.from(text, "utf8");
+                await ports.writeFile(containerId, file, Readable.from([bytes]), bytes.length);
+            }
+            acpDrivers.closeAcpDriver(sessionId);
+            touched = true;
+            const ran = await within(
+                ports.runIn(containerId, commands.shellArgv(`sh ${script}; code=$?; rm -f ${script}; exit $code`)),
+                SWAP_TIMEOUT_MS,
+                "switching the agent"
+            );
+            // Refused by the script before it closed anything.
+            if (Object.values<number>(commands.NOT_SWAPPED).includes(ran.code)) touched = false;
+            return ran.code;
+        });
+        if (code === 0) {
+            await clearSessionWaiting(sessionId);
+            return session;
+        }
+        if (!touched) {
+            await restoreSessionAgent(sessionId, token, before);
+            return null;
+        }
+        throw new Error(`the container answered ${code}`);
+    } catch (error) {
+        if (!touched) {
+            // The agent that was there never noticed: it goes on as it was.
+            await restoreSessionAgent(sessionId, token, before);
+            throw error;
+        }
+        await finishSession(
+            sessionId,
+            "failed",
+            readableFailure(error, `switching the agent of ${sessionId}`),
+            failureDetail(error)
+        );
+        // What it had is saved to its branch, or kept, as any end does.
+        await endContainerSession(sessionId).catch(() => undefined);
+        throw error;
+    }
 }
 
 /** What the agent's terminal currently shows. */

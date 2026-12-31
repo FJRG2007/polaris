@@ -605,6 +605,29 @@ export async function forkSessionAction(
     return startParsed(user.id, parsed.data, t, { parentId: parent.id, enigma, carry });
 }
 
+/**
+ * Tell the agent that took over in place what was said, and mark the change in
+ * the thread. Best effort: the new agent is running, and a person can tell it
+ * where things stand.
+ */
+async function handToNextAgent(
+    from: sessions.SessionView,
+    to: sessions.SessionView
+): Promise<void> {
+    try {
+        const { note, bare, file } = await handoffs.handoffFor(from, { kind: "switch", targetCli: to.cli });
+        if (from.cli !== to.cli)
+            await sessions.addSessionMessage(
+                to.id,
+                "system",
+                handoff.switchedNotice(handoffs.agentLabel(from.cli), handoffs.agentLabel(to.cli))
+            );
+        after(() => runtime.deliverHandoff(to, note, file, bare));
+    } catch (error) {
+        console.error(`[agent-session] ${to.id}: conversation not carried:`, error instanceof Error ? error.message : "unknown");
+    }
+}
+
 /** The agent a session switches to, resolved on the server from the person's
  *  own sources (Polar Code's `polarCodeSwitch`). */
 export interface SwitchTarget {
@@ -627,12 +650,16 @@ const switchTargetSchema = () =>
         .strict();
 
 /**
- * Hand a running session to another agent, or the same one on another model:
- * the work is saved to its branch as the session stops, and a new session on
- * that branch starts with the other agent, given a summary of the conversation
- * and a file holding all of it (AO Cloud's handoff). The new agent is checked
- * the way a start checks it before anything stops, so a switch to an agent the
- * person cannot sign in never ends the session it was meant to continue.
+ * Hand a running session to another agent, or the same one on another model.
+ * It happens where the session runs: the same thread, machine and files, with
+ * the new agent given a summary of the conversation and a file holding all of
+ * it. The new agent is checked the way a start checks it before anything stops,
+ * so a switch to an agent the person cannot sign in never ends the session it
+ * was meant to continue.
+ *
+ * A session whose machine cannot take another agent (`runtime.swapSessionAgent`)
+ * is continued in a new one instead: the work is saved to its branch as it
+ * stops, and the new session starts there with the same conversation.
  */
 export async function switchSessionAgentAction(
     input: unknown
@@ -654,6 +681,15 @@ export async function switchSessionAgentAction(
     // branch and conversation, as Continue does.
     if (core.isSessionOver(session.state))
         return forkSessionAction(session.id, undefined, { as: target, carry: "switch" });
+    try {
+        const swapped = await runtime.swapSessionAgent(session.id, target);
+        if (swapped) {
+            await handToNextAgent(session, swapped);
+            return { id: session.id };
+        }
+    } catch (error) {
+        return { error: agentText(t, sessions.readableFailure(error, `switching the agent of ${session.id}`)) };
+    }
     let saved: Awaited<ReturnType<typeof runtime.stopSession>>;
     try {
         saved = await runtime.stopSession(session.id);
