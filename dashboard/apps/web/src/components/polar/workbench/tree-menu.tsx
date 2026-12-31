@@ -1,0 +1,168 @@
+"use client";
+
+/** How the projects are listed: grouping, order, what is left out, and the
+ *  pages that show the same sessions another way. */
+
+import Link from "next/link";
+import * as ui from "@polaris/ui";
+import { SIDE_ACTION } from "./side";
+import type { ReactNode } from "react";
+import { agentCliById } from "@polaris/core";
+import { AgentLogo } from "@/components/logos";
+import * as tree from "@/lib/polar/workbench/projects";
+import { useTranslations } from "@/components/i18n/i18n-provider";
+import {
+    Check,
+    ChevronsDownUp,
+    ChevronsUpDown,
+    Eye,
+    LayoutGrid,
+    ListFilter,
+    SlidersHorizontal
+} from "lucide-react";
+
+export function TreeMenu({
+    view,
+    agents,
+    hidden,
+    anyOpen,
+    onView,
+    onOpenAll
+}: {
+    view: tree.TreeView;
+    /** The agents there are sessions of; null when Code is not open here. */
+    agents: readonly string[] | null;
+    /** How many projects are kept off the list. */
+    hidden: number;
+    anyOpen: boolean;
+    onView: (next: Partial<tree.TreeView>) => void;
+    onOpenAll: (open: boolean) => void;
+}) {
+    const t = useTranslations("polar");
+    const filtered = view.agent !== "" || view.hideEnded;
+    const choice = (key: string, on: boolean, words: ReactNode, onSelect: () => void) => (
+        <ui.DropdownMenuItem
+            key={key}
+            role="menuitemradio"
+            aria-checked={on}
+            onSelect={(event) => {
+                // Stays open: the list changes behind it as things are picked.
+                event.preventDefault();
+                onSelect();
+            }}
+        >
+            <span className="flex min-w-0 flex-1 items-center gap-2 truncate" title={words}>{words}</span>
+            {on ? <Check className="ms-auto size-3.5 shrink-0 text-foreground" /> : null}
+        </ui.DropdownMenuItem>
+    );
+    return (
+        <ui.DropdownMenu>
+            <ui.DropdownMenuTrigger asChild>
+                <button
+                    type="button"
+                    className={ui.cn(SIDE_ACTION, "relative")}
+                    aria-label={t("bench.listOptions")}
+                    title={t("bench.listOptions")}
+                >
+                    <SlidersHorizontal />
+                    {filtered ? (
+                        <span
+                            aria-hidden
+                            className="absolute end-0.5 top-0.5 size-1.5 rounded-full bg-primary"
+                        />
+                    ) : null}
+                </button>
+            </ui.DropdownMenuTrigger>
+            <ui.DropdownMenuContent
+                align="end"
+                className="max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-56 overflow-y-auto overscroll-contain"
+            >
+                {agents ? (
+                    <>
+                        <ui.DropdownMenuLabel>{t("bench.groupBy")}</ui.DropdownMenuLabel>
+                        {tree.GROUPINGS.map((each) =>
+                            choice(each, view.group === each, t(`bench.group.${each}`), () =>
+                                onView({ group: each })
+                            )
+                        )}
+                        <ui.DropdownMenuSeparator />
+                    </>
+                ) : null}
+                <ui.DropdownMenuLabel>{t("bench.sortBy")}</ui.DropdownMenuLabel>
+                {tree.SORTS.map((each) =>
+                    choice(`sort-${each}`, view.sort === each, t(`bench.sort.${each}`), () =>
+                        onView({ sort: each })
+                    )
+                )}
+                <ui.DropdownMenuSeparator />
+                {agents ? (
+                    <>
+                        <ui.DropdownMenuItem
+                            role="menuitemcheckbox"
+                            aria-checked={view.hideEnded}
+                            onSelect={(event) => {
+                                event.preventDefault();
+                                onView({ hideEnded: !view.hideEnded });
+                            }}
+                        >
+                            <span className="min-w-0 flex-1 truncate">{t("bench.hideEnded")}</span>
+                            {view.hideEnded ? (
+                                <Check className="ms-auto size-3.5 shrink-0 text-foreground" />
+                            ) : null}
+                        </ui.DropdownMenuItem>
+                        {agents.length > 1 || view.agent ? (
+                            <ui.DropdownMenuSub>
+                                <ui.DropdownMenuSubTrigger>{t("bench.agent")}</ui.DropdownMenuSubTrigger>
+                                <ui.DropdownMenuSubContent>
+                                    {choice("any", view.agent === "", t("bench.anyAgent"), () =>
+                                        onView({ agent: "" })
+                                    )}
+                                    {agents.map((id) =>
+                                        choice(
+                                            id,
+                                            view.agent === id,
+                                            <>
+                                                <AgentLogo id={id} label="" className="size-3.5" />
+                                                <span className="min-w-0 truncate">
+                                                    {agentCliById(id)?.label ?? id}
+                                                </span>
+                                            </>,
+                                            () => onView({ agent: id })
+                                        )
+                                    )}
+                                </ui.DropdownMenuSubContent>
+                            </ui.DropdownMenuSub>
+                        ) : null}
+                        <ui.DropdownMenuSeparator />
+                    </>
+                ) : null}
+                <ui.DropdownMenuItem onSelect={() => onOpenAll(!anyOpen)}>
+                    {anyOpen ? <ChevronsDownUp /> : <ChevronsUpDown />}
+                    {t(anyOpen ? "bench.collapseAll" : "bench.expandAll")}
+                </ui.DropdownMenuItem>
+                {hidden > 0 ? (
+                    <ui.DropdownMenuItem onSelect={() => onView({ hidden: [] })}>
+                        <Eye />
+                        {t("bench.showHidden", { count: hidden })}
+                    </ui.DropdownMenuItem>
+                ) : null}
+                {agents ? (
+                    <>
+                        <ui.DropdownMenuItem asChild>
+                            <Link href="/polar/board" prefetch={false}>
+                                <LayoutGrid />
+                                {t("history.openBoard")}
+                            </Link>
+                        </ui.DropdownMenuItem>
+                        <ui.DropdownMenuItem asChild>
+                            <Link href="/polar/sessions" prefetch={false}>
+                                <ListFilter />
+                                {t("sessionLifecycle.sessions.short")}
+                            </Link>
+                        </ui.DropdownMenuItem>
+                    </>
+                ) : null}
+            </ui.DropdownMenuContent>
+        </ui.DropdownMenu>
+    );
+}

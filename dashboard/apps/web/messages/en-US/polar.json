@@ -5514,7 +5514,6 @@
         "openBeside": "Open beside",
         "showMore": "Show {count} more",
         "sort": {
-            "title": "Sort sessions",
             "recent": "Most recent",
             "attention": "Needs attention first",
             "name": "By name"
@@ -5702,7 +5701,47 @@
             "file": "File",
             "session": "Session",
             "chat": "Chat"
-        }
+        },
+        "listOptions": "List options",
+        "groupBy": "Group by",
+        "group": {
+            "project": "Project",
+            "status": "Status",
+            "none": "One list"
+        },
+        "sortBy": "Sort by",
+        "status": {
+            "needs": "Needs you",
+            "working": "Working",
+            "unread": "Finished, not seen",
+            "ready": "Ready",
+            "ended": "Ended"
+        },
+        "hideEnded": "Hide ended sessions",
+        "agent": "Agent",
+        "anyAgent": "Every agent",
+        "collapseAll": "Collapse all",
+        "expandAll": "Expand all",
+        "showHidden": "Show {count} hidden",
+        "hideProject": "Hide from the list",
+        "markUnread": "Mark as unread",
+        "markRead": "Mark as read",
+        "stop": "Stop",
+        "stopFailed": "Couldn't stop the session. Try again.",
+        "openPull": "Open pull request",
+        "copyBranch": "Copy branch name",
+        "branchCopied": "Branch name copied.",
+        "newTaskIn": "New task in {name}",
+        "noMatch": "No sessions with these filters.",
+        "clearFilters": "Clear filters",
+        "liveStays": "Running sessions stay in the list.",
+        "sessionsFailed": "Couldn't update the sessions. Try again.",
+        "repo": "Repository",
+        "repoHint": "Its Code sessions are listed in this project.",
+        "deleteMany": "Delete {count} sessions?",
+        "deleteManyQuestion": "Any still running are stopped, and all of them leave the list.",
+        "noProjects": "No projects yet.",
+        "projectEmpty": "Nothing here yet."
     },
     "planUsage": {
         "title": "Plan usage",

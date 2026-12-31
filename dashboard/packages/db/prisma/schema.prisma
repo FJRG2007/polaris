@@ -11092,6 +11092,8 @@ model AgentSession {
     // When the person who started it took it out of Polar's Code history. The
     // session stays, listed in Agents: it is a record of work that happened.
     polarHiddenAt DateTime?
+    // Kept over the starter's projects in Polar while set, newest pin first.
+    polarPinnedAt DateTime?
     // When Polaris stopped it on its own to free a slot for the account
     // (`makeRoom`), rather than somebody stopping it. Null for a session a
     // person stopped, and cleared when it starts again: only a session a person
@@ -11270,6 +11272,7 @@ model AgentSession {
     @@index([tags], type: Gin)
     // The Archive view: one person's archived sessions.
     @@index([startedById, polarHiddenAt])
+    @@index([startedById, polarPinnedAt])
     @@index([spawnedById])
     // Which live sessions run in an environment, asked before one is deleted.
     @@index([environmentId, state])
@@ -20705,6 +20708,9 @@ model PolarProject {
     owner        User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
     name         String
     instructions String        @default("")
+    // The repository the project is about (`owner/name`), so its Code sessions
+    // are listed with its chats. Empty for a project of chats alone.
+    repo         String        @default("")
     createdAt    DateTime      @default(now())
     updatedAt    DateTime      @updatedAt
     threads      PolarThread[]

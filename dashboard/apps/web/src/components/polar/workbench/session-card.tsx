@@ -1,0 +1,319 @@
+"use client";
+
+/**
+ * One Code session in the sidebar: what it is called, what it is doing, which
+ * agent does it, where, and the pull request it opened. A press previews it in
+ * a tab, a double press keeps it, and the middle button opens it beside.
+ */
+
+import * as ui from "@polaris/ui";
+import { useRef, useState } from "react";
+import { agentCliById } from "@polaris/core";
+import { AgentLogo } from "@/components/logos";
+import type { PolarCodeRow } from "@/lib/polar/code";
+import { RelativeTime } from "@/components/relative-time";
+import type { TabTarget } from "@/lib/polar/workbench/layout";
+import { useTranslations } from "@/components/i18n/i18n-provider";
+import type { SelectKeys } from "@/components/polar/thread-selection";
+import type { SessionActivity } from "@/lib/polar/code-activity-shape";
+import { sessionTabState, StateMark } from "@/components/polar/workbench/tab-state";
+import { SessionActivityLines } from "@/components/polar/workbench/activity";
+import { SIDE_ACTION, type OpenFromList } from "@/components/polar/workbench/side";
+import {
+    Archive,
+    Columns2,
+    Copy,
+    Ellipsis,
+    GitBranch,
+    GitPullRequest,
+    Mail,
+    MailOpen,
+    Pencil,
+    Pin,
+    PinOff,
+    Share2,
+    Square,
+    Trash2
+} from "lucide-react";
+
+/** What a card's menu does besides opening and renaming. */
+export interface SessionActions {
+    readonly pin: (row: PolarCodeRow, pinned: boolean) => void;
+    readonly markUnread: (row: PolarCodeRow, unread: boolean) => void;
+    readonly share: (row: PolarCodeRow) => void;
+    readonly stop: (row: PolarCodeRow) => void;
+    readonly archive: (row: PolarCodeRow) => void;
+    readonly remove: (row: PolarCodeRow) => void;
+}
+
+export function SessionCard({
+    row,
+    activity,
+    unread,
+    current,
+    hasTab,
+    canManage,
+    renaming,
+    chosen,
+    selecting,
+    onPress,
+    onOpen,
+    onRename,
+    onRenamed,
+    actions
+}: {
+    row: PolarCodeRow;
+    /** What it is doing, while it runs. */
+    activity: SessionActivity | undefined;
+    unread: boolean;
+    current: boolean;
+    hasTab: boolean;
+    canManage: boolean;
+    renaming: boolean;
+    chosen: boolean;
+    /** Something is chosen, so every box stays on screen. */
+    selecting: boolean;
+    /** A press with its keys; `toggle` for the box. True when it chose instead
+     *  of opening. */
+    onPress: (keys: SelectKeys, toggle?: boolean) => boolean;
+    onOpen: OpenFromList;
+    onRename: () => void;
+    onRenamed: (title: string | null) => void;
+    actions: SessionActions;
+}) {
+    const t = useTranslations("polar");
+    const state = sessionTabState(row.state, unread);
+    const busy = state === "working" || state === "asking";
+    const target: TabTarget = { kind: "session", sessionId: row.id };
+    const agent = row.cli ? (agentCliById(row.cli)?.label ?? row.cli) : null;
+    const renames = useRef(false);
+    const toast = ui.useToast();
+    const afterMenu = (event: Event) => {
+        if (!renames.current) return;
+        event.preventDefault();
+        renames.current = false;
+        onRename();
+    };
+    const menu = (
+        Item: typeof ui.DropdownMenuItem | typeof ui.ContextMenuItem,
+        Separator: typeof ui.DropdownMenuSeparator | typeof ui.ContextMenuSeparator
+    ) => (
+        <>
+            <Item onSelect={() => onOpen(target, { title: row.title, beside: true })}>
+                <Columns2 />
+                {t("bench.openBeside")}
+            </Item>
+            {canManage ? (
+                <Item
+                    onSelect={() => {
+                        renames.current = true;
+                    }}
+                >
+                    <Pencil />
+                    {t("history.rename")}
+                </Item>
+            ) : null}
+            <Item onSelect={() => actions.pin(row, !row.pinnedAt)}>
+                {row.pinnedAt ? <PinOff /> : <Pin />}
+                {t(row.pinnedAt ? "history.unpin" : "history.pin")}
+            </Item>
+            {row.live && busy ? null : (
+                <Item onSelect={() => actions.markUnread(row, !unread)}>
+                    {unread ? <MailOpen /> : <Mail />}
+                    {t(unread ? "bench.markRead" : "bench.markUnread")}
+                </Item>
+            )}
+            <Item onSelect={() => actions.share(row)}>
+                <Share2 />
+                {t("history.share")}
+            </Item>
+            {row.pull || row.branch ? <Separator /> : null}
+            {row.pull ? (
+                <Item asChild>
+                    <a href={row.pull.url} target="_blank" rel="noreferrer">
+                        <GitPullRequest />
+                        {t("bench.openPull")}
+                    </a>
+                </Item>
+            ) : null}
+            {row.branch ? (
+                <Item
+                    onSelect={() =>
+                        void navigator.clipboard
+                            .writeText(row.branch)
+                            .then(() => toast.show({ title: t("bench.branchCopied") }))
+                            .catch(() => undefined)
+                    }
+                >
+                    <Copy />
+                    {t("bench.copyBranch")}
+                </Item>
+            ) : null}
+            <Separator />
+            {row.live && canManage ? (
+                <Item onSelect={() => actions.stop(row)}>
+                    <Square />
+                    {t("bench.stop")}
+                </Item>
+            ) : null}
+            {row.live ? null : (
+                <Item onSelect={() => actions.archive(row)}>
+                    <Archive />
+                    {t("history.archive")}
+                </Item>
+            )}
+            {canManage || !row.live ? (
+                <Item variant="danger" onSelect={() => actions.remove(row)}>
+                    <Trash2 />
+                    {t(row.live ? "code.deleteLive" : "history.delete")}
+                </Item>
+            ) : null}
+        </>
+    );
+    return (
+        <ui.ContextMenu>
+            <ui.ContextMenuTrigger asChild>
+                <div
+                    data-session-id={row.id}
+                    data-current={current || undefined}
+                    className={ui.cn(
+                        "group/card relative my-px flex min-w-0 flex-col gap-1 rounded-lg px-2 py-1.5 transition-colors duration-fast",
+                        chosen
+                            ? "bg-primary/15"
+                            : current
+                              ? "bg-foreground/10"
+                              : "hover:bg-foreground/[0.06]"
+                    )}
+                >
+                    <div className="flex h-5 min-w-0 items-center gap-2">
+                        {selecting ? (
+                            <ui.Checkbox
+                                checked={chosen}
+                                aria-label={t("history.selectRow", { title: row.title })}
+                                onClick={(event) => {
+                                    event.stopPropagation();
+                                    onPress(event, true);
+                                }}
+                                onChange={() => undefined}
+                                className="relative z-[1]"
+                            />
+                        ) : null}
+                        {renaming ? (
+                            <CardRename title={row.title} onDone={onRenamed} />
+                        ) : (
+                            <button
+                                type="button"
+                                aria-current={current ? "true" : undefined}
+                                title={row.title}
+                                data-session-open
+                                onMouseDown={(event) => {
+                                    // A stretch is chosen, not the text between the presses.
+                                    if (event.shiftKey) event.preventDefault();
+                                }}
+                                onClick={(event) => {
+                                    if (!onPress(event))
+                                        onOpen(target, { title: row.title, preview: !hasTab });
+                                }}
+                                onDoubleClick={() => onOpen(target, { title: row.title })}
+                                onAuxClick={(event) => {
+                                    if (event.button === 1)
+                                        onOpen(target, { title: row.title, beside: true });
+                                }}
+                                className={ui.cn(
+                                    "min-w-0 flex-1 truncate text-start text-[0.8125rem] outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-1 focus-visible:after:ring-ring",
+                                    unread || state === "asking"
+                                        ? "font-semibold text-foreground"
+                                        : "text-foreground"
+                                )}
+                            >
+                                {row.title || t("board.untitled")}
+                            </button>
+                        )}
+                        <span className="relative flex shrink-0 items-center justify-end">
+                            <span className="flex items-center gap-1.5 text-[0.6875rem] text-muted-foreground group-focus-within/card:opacity-0 group-hover/card:opacity-0 [@media(pointer:coarse)]:pe-10 [@media(pointer:coarse)]:opacity-100">
+                                {busy ? null : <RelativeTime iso={row.lastAt ?? row.createdAt} micro />}
+                                {state === "off" || state === "done" ? null : <StateMark state={state} />}
+                            </span>
+                            <ui.DropdownMenu>
+                                <ui.DropdownMenuTrigger asChild>
+                                    <button
+                                        type="button"
+                                        aria-label={t("history.options")}
+                                        className={ui.cn(
+                                            SIDE_ACTION,
+                                            "absolute -end-1 z-[1] opacity-0 focus-visible:opacity-100 group-hover/card:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100"
+                                        )}
+                                    >
+                                        <Ellipsis />
+                                    </button>
+                                </ui.DropdownMenuTrigger>
+                                <ui.DropdownMenuContent align="end" onCloseAutoFocus={afterMenu}>
+                                    {menu(ui.DropdownMenuItem, ui.DropdownMenuSeparator)}
+                                </ui.DropdownMenuContent>
+                            </ui.DropdownMenu>
+                        </span>
+                    </div>
+                    <div className="flex h-4 min-w-0 items-center gap-1.5 text-[0.6875rem] text-muted-foreground">
+                        {row.cli && agent ? (
+                            <span className="flex shrink-0 items-center" title={agent}>
+                                <AgentLogo id={row.cli} label={agent} className="size-3.5" />
+                            </span>
+                        ) : null}
+                        {row.branch ? (
+                            <>
+                                <GitBranch className="size-3 shrink-0" aria-hidden />
+                                <span className="min-w-0 truncate font-mono" title={row.branch}>
+                                    {row.branch}
+                                </span>
+                            </>
+                        ) : (
+                            <span className="min-w-0 truncate" title={row.stateLabel}>{row.stateLabel}</span>
+                        )}
+                        {row.pull ? (
+                            <a
+                                href={row.pull.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                title={t("bench.openPull")}
+                                className="relative z-[1] ms-auto flex shrink-0 items-center gap-1 rounded tabular-nums hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                            >
+                                <GitPullRequest className="size-3" aria-hidden />#{row.pull.number}
+                            </a>
+                        ) : null}
+                    </div>
+                    {activity ? <SessionActivityLines activity={activity} /> : null}
+                </div>
+            </ui.ContextMenuTrigger>
+            <ui.ContextMenuContent onCloseAutoFocus={afterMenu}>
+                {menu(ui.ContextMenuItem, ui.ContextMenuSeparator)}
+            </ui.ContextMenuContent>
+        </ui.ContextMenu>
+    );
+}
+
+function CardRename({ title, onDone }: { title: string; onDone: (title: string | null) => void }) {
+    const t = useTranslations("polar");
+    const [name, setName] = useState(title);
+    const done = useRef(false);
+    const finish = (value: string | null) => {
+        if (done.current) return;
+        done.current = true;
+        onDone(value);
+    };
+    return (
+        <input
+            autoFocus
+            value={name}
+            maxLength={200}
+            aria-label={t("history.rename")}
+            onFocus={(event) => event.currentTarget.select()}
+            onChange={(event) => setName(event.target.value)}
+            onBlur={() => finish(name.trim())}
+            onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.nativeEvent.isComposing) finish(name.trim());
+                if (event.key === "Escape") finish(null);
+            }}
+            className="relative z-[1] h-5 min-w-0 flex-1 rounded bg-background px-1 text-[0.8125rem] text-foreground outline-none ring-1 ring-ring"
+        />
+    );
+}

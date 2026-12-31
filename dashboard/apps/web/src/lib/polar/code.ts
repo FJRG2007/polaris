@@ -61,6 +61,7 @@ import * as transcript from "@/lib/polar/code-transcript";
 import { getCatalogModel } from "@/lib/agents/model-catalog";
 import {
     dedupeCodeRows,
+    KEPT_MOST,
     POLAR_CODE_PAGE,
     polarCodeEditSchema,
     polarCodeInterruptSchema,
@@ -78,6 +79,8 @@ import { installGapMessage, type GithubInstallGap } from "@/lib/github-app-reach
 import {
     getSession,
     hideSessionFromPolar,
+    hideSessionsFromPolar,
+    pinSessionsInPolar,
     renameSession,
     sessionSubagentEvents,
     subagentTranscriptRef,
@@ -130,6 +133,10 @@ export interface PolarCodeRow {
      *  list cached before they were read has neither. */
     readonly cli?: string;
     readonly lastAt?: string;
+    /** Set while the person keeps it pinned. */
+    readonly pinnedAt?: string | null;
+    /** The pull request it opened. */
+    readonly pull?: { readonly number: number; readonly url: string } | null;
 }
 
 export interface PolarCodeOverview {
@@ -281,6 +288,8 @@ function rowOf(
         lastEventAt: string | null;
         createdAt: string;
         cli: string;
+        pinnedAt?: string | null;
+        pullRequest?: { number: number; url: string } | null;
     },
     events: Parameters<typeof shownSessionBranch>[1] = []
 ): PolarCodeRow {
@@ -301,7 +310,9 @@ function rowOf(
         live: !core.isSessionOver(session.state),
         createdAt: session.createdAt,
         cli: session.cli,
-        lastAt: session.lastEventAt ?? session.createdAt
+        lastAt: session.lastEventAt ?? session.createdAt,
+        pinnedAt: session.pinnedAt ?? null,
+        pull: session.pullRequest ?? null
     };
 }
 
@@ -317,7 +328,9 @@ export async function polarCodeOverview(
     const access = await accessOf(user);
     if (access === "none") return { access, sessions: [], next: null };
     // One more than a page, to know whether there is another.
-    const [list, t] = await Promise.all([
+    // The first page also has what is pinned or still going, however old.
+    const [kept, list, t] = await Promise.all([
+        after ? [] : listSessionsAction(KEPT_MOST, { mine: true, polar: true, kept: true }),
         listSessionsAction(POLAR_CODE_PAGE + 1, {
             mine: true,
             polar: true,
@@ -329,7 +342,7 @@ export async function polarCodeOverview(
     const last = page.at(-1);
     return {
         access,
-        sessions: dedupeCodeRows(page.map((session) => rowOf(t, session))),
+        sessions: dedupeCodeRows([...page, ...kept].map((session) => rowOf(t, session))),
         // The last session read, not the last one listed: a repeat dropped from
         // the page must not be read again on the next.
         next: list.length > POLAR_CODE_PAGE && last ? sessionCursor(last) : null
@@ -1306,11 +1319,24 @@ const STOP_ANSWER_MS = 3_000;
  * session for Agents too, so it needs the right to manage. False when nothing
  * changed.
  */
-export async function polarCodeEdit(user: SessionUser, body: unknown): Promise<{ ok: boolean }> {
+export async function polarCodeEdit(
+    user: SessionUser,
+    body: unknown
+): Promise<{ ok: boolean; ids?: string[] }> {
     const parsed = polarCodeEditSchema.safeParse(body);
     if (!parsed.success) return { ok: false };
     const access = await accessOf(user);
     const edit = parsed.data;
+    if ("sessionIds" in edit) {
+        if (access === "none") return { ok: false };
+        if (edit.action === "archive") {
+            const ids = await hideSessionsFromPolar(edit.sessionIds, user.id);
+            return { ok: ids.length > 0, ids };
+        }
+        return {
+            ok: (await pinSessionsInPolar(edit.sessionIds, user.id, edit.action === "pin")) > 0
+        };
+    }
     if (edit.action === "delete") {
         if (access === "none") return { ok: false };
         const row = await prisma.agentSession.findFirst({

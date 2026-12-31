@@ -9,12 +9,12 @@ import { prisma } from "@polaris/db";
 import { POLAR_PROJECT_MOST, type PolarProjectRow } from "@/lib/polar/shared";
 import { polarScope, type PolarOrg } from "@/lib/polar/shelf";
 
-const SELECT = { id: true, name: true, instructions: true } as const;
+const SELECT = { id: true, name: true, instructions: true, repo: true } as const;
 
 /** The new project, or null once the person already keeps the most allowed. */
 export async function createPolarProject(
     ownerId: string,
-    input: { name: string; instructions: string },
+    input: { name: string; instructions: string; repo?: string },
     org?: PolarOrg
 ): Promise<PolarProjectRow | null> {
     const scope = polarScope(org);
@@ -23,7 +23,7 @@ export async function createPolarProject(
         return null;
     }
     return prisma.polarProject.create({
-        data: { ownerId, ...scope, name: input.name, instructions: input.instructions },
+        data: { ownerId, ...scope, name: input.name, instructions: input.instructions, repo: input.repo ?? "" },
         select: SELECT
     });
 }
@@ -31,7 +31,7 @@ export async function createPolarProject(
 export async function updatePolarProject(
     ownerId: string,
     id: string,
-    input: { name?: string; instructions?: string },
+    input: { name?: string; instructions?: string; repo?: string },
     org?: PolarOrg
 ): Promise<boolean> {
     const scope = polarScope(org);

@@ -1,81 +1,55 @@
 "use client";
 
 /**
- * The person's Code sessions under the repository each works on: what it is
- * called, what it is doing, which agent does it and when it last moved. A
- * press previews one in a tab, a double press keeps it, and the middle button
- * opens it beside.
+ * Every project with what belongs to it: the Code sessions on its repository
+ * and the chats filed under it, over them what is pinned. Grouped, ordered and
+ * filtered as the person left it; several sessions can be chosen and acted on
+ * at once, the way the chats are.
  */
 
-import Link from "next/link";
-import dynamic from "next/dynamic";
 import * as ui from "@polaris/ui";
-import { agentCliById } from "@polaris/core";
-import { AgentLogo } from "@/components/logos";
+import dynamic from "next/dynamic";
+import { TreeMenu } from "./tree-menu";
 import type { PolarCodeRow } from "@/lib/polar/code";
-import { RelativeTime } from "@/components/relative-time";
-import * as projects from "@/lib/polar/workbench/projects";
+import * as tree from "@/lib/polar/workbench/projects";
+import * as pick from "@/components/polar/thread-selection";
 import { readStored, writeStored } from "@/lib/polar/stored";
-import type { TabTarget } from "@/lib/polar/workbench/layout";
+import { Archive, FolderPlus, Pin, Plus, Trash2, X } from "lucide-react";
+import { ProjectHeading, type ProjectSlot } from "./project-heading";
+import { SIDE_ACTION, SideHeading, type OpenFromList } from "./side";
+import { SessionCard, type SessionActions } from "./session-card";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { PolarCodeHistory } from "@/components/polar/polar-code";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { SessionActivity } from "@/lib/polar/code-activity-shape";
-import { sessionTabState, StateMark } from "@/components/polar/workbench/tab-state";
-import { SessionActivityLines, useSessionsActivity } from "@/components/polar/workbench/activity";
-import {
-    ArrowDownWideNarrow,
-    ChevronRight,
-    Columns2,
-    Ellipsis,
-    FolderGit2,
-    GitBranch,
-    LayoutGrid,
-    ListFilter,
-    MonitorCog,
-    Pencil,
-    Plus,
-    Share2,
-    Trash2
-} from "lucide-react";
+import { useSessionsActivity } from "@/components/polar/workbench/activity";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 const ShareDialog = dynamic(
     () => import("@/components/access/share-dialog").then((module) => module.ShareDialog),
     { ssr: false }
 );
 
-const SORT_KEY = "polar.bench.sort";
+const VIEW_KEY = "polar.bench.view";
 const FOLDED_KEY = "polar.bench.folded";
+/** Before the key of a group somebody opened. */
+const OPENED = "+";
 /** Sessions a project shows before "Show more". */
 const SHOWN = 8;
-
-export const SIDE_ACTION =
-    "inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/[0.08] hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [@media(pointer:coarse)]:size-11 [&_svg]:size-3.5";
-
-export interface OpenFromList {
-    (target: TabTarget, how: { title: string; preview?: boolean; beside?: boolean }): void;
-}
-
-/** A sidebar section's heading, which stays in view while its rows scroll. */
-export function SideHeading({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
-    return (
-        <div className="sticky top-0 z-10 flex h-8 items-center gap-0.5 bg-muted ps-2 pe-1 text-[0.8125rem] font-medium text-muted-foreground">
-            <span className="min-w-0 flex-1 truncate">{children}</span>
-            {actions}
-        </div>
-    );
-}
+const NO_ROWS: readonly PolarCodeRow[] = [];
 
 export function ProjectTree({
     history,
+    slot,
     canManage,
     unread,
     current,
     openTabs,
     onOpen,
-    onNew
+    onNew,
+    onUnread
 }: {
-    history: PolarCodeHistory;
+    /** Null when Code is not open to this account: the projects are its chats. */
+    history: PolarCodeHistory | null;
+    slot: ProjectSlot;
     /** Whether sessions can be started, renamed and stopped here. */
     canManage: boolean;
     /** Sessions that finished since they were last looked at. */
@@ -85,26 +59,39 @@ export function ProjectTree({
     /** Sessions with a tab. */
     openTabs: ReadonlySet<string>;
     onOpen: OpenFromList;
-    onNew: () => void;
+    /** A new task, on a repository when one is given. */
+    onNew: (repo: string | null) => void;
+    onUnread: (ids: readonly string[], unread: boolean) => void;
 }) {
     const t = useTranslations("polar");
     const toast = ui.useToast();
-    const { rows, more, loadingMore, loadMore } = history;
-    const [sort, setSort] = useState<projects.SessionSort>("recent");
+    const rows = history ? history.rows : NO_ROWS;
+    const [view, setView] = useState<tree.TreeView>(tree.FIRST_VIEW);
     const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
     const [whole, setWhole] = useState<ReadonlySet<string>>(new Set());
     const [renaming, setRenaming] = useState<string | null>(null);
-    const [deleting, setDeleting] = useState<PolarCodeRow | null>(null);
+    const [deleting, setDeleting] = useState<readonly PolarCodeRow[] | null>(null);
     const [sharing, setSharing] = useState<PolarCodeRow | null>(null);
+    const [dropping, setDropping] = useState<string | null>(null);
+    const [selection, setSelection] = useState(pick.NO_SELECTION);
+    const root = useRef<HTMLElement>(null);
     useEffect(() => {
-        const kept = readStored(SORT_KEY);
-        if (projects.SORTS.some((each) => each === kept)) setSort(kept as projects.SessionSort);
+        setView(tree.readView(readStored(VIEW_KEY)));
         setFolded(new Set((readStored(FOLDED_KEY) ?? "").split("\n").filter(Boolean)));
     }, []);
-    const groups = useMemo(
-        () => projects.projectGroups(rows ?? [], sort, unread),
-        [rows, sort, unread]
+    const change = (next: Partial<tree.TreeView>) => {
+        const changed = { ...view, ...next };
+        setView(changed);
+        writeStored(VIEW_KEY, JSON.stringify(changed));
+    };
+
+    const all = useMemo(
+        () => tree.treeGroups(rows ?? [], slot.projects, view, unread),
+        [rows, slot.projects, view, unread]
     );
+    const hidden = new Set(view.hidden);
+    const groups = all.filter((group) => !hidden.has(group.key));
+    const pinned = useMemo(() => tree.pinnedRows(rows ?? []), [rows]);
     const activity = useSessionsActivity(
         useMemo(
             () =>
@@ -114,78 +101,213 @@ export function ProjectTree({
             [rows]
         )
     );
-    const fold = (repo: string) =>
-        setFolded((now) => {
-            const next = new Set(now);
-            // A session with no repository has no name to be remembered by.
-            const key = repo || "-";
-            if (!next.delete(key)) next.add(key);
-            writeStored(FOLDED_KEY, [...next].join("\n"));
-            return next;
+
+    // A project with sessions starts open; one of chats alone starts closed, so
+    // a long list of them reads nothing until somebody opens one.
+    const isOpen = (group: tree.TreeGroup) =>
+        group.rows.length > 0 || group.kind !== "project"
+            ? !folded.has(group.key)
+            : folded.has(OPENED + group.key);
+    const setOpen = (which: readonly tree.TreeGroup[], open: boolean) => {
+        const next = new Set(folded);
+        for (const { key } of which) {
+            next.delete(open ? key : OPENED + key);
+            next.add(open ? OPENED + key : key);
+        }
+        writeStored(FOLDED_KEY, [...next].join("\n"));
+        setFolded(next);
+    };
+    const reading = groups
+        .flatMap((group) => (group.project ? [`${group.project.id}:${isOpen(group) ? 1 : 0}`] : []))
+        .join(",");
+    const lent = useRef(slot);
+    lent.current = slot;
+    useEffect(() => {
+        const list = reading === "" ? [] : reading.split(",").map((each) => each.split(":"));
+        for (const [id, open] of list) lent.current.show(id!, open === "1");
+        lent.current.onOrder(list.map(([id]) => id!));
+    }, [reading]);
+
+    // What is on screen, top to bottom: what a stretch and the arrows walk.
+    const listOf = (group: tree.TreeGroup) =>
+        whole.has(group.key) || group.rows.length <= SHOWN + 1
+            ? group.rows
+            : group.rows.slice(0, SHOWN);
+    const orderKey = [...pinned, ...groups.flatMap((group) => (isOpen(group) ? listOf(group) : []))]
+        .map((row) => row.id)
+        .join(",");
+    const order = useMemo(() => (orderKey === "" ? [] : orderKey.split(",")), [orderKey]);
+    useEffect(() => setSelection((now) => pick.keepVisible(order, now)), [order]);
+    // Chats or sessions are chosen, never some of each: what can be done differs.
+    useEffect(() => {
+        if (slot.choosing) setSelection(pick.NO_SELECTION);
+    }, [slot.choosing]);
+    const choose = (next: pick.ThreadSelection) => {
+        if (next.chosen.length > 0 && slot.choosing) slot.clear();
+        setSelection(next);
+    };
+    const byId = new Map((rows ?? []).map((row) => [row.id, row]));
+    const chosen = selection.chosen.flatMap((id) => byId.get(id) ?? []);
+
+    const act = (action: "pin" | "unpin" | "archive", which: readonly PolarCodeRow[]) => {
+        const ids = which.filter((row) => action !== "archive" || !row.live).map((row) => row.id);
+        setSelection(pick.NO_SELECTION);
+        if (ids.length < which.length) toast.show({ title: t("bench.liveStays") });
+        if (ids.length === 0) return;
+        void history?.act(action, ids).then((ok) => {
+            if (!ok) toast.show({ title: t("bench.sessionsFailed") });
         });
+    };
+    /** Asks first; one still running is only for whoever may stop it. */
+    const askDelete = (which: readonly PolarCodeRow[]) => {
+        const allowed = which.filter((row) => canManage || !row.live);
+        if (allowed.length > 0) setDeleting(allowed);
+    };
+    const actions: SessionActions = {
+        pin: (row, on) => act(on ? "pin" : "unpin", [row]),
+        markUnread: (row, on) => onUnread([row.id], on),
+        share: setSharing,
+        stop: (row) =>
+            void history?.stop(row.id).then((ok) => {
+                if (!ok) toast.show({ title: t("bench.stopFailed") });
+            }),
+        archive: (row) => act("archive", [row]),
+        remove: (row) => askDelete([row])
+    };
+
+    const onKey = (event: KeyboardEvent<HTMLElement>) => {
+        const target = event.target as HTMLElement;
+        if (target.closest("input:not([type=checkbox]), textarea, [role='menu'], [role='dialog']"))
+            return;
+        // The chats inside a project answer to their own list.
+        const focused = target.closest<HTMLElement>("[data-session-id]")?.dataset.sessionId;
+        if (!focused) return;
+        const result = pick.threadListKey(order, selection, focused, event.key, event);
+        if (!result) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (result.kind === "delete") {
+            const row = byId.get(focused);
+            askDelete(chosen.length > 0 ? chosen : row ? [row] : []);
+            return;
+        }
+        if (result.kind === "select") choose(result.selection);
+        if (!result.focus) return;
+        const next = root.current?.querySelector<HTMLElement>(
+            `[data-session-id="${CSS.escape(result.focus)}"] [data-session-open]`
+        );
+        next?.focus();
+        next?.scrollIntoView?.({ block: "nearest" });
+    };
+
+    const card = (row: PolarCodeRow) => (
+        <SessionCard
+            key={row.id}
+            row={row}
+            activity={activity.get(row.id)}
+            unread={unread.has(row.id)}
+            current={row.id === current}
+            hasTab={openTabs.has(row.id)}
+            canManage={canManage}
+            renaming={renaming === row.id}
+            chosen={selection.chosen.includes(row.id)}
+            selecting={chosen.length > 0}
+            onPress={(keys, toggle) => {
+                const next = pick.pressThread(order, selection, row.id, keys, toggle);
+                choose(next === "open" ? { chosen: [], anchor: row.id } : next);
+                return next !== "open";
+            }}
+            onOpen={onOpen}
+            onRename={() => setRenaming(row.id)}
+            onRenamed={(title) => {
+                setRenaming(null);
+                if (!title || title === row.title) return;
+                void history?.rename(row.id, title).then((ok) => {
+                    if (!ok) toast.show({ title: t("history.renameFailed") });
+                });
+            }}
+            actions={actions}
+        />
+    );
+    const nameOf = (group: tree.TreeGroup) =>
+        group.status
+            ? t(`bench.status.${group.status}`)
+            : group.kind === "all"
+              ? t("history.codeSessions")
+              : group.label || t("bench.noRepo");
+    const allPinned = chosen.length > 0 && chosen.every((row) => row.pinnedAt);
+    const one = deleting?.length === 1 ? deleting[0]! : null;
 
     return (
-        <section aria-label={t("bench.projects")} className="flex flex-col pb-2">
+        <section
+            ref={root}
+            aria-label={t("bench.projects")}
+            onKeyDown={onKey}
+            className="flex flex-col pb-2"
+        >
+            {pinned.length > 0 || slot.pinned ? (
+                <div role="group" aria-label={t("history.pinned")} className="pb-1">
+                    <SideHeading>{t("history.pinned")}</SideHeading>
+                    {pinned.map(card)}
+                    {slot.pinned}
+                </div>
+            ) : null}
             <SideHeading
                 actions={
                     <>
-                        <ui.DropdownMenu>
-                            <ui.DropdownMenuTrigger asChild>
-                                <button
-                                    type="button"
-                                    className={SIDE_ACTION}
-                                    aria-label={t("bench.sort.title")}
-                                    title={t("bench.sort.title")}
-                                >
-                                    <ArrowDownWideNarrow />
-                                </button>
-                            </ui.DropdownMenuTrigger>
-                            <ui.DropdownMenuContent align="end" className="min-w-52">
-                                {projects.SORTS.map((each) => (
-                                    <ui.DropdownMenuItem
-                                        key={each}
-                                        role="menuitemradio"
-                                        aria-checked={sort === each}
-                                        onSelect={() => {
-                                            setSort(each);
-                                            writeStored(SORT_KEY, each);
-                                        }}
-                                        className={ui.cn(sort === each && "font-medium text-foreground")}
-                                    >
-                                        {t(`bench.sort.${each}`)}
-                                    </ui.DropdownMenuItem>
-                                ))}
-                                <ui.DropdownMenuSeparator />
-                                <ui.DropdownMenuItem asChild>
-                                    <Link href="/polar/board" prefetch={false}>
-                                        <LayoutGrid />
-                                        {t("history.openBoard")}
-                                    </Link>
-                                </ui.DropdownMenuItem>
-                                <ui.DropdownMenuItem asChild>
-                                    <Link href="/polar/sessions" prefetch={false}>
-                                        <ListFilter />
-                                        {t("sessionLifecycle.sessions.short")}
-                                    </Link>
-                                </ui.DropdownMenuItem>
-                            </ui.DropdownMenuContent>
-                        </ui.DropdownMenu>
+                        <TreeMenu
+                            view={view}
+                            agents={history ? tree.agentsOf(rows ?? []) : null}
+                            hidden={all.length - groups.length}
+                            anyOpen={groups.some(isOpen)}
+                            onView={change}
+                            onOpenAll={(open) => setOpen(groups, open)}
+                        />
+                        <IconAction label={t("history.newProject")} onClick={slot.newProject}>
+                            <FolderPlus />
+                        </IconAction>
                         {canManage ? (
-                            <button
-                                type="button"
-                                className={SIDE_ACTION}
-                                aria-label={t("code.newTask")}
-                                title={t("code.newTask")}
-                                onClick={onNew}
-                            >
+                            <IconAction label={t("code.newTask")} onClick={() => onNew(null)}>
                                 <Plus />
-                            </button>
+                            </IconAction>
                         ) : null}
                     </>
                 }
             >
                 {t("bench.projects")}
             </SideHeading>
+            {chosen.length > 0 ? (
+                <div
+                    role="toolbar"
+                    aria-label={t("history.codeSessions")}
+                    className="sticky top-8 z-10 mb-1 flex min-w-0 items-center gap-0.5 rounded-lg bg-muted py-0.5 ps-2 pe-0.5 ring-1 ring-inset ring-primary/40"
+                >
+                    <span
+                        aria-live="polite"
+                        className="min-w-0 flex-1 truncate text-[0.8125rem] font-medium text-foreground"
+                    >
+                        {t("history.selected", { count: chosen.length })}
+                    </span>
+                    <IconAction
+                        label={t(allPinned ? "history.unpin" : "history.pin")}
+                        onClick={() => act(allPinned ? "unpin" : "pin", chosen)}
+                    >
+                        <Pin />
+                    </IconAction>
+                    <IconAction label={t("history.archive")} onClick={() => act("archive", chosen)}>
+                        <Archive />
+                    </IconAction>
+                    <IconAction label={t("history.delete")} onClick={() => askDelete(chosen)}>
+                        <Trash2 />
+                    </IconAction>
+                    <IconAction
+                        label={t("history.clearSelection")}
+                        onClick={() => setSelection(pick.NO_SELECTION)}
+                    >
+                        <X />
+                    </IconAction>
+                </div>
+            ) : null}
             {rows === null ? (
                 <div className="space-y-1.5 px-2" aria-busy>
                     {[0, 1, 2].map((key) => (
@@ -194,81 +316,107 @@ export function ProjectTree({
                 </div>
             ) : groups.length === 0 ? (
                 <p className="px-2 py-1.5 text-[0.8125rem] leading-5 text-muted-foreground">
-                    {t("code.empty")}
+                    {view.agent !== "" || view.hideEnded ? (
+                        <>
+                            {t("bench.noMatch")}{" "}
+                            <button
+                                type="button"
+                                onClick={() => change({ agent: "", hideEnded: false })}
+                                className="text-foreground underline underline-offset-2 hover:no-underline"
+                            >
+                                {t("bench.clearFilters")}
+                            </button>
+                        </>
+                    ) : (
+                        t(history ? "code.empty" : "bench.noProjects")
+                    )}
                 </p>
             ) : (
                 groups.map((group) => {
-                    const closed = folded.has(group.repo || "-");
-                    const all = whole.has(group.repo) || group.rows.length <= SHOWN + 1;
-                    const list = all ? group.rows : group.rows.slice(0, SHOWN);
-                    const name = group.repo ? group.label : t("bench.noRepo");
+                    const open = isOpen(group);
+                    const name = nameOf(group);
+                    const target = { project: group.project, repo: group.repo, name };
+                    const list = listOf(group);
+                    const chats = group.project && open ? slot.chats(group.project.id) : null;
+                    /** Chats are filed under a project of the person's own. */
+                    const files =
+                        group.kind === "project" &&
+                        !group.project?.shared &&
+                        (group.project !== null || group.repo !== "");
                     return (
-                        <div key={group.repo || "-"} role="group" aria-label={name}>
-                            <button
-                                type="button"
-                                aria-expanded={!closed}
-                                title={group.repo || name}
-                                onClick={() => fold(group.repo)}
-                                className="flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-start text-[0.8125rem] font-medium text-foreground hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [@media(pointer:coarse)]:h-11"
-                            >
-                                <RepoMark repo={group.repo} />
-                                <span className="min-w-0 truncate" title={name}>{name}</span>
-                                <ChevronRight
-                                    className={ui.cn(
-                                        "size-3 shrink-0 text-muted-foreground transition-transform",
-                                        !closed && "rotate-90"
-                                    )}
+                        <div
+                            key={group.key}
+                            role="group"
+                            aria-label={name}
+                            onDragOver={(event) => {
+                                if (!files || !slot.drags(event.dataTransfer)) return;
+                                event.preventDefault();
+                                event.dataTransfer.dropEffect = "move";
+                                setDropping(group.key);
+                            }}
+                            onDragLeave={(event) => {
+                                if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+                                    setDropping((now) => (now === group.key ? null : now));
+                            }}
+                            onDrop={(event) => {
+                                const ids = files ? slot.dragged(event.dataTransfer) : null;
+                                setDropping(null);
+                                if (!ids) return;
+                                event.preventDefault();
+                                slot.file(ids, target);
+                            }}
+                            className={ui.cn(
+                                "rounded-lg",
+                                dropping === group.key &&
+                                    "bg-primary/10 ring-1 ring-inset ring-primary"
+                            )}
+                        >
+                            {group.kind === "all" ? null : (
+                                <ProjectHeading
+                                    group={group}
+                                    target={target}
+                                    open={open}
+                                    canManage={canManage}
+                                    slot={slot}
+                                    onToggle={() => setOpen([group], !open)}
+                                    onNew={() => onNew(group.repo || null)}
+                                    onHide={() => change({ hidden: [...view.hidden, group.key] })}
                                 />
-                                {closed ? (
-                                    <span className="ms-auto text-[0.6875rem] font-normal text-muted-foreground">
-                                        {group.rows.length}
-                                    </span>
-                                ) : null}
-                            </button>
-                            {closed
-                                ? null
-                                : list.map((row) => (
-                                      <SessionCard
-                                          key={row.id}
-                                          row={row}
-                                          activity={activity.get(row.id)}
-                                          unread={unread.has(row.id)}
-                                          current={row.id === current}
-                                          hasTab={openTabs.has(row.id)}
-                                          canManage={canManage}
-                                          renaming={renaming === row.id}
-                                          onOpen={onOpen}
-                                          onRename={() => setRenaming(row.id)}
-                                          onRenamed={(title) => {
-                                              setRenaming(null);
-                                              if (!title || title === row.title) return;
-                                              void history.rename(row.id, title).then((ok) => {
-                                                  if (!ok) toast.show({ title: t("history.renameFailed") });
-                                              });
-                                          }}
-                                          onShare={() => setSharing(row)}
-                                          onDelete={() => setDeleting(row)}
-                                      />
-                                  ))}
-                            {!closed && !all ? (
-                                <button
-                                    type="button"
-                                    onClick={() => setWhole((now) => new Set(now).add(group.repo))}
-                                    className="w-full rounded-lg px-2 py-1 text-start text-xs text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground"
-                                >
-                                    {t("bench.showMore", { count: group.rows.length - SHOWN })}
-                                </button>
+                            )}
+                            {open ? (
+                                <>
+                                    {list.map(card)}
+                                    {list.length < group.rows.length ? (
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setWhole((now) => new Set(now).add(group.key))
+                                            }
+                                            className={MORE}
+                                        >
+                                            {t("bench.showMore", {
+                                                count: group.rows.length - list.length
+                                            })}
+                                        </button>
+                                    ) : null}
+                                    {chats ??
+                                        (group.rows.length === 0 ? (
+                                            <p className="py-1 ps-8 pe-2 text-xs text-muted-foreground">
+                                                {t("bench.projectEmpty")}
+                                            </p>
+                                        ) : null)}
+                                </>
                             ) : null}
                         </div>
                     );
                 })
             )}
-            {more ? (
+            {history?.more ? (
                 <button
                     type="button"
-                    disabled={loadingMore}
-                    onClick={loadMore}
-                    className="mt-1 w-full rounded-lg px-2 py-1.5 text-start text-xs text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground disabled:opacity-50"
+                    disabled={history.loadingMore}
+                    onClick={history.loadMore}
+                    className={ui.cn(MORE, "mt-1 disabled:opacity-50")}
                 >
                     {t("history.more")}
                 </button>
@@ -277,20 +425,29 @@ export function ProjectTree({
                 <ui.ConfirmDeleteDialog
                     open
                     onOpenChange={(open) => (open ? undefined : setDeleting(null))}
-                    name={deleting.title}
+                    name={one ? one.title : t("history.codeSessions")}
                     requireTyping={false}
                     kind={t("code.session")}
-                    title={t("code.deleteTitle")}
-                    question={t(deleting.live ? "code.deleteLiveQuestion" : "code.deleteQuestion", {
-                        title: deleting.title
-                    })}
+                    title={
+                        one ? t("code.deleteTitle") : t("bench.deleteMany", { count: deleting.length })
+                    }
+                    question={
+                        one
+                            ? t(one.live ? "code.deleteLiveQuestion" : "code.deleteQuestion", {
+                                  title: one.title
+                              })
+                            : t("bench.deleteManyQuestion")
+                    }
                     confirmLabel={t("history.deleteConfirm")}
                     onConfirm={() => {
-                        const { id } = deleting;
                         setDeleting(null);
-                        void history.remove(id).then((ok) => {
-                            if (!ok) toast.show({ title: t("code.deleteFailed") });
-                        });
+                        setSelection(pick.NO_SELECTION);
+                        void Promise.all(deleting.map((row) => history?.remove(row.id))).then(
+                            (done) => {
+                                if (done.some((ok) => !ok))
+                                    toast.show({ title: t("code.deleteFailed") });
+                            }
+                        );
                     }}
                 />
             ) : null}
@@ -307,199 +464,21 @@ export function ProjectTree({
     );
 }
 
-/** A repository's two letters, as its owner's avatar would be. */
-function RepoMark({ repo }: { repo: string }) {
-    if (!repo) return <MonitorCog className="size-4 shrink-0 text-muted-foreground" aria-hidden />;
-    const words = (repo.split("/").at(-1) ?? repo).split(/[-_. ]+/).filter(Boolean);
-    const letters = words.length > 1 ? words[0]![0]! + words[1]![0]! : (words[0] ?? "").slice(0, 2);
-    return letters ? (
-        <span
-            aria-hidden
-            className="flex size-[18px] shrink-0 items-center justify-center rounded bg-primary/15 text-[0.5625rem] font-semibold uppercase text-foreground"
-        >
-            {letters}
-        </span>
-    ) : (
-        <FolderGit2 className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-    );
-}
+const MORE =
+    "w-full rounded-lg px-2 py-1 text-start text-xs text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11";
 
-function SessionCard({
-    row,
-    activity,
-    unread,
-    current,
-    hasTab,
-    canManage,
-    renaming,
-    onOpen,
-    onRename,
-    onRenamed,
-    onShare,
-    onDelete
+function IconAction({
+    label,
+    onClick,
+    children
 }: {
-    row: PolarCodeRow;
-    /** What it is doing, while it runs. */
-    activity: SessionActivity | undefined;
-    unread: boolean;
-    current: boolean;
-    hasTab: boolean;
-    canManage: boolean;
-    renaming: boolean;
-    onOpen: OpenFromList;
-    onRename: () => void;
-    onRenamed: (title: string | null) => void;
-    onShare: () => void;
-    onDelete: () => void;
+    label: string;
+    onClick: () => void;
+    children: ReactNode;
 }) {
-    const t = useTranslations("polar");
-    const state = sessionTabState(row.state, unread);
-    const busy = state === "working" || state === "asking";
-    const target: TabTarget = { kind: "session", sessionId: row.id };
-    const agent = row.cli ? (agentCliById(row.cli)?.label ?? row.cli) : null;
-    const renames = useRef(false);
-    const afterMenu = (event: Event) => {
-        if (!renames.current) return;
-        event.preventDefault();
-        renames.current = false;
-        onRename();
-    };
-    const menu = (Item: typeof ui.DropdownMenuItem | typeof ui.ContextMenuItem) => (
-        <>
-            <Item onSelect={() => onOpen(target, { title: row.title, beside: true })}>
-                <Columns2 />
-                {t("bench.openBeside")}
-            </Item>
-            {canManage ? (
-                <Item
-                    onSelect={() => {
-                        renames.current = true;
-                    }}
-                >
-                    <Pencil />
-                    {t("history.rename")}
-                </Item>
-            ) : null}
-            <Item onSelect={onShare}>
-                <Share2 />
-                {t("history.share")}
-            </Item>
-            {canManage || !row.live ? (
-                <Item variant="danger" onSelect={onDelete}>
-                    <Trash2 />
-                    {t(row.live ? "code.deleteLive" : "history.delete")}
-                </Item>
-            ) : null}
-        </>
-    );
     return (
-        <ui.ContextMenu>
-            <ui.ContextMenuTrigger asChild>
-                <div
-                    data-current={current || undefined}
-                    className={ui.cn(
-                        "group/card relative my-px flex min-w-0 flex-col gap-1 rounded-lg px-2 py-1.5 transition-colors duration-fast",
-                        current ? "bg-foreground/10" : "hover:bg-foreground/[0.06]"
-                    )}
-                >
-                    <div className="flex h-5 min-w-0 items-center gap-2">
-                        {renaming ? (
-                            <CardRename title={row.title} onDone={onRenamed} />
-                        ) : (
-                            <button
-                                type="button"
-                                aria-current={current ? "true" : undefined}
-                                title={row.title}
-                                onClick={() => onOpen(target, { title: row.title, preview: !hasTab })}
-                                onDoubleClick={() => onOpen(target, { title: row.title })}
-                                onAuxClick={(event) => {
-                                    if (event.button === 1)
-                                        onOpen(target, { title: row.title, beside: true });
-                                }}
-                                className={ui.cn(
-                                    "min-w-0 flex-1 truncate text-start text-[0.8125rem] outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-1 focus-visible:after:ring-ring",
-                                    unread || state === "asking"
-                                        ? "font-semibold text-foreground"
-                                        : "text-foreground"
-                                )}
-                            >
-                                {row.title || t("board.untitled")}
-                            </button>
-                        )}
-                        <span className="relative flex shrink-0 items-center justify-end">
-                            <span className="flex items-center gap-1.5 text-[0.6875rem] text-muted-foreground group-focus-within/card:opacity-0 group-hover/card:opacity-0 [@media(pointer:coarse)]:pe-10 [@media(pointer:coarse)]:opacity-100">
-                                {busy ? null : <RelativeTime iso={row.lastAt ?? row.createdAt} micro />}
-                                {state === "off" || state === "done" ? null : <StateMark state={state} />}
-                            </span>
-                            <ui.DropdownMenu>
-                                <ui.DropdownMenuTrigger asChild>
-                                    <button
-                                        type="button"
-                                        aria-label={t("history.options")}
-                                        className={ui.cn(
-                                            SIDE_ACTION,
-                                            "absolute -end-1 z-[1] opacity-0 focus-visible:opacity-100 group-hover/card:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100"
-                                        )}
-                                    >
-                                        <Ellipsis />
-                                    </button>
-                                </ui.DropdownMenuTrigger>
-                                <ui.DropdownMenuContent align="end" onCloseAutoFocus={afterMenu}>
-                                    {menu(ui.DropdownMenuItem)}
-                                </ui.DropdownMenuContent>
-                            </ui.DropdownMenu>
-                        </span>
-                    </div>
-                    <div className="flex h-4 min-w-0 items-center gap-1.5 text-[0.6875rem] text-muted-foreground">
-                        {row.cli && agent ? (
-                            <span className="flex shrink-0 items-center" title={agent}>
-                                <AgentLogo id={row.cli} label={agent} className="size-3.5" />
-                            </span>
-                        ) : null}
-                        {row.branch ? (
-                            <>
-                                <GitBranch className="size-3 shrink-0" aria-hidden />
-                                <span className="min-w-0 truncate font-mono" title={row.branch}>
-                                    {row.branch}
-                                </span>
-                            </>
-                        ) : (
-                            <span className="min-w-0 truncate" title={row.stateLabel}>{row.stateLabel}</span>
-                        )}
-                    </div>
-                    {activity ? <SessionActivityLines activity={activity} /> : null}
-                </div>
-            </ui.ContextMenuTrigger>
-            <ui.ContextMenuContent onCloseAutoFocus={afterMenu}>
-                {menu(ui.ContextMenuItem)}
-            </ui.ContextMenuContent>
-        </ui.ContextMenu>
-    );
-}
-
-function CardRename({ title, onDone }: { title: string; onDone: (title: string | null) => void }) {
-    const t = useTranslations("polar");
-    const [name, setName] = useState(title);
-    const done = useRef(false);
-    const finish = (value: string | null) => {
-        if (done.current) return;
-        done.current = true;
-        onDone(value);
-    };
-    return (
-        <input
-            autoFocus
-            value={name}
-            maxLength={200}
-            aria-label={t("history.rename")}
-            onFocus={(event) => event.currentTarget.select()}
-            onChange={(event) => setName(event.target.value)}
-            onBlur={() => finish(name.trim())}
-            onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.nativeEvent.isComposing) finish(name.trim());
-                if (event.key === "Escape") finish(null);
-            }}
-            className="relative z-[1] h-5 min-w-0 flex-1 rounded bg-background px-1 text-[0.8125rem] text-foreground outline-none ring-1 ring-ring"
-        />
+        <button type="button" className={SIDE_ACTION} aria-label={label} title={label} onClick={onClick}>
+            {children}
+        </button>
     );
 }

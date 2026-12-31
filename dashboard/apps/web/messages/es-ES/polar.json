@@ -5514,7 +5514,6 @@
         "openBeside": "Abrir al lado",
         "showMore": "Ver {count} más",
         "sort": {
-            "title": "Ordenar sesiones",
             "recent": "Más recientes",
             "attention": "Pendientes de ti",
             "name": "Por nombre"
@@ -5702,7 +5701,47 @@
             "file": "Archivo",
             "session": "Sesión",
             "chat": "Chat"
-        }
+        },
+        "listOptions": "Opciones",
+        "groupBy": "Agrupar por",
+        "group": {
+            "project": "Proyecto",
+            "status": "Estado",
+            "none": "Una lista"
+        },
+        "sortBy": "Ordenar",
+        "status": {
+            "needs": "Te necesitan",
+            "working": "En curso",
+            "unread": "Terminadas sin ver",
+            "ready": "Listas",
+            "ended": "Cerradas"
+        },
+        "hideEnded": "Ocultar las cerradas",
+        "agent": "Agente",
+        "anyAgent": "Todos",
+        "collapseAll": "Plegar todo",
+        "expandAll": "Abrir todo",
+        "showHidden": "Ver {count} ocultos",
+        "hideProject": "Ocultar de la lista",
+        "markUnread": "Marcar no leída",
+        "markRead": "Marcar leída",
+        "stop": "Parar",
+        "stopFailed": "No se pudo parar la sesión. Reinténtalo.",
+        "openPull": "Abrir pull request",
+        "copyBranch": "Copiar la rama",
+        "branchCopied": "Rama copiada.",
+        "newTaskIn": "Nueva tarea en {name}",
+        "noMatch": "Ninguna sesión con estos filtros.",
+        "clearFilters": "Quitar filtros",
+        "liveStays": "Las sesiones en curso se quedan.",
+        "sessionsFailed": "No se pudieron cambiar las sesiones. Reinténtalo.",
+        "repo": "Repositorio",
+        "repoHint": "Sus sesiones de Code salen en este proyecto.",
+        "deleteMany": "¿Eliminar {count} sesiones?",
+        "deleteManyQuestion": "Las que sigan en curso se paran y todas salen de la lista.",
+        "noProjects": "Sin proyectos aún.",
+        "projectEmpty": "Aún no hay nada."
     },
     "planUsage": {
         "title": "Uso del plan",

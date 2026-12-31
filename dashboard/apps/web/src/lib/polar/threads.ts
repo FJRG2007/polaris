@@ -145,7 +145,7 @@ export async function polarSidebar(
         prisma.polarProject.findMany({
             // A shelf that lists nothing still answers in the same shape.
             where: scope ? { ownerId: userId, ...scope } : { id: { in: [] } },
-            select: { id: true, name: true, instructions: true },
+            select: { id: true, name: true, instructions: true, repo: true },
             orderBy: [{ updatedAt: "desc" }, { id: "desc" }]
         })
     ]);

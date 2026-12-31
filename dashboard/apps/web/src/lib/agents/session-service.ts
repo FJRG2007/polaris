@@ -164,6 +164,8 @@ export interface SessionView {
     readonly turnFailed?: boolean;
     /** Taken out of the starter's Polar history (archived). */
     readonly archived?: boolean;
+    /** Pinned by its starter in Polar. */
+    readonly pinnedAt?: string | null;
     /** Stopped by Polaris to free a slot, not by a person. */
     readonly retired?: boolean;
     /** What its transcript says it spent. Zero for an agent whose transcript
@@ -260,6 +262,7 @@ const VIEW_SELECT = {
     tags: true,
     turnFailedAt: true,
     polarHiddenAt: true,
+    polarPinnedAt: true,
     retiredAt: true,
     tokensIn: true,
     tokensOut: true,
@@ -313,6 +316,7 @@ type SessionRecord = {
     tags?: string[];
     turnFailedAt?: Date | null;
     polarHiddenAt?: Date | null;
+    polarPinnedAt?: Date | null;
     retiredAt?: Date | null;
     tokensIn: number;
     tokensOut: number;
@@ -383,6 +387,7 @@ function toView(record: SessionRecord): SessionView {
         tags: record.tags ?? [],
         turnFailed: Boolean(record.turnFailedAt),
         archived: Boolean(record.polarHiddenAt),
+        pinnedAt: record.polarPinnedAt?.toISOString() ?? null,
         retired: Boolean(record.retiredAt),
         usage: {
             tokensIn: record.tokensIn ?? 0,
@@ -417,6 +422,8 @@ export async function listSessions(
         after?: string;
         /** Leave out what the person took out of Polar's Code history. */
         polar?: boolean;
+        /** Only what a list always shows, however old: pinned, or still going. */
+        kept?: boolean;
         /** Only the sessions of one workspace shelf: an organization's, or null
          *  for the personal one. Absent lists every shelf (the MCP tools). */
         orgId?: string | null;
@@ -432,6 +439,18 @@ export async function listSessions(
             ...(options.polar ? { polarHiddenAt: null } : {}),
             ...(options.repoId ? { repoId: options.repoId } : {}),
             ...(options.live ? { state: { notIn: ["stopped", "failed"] } } : {}),
+            ...(options.kept
+                ? {
+                      AND: [
+                          {
+                              OR: [
+                                  { polarPinnedAt: { not: null } },
+                                  { state: { notIn: FINISHED_STATES } }
+                              ]
+                          }
+                      ]
+                  }
+                : {}),
             ...(after
                 ? {
                       AND: [
@@ -1473,6 +1492,40 @@ export async function hideSessionFromPolar(sessionId: string, userId: string): P
         data: { polarHiddenAt: new Date() }
     });
     return count > 0;
+}
+
+/** Pin sessions in their starter's Polar, or let them go. How many changed. */
+export async function pinSessionsInPolar(
+    sessionIds: readonly string[],
+    userId: string,
+    pinned: boolean
+): Promise<number> {
+    const { count } = await prisma.agentSession.updateMany({
+        where: { id: { in: [...sessionIds] }, startedById: userId, polarHiddenAt: null },
+        data: { polarPinnedAt: pinned ? new Date() : null }
+    });
+    return count;
+}
+
+/** Take finished sessions out of their starter's Polar Code history. Which ones
+ *  went: one still running stays. */
+export async function hideSessionsFromPolar(
+    sessionIds: readonly string[],
+    userId: string
+): Promise<string[]> {
+    const where = {
+        id: { in: [...sessionIds] },
+        startedById: userId,
+        state: { in: FINISHED_STATES }
+    };
+    const rows = await prisma.agentSession.findMany({ where, select: { id: true } });
+    const ids = rows.map((row) => row.id);
+    if (ids.length > 0)
+        await prisma.agentSession.updateMany({
+            where: { ...where, id: { in: ids } },
+            data: { polarHiddenAt: new Date(), polarPinnedAt: null }
+        });
+    return ids;
 }
 
 /** Rename a session its starter started. False when it is not theirs. */

@@ -435,7 +435,14 @@ export interface PolarCodeHistory {
     readonly remove: (id: string) => Promise<boolean>;
     /** Renames a session at once, and puts the old name back on a refusal. */
     readonly rename: (id: string, title: string) => Promise<boolean>;
+    /** Pins, lets go or archives several at once, the same way. */
+    readonly act: (action: SessionAct, ids: readonly string[]) => Promise<boolean>;
+    /** Stops one that is running; it stays in the list. */
+    readonly stop: (id: string) => Promise<boolean>;
 }
+
+/** What the list does to several sessions in one request. */
+export type SessionAct = "pin" | "unpin" | "archive";
 
 export interface PolarCodeState {
     /** What is on screen: Chat unless Code was picked and is open to this account. */
@@ -573,6 +580,47 @@ export function usePolarCode({
         [rows, edit]
     );
 
+    const act = useCallback(
+        async (action: SessionAct, ids: readonly string[]) => {
+            const wanted = new Set(ids);
+            const before = (rows ?? []).filter((each) => wanted.has(each.id));
+            const at = action === "pin" ? new Date().toISOString() : null;
+            setRows(
+                (current) =>
+                    (action === "archive"
+                        ? current?.filter((each) => !wanted.has(each.id))
+                        : current?.map((each) =>
+                              wanted.has(each.id) ? { ...each, pinnedAt: at } : each
+                          )) ?? null
+            );
+            const answer = await sendAction<{ ok: boolean; ids?: string[] }>(
+                "/api/polar/code/edit",
+                { action, sessionIds: [...ids] },
+                signal()
+            ).catch(() => ({ ok: false, ids: undefined }));
+            // One that started again meanwhile stays, and so comes back.
+            const done = new Set(answer.ok ? (answer.ids ?? ids) : []);
+            const kept = before.filter((each) => !done.has(each.id));
+            if (kept.length > 0) setRows((current) => mergeCodeRows(current, kept));
+            if (answer.ok) refresh();
+            return kept.length === 0;
+        },
+        [rows, refresh, signal]
+    );
+
+    const stop = useCallback(
+        async (id: string) => {
+            const answer = await sendAction<{ error?: string }>(
+                "/api/polar/code/cancel",
+                { sessionId: id },
+                signal()
+            ).catch(() => ({ error: "unreachable" }));
+            refresh();
+            return !answer.error;
+        },
+        [refresh, signal]
+    );
+
     const mode: PolarMode = picked === "code" && access !== "none" ? "code" : "chat";
 
     useEffect(() => {
@@ -600,8 +648,8 @@ export function usePolarCode({
     );
 
     const own = useMemo(
-        () => ({ rows, more: next !== null, loadingMore, loadMore, remove, rename }),
-        [rows, next, loadingMore, loadMore, remove, rename]
+        () => ({ rows, more: next !== null, loadingMore, loadMore, remove, rename, act, stop }),
+        [rows, next, loadingMore, loadMore, remove, rename, act, stop]
     );
     const history = pane?.history ?? own;
 
@@ -662,16 +710,43 @@ export function initialRepo(cached: Choices | null, stored: string | null): stri
     return stored === NO_REPO || cached.repos.some((repo) => repo.id === stored) ? stored : "";
 }
 
+/** A repository's id from its name, set up first when it is only on GitHub so
+ *  far. Null when this person does not reach it. */
+async function repoByName(name: string): Promise<string | null> {
+    try {
+        const page = await readPoll<{ items: { id: string; name: string }[] } | null>(REPOS_ROUTE, {
+            query: name
+        });
+        const found = page?.items.find((entry) => entry.name === name);
+        if (!found) return null;
+        const fullName = githubRepoOf(found.id);
+        const id = fullName
+            ? (await postCode<{ id?: string }>(REPOS_ROUTE, { fullName })).id
+            : found.id;
+        if (id) rememberRepoName(id, name);
+        return id ?? null;
+    } catch {
+        return null;
+    }
+}
+
 /** What a new task offers - repositories and agents - read once Code may start
  *  one, and again on a refresh (after adding repositories on GitHub). */
-function useCodeChoices(canStart: boolean) {
+function useCodeChoices(
+    canStart: boolean,
+    /** In a tab of its own, whose repository is nobody else's: the one it opens
+     *  on by name, or null for the one picked last. */
+    tab: { repo: string | null } | null = null
+) {
+    const startRepo = tab?.repo ?? null;
+    const alone = tab !== null;
     // The cache is empty on a page's first load, so this matches the server's
     // render; it is only filled on screens opened after it.
     const [choices, setChoices] = useState<Choices | null>(() => choicesCache);
     const [error, setError] = useState<string | null>(null);
     const [refreshing, setRefreshing] = useState(false);
     const [repoId, setRepoId] = useState(() =>
-        initialRepo(choicesCache, choicesCache ? readStored(REPO_KEY) : null)
+        startRepo ? "" : initialRepo(choicesCache, choicesCache ? readStored(REPO_KEY) : null)
     );
     // The pick as of now, for a refresh that lands after it changed.
     const picked = useRef(repoId);
@@ -696,8 +771,12 @@ function useCodeChoices(canStart: boolean) {
                 // up when somebody picks it, never by opening Code.
                 const fallback = loaded.repos.find((repo) => !githubRepoOf(repo.id))?.id ?? NO_REPO;
                 // The first load starts on the one picked last, checked like any pick.
-                const current = picked.current || readStored(REPO_KEY) || "";
-                if (current === "") setRepoId(fallback);
+                const current = picked.current || (startRepo ? "" : readStored(REPO_KEY)) || "";
+                if (current === "" && startRepo)
+                    void repoByName(startRepo).then((id) =>
+                        setRepoId((now) => now || id || fallback)
+                    );
+                else if (current === "") setRepoId(fallback);
                 else if (current === NO_REPO || loaded.repos.some((repo) => repo.id === current))
                     setRepoId((now) => now || current);
                 else
@@ -732,7 +811,7 @@ function useCodeChoices(canStart: boolean) {
                 }
             })
             .finally(() => setRefreshing(false));
-    }, []);
+    }, [startRepo]);
 
     useEffect(() => {
         if (canStart) load();
@@ -765,6 +844,7 @@ function useCodeChoices(canStart: boolean) {
     // A pick made in another Code - the full page, the side panel, another
     // tab - is this one's too, "No repository" like any other.
     useEffect(() => {
+        if (alone) return;
         const follow = (id: unknown) => {
             if (typeof id === "string" && id !== "") setRepoId(id);
         };
@@ -778,7 +858,7 @@ function useCodeChoices(canStart: boolean) {
             window.removeEventListener(REPO_EVENT, local);
             window.removeEventListener("storage", other);
         };
-    }, []);
+    }, [alone]);
 
     return {
         choices,
@@ -865,7 +945,11 @@ export function PolarCodeView({
             {keysHelp ? <ShortcutsDialog app="code" open onOpenChange={setKeysHelp} /> : null}
         </div>
     );
-    const picks = useCodeChoices(canStart);
+    const opensOn = pane?.tab.target;
+    const picks = useCodeChoices(
+        canStart,
+        pane ? { repo: opensOn?.kind === "new" ? (opensOn.repo ?? null) : null } : null
+    );
     // The new task's words: Chat's draft while both are a new conversation,
     // else this view's own, so a suggested prompt can fill either.
     const [ownDraft, setOwnDraft] = useState("");
