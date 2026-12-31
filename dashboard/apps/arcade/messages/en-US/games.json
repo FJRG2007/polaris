@@ -292,6 +292,13 @@
         "quizzes": "Your quizzes",
         "newQuiz": "New quiz",
         "noQuizzes": "No quizzes yet. Create one to start playing.",
+        "readyMade": {
+            "title": "Ready-made quizzes",
+            "everything": "A bit of everything",
+            "categories": "Categories",
+            "count": "Questions",
+            "pick": "Pick at least one category."
+        },
         "questions": "Questions: {count}",
         "edit": "Edit",
         "delete": "Delete",
@@ -743,7 +750,7 @@
                 },
                 "shed": {
                     "match": {
-                        "text": "A card goes on top if it shares the color or the number. Play your Ruby 8.",
+                        "text": "Everyone starts with seven cards. A card goes on top if it shares the color or the number. Play your Ruby 8.",
                         "done": "That is it. Empty your hand before everyone else."
                     },
                     "draw": {

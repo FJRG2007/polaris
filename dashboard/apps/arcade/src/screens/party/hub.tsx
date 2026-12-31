@@ -15,6 +15,7 @@ import { ProgressPanel } from "../progress/progress-panel";
 import { GameStage, pressSound } from "../kit/stage";
 import { SoundControls } from "../kit/sound-controls";
 import { QuizLibrary } from "./quiz-library";
+import type { ReadyQuiz } from "../../lib/party/trivia/ready-options";
 import { OwnQuestions } from "./own-questions";
 import { LocalPlayers } from "./local-players";
 import { isAsking } from "../../lib/party/engine";
@@ -130,7 +131,8 @@ export function PartyHub({
         play: boolean,
         quizId?: string,
         names?: string[],
-        against?: () => void
+        against?: () => void,
+        ready?: ReadyQuiz
     ) => {
         if (busy) return;
         dismissOffer();
@@ -139,6 +141,7 @@ export function PartyHub({
         const answer = await call<{ code: string; token: string }>("party", "POST", {
             kind,
             quizId,
+            ready,
             play,
             guests,
             // Against the computer a puzzle seats at least two
@@ -444,7 +447,15 @@ export function PartyHub({
                         <QuizLibrary
                             together={together}
                             busy={busy}
-                            onOpen={(play, quizId) => void open(play, quizId)}
+                            onOpen={(play, source) =>
+                                void open(
+                                    play,
+                                    "quizId" in source ? source.quizId : undefined,
+                                    undefined,
+                                    undefined,
+                                    "ready" in source ? source.ready : undefined
+                                )
+                            }
                             onLocal={(quiz, names) => startLocal("local", quiz, names)}
                             onInside={setInside}
                         />

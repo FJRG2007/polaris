@@ -292,6 +292,13 @@
         "quizzes": "Tus quizzes",
         "newQuiz": "Crear quiz",
         "noQuizzes": "Aún no hay cuestionarios. Crea uno para empezar a jugar.",
+        "readyMade": {
+            "title": "Cuestionarios listos para jugar",
+            "everything": "Un poco de todo",
+            "categories": "Categorías",
+            "count": "Preguntas",
+            "pick": "Elige al menos una categoría."
+        },
         "questions": "Preguntas: {count}",
         "edit": "Editar",
         "delete": "Borrar",
@@ -743,7 +750,7 @@
                 },
                 "shed": {
                     "match": {
-                        "text": "Una carta va encima si coincide el color o el número. Juega tu 8 de Rubí.",
+                        "text": "Todos empiezan con siete cartas. Una carta va encima si coincide el color o el número. Juega tu 8 de Rubí.",
                         "done": "Eso es. Quédate sin cartas antes que nadie."
                     },
                     "draw": {
