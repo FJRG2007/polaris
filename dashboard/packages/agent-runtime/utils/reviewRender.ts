@@ -132,6 +132,9 @@ export interface Finding {
   title?: string | undefined;
   body: string;
   suggestion?: string | undefined;
+  /** False when committing the suggestion would not do what it says, so it is
+   *  shown as code to apply by hand (`reviewGuard.ts`). */
+  suggestionApplies?: boolean | undefined;
 }
 
 const PROMPT_PREAMBLE =
@@ -152,6 +155,15 @@ function findingPrompt(finding: Finding): string {
   return parts.join("\n\n");
 }
 
+/** The committable block, or the same code offered to be applied by hand. */
+function suggestionBlock(finding: Finding): string {
+  const code = finding.suggestion!.replace(/\r\n/g, "\n").replace(/\n$/, "");
+  if (finding.suggestionApplies === false)
+    return `**Proposed change** (apply by hand):\n\n${fence(code)}`;
+  // An empty block deletes the lines; one with an empty line leaves one behind.
+  return code === "" ? "```suggestion\n```" : fence(code, "suggestion");
+}
+
 /** One inline comment: badges, title, explanation, committable suggestion, prompt. */
 export function renderFindingBody(finding: Finding, origin: string | null): string {
   const parts: string[] = [];
@@ -163,7 +175,7 @@ export function renderFindingBody(finding: Finding, origin: string | null): stri
   if (badges.length > 0) parts.push(badges.join(origin ? " " : " · "));
   if (finding.title) parts.push(`**${inline(finding.title)}**`);
   if (finding.body) parts.push(finding.body);
-  if (finding.suggestion !== undefined) parts.push(fence(finding.suggestion, "suggestion"));
+  if (finding.suggestion !== undefined) parts.push(suggestionBlock(finding));
   const prompt = `${PROMPT_PREAMBLE}\n\n${findingPrompt(finding)}`;
   parts.push(details("Prompt for AI agents", fence(prompt, "text")));
   return parts.join("\n\n");

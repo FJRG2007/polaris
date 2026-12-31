@@ -59,6 +59,7 @@ export function getUnsubmittedReview(
     const delivered =
       toolState.review ||
       toolState.finalSummaryWritten ||
+      toolState.lastProgressBody !== undefined ||
       toolState.standaloneCommentId !== undefined;
     return delivered ? null : "IncrementalReview";
   }
@@ -70,8 +71,15 @@ export function getUnsubmittedReview(
  * seeded", but under `progressComments: disabled` nothing is seeded even though the
  * run is user-facing - so fall back to the two facts seeding itself depends on.
  */
-function expectsReviewOutput(ctx: AgentRunContext): boolean {
+export function expectsReviewOutput(ctx: AgentRunContext): boolean {
   if (ctx.toolState.hadProgressComment) return true;
+  // a run the dashboard starts carries a written request and no event, so the
+  // checkout of a pull request is what says a review is owed.
+  if (
+    ctx.payload.event.trigger === "unknown" &&
+    ctx.toolState.repos.get(ctx.toolState.primaryRepoKey)?.checkoutSha
+  )
+    return true;
   if (ctx.payload.progressComments) return false;
   return ctx.payload.event.silent !== true && ctx.payload.event.issue_number !== undefined;
 }

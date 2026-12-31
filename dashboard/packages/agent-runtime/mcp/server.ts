@@ -77,6 +77,8 @@ export interface ToolContext {
   postCheckoutScript: string | null;
   prepushScript: string | null;
   prApproveEnabled: boolean;
+  /** Findings are proven against the code before they are posted. */
+  verifyFindings?: boolean | undefined;
   // globally-gated server-side (run-context ANDs the per-repo toggle with the
   // `isAutonomousMaintenanceEnabled()` kill switch). gates the run-end
   // autoMergeAfterApprove lifecycle action - there is deliberately NO
