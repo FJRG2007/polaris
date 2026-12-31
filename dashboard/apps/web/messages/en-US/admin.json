@@ -4448,6 +4448,8 @@
             "starting": "The update is starting; waiting for it to report.",
             "reattached": "Reattached to an update already running.",
             "finishedAt": "Last update finished at {at}.",
+            "finishedBuild": "Last update finished at {at}. Installed build: {build}.",
+            "neverStarted": "The update did not start. Try again.",
             "neverReported": "An update was running at {at} and never reported a result. It may still be going, or it may have been cut off.",
             "lastFailed": "The last update failed (exit code {code}). See the log below.",
             "reportFailed": "Could not prepare the report. The log above can be attached to an issue by hand.",
