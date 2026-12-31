@@ -42,7 +42,7 @@ interface CallTarget {
 }
 
 /** Asks the server what a call acts on, or stores "Always allow" for it. */
-async function askGrants(tool: string, input: unknown, allow: boolean): Promise<CallTarget> {
+export async function askGrants(tool: string, input: unknown, allow: boolean): Promise<CallTarget> {
     const response = await fetch("/api/polar/tool-grants", {
         method: "POST",
         headers: { "content-type": "application/json" },

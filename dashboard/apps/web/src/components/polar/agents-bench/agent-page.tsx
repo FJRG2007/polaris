@@ -5,6 +5,7 @@
  * answer, what it did, what it remembers and how it is set up.
  */
 
+import { HeldCall } from "./held-call";
 import * as ui from "@polaris/ui";
 import { AgentAvatar } from "./avatar";
 import { STATE_DOT } from "./bench-agents";
@@ -244,20 +245,11 @@ function Activity({ agent, send }: { agent: AgentDetail; send: Send }) {
                 <section aria-label={t("alwaysOn.approvals")} className="flex flex-col gap-2">
                     <h2 className="text-sm font-semibold">{t("alwaysOn.approvals")}</h2>
                     {agent.approvals.map((approval) => (
-                        <div key={approval.id} className="rounded-lg border border-warning/50 p-3">
-                            <p className="break-words text-sm font-medium">{approval.title}</p>
-                            <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-2 text-xs">
-                                {approval.detail}
-                            </pre>
-                            <div className="mt-2 flex flex-wrap justify-end gap-2">
-                                <ui.Button size="sm" variant="ghost" onClick={() => void send({ action: "answer", approvalId: approval.id, approve: false })}>
-                                    {t("alwaysOn.deny")}
-                                </ui.Button>
-                                <ui.Button size="sm" onClick={() => void send({ action: "answer", approvalId: approval.id, approve: true })}>
-                                    {t("alwaysOn.approve")}
-                                </ui.Button>
-                            </div>
-                        </div>
+                        <HeldCall
+                            key={approval.id}
+                            approval={approval}
+                            onAnswer={(approve) => void send({ action: "answer", approvalId: approval.id, approve })}
+                        />
                     ))}
                 </section>
             ) : null}

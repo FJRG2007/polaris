@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useCronWords } from "@/components/use-cron-words";
 import { useDisplayFormat } from "@/components/display-format";
 import { relativeTime } from "@/lib/relative-time";
 import { PagedPicker } from "@/components/paged-picker";
@@ -132,6 +133,7 @@ export function ScheduledScreen() {
     const t = useTranslations("polar");
     const toast = ui.useToast();
     const format = useDisplayFormat();
+    const words = useCronWords();
     const [rows, setRows] = useState<PersonalScheduleView[] | null>(null);
     const [agents, setAgents] = useState<{ id: string; label: string }[]>([]);
     const [failed, setFailed] = useState(false);
@@ -187,7 +189,7 @@ export function ScheduledScreen() {
                   zone: row.timezone
               })
             : t("sessionLifecycle.scheduled.recurringAt", {
-                  when: row.scheduleText,
+                  when: words(row.schedule),
                   zone: row.timezone
               });
     const targetText = (row: PersonalScheduleView) =>

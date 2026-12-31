@@ -146,7 +146,7 @@ export async function agentDetail(userId: string, agentId: string): Promise<shar
         id: row.id,
         title: row.title,
         tool: row.tool,
-        detail: JSON.stringify(row.input ?? {}).slice(0, 600),
+        detail: JSON.stringify(row.input ?? {}),
         createdAt: row.createdAt.toISOString()
     }));
     return {
