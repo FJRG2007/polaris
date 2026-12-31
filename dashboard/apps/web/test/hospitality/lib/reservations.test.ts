@@ -17,6 +17,7 @@ const db = vi.hoisted(() => ({
     row: null as null | Record<string, unknown>,
     table: true,
     updated: 1,
+    voided: [] as string[],
     updates: [] as Array<{ where: Record<string, unknown>; data: Record<string, unknown> }>,
     created: [] as Record<string, unknown>[],
     audit: vi.fn(async () => undefined),
@@ -40,6 +41,7 @@ vi.mock("@polaris/db", () => {
     };
     const client = {
         hospitalityReservation: reservation,
+        hospitalityOrder: { updateMany: vi.fn(async ({ where }: { where: { id: string } }) => (db.voided.push(where.id), { count: 1 })) },
         hospitalityTable: { findFirst: vi.fn(async () => (db.table ? { id: TABLE } : null)) }
     };
     return { Prisma: {}, prisma: { ...client, $transaction: vi.fn(async (run: (t: unknown) => Promise<unknown>) => run(client)) } };
@@ -59,6 +61,7 @@ beforeEach(() => {
     db.table = true;
     db.updated = 1;
     db.updates = [];
+    db.voided = [];
     db.created = [];
     db.audit.mockClear();
     db.publish.mockClear();
@@ -145,6 +148,12 @@ describe("seatReservation", () => {
         db.openOrder.mockImplementation(async () => "0196f1d2-0000-7000-8000-0000000000c9");
         await expect(stand.seatReservation({ id: ID, tableId: TABLE, orderId: ORDER }, host)).rejects.toMatchObject({ key: "reservations.tableBusy" });
         expect(db.updates).toHaveLength(0);
+    });
+
+    it("closes the check it just opened when another stand seated the party first", async () => {
+        db.updated = 0;
+        await expect(stand.seatReservation({ id: ID, tableId: TABLE, orderId: ORDER }, host)).rejects.toMatchObject({ key: "reservations.closed" });
+        expect(db.voided).toEqual([ORDER]);
     });
 
     it("answers a retry with the same check and refuses a closed party", async () => {

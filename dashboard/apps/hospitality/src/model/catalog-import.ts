@@ -296,13 +296,17 @@ export function readImportRows(rows: readonly string[][], mapping: ColumnMapping
         if (!category) return void skipped.push({ row: number, reason: "category" });
         const group = at(row, "optionGroup");
         const optionName = at(row, "option");
-        const option = optionName ? { group: group || optionName, name: optionName, price: parsePrice(at(row, "optionPrice")) ?? 0 } : null;
+        // An extra price that cannot be read leaves the option out and says so: never added for free.
+        const extra = at(row, "optionPrice");
+        const optionPrice = extra ? parsePrice(extra) : 0;
+        if (optionName && optionPrice === null) skipped.push({ row: number, reason: "price" });
+        const option = optionName && optionPrice !== null ? { group: group || optionName, name: optionName, price: optionPrice } : null;
         const key = `${normalizeName(category)}\u0000${normalizeName(name)}`;
         const earlier = byKey.get(key);
         if (earlier !== undefined) {
             // A product written over several rows, one modifier option per row.
             if (option) out[earlier]!.options.push(option);
-            else skipped.push({ row: number, reason: "repeated" });
+            else if (!optionName) skipped.push({ row: number, reason: "repeated" });
             return;
         }
         const price = parsePrice(at(row, "price"));
