@@ -254,6 +254,9 @@ export function renderJobGuard(input: JobGuardInput): string {
         else if (event === "pull_request") for (const name of PULL_REQUEST_EVENTS) allowed.add(name);
         else if (event !== "other") allowed.add(event);
     }
+    // "Everything else" is a catch-all, and pull requests are not part of it: with
+    // them turned off they are refused by name rather than falling through to it.
+    const refused = policy.events.includes("pull_request") ? [] : PULL_REQUEST_EVENTS;
 
     return `#!/bin/sh
 # Written by Polaris, and rewritten every time this runner starts. GitHub runs it
@@ -297,7 +300,7 @@ refuse() {
 record ""
 
 ${visibility === "public" && !policy.allowPublic ? `refuse "This repository is public, and public repositories are not allowed on this runner."\n\n` : ""}case "\$EVENT" in
-${eventCases(allowed, policy.events.includes("other"))}esac
+${eventCases(allowed, refused, policy.events.includes("other"))}esac
 
 ${forkGuard(policy)}exit 0
 `;
@@ -305,12 +308,16 @@ ${forkGuard(policy)}exit 0
 
 /** The `case` arms deciding the event: every allowed name, then what happens to
  *  everything nobody named. */
-function eventCases(allowed: ReadonlySet<string>, everythingElse: boolean): string {
+function eventCases(allowed: ReadonlySet<string>, refused: readonly string[], everythingElse: boolean): string {
     const arms = allowed.size > 0 ? `    ${[...allowed].join(" | ")})\n        :\n        ;;\n` : "";
+    const named =
+        refused.length > 0
+            ? `    ${refused.join(" | ")})\n        refuse "Jobs started by '\$EVENT' are not allowed on this runner."\n        ;;\n`
+            : "";
     const rest = everythingElse
         ? `    *)\n        # "Everything else" is on, so an event nobody named is let through.\n        :\n        ;;\n`
         : `    *)\n        refuse "Jobs started by '\$EVENT' are not allowed on this runner."\n        ;;\n`;
-    return `${arms}${rest}`;
+    return `${arms}${named}${rest}`;
 }
 
 /**

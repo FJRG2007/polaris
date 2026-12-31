@@ -421,3 +421,28 @@ export function runnerNamePrefix(poolName: string): string {
         .slice(0, 24);
     return `polaris-${slug || "runner"}-`;
 }
+
+/** How long one job may hold a runner before it is stopped. GitHub's own machines
+ *  stop a job at six hours, so nothing that passes there is cut short here. */
+export const RUNNER_JOB_MAX_MINUTES = 360;
+
+/** How much one job may write inside its container before it is stopped. */
+export const RUNNER_JOB_MAX_DISK_BYTES = 30 * 1024 ** 3;
+
+export interface RunnerContainerLimits {
+    readonly cpus: number;
+    readonly memoryMb: number;
+}
+
+/**
+ * What each contained runner of a pool may take. One core and two fifths of the
+ * memory are left to the machine whatever the pool asks for, so a full pool does
+ * not starve what else runs there; an unmeasured machine gets a small fixed share.
+ */
+export function runnerContainerLimits(resources: MachineResources, maxConcurrent: number): RunnerContainerLimits {
+    const slots = Math.max(1, maxConcurrent);
+    const cpus = resources.cpus > 0 ? Math.min(4, Math.max(1, Math.floor((resources.cpus - 1) / slots))) : 2;
+    const share = Math.floor((resources.memoryBytes * 0.6) / slots / (1024 * 1024));
+    const memoryMb = resources.memoryBytes > 0 ? Math.min(8192, Math.max(2048, share)) : 4096;
+    return { cpus, memoryMb };
+}

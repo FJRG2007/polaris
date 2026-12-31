@@ -221,7 +221,8 @@ export function WanPanel({
                                 (typed[one.id] || kept.includes(one.id))
                         )
                         .map((one) => one.id),
-                    outages: read.data?.outages ?? []
+                    outages: read.data?.outages ?? [],
+                    starlink: read.data?.starlink ?? []
                 });
                 setTyped({});
                 onApplied?.(parsed.data);

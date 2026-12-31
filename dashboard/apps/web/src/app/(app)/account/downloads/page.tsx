@@ -29,6 +29,7 @@ import { Skeleton } from "@polaris/ui";
 import { loadEnv } from "@polaris/config";
 import { listApiKeys } from "@polaris/auth";
 import { TvOffer } from "./tv-offer";
+import { ServerQr } from "./server-qr";
 import { ThisDeviceApp } from "@/components/this-app/this-device-app";
 import { DownloadsPage as DownloadsView } from "@polaris/ui/account-downloads/downloads-page";
 import { requireUser } from "@/lib/session";
@@ -46,6 +47,7 @@ import {
 import { FIREFOX_PACKAGE_ROUTE } from "@/lib/extension-package";
 import { signedFirefoxFile } from "@polaris/ui/account-downloads/extension-install";
 import { tvDownload, extensionDownload, tvInstallable } from "@/lib/app-releases";
+import { IosPaidInstall } from "@/components/ios-paid-install";
 import { StreamDeckSection, type ConnectedDeck } from "./streamdeck-section";
 
 export const dynamic = "force-dynamic";
@@ -131,7 +133,13 @@ export default async function DownloadsPage() {
                 </Suspense>
             }
             mobileFiles={<AndroidFiles repo={repo} />}
-            iosFiles={<IosFiles repo={repo} serverUrl={serverUrl} />}
+            iosFiles={
+                <>
+                    <IosFiles repo={repo} serverUrl={serverUrl} />
+                    <ServerQr serverUrl={serverUrl} />
+                </>
+            }
+            iosPaid={<IosPaidInstall />}
             terminalFiles={<TerminalFiles repo={repo} />}
             desktopFiles={
                 <NativeAppOffer>

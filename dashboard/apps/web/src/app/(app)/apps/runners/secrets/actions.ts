@@ -17,7 +17,7 @@ import { getTranslations } from "@/lib/i18n/request";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { knownRunnerText, runnerText } from "@/lib/runners/words";
 
-const SECRETS_PATH = "/apps/runners/secrets";
+const SECRETS_PATH = "/apps/runners/repos";
 
 type RunnersKey = NamespaceKey<"runners">;
 
