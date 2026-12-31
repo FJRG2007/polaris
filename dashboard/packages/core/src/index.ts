@@ -167,6 +167,8 @@ export * from "./runner-placement.js";
 export * from "./runner-protocol.js";
 export * from "./local-models/index.js";
 export * from "./runner-relay.js";
+export * from "./forge-events.js";
+export * from "./forge-pipelines.js";
 export * from "./toolchain/index.js";
 export * from "./toolchain/ollama.js";
 export * from "./agents.js";
