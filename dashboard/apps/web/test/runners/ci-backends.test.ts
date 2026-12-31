@@ -1,5 +1,5 @@
 import { gunzipSync } from "node:zlib";
-import { createDecipheriv, pbkdf2Sync } from "node:crypto";
+import { createDecipheriv, createHash, pbkdf2Sync } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CiProviderError } from "@/lib/runners/backends/http";
 import { join } from "node:path";
@@ -86,6 +86,11 @@ describe("the CircleCI driver", () => {
         expect(run.externalId).toBe("p-1");
         expect(calls[0]!.url).toBe("https://circleci.com/api/v2/project/circleci/org/project/pipeline/run");
         expect(JSON.stringify(calls[0]!.body)).not.toContain("t0ken");
+        // A tag named after the content this build carries, never a branch.
+        const digest = createHash("sha256").update(circle.circleciConfigFile()).digest("hex");
+        const tag = `circleci-runner-${digest.slice(0, 16)}`;
+        expect(calls[0]!.body).toMatchObject({ config: { tag }, checkout: { tag } });
+        expect(JSON.stringify(calls[0]!.body)).not.toContain("branch");
     });
 
     const collaborations = [

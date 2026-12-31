@@ -107,6 +107,17 @@ screen says the account cannot run jobs, and nothing else is tried. **It may wel
 refuse; this needs one real token to settle.** The token needs a CircleCI-type
 organization. Whoever can push to that file controls what runs in these projects.
 
+**Pinned, never `main`.** A definition's config source takes no tag or commit, only
+a repository and a path; the ref is chosen per run, where
+[`pipeline/run`](https://circleci.com/docs/api/v2/) takes `config.tag` and
+`checkout.tag`. Each build sends `circleci-runner-<hash of the file it carries>`.
+The publish workflow creates that tag before the image is tagged and never moves
+it, so a change to the file reaches an install only with its update. A tag ruleset
+is what stops a person from moving it.
+`.github/workflows/circleci-runner-guard.yml` fails a change that makes the file
+differ from its generator or do more than decrypt and boot, and
+`.github/CODEOWNERS` names who reviews it.
+
 Buildkite needs no repository: the step skips the checkout.
 
 ## Not yet exercised

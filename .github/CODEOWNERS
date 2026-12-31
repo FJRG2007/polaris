@@ -1,0 +1,12 @@
+# runner/circleci.yml runs in the CircleCI account of every install that uses that
+# backend: it, what renders, checks and publishes it, and this list need the
+# repository owner's review.
+/runner/ @FJRG2007
+/dashboard/apps/web/src/lib/runners/backends/circleci.ts @FJRG2007
+/dashboard/apps/web/src/lib/runners/backends/circleci-config.ts @FJRG2007
+/dashboard/apps/web/src/lib/runners/backends/payload.ts @FJRG2007
+/dashboard/apps/web/test/runners/ci-backends.test.ts @FJRG2007
+/.github/scripts/circleci-runner.mjs @FJRG2007
+/.github/scripts/circleci-runner.test.mjs @FJRG2007
+/.github/workflows/circleci-runner-guard.yml @FJRG2007
+/.github/CODEOWNERS @FJRG2007

@@ -1,5 +1,5 @@
 # Read by the CircleCI project Polaris sets up. It boots one GitHub Actions
-# runner for one job. Generated: see lib/runners/backends/circleci.ts.
+# runner for one job. Generated: see lib/runners/backends/circleci-config.ts.
 version: 2.1
 parameters:
   size:

@@ -1,0 +1,49 @@
+name: CircleCI runner guard
+
+# runner/circleci.yml runs in the CircleCI account of every install that uses
+# that backend. This fails any change that makes it differ from its generator or
+# do more than decrypt and boot.
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "runner/**"
+      - "dashboard/apps/web/src/lib/runners/backends/circleci*.ts"
+      - "dashboard/apps/web/src/lib/runners/backends/payload.ts"
+      - ".github/scripts/circleci-runner*.mjs"
+      - ".github/workflows/circleci-runner-guard.yml"
+  pull_request:
+    paths:
+      - "runner/**"
+      - "dashboard/apps/web/src/lib/runners/backends/circleci*.ts"
+      - "dashboard/apps/web/src/lib/runners/backends/payload.ts"
+      - ".github/scripts/circleci-runner*.mjs"
+      - ".github/workflows/circleci-runner-guard.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: circleci-runner-guard-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  guard:
+    name: circleci runner guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts
+            runner
+            dashboard/apps/web/src/lib/runners/backends
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: node --experimental-strip-types .github/scripts/circleci-runner.mjs check
+      - run: node --test .github/scripts/circleci-runner.test.mjs

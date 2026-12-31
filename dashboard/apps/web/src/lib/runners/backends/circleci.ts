@@ -5,63 +5,41 @@
  * script cut into pipeline parameters (100 of them at most, 512 characters each,
  * and documented as not secret, hence sealed).
  *
- * The run endpoint takes no inline configuration, only a branch of a repository
- * to read it from, so every install points at the same file in Polaris's public
+ * The run endpoint takes no inline configuration, only a branch or tag of a
+ * repository to read it from, so every install points at the same file in Polaris's public
  * repository. It holds no secret: the start script arrives sealed, per job.
  * Nothing is created in the person's GitHub account.
  */
 
+import { createHash } from "node:crypto";
 import type { CircleciConfig } from "@polaris/core";
 import type { CiDriver, CiRunState } from "./driver";
+import { CIRCLECI_CHUNKS, renderCircleciConfig } from "./circleci-config";
 import { CiProviderError, providerRequest } from "./http";
 import { PAYLOAD_DECRYPT, PAYLOAD_KEY_VARIABLE } from "./payload";
 
 const API = "https://circleci.com/api/v2";
 const CHUNK = 512;
-const CHUNKS = 40;
+const PROJECT = "polaris-runner";
 
-/** Where the configuration is read from: FJRG2007/polaris, by GitHub's id. A
- *  test holds the file there to what `circleciConfigFile` renders. */
+/**
+ * Where the configuration is read from: FJRG2007/polaris, by GitHub's id, at a
+ * tag named after the content this build was made with. The publish workflow
+ * creates that tag before the image ships and nothing moves it, so a later
+ * change to the file reaches an install only with its update.
+ */
 export const CIRCLECI_CONFIG_SOURCE = {
     repoId: "1304430440",
     path: "runner/circleci.yml",
-    branch: "main"
+    tag: `circleci-runner-${createHash("sha256").update(renderCircleciConfig(PAYLOAD_DECRYPT)).digest("hex").slice(0, 16)}`
 } as const;
-const PROJECT = "polaris-runner";
 
 export function circleciConfigFile(): string {
-    const names = Array.from({ length: CHUNKS }, (_, index) => `p${index}`);
-    const parameters = names.map((name) => `  ${name}:\n    type: string\n    default: ""`).join("\n");
-    const joined = names.map((name) => `<< pipeline.parameters.${name} >>`).join("");
-    return `# Read by the CircleCI project Polaris sets up. It boots one GitHub Actions
-# runner for one job. Generated: see lib/runners/backends/circleci.ts.
-version: 2.1
-parameters:
-  size:
-    type: string
-    default: medium
-${parameters}
-jobs:
-  runner:
-    machine:
-      image: ubuntu-2404:current
-    resource_class: << pipeline.parameters.size >>
-    steps:
-      - run:
-          name: Polaris runner
-          no_output_timeout: 5h
-          command: |
-            printf '%s' "${joined}" | ${PAYLOAD_DECRYPT}
-workflows:
-  polaris:
-    when: << pipeline.parameters.p0 >>
-    jobs:
-      - runner
-`;
+    return renderCircleciConfig(PAYLOAD_DECRYPT);
 }
 
 export function chunkPayload(sealed: string): Record<string, string> {
-    if (sealed.length > CHUNK * CHUNKS) throw new CiProviderError("setup", null, "The runner start script is too large");
+    if (sealed.length > CHUNK * CIRCLECI_CHUNKS) throw new CiProviderError("setup", null, "The runner start script is too large");
     const parameters: Record<string, string> = {};
     for (let index = 0; index * CHUNK < sealed.length; index += 1) {
         parameters[`p${index}`] = sealed.slice(index * CHUNK, (index + 1) * CHUNK);
@@ -197,7 +175,7 @@ export const circleciDriver: CiDriver<CircleciConfig> = {
 
     async start({ token, config, sealed }) {
         const { definitionId, projectSlug, source } = config;
-        const { branch } = CIRCLECI_CONFIG_SOURCE;
+        const { tag } = CIRCLECI_CONFIG_SOURCE;
         if (!definitionId || !projectSlug || source !== "polaris")
             throw new CiProviderError("setup", null, "CircleCI is not set up yet");
         const run = await providerRequest<{ id?: string; number?: number; message?: string }>(
@@ -207,8 +185,8 @@ export const circleciDriver: CiDriver<CircleciConfig> = {
                 method: "POST",
                 body: {
                     definition_id: definitionId,
-                    config: { branch },
-                    checkout: { branch },
+                    config: { tag },
+                    checkout: { tag },
                     parameters: { size: config.resourceClass, ...chunkPayload(sealed) }
                 }
             }
