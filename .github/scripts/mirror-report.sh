@@ -7,7 +7,8 @@ set -euo pipefail
 
 run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 # Only one this workflow opened: anybody can open an issue with this title.
-open=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --app github-actions --limit 200 --json number,title \
+# Asked of the API by creator: `gh issue list --app github-actions` finds none.
+open=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
     | jq -r --arg title "$TITLE" '[.[] | select(.title == $title)][0].number // empty')
 
 if [ "$FAILED" = "true" ]; then
