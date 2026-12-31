@@ -553,6 +553,8 @@ model User {
     arcadeProgress     ArcadeGameProgress[]
     arcadeAchievements ArcadeAchievement[]
     arcadeProfile      ArcadeProfile?
+    polarRuleMatches PolarRuleMatch[]
+    polarRuleGrants  PolarRuleGrant[]
 }
 
 // What somebody last searched for, so the panel opens on their own work.
@@ -25269,4 +25271,85 @@ model PolarPlanUsage {
     failures   Int          @default(0)
 
     @@index([nextReadAt])
+}
+
+// Polar's AI rules (`lib/polar/rules`): what may go to a model and come back.
+model PolarRule {
+    id         String    @id @default(uuid(7)) @db.Uuid
+    // instance | org | user
+    level      String
+    // "" for the whole instance, else the organization's or the person's id.
+    ownerId    String    @default("")
+    position   Int
+    name       String
+    // on | monitor | off
+    mode       String
+    definition Json
+    version    Int       @default(1)
+    createdAt  DateTime  @default(now())
+    updatedAt  DateTime  @default(now()) @updatedAt
+    deletedAt  DateTime?
+
+    versions PolarRuleVersion[]
+
+    @@index([level, ownerId, position])
+}
+
+model PolarRuleVersion {
+    id          String   @id @default(uuid(7)) @db.Uuid
+    ruleId      String   @db.Uuid
+    version     Int
+    change      String
+    name        String
+    mode        String
+    definition  Json
+    changedById String?  @db.Uuid
+    changedAt   DateTime @default(now())
+
+    rule PolarRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+
+    @@unique([ruleId, version])
+}
+
+// One rule matching once: a masked sample, never the value.
+model PolarRuleMatch {
+    id       String   @id @default(uuid(7)) @db.Uuid
+    at       DateTime @default(now())
+    ruleId   String   @db.Uuid
+    ruleName String
+    level    String
+    ownerId  String
+    userId   String?  @db.Uuid
+    phase    String
+    action   String
+    surface  String
+    provider String
+    model    String
+    kind     String
+    sample   String
+    watching Boolean  @default(false)
+
+    user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@index([level, ownerId, at, id])
+    @@index([ruleId, at])
+    @@index([at])
+}
+
+// A person's "send anyway" for one question a rule asked.
+model PolarRuleGrant {
+    userId    String   @db.Uuid
+    ask       String
+    expiresAt DateTime
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@id([userId, ask])
+    @@index([expiresAt])
+}
+
+// The one number that moves with every change to the rules.
+model PolarRuleState {
+    id       Int @id
+    revision Int @default(0)
 }
