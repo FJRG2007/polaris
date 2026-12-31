@@ -282,15 +282,15 @@ export async function withSubscription(
         plan?: string;
         planNote?: string;
     },
-    access?: Pick<PolarAccess, "servers">
+    access?: Pick<PolarAccess, "use" | "servers">
 ): Promise<PolarProviderOption[]> {
     const [route, local, servers, plan, claude] = await Promise.all([
         subscriptionRouteFor(userId).catch(() => ({ kind: "none" }) as const),
         localModels.localModelRunners(userId).catch(() => []),
-        // The models on the deployment's own servers, for whoever `polar.servers` lets in.
-        access?.servers
-            ? import("@/lib/polar/local-models/runtime")
-                  .then((runtime) => runtime.pickerEntries())
+        // The models on the deployment's own servers this person may use.
+        access
+            ? import("@/lib/polar/server-models/model-access")
+                  .then((gate) => gate.serverEntriesFor(userId, access))
                   .catch(() => [])
             : Promise.resolve([]),
         // The ChatGPT plan's models, read from the plan itself. A plan that
@@ -340,22 +340,20 @@ export async function polarCatalogue(
 }
 
 /**
- * `options` and the models on the deployment's model servers, for whoever
- * `polar.servers` lets in: what the gateway (`/v1`) lists and routes to, so a
+ * `options` and the models on the deployment's model servers this person may
+ * use (`server-models/model-access.ts`): what the gateway (`/v1`) lists and routes to, so a
  * server model is named there like any other (`server-models/<id>`).
  */
 export async function withServerModels(
+    userId: string,
     options: PolarProviderOption[],
-    access: Pick<PolarAccess, "servers">,
+    access: Pick<PolarAccess, "use" | "servers">,
     name = "Your servers"
 ): Promise<PolarProviderOption[]> {
-    if (
-        !access.servers ||
-        options.some((entry) => entry.provider === serverModels.SERVER_MODELS_PROVIDER)
-    )
+    if (options.some((entry) => entry.provider === serverModels.SERVER_MODELS_PROVIDER))
         return options;
-    const entries = await import("@/lib/polar/local-models/runtime")
-        .then((runtime) => runtime.pickerEntries())
+    const entries = await import("@/lib/polar/server-models/model-access")
+        .then((gate) => gate.serverEntriesFor(userId, access))
         .catch(() => []);
     const provider = serverModels.serverModelsProvider(entries, name);
     return provider ? [...options, provider] : options;
@@ -1323,6 +1321,10 @@ function serverLanguageModel(userId: string, id: string): LanguageModel {
         // The answer names the model's profile and carries the person's preset
         // (`local-models/runtime.ts`), and is timed on its way back.
         fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+            // Checked again where the model is called, not only where it was listed.
+            const gate = await import("@/lib/polar/server-models/model-access");
+            const allowed = await gate.modelGate(userId, await polarAccessFor(userId));
+            if (!allowed(ref.engineId, ref.tag)) throw new Error("polar: model not shared with you");
             const [runtime, presets] = await Promise.all([
                 import("@/lib/polar/local-models/runtime"),
                 import("@/lib/polar/local-models/presets")

@@ -440,3 +440,66 @@ describe("the stored comparison", () => {
         expect(window.sessionStorage.getItem("polar.compare")).not.toBeNull();
     });
 });
+
+describe("a blind comparison", () => {
+    const comparison: compare.PolarComparison = {
+        question: "Which is faster?",
+        blind: true,
+        columns: [
+            { threadId: T1, choice: choice("anthropic", "m-1"), sent: false },
+            { threadId: T2, choice: choice("openai", "m-3"), sent: false }
+        ]
+    };
+    const view = (value: compare.PolarComparison, onChange = vi.fn()) =>
+        render(
+            <compare.PolarCompare
+                comparison={value}
+                onChange={onChange}
+                providers={PROVIDERS}
+                isAdmin={false}
+                settings={{ web: false, toolNames: [] }}
+                onContinue={vi.fn()}
+                onClose={vi.fn()}
+                onSettled={vi.fn()}
+            />,
+            { wrapper: MessagesWrapper }
+        );
+
+    beforeEach(() => {
+        sent.length = 0;
+        chats.clear();
+        for (const id of [T1, T2])
+            chats.set(id, {
+                messages: [
+                    { id: `${id}-a`, role: "assistant", parts: [{ type: "text", text: "Done." }] }
+                ]
+            });
+    });
+    afterEach(cleanup);
+
+    it("hides names and specs, then keeps the pick", () => {
+        const onChange = vi.fn();
+        vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ok: true })));
+        view(comparison, onChange);
+        expect(screen.queryByText("Model One")).toBeNull();
+        expect(screen.getAllByText("Model A").length).toBeGreaterThan(0);
+        expect(screen.queryByRole("button", { name: "Compare specs" })).toBeNull();
+        fireEvent.click(screen.getAllByRole("button", { name: "Best answer" })[1]!);
+        expect(onChange.mock.calls.at(-1)![0](comparison).voted).toBe(T2);
+        const body = JSON.parse((vi.mocked(fetch).mock.calls[0]![1] as RequestInit).body as string);
+        expect(body.winner).toBe(T2);
+    });
+
+    it("names the models once picked, and sends a follow-up to every column", () => {
+        view({ ...comparison, voted: T1 });
+        expect(screen.getAllByText("Model One").length).toBeGreaterThan(0);
+        const box = screen.getByRole("textbox", { name: "Ask all of them a follow-up" });
+        sent.length = 0;
+        fireEvent.change(box, { target: { value: "And cheaper?" } });
+        fireEvent.keyDown(box, { key: "Enter" });
+        expect(sent.filter((one) => one.text === "And cheaper?").map((one) => one.id)).toEqual([
+            T1,
+            T2
+        ]);
+    });
+});

@@ -20261,6 +20261,66 @@ model PolarLlamaRunner {
     @@index([engineId])
 }
 
+// Which answer a person picked when they compared models, one row per answer.
+model PolarCompareVote {
+    userId    String   @db.Uuid
+    threadId  String   @db.Uuid
+    model     String
+    won       Boolean
+    createdAt DateTime @default(now())
+
+    @@id([userId, threadId])
+    @@index([userId, createdAt])
+}
+
+// A published llama.cpp build whose images were found in the registry, with the
+// digest each image is pinned to.
+model PolarEngineRelease {
+    build       String   @id
+    digests     Json
+    publishedAt DateTime
+    assets      Json?
+    checkedAt   DateTime @default(now())
+}
+
+// Which llama.cpp build one model server runs, and how it moves to a newer one.
+model PolarEngineChannel {
+    engineId      String    @db.Uuid
+    runtime       String    @default("llamacpp")
+    policy        String    @default("auto")
+    build         String?
+    previousBuild String?
+    badBuilds     String[]  @default([])
+    change        String?
+    changedAt     DateTime?
+
+    @@id([engineId, runtime])
+}
+
+// What one model measured on one server with one build.
+model PolarEngineBenchmark {
+    engineId        String   @db.Uuid
+    tag             String
+    build           String
+    tokensPerSecond Float
+    ttftMs          Int
+    memoryBytes     Float?
+    measuredAt      DateTime @default(now())
+
+    @@id([engineId, tag, build])
+}
+
+// Who may use one model of a model server. No row: whoever may use server models.
+model PolarModelAccess {
+    engineId      String @db.Uuid
+    tag           String
+    principalType String
+    principalId   String @db.Uuid
+
+    @@id([engineId, tag, principalType, principalId])
+    @@index([principalType, principalId])
+}
+
 // A Hugging Face download onto a model server, kept so a restart of the
 // dashboard does not lose it: a row still "downloading" with no pull running in
 // this process is shown paused, and Resume picks it up from the layers Ollama

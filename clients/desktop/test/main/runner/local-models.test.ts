@@ -279,6 +279,28 @@ describe("local tool calls", () => {
         ]);
     });
 
+    it("sends an Ollama model set to llama.cpp to it, with its key and the tools", async () => {
+        const sent: RunnerFrame[] = [];
+        const asked: { url: string; auth: string | undefined; tools: unknown }[] = [];
+        const host = new local.LocalChat({
+            send: (frame) => (sent.push(frame), true),
+            lanHosts: () => [],
+            engines: {
+                route: async () => ({ url: "http://127.0.0.1:5555", key: "fixture-key" }),
+                settingsFor: async () => ({ engine: "llamacpp" as const })
+            },
+            fetch: (async (url: string, init: RequestInit) => {
+                asked.push({ url, auth: (init.headers as Record<string, string>).Authorization, tools: JSON.parse(String(init.body)).tools });
+                return streamOf(['data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"list_tasks","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}\n']);
+            }) as unknown as typeof fetch
+        });
+        const base = turn("loopback", "ollama");
+        host.handle({ ...base, local: { ...base.local, tools: [{ name: "list_tasks", parameters: {} }] } });
+        await settle(sent, ["finish"]);
+        expect(asked).toEqual([{ url: "http://127.0.0.1:5555/v1/chat/completions", auth: "Bearer fixture-key", tools: [{ type: "function", function: { name: "list_tasks", parameters: {} } }] }]);
+        expect(sent.map((frame) => (frame.type === "chat.event" ? frame.event.kind : null))).toEqual(["tool-call", "finish"]);
+    });
+
     it("says the server is unreachable when nothing answers at its port", async () => {
         const sent: RunnerFrame[] = [];
         const host = new local.LocalChat({

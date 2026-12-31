@@ -19,6 +19,10 @@ const navigation = vi.hoisted(() => ({ params: null as URLSearchParams | null })
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => navigation.params }));
 
+vi.mock("@/app/(app)/polar/settings/local-models/access-actions", () => ({
+    modelAccessAction: async () => null,
+    setModelAccessAction: async () => ({})
+}));
 vi.mock("@/app/(app)/polar/settings/local-models/server-models", () => ({
     ServerModels: () => <div>staff picks list</div>
 }));

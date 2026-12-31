@@ -12,6 +12,8 @@ import * as core from "@polaris/core";
 import { randomUUID } from "node:crypto";
 import { getTranslations } from "@/lib/i18n/request";
 import { lanHostsSchema } from "@/lib/computers/lan-hosts";
+import * as releases from "@/lib/polar/local-models/engine-releases";
+import * as offers from "@/lib/polar/local-models/computer-offer";
 import * as computers from "@/lib/computers/computer-service";
 import { sendToRunner } from "@/lib/computers/computer-commands";
 import { modelCatalogue } from "@/lib/polar/local-models/model-catalogue";
@@ -115,6 +117,64 @@ export async function localInstallAction(id: unknown, action: unknown): Promise<
     const computer = (await computers.listComputers(user.id)).find((one) => one.id === parsedId.data);
     if (!computer) return { error: t("computers.errors.gone") };
     if (!computer.online || !computer.localModels?.install) return { error: t("computers.local.offline") };
-    const sent = await sendToRunner(computer.id, { type: "local.install", requestId: randomUUID(), action: parsedAction.data });
+    const install = computer.localModels.install;
+    let step = parsedAction.data;
+    if (step.kind === "load" || step.kind === "unload" || step.kind === "stop-engine") {
+        if (!install.engine) return { error: t("computers.engine.update") };
+    }
+    if (step.kind === "load") {
+        // The release and its checksums are read here, never taken from the request.
+        const { llama: _sent, ...load } = step;
+        const offer =
+            load.settings.engine === "ollama"
+                ? undefined
+                : await offers.llamaOfferFor(
+                      computer.id,
+                      computer.platform ?? "",
+                      await computers.computerArch(user.id, computer.id),
+                      install.hardware?.gpus.map((gpu) => gpu.vendor) ?? [],
+                      install.engine!.llama
+                  );
+        step = { ...load, ...(offer ? { llama: offer } : {}) };
+    }
+    const sent = await sendToRunner(computer.id, { type: "local.install", requestId: randomUUID(), action: step });
     return sent ? {} : { error: t("computers.local.offline") };
+}
+
+/** This person's computer and what its engines report, or null. */
+async function ownEngine(
+    userId: string,
+    id: unknown
+): Promise<{ id: string; engine: core.LocalEngineState } | null> {
+    const parsed = idSchema.safeParse(id);
+    if (!parsed.success) return null;
+    const computer = (await computers.listComputers(userId)).find((one) => one.id === parsed.data);
+    const engine = computer?.localModels?.install?.engine;
+    return computer && engine ? { id: computer.id, engine } : null;
+}
+
+/** How this computer takes new llama.cpp builds. */
+export async function computerChannelAction(id: unknown): Promise<offers.ComputerChannelView | null> {
+    const user = await requirePermission("agents.manage");
+    const own = await ownEngine(user.id, id);
+    return own ? offers.computerChannel(own.id, own.engine.llama) : null;
+}
+
+export async function setComputerPolicyAction(id: unknown, policy: unknown): Promise<{ error?: string }> {
+    const user = await requirePermission("agents.manage");
+    const t = await getTranslations("polar");
+    const parsed = z.enum(releases.ENGINE_POLICIES).safeParse(policy);
+    const own = await ownEngine(user.id, id);
+    if (!own || !parsed.success) return { error: t("computers.errors.gone") };
+    await offers.setComputerPolicy(own.id, parsed.data, own.engine.llama.build ?? null);
+    return {};
+}
+
+export async function takeComputerUpdateAction(id: unknown): Promise<{ error?: string }> {
+    const user = await requirePermission("agents.manage");
+    const t = await getTranslations("polar");
+    const own = await ownEngine(user.id, id);
+    if (!own) return { error: t("computers.errors.gone") };
+    await offers.takeComputerUpdate(own.id, own.engine.llama);
+    return {};
 }

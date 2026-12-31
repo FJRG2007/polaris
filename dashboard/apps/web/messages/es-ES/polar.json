@@ -3294,6 +3294,95 @@
         "startFailed": "La sesión no pudo iniciarse en este equipo.",
         "preparingStep": "{tool}: {percent} %"
     },
+    "localEngine": {
+        "title": "Motor llama.cpp",
+        "inUse": "Versión {build} en uso",
+        "newer": "{build} disponible",
+        "latest": "Al día",
+        "update": "Actualizar",
+        "check": "Comprobar",
+        "again": "Reintentar",
+        "unread": "No se pudo leer el motor.",
+        "policy": {
+            "label": "Actualización del servidor",
+            "auto": "Automático",
+            "ask": "Preguntar",
+            "pin": "Mantener esta"
+        },
+        "hint": {
+            "auto": "Las versiones nuevas se usan al cargar un modelo. Si una falla, se deshace.",
+            "ask": "Una versión nueva espera a que pulses Actualizar.",
+            "pin": "Este servidor se queda en esta versión."
+        },
+        "change": {
+            "updated": "Actualizado el {date}",
+            "rolled_back": "Una versión nueva falló y se deshizo el {date}"
+        },
+        "measure": "Medir",
+        "measuring": "Midiendo...",
+        "measured": "{speed} tokens/s, primer token en {wait} s ({build})",
+        "unmeasured": "Sin medir",
+        "failed": {
+            "step": "No se pudo hacer. Inténtalo de nuevo.",
+            "check": "No se pudo consultar la lista de versiones. Prueba más tarde.",
+            "measure": "El modelo no respondió a la medición. Comprueba que está cargado."
+        },
+        "access": {
+            "button": "Quién puede usarlo",
+            "title": "Quién puede usar este modelo",
+            "default": "Usuarios de modelos",
+            "defaultHint": "Quien tus roles dejan usar los modelos del servidor.",
+            "everyone": "Todos en Polar",
+            "everyoneHint": "Cualquiera que pueda usar Polar.",
+            "chosen": "Personas y grupos elegidos",
+            "chosenHint": "Solo quien elijas. Los administradores siempre pueden.",
+            "search": "Buscar personas y grupos",
+            "nobody": "No hay coincidencias.",
+            "kind": {
+                "user": "Persona",
+                "team": "Equipo",
+                "role": "Rol"
+            },
+            "cancel": "Cancelar",
+            "save": "Guardar",
+            "failed": "No se pudo guardar. Inténtalo de nuevo."
+        },
+        "serverWhy": {
+            "ollama": "Funciona con Ollama, el predeterminado.",
+            "llamacpp": "Funciona con llama.cpp, según sus ajustes."
+        },
+        "memory": "{size} en memoria",
+        "ollama": {
+            "inUse": "Versión {version}",
+            "undone": "La versión nueva no funcionó aquí y se deshizo.",
+            "updates": "Ollama: actualización",
+            "restarts": "Actualizar reinicia el servidor de modelos. Solo lo hace sin avisar si no hay modelos cargados."
+        }
+    },
+    "compareMore": {
+        "blind": "Ocultar los nombres hasta que elija",
+        "anonymous": "Modelo {letter}",
+        "instructions": "Instrucciones para este modelo",
+        "instructionsHint": "Instrucciones que solo recibe este modelo",
+        "followUp": "Repregunta a todos a la vez",
+        "send": "Enviar a todos",
+        "wait": "Espera a que acaben las respuestas",
+        "best": "La mejor",
+        "picked": "Tu elección",
+        "picks": "Tus elecciones",
+        "won": "{wins} de {shown}",
+        "seconds": "{seconds} s",
+        "tokens": "{count} tokens",
+        "specs": "Comparar fichas",
+        "specsIntro": "Lo que cada modelo publica que hace y cuesta.",
+        "context": "Contexto",
+        "price": "Precio por millón de tokens",
+        "reasoning": "Razonamiento",
+        "images": "Lee imágenes",
+        "free": "Gratis",
+        "yes": "Sí",
+        "no": "No"
+    },
     "localModels": {
         "label": "Tus equipos",
         "studio": {
@@ -4982,6 +5071,56 @@
                 }
             },
             "findEmpty": "Aún no hay nada instalado aquí. Busca un modelo en el Mercado de modelos e instálalo."
+        },
+        "engine": {
+            "title": "En marcha en este ordenador",
+            "update": "Actualiza Polaris Desktop para cargar y liberar modelos aquí. Se actualiza solo.",
+            "stop": "Parar motor",
+            "stopped": "Parado. Cargar un modelo o enviar un mensaje lo vuelve a arrancar.",
+            "load": "Cargar",
+            "unload": "Liberar",
+            "settings": "Ajustes de carga",
+            "settingsFor": "Ajustes de carga de {model}",
+            "engine": "Motor",
+            "contextLength": "Contexto (tokens)",
+            "gpuLayers": "Capas en la tarjeta gráfica",
+            "keepAlive": "Mantener cargado tras la última respuesta",
+            "forever": "Hasta liberarlo",
+            "minutes": "{count} min",
+            "automatic": "Automático",
+            "range": "Entre {min} y {max}.",
+            "cancel": "Cancelar",
+            "saveAndLoad": "Guardar y cargar",
+            "failed": "El modelo no se cargó. Prueba con menos contexto o menos capas.",
+            "inMemory": "{size} en memoria",
+            "context": "{tokens} tokens de contexto",
+            "speed": "{engine}: {speed} tokens/s",
+            "names": {
+                "auto": "El mejor para el modelo",
+                "ollama": "Ollama",
+                "llamacpp": "llama.cpp"
+            },
+            "why": {
+                "chosen": "Lo elegiste tú.",
+                "faster": "Aquí ha medido más rápido.",
+                "default": "Ollama salvo que llama.cpp mida más rápido.",
+                "unreadable": "llama.cpp no puede leer este modelo.",
+                "failed": "llama.cpp no arrancó, así que lo ejecuta Ollama."
+            },
+            "steps": {
+                "download": "Descargando llama.cpp...",
+                "load": "Cargando el modelo..."
+            },
+            "build": "llama.cpp {build}",
+            "noBuild": "llama.cpp se añade la primera vez que un modelo lo usa.",
+            "takeUpdate": "Actualizar a {build}",
+            "updates": "llama.cpp: actualización",
+            "policy": {
+                "auto": "Automáticas",
+                "ask": "Preguntar",
+                "pin": "Mantener esta versión"
+            },
+            "undone": "Una versión más nueva no funcionó aquí y se deshizo."
         }
     },
     "codeReview": {

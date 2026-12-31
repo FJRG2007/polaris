@@ -3033,14 +3033,16 @@ export function PolarChat({
                                 choice={choice}
                                 question={input}
                                 hasFiles={files.length > 0}
-                                onStart={(choices) => {
+                                onStart={(choices, options) => {
                                     rememberThread(threadKey, "");
                                     setComparison({
                                         question: input.trim(),
-                                        columns: choices.map((one) => ({
+                                        blind: options.blind,
+                                        columns: choices.map((one, at) => ({
                                             threadId: newId(),
                                             choice: one,
-                                            sent: false
+                                            sent: false,
+                                            prompt: options.prompts[at] || undefined
                                         }))
                                     });
                                     setInput("");

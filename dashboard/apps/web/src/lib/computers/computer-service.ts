@@ -89,6 +89,8 @@ export interface LocalInstallView {
     readonly installed: readonly string[];
     /** Whether its runner pulls Hub GGUF files and checks them (`hf-pull`); absent means it does not. */
     readonly hfPull?: boolean;
+    /** Loaded models and load settings; null or absent on a desktop without `local-engine`. */
+    readonly engine?: core.LocalEngineState | null;
 }
 
 /** A runner's stored capabilities as the screen shows its local models. Pure. */
@@ -107,6 +109,18 @@ export function localModelsOf(raw: unknown): LocalModelsView | null {
         })),
         install: localInstallOf(raw, list)
     };
+}
+
+function engineField(raw: unknown): { engine?: core.LocalEngineState } {
+    const engine = localEngineOf(raw);
+    return engine ? { engine } : {};
+}
+
+/** A runner's engine state, when it announces the feature and reads. Pure. */
+export function localEngineOf(raw: unknown): core.LocalEngineState | null {
+    if (!core.runnerHasFeature(raw as { features?: string[] } | null, "local-engine")) return null;
+    const read = core.localEngineSchema.safeParse((raw as { localEngine?: unknown }).localEngine);
+    return read.success ? read.data : null;
 }
 
 /** What the screen needs to install models on this computer, or null when its
@@ -129,8 +143,19 @@ function localInstallOf(
         installed: served
             .filter((one) => one.server === "ollama" && one.host === "loopback")
             .flatMap((one) => one.models.map((model) => model.id)),
-        hfPull: core.runnerHasFeature(raw as { features?: string[] } | null, "hf-pull")
+        hfPull: core.runnerHasFeature(raw as { features?: string[] } | null, "hf-pull"),
+        ...engineField(raw)
     };
+}
+
+/** The processor of one of this person's computers, as its runner said it. */
+export async function computerArch(userId: string, id: string): Promise<string> {
+    const row = await prisma.agentRunner.findFirst({
+        where: { id, userId },
+        select: { capabilities: true }
+    });
+    const arch = (row?.capabilities as { os?: { arch?: unknown } } | null)?.os?.arch;
+    return typeof arch === "string" ? arch : "";
 }
 
 export function isOnline(
