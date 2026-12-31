@@ -1,0 +1,96 @@
+/**
+ * Working on a session's checkout by hand: saving a file, moving files about,
+ * and git from staging to a push. Routes, so a tab opened before an update can
+ * still save what was typed in it.
+ *
+ * Each step finds the session again as the person asking; every path is
+ * checked where it is used (`session-checkout.ts`).
+ */
+
+import { z } from "zod";
+import { NextResponse } from "next/server";
+import { actionRoute } from "@/lib/poll-route";
+import { requirePermission } from "@/lib/session";
+import * as checkout from "@/lib/agents/session-checkout";
+import { readCommittedFile } from "@/lib/agents/session-files";
+import { getSession, type SessionView } from "@/lib/agents/session-service";
+import { GIT_STEPS, MAX_PATHS, MAX_WRITE_BYTES, SYNC_STEPS } from "@/lib/agents/checkout-scripts";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const path = z.string().min(1).max(1024);
+const paths = z.array(path).min(1).max(MAX_PATHS);
+/** Every character of a file can take six in JSON, and a list of paths is long. */
+const FILE_BODY = MAX_WRITE_BYTES * 6 + 4096;
+const PATHS_BODY = MAX_PATHS * 1100;
+
+function step<S extends z.ZodRawShape>(
+    shape: S,
+    run: (session: SessionView, input: z.infer<z.ZodObject<S>>) => Promise<unknown>,
+    maxBody?: number
+) {
+    return actionRoute(
+        z.object({ sessionId: z.string().uuid(), input: z.object(shape) }),
+        async ({ sessionId, input }) => {
+            const user = await requirePermission("agents.manage");
+            const session = await getSession(sessionId, user.id);
+            return session
+                ? run(session, input as z.infer<z.ZodObject<S>>)
+                : { ok: false, problem: "missing" };
+        },
+        { maxBody }
+    );
+}
+
+const STEPS: Record<string, (request: Request) => Promise<Response>> = {
+    write: step(
+        {
+            path,
+            // Characters, which are never more than the bytes counted later.
+            text: z.string().max(MAX_WRITE_BYTES),
+            version: z.string().min(1).max(100),
+            force: z.boolean()
+        },
+        checkout.writeSessionFile,
+        FILE_BODY
+    ),
+    folder: step({ path }, (session, input) => checkout.makeSessionFolder(session, input.path)),
+    move: step({ from: path, to: path, copy: z.boolean() }, checkout.moveSessionPath),
+    delete: step(
+        { paths },
+        (session, input) => checkout.deleteSessionPaths(session, input.paths),
+        PATHS_BODY
+    ),
+    committed: step({ path }, (session, input) => readCommittedFile(session.id, input.path)),
+    search: step(
+        {
+            text: z.string().min(1).max(500).refine((text) => !/[\n\0]/.test(text)),
+            where: z.string().max(500),
+            matchCase: z.boolean(),
+            word: z.boolean(),
+            regexp: z.boolean()
+        },
+        checkout.searchSession
+    ),
+    status: step({}, (session) => checkout.sessionGitStatus(session)),
+    paths: step({ step: z.enum(GIT_STEPS), paths }, checkout.gitPaths, PATHS_BODY),
+    commit: step(
+        { message: z.string().trim().min(1).max(10_000), all: z.boolean(), amend: z.boolean() },
+        checkout.commitSession
+    ),
+    sync: step({ step: z.enum(SYNC_STEPS) }, (session, input) =>
+        checkout.syncSession(session, input.step)
+    )
+};
+
+export async function POST(
+    request: Request,
+    { params }: { params: Promise<{ op: string }> }
+): Promise<Response> {
+    const { op } = await params;
+    const run = Object.hasOwn(STEPS, op) ? STEPS[op] : undefined;
+    // i18n-ignore: a status body no screen shows
+    if (!run) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return run(request);
+}

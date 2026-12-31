@@ -263,6 +263,9 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
         ["modelPicker", "codeComposer", "polar.code", ["Alt+m"]],
         ["toggleHistory", "codePanels", "polar.code", ["Alt+b"]],
         ["toggleWorkspace", "codePanels", "polar.code", ["Alt+w"]],
+        ["goTo", "codePanels", "polar.code", ["Mod+p"]],
+        ["findInFiles", "codePanels", "polar.code", ["Mod+Shift+f"]],
+        ["sourceControl", "codePanels", "polar.code", ["Alt+g"]],
         // The tabs of Polar's page. A browser keeps Ctrl+T/W/Tab for its own.
         ["newTab", "codeTabs", "polar.code", ["Alt+t"]],
         ["closeTab", "codeTabs", "polar.code", ["Alt+Shift+w"]],

@@ -8,20 +8,25 @@
 
 import * as ui from "@polaris/ui";
 import { STRIP_BUTTON } from "./tab-strip";
+import { GitPanel } from "./git-panel";
 import { FileExplorer } from "./file-explorer";
+import { ContentSearch } from "./content-search";
+import { fileKey, goToLine } from "@/lib/polar/workbench/file-drafts";
 import { useSessionFeed } from "./session-feed";
 import type { TabTarget } from "@/lib/polar/workbench/layout";
 import { useCodeTheme } from "@/components/polar/polar-display";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { SessionPane } from "@/components/polar/polar-code-workspace";
-import { FileBox, FolderTree, GitBranch, GitCompare, GitPullRequest, PanelRight } from "lucide-react";
+import { FileBox, FolderTree, GitBranch, GitCommitHorizontal, FileDiff, GitPullRequest, PanelRight, Search } from "lucide-react";
 
-export const DOCK_VIEWS = ["files", "changes", "pull", "artifacts"] as const;
+export const DOCK_VIEWS = ["files", "find", "git", "changes", "pull", "artifacts"] as const;
 export type DockView = (typeof DOCK_VIEWS)[number];
 
 const ICONS = {
     files: FolderTree,
-    changes: GitCompare,
+    find: Search,
+    git: GitCommitHorizontal,
+    changes: FileDiff,
     pull: GitPullRequest,
     artifacts: FileBox
 } as const;
@@ -32,6 +37,7 @@ export function WorkbenchDock({
     view,
     onView,
     onOpen,
+    onMoved,
     onHide
 }: {
     /** The session on screen; null while a chat is. */
@@ -40,7 +46,9 @@ export function WorkbenchDock({
     file: string | null;
     view: DockView;
     onView: (view: DockView) => void;
-    onOpen: (target: TabTarget, preview: boolean) => void;
+    onOpen: (target: TabTarget, how: { preview: boolean; beside?: boolean }) => void;
+    /** A file or folder of the session was moved, or with null deleted. */
+    onMoved: (sessionId: string, from: string, to: string | null) => void;
     onHide: () => void;
 }) {
     const t = useTranslations("polar");
@@ -48,6 +56,7 @@ export function WorkbenchDock({
     const { thread, failed } = useSessionFeed(sessionId, true);
     const session = thread?.view ?? null;
     const branch = thread?.session.branch ?? "";
+    const stamp = JSON.stringify(thread?.lastEdit ?? null);
     return (
         <div data-code-theme={theme} className="flex h-full min-h-0 min-w-0 flex-col bg-muted">
             <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border px-2 [@media(pointer:coarse)]:h-12">
@@ -122,8 +131,30 @@ export function WorkbenchDock({
                             key={sessionId}
                             sessionId={sessionId}
                             live={thread!.session.live}
+                            stamp={stamp}
                             active={file}
-                            onOpen={(path, keep) => onOpen({ kind: "file", sessionId, path }, !keep)}
+                            onOpen={(path, { keep, beside }) =>
+                                onOpen({ kind: "file", sessionId, path }, { preview: !keep, beside })
+                            }
+                            onMoved={(from, to) => onMoved(sessionId, from, to)}
+                        />
+                    ) : view === "find" ? (
+                        <ContentSearch
+                            key={sessionId}
+                            sessionId={sessionId}
+                            live={thread!.session.live}
+                            onOpen={(path, line, keep) => {
+                                goToLine(fileKey(sessionId, path), line);
+                                onOpen({ kind: "file", sessionId, path }, { preview: !keep });
+                            }}
+                        />
+                    ) : view === "git" ? (
+                        <GitPanel
+                            key={sessionId}
+                            sessionId={sessionId}
+                            live={thread!.session.live}
+                            stamp={stamp}
+                            onOpen={(target, preview) => onOpen(target, { preview })}
                         />
                     ) : (
                         <div key={`${sessionId}-${view}`} className="min-h-0 flex-1 overflow-hidden px-3 pb-3">

@@ -1,0 +1,67 @@
+/** Working on a session's checkout from the browser: one call per step of
+ *  `/api/agents/sessions/checkout`. Each rejects when it could not be asked. */
+
+import { sendAction } from "@/lib/poll-fetch";
+import type * as checkout from "@/lib/agents/session-checkout";
+import type { SearchInput } from "@/lib/agents/checkout-search";
+import type { CommittedFile } from "@/lib/agents/session-files";
+import type { GitStep, SyncStep } from "@/lib/agents/checkout-scripts";
+
+/** The session is not this account's, or is gone. */
+type Missing = { readonly ok: false; readonly problem: "missing" };
+type Done = checkout.CheckoutAnswer<object> | Missing;
+/** Why a step was not done; "offline" is that Polaris itself did not answer. */
+export type StepProblem = checkout.CheckoutProblem | "missing" | "changed" | "refused" | "offline";
+/** How a step went, as the screens read it. */
+export interface StepAnswer {
+    readonly ok: boolean;
+    readonly problem?: StepProblem;
+    /** What git or a hook answered. */
+    readonly said?: string;
+}
+
+const ask = <T>(op: string, sessionId: string, input: object, signal?: AbortSignal) =>
+    sendAction<T | Missing>(`/api/agents/sessions/checkout/${op}`, { sessionId, input }, signal);
+
+export const writeFile = (
+    sessionId: string,
+    input: { path: string; text: string; version: string; force: boolean }
+) => ask<checkout.WriteAnswer>("write", sessionId, input);
+
+/** Written as a file that must not exist yet. */
+export const makeFile = (sessionId: string, path: string) =>
+    writeFile(sessionId, { path, text: "", version: "-", force: false });
+
+export const makeFolder = (sessionId: string, path: string): Promise<Done> =>
+    ask("folder", sessionId, { path });
+
+export const movePath = (
+    sessionId: string,
+    input: { from: string; to: string; copy: boolean }
+): Promise<Done> => ask("move", sessionId, input);
+
+export const deletePaths = (sessionId: string, paths: readonly string[]): Promise<Done> =>
+    ask("delete", sessionId, { paths });
+
+export const committedFile = (sessionId: string, path: string, signal?: AbortSignal) =>
+    ask<CommittedFile>("committed", sessionId, { path }, signal);
+
+export const searchFiles = (sessionId: string, input: SearchInput, signal?: AbortSignal) =>
+    ask<Awaited<ReturnType<typeof checkout.searchSession>>>("search", sessionId, input, signal);
+
+export const gitStatus = (sessionId: string, signal?: AbortSignal) =>
+    ask<Awaited<ReturnType<typeof checkout.sessionGitStatus>>>("status", sessionId, {}, signal);
+
+export const gitPaths = (
+    sessionId: string,
+    step: GitStep,
+    paths: readonly string[]
+): Promise<Done> => ask("paths", sessionId, { step, paths });
+
+export const commit = (
+    sessionId: string,
+    input: { message: string; all: boolean; amend: boolean }
+) => ask<checkout.CommitAnswer>("commit", sessionId, input);
+
+export const sync = (sessionId: string, step: SyncStep): Promise<Done> =>
+    ask("sync", sessionId, { step });

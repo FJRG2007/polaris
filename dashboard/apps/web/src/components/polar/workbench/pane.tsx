@@ -11,7 +11,7 @@
 import { createPortal } from "react-dom";
 import type { ModelChoice } from "@/lib/polar/shared";
 import type { PolarCodeAccess } from "@/lib/polar/code";
-import type { PickedElement } from "@/lib/agents/preview-picker";
+import type { Picked } from "@/lib/agents/preview-picker";
 import { cn } from "@polaris/ui";
 import { SlidersHorizontal } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
@@ -122,10 +122,10 @@ export function takeHanded(tabId: string): Handed | null {
     return what;
 }
 
-type Pick = (element: PickedElement) => void;
+type Pick = (picked: Picked) => void;
 const picking = new Map<string, Set<Pick>>();
 
-/** Hears what is picked in a session's preview, whichever tab it is in. */
+/** Hears what is picked in a session's preview or its files, whichever tab it is in. */
 export function onSessionPick(sessionId: string, pick: Pick): () => void {
     const list = picking.get(sessionId) ?? new Set<Pick>();
     picking.set(sessionId, list.add(pick));
@@ -136,8 +136,8 @@ export function onSessionPick(sessionId: string, pick: Pick): () => void {
 }
 
 /** False when no open thread of the session was there to take it. */
-export function pickForSession(sessionId: string, element: PickedElement): boolean {
+export function pickForSession(sessionId: string, picked: Picked): boolean {
     const list = picking.get(sessionId);
-    list?.forEach((pick) => pick(element));
+    list?.forEach((pick) => pick(picked));
     return Boolean(list?.size);
 }
