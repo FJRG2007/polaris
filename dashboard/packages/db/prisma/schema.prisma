@@ -10399,6 +10399,7 @@ model UserModelKey {
     user         User?                  @relation(fields: [userId], references: [id], onDelete: Cascade)
     org          Organization?          @relation(fields: [orgId], references: [id], onDelete: Cascade)
     budgetAlerts ModelKeyBudgetAlert[]
+    planUsage    PolarPlanUsage?
 
     @@unique([userId, name])
     @@unique([userId, provider, secretFingerprint])
@@ -25186,4 +25187,21 @@ model ArcadeProfile {
     leaderboardHidden Boolean @default(false)
 
     user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// The last plan usage read for one of a person's own accounts, and two weeks of
+// samples of it (`lib/polar/plan-usage`).
+model PolarPlanUsage {
+    keyId      String       @id @db.Uuid
+    key        UserModelKey @relation(fields: [keyId], references: [id], onDelete: Cascade)
+    userId     String       @db.Uuid
+    provider   String
+    reading    Json?
+    history    Json         @default("[]")
+    checkedAt  DateTime?
+    nextReadAt DateTime
+    viewedAt   DateTime
+    failures   Int          @default(0)
+
+    @@index([nextReadAt])
 }

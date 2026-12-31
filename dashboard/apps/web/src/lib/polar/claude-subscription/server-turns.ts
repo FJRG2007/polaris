@@ -121,6 +121,16 @@ function park(turnId: string, turn: ServerTurn): void {
     turn.parked.unref?.();
 }
 
+/** Keep a turn's rate limit for the usage screens. Never fails the turn. */
+async function notePlanLimit(userId: string, account: string | undefined, info: unknown): Promise<void> {
+    try {
+        const { noteClaudeRateEvent } = await import("@/lib/polar/plan-usage/service");
+        await noteClaudeRateEvent(userId, account, info);
+    } catch (error) {
+        console.warn("[plan-usage] could not keep a turn's limit:", error instanceof Error ? error.message : "unknown");
+    }
+}
+
 /** Drive the SDK for one turn, pushing every event onto the turn's queue. */
 async function drive(turnId: string, turn: ServerTurn, input: ServerTurnInput, deps: ServerTurnDeps): Promise<void> {
     const emit = (event: ChatEvent) => {
@@ -163,6 +173,9 @@ async function drive(turnId: string, turn: ServerTurn, input: ServerTurnInput, d
         };
         const state = { streamed: false };
         for await (const message of ready.sdk.query({ prompt: chatPrompt(input.messages), options })) {
+            const limit = message as { type?: unknown; rate_limit_info?: unknown };
+            // What is left of the plan, as Claude Code saw it on this turn.
+            if (limit.type === "rate_limit_event") void notePlanLimit(input.userId, input.account, limit.rate_limit_info);
             for (const event of mapClaudeMessage(message as Parameters<typeof mapClaudeMessage>[0], state)) emit(bounded(event));
         }
         emit(turn.cancelled ? { kind: "finish", reason: "cancelled" } : { kind: "finish", reason: "stop" });

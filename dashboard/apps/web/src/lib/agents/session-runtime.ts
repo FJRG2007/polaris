@@ -593,6 +593,7 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
         hookSettings: JSON.stringify(
             claudeHookSettings(`${stateDirFor(session)}/hook.sh`, {
                 headless: headless !== "",
+                reportLimits: agent.cli.id === "claude" && headless === "",
                 memoryDir,
                 workflowSize: sizing?.workflowSize ?? null,
                 userHooks: userHooks.map((source) => source.config),
