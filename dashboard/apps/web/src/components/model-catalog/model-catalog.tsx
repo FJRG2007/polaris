@@ -194,7 +194,7 @@ export function ModelCatalog({
                 <div className="flex min-w-0 flex-1 flex-col gap-3">
                     {/* The strip above it covers the page's own padding, where the
                         list would otherwise show over the search as it scrolls. */}
-                    <div className="sticky top-0 z-10 flex min-w-0 flex-col gap-2 bg-background py-2 before:absolute before:inset-x-0 before:bottom-full before:h-6 before:bg-background">
+                    <div className="sticky top-0 z-10 flex min-w-0 flex-col gap-2 bg-background py-2 before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-background">
                         <SegmentedControl
                             aria-label={t("place.title")}
                             className="self-start"

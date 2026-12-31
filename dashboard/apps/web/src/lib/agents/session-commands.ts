@@ -505,7 +505,9 @@ const PREPARE_WORKTREE = [
     // Fetched while the message was typed: only what was pushed since is left.
     "polaris_ready=no",
     'if [ "$polaris_early" = "yes" ] && [ -d "$POLARIS_WORKDIR/.git" ]; then',
-    '  if git -C "$POLARIS_WORKDIR" -c http.extraHeader="$GIT_AUTH_HEADER" fetch -q --depth 50 origin "$([ -n "$POLARIS_BASE_REF" ] && printf %s "$POLARIS_BASE_REF" || echo HEAD)" && git -C "$POLARIS_WORKDIR" reset -q --hard FETCH_HEAD; then',
+    '  polaris_ref="$POLARIS_BASE_REF"',
+    '  [ -n "$polaris_ref" ] || polaris_ref=HEAD',
+    '  if git -C "$POLARIS_WORKDIR" -c http.extraHeader="$GIT_AUTH_HEADER" fetch -q --depth 50 origin "$polaris_ref" && git -C "$POLARIS_WORKDIR" reset -q --hard FETCH_HEAD; then',
     "    polaris_ready=yes",
     "  else",
     '    rm -rf "$POLARIS_WORKDIR"',
