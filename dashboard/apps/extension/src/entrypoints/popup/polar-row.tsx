@@ -9,6 +9,7 @@
 import { useWords } from "./words";
 import * as polar from "@/lib/polar-panel";
 import { useEffect, useState } from "react";
+import type { SignInGrant } from "@/lib/polar-sign-in";
 import { askBackground, type VaultStatus } from "@/lib/messages";
 
 interface Front {
@@ -78,6 +79,11 @@ export function PolarRow({
     );
 }
 
+interface Held {
+    readonly sites: readonly string[];
+    readonly signIns: readonly SignInGrant[];
+}
+
 /**
  * The sites Polar may always use in this browser (`lib/polar-browser.ts`),
  * each withdrawn in one press. Nothing to switch on: Polar asks for a site the
@@ -86,7 +92,7 @@ export function PolarRow({
  */
 export function PolarBrowserRow(): React.JSX.Element | null {
     const t = useWords();
-    const [state, setState] = useState<{ sites: readonly string[] } | null>(null);
+    const [state, setState] = useState<Held | null>(null);
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
@@ -100,7 +106,7 @@ export function PolarBrowserRow(): React.JSX.Element | null {
     /** Sends a change; on a refusal or no answer, puts `previous` back and says why. */
     const send = (
         request: Parameters<typeof askBackground>[0],
-        previous: { sites: readonly string[] }
+        previous: Held
     ) => {
         setError(null);
         void askBackground(request)
@@ -115,10 +121,11 @@ export function PolarBrowserRow(): React.JSX.Element | null {
             });
     };
 
-    if (!state || state.sites.length === 0) return null;
+    if (!state || (state.sites.length === 0 && state.signIns.length === 0)) return null;
     return (
         <div>
-            <div className="section-text" style={{ padding: "0 0 4px" }}>
+            {state.sites.length > 0 ? (
+            <><div className="section-text" style={{ padding: "0 0 4px" }}>
                 <span className="strong">{t("polar.browserSitesTitle")}</span>
                 <span className="muted small">{t("polar.browserSitesHint")}</span>
             </div>
@@ -147,7 +154,10 @@ export function PolarBrowserRow(): React.JSX.Element | null {
                             title={t("polar.browserForgetSite", { site })}
                             onClick={() => {
                                 // Gone at once, put back if the worker did not take it.
-                                setState({ sites: state.sites.filter((entry) => entry !== site) });
+                                setState({
+                                    ...state,
+                                    sites: state.sites.filter((entry) => entry !== site)
+                                });
                                 send({ kind: "forgetPolarSites", site }, state);
                             }}
                         >
@@ -155,7 +165,69 @@ export function PolarBrowserRow(): React.JSX.Element | null {
                         </button>
                     </li>
                 ))}
-            </ul>
+            </ul></>
+            ) : null}
+            {state.signIns.length > 0 ? (
+                <>
+                    <div className="section-text" style={{ padding: "8px 0 4px" }}>
+                        <span className="strong">{t("polar.signInGrantsTitle")}</span>
+                        <span className="muted small">{t("polar.signInGrantsHint")}</span>
+                    </div>
+                    <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
+                        {state.signIns.map((grant) => {
+                            const site = new URL(grant.origin).host;
+                            const forget = t("polar.signInForget", { site, item: grant.label });
+                            return (
+                                <li
+                                    key={`${grant.asker} ${grant.origin} ${grant.item}`}
+                                    className="small"
+                                    style={{
+                                        display: "flex",
+                                        alignItems: "center",
+                                        gap: 8,
+                                        minHeight: 28
+                                    }}
+                                >
+                                    <span
+                                        style={{
+                                            minWidth: 0,
+                                            flex: 1,
+                                            overflow: "hidden",
+                                            textOverflow: "ellipsis",
+                                            whiteSpace: "nowrap"
+                                        }}
+                                        title={`${site} - ${grant.label}`}
+                                    >
+                                        {site} <span className="muted">{grant.label}</span>
+                                    </span>
+                                    <button
+                                        className="link"
+                                        aria-label={forget}
+                                        title={forget}
+                                        onClick={() => {
+                                            setState({
+                                                ...state,
+                                                signIns: state.signIns.filter((one) => one !== grant)
+                                            });
+                                            send(
+                                                {
+                                                    kind: "forgetPolarSignIn",
+                                                    asker: grant.asker,
+                                                    origin: grant.origin,
+                                                    item: grant.item
+                                                },
+                                                state
+                                            );
+                                        }}
+                                    >
+                                        {t("polar.browserForget")}
+                                    </button>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </>
+            ) : null}
             {error ? (
                 <p
                     className="muted small"

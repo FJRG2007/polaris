@@ -1,5 +1,6 @@
 {
     "app": {
+        "usePolar": "<who>{self, select, yes {You} other {{actor}}}</who> <what>had {agent} sign in to {site}</what>",
         "anotherVault": "Another vault",
         "confirmDelete": {
             "title": "Delete \"{name}\" for good?",

@@ -54,8 +54,16 @@ export class RefTable {
     }
 }
 
+/** What the vault typed into this box, as the filler marked it (`typeIntoPage`
+ *  in the worker, which runs in the same isolated world). The mark stays on the
+ *  box whatever the page turns its type into. */
+function filledAs(element: Element): "password" | "value" | undefined {
+    return (element as Element & { __polarisFilled?: "password" | "value" }).__polarisFilled;
+}
+
 /** Whether a box holds a password, however the page marked it. */
 export function isPasswordBox(element: Element): boolean {
+    if (filledAs(element) === "password") return true;
     if (element.tagName !== "INPUT") return false;
     const input = element as HTMLInputElement;
     if ((input.getAttribute("type") ?? "").toLowerCase() === "password") return true;
@@ -142,6 +150,8 @@ function describe(element: Element, refs: RefTable): BrowserElement {
         name: nameOf(element)
     };
     if (isPasswordBox(element)) return { ...entry, password: true };
+    // Filled from the vault: there, never what it says.
+    if (filledAs(element)) return entry;
     if (element.tagName === "A") {
         const href = (element as HTMLAnchorElement).href;
         if (href && /^https?:/i.test(href)) return { ...entry, href: href.slice(0, 2048) };
@@ -181,6 +191,9 @@ export function readText(
 ): { text: string; truncated: boolean } | null {
     let root: Element | null = doc.body;
     if (selector) {
+        // A selector on a box's value answers guesses about it one letter at a
+        // time, and an escape can spell the word another way.
+        if (/\\|\[[^\]]*value/i.test(selector)) return null;
         try {
             root = doc.querySelector(selector);
         } catch {

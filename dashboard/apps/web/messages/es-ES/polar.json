@@ -457,6 +457,8 @@
         "batchDeny": "No a todos"
     },
     "permissionMode": {
+        "signInTitle": "Entrar con tu bóveda",
+        "signInHint": "Modos en los que Polar puede entrar. Tu navegador te pregunta antes.",
         "label": "Modo de permisos",
         "switch": "Cambiar el modo de permisos (Mayús+Tab)",
         "modes": {
@@ -1001,6 +1003,7 @@
             "hooks": "Hooks"
         },
         "browserSites": {
+            "signsIn": "Entra",
             "title": "Tu navegador",
             "intro": "Sitios que Polar usa en tu navegador sin preguntar. Pregunta por cualquier otro.",
             "empty": "Aún no hay sitios. Polar pregunta la primera vez.",
@@ -1865,6 +1868,8 @@
         "snowballing": "Amasando nieve"
     },
     "web": {
+        "signingInStep": "Entrando",
+        "signedInStep": "Acceso",
         "toggle": "Buscar en la web",
         "searched": "Buscó en la web",
         "reading": "Leyendo {site}",
@@ -6391,6 +6396,8 @@
         }
     },
     "alwaysOn": {
+        "signIn": "Entrar con tu bóveda",
+        "signInHint": "Tu navegador pregunta antes.",
         "title": "Agentes",
         "none": "Crea un agente que trabaje mientras no estás",
         "loadFailed": "No se pudo cargar. Reintentar",

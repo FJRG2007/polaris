@@ -10,6 +10,7 @@ import { NextResponse } from "next/server";
 import { polarCaller } from "@/lib/polar/access";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { autoCategorySchema, permissionModeSchema } from "@/lib/polar/permission-mode";
+import { signInOffModes, setSignInOffModes } from "@/lib/polar/sign-in-switch";
 import { permissionView, setPermissions, type PermissionView } from "@/lib/polar/permission-store";
 
 export const dynamic = "force-dynamic";
@@ -17,12 +18,14 @@ export const dynamic = "force-dynamic";
 const patchSchema = z
     .object({
         mode: permissionModeSchema.optional(),
-        categories: z.array(autoCategorySchema).max(20).optional()
+        categories: z.array(autoCategorySchema).max(20).optional(),
+        signInOff: z.array(permissionModeSchema).max(10).optional()
     })
     .strict();
 
-function viewJson(view: PermissionView) {
+async function viewJson(userId: string, view: PermissionView) {
     return {
+        signInOff: await signInOffModes(userId),
         mode: view.mode,
         cap: view.cap,
         categories: view.categories,
@@ -37,7 +40,7 @@ function viewJson(view: PermissionView) {
 export async function GET(): Promise<Response> {
     const user = await polarCaller();
     if (user instanceof NextResponse) return user;
-    return NextResponse.json(viewJson(await permissionView(user.id)));
+    return NextResponse.json(await viewJson(user.id, await permissionView(user.id)));
 }
 
 export async function PATCH(request: Request): Promise<Response> {
@@ -48,7 +51,9 @@ export async function PATCH(request: Request): Promise<Response> {
     if (!limited.ok) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
     const body = patchSchema.safeParse(await request.json().catch(() => null));
     if (!body.success) return NextResponse.json({ error: "invalid" }, { status: 400 });
-    const saved = await setPermissions(user.id, body.data);
+    const { signInOff, ...change } = body.data;
+    const saved = await setPermissions(user.id, change);
     if (saved === "above_cap") return NextResponse.json({ error: "above_cap" }, { status: 403 });
-    return NextResponse.json(viewJson(saved));
+    if (signInOff) await setSignInOffModes(user.id, signInOff);
+    return NextResponse.json(await viewJson(user.id, saved));
 }
