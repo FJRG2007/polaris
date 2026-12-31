@@ -125,6 +125,7 @@
     "dashboard/apps/web/src/app/m/page.tsx": "meetings entry page; every room needs its own link",
     "dashboard/apps/web/src/app/n/[token]/page.tsx": "shared note page: token in the path is the credential",
     "dashboard/apps/web/src/app/oauth/2fa/page.tsx": "sign-in step: holds only the half-signed-in state",
+    "dashboard/apps/web/src/app/oauth/app-passkey/page.tsx": "the iPhone app's passkey sheet: static, reads nothing and opens no session",
     "dashboard/apps/web/src/app/oauth/accept-invite/page.tsx": "invite page: invite token",
     "dashboard/apps/web/src/app/oauth/devices-in-use/page.tsx": "sign-in step: holds only the half-signed-in state",
     "dashboard/apps/web/src/app/oauth/guest-network/page.tsx": "guest portal password screen: needs the signed ticket of one device on one network, opens no session",
