@@ -175,7 +175,7 @@ describe("create_pull_request_review", () => {
     const open = {
       isResolved: false,
       path: "cart.js",
-      comments: { nodes: [{ body: inline(first.sent)[0]!.body, author: { login: "polaris[bot]" } }] },
+      comments: { nodes: [{ body: inline(first.sent)[0]!.body, author: { login: "polaris-acme", __typename: "Bot" } }] },
     };
     const again = harness({ threads: [open] });
     await again.review(post([finding({ line: 6 }), finding({ line: 6, title: "New one" })]));
@@ -215,7 +215,7 @@ describe("a finding somebody thumbed down", () => {
       isResolved: true,
       path: "cart.js",
       comments: {
-        nodes: [{ body, author: { login: "polaris[bot]" }, reactions: { totalCount: down } }],
+        nodes: [{ body, author: { login: "polaris-acme", __typename: "Bot" }, reactions: { totalCount: down } }],
       },
     });
     const again = harness({ threads: [thread(dismissed!.body, 1), thread(fixed!.body, 0)] });
