@@ -23,6 +23,10 @@
             "types": "./src/lib/use-zoom-pan.ts",
             "import": "./src/lib/use-zoom-pan.ts"
         },
+        "./qr-input": {
+            "types": "./src/lib/qr-input.ts",
+            "import": "./src/lib/qr-input.ts"
+        },
         "./clipboard": {
             "types": "./src/lib/clipboard.ts",
             "import": "./src/lib/clipboard.ts"

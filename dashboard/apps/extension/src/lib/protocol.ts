@@ -355,6 +355,7 @@ export interface NewLogin {
     readonly login: {
         readonly username: string | null;
         readonly password: string | null;
+        readonly totp?: string;
         readonly uris?: readonly { readonly uri: string; readonly match: number | null }[];
     };
 }

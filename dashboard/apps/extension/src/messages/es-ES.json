@@ -319,6 +319,14 @@
         }
     },
     "inline": {
+        "totpSave": "Guardar código de {name} en Polaris",
+        "totpAddsTo": "Se añade al acceso {name}.",
+        "totpReplaces": "Cambia la clave de {name}.",
+        "totpAsNew": "Se guarda como nuevo.",
+        "totpWithLogin": "Se guarda con el acceso escrito.",
+        "totpNewItem": "Nuevo",
+        "totpSaved": "Ya en Polaris",
+        "totpFill": "Poner código",
         "marks": {
             "login": "Rellenar desde Polaris",
             "generate": "Generar una contraseña con Polaris",

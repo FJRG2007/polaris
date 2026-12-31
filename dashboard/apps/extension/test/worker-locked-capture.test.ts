@@ -106,6 +106,19 @@ async function loginCipher(key: SymmetricKey, username: string, password: string
     };
 }
 
+/** Keep what is saved to the vault. */
+function recordSaves(): Record<string, any>[] {
+    const posted: Record<string, any>[] = [];
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input) === `${ORIGIN}/vault/api/ciphers` && init?.method === "POST") {
+            posted.push(JSON.parse(String(init.body)));
+            return Promise.resolve(new Response("{}"));
+        }
+        return server(input);
+    });
+    return posted;
+}
+
 function offerOf(reply: Reply) {
     return reply.ok && "offer" in reply ? reply.offer : null;
 }
@@ -183,5 +196,34 @@ describe("a login submitted with the vault locked", () => {
         await connected();
         await fakeBrowser.storage.local.set({ "blocked.hosts": ["shop.example.org"] });
         expect(offerOf(await ask(SUBMITTED))?.kind).toBe("none");
+    });
+});
+
+describe("a login that waited for the unlock", () => {
+    it("is saved after the worker restarts and the sign-in has moved on", async () => {
+        await connected();
+        const posted = recordSaves();
+        await ask(SUBMITTED);
+        // The worker is recycled while the unlock window is open.
+        fakeBrowser.runtime.onMessage.removeAllListeners();
+        vi.resetModules();
+        await import("../src/entrypoints/background");
+        await unlock();
+        // Weighed by the unlock itself: no page had to ask again.
+        await vi.waitFor(async () => {
+            const held = await fakeBrowser.storage.session.get("vault.capture");
+            expect(held["vault.capture"]).toBeTruthy();
+        });
+        const moved = { tabId: 7, url: "https://app.shop.example.org/mfa" };
+        expect(offerOf(await ask({ kind: "pendingCapture" }, moved))?.kind).toBe("save");
+        expect((await ask({ kind: "saveCaptured" }, moved)).ok).toBe(true);
+        expect(posted).toHaveLength(1);
+    });
+
+    it("never reaches local storage", async () => {
+        await connected();
+        await ask(SUBMITTED);
+        const local = JSON.stringify(await fakeBrowser.storage.local.get(null));
+        expect(local).not.toContain(SUBMITTED.kind === "captured" ? SUBMITTED.password : "");
     });
 });

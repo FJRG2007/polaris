@@ -739,6 +739,8 @@
         "keyHint": "Escanéala o escríbela en otra app de autenticación."
     },
     "qr": {
+        "unreachable": "Ese sitio no deja leer su imagen desde aquí. Copia la imagen y pégala.",
+        "notAuthenticator": "La imagen no tiene un QR de autenticación.",
         "intro": "{surface, select, app {Apunta la cámara al cuadrado que muestra el sitio, pega una captura con Ctrl+V o elige la imagen. Nada de ello sale de esta app.} other {Apunta la cámara al cuadrado que muestra el sitio, pega una captura con Ctrl+V o elige la imagen. Nada de ello sale de este navegador.}}",
         "noCamera": "Aquí la cámara no está disponible. Los navegadores solo la permiten en una dirección segura (https): sube una captura del código.",
         "notFound": "No se encontró ningún código en esa imagen. Suele bastar con recortarla más.",

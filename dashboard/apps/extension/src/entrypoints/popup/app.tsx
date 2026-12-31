@@ -1533,7 +1533,7 @@ function TotpCell({
         const ask = async (): Promise<void> => {
             const reply = await askBackground({ kind: "totpNow", id });
             if (!alive) return;
-            if (reply.ok && "code" in reply) {
+            if (reply.ok && "remaining" in reply) {
                 setCode(reply.code);
                 setLeft(reply.remaining);
             } else {

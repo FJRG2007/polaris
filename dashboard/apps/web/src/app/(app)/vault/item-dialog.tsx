@@ -16,7 +16,9 @@ import { useEffect, useState } from "react";
 import { useVaultSession } from "./vault-session";
 import { useVaultCollections } from "./use-vault-collections";
 import { PasswordGenerator, generate } from "@/components/password-generator";
+import { readQr } from "@polaris/ui/qr-input";
 import { QrScanPanel, useQrScanTitle } from "./qr-scan";
+import { qrReaders, useQrDrop } from "@/components/qr-drop";
 import { RecoveryCodes } from "./recovery-codes";
 import { PasswordState } from "@/components/password-state";
 import {
@@ -144,6 +146,8 @@ function filledContacts(contacts: core.ExtraContacts): core.ExtraContacts {
     };
 }
 
+const isOtpauth = (text: string) => /^otpauth:\/\//i.test(text.trim());
+
 export function ItemDialog({
     item,
     folders,
@@ -172,6 +176,20 @@ export function ItemDialog({
     };
     const { vaults, vaultKeys } = useVaultSession();
     const [draft, setDraft] = useState<VaultItem>(emptyItem(core.CIPHER_LOGIN));
+    const [totpError, setTotpError] = useState("");
+    // Dropped or pasted straight onto the authenticator key, scanner or not.
+    const totpDrop = useQrDrop(isOtpauth, (drop) => {
+        setTotpError("");
+        void readQr(drop, isOtpauth, qrReaders).then((result) => {
+            if (result.ok) {
+                const totp = result.value.trim();
+                // Functional: the picture is read after other fields may have changed.
+                setDraft((prev) => ({ ...prev, login: { ...prev.login, totp } }));
+            } else if (result.reason === "unreachable") setTotpError(t("qr.unreachable"));
+            else if (result.reason === "notPicture") setTotpError(t("qr.notPicture"));
+            else setTotpError(t("qr.notAuthenticator"));
+        });
+    });
     const [generator, setGenerator] = useState(false);
     /** Whether the QR reader is open. Its own state rather than a route, because
      *  it belongs to the field beside it. */
@@ -224,6 +242,7 @@ export function ItemDialog({
     useEffect(() => {
         if (!item) return;
         const opened = openedAs(item);
+        setTotpError("");
         setDraft(opened.draft);
         setGenerator(false);
         setScanning(false);
@@ -469,6 +488,7 @@ export function ItemDialog({
                             <DialogTitle>{scanTitle}</DialogTitle>
                         </DialogHeader>
                         <QrScanPanel
+                            reject={(value) => (parseTotp(value) ? null : t("qr.notAuthenticator"))}
                             onFound={(value) => {
                                 // Whatever the square said, as it said it. An otpauth link
                                 // carries the issuer, the digits and the period as well as
@@ -736,7 +756,10 @@ export function ItemDialog({
                                     />
                                 </div>
                             ) : null}
-                            <div className="flex flex-col gap-1 text-sm">
+                            <div
+                                className={`flex flex-col gap-1 rounded-md text-sm ${totpDrop.over ? "outline-dashed outline-2 outline-offset-4 outline-primary" : ""}`}
+                                {...totpDrop.handlers}
+                            >
                                 <span>{t("item.totp")}</span>
                                 <div className="flex items-center gap-2">
                                     <Input
@@ -767,6 +790,11 @@ export function ItemDialog({
                                         {t("item.scan")}
                                     </Button>
                                 </div>
+                                {totpError ? (
+                                    <span role="alert" className="text-xs text-danger">
+                                        {totpError}
+                                    </span>
+                                ) : null}
                                 {draft.login.totp.trim() && !parseTotp(draft.login.totp) ? (
                                     // Said while it is being typed rather than
                                     // when the code fails to appear later: a key

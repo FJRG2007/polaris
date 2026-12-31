@@ -178,6 +178,9 @@ Polaris also appears inside that site's own pages:
   confirmation with it,
 - the mark beside a one-time-code box, which types the code for the item you
   pick,
+- on a page turning on two-factor, an offer to save its key: the QR is read
+  in the browser (or the key the page writes out), added to the login you
+  choose, and the first code is typed for you,
 - your identities on a sign-up, profile or address form. Each row shows what
   that identity has for the box you are in - its email on an email box, its
   street on an address box - so with a home and a work identity you pick the

@@ -8,6 +8,8 @@
  */
 
 import "../popup/style.css";
+import * as qr from "@polaris/ui/qr-input";
+import { qrReaders } from "@/lib/qr-decode";
 import jsQR from "jsqr";
 import { createRoot } from "react-dom/client";
 import { listenForTitles } from "@polaris/ui/title-tooltips";
@@ -29,6 +31,45 @@ function Scan(): React.JSX.Element {
     const video = useRef<HTMLVideoElement | null>(null);
     const [scanning, setScanning] = useState(true);
     const [note, setNote] = useState({ text: t("servers.transfer.scanStarting"), problem: false });
+
+    const [over, setOver] = useState(false);
+
+    // The list's QR as a picture: dropped on the tab or pasted into it, read here.
+    useEffect(() => {
+        const isList = (text: string): boolean => text.startsWith(HOST_LIST_PREFIX);
+        const take = async (event: Event, data: DataTransfer | null): Promise<void> => {
+            event.preventDefault();
+            setOver(false);
+            const read = await qr.readQr(qr.readDropData(data), isList, qrReaders);
+            if (!read.ok) {
+                setNote({ text: t("servers.transfer.scanWrongQr"), problem: true });
+                return;
+            }
+            setScanning(false);
+            setNote({ text: t("servers.transfer.scanReading"), problem: false });
+            const outcome = await importHosts(t, read.value);
+            setNote({ text: outcome.line, problem: !outcome.ok });
+        };
+        const onOver = (event: DragEvent): void => {
+            event.preventDefault();
+            setOver(true);
+        };
+        const onLeave = (event: DragEvent): void => {
+            if (!event.relatedTarget) setOver(false);
+        };
+        const onDrop = (event: DragEvent): void => void take(event, event.dataTransfer);
+        const onPaste = (event: ClipboardEvent): void => void take(event, event.clipboardData);
+        window.addEventListener("dragover", onOver);
+        window.addEventListener("dragleave", onLeave);
+        window.addEventListener("drop", onDrop);
+        window.addEventListener("paste", onPaste);
+        return () => {
+            window.removeEventListener("dragover", onOver);
+            window.removeEventListener("dragleave", onLeave);
+            window.removeEventListener("drop", onDrop);
+            window.removeEventListener("paste", onPaste);
+        };
+    }, [t]);
 
     useEffect(() => {
         if (!scanning) return;
@@ -101,7 +142,7 @@ function Scan(): React.JSX.Element {
     }, [scanning, t]);
 
     return (
-        <main className="stack scan-page">
+        <main className={over ? "stack scan-page scan-drop" : "stack scan-page"}>
             <h1 className="strong">{t("servers.transfer.scanTitle")}</h1>
             <video ref={video} className="scan-video" hidden={!scanning} muted playsInline />
             <p className={note.problem ? "problem inline" : "muted small"} role="status">

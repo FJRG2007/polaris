@@ -332,6 +332,17 @@ export type Request =
           readonly id: string;
           readonly field: "username" | "password" | "totp";
       }
+    /** A two-factor setup found on the page: its pictures, and the key it writes out. */
+    | {
+          readonly kind: "totpSeen";
+          readonly pictures: readonly string[];
+          readonly secret: string | null;
+      }
+    /** The setup still waiting on this page, if any. */
+    | { readonly kind: "totpPending" }
+    /** Somebody pressed Save on it: into the login it matches, or a new one. */
+    | { readonly kind: "totpSave"; readonly create: boolean }
+    | { readonly kind: "totpDismiss" }
     /** The current one-time code for an item, and how long it has left. */
     | { readonly kind: "totpNow"; readonly id: string }
     /**
@@ -596,7 +607,29 @@ export interface HostImport {
     readonly skipped: number;
 }
 
+/** What a page is told about a setup waiting on it. Never the key. */
+export interface TotpSetupOffer {
+    readonly state: "ready" | "locked" | "unlinked";
+    readonly issuer: string;
+    readonly account: string;
+    /** The saved login the key would go into, by name; null for a new one. */
+    readonly target: string | null;
+    /** That login already carries a different key. */
+    readonly replaces: boolean;
+    /** A new login would take the password just typed on this tab too. */
+    readonly withLogin: boolean;
+}
+
 export type Reply =
+    | { readonly ok: true; readonly setup: TotpSetupOffer | null }
+    | {
+          readonly ok: true;
+          readonly saved: true;
+          /** The login just typed went into the new item too. */
+          readonly withLogin: boolean;
+          /** The current code, or null for a counter-based key. */
+          readonly code: string | null;
+      }
     | {
           readonly ok: true;
           readonly launcher: { readonly entries: readonly LauncherEntry[]; readonly words: LauncherWords };
@@ -732,6 +765,12 @@ export const FROM_PAGE: ReadonlySet<Request["kind"]> = new Set([
     "secondStepCode",
     "continueSignIn",
     "openUnlock",
+    // A setup's key goes in and a name comes back; saving answers with the
+    // current code only.
+    "totpSeen",
+    "totpPending",
+    "totpSave",
+    "totpDismiss",
     "identities",
     "identity",
     "menuTarget",
