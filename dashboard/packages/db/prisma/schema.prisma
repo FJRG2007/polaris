@@ -556,6 +556,8 @@ model User {
     arcadeProfile      ArcadeProfile?
     polarRuleMatches PolarRuleMatch[]
     polarRuleGrants  PolarRuleGrant[]
+    reviewFindings ReviewFinding[]
+    reviewGuidance ReviewGuidance[]
 }
 
 // What somebody last searched for, so the panel opens on their own work.
@@ -25447,4 +25449,58 @@ model PolarRuleGrant {
 model PolarRuleState {
     id       Int @id
     revision Int @default(0)
+}
+
+// What a review said, per pull request, and what became of it.
+model ReviewFinding {
+    id        String    @id @default(uuid(7)) @db.Uuid
+    ownerId   String    @db.Uuid
+    // "github:owner/repo" or "gitlab:<project id>".
+    repoKey   String
+    prNumber  Int
+    path      String
+    // The hidden marker the finding carries on the pull request.
+    mark      String
+    title     String
+    severity  String?
+    // open | fixed | dismissed
+    state     String    @default("open")
+    // Why it was dismissed, when anybody said.
+    reason    String?
+    // A dismissal taken back: a thumbs down still on it no longer counts.
+    allowed   Boolean   @default(false)
+    createdAt DateTime  @default(now())
+    updatedAt DateTime  @updatedAt
+    closedAt  DateTime?
+
+    owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+    @@unique([ownerId, repoKey, prNumber, path, mark])
+    @@index([ownerId, repoKey, state, updatedAt])
+    @@index([ownerId, createdAt])
+}
+
+// A reply to a finding, suggested as guidance and read by reviews only once
+// somebody confirms it.
+model ReviewGuidance {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    ownerId   String   @db.Uuid
+    repoKey   String
+    // The reply's own id at the forge, so one reply is suggested once.
+    sourceId  String
+    prNumber  Int
+    path      String
+    title     String
+    reply     String
+    author    String
+    guidance  String?
+    // pending | saved | ignored
+    state     String   @default("pending")
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+    @@unique([ownerId, repoKey, sourceId])
+    @@index([ownerId, repoKey, state, createdAt])
 }

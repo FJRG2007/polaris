@@ -32,6 +32,8 @@ const STRING_KEYS = [
   // Polaris-only, server runs: progress and review findings for the pull
   // request's status comment, as JSON.
   "report",
+  // Polaris-only. What a review saw and posted, finding by finding, as JSON.
+  "reviewFindings",
   // Polaris-only. What the run turned out to be: the mode the agent chose, and
   // the commit it checked out, which may be newer than the one it was sent for.
   "mode",

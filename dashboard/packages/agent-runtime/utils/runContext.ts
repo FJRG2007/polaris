@@ -1,3 +1,4 @@
+import type { ReviewScope } from "./reviewScope.ts";
 import type { PushPermission, ShellPermission, XrepoConfig } from "../external.ts";
 import { apiFetch } from "./apiFetch.ts";
 import type { RepoContext } from "./github.ts";
@@ -85,6 +86,12 @@ export interface RepoSettings {
   // a Polaris field: findings are proven against the code before they are
   // posted. on unless the operator turned it off.
   verifyFindings: boolean;
+  // Polaris fields: which review this run is and where the last one stopped,
+  // the findings not to raise again, and the ones allowed again although a
+  // thumbs down is still on them. absent from an older control plane.
+  reviewScope?: ReviewScope | null | undefined;
+  dismissedFindings?: string[] | undefined;
+  allowedFindings?: string[] | undefined;
 }
 
 /**
