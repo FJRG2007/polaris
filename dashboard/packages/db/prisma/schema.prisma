@@ -74,6 +74,8 @@ model User {
     polarAgents       PolarAgent[]
     polarAgentDefaults PolarAgentDefault[]
     polarAttachments  PolarAttachment[]
+    polarMedia PolarMedia[]
+    polarMediaSettings PolarMediaSetting?
     polarMemories     PolarMemory[]
     polarPreference   PolarPreference?
     polarWorkbench    PolarWorkbench?
@@ -20989,9 +20991,62 @@ model PolarAttachment {
     connectionId String?
     path         String
     createdAt    DateTime     @default(now())
+    media        PolarMedia?
 
     @@index([userId, createdAt])
     @@index([threadId, createdAt])
+}
+
+// One version of a picture or video Polar made, or a picture somebody attached
+// and then edited (lib/polar/media). The file is a PolarAttachment, so who may
+// read it, and what deletes it, are the chat's own rules.
+model PolarMedia {
+    id            String           @id @db.Uuid
+    userId        String           @db.Uuid
+    user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+    // The first version of the chain this one belongs to.
+    rootId        String           @db.Uuid
+    parentId      String?          @db.Uuid
+    // The newest version of its chain, which is what the library lists.
+    head          Boolean          @default(false)
+    // Made by an answer in a chat, which keeps showing what it made; a version
+    // made in the editor replaces the one it came from on its card.
+    inChat        Boolean          @default(false)
+    threadId      String?          @db.Uuid
+    attachmentId  String?          @unique @db.Uuid
+    attachment    PolarAttachment? @relation(fields: [attachmentId], references: [id], onDelete: Cascade)
+    // "image" or "video".
+    kind          String
+    // "generate", "edit" or "upload".
+    operation     String
+    // "running", "done", "failed" or "cancelled".
+    status        String
+    provider      String
+    model         String
+    prompt        String
+    aspect        String?
+    seconds       Int?
+    progress      Int?
+    failure       String?
+    // The provider's own job id, to take a video up again after a restart.
+    providerJobId String?
+    costUsd       Float?
+    createdAt     DateTime         @default(now())
+    updatedAt     DateTime         @updatedAt
+
+    @@index([userId, head, id])
+    @@index([userId, rootId, id])
+    @@index([userId, kind, status])
+    @@index([status, updatedAt])
+}
+
+// The image, editing and video model a person chose as their default.
+model PolarMediaSetting {
+    userId     String  @id @db.Uuid
+    user       User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+    imageModel String?
+    editModel  String?
+    videoModel String?
 }
 
 // One finished UTC day of the ad blocker's lookups, rolled up before the DNS

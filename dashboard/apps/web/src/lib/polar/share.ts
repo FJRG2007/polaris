@@ -59,6 +59,7 @@ export type {
     SharedPolarThread
 } from "@/lib/polar/shared";
 import { createNotification } from "@/lib/notification-service";
+import { POLAR_IMAGE_TOOL } from "@/lib/polar/media/shared";
 import { readThreadAttachment } from "@/lib/polar/attachments";
 
 async function linkFor(token: string): Promise<string> {
@@ -288,12 +289,22 @@ function blocksOf(parts: unknown): SharedPolarBlock[] | undefined {
     return drew ? blocks : undefined;
 }
 
+/** The picture a chat tool made, read as a file of the message. */
+function madeFileOf(part: object) {
+    const made = part as { type?: unknown; output?: unknown };
+    if (made.type !== `tool-${POLAR_IMAGE_TOOL}`) return null;
+    const url = (made.output as { url?: unknown } | undefined)?.url;
+    return typeof url === "string"
+        ? { type: "file", url, filename: "image.png", mediaType: "image/png" }
+        : null;
+}
+
 /** Polar's own files a message carries; any other address is left out. */
 function filesOf(parts: unknown): SharedPolarFile[] {
     if (!Array.isArray(parts)) return [];
     return parts.flatMap((part) => {
         if (!part || typeof part !== "object") return [];
-        const file = part as {
+        const file = (madeFileOf(part) ?? part) as {
             type?: unknown;
             url?: unknown;
             filename?: unknown;
