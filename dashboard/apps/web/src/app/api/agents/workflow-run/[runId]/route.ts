@@ -21,6 +21,11 @@
 
 import { z } from "zod";
 import { prisma } from "@polaris/db";
+import {
+    githubRepoKey,
+    recordFindings,
+    reportedFindingsSchema
+} from "@/lib/code-review/review-memory";
 import { AGENT_RUN_MODES } from "@polaris/core";
 import { authenticateRun } from "@/lib/agents/agent-auth";
 import { isInstanceModel } from "@/lib/agents/repo-model";
@@ -69,6 +74,8 @@ const patchSchema = z.object({
     // What the run is doing and what its review found, as JSON, for the pull
     // request's status comment. Read by its own schema (`run-report.ts`).
     report: z.string().max(100_000).optional(),
+    // The findings a review saw and posted, as JSON (`review-memory.ts`).
+    reviewFindings: z.string().max(200_000).optional(),
     mode: z.enum(AGENT_RUN_MODES).optional().catch(undefined),
     headSha: z
         .string()
@@ -100,7 +107,8 @@ export async function PATCH(
             mode: true,
             prNumber: true,
             model: true,
-            headSha: true
+            headSha: true,
+            repo: { select: { ownerId: true, repoFullName: true } }
         }
     });
     // i18n-ignore read by a machine, not shown to a person
@@ -148,6 +156,10 @@ export async function PATCH(
     if (Object.keys(data).length > 0) {
         await prisma.agentRun.updateMany({ where: { id: caller.runId }, data });
     }
+    if (parsed.data.reviewFindings && row.repo)
+        await keepFindings(row.repo, parsed.data.reviewFindings).catch((error: unknown) =>
+            console.error(`[agent-runs] run ${caller.runId}: could not keep its findings:`, error)
+        );
     const movedFrom = data.headSha && row.headSha !== data.headSha ? row.headSha : null;
     if (movedFrom) {
         void import("@/lib/agents/run-check")
@@ -162,4 +174,20 @@ export async function PATCH(
     }
 
     return Response.json({ ok: true }, { headers: { "cache-control": "no-store" } });
+}
+
+/** Store what a review said, so dismissals and totals outlive the run. */
+async function keepFindings(
+    repo: { ownerId: string; repoFullName: string },
+    raw: string
+): Promise<void> {
+    let body: unknown;
+    try {
+        body = JSON.parse(raw);
+    } catch {
+        return;
+    }
+    const report = reportedFindingsSchema.safeParse(body);
+    if (report.success)
+        await recordFindings(repo.ownerId, githubRepoKey(repo.repoFullName), report.data);
 }

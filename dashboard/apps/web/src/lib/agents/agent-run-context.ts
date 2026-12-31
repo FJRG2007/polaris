@@ -69,6 +69,13 @@ export interface RunContextPayload {
         xrepo: LinkedRepoAccess | null;
         /** A Polaris field: findings are proven before they are posted. */
         verifyFindings: boolean;
+        /** A Polaris field: which review this run is, and for a re-review the
+         *  commit the last one read. Null on a run that reviews nothing. */
+        reviewScope: ReviewScope | null;
+        /** Polaris fields: findings (`path` and mark) not to raise again, and
+         *  the ones allowed again although a thumbs down is still on them. */
+        dismissedFindings: string[];
+        allowedFindings: string[];
     };
     apiToken: string;
     /** Always false. The upstream shape carries a funded-model program Polaris
@@ -86,7 +93,15 @@ export interface RunContextPayload {
     secretsUnavailable?: boolean;
 }
 
+export interface ReviewScope {
+    full: boolean;
+    since: string | null;
+}
+
 export interface BuildRunContextInput {
+    reviewScope?: ReviewScope | null;
+    dismissals?: { dismissed: string[]; allowed: string[] };
+
     /** Whose repository this is, and therefore whose provider keys the run
      *  spends. Their own come first; the deployment's are the fallback, and only
      *  where an administrator allows it. */
@@ -212,7 +227,10 @@ export async function buildRunContext(input: BuildRunContextInput): Promise<RunC
             xrepoLearnings: null,
             xrepoLearningsHeadings: [],
             xrepo: input.xrepo ?? null,
-            verifyFindings: input.verifyFindings ?? true
+            verifyFindings: input.verifyFindings ?? true,
+            reviewScope: input.reviewScope ?? null,
+            dismissedFindings: input.dismissals?.dismissed ?? [],
+            allowedFindings: input.dismissals?.allowed ?? []
         },
         apiToken: input.runToken,
         oss: false,

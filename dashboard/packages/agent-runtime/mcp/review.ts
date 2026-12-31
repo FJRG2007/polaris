@@ -1,4 +1,5 @@
 import type { RestEndpointMethodTypes } from "@octokit/rest";
+import { postedReview, reviewMarker } from "../utils/reviewPosted.ts";
 import { type } from "arktype";
 import { formatMcpToolRef } from "../external.ts";
 import { type CommentableLines, primaryRepoState } from "../toolState.ts";
@@ -652,14 +653,44 @@ type OpenFindingsResponse = {
   } | null;
 };
 
+export interface SeenFinding {
+  path: string;
+  mark: string;
+  title: string;
+  severity?: string | undefined;
+  state: "open" | "fixed" | "dismissed";
+}
+
+/** The most findings one report carries. */
+const REPORT_MAX = 300;
+
+/** The review an earlier attempt already published under this marker, or null.
+ *  A listing that fails says null: the submission then answers for itself. */
+async function alreadyPosted(ctx: ToolContext, pullNumber: number, marker: string) {
+  try {
+    const reviews = await ctx.octokit.paginate(ctx.octokit.rest.pulls.listReviews, {
+      owner: ctx.repo.owner,
+      repo: ctx.repo.name,
+      pull_number: pullNumber,
+      per_page: 100,
+    });
+    return postedReview(reviews, marker);
+  } catch (error) {
+    log.debug(`» could not list the reviews already posted: ${error}`);
+    return null;
+  }
+}
+
 /** The findings not to say again on this pull request, as `path` and mark: the
  *  ones still open, and the ones somebody gave a thumbs down. A failure
  *  answers none: saying one twice is better than saying nothing. */
 export async function openFindingMarks(
   ctx: ToolContext,
-  pullNumber: number
+  pullNumber: number,
+  seen: SeenFinding[] = []
 ): Promise<Set<string>> {
-  const marks = new Set<string>();
+  const marks = new Set<string>(ctx.dismissedFindings);
+  const allowed = new Set(ctx.allowedFindings);
   let cursor: string | null = null;
   try {
     for (let page = 0; page < 30; page += 1) {
@@ -676,10 +707,21 @@ export async function openFindingMarks(
         // under a comment only an app could have written: a person cannot
         // silence a finding by pasting one.
         if (!root || root.author?.__typename !== "Bot") continue;
-        // Resolved because it was fixed may come back; thumbed down may not.
-        if (thread.isResolved && !root.reactions?.totalCount) continue;
         const mark = markOf(root.body ?? "");
-        if (mark) marks.add(`${thread.path}\n${mark}`);
+        if (!mark) continue;
+        const down = Boolean(root.reactions?.totalCount);
+        const key = `${thread.path}\n${mark}`;
+        seen.push({
+          path: thread.path,
+          mark,
+          title: /\*\*(.+?)\*\*/.exec(root.body ?? "")?.[1]?.slice(0, 300) ?? "",
+          state: down ? "dismissed" : thread.isResolved ? "fixed" : "open",
+        });
+        // Allowed again by a person: the thumbs down no longer counts.
+        if (down && allowed.has(key)) continue;
+        // Resolved because it was fixed may come back; thumbed down may not.
+        if (thread.isResolved && !down) continue;
+        marks.add(key);
       }
       if (!threads?.pageInfo.hasNextPage) break;
       cursor = threads.pageInfo.endCursor;
@@ -1043,7 +1085,10 @@ export function CreatePullRequestReviewTool(ctx: ToolContext) {
         if (unproven > 0) log.info(`» leaving out ${unproven} finding(s) the code does not show`);
 
         // never say one thing twice: within this call, or over what is open.
-        const said = proven.length > 0 ? await openFindingMarks(ctx, pull_number) : new Set<string>();
+        const seen: SeenFinding[] = [];
+        const said =
+          proven.length > 0 ? await openFindingMarks(ctx, pull_number, seen) : new Set<string>();
+        const posted = new Map<ReviewComment, SeenFinding>();
         const reviewComments: ReviewComment[] = [];
         let repeated = 0;
         for (const comment of proven) {
@@ -1088,6 +1133,13 @@ export function CreatePullRequestReviewTool(ctx: ToolContext) {
             reviewComment.start_side = side;
           }
           findings.set(reviewComment, finding);
+          posted.set(reviewComment, {
+            path: comment.path,
+            mark,
+            title: (finding.title ?? finding.body).slice(0, 300),
+            severity: finding.severity,
+            state: "open",
+          });
           reviewComments.push(reviewComment);
         }
         if (repeated > 0) log.info(`» leaving out ${repeated} finding(s) already open`);
@@ -1161,15 +1213,27 @@ export function CreatePullRequestReviewTool(ctx: ToolContext) {
         // agent dropping valid inline comments chasing a non-issue.
         // `bail` scopes retries to the transient body only, so real
         // validation 422s still fail fast.
+        // the marker this review carries: an attempt whose answer was lost is
+        // found by it and not posted again.
+        const marker = reviewMarker(
+          String(ctx.runId ?? process.env.POLARIS_RUN_ID ?? ""),
+          params.commit_id ?? ""
+        );
+        body = body ? `${body}\n\n${marker}` : marker;
+        params.body = body;
         const submit = () =>
           yes.op(
-            () =>
-              body
-                ? createAndSubmitWithFooter(ctx, params, {
-                    body,
-                    approved: approved ?? false,
-                  })
-                : createReviewWithStrandedRecovery(ctx, params),
+            async () => {
+              const earlier = await alreadyPosted(ctx, pull_number, marker);
+              if (earlier) {
+                log.info(`» review ${earlier.id} is already posted, not sending it again`);
+                return { data: earlier };
+              }
+              return createAndSubmitWithFooter(ctx, params, {
+                body: body!,
+                approved: approved ?? false,
+              });
+            },
             {
               retries: TRANSIENT_REVIEW_RETRY_DELAYS_MS,
               bail: (err) => !isTransientReviewError(err),
@@ -1289,6 +1353,16 @@ export function CreatePullRequestReviewTool(ctx: ToolContext) {
         if (ctx.toolState.approval) ctx.toolState.approval.sha = actuallyReviewedSha;
 
         ctx.toolState.wasUpdated = true;
+
+        // what is now open, fixed or dismissed, for the dashboard to keep.
+        const items = [
+          ...seen,
+          ...(params.comments ?? []).flatMap((c) => posted.get(c) ?? []),
+        ].slice(0, REPORT_MAX);
+        if (items.length > 0)
+          await patchWorkflowRunFields(ctx, {
+            reviewFindings: JSON.stringify({ pr: pull_number, items }),
+          });
 
         // a submitted review obsoletes the progress comment - the review IS the
         // durable artifact. owned here (not in main.ts) so cleanup is atomic with
