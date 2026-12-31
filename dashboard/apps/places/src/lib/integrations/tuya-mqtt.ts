@@ -158,7 +158,7 @@ export async function watchTuyaCloud(
             const fail = () =>
                 open
                     ? resolve()
-                    : reject(new TuyaError("Tuya could not be reached.", "unreachable"));
+                    : reject(new TuyaError("Tuya could not be reached. Try again in a moment.", "unreachable"));
             stop = () => resolve();
             signal.addEventListener("abort", stop);
             client.on("error", fail);
