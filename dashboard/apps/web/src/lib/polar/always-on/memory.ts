@@ -6,6 +6,7 @@
 import { z } from "zod";
 import { alwaysOnDb } from "./db";
 import { tool, type ToolSet } from "ai";
+import { polarInputSchema } from "@/lib/polar/tool-input";
 import { looksSecret } from "@/lib/polar/memory";
 import { limitsOf, NOTE_BODY_MAX, NOTE_NAME_MAX, noteSchema, NOTES_MAX, type NoteView } from "./shared";
 
@@ -61,16 +62,17 @@ export function agentOwnTools(input: { agentId: string; userId: string; owner: b
     return {
         agent_note_save: tool({
             description: "Keep a note for your later runs, under a short name. Saving an existing name replaces it.",
-            inputSchema: z.object({ name: z.string().max(NOTE_NAME_MAX), body: z.string().max(NOTE_BODY_MAX) }),
-            execute: async (note) => {
+            inputSchema: polarInputSchema(z.object({ name: z.string().max(NOTE_NAME_MAX), body: z.string().max(NOTE_BODY_MAX) })),
+            execute: async (note: unknown) => {
                 const refused = await saveNote(agentId, userId, note);
                 return refused ? { ok: false, text: `Not kept: ${refused}.` } : { ok: true, text: "Kept." };
             }
         }),
         agent_note_delete: tool({
             description: "Delete one of your notes by name.",
-            inputSchema: z.object({ name: z.string().max(NOTE_NAME_MAX) }),
-            execute: async ({ name }) => {
+            inputSchema: polarInputSchema(z.object({ name: z.string().max(NOTE_NAME_MAX) })),
+            execute: async (input: unknown) => {
+                const { name } = input as { name: string };
                 const { count } = await alwaysOnDb().polarAgentNote.deleteMany({ where: { agentId, userId, name } });
                 return { ok: count > 0, text: count > 0 ? "Deleted." : "No note has that name." };
             }
@@ -80,8 +82,9 @@ export function agentOwnTools(input: { agentId: string; userId: string; owner: b
             ? {
                   check_back_in: tool({
                       description: `Wake yourself again later to follow up (at least ${floor} minutes, at most 7 days). Only one is kept; a new one replaces it.`,
-                      inputSchema: z.object({ minutes: z.number().int().min(1).max(10_080), about: z.string().max(2_000) }),
-                      execute: async ({ minutes, about }) => {
+                      inputSchema: polarInputSchema(z.object({ minutes: z.number().int().min(1).max(10_080), about: z.string().max(2_000) })),
+                      execute: async (input: unknown) => {
+                          const { minutes, about } = input as { minutes: number; about: string };
                           const wait = Math.max(minutes, floor);
                           await alwaysOnDb().polarAgent.updateMany({
                               where: { id: agentId, alwaysOn: true },

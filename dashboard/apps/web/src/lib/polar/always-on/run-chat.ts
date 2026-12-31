@@ -19,6 +19,7 @@ import { generateText, stepCountIs, type ModelMessage, type UIMessage } from "ai
 const STEPS = 16;
 const ANSWER_TOKENS = 4_096;
 const HISTORY_CHARS = 60_000;
+const PENDING_MAX = 50;
 
 type Parts = UIMessage["parts"];
 
@@ -154,6 +155,12 @@ export async function runChat(agent: AgentRecord, run: RunRecord, signal: AbortS
         ...relevance.findToolsTool(toolkit.catalog),
         ...withHeldApproval(toolkit.tools, toolkit.approval, async (name, input) => {
             const title = toolkit.title(name);
+            const pending = await db.polarAgentApproval.findMany({
+                where: { agentId: agent.id, userId: run.userId, status: "pending" },
+                take: PENDING_MAX
+            });
+            const same = JSON.stringify(input ?? {});
+            if (pending.length >= PENDING_MAX || pending.some((row) => row.tool === name && JSON.stringify(row.input) === same)) return;
             await db.polarAgentApproval.create({
                 data: { agentId: agent.id, runId: run.id, userId: run.userId, tool: name, title, input: (input ?? {}) as object, status: "pending" }
             });

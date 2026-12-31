@@ -8,7 +8,7 @@ import { z } from "zod";
 import { alwaysOnDb } from "./db";
 import { agentForUser } from "./access";
 
-export type AnswerRefusal = "not_found" | "gone";
+export type AnswerRefusal = "not_found" | "gone" | "failed";
 
 export async function answerApproval(userId: string, approvalId: string, approve: boolean): Promise<AnswerRefusal | null> {
     if (!z.string().uuid().safeParse(approvalId).success) return "not_found";
@@ -35,7 +35,23 @@ export async function answerApproval(userId: string, approvalId: string, approve
         where: { id: row.id },
         data: { status: ok ? "done" : "failed", result: result.slice(0, 2_000) }
     });
-    return null;
+    await note(userId, row, result).catch((error: unknown) =>
+        console.error(`polar: could not note an approved call of the agent ${row.agentId}:`, error)
+    );
+    return ok ? null : "failed";
+}
+
+/** What the call said, added to the run's chat. */
+async function note(userId: string, row: import("./db").ApprovalRecord, result: string): Promise<void> {
+    const run = await alwaysOnDb().polarAgentRun.findFirst({ where: { id: row.runId } });
+    if (!run?.threadId) return;
+    const { savePolarMessages } = await import("@/lib/polar/threads");
+    await savePolarMessages(
+        userId,
+        run.threadId,
+        [{ id: `approval-${row.id}`, role: "assistant", parts: [{ type: "text", text: `${row.title}: ${result.slice(0, 2_000)}` }] }],
+        () => `run-${run.id}-answer`
+    );
 }
 
 async function runHeld(
