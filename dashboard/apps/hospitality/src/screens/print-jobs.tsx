@@ -24,7 +24,8 @@ export function PrintJobs({ venueId }: { venueId: string | null }) {
     const [jobs, setJobs] = useState<PrintJobView[]>([]);
 
     const load = useCallback(() => {
-        if (!venueId) return setJobs([]);
+        // The same empty list kept, so a render with no venue never asks for another render.
+        if (!venueId) return setJobs((now) => (now.length === 0 ? now : []));
         // A read that fails keeps the list shown: a paper still owed must not vanish.
         unwrap(() => actions.readPrintJobsAction({ venueId }), t("errors.loadFailed"))
             .then((answer) => setJobs(answer.jobs))
