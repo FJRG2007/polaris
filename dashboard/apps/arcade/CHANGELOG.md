@@ -2,6 +2,7 @@
 
 Newest first. The first item is what Settings -> Apps shows beside an update.
 
+- 0.1.23: Ready-made quizzes: pick categories and 10, 20 or 30 questions and play them in your language, on a screen, online or passing one device around. Mine Scout fills the screen, and the Prism Rush tutorial deals a real hand of seven.
 - 0.1.13: Choose your color, or a random one, in every party game that has colors; in chess it is your side, against the computer, online, in a call or on a TV. The chess clock is now grouped into bullet, blitz, rapid and classical, each said in minutes and seconds per move, and you can set your own.
 - 0.1.10: Two real-time games. Tide Pool: eat, grow and split in a shared pool, endless or in rounds, with teams. Firefly Maze: gather the dew while the toads hunt you, alone, together or versus. Both play against the computer or in rooms, on phones and on a TV.
 - 0.1.9: Two new games. Twin Cards: find the pairs with four decks and four sizes, alone against your best, in turns, or racing on copies of the same board, with optional peek, shuffle and freeze, and a board of the day. Mine Scout: beginner to expert or your own size, square or hexagonal, alone, together, racing or in battle for points, with a first dig that is always safe and fields that never need a guess.
