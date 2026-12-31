@@ -25,6 +25,10 @@ export interface HostdCapabilityReport {
      *  network and runs the port-80 forwarder. Absent on a daemon that predates
      *  it, which keeps every service reached by its container name alone. */
     readonly privateNames?: boolean;
+    /** Whether the daemon makes the two networks of an environment that limits its
+     *  outgoing connections. Absent on a daemon that predates them, and such an
+     *  environment is refused there rather than left open. */
+    readonly limitedNetworks?: boolean;
     /** Whether the daemon creates `polaris-net-i...` networks `--internal`, with
      *  no route off the machine, for a Code session whose environment limits
      *  its network. Absent on a daemon that predates it, and such a session is
@@ -72,6 +76,7 @@ export interface Capabilities {
     readonly deploy: boolean;
     readonly privateNetworks: boolean;
     readonly privateNames: boolean;
+    readonly limitedNetworks: boolean;
     readonly sealedNetworks: boolean;
     readonly countedRestart: boolean;
     readonly gpuDevices: boolean;
@@ -96,6 +101,7 @@ export const LIMITED_CAPABILITIES: Capabilities = {
     deploy: false,
     privateNetworks: false,
     privateNames: false,
+    limitedNetworks: false,
     sealedNetworks: false,
     countedRestart: false,
     gpuDevices: false,
@@ -136,6 +142,7 @@ export function deriveCapabilities(
         deploy: reported.deploy ?? reported.docker,
         privateNetworks: reported.privateNetworks ?? false,
         privateNames: reported.privateNames ?? false,
+        limitedNetworks: reported.limitedNetworks ?? false,
         sealedNetworks: reported.sealedNetworks ?? false,
         countedRestart: reported.countedRestart ?? false,
         gpuDevices: reported.gpuDevices ?? false,

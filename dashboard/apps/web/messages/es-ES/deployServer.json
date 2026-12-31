@@ -27,7 +27,17 @@
         "syncFailed": "No se pudo sincronizar el entorno",
         "syncNotAllowed": "No tienes permiso para aplicar ninguno de los cambios elegidos.",
         "syncNothing": "No queda nada que sincronizar. Los entornos ya coinciden.",
-        "syncCannotDeploy": "No puedes desplegar en ese entorno, así que no puedes sincronizarlo."
+        "syncCannotDeploy": "No puedes desplegar en ese entorno, así que no puedes sincronizarlo.",
+        "outgoingInvalid": "Una de las direcciones no es válida.",
+        "outgoing": {
+            "blocked": "Hay servicios con otra salida.",
+            "cluster": "{name} corre en un clúster.",
+            "compose": "{name} es un Compose con redes propias.",
+            "port": "{name} publica un puerto en el servidor.",
+            "networks": "{name} usa redes tuyas.",
+            "links": "{name} está enlazado a otro proyecto.",
+            "paths": "{name} se usa desde otro servidor."
+        }
     },
     "service": {
         "templateUnknown": "Esa plantilla no está en la lista",

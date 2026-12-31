@@ -6192,7 +6192,10 @@ model Environment {
     // How its services see each other: "shared" (every service on the one proxy
     // network, as every environment made before this was), "environment" (a
     // private network of its own), or "links" (only services linked on the canvas).
+    // "limited" is "environment" with no way out but the addresses below.
     networkMode   String   @default("shared")
+    // The addresses a "limited" environment may connect to, as a JSON list.
+    outgoingHosts String   @default("[]")
     // production | staging | development, or null when nobody said. Null reads
     // as production on the default environment and as nothing elsewhere, so an
     // environment made before this keeps meaning what it meant.

@@ -27,7 +27,17 @@
         "syncFailed": "Could not sync the environment",
         "syncNotAllowed": "You are not allowed to apply any of the picked changes.",
         "syncNothing": "There is nothing left to sync. The environments already match.",
-        "syncCannotDeploy": "You cannot deploy to that environment, so you cannot sync into it."
+        "syncCannotDeploy": "You cannot deploy to that environment, so you cannot sync into it.",
+        "outgoingInvalid": "One of the addresses is not valid.",
+        "outgoing": {
+            "blocked": "Some services have another way out.",
+            "cluster": "{name} runs on a cluster.",
+            "compose": "{name} is a Compose file with networks of its own.",
+            "port": "{name} publishes a port on the server.",
+            "networks": "{name} joins networks of your own.",
+            "links": "{name} is linked to another project.",
+            "paths": "{name} is used from another server."
+        }
     },
     "service": {
         "templateUnknown": "That template is not in the list",

@@ -296,7 +296,11 @@ function openKey(row: {
 }): string {
     try {
         return decryptSecret(
-            { ciphertext: row.encryptedKey, nonce: row.keyNonce, keyId: row.keyKeyId },
+            {
+                ciphertext: Buffer.from(row.encryptedKey),
+                nonce: Buffer.from(row.keyNonce),
+                keyId: row.keyKeyId
+            },
             loadEnv().POLARIS_MASTER_KEY
         );
     } catch {

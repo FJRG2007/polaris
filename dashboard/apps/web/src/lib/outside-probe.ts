@@ -14,8 +14,6 @@ import { getHostConnection } from "@/lib/host-service";
 import * as check from "@/lib/backup-access/outside-check";
 
 const READY_MS = 8_000;
-/** What a server may take past the check's own limit before it is given up on. */
-const SLACK_MS = 10_000;
 
 /** Run one check on a server and hand back what it printed. */
 async function runOn(host: { id: string; ownerId: string }, script: string): Promise<string> {

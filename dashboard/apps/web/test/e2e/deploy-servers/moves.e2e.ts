@@ -22,6 +22,7 @@ import { setEnvVar } from "@/lib/env-var-service";
 import * as databases from "@/lib/database-service";
 import * as moves from "@/lib/server-moves/service";
 import { currentReleaseRef } from "@/lib/deploy/releases";
+import { applyOutgoingHosts } from "@/lib/deploy/outgoing";
 import { sweepPagePreviews } from "@/lib/deploy/page-previews";
 import { importPlatform } from "@/lib/deploy/platform-import/create";
 import { readPlatform } from "@/lib/deploy/platform-import/sources";
@@ -435,5 +436,68 @@ describe("containers that were already there", () => {
             ...["--filter", "name=old-", "--format", "{{.Names}}"]
         ]);
         expect(still.toString().trim().split("\n").sort()).toEqual(["old-db-1", "old-web-1"]);
+    });
+});
+
+/** Whether a program in a container gets an answer, going out the way it is told to
+ *  or - with the variables taken away - by itself. */
+async function reaches(container: string, url: string, alone = false): Promise<boolean> {
+    const without = "env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy -u NODE_USE_ENV_PROXY";
+    const ask = `fetch("${url}", { signal: AbortSignal.timeout(15000) }).then((a) => console.log(a.status < 400 ? "in" : "out"), () => console.log("out"))`;
+    return (await said(target.one, container, `${alone ? without : ""} node -e '${ask}'`)) === "in";
+}
+
+describe("an environment that limits where its services connect to", () => {
+    it("answers its visitors, and goes out only to what is listed", async () => {
+        const { projectId } = await prisma.environment.findUniqueOrThrow({
+            where: { id: environmentId }
+        });
+        const closed = await prisma.environment.create({
+            data: { projectId, name: "Closed", slug: "closed" }
+        });
+        await deploys.setEnvironmentNetworkMode(closed.id, ownerId, "limited", ["registry.npmjs.org"]);
+        const names: string[] = [];
+        for (const name of ["shut", "beside"]) {
+            const app = await deploys.createApplication(ownerId, {
+                environmentId: closed.id,
+                targetId: target.one,
+                name,
+                sourceType: "image",
+                sourceConfig: { imageRef: "node:24-alpine", command: ["node", "-e", SITE] },
+                publishPort: false
+            });
+            const host = await deploys.addApplicationDomain(app.id, ownerId, {
+                hostname: `${name}.example.com`,
+                targetPort: 3000,
+                cert: "none"
+            });
+            expect(await deploys.deployAndWait(app.id, ownerId, ownerId)).toBeNull();
+            await answers(addressOf("one"), host);
+            const row = await prisma.application.findUniqueOrThrow({
+                where: { id: app.id },
+                include: { environment: { include: { project: true } } }
+            });
+            names.push((await currentReleaseRef(row)).name);
+        }
+        const shut = names[0]!;
+        expect(await reaches(shut, "https://registry.npmjs.org/-/ping")).toBe(true);
+        expect(await reaches(shut, "https://example.com/")).toBe(false);
+        expect(await reaches(shut, "https://registry.npmjs.org/-/ping", true)).toBe(false);
+        expect(await reaches(shut, "http://beside.polaris.internal:3000/")).toBe(true);
+        expect(await reaches(shut, "http://beside:3000/")).toBe(true);
+
+        // A longer list reaches what is running, which is not started again.
+        const since = "stat -c %Y /proc/1";
+        const before = await said(target.one, shut, since);
+        await deploys.setEnvironmentNetworkMode(closed.id, ownerId, "limited", ["example.com"]);
+        expect(await applyOutgoingHosts(closed.id)).toEqual([]);
+        let open = false;
+        for (let look = 0; look < 30 && !open; look++) {
+            open = await reaches(shut, "https://example.com/");
+            if (!open) await sleep(1000);
+        }
+        expect(open).toBe(true);
+        expect(await reaches(shut, "https://registry.npmjs.org/-/ping")).toBe(false);
+        expect(await said(target.one, shut, since)).toBe(before);
     });
 });

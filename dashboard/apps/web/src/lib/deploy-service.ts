@@ -61,6 +61,7 @@ import { releaseEnvFor, releaseImageFor } from "./app-extensions/registry";
 import { findApp } from "@/lib/apps/catalog";
 import { hostNetworkImageFor } from "@/lib/deploy/host-network";
 import { holdToServiceRules } from "@/lib/deploy/service-rules";
+import * as outgoingRules from "@/lib/deploy/outgoing";
 import { dropGrantsOfGoneDomains } from "@/lib/access/grants";
 import { forgetSubject } from "@/lib/access/forget";
 import { speaksHttp } from "@/lib/deploy/portless";
@@ -181,7 +182,8 @@ import {
     type HttpMetricPoint,
     type RuntimeContext,
     type RuntimeDriver,
-    type RuntimePorts
+    type RuntimePorts,
+    isRoutelessNetwork
 } from "@polaris/deploy";
 
 /** Re-exported: a deploy is a row plus this file, and callers of this module ask
@@ -470,14 +472,26 @@ export async function renameEnvironment(
 export async function setEnvironmentNetworkMode(
     environmentId: string,
     ownerId: string,
-    networkMode: EnvironmentNetworkMode
+    networkMode: EnvironmentNetworkMode,
+    /** The addresses a "limited" one may connect to; left out keeps the list. */
+    outgoingHosts?: readonly string[]
 ): Promise<{ previous: string }> {
     const environment = await prisma.environment.findFirst({
         where: { id: environmentId, project: { ownerId } },
         select: { id: true, networkMode: true }
     });
     if (!environment) throw new Error("Environment not found");
-    await prisma.environment.update({ where: { id: environmentId }, data: { networkMode } });
+    const enters = networkMode === "limited" && environment.networkMode !== "limited";
+    if (enters) await outgoingRules.assertCanLimit(environmentId);
+    await prisma.environment.update({
+        where: { id: environmentId },
+        data: {
+            networkMode,
+            ...(outgoingHosts ? { outgoingHosts: JSON.stringify(outgoingHosts) } : {})
+        }
+    });
+    if (environment.networkMode === "limited" && networkMode !== "limited")
+        await outgoingRules.leaveOutgoing(environmentId);
     return { previous: environment.networkMode };
 }
 
@@ -3736,6 +3750,9 @@ async function buildAppPlan(
         target: app.target,
         kept
     });
+    // The proxy an environment that limits its outgoing connections goes out by,
+    // underneath a proxy of the service's own.
+    const outgoing = await outgoingRules.holdToOutgoing(app, app.environment, app.target);
     const networks = networksForService({
         environment: app.environment,
         serviceId: app.id,
@@ -3758,6 +3775,7 @@ async function buildAppPlan(
     const planned: AppDeployPlan = {
         ...plan,
         networks,
+        ...(outgoing ? { env: { ...outgoing, ...plan.env }, private: true } : {}),
         ...(routed ? { awaitPort: true } : {}),
         ...(startSeconds ? { awaitMs: startSeconds * 1000 } : {}),
         ...(cutover && healthPath && plan.domains[0]
@@ -5497,6 +5515,15 @@ async function releaseCurrentOnly(applicationId: string, ownerId: string): Promi
     });
 }
 
+/** The service a deployment is of. */
+async function serviceOf(deploymentId: string): Promise<string> {
+    const row = await prisma.deployment.findUniqueOrThrow({
+        where: { id: deploymentId },
+        select: { deployableId: true }
+    });
+    return row.deployableId;
+}
+
 function runDeployment(
     deploymentId: string,
     plan: AppDeployPlan,
@@ -5534,6 +5561,8 @@ function runDeployment(
                               refs
                           })
                   };
+            if (plan.networks?.some(isRoutelessNetwork))
+                await outgoingRules.startOutgoing("application", await serviceOf(deploymentId), target, ownerId);
             const result = await driver.deployApplication(
                 plan,
                 scaling
