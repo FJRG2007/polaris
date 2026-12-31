@@ -25,7 +25,6 @@ import { reportGitlabStatus, runGitlabReview, STALE_MESSAGE } from "@/lib/code-r
 import {
     addGitlabHook,
     gitlabCompare,
-    gitlabMergeRequestChanges,
     gitlabTokenForUser,
     readGitlabProject,
     removeGitlabHook
