@@ -10,16 +10,8 @@
  */
 
 import type { RuntimePorts } from "@polaris/deploy";
-import {
-    isDataEngine,
-    redisReplicateFrom,
-    redisReplicationInfo,
-    redisRestoreFinish,
-    redisRestoreStart,
-    redisSyncDone,
-    restoreCommands,
-    type DbPrivilege
-} from "@polaris/core";
+import * as core from "@polaris/core";
+import { restoredOf, type Restored } from "@/lib/backups/progress";
 import {
     DatabaseOperationError,
     runStep,
@@ -88,17 +80,17 @@ export async function restoreDumpInto(
                 return;
             }
             // No dump of a data engine is taken, so there is none to load.
-            if (isDataEngine(engine)) {
+            if (core.isDataEngine(engine)) {
                 throw new DatabaseOperationError(
                     `Polaris cannot restore a ${engine} instance from a dump`
                 );
             }
-            const steps = restoreCommands({
+            const steps = core.restoreCommands({
                 engine,
                 database: context.own.database,
                 username: context.own.username,
                 password: context.own.password,
-                privileges: context.privileges as DbPrivilege,
+                privileges: context.privileges as core.DbPrivilege,
                 adminUser:
                     engine === "mysql" || engine === "mariadb" ? "root" : context.admin.username,
                 adminPassword: context.admin.password,
@@ -134,22 +126,22 @@ async function loadRedis(
 ): Promise<void> {
     const dir = `/tmp/polaris-restore-${operation.id}`;
     const password = context.admin.password;
-    for (const step of redisRestoreStart(file, dir)) {
+    for (const step of core.redisRestoreStart(file, dir)) {
         await operation.step(step.describe);
         await runStep(ports, context.container, step, [password]);
     }
     try {
-        const replicate = redisReplicateFrom(password);
+        const replicate = core.redisReplicateFrom(password);
         await operation.step(replicate.describe);
         await runStep(ports, context.container, replicate, [password]);
         const deadline = Date.now() + REDIS_SYNC_WAIT_MS;
-        const probe = redisReplicationInfo(password);
+        const probe = core.redisReplicationInfo(password);
         for (;;) {
             // A second before the first read: the replica has to connect and ask
             // for the sync before INFO says anything about it.
             await new Promise((resolve) => setTimeout(resolve, 1000));
             const info = await runStep(ports, context.container, probe, [password]);
-            if (redisSyncDone(info)) break;
+            if (core.redisSyncDone(info)) break;
             if (Date.now() > deadline) {
                 throw new DatabaseOperationError(
                     "Redis did not finish loading the snapshot in 30 minutes."
@@ -159,8 +151,51 @@ async function loadRedis(
     } finally {
         // Promoted back whatever happened, so a failed load never leaves the
         // instance following a server that is about to be stopped.
-        for (const step of redisRestoreFinish(password, dir)) {
+        for (const step of core.redisRestoreFinish(password, dir)) {
             await ports.runIn(context.container, step.argv).catch(() => undefined);
         }
+    }
+}
+
+/**
+ * What a database holds just after a copy was put back, for the report. Asked with the
+ * engine's own client, like the load was. Never fails: the copy is back either way, and a
+ * count that could not be taken is no report rather than a failed restore.
+ */
+export async function contentsOf(context: InstanceContext): Promise<Restored | undefined> {
+    const engine = context.engine;
+    if (engine === "seaweedfs" || core.isDataEngine(engine) || context.cluster) return undefined;
+    const target: core.ContentsTarget = {
+        engine,
+        database: context.own.database,
+        adminUser: context.admin.username,
+        adminPassword: context.admin.password,
+        ...(context.mongoSeeds ? { seeds: context.mongoSeeds } : {})
+    };
+    const secrets = [context.admin.password, context.own.password];
+    try {
+        return await withPorts(context, async (ports) => {
+            const run = (command: core.MaintenanceCommand) =>
+                runStep(ports, context.container, command, secrets);
+            let found = core.parseContents(await run(core.contentsCommand(target)));
+            const counting = core.countRowsCommand(
+                target,
+                found.map((one) => one.name)
+            );
+            if (counting) found = core.withCounts(found, await run(counting).catch(() => ""));
+            if (engine === "redis") {
+                const keys = found[0]?.rows ?? null;
+                return keys === null
+                    ? undefined
+                    : { unit: "keys", count: keys, rows: null, items: [] };
+            }
+            return restoredOf(engine === "mongo" ? "collections" : "tables", found);
+        });
+    } catch (error) {
+        console.error(
+            "polaris: counting what was restored:",
+            error instanceof Error ? error.message : error
+        );
+        return undefined;
     }
 }

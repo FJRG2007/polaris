@@ -37,7 +37,8 @@ import { prisma, Prisma } from "@polaris/db";
 import { pipeline } from "node:stream/promises";
 import { getPorts } from "@/lib/deploy/runtime";
 import { filteredDumpArgv, SHARDED_DUMP_REFUSAL, type CopyTables } from "@polaris/core";
-import { restoreDumpInto } from "@/lib/database-ops/restore";
+import type { Restored } from "../progress";
+import { contentsOf, restoreDumpInto } from "@/lib/database-ops/restore";
 import { createZipStream, type ZipSource } from "@/lib/zip-stream";
 import { instanceContext, startOperation } from "@/lib/database-ops/ops";
 import { databaseClusterNodes, databaseConnection } from "@/lib/database-service";
@@ -349,7 +350,7 @@ export const managedDatabaseSource: BackupSource = {
         body: ReadableStream<Uint8Array>,
         metadata: Record<string, unknown>,
         actorId: string
-    ): Promise<void> {
+    ): Promise<Restored | void> {
         const id = resource.selector.split(":")[1];
         if (!id) throw new SourceUnavailableError("This database's id is missing from its record");
         // Refused before the safety copy: neither can go anywhere, and a copy
@@ -396,6 +397,7 @@ export const managedDatabaseSource: BackupSource = {
             } catch (error) {
                 throw new SourceUnavailableError(await operation.fail(error));
             }
+            return await contentsOf(context);
         } finally {
             await rm(dir, { recursive: true, force: true }).catch(() => undefined);
         }

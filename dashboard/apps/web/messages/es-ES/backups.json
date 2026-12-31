@@ -443,7 +443,12 @@
             "copyFailed": "No se pudo guardar en {destination}",
             "pruning": "Quitando copias que superan la retención",
             "finished": "Copia terminada",
-            "failed": "La copia se detuvo"
+            "failed": "La copia se detuvo",
+            "fetching": "Trayendo la copia de {name}",
+            "fetched": "Copia aquí ({size})",
+            "restoring": "Devolviéndola a {name}",
+            "restored": "Restauración lista",
+            "restoreFailed": "No se restauró"
         },
         "failure": {
             "stopped": "Polaris se reinició o se quedó sin corriente mientras se hacía esta copia, así que quedó a medias. La siguiente empieza de cero.",
@@ -454,6 +459,22 @@
             "denied": "El destino rechazó el acceso de Polaris. Revisa sus datos de acceso en la pestaña Destinos y vuelve a hacerla.",
             "deniedSource": "Polaris no tuvo acceso al leer o preparar la copia. Vuelve a hacerla; los detalles de abajo dicen qué lo rechazó.",
             "other": "Algo falló y la copia no pudo terminar. Vuelve a hacerla; los detalles de abajo dicen qué se informó."
+        },
+        "restore": {
+            "running": "Restaurando",
+            "succeeded": "Restaurado",
+            "failed": "La restauración no terminó",
+            "stopped": "Polaris se reinició o se quedó sin luz mientras se restauraba. Vuelve a restaurarla.",
+            "other": "No se pudo devolver. Los detalles de abajo dicen lo que se notificó.",
+            "tables": "{count, plural, one {Ha vuelto # tabla} other {Han vuelto # tablas}}",
+            "collections": "{count, plural, one {Ha vuelto # colección} other {Han vuelto # colecciones}}",
+            "keys": "{count, plural, one {Ha vuelto # clave} other {Han vuelto # claves}}",
+            "files": "{count, plural, one {Ha vuelto # archivo} other {Han vuelto # archivos}}",
+            "rows": "{count, plural, one {# fila} other {# filas}}",
+            "uncounted": "Sin contar",
+            "none": "La copia no tenía nada. Comprueba que es la que querías.",
+            "more": "{count, plural, one {y # más} other {y # más}}",
+            "show": "Ver qué ha vuelto"
         }
     }
 }
