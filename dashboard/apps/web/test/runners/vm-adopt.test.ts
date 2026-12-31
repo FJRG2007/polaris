@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { incusPackaged } from "../../../../packages/core/src/runner-vm";
 import { adoptWorkflow, planWorkflow } from "../../src/lib/runners/adopt-workflow";
-import { installCommand } from "../../../virtual-machines/src/lib/install-plan";
+import { installSteps } from "../../../virtual-machines/src/lib/install-plan";
 
 const WORKFLOW = `on: push
 jobs:
@@ -36,7 +36,7 @@ describe("where Incus comes packaged", () => {
         const cases = [["ubuntu", "debian", "24.04"], ["ubuntu", "debian", "22.04"], ["debian", "", "13"], ["debian", "", "12"], ["fedora", "", "42"], ["arch", "", ""], ["alpine", "", "3.20"], ["linuxmint", "ubuntu debian", "22"]] as const;
         for (const [id, like, version] of cases) {
             const file = `ID=${id}\nID_LIKE="${like}"\nVERSION_ID="${version}"\n`;
-            expect(incusPackaged(id, like, version), `${id} ${version}`).toBe(installCommand(file) !== null);
+            expect(incusPackaged(id, like, version), `${id} ${version}`).toBe(installSteps(file) !== null);
         }
     });
 });
