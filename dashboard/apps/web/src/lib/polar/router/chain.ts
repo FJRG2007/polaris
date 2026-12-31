@@ -26,7 +26,10 @@
  * already written and asked to continue it, the way free-claude-code does.
  *
  * Once a step has answered, it answers every later step of the same turn, so
- * one model is billed for the whole turn and its tool calls stay coherent.
+ * one model is billed for the whole turn and its tool calls stay coherent. A
+ * short refusal halfway through is waited out on that same step
+ * (`STANDING_WAIT_MS`): another model would be sent the whole conversation
+ * again at full price, with none of it in its cache.
  *
  * Every step asked is reported with how it went and how long it took
  * (`onOutcome`), which is what the routing's live scores and success rates
@@ -154,6 +157,14 @@ export const RETRY = {
     /** Longest the retries of one call may wait in all. */
     totalMs: 30_000
 } as const;
+
+/** Longest wait before the step answering a turn is asked once more after a
+ *  short refusal, while another step could take over. */
+export const STANDING_WAIT_MS = 5_000;
+
+/** Longest wait for a slot on a key held to its own calls a minute: its window
+ *  is a minute long, so one opens within it. */
+const SLOT_WAIT_MS = 61_000;
 
 /** The wait before retry `attempt` (1-based): doubling from `baseMs` with
  *  jitter, never under what the provider asked. Pure apart from the jitter. */
@@ -670,24 +681,7 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
         // If that one is refused now - a tool loop that ran into a rate limit
         // halfway - the turn walks the plan again without it rather than
         // ending on a refusal another step could answer.
-        if (standing !== null) {
-            const held = standing;
-            try {
-                return await attempt(held);
-            } catch (error) {
-                if (error instanceof Busy || signal?.aborted) throw error;
-                const failure = classifyProviderFailure(error);
-                const { kind } = failure;
-                if (!routes(failure)) throw error;
-                ruleOut(ruled, steps[held]!, kind);
-                refused(held, failure, error);
-                standing = null;
-                // The reason this call ends on if nothing else answers.
-                lastError = error;
-                lastKind = kind;
-                refusedKinds.add(kind);
-            }
-        }
+        const held = standing;
         const cooled: number[] = [];
         /** When each key left out, or refused, for a named limit comes back. */
         const limits: Array<{ resetAt: number; plan: boolean; outOfCredits?: boolean }> = [];
@@ -738,15 +732,18 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
             }
             // A stand-in for a picked model that waits for it to be busy is not
             // somewhere else to go: the picked model is retried first.
-            const later = steps.some((candidate, other) => other > index && !candidate.onlyAfter && fits(other, ignoreWindow));
+            const later = steps.some((candidate, other) => other > index && !candidate.onlyAfter && fits(other, ignoreWindow && index !== held));
             let waited = 0;
             for (let retry = 0; ; retry++) {
                 try {
                     const value = await attempt(index);
-                    standing = index;
-                    producedBy = index;
-                    void noteAnswered(subjectOf(step));
-                    hooks.onAnswered?.(index, firstRefusal);
+                    // Said once for the turn, not on each of its calls.
+                    if (standing !== index) {
+                        standing = index;
+                        producedBy = index;
+                        void noteAnswered(subjectOf(step));
+                        hooks.onAnswered?.(index, firstRefusal);
+                    }
                     return { value };
                 } catch (error) {
                     if (error instanceof Busy) {
@@ -794,7 +791,10 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
                     // A failure nothing explains is asked once more on the same
                     // step before the call moves on: most are a blip.
                     const unexplained = kind === "other" && retry === 0;
-                    const mayRetry = !limit && (unexplained || (
+                    // The step the turn is on is worth a short wait even when
+                    // another could answer.
+                    const brief = index === held && retry === 0 && RETRYABLE.has(kind) && pause <= STANDING_WAIT_MS;
+                    const mayRetry = !limit && (unexplained || brief || (
                         !later &&
                         RETRYABLE.has(kind) &&
                         retry < RETRY.times &&
@@ -815,6 +815,22 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
                 }
             }
         };
+
+        // A later step of the turn goes to the step that answered the first,
+        // whatever its window is thought to be: it has held the turn so far. If
+        // it is refused now, or its own allowance is spent for longer than a
+        // moment, the turn walks the plan without it rather than ending on a
+        // refusal another step could answer.
+        if (held !== null) {
+            let done = await settle(held, true, true);
+            const slot = crowded.pop();
+            if (!done && slot && slot.retryInMs <= STANDING_WAIT_MS) {
+                await wait(slot.retryInMs, signal);
+                done = await settle(held, true, true);
+            }
+            if (done) return done.value;
+            standing = null;
+        }
 
         // The model picked by hand, on any of its keys. One that is cooling
         // from an earlier refusal is still asked before any model the person
@@ -840,7 +856,7 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
         const soonest = crowded
             .filter((entry) => fits(entry.index))
             .sort((a, b) => a.retryInMs - b.retryInMs)[0];
-        if (soonest && soonest.retryInMs <= RETRY.mostMs) {
+        if (soonest && soonest.retryInMs <= SLOT_WAIT_MS) {
             await wait(soonest.retryInMs, signal);
             const done = await settle(soonest.index, true);
             if (done) return done.value;
