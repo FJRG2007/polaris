@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 import { ToastProvider } from "@polaris/ui";
 import { MessagesWrapper } from "../setup/i18n";
 import type { PolarCodeEntry } from "@/lib/polar/code";
+import { messageFromSession } from "@/lib/agents/session-lifecycle-shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
@@ -84,6 +85,24 @@ beforeEach(() => {
 afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+});
+
+describe("a message another agent sent", () => {
+    it("shows its words and who sent them, never the note written for the model", () => {
+        const text = messageFromSession(
+            { id: "33333333-3333-4333-8333-333333333333", title: "Tax rules" },
+            "Rebase before you push."
+        );
+        const onCompose = vi.fn();
+        wrap(<CodeMessage entry={{ ...ASK, text }} actions={{ onCompose, speech: false, payer: null }} />);
+        expect(screen.getByText("Rebase before you push.")).toBeTruthy();
+        expect(screen.queryByText(/not from your person/)).toBeNull();
+        expect(screen.getByRole("link", { name: "From Tax rules" }).getAttribute("href")).toBe(
+            "/polar?session=33333333-3333-4333-8333-333333333333"
+        );
+        fireEvent.click(screen.getByRole("button", { name: "Edit message" }));
+        expect(onCompose).toHaveBeenCalledWith("Rebase before you push.");
+    });
 });
 
 describe("the person's message", () => {

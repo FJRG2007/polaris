@@ -5,8 +5,8 @@
  *
  * One control for every such setting on a repository's pages: the select's
  * first option says what is inherited right now ("Inherited: On"), the others
- * are this repository's own answers, and a badge beside it says at a glance
- * which of the two is in force, so nobody has to open it to know.
+ * are this repository's own answers, and a badge marks the ones set here, so
+ * nobody has to open it to know.
  */
 
 import type { ReactNode } from "react";
@@ -26,6 +26,7 @@ export function InheritedField({
     label,
     hint,
     inheriting,
+    saysSo = false,
     children
 }: {
     id?: string;
@@ -33,6 +34,8 @@ export function InheritedField({
     hint?: string;
     /** True while nothing is set here and the tiers above decide. */
     inheriting: boolean;
+    /** The control itself reads "Inherited: ...", so no badge repeats it. */
+    saysSo?: boolean;
     children: ReactNode;
 }) {
     const t = useTranslations("agents");
@@ -42,9 +45,11 @@ export function InheritedField({
                 <label htmlFor={id} className="min-w-0 truncate text-[0.8125rem] font-medium" title={label}>
                     {label}
                 </label>
-                <Badge variant={inheriting ? "neutral" : "primary"} className="shrink-0">
-                    {inheriting ? t("repoPage.inheritedBadge") : t("repoPage.setHereBadge")}
-                </Badge>
+                {inheriting && saysSo ? null : (
+                    <Badge variant={inheriting ? "neutral" : "primary"} className="shrink-0">
+                        {inheriting ? t("repoPage.inheritedBadge") : t("repoPage.setHereBadge")}
+                    </Badge>
+                )}
             </div>
             {children}
             {hint ? <p className="text-[0.6875rem] text-muted-foreground">{hint}</p> : null}
@@ -73,7 +78,7 @@ export function InheritedChoice<T extends string>({
 }) {
     const t = useTranslations("agents");
     return (
-        <InheritedField id={id} label={label} hint={hint} inheriting={value === null}>
+        <InheritedField id={id} label={label} hint={hint} inheriting={value === null} saysSo>
             <Select
                 id={id}
                 value={value ?? INHERIT}
@@ -108,7 +113,7 @@ export function InheritedCount({
 }) {
     const t = useTranslations("agents");
     return (
-        <InheritedField id={id} label={label} hint={hint} inheriting={value === null}>
+        <InheritedField id={id} label={label} hint={hint} inheriting={value === null} saysSo>
             <Input
                 id={id}
                 type="number"

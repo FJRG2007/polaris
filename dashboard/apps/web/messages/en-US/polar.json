@@ -2702,7 +2702,8 @@
                 "refused": "Your GitHub account can't merge pull request #{number}.",
                 "late": "Pull request #{number} isn't merged: it wasn't ready after a day."
             }
-        }
+        },
+        "sentBy": "From {title}"
     },
     "compare": {
         "open": "Ask several models",
@@ -5137,7 +5138,9 @@
                 "openFindings": "With open findings",
                 "author": "Author",
                 "label": "Filters"
-            }
+            },
+            "more": "More actions for {title}",
+            "moreActions": "More actions"
         },
         "findings": {
             "title": "Findings",
@@ -6334,7 +6337,8 @@
             "interrupted": "It was interrupted by a restart.",
             "session": "The code session failed.",
             "timeout": "It took too long.",
-            "failed": "It could not finish."
+            "failed": "It could not finish.",
+            "unfinished": "It stopped before finishing. Open the session to see why."
         },
         "memoryHint": "What it remembers from its work for you.",
         "noNotes": "Nothing yet.",

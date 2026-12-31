@@ -170,8 +170,10 @@ async function ship(sessionId: string, row: FinishRow): Promise<void> {
     if (!session) return;
     const short = shortfall(row.goal);
     const stop = async (reason: finishes.FinishReason, number = row.finish.number) => {
-        if (await saveFinish(sessionId, row, { status: "stopped", reason, number, at: Date.now() }))
-            await noticeSessionFinish(sessionId, "stopped", { reason, number });
+        if (!(await saveFinish(sessionId, row, { status: "stopped", reason, number, at: Date.now() }))) return;
+        // An always-on agent that found nothing to change has no news.
+        if (reason === "noChanges" && (await prisma.polarAgentRun.count({ where: { userId: row.ownerId, sessionId } })) > 0) return;
+        await noticeSessionFinish(sessionId, "stopped", { reason, number });
     };
     const push = await review.sessionPushSetting(sessionId);
 
