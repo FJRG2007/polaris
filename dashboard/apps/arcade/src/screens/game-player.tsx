@@ -15,6 +15,7 @@ import { useRouter } from "next/navigation";
 import { useArcadeT } from "./i18n";
 import { GameFrame } from "./game-frame";
 import { useGameKeys } from "./kit/game-keys";
+import { PlayOnTv, useHasTv } from "./play-on-tv";
 import { findGame } from "../games/registry";
 import { hostUi } from "@polaris/app-host/client";
 import { useEffect, useRef, useState } from "react";
@@ -46,6 +47,8 @@ export function GamePlayer({
     const [inviting, setInviting] = useState(false);
     const [roomsOpen, setRoomsOpen] = useState(false);
     const multiplayer = game?.multiplayer ?? false;
+    // The same TV the library offers for this game, without leaving it first.
+    const hasTv = useHasTv();
     const [confirm, confirmNode] = hostUi.confirmDialog.useConfirm();
     const close = async () => {
         const sure = await confirm({
@@ -139,6 +142,7 @@ export function GamePlayer({
                             <UserPlus className="h-4 w-4" aria-hidden />
                         </button>
                     )}
+                    {hasTv && <PlayOnTv gameId={gameId} compact className="h-8 w-8 shrink-0 p-0" />}
                     {canFullscreen && (
                         <button
                             type="button"
