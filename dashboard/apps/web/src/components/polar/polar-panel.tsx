@@ -4072,6 +4072,11 @@ function MessageView({
                             }
                             tools={toolParts.length}
                             failed={failed}
+                            summary={
+                                toolParts.length === 0 && typeof meta.workedMs !== "number"
+                                    ? (thoughtLine(worked.at(-1)?.text ?? "") ?? undefined)
+                                    : undefined
+                            }
                             seconds={
                                 typeof meta.workedMs === "number"
                                     ? Math.max(1, Math.round(meta.workedMs / 1000))
