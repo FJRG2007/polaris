@@ -10,6 +10,7 @@ import { KitStyles } from "../kit/styles";
 import { ACCENTS } from "../kit/palette";
 import { PartyCover } from "../party-covers";
 import { RemoteMatch } from "./remote-match";
+import { LevelMap, LevelNav } from "./memory/levels";
 import { ProgressPanel } from "../progress/progress-panel";
 import { GameStage, pressSound } from "../kit/stage";
 import { SoundControls } from "../kit/sound-controls";
@@ -78,6 +79,9 @@ export function PartyHub({
     /** The server match is the reader against the computer alone. */
     const [solo, setSolo] = useState(false);
     const [localOver, setLocalOver] = useState(false);
+    /** The map of Twin cards levels is open, and the match is one of its levels. */
+    const [mapping, setMapping] = useState(false);
+    const [onPath, setOnPath] = useState(false);
     const [guests, setGuests] = useState(isAsking(kind));
     /** A quiz of theirs added to the trivia wheel. */
     const [ownQuiz, setOwnQuiz] = useState("");
@@ -155,6 +159,45 @@ export function PartyHub({
         setNaming(false);
     };
 
+    /** Drops the server match this tab holds, if it holds one. */
+    const closeRemote = () => {
+        if (!remote) return;
+        void call(`party/${remote.code}`, "DELETE", { token: remote.token });
+        sessionStorage.removeItem(seatKey(remote.code));
+        address(null);
+        setRemote(null);
+        setLocalOver(false);
+    };
+
+    /** A level is always held by the server, which opens it only once earned. */
+    const playLevel = async (level: number) => {
+        if (busy) return;
+        dismissOffer();
+        setBusy(true);
+        setError(null);
+        const answer = await call<{ code: string; token: string }>("party", "POST", {
+            kind,
+            level,
+            play: true,
+            guests: false
+        });
+        setBusy(false);
+        if (!answer.ok) return setError(answer.error);
+        closeRemote();
+        sessionStorage.setItem(soloKey(answer.data.code), "1");
+        sessionStorage.setItem(seatKey(answer.data.code), answer.data.token);
+        address(answer.data.code);
+        setSolo(true);
+        setOnPath(true);
+        setRemote(answer.data);
+    };
+
+    const toMap = () => {
+        closeRemote();
+        setOnPath(false);
+        setMapping(true);
+    };
+
     /** Against the computer the server holds the match, so it counts. */
     const play = (mode: "local" | "computer") => {
         if (mode === "local") return startLocal(mode);
@@ -206,6 +249,8 @@ export function PartyHub({
             });
             if (!sure) return;
         }
+        // A level already over has nothing to lose
+        if (remote && onPath && localOver) return toMap();
         if (remote) {
             const sure = await confirm({
                 title: t(solo ? "party.leaveTitle" : "party.endTitle"),
@@ -221,6 +266,8 @@ export function PartyHub({
         setRemote(null);
         setLocal(null);
         setLocalOver(false);
+        if (onPath) setMapping(true);
+        setOnPath(false);
     };
 
     const choose = (mode: Mode) => {
@@ -281,7 +328,17 @@ export function PartyHub({
                         {error && t(`party.errors.${error}`)}
                     </p>
                     {remote && (
-                        <RemoteMatch code={remote.code} token={remote.token} solo={solo} />
+                        <LevelNav.Provider
+                            value={{ play: (level) => void playLevel(level), map: toMap }}
+                        >
+                            <RemoteMatch
+                                key={remote.code}
+                                code={remote.code}
+                                token={remote.token}
+                                solo={solo}
+                                onOver={setLocalOver}
+                            />
+                        </LevelNav.Provider>
                     )}
                     {local && <LocalMatch {...local} onOver={setLocalOver} />}
                 </GameStage>
@@ -347,7 +404,14 @@ export function PartyHub({
                     </p>
                 </>
             )}
-            {!playing && !learning && (
+            {!playing && !learning && mapping && (
+                <LevelMap
+                    busy={busy}
+                    onPlay={(level) => void playLevel(level)}
+                    onBack={() => setMapping(false)}
+                />
+            )}
+            {!playing && !learning && !mapping && (
                 <>
                     {together ? (
                         policy === "host" && (
@@ -446,13 +510,24 @@ export function PartyHub({
                                                         ]}
                                                     />
                                                 )}
-                                                <Button
-                                                    size="lg"
-                                                    disabled={shared && (!together || busy)}
-                                                    onClick={() => choose(mode)}
-                                                >
-                                                    {t("play")}
-                                                </Button>
+                                                <div className="flex max-w-full flex-wrap gap-2">
+                                                    <Button
+                                                        size="lg"
+                                                        disabled={shared && (!together || busy)}
+                                                        onClick={() => choose(mode)}
+                                                    >
+                                                        {t("play")}
+                                                    </Button>
+                                                    {mode === "solo" && kind === "memory" && (
+                                                        <Button
+                                                            size="lg"
+                                                            variant="outline"
+                                                            onClick={() => setMapping(true)}
+                                                        >
+                                                            {t("party.memory.levels.title")}
+                                                        </Button>
+                                                    )}
+                                                </div>
                                             </CardBody>
                                         </Card>
                                     </li>

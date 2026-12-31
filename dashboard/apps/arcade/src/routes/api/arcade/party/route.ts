@@ -11,6 +11,8 @@ import { openMatch } from "../../../../lib/party/match-store";
 import { parseRules } from "../../../../lib/party/house-rules";
 import { guestsAllowed, readGuestPolicy } from "../../../../lib/guest-policy";
 import { matchRooms } from "../../../../lib/party/rooms";
+import { levelStarsOf } from "../../../../lib/progress/level-stars";
+import { LEVEL_COUNT, levelOpen } from "../../../../lib/party/memory/levels";
 import { playersNeeded } from "../../../../lib/party/trivia/options";
 import {
     colorWishSchema,
@@ -34,6 +36,8 @@ const bodySchema = z
             .object({ level: z.enum(["easy", "hard"]), name: z.string().trim().min(1).max(30) })
             .strict()
             .optional(),
+        /** A level of the Twin cards path, played alone under its own rules. */
+        level: z.number().int().min(1).max(LEVEL_COUNT).optional(),
         /** The color the opener plays; checked against the game's own at the seat. */
         color: colorWishSchema.optional(),
         /** The house rules, checked against the game's own below. */
@@ -57,14 +61,26 @@ export async function POST(request: Request): Promise<Response> {
     if (!body || (body.names && body.kind !== "trivia")) return http.refuse("invalid");
     // Playing with others needs its own permission; one device and the computer
     // are nobody else
-    const alone = body.computer !== undefined && !isAsking(body.kind);
+    const { level } = body;
+    if (
+        level !== undefined &&
+        (body.kind !== "memory" || !body.play || body.computer || body.names || body.quizId)
+    )
+        return http.refuse("invalid");
+    const alone = level !== undefined || (body.computer !== undefined && !isAsking(body.kind));
     if (!body.names && !alone && !(await host.session.sessionCan(user, "arcade.calls")))
         return http.refuse("denied");
-    const rules = parseRules(body.kind, body.rules ?? {});
+    // A level sets its own rules, whatever was sent
+    const sent = level === undefined ? (body.rules ?? {}) : { players: 1 };
+    const rules = parseRules(body.kind, sent);
     if (!rules) return http.refuse("invalid");
-    const key = `arcade-party:open:${user.id}`;
-    if (!(await host.rateLimitService.rateLimit(key, 20, 10 * 60_000)).ok)
+    // Levels are short and opened one after another, so they count apart
+    const key = `arcade-party:${level === undefined ? "open" : "level"}:${user.id}`;
+    const limit = level === undefined ? 20 : 90;
+    if (!(await host.rateLimitService.rateLimit(key, limit, 10 * 60_000)).ok)
         return http.refuse("limited");
+    if (level !== undefined && !levelOpen(await levelStarsOf(user.id), level))
+        return http.refuse("locked");
     let quiz: Quiz | null = null;
     // The wheel has its own questions; a quiz of the host's adds a slice to it
     if (body.kind === "quiz" || (body.kind === "trivia" && body.quizId)) {
@@ -84,6 +100,7 @@ export async function POST(request: Request): Promise<Response> {
         playAs: body.play || alone ? (name.success ? name.data : "1") : null,
         rooms: alone ? undefined : matchRooms,
         computer: alone ? body.computer : undefined,
+        level,
         rules
     });
     return opened ? http.answer(opened) : http.refuse("full");

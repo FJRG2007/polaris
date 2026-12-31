@@ -333,7 +333,8 @@
             "taken": "Somebody already has that name. Pick another.",
             "limited": "Too many tries. Wait a minute.",
             "refused": "That cannot be done right now.",
-            "failed": "It did not work. Try again."
+            "failed": "It did not work. Try again.",
+            "locked": "That level is still locked. Clear the one before it first."
         },
         "addComputer": "Add the computer",
         "howTo": "How to play",
@@ -1283,6 +1284,23 @@
                     "16": "Blue star",
                     "17": "Blue cross"
                 }
+            },
+            "levels": {
+                "title": "Levels",
+                "hint": "Clear a level to open the next one.",
+                "level": "Level {level}",
+                "locked": "Clear level {previous} to open this one.",
+                "stars": "Stars: {count} of 3",
+                "pairs": "Pairs: {count}",
+                "moveLimit": "Move limit: {count}",
+                "timeLimit": "Time limit: {seconds} s",
+                "shuffles": "Cards move",
+                "movesLeft": "Moves left: {count}",
+                "timeLeft": "Time left {time}",
+                "shuffled": "The cards still face down have moved.",
+                "failed": "Level not cleared",
+                "next": "Next level",
+                "map": "All levels"
             }
         },
         "mines": {
