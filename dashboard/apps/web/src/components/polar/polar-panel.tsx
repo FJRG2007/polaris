@@ -126,6 +126,7 @@ import * as polarSlash from "@/lib/polar/slash";
 import * as enigmaSlash from "@/lib/polar/enigma-slash";
 import * as settingsPath from "@/lib/polar/settings-path";
 import { REPLY_PARAM } from "@/lib/notifications/view-subject";
+import { PaneActions, takeHanded, usePolarPane } from "@/components/polar/workbench/pane";
 import { REPLY_TO_KEY, SIDEBAR_KEY, THREAD_KEY, readStored, writeStored } from "@/lib/polar/stored";
 import { useWide } from "@/components/polar/use-wide";
 import * as droppedItems from "@/lib/polar/dropped-items";
@@ -631,7 +632,12 @@ export function PolarChat({
 }) {
     const t = useTranslations("polar");
     const pathname = usePathname();
+    // Set when this is a tab of the workbench: the lists are its, the address
+    // and the remembered chat are not this one's, and new things open beside.
+    const pane = usePolarPane();
     const state = useContext(PolarContext);
+    /** Tells the elements of one tab from another's. */
+    const inTab = pane ? `-${pane.tab.id}` : "";
     const [threadId, setThreadId] = useState(newId);
     // What a chat opens with. `useChat` makes a new chat for every id, so the
     // messages of a thread being opened go in with its id: set on the chat it
@@ -712,28 +718,30 @@ export function PolarChat({
     const [newProject, setNewProject] = useState<string | null>(null);
     const [showHistory, setShowHistory] = useState(fullPage);
     // One question asked of several models, laid out side by side.
-    const [comparison, setComparison] = polarCompare.useComparison(fullPage);
+    const [comparison, setComparison] = polarCompare.useComparison(fullPage && !pane);
     // A deleted conversation that is open is replaced by a new one.
     const removed = useRef<(id: string) => void>(() => undefined);
-    const sidebar = usePolarSidebar({
-        enabled: showHistory,
+    const ownSidebar = usePolarSidebar({
+        enabled: showHistory && !pane,
         onRemoved: (id) => removed.current(id)
     });
+    const sidebar = pane?.sidebar ?? ownSidebar;
     const [lastApproved, setLastApproved] = useState(false);
     const [stopped, setStopped] = useState<string | null>(null);
     const [collapsed, setCollapsed] = useState(false);
     const [drawer, setDrawer] = useState(false);
     const [modelOpen, setModelOpen] = useState(false);
+    const tries = fullPage && (pane?.focused ?? true);
     // A providers table's Test (`try-provider.ts`): the provider the address
     // asked for, read once, and the provider the picker is narrowed to.
     const [tryAsked] = useState(() =>
-        fullPage && typeof window !== "undefined" ? tryProviderOf(window.location.search) : null
+        tries && typeof window !== "undefined" ? tryProviderOf(window.location.search) : null
     );
     const [tryPayer] = useState(() =>
-        fullPage && typeof window !== "undefined" ? tryPayerOf(window.location.search) : null
+        tries && typeof window !== "undefined" ? tryPayerOf(window.location.search) : null
     );
     const [tryKeyOwner] = useState(() =>
-        fullPage && typeof window !== "undefined" ? tryKeyOwnerOf(window.location.search) : null
+        tries && typeof window !== "undefined" ? tryKeyOwnerOf(window.location.search) : null
     );
     const tryDone = useRef(false);
     const [tryFocus, setTryFocus] = useState<string | null>(null);
@@ -800,7 +808,9 @@ export function PolarChat({
     // A session on screen is what this tab is watching: its alerts arrive read
     // and ring no device while it stays in front of the reader.
     useViewSubject(
-        code.mode === "code" && !inCode && code.selected ? sessionViewSubject(code.selected) : null
+        (pane?.visible ?? true) && code.mode === "code" && !inCode && code.selected
+            ? sessionViewSubject(code.selected)
+            : null
     );
     const tree = useRef<VersionTree>(new Map());
     const textarea = useRef<HTMLTextAreaElement>(null);
@@ -816,6 +826,8 @@ export function PolarChat({
     const handed = useRef(false);
     useEffect(() => {
         if (!asked && !drafted) return;
+        // Of several on screen, it is for the one being used.
+        if (pane && !pane.focused) return;
         // They are for Chat. Left on Code, they filled a new task on the last
         // repository; on a Code task's conversation, they went out with it.
         handed.current = true;
@@ -826,7 +838,7 @@ export function PolarChat({
         if (drafted && state?.sendDrafted) setToSend(drafted);
         state?.takeAsked();
         textarea.current?.focus();
-    }, [asked, drafted]);
+    }, [asked, drafted, pane?.focused]);
     // Through the composer's own form, so a question sent from outside it meets
     // every check a typed one does; one it refuses stays typed, nothing lost, and
     // one edited while it waited is the person's again.
@@ -842,7 +854,7 @@ export function PolarChat({
     // On a narrow full page the chat list opens from the top bar's menu button,
     // where every app keeps it, instead of a button of its own under the bar.
     const openDrawer = useCallback(() => setDrawer(true), []);
-    usePageNavDrawer(fullPage && !wide ? openDrawer : null);
+    usePageNavDrawer(fullPage && !wide && !pane ? openDrawer : null);
     const composerNext = useRef(false);
     const [, setTreeTick] = useState(0);
     const toast = useToast();
@@ -1038,7 +1050,7 @@ export function PolarChat({
         }));
         conversationRef.current({ id: threadId, lines });
     }, [busy, threadId, chat.messages]);
-    const runMarks = polarRuns.usePolarRuns(showHistory, busy);
+    const runMarks = polarRuns.usePolarRuns(showHistory && !pane, busy);
     /** The stop button: leaving a chat never stops its answer, this does. */
     const stopAnswer = () =>
         Promise.all([chat.stop(), polarRuns.stopPolarAnswer(live.current.threadId)]);
@@ -1403,6 +1415,14 @@ export function PolarChat({
         setShowHistory(fullPage);
         setDrawer(false);
     };
+    /** The chat answers as a custom agent. Set now, so the first message
+     *  already goes to it; the name follows, and one that is gone is let go of. */
+    const answerAs = (id: string) => {
+        setAgent({ id, name: "" });
+        void agentNameAction({ id }).then((name) =>
+            setAgent((current) => (current?.id === id ? (name ? { id, name } : null) : current))
+        );
+    };
     // A chat named in the page's address (a shared chat just continued, a
     // chat picked beside the settings) opens once, and the address goes back
     // to plain /polar; `new` starts one, in the project it names if any, and
@@ -1411,6 +1431,25 @@ export function PolarChat({
     // continue the last one (`chatOnOpen`); a reload of the view Polar was open
     // in, and the extension's per-tab panel moving between tabs, keep theirs.
     useEffect(() => {
+        if (pane) {
+            const { target } = pane.tab;
+            if (target.kind === "chat") {
+                void openThread(target.threadId, true, true).finally(() => setReopened(true));
+                return;
+            }
+            if (target.kind === "new" && target.projectId) setNewProject(target.projectId);
+            // Handed over by the workbench: the address's words, model, agent.
+            const handed = takeHanded(pane.tab.id);
+            if (handed?.model) setChoice(handed.model);
+            if (handed?.prompt) setInput(handed.prompt);
+            if (handed?.skill) {
+                setTemporary(true);
+                setTrialSkill(handed.skill);
+            }
+            if (handed?.agent) answerAs(handed.agent);
+            setReopened(true);
+            return;
+        }
         const params = fullPage ? new URLSearchParams(window.location.search) : null;
         const named = params?.get("thread") ?? null;
         const fresh = params?.get("new") ?? null;
@@ -1442,20 +1481,7 @@ export function PolarChat({
                 setTemporary(true);
                 setTrialSkill(trying);
             }
-            if (withAgent) {
-                // Set now, so the first message already goes to the agent; the
-                // name follows, and an agent that is gone is let go of.
-                setAgent({ id: withAgent, name: "" });
-                void agentNameAction({ id: withAgent }).then((name) =>
-                    setAgent((current) =>
-                        current?.id === withAgent
-                            ? name
-                                ? { id: withAgent, name }
-                                : null
-                            : current
-                    )
-                );
-            }
+            if (withAgent) answerAs(withAgent);
             setReopened(true);
             return;
         }
@@ -1495,9 +1521,36 @@ export function PolarChat({
     // the page goes, so there is nothing to come back to.
     useEffect(() => {
         if (temporary || chat.messages.length === 0) return;
+        if (pane && !pane.focused) return;
         rememberThread(threadKey, threadId);
         if (chatScope) keepScope(threadKey);
     }, [threadId, temporary, chat.messages.length]);
+
+    // The tab names what is on screen. A new chat becomes that chat with its
+    // first message; a temporary one stays "new", with nothing to come back to.
+    const started = chat.messages.length > 0;
+    const become = pane?.become;
+    useEffect(() => {
+        if (!become || !reopened) return;
+        if (threadShown)
+            become(
+                started && !temporary
+                    ? { kind: "chat", threadId }
+                    : { kind: "new", mode: code.mode, projectId: newProject }
+            );
+        else if (code.selected) become({ kind: "session", sessionId: code.selected });
+        else become({ kind: "new", mode: "code" });
+    }, [
+        become,
+        reopened,
+        threadShown,
+        started,
+        temporary,
+        threadId,
+        code.mode,
+        code.selected,
+        newProject
+    ]);
 
     /** Empties the composer's files, letting go of their local previews. */
     const clearFiles = () => {
@@ -1590,6 +1643,7 @@ export function PolarChat({
             return;
         }
         if (showHistory) sidebar.refresh(true);
+        if (pane) return pane.open({ kind: "chat", threadId: data.thread.id });
         await openThread(data.thread.id);
     };
 
@@ -1804,7 +1858,7 @@ export function PolarChat({
         if (command === "model") return setModelOpen(true);
         if (command === "file") {
             return document
-                .getElementById(fullPage ? "polar-attach-page" : "polar-attach")
+                .getElementById(`${fullPage ? "polar-attach-page" : "polar-attach"}${inTab}`)
                 ?.querySelector<HTMLButtonElement>("[data-polar-attach]")
                 ?.click();
         }
@@ -2234,7 +2288,7 @@ export function PolarChat({
     // a touch screen, where it would throw the keyboard over the page.
     const composerLayout = fullPage && !noKeys && chat.messages.length === 0 && !inCall;
     useEffect(() => {
-        if (noKeys) return;
+        if (noKeys || (pane && !pane.focused)) return;
         const active = document.activeElement;
         const elsewhere =
             active instanceof HTMLElement &&
@@ -2313,10 +2367,10 @@ export function PolarChat({
             : firstPickable(slashItems);
     const ids = fullPage
         ? {
-              input: "polar-input-page",
-              slash: "polar-slash-page",
-              attach: "polar-attach-page",
-              suggestion: "polar-suggestion-page"
+              input: `polar-input-page${inTab}`,
+              slash: `polar-slash-page${inTab}`,
+              attach: `polar-attach-page${inTab}`,
+              suggestion: `polar-suggestion-page${inTab}`
           }
         : {
               input: "polar-input",
@@ -2448,6 +2502,7 @@ export function PolarChat({
     );
     /** A new conversation on the side on screen: a chat, or a Code task. */
     const startNewHere = () => {
+        if (pane) return pane.open({ kind: "new", mode: code.mode });
         if (chatMode) return startNew();
         setCodeTask(null);
         setInCode(false);
@@ -2497,7 +2552,7 @@ export function PolarChat({
             }
         />
     );
-    const sidebarShown = fullPage && wide && !collapsed;
+    const sidebarShown = fullPage && wide && !collapsed && !pane;
 
     const queueView =
         queue.length > 0 ? (
@@ -2909,7 +2964,7 @@ export function PolarChat({
                     })}
                 </aside>
             ) : null}
-            {fullPage && !wide ? (
+            {fullPage && !wide && !pane ? (
                 <Dialog open={drawer} onOpenChange={setDrawer}>
                     <DialogContent
                         showClose={false}
@@ -2942,12 +2997,12 @@ export function PolarChat({
                 </div>
             ) : null}
             <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-                <div
-                    className={cn(
-                        "polar-head flex h-11 shrink-0 items-center gap-2 px-3",
-                        !fullPage && "border-b border-border"
-                    )}
-                >
+                {pane && !started && !code.selected ? (
+                    <div className="flex h-11 shrink-0 items-center justify-center">
+                        <PolarModeSwitch code={code} />
+                    </div>
+                ) : null}
+                <PolarHead pane={pane !== null} fullPage={fullPage}>
                     {fullPage && wide && collapsed ? (
                         <MessageAction
                             ref={drawerButton}
@@ -2957,12 +3012,16 @@ export function PolarChat({
                             <PanelLeftOpen />
                         </MessageAction>
                     ) : null}
-                    <PolarAvatar state={avatarState} size={24} label={t(`mood.${mood}`)} />
-                    <span className="polar-head-title min-w-0 truncate text-sm font-semibold text-foreground">
-                        {t("page.title")}
-                    </span>
-                    <PolarModeSwitch code={code} />
-                    <span className="flex-1" />
+                    {pane ? null : (
+                        <>
+                            <PolarAvatar state={avatarState} size={24} label={t(`mood.${mood}`)} />
+                            <span className="polar-head-title min-w-0 truncate text-sm font-semibold text-foreground">
+                                {t("page.title")}
+                            </span>
+                        </>
+                    )}
+                    {pane ? null : <PolarModeSwitch code={code} />}
+                    {pane ? null : <span className="flex-1" />}
                     {/* Commands, usage and settings belong to Polar, not to the
                         chat, so they stay in Code too; temporary and sharing are
                         the chat's own. */}
@@ -3019,7 +3078,7 @@ export function PolarChat({
                             </DropdownMenuContent>
                         </DropdownMenu>
                     </>
-                    {fullPage ? (
+                    {pane ? null : fullPage ? (
                         !wide || collapsed ? (
                             <MessageAction
                                 label={chatMode ? t("actions.new") : t("code.newTask")}
@@ -3055,7 +3114,7 @@ export function PolarChat({
                             </MessageAction>
                         </>
                     )}
-                </div>
+                </PolarHead>
 
                 {/* Chat stays mounted under Code, so a draft or an answer on its
                     way is still there when the switch goes back. */}
@@ -3071,7 +3130,8 @@ export function PolarChat({
                             onPolarTask={startCodeChat}
                             onHistory={() => setShowHistory(true)}
                             onToggleHistory={() => {
-                                if (!fullPage) setShowHistory((shown) => !shown);
+                                if (pane) pane.toggleSidebar();
+                                else if (!fullPage) setShowHistory((shown) => !shown);
                                 else if (wide) setSidebarHidden(!collapsed);
                                 else setDrawer((open) => !open);
                             }}
@@ -3379,6 +3439,29 @@ export function PolarChat({
                     onSaved={commands.saved}
                 />
             ) : null}
+        </div>
+    );
+}
+
+/** The row over the conversation; in a tab, its buttons on the tab strip. */
+function PolarHead({
+    pane,
+    fullPage,
+    children
+}: {
+    pane: boolean;
+    fullPage: boolean;
+    children: ReactNode;
+}) {
+    if (pane) return <PaneActions>{children}</PaneActions>;
+    return (
+        <div
+            className={cn(
+                "polar-head flex h-11 shrink-0 items-center gap-2 px-3",
+                !fullPage && "border-b border-border"
+            )}
+        >
+            {children}
         </div>
     );
 }

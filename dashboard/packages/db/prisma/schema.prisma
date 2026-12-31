@@ -76,6 +76,7 @@ model User {
     polarAttachments  PolarAttachment[]
     polarMemories     PolarMemory[]
     polarPreference   PolarPreference?
+    polarWorkbench    PolarWorkbench?
     polarSharesIn     PolarShareRecipient[]
     polarFeedback     PolarAnswerFeedback[]
     automations       Automation[]       @relation("AutomationShelf")
@@ -20616,6 +20617,15 @@ model PolarMemory {
     @@index([userId, pinned, updatedAt(sort: Desc)])
     @@index([userId, projectId])
     @@index([projectId])
+}
+
+// The tabs and panes a person left open in Polar, one row each: a JSON
+// document read through a schema (apps/web/src/lib/polar/workbench/layout.ts).
+model PolarWorkbench {
+    userId    String   @id @db.Uuid
+    user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+    layout    Json
+    updatedAt DateTime @updatedAt
 }
 
 // Polar's per-person settings. No row reads as the defaults, so nobody needs

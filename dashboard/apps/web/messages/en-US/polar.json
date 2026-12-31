@@ -5237,5 +5237,73 @@
             "sent": "Saved as a task.",
             "noList": "Create a task list first, then report it here."
         }
+    },
+    "bench": {
+        "tabs": "Open tabs",
+        "pane": "Pane",
+        "chat": "Chat",
+        "newTab": "New tab",
+        "newChat": "New chat",
+        "newTask": "New task",
+        "close": "Close",
+        "closeNamed": "Close {name}",
+        "closeOthers": "Close others",
+        "closeLeft": "Close to the left",
+        "closeRight": "Close to the right",
+        "closeAll": "Close all",
+        "reopen": "Reopen closed tab",
+        "rename": "Rename tab",
+        "pin": "Pin tab",
+        "unpin": "Unpin tab",
+        "color": "Tab color",
+        "paneMenu": "Pane options",
+        "splitRight": "Split right",
+        "splitDown": "Split down",
+        "moveRight": "Move to a pane on the right",
+        "moveDown": "Move to a pane below",
+        "equalize": "Make panes equal",
+        "merge": "Merge with the next pane",
+        "resize": "Resize panes",
+        "sideWidth": "Sidebar width",
+        "dockWidth": "Side panel width",
+        "empty": "Nothing open here.",
+        "projects": "Projects",
+        "noRepo": "No repository",
+        "openBeside": "Open beside",
+        "showMore": "Show {count} more",
+        "sort": {
+            "title": "Sort sessions",
+            "recent": "Most recent",
+            "attention": "Needs attention first",
+            "name": "By name"
+        },
+        "state": {
+            "working": "Working",
+            "asking": "Waiting for you",
+            "failed": "Failed",
+            "unread": "Finished, not seen yet",
+            "done": "Ready",
+            "off": "Stopped"
+        },
+        "colors": {
+            "none": "No color",
+            "blue": "Blue",
+            "purple": "Purple",
+            "pink": "Pink",
+            "red": "Red",
+            "orange": "Orange",
+            "yellow": "Yellow",
+            "green": "Green",
+            "teal": "Teal",
+            "gray": "Gray"
+        },
+        "dock": {
+            "title": "Session panel",
+            "show": "Show the session panel",
+            "hide": "Hide the session panel",
+            "noSession": "Open a Code session to see its files and changes.",
+            "readOnly": "Only people who can start sessions see its files and changes.",
+            "truncated": "Showing the first {count, number} files. Search to find the rest."
+        }
     }
 }

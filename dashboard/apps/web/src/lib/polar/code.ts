@@ -123,6 +123,10 @@ export interface PolarCodeRow {
     /** Whether it can still be told something. */
     readonly live: boolean;
     readonly createdAt: string;
+    /** The agent it runs, by catalog id, and when it last did something. A
+     *  list cached before they were read has neither. */
+    readonly cli?: string;
+    readonly lastAt?: string;
 }
 
 export interface PolarCodeOverview {
@@ -273,6 +277,7 @@ function rowOf(
         state: core.AgentSessionState;
         lastEventAt: string | null;
         createdAt: string;
+        cli: string;
     },
     events: Parameters<typeof shownSessionBranch>[1] = []
 ): PolarCodeRow {
@@ -291,7 +296,9 @@ function rowOf(
             session.lastEventAt !== null
         ),
         live: !core.isSessionOver(session.state),
-        createdAt: session.createdAt
+        createdAt: session.createdAt,
+        cli: session.cli,
+        lastAt: session.lastEventAt ?? session.createdAt
     };
 }
 
