@@ -22,6 +22,7 @@
  * and never as a person. Server-only.
  */
 
+import { mentionedAgent } from "@/lib/polar/always-on/mention";
 import { prisma } from "@polaris/db";
 import { chatWordsFor } from "./text";
 import { appCommandIn } from "./chat-command";
@@ -123,7 +124,10 @@ export function answerPolarLater(mention: PolarMention): void {
         const replied = polarMentioned(mention.body)
             ? false
             : await repliesToPolar(mention.channelId, mention.replyToId);
-        if (!asksPolar(mention.body, replied) || !claimPolarAnswer(mention.messageId)) return;
+        const asked =
+            asksPolar(mention.body, replied) ||
+            (await mentionedAgent(mention.authorId, mention.body)) !== null;
+        if (!asked || !claimPolarAnswer(mention.messageId)) return;
         await answerPolarMention(mention);
     })().catch((error: unknown) => console.error("chat: Polar could not answer a mention:", error));
 }
@@ -160,11 +164,13 @@ export async function answerPolarMention(
         select: { name: true, username: true }
     });
     const askerName = author?.name || author?.username || "";
-    const [chain, toolkit, here] = await Promise.all([
+    const agent = await mentionedAgent(mention.authorId, mention.body).catch(() => null);
+    const [chain, fullToolkit, here] = await Promise.all([
         replyChain(mention),
         mentionToolkit(mention.authorId, { channelId: mention.channelId }),
         conversationLabel(mention.authorId, mention.channelId)
     ]);
+    const toolkit = agent ? agent.narrow(fullToolkit) : fullToolkit;
     const history = await conversationBefore(mention, new Set(chain.map((turn) => turn.id)));
     // The message the question replies to is the last of the chain.
     const repliedTo = chain.at(-1) ?? null;
@@ -172,10 +178,13 @@ export async function answerPolarMention(
     const answer = await answerMentionWithReason({
         userId: mention.authorId,
         words,
-        system: mentionSystemPrompt(askerName, toolkit !== null, {
-            id: mention.channelId,
-            name: here ?? ""
-        }),
+        system: [
+            mentionSystemPrompt(askerName, toolkit !== null, {
+                id: mention.channelId,
+                name: here ?? ""
+            }),
+            ...(agent ? [agent.brief] : [])
+        ].join("\n\n"),
         prompt: mentionPrompt(
             history,
             askerName,
@@ -241,7 +250,9 @@ export async function answerPolarMention(
         }
         return messageId;
     }
-    const body = fit(shownText(answer.text, answer.problem));
+    const said = shownText(answer.text, answer.problem);
+    // Named, so the room knows which agent answered.
+    const body = fit(agent && !answer.problem ? `**${agent.name}:** ${said}` : said);
     const components = problemComponents(answer.problem, words, mention.authorId);
     if (replace) return rewritePolarMessage(mention.channelId, replace, body, components);
     const messageId = await postPolarMessage(mention, body, components);

@@ -305,3 +305,13 @@ describe("nobody watching", () => {
         expect(shared.codeModeFor("full", [{ action: "shell", resource: "*", effect: "allow" }])).toBe("full");
     });
 });
+
+describe("team chat", () => {
+    it("names an agent only as a whole @word", async () => {
+        const { mentionsName } = await import("@/lib/polar/always-on/mention");
+        expect(mentionsName("hey @Sales, any news?", "sales")).toBe(true);
+        expect(mentionsName("ask @Code upkeep to look", "Code upkeep")).toBe(true);
+        expect(mentionsName("mail me@sales.test", "sales")).toBe(false);
+        expect(mentionsName("@salesforce", "sales")).toBe(false);
+    });
+});
