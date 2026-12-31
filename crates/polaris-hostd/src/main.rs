@@ -28,6 +28,7 @@ mod networks;
 mod packages;
 mod security;
 mod server;
+mod service_files;
 mod subnets;
 mod ups;
 

@@ -512,7 +512,7 @@ export async function openForMove(app: Place, toTargetId: string): Promise<void>
  * its addresses. Nothing uses it yet.
  */
 export async function openFront(input: {
-    readonly applicationId: string;
+    readonly service: PathWanted["service"];
     readonly ownerId: string;
     readonly toTargetId: string;
     readonly edges: readonly string[];
@@ -520,7 +520,7 @@ export async function openFront(input: {
 }): Promise<void> {
     for (const atTargetId of new Set(input.edges))
         await ensurePath({
-            service: { kind: "application", id: input.applicationId },
+            service: input.service,
             ownerId: input.ownerId,
             fromTargetId: input.toTargetId,
             atTargetId,
@@ -530,21 +530,44 @@ export async function openFront(input: {
         });
 }
 
-const fronts = (applicationId: string, toTargetId: string) =>
+/** A way from one server to a service on another, for Polaris's own use: what to dial
+ *  there, and the network it is dialed on. */
+export async function openWay(input: {
+    readonly service: PathWanted["service"];
+    readonly ownerId: string;
+    readonly fromTargetId: string;
+    readonly atTargetId: string;
+    readonly port: number;
+}): Promise<{ host: string; network: string }> {
+    const { port, ...want } = input;
+    await ensurePath({ ...want, ports: [port], answering: false });
+    const [row, service] = await Promise.all([
+        rowFor({ ...want, ports: [port], answering: false }),
+        pathService(input.service.kind, input.service.id)
+    ]);
+    if (!service) throw new PathFailed("", "The service is gone");
+    const end = row.listenTargetId === row.atTargetId ? "public" : "nat";
+    return {
+        host: wg.endNames(row.id, end).helper,
+        network: baseNetwork(service, row.atTarget)
+    };
+}
+
+const fronts = (serviceId: string, toTargetId: string) =>
     prisma.privatePath.findMany({
-        where: { serviceId: applicationId, fromTargetId: toTargetId, fronting: true },
+        where: { serviceId, fromTargetId: toTargetId, fronting: true },
         include: ROW
     });
 
 /** Those who call it by name on the server it leaves are held too, from here on. */
 export async function answerThroughFront(
-    applicationId: string,
+    service: PathWanted["service"],
     fromTargetId: string,
     toTargetId: string
 ): Promise<void> {
-    for (const row of await fronts(applicationId, toTargetId))
+    for (const row of await fronts(service.id, toTargetId))
         await ensurePath({
-            service: { kind: "application", id: applicationId },
+            service,
             ownerId: row.ownerId,
             fromTargetId: toTargetId,
             atTargetId: row.atTargetId,
@@ -555,8 +578,8 @@ export async function answerThroughFront(
 }
 
 /** The service stays where it was: nobody is led to the other server any more. */
-export async function closeFront(applicationId: string, toTargetId: string): Promise<void> {
-    for (const row of await fronts(applicationId, toTargetId)) await removePath(row);
+export async function closeFront(serviceId: string, toTargetId: string): Promise<void> {
+    for (const row of await fronts(serviceId, toTargetId)) await removePath(row);
 }
 
 export interface Front {

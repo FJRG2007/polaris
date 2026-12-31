@@ -80,6 +80,15 @@ describe("the replaces table", () => {
         expect(files.sort()).toEqual([...logos].sort());
     });
 
+    it("lists the analytics products under Analytics, not under Apps", () => {
+        expect(appReplaces("analytics").map((item) => item.name)).toEqual([
+            "Google Analytics",
+            "Plausible",
+            "Umami"
+        ]);
+        expect(appReplaces("apps").map((item) => item.logo)).not.toContain("google-analytics");
+    });
+
     it("is empty for an app with nothing to list", () => {
         expect(appReplaces("tools")).toEqual([]);
         expect(appReplaces("no-such-app")).toEqual([]);

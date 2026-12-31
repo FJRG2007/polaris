@@ -14,6 +14,7 @@
  * for `SHARE_STALE_SECONDS`, the sweep takes it down.
  */
 
+import { isIPv4 } from "node:net";
 import { prisma } from "@polaris/db";
 import * as wg from "./tunnel-config";
 import { getPorts } from "@/lib/deploy/runtime";
@@ -120,6 +121,8 @@ export interface ShareView {
     readonly access: ShareAccess;
     readonly origin: ShareOrigin;
     readonly originLabel: string;
+    /** The port of a machine that server runs, not of the server itself. */
+    readonly ofMachine: boolean;
     readonly publicServer: { id: string; name: string };
     readonly temporary: boolean;
     readonly expiresAt: string | null;
@@ -149,6 +152,7 @@ const SHARE_SELECT = {
     access: true,
     origin: true,
     originLabel: true,
+    originHost: true,
     temporary: true,
     expiresAt: true,
     lastSeenAt: true,
@@ -203,6 +207,7 @@ function toView(row: ShareRow, address: string | null): ShareView {
         access: row.access as ShareAccess,
         origin: row.origin as ShareOrigin,
         originLabel: row.originLabel,
+        ofMachine: row.originHost !== null,
         publicServer: { id: row.publicTarget.id, name: row.publicTarget.name },
         temporary: row.temporary,
         expiresAt: row.expiresAt?.toISOString() ?? null,
@@ -211,11 +216,11 @@ function toView(row: ShareRow, address: string | null): ShareView {
     };
 }
 
-/** The owner's shares, newest first. */
-export async function listShares(ownerId: string): Promise<ShareView[]> {
+/** The owner's shares, newest first; only these of them when `ids` is given. */
+export async function listShares(ownerId: string, ids?: readonly string[]): Promise<ShareView[]> {
     const rows = await prisma.portShare.findMany({
         // A site's tunnel is managed from its site, not from the list of shares.
-        where: { ownerId, site: { is: null } },
+        where: { ownerId, site: { is: null }, ...(ids ? { id: { in: [...ids] } } : {}) },
         orderBy: { createdAt: "desc" },
         take: 200,
         select: SHARE_SELECT
@@ -254,6 +259,8 @@ export interface OpenShareInput {
     readonly publicKey?: string;
     /** For a server share: the server whose port is shared. */
     readonly originServerId?: string;
+    /** The address the port is on, for a machine that server runs. */
+    readonly originHost?: string;
     /** Set when the share is the tunnel of a protected site: named after the site, no
      *  hostname of its own (the site's route reaches it), and not counted against the
      *  owner's cap of shares. */
@@ -297,6 +304,7 @@ export async function openShare(ownerId: string, input: OpenShareInput): Promise
     // share's hostname reaches.
     if (input.protocol === "http" && target.kind !== "local") throw new ShareRefusal("httpHere");
 
+    if (input.originHost !== undefined && !isIPv4(input.originHost)) throw new ShareRefusal("unreachable");
     let originTargetId: string | null = null;
     if (input.origin === "server") {
         const origin = await prisma.deployTarget.findFirst({
@@ -390,6 +398,7 @@ export async function openShare(ownerId: string, input: OpenShareInput): Promise
                     origin: input.origin,
                     originLabel: input.originLabel,
                     originTargetId,
+                    originHost: originTargetId ? (input.originHost ?? null) : null,
                     access: input.access,
                     passwordHash,
                     orgId,
@@ -497,28 +506,81 @@ async function bringUp(row: ShareRow): Promise<string> {
                 ? []
                 : [{ host: bindPort, container: bindPort, protocol: protocol === "udp" ? "udp" : "tcp" }]
     });
-    if (row.originTarget && row.peerPrivateKeySealed) {
-        // A port on the server itself, reached through Docker's host gateway: the
-        // service has to listen on more than 127.0.0.1 there.
-        await up(row.originTarget, row.ownerId, {
-            tunnelId: row.id,
-            end: "nat",
-            config: renderShareLocalConfig({
-                privateKey: openKey(row.peerPrivateKeySealed),
-                serverPublicKey: row.publicKey,
-                endpoint,
-                protocol,
-                localPort: row.localPort,
-                targetHost: "host.docker.internal"
-            }),
-            networks: [row.originTarget.proxyNetwork],
-            extraHosts: [HOST_GATEWAY],
-            hostAlias: "host.docker.internal",
-            status: false
-        });
-    }
+    await bringUpOrigin(row, endpoint);
     if (protocol === "http") await publishShareRoutes();
     return endpoint;
+}
+
+/** Start the sharing end of a server share. */
+async function bringUpOrigin(row: ShareRow, endpoint: string): Promise<void> {
+    if (!row.originTarget || !row.peerPrivateKeySealed) return;
+    // Both ends on one server find each other on its own network: its public address
+    // may not lead back to it from inside, as behind most home routers.
+    const dial =
+        row.originTarget.id === row.publicTarget.id
+            ? `${wg.endNames(row.id, "public").helper}:${row.listenPort}`
+            : endpoint;
+    // A machine's port is reached at the machine's address. One of the server itself goes
+    // through Docker's host gateway: the service has to listen on more than 127.0.0.1 there.
+    const own = row.originHost === null;
+    await up(row.originTarget, row.ownerId, {
+        tunnelId: row.id,
+        end: "nat",
+        config: renderShareLocalConfig({
+            privateKey: openKey(row.peerPrivateKeySealed),
+            serverPublicKey: row.publicKey,
+            endpoint: dial,
+            protocol: row.protocol as ShareProtocol,
+            localPort: row.localPort,
+            targetHost: row.originHost ?? "host.docker.internal"
+        }),
+        networks: [row.originTarget.proxyNetwork],
+        ...(own ? { extraHosts: [HOST_GATEWAY], hostAlias: "host.docker.internal" } : {}),
+        status: false
+    });
+}
+
+/**
+ * A machine whose port is shared has another address, or runs on another server now.
+ * Its address on the internet stays: the new end starts first and takes over, and only
+ * then is the old one removed.
+ */
+export async function moveShareOrigin(
+    ownerId: string,
+    id: string,
+    to: { readonly serverId: string; readonly host: string }
+): Promise<void> {
+    if (!isIPv4(to.host)) throw new ShareRefusal("unreachable");
+    const before = await loadShare(ownerId, id);
+    if (!before.originTarget || before.originHost === null) throw new ShareRefusal("notFound");
+    const server = await prisma.deployTarget.findFirst({
+        where: { id: to.serverId, ownerId },
+        select: { id: true }
+    });
+    if (!server) throw new ShareRefusal("noServer");
+    const place = (originTargetId: string, originHost: string | null) =>
+        prisma.portShare.updateMany({ where: { id, ownerId }, data: { originTargetId, originHost } });
+    await place(server.id, to.host);
+    try {
+        const row = await loadShare(ownerId, id);
+        await bringUpOrigin(row, await endpointOf(row));
+    } catch (error) {
+        // Left as it was, so the next look finds it still to be done.
+        await place(before.originTarget.id, before.originHost);
+        throw error;
+    }
+    if (before.originTarget.id === server.id) return;
+    // The server it left may be the reason it moved: an end left there has lost its place.
+    try {
+        const ports = await getPorts(before.originTarget, ownerId);
+        try {
+            await ports.composeDown(wg.endNames(id, "nat").project);
+        } finally {
+            await ports.dispose();
+        }
+    } catch (error) {
+        console.error("[shares] removing the end a machine left behind failed", error);
+    }
 }
 
 /**

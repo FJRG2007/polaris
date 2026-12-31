@@ -12,7 +12,7 @@
 import { z } from "zod";
 import * as plan from "./plan";
 import { prisma } from "@polaris/db";
-import { startServerMove } from "./service";
+import { startServerMove, type StartResult } from "./service";
 import { LOCAL_MACHINE } from "@/lib/deploy/image-store-lock";
 import { getSetting, setSetting, swapSetting } from "@/lib/setting-store";
 
@@ -49,7 +49,41 @@ function read(raw: string | null): Emptying | null {
 const on = (machine: string) =>
     machine === LOCAL_MACHINE ? { kind: "local" } : { hostId: machine };
 
-async function servicesOn(machine: string) {
+interface Movable {
+    readonly kind: "application" | "database";
+    readonly id: string;
+    readonly name: string;
+    readonly ownerId: string;
+}
+
+/** Everything that runs there. The services first: each database then has fewer calls
+ *  to carry while it is the one on its way. */
+async function servicesOn(machine: string): Promise<Movable[]> {
+    const [apps, databases] = await Promise.all([appsOn(machine), databasesOn(machine)]);
+    const plain = (kind: Movable["kind"], rows: typeof apps | typeof databases): Movable[] =>
+        rows.map(({ id, name, environment }) => ({
+            kind,
+            id,
+            name,
+            ownerId: environment.project.ownerId
+        }));
+    return [...plain("application", apps), ...plain("database", databases)];
+}
+
+/** An instance with those inside it as one: they go together. */
+function databasesOn(machine: string) {
+    return prisma.managedDatabase.findMany({
+        where: { target: on(machine), binnedAt: null, parentId: null, provider: "" },
+        select: {
+            id: true,
+            name: true,
+            environment: { select: { project: { select: { ownerId: true } } } }
+        },
+        orderBy: [{ name: "asc" }, { id: "asc" }]
+    });
+}
+
+function appsOn(machine: string) {
     return prisma.application.findMany({
         where: { target: on(machine), binnedAt: null },
         select: {
@@ -112,6 +146,17 @@ export async function stopEmptying(machine: string): Promise<void> {
 // Carrying it on
 // ---------------------------------------------------------------------------
 
+async function leave(one: Movable, record: Emptying): Promise<StartResult> {
+    const where = {
+        ownerId: one.ownerId,
+        actorId: record.actorId,
+        serverId: record.to === LOCAL_MACHINE ? "local" : record.to
+    };
+    if (one.kind === "application") return startServerMove({ ...where, applicationId: one.id });
+    const { startDatabaseMove } = await import("./database");
+    return startDatabaseMove({ ...where, databaseId: one.id });
+}
+
 /** Move the next service that can go. One at a time: each copies its files over the
  *  same line, and what is left keeps its share of the machine. */
 async function carryOn(machine: string): Promise<void> {
@@ -126,12 +171,7 @@ async function carryOn(machine: string): Promise<void> {
         const last = moves.get(app.id);
         // Failed since it was asked: it stays until somebody asks again.
         if (stays[app.id] || last?.openKey || last?.state === "failed") continue;
-        const answer = await startServerMove({
-            applicationId: app.id,
-            ownerId: app.environment.project.ownerId,
-            actorId: record.actorId,
-            serverId: record.to === LOCAL_MACHINE ? "local" : record.to
-        }).catch((error: unknown) => {
+        const answer = await leave(app, record).catch((error: unknown) => {
             // One that cannot even be asked about does not keep the others here.
             console.error("polaris: a service could not leave a server:", error);
             return null;
@@ -178,22 +218,12 @@ export interface EmptyingView {
         readonly name: string;
         readonly problem: plan.MoveProblem;
     }[];
-    /** Databases on it, which stay. */
-    readonly databases: readonly string[];
 }
 
 export async function emptyingView(machine: string): Promise<EmptyingView> {
-    const [raw, apps, databases] = await Promise.all([
-        getSetting(KEY + machine),
-        servicesOn(machine),
-        prisma.managedDatabase.findMany({
-            where: { target: on(machine), binnedAt: null, parentId: null, provider: "" },
-            select: { name: true },
-            orderBy: { name: "asc" }
-        })
-    ]);
+    const [raw, apps] = await Promise.all([getSetting(KEY + machine), servicesOn(machine)]);
     const record = read(raw);
-    const plain = { left: apps.length, databases: databases.map((one) => one.name) };
+    const plain = { left: apps.length };
     if (!record) return { ...plain, to: null, moved: 0, moving: null, stays: [] };
     const [moves, host] = await Promise.all([
         movesSince(machine, new Date(record.since)),

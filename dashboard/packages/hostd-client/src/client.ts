@@ -294,7 +294,10 @@ export class HostdClient {
             | "ssh-confirm"
             | "ssh-off"
             | "reserve-on"
-            | "reserve-off",
+            | "reserve-off"
+            | "watchdog-on"
+            | "watchdog-off"
+            | "disk-repair",
         target: { package?: string; version?: string; apply?: string; ports?: string[] } = {}
     ): Promise<{ exitCode: number; output: string } | "busy" | "timeout" | null> {
         const response = await this.call(
@@ -743,6 +746,7 @@ export class HostdClient {
         options: {
             readonly target?: string;
             readonly buildArgs?: Readonly<Record<string, string>>;
+            readonly noCache?: boolean;
         } = {}
     ): Promise<IncomingMessage> {
         const args =
@@ -754,6 +758,7 @@ export class HostdClient {
             // caller checks its capability before asking for either.
             ...(options.target ? { "x-polaris-target": options.target } : {}),
             ...(args ? { "x-polaris-build-args": asciiJson(args) } : {}),
+            ...(options.noCache ? { "x-polaris-no-cache": "1" } : {}),
             "content-type": "application/x-tar",
             "x-polaris-tag": tag,
             "x-polaris-dockerfile": dockerfile,

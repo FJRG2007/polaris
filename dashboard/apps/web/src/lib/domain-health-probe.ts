@@ -21,7 +21,13 @@ import { isIP } from "node:net";
 import { lookup } from "node:dns";
 import { prisma } from "@polaris/db";
 import { Agent, fetch as pinnedFetch } from "undici";
-import { HEALTH_PROBE_USER_AGENT, VACANT_HEADER, VACANT_HEADER_VALUE } from "@polaris/core";
+import {
+    HEALTH_PROBE_USER_AGENT,
+    MAINTENANCE_ANSWER,
+    VACANT_HEADER,
+    VACANT_HEADER_VALUE
+} from "@polaris/core";
+import { GUARD_ANSWER_HEADER } from "@polaris/core/instance-fallback";
 import {
     notifyDomainHealthChanged,
     notifyDomainHealthChanges,
@@ -79,6 +85,8 @@ export interface DomainHealth {
      *  a service answering badly. Not persisted - it is what tells the poller to
      *  republish the routes, since that is a fault Polaris can repair on its own. */
     notRouted?: true;
+    /** Set when the service's own maintenance page answered. Not persisted. */
+    maintenance?: true;
 }
 
 /** The health columns a transition is decided from, as stored before this probe. */
@@ -186,6 +194,16 @@ export async function checkDomain(
                 code: response.status,
                 latencyMs: Date.now() - started,
                 detail: "Service not running"
+            };
+        }
+        // Off the air because somebody asked for it: nobody is woken up over that.
+        if (response.headers.get(GUARD_ANSWER_HEADER) === MAINTENANCE_ANSWER) {
+            return {
+                status: "up",
+                code: response.status,
+                latencyMs: Date.now() - started,
+                detail: "In maintenance",
+                maintenance: true
             };
         }
         const status: "up" | "down" = response.status < 500 ? "up" : "down";

@@ -10,6 +10,9 @@ export interface ContainerState {
     /** healthy | unhealthy | starting | undefined (no healthcheck). */
     readonly health?: string;
     readonly exitCode?: number;
+    /** The kernel ended the last run for running out of memory. Cleared by the engine
+     *  when the next one starts. */
+    readonly oomKilled?: boolean;
     /**
      * How many times the engine has restarted this container since it was made.
      *
@@ -80,6 +83,7 @@ export function parseContainerState(inspect: unknown): ContainerState {
                 ? String((health as Record<string, unknown>).Status ?? "")
                 : undefined,
         exitCode: typeof record.ExitCode === "number" ? record.ExitCode : undefined,
+        oomKilled: record.OOMKilled === true,
         restartCount,
         startedAt: typeof record.StartedAt === "string" ? record.StartedAt : undefined,
         restarting: typeof record.Restarting === "boolean" ? record.Restarting : undefined,
