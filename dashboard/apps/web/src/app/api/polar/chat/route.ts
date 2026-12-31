@@ -169,6 +169,7 @@ import {
     toolMarkupIn,
     turnSignals
 } from "@/lib/polar/automatic";
+import { withCallFrame } from "@/lib/polar/call-frame";
 import { compressForChat } from "@/lib/polar/quality/summarizer";
 import {
     answerUsage,
@@ -278,6 +279,14 @@ const bodySchema = z.object({
     /** The server the chat was asked from (its terminal's Ask Polar): what
      *  server_run_command targets when the model names none. */
     server: serverBindingSchema.nullable().default(null),
+    /** What a voice call's camera or shared screen showed as this message was
+     *  said: the model reads it, the chat does not keep it. */
+    frame: z
+        .string()
+        .max(512 * 1024)
+        .regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/)
+        .nullable()
+        .default(null),
     /** "Create an image" or "Create a video" picked in the composer for this
      *  message: the model is made to call that tool, on that model. */
     make: mediaPickSchema.nullable().default(null),
@@ -537,7 +546,7 @@ export async function POST(request: Request): Promise<Response> {
     enterRuleScope({ agentId: agent?.id ?? null });
     const planned = await planPolarTurn(user.id, body.data.choice, signals, access, agent, {
         conversation: threadConversation(body.data.threadId),
-        needs: { tools: false, vision: sendsImageFiles(messages.at(-1)) },
+        needs: { tools: false, vision: body.data.frame !== null || sendsImageFiles(messages.at(-1)) },
         surface: "chat"
     });
     if (typeof planned === "string") return refuse(planned, 409);
@@ -1025,7 +1034,7 @@ export async function POST(request: Request): Promise<Response> {
     // answered as interrupted: the SDK and every provider refuse it otherwise,
     // on this turn and every later one (`tool-pairing.ts`).
     // Compressed first when the person turned that on (`quality/summarizer.ts`).
-    const modelMessages = await compressForChat(
+    const compressed = await compressForChat(
         user.id,
         trimEarlierResults(
             withPairedToolCalls(
@@ -1039,6 +1048,7 @@ export async function POST(request: Request): Promise<Response> {
         resolved,
         request.signal
     );
+    const modelMessages = withCallFrame(compressed, body.data.frame);
     // "Always for this site" answered on a card in this turn: stored for the
     // person now, from the call's own address, and honored from this step on.
     for (const grant of domainGrantsIn(modelMessages as never)) {
