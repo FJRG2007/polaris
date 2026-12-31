@@ -7,7 +7,7 @@
  */
 
 import { z } from "zod";
-import { apiPermission } from "@/lib/api-session";
+import { apiUser } from "@/lib/api-session";
 import { readerWords } from "@/lib/i18n/reader-words";
 import {
     deviceChallenge,
@@ -20,6 +20,7 @@ import {
     controlCaller,
     controlRequestSchema,
     isProtected,
+    mayOperate,
     proofTarget,
     runControl
 } from "@/lib/mobile/phone-controls";
@@ -30,9 +31,16 @@ export const dynamic = "force-dynamic";
 const NO_STORE = { "Cache-Control": "no-store" } as const;
 const proofBody = z.object({ proof: deviceProofSchema.optional() });
 
+async function forbidden(): Promise<Response> {
+    const error = (await readerWords("api"))("refusals.session.noAccess");
+    return Response.json({ error }, { status: 403, headers: NO_STORE });
+}
+
 export async function GET(request: Request): Promise<Response> {
-    const user = await apiPermission("home.control");
+    const user = await apiUser();
     if (user instanceof Response) return user;
+    const caller = await controlCaller(user);
+    if (!mayOperate(caller)) return forbidden();
     const asked = controlRequestSchema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
     if (!asked.success || !isProtected(asked.data.action)) {
         return Response.json({ error: "Not found" }, { status: 404 });
@@ -44,8 +52,10 @@ export async function GET(request: Request): Promise<Response> {
 }
 
 export async function POST(request: Request): Promise<Response> {
-    const user = await apiPermission("home.control");
+    const user = await apiUser();
     if (user instanceof Response) return user;
+    const caller = await controlCaller(user);
+    if (!mayOperate(caller)) return forbidden();
     const words = await readerWords("api");
     const refuse = (message: string, status: number) =>
         Response.json({ error: message }, { status, headers: NO_STORE });
@@ -63,7 +73,7 @@ export async function POST(request: Request): Promise<Response> {
             throw error;
         }
     }
-    const outcome = await runControl(await controlCaller(user), asked.data);
+    const outcome = await runControl(caller, asked.data);
     if (!outcome.ok) {
         if (outcome.reason === "throttled") return refuse(words("mobile.door.throttled"), 429);
         return refuse(outcome.message ?? words("mobile.controls.failed"), 422);

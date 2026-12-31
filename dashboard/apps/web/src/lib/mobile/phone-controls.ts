@@ -92,8 +92,22 @@ const routineRows = z.object({
     routines: z.array(z.object({ id: z.string(), name: z.string(), enabled: z.boolean() }))
 });
 
-export function controlCaller(user: { readonly id: string; readonly isAdmin: boolean }): Promise<McpCaller> {
-    return sessionCaller(user, SCOPES);
+/** The session holding the Places scopes its person holds. A role preview holds none: it is not that person. */
+export async function controlCaller(user: {
+    readonly id: string;
+    readonly isAdmin: boolean;
+    readonly viewingAs?: { readonly mode: string };
+}): Promise<McpCaller> {
+    const caller = await sessionCaller(user, SCOPES);
+    return user.viewingAs?.mode === "role" ? { ...caller, scopes: [] } : caller;
+}
+
+export function mayRead(caller: McpCaller): boolean {
+    return caller.scopes.includes("places.read");
+}
+
+export function mayOperate(caller: McpCaller): boolean {
+    return caller.scopes.includes("places.control");
 }
 
 /** One list read through its tool; null when it is not this person's to see. */
@@ -115,11 +129,10 @@ async function starredDevices(userId: string): Promise<ReadonlySet<string>> {
 }
 
 /**
- * Everything this person can work from their phone, starred first. `canOperate`
- * is their `home.control`: without it the list is read but offers no action.
- * Null when Places is not theirs.
+ * Everything this person can work from their phone, starred first. Somebody who
+ * may only look is offered no action. Null when Places is not theirs.
  */
-export async function controlsFor(caller: McpCaller, canOperate: boolean): Promise<PhoneControl[] | null> {
+export async function controlsFor(caller: McpCaller): Promise<PhoneControl[] | null> {
     const [devices, scenes, routines, starred] = await Promise.all([
         read(caller, "places_devices", deviceRows),
         read(caller, "places_scenes", sceneRows),
@@ -127,6 +140,7 @@ export async function controlsFor(caller: McpCaller, canOperate: boolean): Promi
         starredDevices(caller.userId)
     ]);
     if (!devices) return null;
+    const canOperate = mayOperate(caller);
     const offered = (actions: readonly ControlAction[]) => (canOperate ? actions : []);
     const rows: PhoneControl[] = [];
     for (const device of devices.devices) {

@@ -28,18 +28,18 @@ vi.mock("@polaris/db", () => ({
 }));
 vi.mock("@/lib/i18n/reader-words", () => ({ readerWords: async () => (key: string) => key }));
 const me = { id: "me", isAdmin: false };
-vi.mock("@/lib/session", () => ({
-    backgroundUser: async () => (signedIn ? me : null),
-    sessionCan: async (_user: unknown, permission: string) => permissions.includes(permission)
-}));
+vi.mock("@/lib/session", () => ({ backgroundUser: async () => (signedIn ? me : null) }));
 vi.mock("@/lib/api-session", () => ({
-    apiPermission: async (permission: string) => {
-        if (!signedIn) return Response.json({}, { status: 401 });
-        return permissions.includes(permission) ? me : Response.json({}, { status: 403 });
-    }
+    apiUser: async () => (signedIn ? me : Response.json({}, { status: 401 }))
 }));
 vi.mock("@/lib/mcp/session-call", () => ({
-    sessionCaller: async (user: { id: string }) => ({ userId: user.id }),
+    sessionCaller: async (user: { id: string }) => ({
+        userId: user.id,
+        scopes: [
+            ...(permissions.includes("home.read") ? ["places.read"] : []),
+            ...(permissions.includes("home.control") ? ["places.control"] : [])
+        ]
+    }),
     callSessionTool: async (_caller: unknown, name: string, input: unknown) => {
         calls.push({ name, input });
         const structured: Record<string, unknown> = {
