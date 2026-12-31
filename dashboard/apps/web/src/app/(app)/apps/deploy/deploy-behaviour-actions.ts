@@ -26,6 +26,7 @@ import {
     deployBehaviour,
     setBlockVulnerableDeploys,
     setOverlapVolumes,
+    setUpdateImage,
     type DeployBehaviourView
 } from "@/lib/deploy/deploy-behaviour";
 
@@ -94,6 +95,33 @@ export async function setBlockVulnerableDeploysAction(
             targetType: "application",
             targetId: id,
             metadata: { blockVulnerableDeploys: block }
+        });
+        revalidatePath(DEPLOY_PATH);
+        return {};
+    } catch (caught) {
+        return failure(caught, "behaviour.saveFailed");
+    }
+}
+
+export async function setUpdateImageAction(
+    applicationId: string,
+    value: boolean
+): Promise<{ error?: string }> {
+    const user = await requirePermission("deploy.manage");
+    const parsed = z
+        .object({ applicationId: z.string().uuid(), value: z.boolean() })
+        .safeParse({ applicationId, value });
+    if (!parsed.success) return { error: await reply("behaviour.saveFailed") };
+    const { applicationId: id, value: updateImage } = parsed.data;
+    try {
+        const access = await requireApplicationAccess(id, user.id, "service.configure");
+        if (!(await setUpdateImage(id, access.ownerId, updateImage))) return {};
+        await recordDeployAudit({
+            actorId: user.id,
+            action: "deploy.app.updateImage",
+            targetType: "application",
+            targetId: id,
+            metadata: { updateImage }
         });
         revalidatePath(DEPLOY_PATH);
         return {};

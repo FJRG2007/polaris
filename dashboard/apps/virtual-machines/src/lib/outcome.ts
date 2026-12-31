@@ -8,7 +8,7 @@
  */
 
 import { vmT } from "./i18n";
-import { VmRefusal } from "./service";
+import { VmRefusal } from "./reach";
 import { EngineError } from "./engine/types";
 
 export type Outcome<T> = ({ readonly ok: true } & T) | { readonly ok: false; readonly error: string };

@@ -336,6 +336,22 @@
         "failedTitle": "Scheduled job failed: {job}",
         "didNotFinish": "It did not finish."
     },
+    "crashes": {
+        "loopingTitle": "{name} keeps stopping",
+        "downTitle": "{name} stopped",
+        "steadyTitle": "{name} holds again",
+        "loopingBody": "It went down {count, plural, one {once} other {# times}} in a row: {reason}. Open it to see what it printed.",
+        "downBody": "It did not start again: {reason}. Open it to see what it printed.",
+        "steadyBody": "It has stayed up for ten minutes.",
+        "reasons": {
+            "memory": "it ran out of memory",
+            "error": "the program ended with an error",
+            "killed": "it was ended by force",
+            "stopped": "something on the server stopped it",
+            "finished": "the program finished by itself",
+            "unknown": "the reason was not recorded"
+        }
+    },
     "automations": {
         "failedTitle": "Automation failed: {name}",
         "failedBody": "An action did not work. Open the project's automations to see which.",

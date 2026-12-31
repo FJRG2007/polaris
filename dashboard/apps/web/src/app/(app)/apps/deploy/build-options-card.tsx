@@ -6,7 +6,7 @@
  */
 
 import { Plus, Trash2 } from "lucide-react";
-import { Button, Input } from "@polaris/ui";
+import { Button, Input, Switch } from "@polaris/ui";
 import { useEffect, useState, useTransition } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { buildOptionsAction, setBuildOptionsAction } from "./build-options-actions";
@@ -118,6 +118,20 @@ export function BuildOptionsCard({
                         autoComplete="off"
                     />
                 </label>
+                <div className="flex min-w-0 items-center justify-between gap-3">
+                    <div className="min-w-0">
+                        <p className="text-xs font-medium">{t("buildOptions.ownFolder")}</p>
+                        <p className="text-xs text-muted-foreground">
+                            {t("buildOptions.ownFolderHint")}
+                        </p>
+                    </div>
+                    <Switch
+                        checked={draft.ownFolder === true}
+                        onChange={(ownFolder) => setDraft({ ...draft, ownFolder })}
+                        disabled={!canConfigure}
+                        aria-label={t("buildOptions.ownFolder")}
+                    />
+                </div>
                 {draft.args.map((row, index) => (
                     <div key={index} className="flex min-w-0 items-center gap-2">
                         <Input

@@ -35,6 +35,7 @@ import { isPuzzleKind } from "../../lib/party/engine";
 import type { HouseRules } from "../../lib/party/rules/options";
 import { RulesSetup } from "../kit/party/rules-setup";
 import { ChessSetup, useChessRules } from "./chess/chess-setup";
+import { ColorPick, useColorWish } from "../kit/party/color-pick";
 import type { PartyKind, Quiz } from "../../lib/party/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Bot, GraduationCap, MonitorSmartphone, Tv, User, Users } from "lucide-react";
@@ -100,6 +101,7 @@ export function PartyHub({
     };
     const [chessRules, setChessRules] = useChessRules();
     const rules = kind === "chess" ? chessRules : house.rules;
+    const [color, setColor] = useColorWish(kind);
     // The menu has its own tune; a match brings its own with its stage
     useGameAudio(remote || local || learning ? null : "lobby");
 
@@ -139,6 +141,7 @@ export function PartyHub({
             rules: against && isPuzzleKind(kind) ? seatedRules(kind, "computer", rules) : rules,
             locale,
             names,
+            color: color ?? undefined,
             computer: against && { level, name: t("party.computer") }
         });
         setBusy(false);
@@ -174,6 +177,7 @@ export function PartyHub({
             kind,
             quiz,
             level: computer ? level : undefined,
+            color: color ?? undefined,
             rules: played,
             names:
                 names ??
@@ -363,6 +367,14 @@ export function PartyHub({
                         <ChessSetup rules={chessRules} onChange={setChessRules} />
                     ) : (
                         !inside && <RulesSetup kind={kind} state={house} />
+                    )}
+                    {!inside && (
+                        <ColorPick
+                            kind={kind}
+                            value={color}
+                            onChange={setColor}
+                            hint={t("party.colors.hint")}
+                        />
                     )}
                     {kind === "quiz" ? (
                         <QuizLibrary

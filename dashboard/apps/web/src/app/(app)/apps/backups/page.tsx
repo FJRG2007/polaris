@@ -17,8 +17,13 @@ import { appResourceKinds } from "@/lib/backups/sources/registry";
 import { requireAdmin } from "@/lib/session";
 import { BackupsView } from "./backups-view";
 
-export default async function BackupsPage() {
+export default async function BackupsPage({
+    searchParams
+}: {
+    searchParams: Promise<{ protect?: string | string[] }>;
+}) {
     await requireAdmin();
+    const { protect } = await searchParams;
     const [t, locale] = await Promise.all([getTranslations("backups"), getLocale()]);
 
     return (
@@ -29,7 +34,10 @@ export default async function BackupsPage() {
             />
             {/* The kinds the installed apps bring, worded by each app: read from
                 code already loaded, so the page still awaits no data. */}
-            <BackupsView appKinds={appResourceKinds(locale)} />
+            <BackupsView
+                appKinds={appResourceKinds(locale)}
+                protect={typeof protect === "string" ? protect.slice(0, 120) : undefined}
+            />
         </div>
     );
 }

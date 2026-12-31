@@ -400,6 +400,7 @@ export class ComposeRuntime implements RuntimeDriver {
                             context.dockerfile || plan.build.method !== "nixpacks"
                                 ? "docker"
                                 : "nixpacks",
+                        ...(plan.build.noCache ? { noCache: true } : {}),
                         ...dockerfileBuildOptions(
                             plan.build,
                             context.dockerfile || plan.build.method !== "nixpacks" ? "docker" : "nixpacks",

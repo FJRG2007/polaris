@@ -232,6 +232,15 @@ export async function listVolumes(applicationId: string, ownerId: string): Promi
     }));
 }
 
+/** One path holds one thing: a volume cannot be mounted over one of the service's files. */
+async function refuseFilePath(applicationId: string, mountPath: string): Promise<void> {
+    const file = await prisma.envVar.findFirst({
+        where: { scopeType: "file", scopeId: applicationId, key: mountPath },
+        select: { id: true }
+    });
+    if (file) throw new Error("This service already has a file at that path. Choose another one.");
+}
+
 /** Create a volume for an application. Validates input, ownership, and (for nas)
  *  the backing storage connection, then persists a normalized, confined source. */
 export async function createVolume(ownerId: string, input: DeployVolumeInput): Promise<VolumeView> {
@@ -297,6 +306,7 @@ export async function createVolume(ownerId: string, input: DeployVolumeInput): P
             );
     }
 
+    await refuseFilePath(parsed.applicationId, parsed.mountPath);
     const duplicate = await prisma.volume.findFirst({
         where: { applicationId: parsed.applicationId, mountPath: parsed.mountPath },
         select: { id: true }
@@ -411,6 +421,7 @@ export async function updateVolume(
 
     // A moved mount path must not collide with another volume on the same service.
     if (patch.mountPath && patch.mountPath !== existing.mountPath) {
+        if (existing.applicationId) await refuseFilePath(existing.applicationId, patch.mountPath);
         const clash = await prisma.volume.findFirst({
             where: {
                 applicationId: existing.applicationId,

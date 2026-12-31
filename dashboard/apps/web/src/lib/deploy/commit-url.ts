@@ -29,7 +29,8 @@ export function commitUrl(repoUrl: string, sha: string): string | null {
     const host = match?.[1]?.toLowerCase();
     const path = match?.[2];
     if (!host || !path) return null;
-    if (host === "github.com" || host === "bitbucket.org") return `https://${host}/${path}/commit/${sha}`;
+    if (["github.com", "bitbucket.org", "codeberg.org", "gitea.com"].includes(host))
+        return `https://${host}/${path}/commit/${sha}`;
     if (host === "gitlab.com") return `https://${host}/${path}/-/commit/${sha}`;
     return null;
 }

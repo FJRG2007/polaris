@@ -4451,6 +4451,7 @@
             "neverReported": "Había una actualización en curso a las {at} y nunca informó de un resultado. Puede que siga en marcha o que se haya cortado.",
             "lastFailed": "La última actualización falló (código de salida {code}). Mira el registro de abajo.",
             "reportFailed": "No se ha podido preparar el informe. Puedes adjuntar a mano el registro de arriba a una incidencia.",
+            "copying": "Guardando una copia de tus datos antes de actualizar. Tarda un minuto como mucho.",
             "started": "El panel sigue funcionando mientras arranca la nueva compilación; esta página se recarga cuando tome el relevo.",
             "unavailable": "Esta instalación no puede actualizarse desde aquí: se instaló sin la parte que instala las actualizaciones. Solo se actualiza instalándola de nuevo, igual que la primera vez. Tus datos y ajustes se conservan, y desde entonces este botón funciona.",
             "disabled": "Las actualizaciones se desactivaron para esta máquina al instalarla, así que Polaris no las instala, ni desde aquí ni de forma programada.",

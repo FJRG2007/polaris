@@ -25,9 +25,9 @@ vi.mock("@/app/(app)/apps/deploy/source-actions", () => ({
     changeSourceAction: vi.fn(async () => ({})),
     disconnectSourceAction: vi.fn(async () => ({}))
 }));
-vi.mock("@/app/(app)/apps/deploy/actions", () => ({
-    githubReposAction: vi.fn(async () => ({ connected: true, login: null, repos: [] })),
-    searchGithubReposAction: vi.fn(async () => ({ repos: [] }))
+vi.mock("@/app/(app)/apps/deploy/repository-actions", () => ({
+    repositoriesAction: vi.fn(async () => ({ connected: true, repos: [] })),
+    searchRepositoriesAction: vi.fn(async () => ({ repos: [] }))
 }));
 
 const { SourceRepositoryCard, SourceRepositoryView, builderOf } =
@@ -60,7 +60,8 @@ describe("what the stored source says", () => {
             provider: "github",
             name: "acme/shop",
             url: "https://github.com/acme/shop",
-            branch: "main"
+            branch: "main",
+            tags: null
         });
     });
 
@@ -75,7 +76,8 @@ describe("what the stored source says", () => {
             provider: "git",
             name: "git.example.test/team/app",
             url: "https://git.example.test/team/app",
-            branch: "release"
+            branch: "release",
+            tags: null
         });
         expect(JSON.stringify(source)).not.toContain("secret-token");
     });

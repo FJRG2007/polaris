@@ -4,14 +4,16 @@
  * release does not, and a registry that cannot be read is never read as current.
  */
 
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { deployFreshness, findMany, update } = vi.hoisted(() => ({
+const { deployApplication, deployFreshness, findMany, update } = vi.hoisted(() => ({
+    deployApplication: vi.fn(async () => "dep-new"),
     deployFreshness: vi.fn(),
     findMany: vi.fn(),
     update: vi.fn(async () => undefined)
 }));
 vi.mock("@polaris/db", () => ({ prisma: { application: { findMany, update } } }));
+vi.mock("@/lib/deploy-service", () => ({ deployApplication }));
 vi.mock("@/lib/deploy/freshness", () => ({ deployFreshness }));
 
 const { checkService, hasUpdate, scanServiceUpdates, splitImageRef } = await import("@/lib/deploy/update-scan");
@@ -71,7 +73,55 @@ describe("checking an image service", () => {
     });
 });
 
+describe("following an image", () => {
+    const row = (updateImage: boolean, updateCheck: unknown) => ({
+        ...image("nginx:1.27"),
+        updateImage,
+        updateCheck: updateCheck ? JSON.stringify(updateCheck) : null,
+        environment: { project: { ownerId: "owner" } }
+    });
+    const stored = () => {
+        const [call] = update.mock.calls.at(-1) as unknown as [{ data: { updateCheck: string } }];
+        return JSON.parse(call.data.updateCheck) as Record<string, unknown>;
+    };
+    const behind = {
+        deploymentId: "dep-1",
+        kind: "image",
+        baseline: "sha256:a",
+        latest: "sha256:a",
+        checkedAt: NOW.toISOString()
+    };
+    const pass = async (one: ReturnType<typeof row>, digest: string) => {
+        findMany.mockResolvedValueOnce([one]);
+        await scanServiceUpdates(NOW, async () => digest);
+    };
+
+    it("deploys a new version once, and one that failed not until the next", async () => {
+        await pass(row(true, behind), "sha256:b");
+        expect(deployApplication).toHaveBeenCalledExactlyOnceWith("app-1", "owner", null, {
+            trigger: "image"
+        });
+        await pass(row(true, stored()), "sha256:b");
+        expect(deployApplication).toHaveBeenCalledOnce();
+        await pass(row(true, stored()), "sha256:c");
+        expect(deployApplication).toHaveBeenCalledTimes(2);
+    });
+
+    it("leaves one that did not ask for it, and asks again for one that was busy", async () => {
+        deployApplication.mockClear();
+        await pass(row(false, behind), "sha256:b");
+        expect(deployApplication).not.toHaveBeenCalled();
+        deployApplication.mockRejectedValueOnce(new Error("moving"));
+        await pass(row(true, behind), "sha256:b");
+        expect(stored().tried).toBeNull();
+        await pass(row(true, stored()), "sha256:b");
+        expect(deployApplication).toHaveBeenCalledTimes(2);
+    });
+});
+
 describe("a whole pass", () => {
+    beforeEach(() => void update.mockClear());
+
     it("asks the registry once per image and tag, however many services run it", async () => {
         const row = (id: string, ref: string) => ({ ...image(ref), id, currentDeploymentId: `dep-${id}`, updateCheck: null });
         findMany.mockResolvedValueOnce([
