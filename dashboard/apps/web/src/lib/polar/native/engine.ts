@@ -82,6 +82,7 @@ import {
     type EffortLevel,
     type ModelWire
 } from "@/lib/polar/native/model-wire";
+import { WINDOW_HEADER } from "@/lib/polar/router/headers";
 import { patienceFor, pause } from "@/lib/polar/native/patience";
 import type { PathRule } from "@/lib/polar/native/rules";
 import type { Workspace } from "@/lib/polar/native/workspace";
@@ -700,7 +701,7 @@ export class NativeSession {
             abortSignal: signal,
             ...this.stepOptions()
         });
-        this.countUsage(result.usage);
+        this.countUsage(result.usage, false);
         return result.text.trim();
     }
 
@@ -711,7 +712,9 @@ export class NativeSession {
         return options ? { providerOptions: options as never } : {};
     }
 
-    private countUsage(usage: { inputTokens?: number; outputTokens?: number; cachedInputTokens?: number; reasoningTokens?: number; inputTokenDetails?: { cacheReadTokens?: number }; outputTokenDetails?: { reasoningTokens?: number } } | undefined): void {
+    /** `conversation` is false for a call beside it, whose size says nothing
+     *  about how full the conversation is. */
+    private countUsage(usage: { inputTokens?: number; outputTokens?: number; cachedInputTokens?: number; reasoningTokens?: number; inputTokenDetails?: { cacheReadTokens?: number }; outputTokenDetails?: { reasoningTokens?: number } } | undefined, conversation = true): void {
         if (!usage) return;
         const input = usage.inputTokens ?? 0;
         this.usage.inputTokens += input;
@@ -719,8 +722,9 @@ export class NativeSession {
         this.usage.cachedInputTokens += usage.inputTokenDetails?.cacheReadTokens ?? usage.cachedInputTokens ?? 0;
         this.usage.reasoningTokens += usage.outputTokenDetails?.reasoningTokens ?? usage.reasoningTokens ?? 0;
         this.usage.steps += 1;
-        if (input > 0) this.usage.lastInputTokens = input;
-        if (input > 0) this.compactFloor ??= input;
+        if (!conversation || input <= 0) return;
+        this.usage.lastInputTokens = input;
+        this.compactFloor ??= input;
     }
 
     /** A model call, asked again after a wait while the model is only busy. */
@@ -851,6 +855,10 @@ export class NativeSession {
                     result = await this.patiently(call, signal);
                 }
                 this.countUsage(result.usage as never);
+                // The window of the model that answered, which a routed name
+                // or one this build does not know can only learn here.
+                const window = Number(result.response.headers?.[WINDOW_HEADER]);
+                if (window > 0) this.contextWindow = window;
                 this.messages.push(...(result.response.messages as ModelMessage[]));
                 const calls = result.toolCalls.map((call) => ({
                     id: call.toolCallId,
@@ -1405,7 +1413,7 @@ export class NativeSession {
             maxRetries: 0,
             abortSignal: signal
         });
-        this.countUsage(result.usage as never);
+        this.countUsage(result.usage as never, false);
         return result.text;
     }
 

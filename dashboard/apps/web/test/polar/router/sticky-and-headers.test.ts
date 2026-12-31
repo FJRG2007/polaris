@@ -124,6 +124,7 @@ describe("route headers", () => {
             "x-routed-via": "anthropic/claude-a",
             "x-fallback-attempts": "0"
         });
+        expect(headers.routingHeaders({ provider: "xai", model: "grok", window: 131_072 }, [])["x-context-window"]).toBe("131072");
     });
 
     it("lists each hop with its key and refusal, the caller's key by name and a shared one by id", () => {

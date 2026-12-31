@@ -72,7 +72,23 @@ describe("Retry-After", () => {
             )
         ).toBe(3_000);
         expect(health.retryAfterMs(withHeaders({ "x-ratelimit-reset": String(now - 1) }), now)).toBeNull();
-        expect(health.retryAfterMs(withHeaders({ "x-ratelimit-reset": "1s" }), now)).toBeNull();
+        expect(health.retryAfterMs(withHeaders({ "x-ratelimit-reset": "30" }), now)).toBeNull();
+    });
+
+    it("waits for the allowance that ran out, written as a duration or a date", () => {
+        const now = Date.parse("2026-11-10T10:00:00Z");
+        const wait = (headers: Record<string, string>) => health.retryAfterMs(withHeaders(headers), now);
+        expect(wait({ "x-ratelimit-reset": "2m59.56s" })).toBe(179_560);
+        const openai = { "x-ratelimit-reset-requests": "120ms", "x-ratelimit-reset-tokens": "6m0s" };
+        expect(wait({ ...openai, "x-ratelimit-remaining-requests": "59", "x-ratelimit-remaining-tokens": "0" })).toBe(360_000);
+        expect(wait({ ...openai, "x-ratelimit-remaining-requests": "0", "x-ratelimit-remaining-tokens": "900" })).toBe(120);
+        expect(wait({ ...openai, "x-ratelimit-remaining-requests": "59", "x-ratelimit-remaining-tokens": "900" })).toBeNull();
+        expect(
+            wait({
+                "anthropic-ratelimit-output-tokens-remaining": "0",
+                "anthropic-ratelimit-output-tokens-reset": "2026-11-10T10:00:45Z"
+            })
+        ).toBe(45_000);
     });
 
     it("lets a provider's own wait decide a rate limit, never a refused key", () => {
