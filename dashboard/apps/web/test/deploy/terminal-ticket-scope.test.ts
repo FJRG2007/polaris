@@ -12,17 +12,18 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const requirePermission = vi.fn(async () => ({ id: "user-1" }));
-const requireApplicationAccess = vi.fn(async () => ({
+const requirePermission = vi.fn(async (_permission: string) => ({ id: "user-1" }));
+const requireApplicationAccess = vi.fn(
+    async (_applicationId: string, _userId: string, _capability: string) => ({
     ownerId: "owner-1",
     environmentId: "env-1"
 }));
 const applicationFindUnique = vi.fn();
-const currentReleaseRef = vi.fn(async () => ({
+const currentReleaseRef = vi.fn(async (_app: unknown) => ({
     name: "the-real-container",
     project: "polaris-real"
 }));
-const mintTerminalTicket = vi.fn(async () => "raw-token");
+const mintTerminalTicket = vi.fn(async (_userId: string, _input: unknown) => "raw-token");
 
 vi.mock("@/lib/session", () => ({
     requireUser: vi.fn(),
@@ -102,9 +103,10 @@ describe("minting a terminal ticket for a service", () => {
         // The ticket is minted for the service's own resolved container, never
         // for whatever the request body suggested.
         const [, input] = mintTerminalTicket.mock.calls[0] ?? [];
-        expect(input.targetId).toBe("target-1");
-        expect(input.containerRef).toBe("the-real-container");
-        expect(input.containerRef).not.toBe("some-other-container");
+        expect(input).toMatchObject({
+            targetId: "target-1",
+            containerRef: "the-real-container"
+        });
     });
 
     it("requires logs.read instead when the ticket is for logs", async () => {
