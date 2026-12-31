@@ -348,6 +348,8 @@ describe("the work Polaris runs on a schedule", () => {
             // Two passes would both stop the same container, and the one that
             // lost would fail on a container the other had already halted.
             "service-desired-state",
+            // Two passes would each count the same silence.
+            "service-servers",
             // Two passes would both stop, or both start, the same container.
             "service-sleep",
             "task-reminders",

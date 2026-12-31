@@ -655,7 +655,8 @@
         "title": "{service} ahora está en {to}",
         "body": "{from} dejó de responder y Polaris lo arrancó en su servidor de relevo.",
         "failedTitle": "{service} no funciona",
-        "failedBody": "{from} dejó de responder y no arrancó en {to}. Polaris lo sigue intentando."
+        "failedBody": "{from} dejó de responder y no arrancó en {to}. Polaris lo sigue intentando.",
+        "alreadyThere": "{from} dejó de responder. Ya estaba en marcha en sus otros servidores, así que siguió."
     },
     "overload": {
         "thisServer": "Este servidor",

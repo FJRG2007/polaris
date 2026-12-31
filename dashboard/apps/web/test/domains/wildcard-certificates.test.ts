@@ -56,7 +56,14 @@ const live: string[] = [];
 
 const { challengeRecordName, orderDns01Certificate } = await import("@/lib/tls/acme-dns01");
 const { remoteCertificatesScript } = await import("@/lib/deploy/router-remote");
-const { covers, isDue, plannedCertificates, retryDelayMs, RENEW_BEFORE_MS } = await import(
+const {
+    covers,
+    isDue,
+    needsHandedCertificate,
+    plannedCertificates,
+    retryDelayMs,
+    RENEW_BEFORE_MS
+} = await import(
     "@/lib/tls/managed-cert-plan"
 );
 
@@ -112,6 +119,26 @@ describe("which certificates Polaris holds", () => {
             { domain: "example.test", source: "owner", ownerDomainId: "od-1" },
             { domain: "acme.test", source: "owner", ownerDomainId: "od-3" }
         ]);
+    });
+
+    it("covers a name several servers answer, unless its owner's certificate already does", () => {
+        const host = { hasUpload: false, ownerId: "user-1", orgId: null, ownerIsAdmin: false };
+        const spreadHosts = ["app.example.test", "deep.app.example.test", "app.other.test"].map(
+            (hostname) => ({ hostname, ...host })
+        );
+        const wanted = plannedCertificates({
+            ownerDomains,
+            wildcardHosts: [],
+            spreadHosts,
+            deployBase: null
+        });
+        expect(wanted.map((one) => one.domain)).toEqual([
+            "example.test",
+            "acme.test",
+            "deep.app.example.test"
+        ]);
+        expect(needsHandedCertificate({ hostname: "app.example.test", spread: true })).toBe(true);
+        expect(needsHandedCertificate({ hostname: "app.example.test" })).toBe(false);
     });
 
     it("leaves the deploy base to its own service", () => {

@@ -83,6 +83,7 @@ import { pruneMoveHistory, sweepLeftCopies, sweepStorageMoves } from "@/lib/stor
 import { sweepAppStorage } from "@/lib/storage-moves/app-storage";
 import { sweepServerMoves } from "@/lib/server-moves/service";
 import { sweepStandbys } from "@/lib/server-moves/standby";
+import { sweepServiceServers } from "@/lib/service-servers/service";
 import { sweepEmptying } from "@/lib/server-moves/empty";
 import { sweepPrivatePaths } from "@/lib/private-paths/service";
 import { liftExpiredSuspensions } from "@/lib/user-admin-service";
@@ -573,6 +574,15 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // are carried outside it.
         leaseMs: 2 * MINUTE,
         run: sweepStandbys
+    },
+    {
+        key: "service-servers",
+        // Whether each server of the services that run on several answers for them, so
+        // nobody is led to one that stopped.
+        everyMs: 15_000,
+        // Leased, so a silence is counted once. Releases are started outside a pass.
+        leaseMs: 2 * MINUTE,
+        run: sweepServiceServers
     },
     {
         key: "server-emptying",

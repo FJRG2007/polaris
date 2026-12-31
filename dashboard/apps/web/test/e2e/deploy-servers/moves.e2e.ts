@@ -20,6 +20,7 @@ import * as deploys from "@/lib/deploy-service";
 import { createHostSchema } from "@polaris/core";
 import { setEnvVar } from "@/lib/env-var-service";
 import * as databases from "@/lib/database-service";
+import * as servers from "@/lib/service-servers/service";
 import * as moves from "@/lib/server-moves/service";
 import { currentReleaseRef } from "@/lib/deploy/releases";
 import { applyOutgoingHosts } from "@/lib/deploy/outgoing";
@@ -446,6 +447,67 @@ async function reaches(container: string, url: string, alone = false): Promise<b
     const ask = `fetch("${url}", { signal: AbortSignal.timeout(15000) }).then((a) => console.log(a.status < 400 ? "in" : "out"), () => console.log("out"))`;
     return (await said(target.one, container, `${alone ? without : ""} node -e '${ask}'`)) === "in";
 }
+
+describe("a service on two servers at once", () => {
+    it("answers on both, takes a new version on both, and goes on when its own is gone", async () => {
+        const { id, host } = await site("both", false);
+        const input = { applicationId: id, ownerId, actorId: ownerId };
+        expect(await servers.addServer({ ...input, serverId: server.two })).toBeNull();
+        const other = async (done: (row: { deploymentId: string | null }) => boolean) => {
+            for (let look = 0; look < 240; look++) {
+                const row = await prisma.serviceServer.findFirst({ where: { applicationId: id } });
+                if (row?.error) throw new Error(`${row.error}: ${row.detail}`);
+                if (row && done(row)) return;
+                if (look % 20 === 19) await servers.sweepServiceServers();
+                await sleep(500);
+            }
+            throw new Error("the other server did not get there");
+        };
+        await other((row) => row.deploymentId !== null);
+        await answers(addressOf("two"), host);
+
+        // A new version reaches both, and nobody on either is turned away.
+        const stop = [visit(addressOf("one"), host), visit(addressOf("two"), host)];
+        await sleep(2000);
+        expect(await deploys.deployAndWait(id, ownerId, ownerId)).toBeNull();
+        const { currentDeploymentId } = await prisma.application.findUniqueOrThrow({
+            where: { id }
+        });
+        await other((row) => row.deploymentId === currentDeploymentId);
+        await sleep(15_000);
+        for (const [at, end] of stop.entries())
+            expect((await end(`a deploy, seen on server ${at + 1}`)).cut).toEqual([]);
+
+        // Its own server is gone: nothing answers where Polaris knows it to be.
+        const onTwo = visit(addressOf("two"), host);
+        await prisma.host.update({ where: { id: server.one }, data: { address: "192.0.2.1" } });
+        try {
+            await servers.sweepServiceServers();
+            await servers.sweepServiceServers(Date.now() + 61_000);
+        } finally {
+            await prisma.host.update({
+                where: { id: server.one },
+                data: { address: addressOf("one") }
+            });
+        }
+        expect((await prisma.application.findUniqueOrThrow({ where: { id } })).targetId).toBe(
+            target.two
+        );
+        expect((await onTwo("its own server gone")).cut).toEqual([]);
+
+        // Back, it is one of its servers again, until it is taken off.
+        await deploys.syncAppRoutes();
+        await answers(addressOf("one"), host);
+        const row = await prisma.serviceServer.findFirstOrThrow({ where: { applicationId: id } });
+        expect(row.targetId).toBe(target.one);
+        await servers.removeServer({ ...input, id: row.id });
+        await sleep(2000);
+        await servers.sweepServiceServers(Date.now() + 3 * 60_000);
+        expect(await prisma.serviceServer.count({ where: { applicationId: id } })).toBe(0);
+        await answers(addressOf("two"), host);
+        await deploys.deleteApplication(id, ownerId);
+    });
+});
 
 describe("an environment that limits where its services connect to", () => {
     it("answers its visitors, and goes out only to what is listed", async () => {

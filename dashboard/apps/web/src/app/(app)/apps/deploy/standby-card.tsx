@@ -37,6 +37,9 @@ export function StandbyCard({ app, canConfigure }: { app: ProjectApp; canConfigu
             <CardSkeleton entry="standby" title={t("standby.title")} rows={1} />
         );
 
+    // One that already runs on several servers waits for nothing.
+    if ((data.servers?.servers.length ?? 0) > 1) return null;
+
     const on = view.serverId !== null || choosing;
     const server = view.serverName || t("server.move.thisServer");
     const status = view.problem

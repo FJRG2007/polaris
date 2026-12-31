@@ -267,6 +267,13 @@ export const SERVICE_SETTINGS_INDEX = {
             es: ["servidor", "maquina", "equipo", "region"]
         }
     },
+    servers: {
+        section: "scale",
+        keywords: {
+            en: ["several servers", "multi-server", "high availability", "load balancing", "spread"],
+            es: ["varios servidores", "alta disponibilidad", "balanceo", "reparto"]
+        }
+    },
     standby: {
         section: "scale",
         keywords: {

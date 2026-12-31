@@ -5956,6 +5956,7 @@ model DeployTarget {
     deployments  Deployment[]
     volumes      Volume[]
     standbys     ServerStandby[]
+    alsoRuns     ServiceServer[]
     pathsFrom    PrivatePath[]     @relation("PrivatePathFrom")
     pathsAt      PrivatePath[]     @relation("PrivatePathAt")
 
@@ -6402,6 +6403,9 @@ model Application {
     tags                String    @default("[]")
     // Set while it sits in the recycle bin: containers removed, data kept, hidden
     // from every list. Cleared by a restore; the row goes when it is purged.
+    // JSON Spread (lib/service-servers/plan.ts): its addresses over the servers it runs
+    // on. Null until it first runs on more than one, and kept from then on.
+    spread              String?
     binnedAt            DateTime?
     binnedById          String?   @db.Uuid
     createdAt           DateTime  @default(now())
@@ -6413,6 +6417,7 @@ model Application {
     pageLoads   PageLoad[]
     volumes     Volume[]
     standby     ServerStandby?
+    alsoOn      ServiceServer[]
     crons       ServiceCron[]
     runtimeLogs RuntimeLogLine[]
     inboundHooks       InboundWebhook[]
@@ -19365,6 +19370,38 @@ model ServerStandby {
     application Application  @relation(fields: [applicationId], references: [id], onDelete: Cascade)
     target      DeployTarget @relation(fields: [targetId], references: [id], onDelete: Cascade)
 
+    @@index([targetId])
+}
+
+// A server a service runs on besides its own: the same release, answering the same
+// addresses, so it goes on when one of them stops (lib/service-servers).
+model ServiceServer {
+    id            String    @id @default(uuid(7)) @db.Uuid
+    applicationId String    @db.Uuid
+    ownerId       String    @db.Uuid
+    actorId       String?   @db.Uuid
+    targetId      String    @db.Uuid
+    // The release answering there, how many copies of it, and its image.
+    deploymentId  String?   @db.Uuid
+    replicas      Int?
+    imageTag      String?
+    // JSON string[]: the addresses it was seen answering with a good certificate.
+    proven        String    @default("[]")
+    // Looks in a row it did not answer.
+    misses        Int       @default(0)
+    // A SpreadProblem and what was said, or null; and when the last start failed.
+    error         String?
+    detail        String?
+    failedAt      DateTime?
+    // Taken off since: it goes once nobody is led there any more.
+    leavingAt     DateTime?
+    createdAt     DateTime  @default(now())
+    updatedAt     DateTime  @updatedAt
+
+    application Application  @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+    target      DeployTarget @relation(fields: [targetId], references: [id], onDelete: Cascade)
+
+    @@unique([applicationId, targetId])
     @@index([targetId])
 }
 

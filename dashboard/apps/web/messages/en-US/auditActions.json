@@ -333,6 +333,8 @@
     "deploy.app.registry": "Changed an app's registry",
     "deploy.app.restart": "Restarted an app",
     "deploy.app.overloadPriority": "Changed whether an app may be restarted on overload",
+    "deploy.app.server.add": "Ran an app on one more server",
+    "deploy.app.server.remove": "Took an app off a server",
     "deploy.app.standby": "Changed an app's standby server",
     "deploy.app.releaseSteps": "Changed what an app runs around a deploy",
     "deploy.app.hardening": "Changed how closed an app's container is",
