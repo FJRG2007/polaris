@@ -1315,6 +1315,7 @@
         "placeholderCreate": "Si una web cae, avísame",
         "placeholderNodes": "Luego publica el resultado en el canal",
         "hint": "Polar crea un borrador en el panel. Apruebas cada cambio.",
+        "send": "Enviar",
         "cancel": "Cancelar",
         "shelfPersonal": "mi espacio",
         "shelfOrg": "la organización {name}",

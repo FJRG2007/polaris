@@ -8,13 +8,13 @@
 
 import { ArrowUp } from "lucide-react";
 import { Button, Textarea } from "@polaris/ui";
-import { useTranslations } from "@/components/i18n/i18n-provider";
 
 export function PolarPrompt({
     id,
     rows = 1,
     value,
     label,
+    sendLabel,
     onChange,
     maxLength,
     placeholder,
@@ -26,6 +26,8 @@ export function PolarPrompt({
     rows?: number;
     value: string;
     label: string;
+    /** What the send button is called, in the words of the screen it is on. */
+    sendLabel: string;
     onChange: (value: string) => void;
     maxLength?: number;
     placeholder?: string;
@@ -33,7 +35,6 @@ export function PolarPrompt({
     disabled?: boolean;
     autoFocus?: boolean;
 }) {
-    const t = useTranslations("polar");
     const ready = value.trim().length > 0 && !sending && !disabled;
     return (
         <div className="flex min-w-0 items-end gap-1 rounded-lg border border-border bg-background p-1 focus-within:border-ring">
@@ -57,8 +58,8 @@ export function PolarPrompt({
                 type="submit"
                 size="icon"
                 className="size-8 shrink-0"
-                title={t("here.send")}
-                aria-label={t("here.send")}
+                title={sendLabel}
+                aria-label={sendLabel}
                 aria-busy={sending}
                 disabled={!ready}
             >
