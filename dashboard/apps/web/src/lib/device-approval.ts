@@ -24,6 +24,7 @@ import { clientIp, clientUserAgent } from "@/lib/request-context";
 import { getUserSecurity, sessionMeetsKeyRequirement, verifyQuickPin } from "@polaris/auth";
 import {
     approvalResting,
+    CODE_PURPOSE,
     decideApproval,
     matchChoices,
     requestApproval,
@@ -149,7 +150,12 @@ export interface SignInRequest {
 
 export async function listSignInRequests(userId: string): Promise<SignInRequest[]> {
     const rows = await prisma.signInApproval.findMany({
-        where: { userId, status: "pending", expiresAt: { gt: new Date() } },
+        where: {
+            userId,
+            status: "pending",
+            purpose: { not: CODE_PURPOSE },
+            expiresAt: { gt: new Date() }
+        },
         select: { id: true, purpose: true, device: true, ip: true, place: true, matchNumber: true },
         orderBy: { createdAt: "desc" },
         take: 5

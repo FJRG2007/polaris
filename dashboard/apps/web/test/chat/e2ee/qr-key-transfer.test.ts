@@ -59,6 +59,7 @@ function find(where: { userCode?: string; deviceCode?: string }): DeviceRow | un
 
 vi.mock("@polaris/db", () => ({
     prisma: {
+        signInApproval: { findFirst: async () => null },
         deviceCode: {
             findUnique: async ({
                 where,

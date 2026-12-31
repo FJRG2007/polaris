@@ -26,6 +26,7 @@
 
 import { QRCodeSVG } from "qrcode.react";
 import { useRouter } from "next/navigation";
+import { SendToDevices } from "./send-to-devices";
 import { Button, Skeleton } from "@polaris/ui";
 import { useEffect, useRef, useState } from "react";
 import { landAfterSignIn } from "./post-login-target";
@@ -97,7 +98,8 @@ export function QrSignInPanel({
     carryKeys = false,
     stacked = false,
     title,
-    hint
+    hint,
+    signedIn = false
 }: {
     carryKeys?: boolean;
     /** Shown on its own, at any width, instead of beside the sign-in form: the
@@ -106,6 +108,8 @@ export function QrSignInPanel({
     stacked?: boolean;
     title?: string;
     hint?: string;
+    /** The screen already has a session for the account the code is for. */
+    signedIn?: boolean;
 }) {
     const router = useRouter();
     const t = useTranslations("auth");
@@ -115,6 +119,7 @@ export function QrSignInPanel({
     const [state, setState] = useState<PanelState>("loading");
     const [error, setError] = useState<string | null>(null);
     const [reconnecting, setReconnecting] = useState(false);
+    const [email, setEmail] = useState("");
     // Opening a code writes a row, so a re-render must never open a second one.
     const opening = useRef(false);
     const offer = useRef<QrOffer | null>(null);
@@ -333,6 +338,15 @@ export function QrSignInPanel({
                         <p className="font-mono text-sm tracking-widest">
                             {grouped(code.userCode)}
                         </p>
+                    ) : null}
+                    {code && state === "waiting" ? (
+                        <SendToDevices
+                            key={code.deviceCode}
+                            deviceCode={code.deviceCode}
+                            signedIn={signedIn}
+                            email={email}
+                            onEmailChange={setEmail}
+                        />
                     ) : null}
                     {reconnecting ? (
                         <p role="status" className="text-xs text-muted-foreground">

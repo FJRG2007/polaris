@@ -251,6 +251,8 @@ function DecideCard({
 }) {
     const t = useTranslations("account");
     const [pin, setPin] = useState("");
+    const [picked, setPicked] = useState<number | null>(null);
+    const needsPick = request.choices !== undefined && picked === null;
     const box = useRef<HTMLInputElement>(null);
     // One answer at a time: the last digit and the button can both ask.
     const deciding = useRef(false);
@@ -270,7 +272,7 @@ function DecideCard({
     }, [request.expiresAt, done]);
 
     async function decide(approve: boolean) {
-        if (deciding.current || (approve && !pinReady(pin, pinLength))) return;
+        if (deciding.current || (approve && (needsPick || !pinReady(pin, pinLength)))) return;
         deciding.current = true;
         setBusy(true);
         setError(null);
@@ -279,12 +281,18 @@ function DecideCard({
             userCode: request.userCode,
             approve,
             pin,
+            ...(approve && picked !== null ? { picked } : {}),
             ...(keyTransfer ? { keyTransfer } : {})
         });
         setBusy(false);
         deciding.current = false;
         if (result.error) {
             setError(result.error);
+            if (result.ended) {
+                setPin("");
+                setDone("denied");
+                return;
+            }
             if (approve) {
                 setPin("");
                 box.current?.focus();
@@ -307,6 +315,7 @@ function DecideCard({
                     <p className={settingType.body}>
                         {done === "approved" ? t("scan.approved") : t("scan.refused")}
                     </p>
+                    {error ? <p className={settingType.error}>{error}</p> : null}
                     <Link
                         href="/account/scan"
                         className={cn(
@@ -357,6 +366,9 @@ function DecideCard({
                 >
                     <Detail label={t("scan.decide.device")} value={request.device} />
                     <Detail label={t("scan.decide.from")} value={request.origin} />
+                    {request.place ? (
+                        <Detail label={t("scan.decide.place")} value={request.place} />
+                    ) : null}
                     {request.host ? (
                         <Detail label={t("scan.decide.openedOn")} value={request.host} />
                     ) : null}
@@ -367,6 +379,29 @@ function DecideCard({
                         </dd>
                     </div>
                 </dl>
+
+                {request.choices ? (
+                    <fieldset className="flex flex-col gap-2">
+                        <legend className={cn(settingType.body, "mb-2")}>
+                            {t("scan.decide.number")}
+                        </legend>
+                        <div className="grid grid-cols-3 gap-2">
+                            {request.choices.map((choice) => (
+                                <Button
+                                    key={choice}
+                                    type="button"
+                                    variant={picked === choice ? undefined : "outline"}
+                                    aria-pressed={picked === choice}
+                                    disabled={busy}
+                                    className="font-mono text-lg"
+                                    onClick={() => setPicked(choice)}
+                                >
+                                    {choice}
+                                </Button>
+                            ))}
+                        </div>
+                    </fieldset>
+                ) : null}
 
                 {hasPin ? (
                     <form
@@ -415,7 +450,7 @@ function DecideCard({
                         {t("scan.decide.refuse")}
                     </Button>
                     <Button
-                        disabled={busy || !hasPin || !pinReady(pin, pinLength)}
+                        disabled={busy || !hasPin || needsPick || !pinReady(pin, pinLength)}
                         onClick={() => void decide(true)}
                     >
                         <Check className="size-4" />

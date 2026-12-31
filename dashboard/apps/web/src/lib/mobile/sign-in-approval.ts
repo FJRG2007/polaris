@@ -49,8 +49,16 @@ export type ApprovalDecision = "approve" | "deny";
  * - `portal`: a guest-network identification, password already given.
  * - `portal-web`: a guest-network identification with no password, or for an
  *   account that only opens with a key.
+ * - `device-code`: the code on a sign-in screen (see `CODE_PURPOSE`).
  */
-export type ApprovalPurpose = "second-factor" | "key-step" | "portal" | "portal-web";
+export type ApprovalPurpose = "second-factor" | "key-step" | "portal" | "portal-web" | "device-code";
+
+/**
+ * A sign-in code sent to the account's devices (`lib/device-code-notify`). Its
+ * row only carries the number to match: the answer is given on the code's own
+ * approval screen, so no other path here may decide one.
+ */
+export const CODE_PURPOSE = "device-code";
 
 /** The purposes the phone app is asked about: each one already gave the password. */
 export const PHONE_PURPOSES: ApprovalPurpose[] = ["second-factor", "portal"];
@@ -77,7 +85,20 @@ export type ApprovalChange =
           choices: number[] | null;
           expiresAt: Date;
       }
-    | { kind: "settled"; userId: string; id: string };
+    | { kind: "settled"; userId: string; id: string }
+    | CodeNotice;
+
+/** A sent sign-in code, as the phone is told about it: opening it lands on the code's screen. */
+export interface CodeNotice {
+    kind: "code";
+    userId: string;
+    id: string;
+    device: string | null;
+    ip: string | null;
+    place: string | null;
+    path: string;
+    expiresAt: Date;
+}
 
 type Listener = (change: ApprovalChange) => void;
 const REGISTRY = Symbol.for("polaris.signInApprovals");
@@ -102,6 +123,81 @@ function publish(change: ApprovalChange): void {
 export function subscribeSignInApprovals(listener: Listener): () => void {
     listeners().add(listener);
     return () => listeners().delete(listener);
+}
+
+const CODE_REGISTRY = Symbol.for("polaris.signInCodeNotices");
+
+/** Code notices still live, for a phone that connects after one was sent. */
+function codeNotices(): Map<string, CodeNotice> {
+    const holder = globalThis as { [CODE_REGISTRY]?: Map<string, CodeNotice> };
+    const all = (holder[CODE_REGISTRY] ??= new Map());
+    for (const [id, notice] of all) if (notice.expiresAt <= new Date()) all.delete(id);
+    return all;
+}
+
+export function announceCodeNotice(notice: CodeNotice): void {
+    codeNotices().set(notice.id, notice);
+    publish(notice);
+}
+
+export function pendingCodeNotices(userId: string): CodeNotice[] {
+    return [...codeNotices().values()].filter((notice) => notice.userId === userId);
+}
+
+/** What a code's row is bound to: the short code, which its screen shows. */
+const codeIdentifier = (userCode: string) => `device-code:${userCode}`;
+
+export function requestCodeApproval(input: {
+    userId: string;
+    userCode: string;
+    matchNumber: number;
+    expiresAt: Date;
+    device: string | null;
+    ip: string | null;
+    place: string | null;
+}): Promise<{ id: string }> {
+    const { userCode, ...rest } = input;
+    return requestApproval({ ...rest, identifier: codeIdentifier(userCode), purpose: CODE_PURPOSE });
+}
+
+/** The number this account has to pick for this code, or null when it was not sent to it. */
+export async function pendingCodeApproval(
+    userId: string,
+    userCode: string
+): Promise<{ id: string; matchNumber: number; place: string | null } | null> {
+    const row = await prisma.signInApproval.findFirst({
+        where: {
+            userId,
+            challengeHash: hashChallenge(codeIdentifier(userCode)),
+            purpose: CODE_PURPOSE,
+            status: "pending",
+            expiresAt: { gt: new Date() }
+        },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, matchNumber: true, place: true }
+    });
+    if (!row || row.matchNumber === null) return null;
+    return { id: row.id, matchNumber: row.matchNumber, place: row.place };
+}
+
+/** Record how a sent code was answered; wrong picks count towards resting approval. */
+export async function settleCodeApproval(
+    userId: string,
+    id: string,
+    outcome: "approved" | "denied" | "mismatch",
+    by: string
+): Promise<void> {
+    await prisma.signInApproval.updateMany({
+        where: { id, userId, status: "pending" },
+        data: {
+            status: outcome === "approved" ? "used" : "denied",
+            reason: outcome === "denied" ? "not-me" : outcome === "mismatch" ? "mismatch" : null,
+            decidedAt: new Date(),
+            approvedBy: by
+        }
+    });
+    codeNotices().delete(id);
+    publish({ kind: "settled", userId, id });
 }
 
 function hashChallenge(identifier: string): string {
@@ -156,6 +252,10 @@ export async function requestApproval(input: {
     ip: string | null;
     place: string | null;
     purpose?: ApprovalPurpose;
+    /** Given when the asking screen already shows a number. */
+    matchNumber?: number;
+    /** Given when the request ends with something else, as a sign-in code does. */
+    expiresAt?: Date;
 }): Promise<{ id: string; matchNumber: number }> {
     const purpose = input.purpose ?? "second-factor";
     const challengeHash = hashChallenge(input.identifier);
@@ -171,8 +271,8 @@ export async function requestApproval(input: {
         });
         for (const row of earlier) publish({ kind: "settled", userId: input.userId, id: row.id });
     }
-    const expiresAt = new Date(now.getTime() + APPROVAL_TTL_MS);
-    const matchNumber = randomInt(10, 100);
+    const expiresAt = input.expiresAt ?? new Date(now.getTime() + APPROVAL_TTL_MS);
+    const matchNumber = input.matchNumber ?? randomInt(10, 100);
     const place = input.place?.slice(0, 120) ?? null;
     const created = await prisma.signInApproval.create({
         data: {
@@ -240,7 +340,7 @@ export async function decideApproval(
         userId,
         status: "pending",
         expiresAt: { gt: new Date() },
-        ...(by ? {} : { purpose: { in: PHONE_PURPOSES } })
+        purpose: by ? { not: CODE_PURPOSE } : { in: PHONE_PURPOSES }
     };
     const row = await prisma.signInApproval.findFirst({ where: live, select: { matchNumber: true } });
     if (!row) return "gone";

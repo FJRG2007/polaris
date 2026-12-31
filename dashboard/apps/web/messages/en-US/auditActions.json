@@ -148,6 +148,8 @@
     "account.signin.key-backup-code": "Used a backup code instead of the security key",
     "account.signin.new-device-refused": "Refused a sign-in from a new device",
     "account.signin.own-vpn-allowed": "Allowed a sign-in through your own VPN",
+    "account.signin.code-mismatch": "Picked the wrong number for a sign-in code",
+    "account.signin.code-sent": "Sent a sign-in code to the account's devices",
     "account.signin.qr-approved": "Approved a sign-in with a QR code",
     "account.signin.qr-denied": "Denied a sign-in with a QR code",
     "account.signin.step-up-email-failed": "Failed the email check at sign-in",

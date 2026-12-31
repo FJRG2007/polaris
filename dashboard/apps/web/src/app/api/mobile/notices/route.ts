@@ -22,7 +22,12 @@ import { readerWords } from "@/lib/i18n/reader-words";
 import { subscribeChatChanges, type ChatSubscription } from "@/lib/chat/live";
 import { holdStreamScope } from "@/lib/chat/stream-scope";
 import { backgroundUser, sessionCan } from "@/lib/session";
-import { pendingApprovals, subscribeSignInApprovals } from "@/lib/mobile/sign-in-approval";
+import {
+    pendingApprovals,
+    pendingCodeNotices,
+    subscribeSignInApprovals,
+    type CodeNotice
+} from "@/lib/mobile/sign-in-approval";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,7 +42,8 @@ const COALESCE_MS = 400;
 const SCOPE_TTL_MS = 10_000;
 
 export interface MobileNotice {
-    readonly kind: "message" | "call" | "call-ended" | "sign-in" | "sign-in-ended";
+    /** `sign-in-code` carries no `approvalId`: a phone draws it as a plain notice opening `path`. */
+    readonly kind: "message" | "call" | "call-ended" | "sign-in" | "sign-in-ended" | "sign-in-code";
     readonly channelId: string;
     /** One per conversation: a newer message replaces the notification. */
     readonly tag: string;
@@ -181,6 +187,23 @@ export async function GET(request: Request): Promise<Response> {
                 });
             }
 
+            /** A sign-in code sent here: answered on its own screen, never from the notice. */
+            function askCode(notice: CodeNotice): void {
+                const where = notice.place && notice.ip ? `${notice.place} (${notice.ip})` : notice.ip;
+                send({
+                    kind: "sign-in-code",
+                    channelId: "",
+                    tag: `sign-in:${notice.id}`,
+                    title: api("mobile.signIn.askTitle"),
+                    body:
+                        notice.device && where
+                            ? api("mobile.signIn.askBody", { device: notice.device, ip: where })
+                            : (notice.device ?? api("mobile.signIn.askBodyUnknown")),
+                    path: notice.path,
+                    expiresAt: notice.expiresAt.getTime()
+                });
+            }
+
             /** A call that stopped ringing for this person, under the tag the
              *  phone rang it with. The conversation is read from the call when
              *  this connection did not ring it itself - it was opened after the
@@ -275,9 +298,11 @@ export async function GET(request: Request): Promise<Response> {
             unsubscribeApprovals = subscribeSignInApprovals((change) => {
                 if (closed || change.userId !== actor.id) return;
                 if (change.kind === "requested") ask(change);
+                else if (change.kind === "code") askCode(change);
                 else send({ kind: "sign-in-ended", channelId: "", tag: `sign-in:${change.id}`, title: "", body: "", path: "/" });
             });
             for (const approval of await pendingApprovals(actor.id).catch(() => [])) ask(approval);
+            for (const notice of pendingCodeNotices(actor.id)) askCode(notice);
             // A ring that ended while this phone was reconnecting - declined on
             // another device, or already answered on one - is ended now: a frame
             // is gone the instant it is sent, and the phone would ring on.

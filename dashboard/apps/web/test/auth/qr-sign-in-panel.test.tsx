@@ -47,6 +47,10 @@ const landAfterSignIn = vi.fn();
 vi.mock("../../src/app/oauth/login/post-login-target", () => ({ landAfterSignIn }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }));
 
+vi.mock("../../src/app/oauth/login/send-code-actions", () => ({
+    sendCodeByEmailAction: vi.fn(),
+    sendCodeToMyDevicesAction: vi.fn()
+}));
 const { QrSignInPanel } = await import("../../src/app/oauth/login/qr-panel");
 
 async function advance(ms: number) {
