@@ -68,6 +68,10 @@ function strike(prev: MatchView, next: MatchView): Sfx[] {
  *  or one that only watches, celebrates whoever won. */
 function ending(view: MatchView, shared: boolean): Sfx {
     if (view.kind === "quiz" || view.kind === "trivia") return "win";
+    if (view.draw?.winners) {
+        const mine = view.players.findIndex((player) => player.id === view.you.playerId);
+        return shared || mine < 0 || view.draw.winners.includes(mine) ? "win" : "lose";
+    }
     const winners = view.memory?.winners ?? view.mines?.winners;
     if (winners) {
         const mine = view.players.findIndex((player) => player.id === view.you.playerId);
@@ -86,6 +90,18 @@ function ending(view: MatchView, shared: boolean): Sfx {
     return shared || view.you.seat === null || view.you.seat === view.winner ? "win" : "lose";
 }
 
+/** A drawing game: a new turn, the word taken and each right guess. */
+function drawing(
+    prev: NonNullable<MatchView["draw"]>,
+    next: NonNullable<MatchView["draw"]>,
+    playerId: string | null
+): Sfx[] {
+    if (next.turn !== prev.turn) return ["move"];
+    const fresh = Object.keys(next.guessed).filter((id) => !(id in prev.guessed));
+    if (fresh.length) return [playerId !== null && fresh.includes(playerId) ? "win" : "place"];
+    return next.stage === "drawing" && prev.stage === "choosing" ? ["join"] : [];
+}
+
 export function soundsFor(prev: MatchView, next: MatchView, shared = false): Sfx[] {
     const sounds: Sfx[] = [];
     if (next.playerCount > prev.playerCount) sounds.push("join");
@@ -94,6 +110,7 @@ export function soundsFor(prev: MatchView, next: MatchView, shared = false): Sfx
     if (made?.event && prev.position && made.ply > prev.position.ply)
         sounds.push(made.event === "move" ? "place" : made.event);
     sounds.push(...strike(prev, next));
+    if (next.draw && prev.draw) sounds.push(...drawing(prev.draw, next.draw, next.you.playerId));
     const puzzle = next.memory?.last ?? next.mines?.last;
     if (puzzle && puzzle.seq !== (prev.memory?.last ?? prev.mines?.last)?.seq)
         sounds.push(PUZZLE_SOUNDS[puzzle.event]!);

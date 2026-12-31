@@ -4,6 +4,8 @@
 import { z } from "zod";
 import { BOARD_KINDS } from "./boards/types";
 import { RACE_KINDS } from "./race/types";
+import { inkSchema } from "./draw/ink";
+import { MAX_CUSTOM_WORDS } from "./draw/options";
 import { MEMORY_POWERS } from "./memory/rules";
 import { MAX_SHIPS, SEA_SIZE, WEAPONS } from "./rules/sea";
 
@@ -18,7 +20,8 @@ export const PARTY_KINDS = [
     ...BOARD_KINDS,
     ...RACE_KINDS,
     "memory",
-    "mines"
+    "mines",
+    "draw"
 ] as const;
 export type PartyKind = (typeof PARTY_KINDS)[number];
 
@@ -105,6 +108,13 @@ export const chatTextSchema = z
     .max(MAX_CHAT_CHARS * 4)
     .transform(normalizeNickname)
     .pipe(z.string().min(1).max(MAX_CHAT_CHARS));
+
+/** A word of the host's own for the drawing game: letters, spaces and hyphens. */
+export const drawWordSchema = z
+    .string()
+    .max(60)
+    .transform(normalizeNickname)
+    .pipe(z.string().regex(/^\p{L}[\p{L}\p{M} -]{0,28}\p{L}$/u));
 
 const seaCell = z
     .number()
@@ -213,6 +223,20 @@ export const actionSchema = z.discriminatedUnion("type", [
             cell: z.number().int().min(0).max(719),
             do: z.enum(["open", "mark", "chord"])
         })
+        .strict(),
+    /** The drawer takes one of the words offered. */
+    z.object({ type: z.literal("pick"), choice: z.number().int().min(0).max(3) }).strict(),
+    /** What the drawer adds to the canvas, or takes off it. */
+    z
+        .object({
+            type: z.literal("ink"),
+            turn: z.number().int().min(1).max(10_000),
+            change: inkSchema
+        })
+        .strict(),
+    /** The host's own words to draw. */
+    z
+        .object({ type: z.literal("words"), words: z.array(drawWordSchema).max(MAX_CUSTOM_WORDS) })
         .strict(),
     z.object({ type: z.literal("chat"), text: chatTextSchema }).strict(),
     z.object({ type: z.literal("react"), reaction: z.enum(REACTIONS) }).strict(),

@@ -43,6 +43,7 @@ export function stepEvents(before: Match, after: Match, emit: Emit) {
             if (taken >= 6) emit(mover, "big-capture");
         }
     }
+    drawEvents(before, after, emit);
     const strike = after.strike;
     if (strike && strike.seq !== before.strike?.seq && strike.weapon === "sonar") {
         const id = after.players[strike.by]?.id;
@@ -52,11 +53,25 @@ export function stepEvents(before: Match, after: Match, emit: Emit) {
         if (/=[NBR]/.test(after.chess.san.at(-1)!)) emit(mover, "underpromotion");
 }
 
+/** A drawing turn: the first to guess, and a drawing everyone got. */
+function drawEvents(before: Match, after: Match, emit: Emit) {
+    const [was, now] = [before.draw, after.draw];
+    if (!was || !now || was.turn !== now.turn) return;
+    const [first] = Object.keys(now.guessed);
+    if (first && !Object.keys(was.guessed).length) emit(first, "first-guess");
+    const others = after.players.filter((each) => each.id !== now.drawer);
+    const closed = was.stage === "drawing" && now.stage === "reveal";
+    if (closed && others.length > 1 && others.every((each) => each.id in now.guessed))
+        emit(now.drawer, "all-guessed");
+}
+
 /** The winning seat, "draw", or null where there is no single one: a game of
  *  questions ranks by points, and a puzzle may be shared. */
 export function winnerOf(match: Match): number | "draw" | null {
     if (match.quiz) return null;
     if (match.shed) return match.shed.winner;
+    if (match.draw?.winners)
+        return match.draw.winners.length === 1 ? match.draw.winners[0]! : "draw";
     if (match.race) return match.race.winner;
     return match.winner;
 }
@@ -137,7 +152,7 @@ export function endEvents(
 
 /** A player's score where the game has one, for personal bests. */
 export function scoreOf(match: Match, seat: number): number | null {
-    if (match.quiz) return match.players[seat]!.score;
+    if (match.quiz || match.draw) return match.players[seat]!.score;
     const position = match.position;
     if (!position) return null;
     if (match.kind === "reversi") return position.cells.filter((cell) => cell === seat).length;

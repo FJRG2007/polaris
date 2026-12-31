@@ -284,7 +284,10 @@ export function PartyHub({
     const playing = remote !== null || local !== null;
     const modes: Mode[] = isAsking(kind)
         ? ["screen", "online", "local"]
-        : isPuzzleKind(kind)
+        : // Drawing and guessing take a screen each
+          kind === "draw"
+          ? ["screen", "online"]
+          : isPuzzleKind(kind)
           ? ["solo", "screen", "online", "local", "computer"]
           : ["screen", "online", "local", "computer"];
 
@@ -397,6 +400,7 @@ export function PartyHub({
                             isRaceKind(kind) ||
                             isPuzzleKind(kind) ||
                             kind === "chess" ||
+                            kind === "draw" ||
                             kind === "shed") && (
                         <p className="mx-auto max-w-xl text-center text-sm text-muted-foreground">
                             {t(`party.rules.${kind}`)}

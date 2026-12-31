@@ -1,6 +1,7 @@
 import type { GameDefinition } from "../types";
 import {
     Bird,
+    Brush,
     CircleDot,
     CircleHelp,
     PieChart,
@@ -146,5 +147,13 @@ export const PARTY_GAMES: readonly GameDefinition[] = [
         solo: true,
         genres: ["strategy"],
         party: "mines"
+    },
+    {
+        id: "doodle-clues",
+        icon: Brush,
+        multiplayer: true,
+        solo: false,
+        genres: ["quiz"],
+        party: "draw"
     }
 ];

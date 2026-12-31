@@ -107,6 +107,11 @@
             "name": "Firefly Maze",
             "summary": "Gather the dew of a hedge maze while the toads hunt you. Alone, together or versus.",
             "aliases": "maze, chase, comecocos, laberinto, luciérnagas"
+        },
+        "doodle-clues": {
+            "name": "Doodle Clues",
+            "summary": "One draws the secret word, the rest race to guess it.",
+            "aliases": "draw, guess, drawing, sketch, dibujar, adivinar, dibujo"
         }
     },
     "invite": "Invite to play",
@@ -365,7 +370,8 @@
             "goose": "The dice move your pawn. From a goose you jump to the next one and throw again. Bridges and dice carry you across, the inn, the well and the prison make you wait, the maze and death send you back. First to reach square 63 wins.",
             "shed": "Play a card matching the color or the mark on top, or a wild. Draw if you cannot. Call when you are down to your last card: whoever catches you first makes you draw two. The first with no cards wins the round and scores what the others hold.",
             "memory": "Turn two cards over. If they match, you keep them; if not, remember where they were. Most pairs wins, or in a race, the first to find them all.",
-            "mines": "Each number counts the mines touching its cell. Dig every other cell. Flag with the right button, a long press or F; press a number whose flags are all placed to open the rest around it."
+            "mines": "Each number counts the mines touching its cell. Dig every other cell. Flag with the right button, a long press or F; press a number whose flags are all placed to open the rest around it.",
+            "draw": "Take turns drawing a secret word. Everyone else types guesses in the chat: the faster you get it, the more points, and whoever draws earns points for each right guess."
         },
         "noTouch": "Ships cannot touch, not even at the corners.",
         "shipName": "Ship of {length} cells",
@@ -799,6 +805,16 @@
                         "text": "This 1 already has its flag. Press it to open around.",
                         "done": "That is a chord: it clears the rest at once."
                     }
+                },
+                "draw": {
+                    "pick": {
+                        "text": "It is your turn to draw. Choose one of the words.",
+                        "done": "Only you see the word. The others get blanks and guess in the chat."
+                    },
+                    "paint": {
+                        "text": "Pick the fill tool, then sky blue, then press the canvas.",
+                        "done": "That is the canvas filled. Draw with the pen; faster guesses score more."
+                    }
                 }
             }
         },
@@ -928,6 +944,13 @@
                     "noGuess": "Never needs a guess",
                     "questions": "Question marks",
                     "daily": "Daily field"
+                },
+                "draw": {
+                    "rounds": "Rounds",
+                    "seconds": "Seconds to draw",
+                    "choices": "Words to choose from",
+                    "hints": "Letter hints",
+                    "customOnly": "Only your own words"
                 }
             },
             "values": {
@@ -1101,6 +1124,27 @@
                     "lives": {
                         "one": "1",
                         "three": "3"
+                    }
+                },
+                "draw": {
+                    "rounds": {
+                        "1": "1",
+                        "2": "2",
+                        "3": "3",
+                        "4": "4",
+                        "5": "5"
+                    },
+                    "seconds": {
+                        "45": "45",
+                        "60": "60",
+                        "80": "80",
+                        "100": "100",
+                        "120": "120"
+                    },
+                    "choices": {
+                        "2": "2",
+                        "3": "3",
+                        "4": "4"
                     }
                 }
             }
@@ -1348,6 +1392,54 @@
                 "lime": "Lime",
                 "coral": "Coral"
             }
+        },
+        "drawing": {
+            "canvas": "Drawing",
+            "turn": "Round {cycle} of {rounds}",
+            "youDraw": "You draw",
+            "draws": "{name} draws",
+            "choosing": "Choosing a word…",
+            "pick": "Choose a word to draw",
+            "typeGuess": "Type your guess in the chat.",
+            "gotIt": "You got it: +{points}",
+            "guessed": "Guessed",
+            "final": "Final ranking",
+            "needWords": "Add at least {count} words of your own to start.",
+            "ownCount": "{count, plural, one {# word added by the host} other {# words added by the host}}",
+            "ownLabel": "Your own words, separated by commas",
+            "ownAdd": "Add",
+            "ownInvalid": "Use 2 to 30 letters; spaces and hyphens are fine.",
+            "size": "Pen size {number}",
+            "tools": {
+                "pen": "Pen",
+                "fill": "Fill",
+                "eraser": "Eraser",
+                "undo": "Undo",
+                "clear": "Clear"
+            },
+            "colors": {
+                "1": "Black",
+                "2": "Gray",
+                "3": "Red",
+                "4": "Orange",
+                "5": "Yellow",
+                "6": "Green",
+                "7": "Sky blue",
+                "8": "Blue",
+                "9": "Violet",
+                "10": "Pink",
+                "11": "Brown"
+            },
+            "categories": {
+                "animals": "Animal",
+                "food": "Food",
+                "objects": "Object",
+                "places": "Place",
+                "nature": "Scenery",
+                "transport": "Transport",
+                "clothes": "Clothing"
+            },
+            "wordLanguage": "en"
         }
     },
     "controllers": {

@@ -29,6 +29,8 @@ import { RaceView } from "./race-view";
 import { ShedView } from "./shed-view";
 import { MemoryView } from "./memory/view";
 import { MinesView } from "./mines/view";
+import { DrawBoard } from "./draw/view";
+import { OwnWords } from "./draw/own-words";
 import { isPuzzleKind } from "../../lib/party/engine";
 import { Bot, GraduationCap, UserMinus, Users } from "lucide-react";
 import type { Level } from "../../lib/party/ai";
@@ -247,11 +249,14 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
             ) : (
                 !isAsking(view.kind) &&
                 view.kind !== "shed" &&
+                view.kind !== "draw" &&
                 !isRaceKind(view.kind) &&
                 !isPuzzleKind(view.kind) && <ClockChoice view={view} send={send} />
             )}
+            {view.draw && <OwnWords view={view} send={send} />}
             {host &&
                 !isAsking(view.kind) &&
+                view.kind !== "draw" &&
                 view.playerCount < view.seats &&
                 (isRaceKind(view.kind) ||
                     view.kind === "shed" ||
@@ -273,14 +278,20 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
                     {t("party.trivia.needPlayers", { count: playersNeeded(view.rules) })}
                 </p>
             )}
-            {host && (isAsking(view.kind) || view.kind === "shed") && (
+            {view.draw && !view.draw.ready && (
+                <p className="text-sm text-muted-foreground">
+                    {t("party.drawing.needWords", { count: Number(view.rules.choices) })}
+                </p>
+            )}
+            {host && (isAsking(view.kind) || view.kind === "shed" || view.draw) && (
                 <Button
                     size="lg"
                     disabled={
+                        view.draw?.ready === false ||
                         view.playerCount <
                         (view.kind === "trivia"
                             ? playersNeeded(view.rules)
-                            : view.kind === "shed"
+                            : view.kind === "shed" || view.kind === "draw"
                               ? 2
                               : 1)
                     }
@@ -322,6 +333,8 @@ function Play({ view, send, shared, code, onTv, coach }: MatchProps & { code?: s
     if (view.phase === "lobby") return <Lobby view={view} send={send} code={code} onTv={onTv} />;
     const Game = isBoardKind(view.kind)
         ? BoardView
+        : view.kind === "draw"
+          ? DrawBoard
         : isRaceKind(view.kind)
           ? RaceView
           : view.kind === "shed"

@@ -86,5 +86,13 @@
     "flock": {
         "title": "Bandada",
         "body": "Cae en tres ocas."
+    },
+    "sharpEye": {
+        "title": "Vista aguda",
+        "body": "Acierta el primero tres veces en una partida."
+    },
+    "crystalClear": {
+        "title": "Clarísimo",
+        "body": "Haz un dibujo que todos acierten."
     }
 }

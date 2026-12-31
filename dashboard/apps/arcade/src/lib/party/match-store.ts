@@ -12,6 +12,8 @@ import * as engine from "./engine";
 import type { ColorWish } from "./colors";
 import { triviaBank } from "./trivia/bank";
 import * as progress from "../progress/round";
+import { knows } from "./draw/game";
+import type { InkChange, InkOp } from "./draw/ink";
 import type { Level } from "./ai";
 import { THINK_MS, computerAction, thinkMs } from "./computer";
 import { isRaceKind } from "./race/rules";
@@ -44,6 +46,11 @@ const TALK_WINDOW_MS = 10_000;
 const TEXTS_PER_SEAT = 5;
 const REACTIONS_PER_SEAT = 8;
 const TALK_PER_MATCH = 40;
+/** A drawing game is played by typing, so it may say more. */
+const GUESSES_PER_SEAT = 12;
+const GUESSES_PER_MATCH = 120;
+/** Canvas changes a drawer may send in a second, counted apart. */
+const INK_PER_SECOND = 20;
 /** The lines a screen that opens late is shown. */
 export const CHAT_HISTORY = 30;
 /** Changes closer together than this reach the screens as one. */
@@ -77,6 +84,10 @@ export type PartyEvent =
     | { type: "view"; view: engine.MatchView }
     | { type: "chat"; message: ChatMessage }
     | { type: "history"; messages: readonly ChatMessage[] }
+    /** The whole drawing so far, to a stream that just opened. */
+    | { type: "canvas"; turn: number; ops: readonly InkOp[] }
+    /** One change to it. */
+    | { type: "ink"; turn: number; change: InkChange }
     /** How the seats talk: the chat's own conversation (`guests` false, null
      *  until a second account is seated), or lines between seats. */
     | { type: "room"; guests: boolean; channelId: string | null }
@@ -121,6 +132,8 @@ interface Entry {
     /** When each seat last wrote and reacted, and the whole match did. */
     readonly talk: Map<string, number[]>;
     readonly messages: ChatMessage[];
+    /** The lines only some players may read, by line id. */
+    readonly whispers: Map<number, ReadonlySet<string>>;
     said: number;
     clock: ReturnType<typeof setTimeout> | null;
     /** The seats the computer plays, and how well. */
@@ -161,6 +174,8 @@ function actorFor(entry: Entry, held: string): engine.Actor | null {
  *  which answers only a seat of this match. */
 function viewOf(entry: Entry, actor: engine.Actor, held: string): engine.MatchView {
     const view = engine.viewFor(entry.match, actor, Date.now());
+    // The drawing travels as its changes, never with the view
+    if (view.draw) return { ...view, draw: { ...view.draw, ops: [] } };
     if (!view.question?.image) return view;
     const image = `/api/arcade/party/${entry.code}/image/${view.question.index}?token=${held}`;
     return { ...view, question: { ...view.question, image } };
@@ -200,7 +215,7 @@ function wind(entry: Entry) {
     if (deadline === null) return;
     entry.clock = setTimeout(
         () => {
-            const next = engine.tick(entry.match, Date.now());
+            const next = engine.tick(entry.match, Date.now(), fair);
             if (next) advance(entry, next);
             wind(entry);
             broadcast(entry);
@@ -528,7 +543,11 @@ export function openMatch(options: {
         hostToken: token(),
         screenToken: token(),
         guests: options.guests,
-        rooms: options.guests || engine.isAsking(options.kind) ? null : (options.rooms ?? null),
+        // A drawing game's lines pass through here, where the word is kept out of them
+        rooms:
+            options.guests || engine.isAsking(options.kind) || options.kind === "draw"
+                ? null
+                : (options.rooms ?? null),
         accounts: new Map(),
         people: new Map(),
         record: options.record ?? recordProgress,
@@ -553,6 +572,7 @@ export function openMatch(options: {
         recent: new Map(),
         talk: new Map(),
         messages: [],
+        whispers: new Map(),
         said: 0,
         clock: null,
         computers: new Map(),
@@ -659,6 +679,7 @@ export function actInMatch(
     if (!entry || !actor) return "missing";
     const now = Date.now();
     const recent = (entry.recent.get(held) ?? []).filter((at) => now - at < 1000);
+    if (action.type === "ink") return ink(entry, actor, held, action, now);
     if (recent.length >= ACTIONS_PER_SECOND) return "limited";
     entry.recent.set(held, [...recent, now]);
     if (action.type === "computer") return seatComputer(entry, actor, action) ? "ok" : "refused";
@@ -696,6 +717,35 @@ export function actInMatch(
     return "ok";
 }
 
+/** A change to the drawing, passed on as itself: no view is sent again. */
+function ink(
+    entry: Entry,
+    actor: engine.Actor,
+    held: string,
+    action: Extract<Action, { type: "ink" }>,
+    now: number
+): "ok" | "refused" | "limited" {
+    const key = `ink:${held}`;
+    const recent = (entry.recent.get(key) ?? []).filter((at) => now - at < 1000);
+    if (recent.length >= INK_PER_SECOND) return "limited";
+    entry.recent.set(key, [...recent, now]);
+    const next = engine.act(entry.match, actor, action, now);
+    if (!next) return "refused";
+    advance(entry, next);
+    touch(entry);
+    const event = { type: "ink" as const, turn: action.turn, change: action.change };
+    for (const listener of entry.listeners) deliver(listener, event);
+    return "ok";
+}
+
+/** Whether this stream may read a line. */
+function mayRead(entry: Entry, held: string, id: number): boolean {
+    const only = entry.whispers.get(id);
+    if (!only) return true;
+    const actor = actorFor(entry, held);
+    return Boolean(actor?.playerId && only.has(actor.playerId));
+}
+
 /** Passes a player's line or reaction to every screen of the match, under the
  *  name they are seated by: nothing the sender writes names them. */
 function talk(
@@ -712,8 +762,11 @@ function talk(
     const mine = `${action.type}:${player.id}`;
     const sent = within(mine);
     const all = within("all");
-    const most = action.type === "chat" ? TEXTS_PER_SEAT : REACTIONS_PER_SEAT;
-    if (sent.length >= most || all.length >= TALK_PER_MATCH) return "limited";
+    const drawing = entry.match.kind === "draw";
+    const texts = drawing ? GUESSES_PER_SEAT : TEXTS_PER_SEAT;
+    const most = action.type === "chat" ? texts : REACTIONS_PER_SEAT;
+    const room = drawing ? GUESSES_PER_MATCH : TALK_PER_MATCH;
+    if (sent.length >= most || all.length >= room) return "limited";
     entry.talk.set(mine, [...sent, now]);
     entry.talk.set("all", [...all, now]);
     const message: ChatMessage = {
@@ -722,13 +775,26 @@ function talk(
         name: player.name,
         ...(action.type === "chat" ? { text: action.text } : { reaction: action.reaction })
     };
+    // A line that gives the word away is read only by those who know it
+    if (drawing && action.type === "chat") {
+        const { open, next } = engine.guessWord(entry.match, player.id, action.text, now);
+        if (next) update(entry, next);
+        const state = entry.match.draw;
+        if (!open && state) {
+            const readers = entry.match.players.filter((each) => knows(state, each.id));
+            entry.whispers.set(message.id, new Set([player.id, ...readers.map((each) => each.id)]));
+        }
+    }
     // A reaction is of the moment: only written lines are kept
     if ("text" in message) {
         entry.messages.push(message);
-        if (entry.messages.length > CHAT_HISTORY) entry.messages.shift();
+        if (entry.messages.length > CHAT_HISTORY)
+            entry.whispers.delete(entry.messages.shift()!.id);
     }
     touch(entry);
-    for (const listener of entry.listeners) deliver(listener, { type: "chat", message });
+    for (const listener of entry.listeners)
+        if (mayRead(entry, listener.token, message.id))
+            deliver(listener, { type: "chat", message });
     return "ok";
 }
 
@@ -740,6 +806,8 @@ function seatComputer(
 ): boolean {
     if (!actor.host || engine.isAsking(entry.match.kind) || entry.match.phase !== "lobby")
         return false;
+    // Nobody but a person can draw, or guess a drawing
+    if (entry.match.kind === "draw") return false;
     // A race and a card table have room for several; the other games take one
     const { kind } = entry.match;
     if (entry.computers.size > 0 && !isRaceKind(kind) && kind !== "shed") return false;
@@ -780,7 +848,10 @@ export function watchMatch(
     entry.away.delete(held);
     send({ type: "view", view: viewOf(entry, actor, held) });
     if (!engine.isAsking(entry.match.kind)) send(roomEvent(entry));
-    if (entry.messages.length) send({ type: "history", messages: [...entry.messages] });
+    const state = entry.match.draw;
+    if (state) send({ type: "canvas", turn: state.turn, ops: state.ops });
+    const lines = entry.messages.filter((line) => mayRead(entry, held, line.id));
+    if (lines.length) send({ type: "history", messages: lines });
     return () => {
         if (entry.listeners.delete(listener) && !streaming(entry, held))
             entry.away.set(held, Date.now());

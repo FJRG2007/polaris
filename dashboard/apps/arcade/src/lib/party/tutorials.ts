@@ -65,6 +65,10 @@ const inOrder = () => 0.999999;
 const spun = (text: TutorialText, at: number) =>
     engine.act(seated("trivia", text, at), LEARNER, { type: "start" }, at - SPIN_MS, inOrder)!;
 
+/** A drawing game just started, the learner to draw. */
+const drawing = (text: TutorialText, now: number) =>
+    engine.act(seated("draw", text, now), LEARNER, { type: "start" }, now, inOrder)!;
+
 function seated(
     kind: PartyKind,
     text: TutorialText,
@@ -403,6 +407,27 @@ export const TUTORIALS: Readonly<Partial<Record<PartyKind, readonly TutorialStep
             },
             move: { type: "next", phase: "reveal", index: 0 },
             targets: ['[data-action="next"]']
+        }
+    ],
+    draw: [
+        {
+            id: "pick",
+            setup: (text, now) => drawing(text, now),
+            move: { type: "pick", choice: 0 },
+            targets: ['[data-choice="0"]']
+        },
+        {
+            id: "paint",
+            setup: (text, now) =>
+                engine.act(
+                    drawing(text, now),
+                    LEARNER,
+                    { type: "pick", choice: 0 },
+                    now,
+                    inOrder
+                )!,
+            move: { type: "ink", turn: 1, change: { do: "fill", color: 7, x: 500, y: 375 } },
+            targets: ['[data-action="tool-fill"]', '[data-color="7"]', '[data-target="canvas"]']
         }
     ],
     memory: [

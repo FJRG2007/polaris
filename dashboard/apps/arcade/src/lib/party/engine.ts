@@ -14,6 +14,8 @@ import { isBoardKind, playMove, RULES } from "./boards/rules";
 import * as race from "./race/rules";
 import * as mines from "./mines/rules";
 import * as memory from "./memory/rules";
+import * as draw from "./draw/game";
+import { DRAW_PLAYERS } from "./draw/options";
 import { freshSeed } from "./puzzle/seeded";
 import type { RaceState } from "./race/types";
 import type { HouseRules } from "./rules/options";
@@ -92,6 +94,10 @@ export interface Match {
     level?: number;
     memory: memory.MemoryState | null;
     mines: mines.MinesState | null;
+    /** The drawing game, word and all: only `drawView` of it ever leaves. */
+    draw: draw.DrawState | null;
+    /** The drawing game's words added by the host. */
+    words: readonly string[];
     /** What a puzzle is dealt from; a fresh one each round where left out. */
     seed?: string;
     /** Each seat's color in the round, by its place in the game's list. */
@@ -156,6 +162,7 @@ export function maxPlayers(
 ): number {
     if (race.isRaceKind(match.kind))
         return race.raceSeats(match.rules ?? race.raceDefaults(match.kind));
+    if (match.kind === "draw") return DRAW_PLAYERS;
     if (match.kind === "shed") return Number(match.rules?.players ?? 4);
     if (isPuzzleKind(match.kind))
         return Number((match.rules ?? defaultRules(match.kind)).players);
@@ -184,6 +191,8 @@ export function createMatch(
         chess: null,
         memory: null,
         mines: null,
+        draw: null,
+        words: [],
         seed: options.seed,
         level: options.level,
         colors: [],
@@ -243,7 +252,8 @@ export function joinMatch(
     now = Date.now()
 ): Match | null {
     if (match.players.length >= maxPlayers(match) || match.phase === "over") return null;
-    if (!isAsking(match.kind) && match.phase !== "lobby") return null;
+    // A drawing game is joined at any time, from the turn under way
+    if (!isAsking(match.kind) && match.kind !== "draw" && match.phase !== "lobby") return null;
     const name = player.name.toLocaleLowerCase();
     if (match.players.some((other) => other.name.toLocaleLowerCase() === name)) return null;
     const next = copy(match);
@@ -257,7 +267,9 @@ export function joinMatch(
         ...(player.color === undefined ? {} : { color: player.color })
     });
     if (next.trivia && next.phase !== "lobby") trivia.seatSide(next, next.players.at(-1)!);
-    if (!isAsking(next.kind) && next.players.length === maxPlayers(next)) beginRound(next, now);
+    const full = !isAsking(next.kind) && next.players.length === maxPlayers(next);
+    // A drawing game waits for its host, who may still be adding words
+    if (full && next.kind !== "draw") beginRound(next, now);
     return next;
 }
 
@@ -350,7 +362,45 @@ function beginRound(
             : null;
     match.mines =
         match.kind === "mines" ? mines.startMines(...deal, match.seed ?? freshSeed(), now) : null;
+    match.draw = null;
+    if (match.kind === "draw") {
+        for (const player of match.players) {
+            player.score = 0;
+            player.gain = 0;
+        }
+        drawn(match, draw.startDraw(match.players, match.rules, match.words, now, random));
+        return;
+    }
     startTurn(match, now);
+}
+
+/** Puts the drawing game forward: its phase and alarm follow its state. */
+function drawn(match: Match, state: draw.DrawState) {
+    if (state.turn !== match.draw?.turn) for (const player of match.players) player.gain = 0;
+    match.draw = state;
+    match.phase = state.stage === "over" ? "over" : "playing";
+    match.deadline = draw.wakeAt(state, match.rules);
+}
+
+/** A line typed in a drawing game: whether anybody may read it, and the match
+ *  after it where it guessed the word. */
+export function guessWord(
+    match: Match,
+    playerId: string,
+    line: string,
+    now: number
+): { open: boolean; next: Match | null } {
+    if (!match.draw || match.phase !== "playing") return { open: true, next: null };
+    const { open, right } = draw.guess(match.draw, match.players, playerId, line, now);
+    if (!right) return { open, next: null };
+    const next = copy(match);
+    for (const player of next.players) {
+        const points = right.points[player.id] ?? 0;
+        player.score += points;
+        player.gain += points;
+    }
+    drawn(next, right.state);
+    return { open, next };
 }
 
 /** The clock and ending a chess match is played with. */
@@ -404,10 +454,20 @@ function passTurn(match: Match, now: number) {
 
 /** Closes a question, or ends a board game, whose time ran out; null where
  *  nothing is due. */
-export function tick(match: Match, now: number): Match | null {
+export function tick(
+    match: Match,
+    now: number,
+    random: () => number = Math.random
+): Match | null {
     if (match.deadline === null || now < match.deadline) return null;
     if (match.phase !== "question" && match.phase !== "playing") return null;
     const next = copy(match);
+    if (next.draw) {
+        const state = draw.tickDraw(next.draw, next.players, next.rules, next.words, now, random);
+        if (!state) return null;
+        drawn(next, state);
+        return next;
+    }
     if (next.phase === "playing") {
         stopTurn(next, now);
         next.timedOut = true;
@@ -641,8 +701,19 @@ function unseat(match: Match, playerId: string, now: number): Match | null {
     const next = copy(match);
     next.players = next.players.filter((player) => player.id !== playerId);
     if (next.players.length === match.players.length) return null;
+    // A drawing game goes on while two are left to play it
+    const state = next.draw;
+    if (state && next.phase === "playing" && next.players.length >= 2) {
+        const { players, rules, words } = next;
+        if (state.drawer === playerId)
+            drawn(next, draw.nextTurn(state, players, rules, words, now, Math.random));
+        else if (state.stage === "drawing" && draw.allGuessed(state, players))
+            drawn(next, draw.reveal(state, now));
+        return next;
+    }
     if (!isAsking(next.kind)) {
         next.phase = "lobby";
+        next.draw = null;
         next.race = null;
         next.shed = null;
         next.memory = null;
@@ -670,6 +741,13 @@ export function act(
     switch (action.type) {
         case "start": {
             if (!actor.host || match.phase !== "lobby") return null;
+            if (match.kind === "draw") {
+                if (match.players.length < 2 || !draw.enoughWords(match.rules, match.words))
+                    return null;
+                const opened = copy(match);
+                beginRound(opened, now, false, random);
+                return opened;
+            }
             // A card table may be dealt before every chair is taken
             if (match.kind === "shed") {
                 if (match.players.length < 2) return null;
@@ -719,7 +797,7 @@ export function act(
                 ask(next, 0, now, random);
             } else if (
                 next.players.length === maxPlayers(next) ||
-                (next.kind === "shed" && next.players.length >= 2)
+                ((next.kind === "shed" || next.kind === "draw") && next.players.length >= 2)
             ) {
                 next.starter = next.starter === 0 ? 1 : 0;
                 beginRound(next, now, true, random);
@@ -795,11 +873,36 @@ export function act(
             // The race games are not played on a clock, and a chess clock is one
             // of its rules, with an increment
             if (!actor.host || isAsking(match.kind) || match.kind === "chess") return null;
+            if (match.kind === "draw") return null;
             if (race.isRaceKind(match.kind) || match.kind === "shed" || isPuzzleKind(match.kind))
                 return null;
             if (match.phase !== "lobby" && match.phase !== "over") return null;
             const next = copy(match);
             next.clockMs = action.minutes * 60_000;
+            return next;
+        }
+        case "pick": {
+            const state = match.draw;
+            if (!state || state.drawer !== actor.playerId) return null;
+            const picked = draw.pickWord(state, action.choice, match.rules, now, random);
+            if (!picked) return null;
+            const next = copy(match);
+            drawn(next, picked);
+            return next;
+        }
+        case "ink": {
+            const state = match.draw;
+            if (!state || state.drawer !== actor.playerId || match.phase !== "playing") return null;
+            const inked = draw.drawInk(state, action.turn, action.change);
+            // The alarm stays as it was: nothing but the canvas moved
+            return inked && { ...match, draw: inked };
+        }
+        case "words": {
+            if (!actor.host || match.kind !== "draw") return null;
+            // Before the first turn only, so a game never runs out of words
+            if (match.phase !== "lobby") return null;
+            const next = copy(match);
+            next.words = [...new Set(action.words)];
             return next;
         }
         case "chat":
@@ -888,6 +991,7 @@ export interface MatchView {
     readonly shed: shed.ShedView | null;
     readonly memory: memory.MemoryView | null;
     readonly mines: mines.MinesView | null;
+    readonly draw: draw.DrawView | null;
     /** How many may play. */
     readonly seats: number;
     readonly sides: readonly [SeaSide, SeaSide] | null;
@@ -973,7 +1077,9 @@ export function viewFor(match: Match, actor: Actor, now: number): MatchView {
     const index = match.players.findIndex((player) => player.id === actor.playerId);
     const me = match.players[index];
     const seat =
-        !isAsking(match.kind) && (index === 0 || index === 1) ? (index as grid.Seat) : null;
+        !isAsking(match.kind) && match.kind !== "draw" && (index === 0 || index === 1)
+            ? (index as grid.Seat)
+            : null;
     // A puzzle seats up to four, so its seat is not one of a board game's two
     const chair = index < 0 ? null : index;
     // A question's points are not known until it closes
@@ -1011,6 +1117,10 @@ export function viewFor(match: Match, actor: Actor, now: number): MatchView {
         shed: match.shed && shed.shedView(match.shed, index < 0 ? null : index, match.rules),
         memory: match.memory ? memory.memoryView(match.memory, chair, now) : null,
         mines: match.mines ? mines.minesView(match.mines, chair, now) : null,
+        draw:
+            match.kind === "draw"
+                ? draw.drawView(match.draw, actor, match.rules, match.words, now)
+                : null,
         seats: maxPlayers(match),
         sides: match.kind === "sea" ? [seaSide(match, 0, seat), seaSide(match, 1, seat)] : null,
         turn: match.turn,
