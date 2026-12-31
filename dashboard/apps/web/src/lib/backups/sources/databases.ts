@@ -77,7 +77,7 @@ const DUMPERS = {
             "--routines",
             "--triggers",
             `-u${user}`,
-            `-p${password}`,
+            ...(password ? [`-p${password}`] : []),
             db
         ]
     },
@@ -89,7 +89,7 @@ const DUMPERS = {
             "--routines",
             "--triggers",
             `-u${user}`,
-            `-p${password}`,
+            ...(password ? [`-p${password}`] : []),
             db
         ]
     },
@@ -108,9 +108,10 @@ const DUMPERS = {
             "mongodump",
             ...(seeds ? [`--host=${seeds}`, "--readPreference=secondaryPreferred"] : []),
             `--db=${db}`,
-            `--username=${user}`,
-            `--password=${password}`,
-            `--authenticationDatabase=${authDb}`,
+            // One brought from elsewhere may have been running with no account.
+            ...(user
+                ? [`--username=${user}`, `--password=${password}`, `--authenticationDatabase=${authDb}`]
+                : []),
             "--archive",
             "--gzip"
         ]
@@ -503,7 +504,7 @@ export async function dumpInContainer(request: DumpRequest): Promise<StagedArtif
         const environment =
             request.engine === "postgres"
                 ? { PGPASSWORD: request.password }
-                : request.engine === "redis"
+                : request.engine === "redis" && request.password
                   ? { REDISCLI_AUTH: request.password }
                   : {};
         const result = await ports.runIn(

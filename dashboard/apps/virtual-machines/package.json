@@ -1,6 +1,6 @@
 {
     "name": "@polaris-app/virtual-machines",
-    "version": "0.2.0",
+    "version": "0.2.1",
     "private": true,
     "type": "module",
     "description": "Virtual machines: create and run virtual machines and containers on Incus, from distribution images or your own installer ISO, with snapshots, a console and what each one uses. A section of Servers, installed from the store.",

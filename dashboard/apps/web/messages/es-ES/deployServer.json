@@ -495,8 +495,11 @@
             "configFile": "No se puede leer su deploy.yml.",
             "configMissing": "Ese repositorio no tiene config/deploy.yml en esa rama.",
             "repository": "No se puede leer ese repositorio con tus cuentas conectadas.",
-            "empty": "Allí no hay nada en marcha que importar."
-        }
+            "empty": "Allí no hay nada en marcha que importar.",
+            "serverOwner": "Solo un administrador puede traer lo que hay en este servidor.",
+            "serverSilent": "Ese servidor no ha dicho qué tiene en marcha. Comprueba que está encendido y conectado y prueba otra vez."
+        },
+        "loose": "Contenedores"
     },
     "ownTemplates": {
         "nameRequired": "Ponle un nombre a la plantilla.",

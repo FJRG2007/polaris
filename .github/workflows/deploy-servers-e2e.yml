@@ -17,6 +17,7 @@ on:
     paths:
       - "dashboard/apps/web/src/lib/server-moves/**"
       - "dashboard/apps/web/src/lib/private-paths/**"
+      - "dashboard/apps/web/src/lib/deploy/platform-import/**"
       - "dashboard/apps/web/src/lib/deploy/ports-ssh.ts"
       - "dashboard/apps/web/src/lib/deploy/server-edge.ts"
       - "dashboard/apps/web/src/lib/deploy/server-engine.ts"
@@ -30,6 +31,7 @@ on:
     paths:
       - "dashboard/apps/web/src/lib/server-moves/**"
       - "dashboard/apps/web/src/lib/private-paths/**"
+      - "dashboard/apps/web/src/lib/deploy/platform-import/**"
       - "dashboard/apps/web/src/lib/deploy/ports-ssh.ts"
       - "dashboard/apps/web/src/lib/deploy/server-edge.ts"
       - "dashboard/apps/web/src/lib/deploy/server-engine.ts"

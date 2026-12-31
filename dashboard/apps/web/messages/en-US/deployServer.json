@@ -495,8 +495,11 @@
             "configFile": "Its deploy.yml cannot be read.",
             "configMissing": "That repository has no config/deploy.yml on that branch.",
             "repository": "That repository cannot be read with your connected accounts.",
-            "empty": "There is nothing running there to import."
-        }
+            "empty": "There is nothing running there to import.",
+            "serverOwner": "Only an administrator can bring what runs on this server.",
+            "serverSilent": "That server did not say what runs on it. Check it is on and connected, then try again."
+        },
+        "loose": "Containers"
     },
     "ownTemplates": {
         "nameRequired": "Give the template a name.",

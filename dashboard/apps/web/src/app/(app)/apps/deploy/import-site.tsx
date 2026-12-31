@@ -63,7 +63,8 @@ const WARNING_CODES = [
     "dataNotCopied",
     "repositoryClosed",
     "serviceFailed",
-    "volumesEmpty"
+    "volumesEmpty",
+    "filesNotCopied"
 ] as const;
 
 function warningKey(

@@ -69,7 +69,8 @@ export const IMPORT_WARNING_CODES = [
     "dataNotCopied",
     "repositoryClosed",
     "serviceFailed",
-    "volumesEmpty"
+    "volumesEmpty",
+    "filesNotCopied"
 ] as const;
 export type ImportWarningCode = (typeof IMPORT_WARNING_CODES)[number];
 export interface ImportWarning {

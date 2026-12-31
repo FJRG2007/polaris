@@ -86,7 +86,12 @@ async function everyday(one: IncusEngine, kind: "container" | "virtual-machine")
     assert.deepEqual([cut.exitCode, cut.stdout.trim(), cut.stderr.trim()], [124, "out", "err"]);
     step(`${kind}: a command, its output and its time limit`);
 
-    const usage = await one.usage(name);
+    // Answering commands comes before the network has given it an address.
+    let usage = await one.usage(name);
+    for (let look = 0; look < 30 && usage.addresses.length === 0; look++) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        usage = await one.usage(name);
+    }
     assert.ok(usage.cpuSeconds !== null && usage.networkBytes !== null && usage.addresses.length > 0, JSON.stringify(usage));
     await one.power(name, "pause", false);
     assert.equal(await status(one, name), "Frozen");
