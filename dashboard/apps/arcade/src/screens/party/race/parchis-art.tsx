@@ -1,197 +1,289 @@
 /**
- * The parchis board, drawn here: a cross of four arms around the goal, a home in
- * each corner. Laid out on 25 units a side; the bottom arm is described once and
- * turned for the other three.
+ * The parchis boards, drawn here: an arm for each color around the goal and a
+ * yard between two arms. Four arms make the classic square cross; six and eight
+ * are the same arm turned around a hexagon or an octagon. One arm is described
+ * pointing down and turned for the others. Lengths are in squares' depths.
  */
 
+import type { ReactNode } from "react";
 import { PAWN_COLORS } from "../../kit/race/pawn";
-import type { RaceArt, Spot } from "../../kit/race/track-board";
 import { HOME } from "../../../lib/party/race/track";
-import { GOAL, LAST_RING, SAFE } from "../../../lib/party/race/parchis";
+import { ARM, boardOf } from "../../../lib/party/race/parchis";
+import type { RaceArt, Spot } from "../../kit/race/track-board";
 
 const UNIT = 40;
-const SIDE = 25;
+const LENGTH = 8;
+/** How wide one of an arm's three columns is, and a yard's radius. */
+const SHAPE = { 4: { column: 3, yard: 4 }, 6: { column: 2.7, yard: 3 }, 8: { column: 2.4, yard: 2.7 } };
+
+const WOOD = "#8b5a2b";
+const WOOD_DARK = "#5b3716";
+const PAPER = "#fdf6e3";
+const SAFE_FILL = "#d6d3c4";
+const INK = "#3f2a14";
+
+export type Arms = keyof typeof SHAPE;
+
+function geometry(arms: Arms) {
+    const { column, yard } = SHAPE[arms];
+    const half = column * 1.5;
+    const step = (Math.PI * 2) / arms;
+    const inner = half / Math.tan(step / 2);
+    const outer = inner + LENGTH;
+    // The classic yards fill the corners; the others sit between two arms
+    const away = arms === 4 ? 8.5 * Math.SQRT2 : (half + yard + 0.3) / Math.sin(step / 2);
+    const rim = arms === 4 ? 0 : Math.max(away + yard + 0.5, (outer + 0.5) / Math.cos(step / 2));
+    // Half the side of the drawing
+    const reach = arms === 4 ? outer : rim * Math.max(...vertexAngles(arms).map((a) => Math.abs(Math.cos(a))));
+    return { column, yard, half, step, inner, outer, away, rim, middle: (reach + 0.2) * UNIT };
+}
+
+const vertexAngles = (arms: number) =>
+    Array.from({ length: arms }, (_, index) => Math.PI / 2 - ((index + 0.5) * Math.PI * 2) / arms);
+
+/** A point `across` and `out` from the center, on the arm of `color`. */
+function on(arms: Arms, color: number, across: number, out: number): Spot {
+    const { step, middle } = geometry(arms);
+    const turn = -color * step;
+    return {
+        x: middle + (across * Math.cos(turn) - out * Math.sin(turn)) * UNIT,
+        y: middle + (across * Math.sin(turn) + out * Math.cos(turn)) * UNIT
+    };
+}
 
 interface Cell {
-    readonly x: number;
-    readonly y: number;
-    readonly width: number;
-    readonly height: number;
+    readonly color: number;
+    /** Which of the three columns, -1, 0 or 1, and how far out its middle is. */
+    readonly column: number;
+    readonly out: number;
 }
 
-/** A cell of the bottom arm, turned to the arm of `color`. */
-function turned(cell: Cell, color: number): Cell {
-    let { x, y, width, height } = cell;
-    for (let step = 0; step < color; step++)
-        [x, y, width, height] = [y, SIDE - x - width, height, width];
-    return { x, y, width, height };
-}
-
-const column = (x: number, y: number): Cell => ({ x, y, width: 3, height: 1 });
-
-/** Where a ring square (1 to 68) is. */
-export function ringCell(square: number): Cell {
-    // Eight up one column to the end of the next arm, its middle, eight back
-    for (let color = 0; color < 4; color++) {
-        const end = color === 0 ? 68 : color * 17;
-        if (square === end) return turned(column(11, 24), color);
+/** Where a ring square is: up one column, the middle of the end, down the other. */
+export function ringCell(square: number, arms: Arms = 4): Cell {
+    const ring = arms * ARM;
+    const { outer } = geometry(arms);
+    for (let color = 0; color < arms; color++) {
+        const end = color === 0 ? ring : color * ARM;
+        if (square === end) return { color, column: 0, out: outer - 0.5 };
         const before = end - square;
-        if (before >= 1 && before <= 8) return turned(column(8, 25 - before), color);
-        const after = (square - (color * 17 + 1) + 68) % 68;
-        if (after < 8) return turned(column(14, 24 - after), color);
+        if (before >= 1 && before <= LENGTH) return { color, column: -1, out: outer + 0.5 - before };
+        const after = (square - (color * ARM + 1) + ring) % ring;
+        if (after < LENGTH) return { color, column: 1, out: outer - 0.5 - after };
     }
-    return column(11, 24);
+    return { color: 0, column: 0, out: outer - 0.5 };
 }
 
-/** A color's own stretch: progress 64 to 70. */
-const laneCell = (color: number, progress: number) =>
-    turned(column(11, 23 - (progress - LAST_RING - 1)), color);
+/** The middle of a yard. */
+const yardAt = (arms: Arms, color: number): Spot => {
+    const { away, step, middle } = geometry(arms);
+    const angle = Math.PI / 2 - (color + 0.5) * step;
+    return { x: middle + Math.cos(angle) * away * UNIT, y: middle + Math.sin(angle) * away * UNIT };
+};
 
-const center = (cell: Cell): Spot => ({
-    x: (cell.x + cell.width / 2) * UNIT,
-    y: (cell.y + cell.height / 2) * UNIT
-});
+/** A pawn's waiting place around its yard's middle, in units. */
+const slots = (arms: Arms) => {
+    const gap = arms === 4 ? 1.4 : 1;
+    return [
+        [-gap, -gap],
+        [gap, -gap],
+        [-gap, gap],
+        [gap, gap]
+    ] as const;
+};
 
-/** The home of each color: bottom right, top right, top left, bottom left. */
-const NESTS = [
-    [17, 17],
-    [17, 0],
-    [0, 0],
-    [0, 17]
-] as const;
-
-const SLOTS = [
-    [2.6, 2.6],
-    [5.4, 2.6],
-    [2.6, 5.4],
-    [5.4, 5.4]
-] as const;
-
-/** Where the pawns that arrived wait, in their color's quarter of the middle. */
-const ARRIVED = [
-    [12.5, 15.3],
-    [15.3, 12.5],
-    [12.5, 9.7],
-    [9.7, 12.5]
-] as const;
-
-function spot(color: number, pawn: number, progress: number): Spot {
-    if (progress === HOME) {
-        const [x, y] = NESTS[color]!;
-        const [dx, dy] = SLOTS[pawn]!;
-        return { x: (x + dx) * UNIT, y: (y + dy) * UNIT };
-    }
-    if (progress === GOAL) {
-        const [x, y] = ARRIVED[color]!;
-        const across = color % 2 === 0;
-        const step = (pawn - 1.5) * 0.9;
-        return { x: (x + (across ? step : 0)) * UNIT, y: (y + (across ? 0 : step)) * UNIT };
-    }
-    if (progress > LAST_RING) return center(laneCell(color, progress));
-    return center(ringCell(((color * 17 + 4 + progress) % 68) + 1));
+function spot(arms: Arms) {
+    return (color: number, pawn: number, progress: number): Spot => {
+        const { column, inner, outer } = geometry(arms);
+        const board = boardOf(arms);
+        if (progress === HOME) {
+            const yard = yardAt(arms, color);
+            const [dx, dy] = slots(arms)[pawn]!;
+            return { x: yard.x + dx * UNIT, y: yard.y + dy * UNIT };
+        }
+        // Those that arrived wait in their color's triangle of the middle
+        if (progress === board.goal) return on(arms, color, (pawn - 1.5) * 0.9, inner * 0.62);
+        if (progress > board.lastRing)
+            return on(arms, color, 0, outer - 0.5 - (progress - board.lastRing));
+        const cell = ringCell(((color * ARM + 4 + progress) % board.ring) + 1, arms);
+        return on(arms, cell.color, cell.column * column, cell.out);
+    };
 }
 
-function Square({ cell, fill, mark }: { cell: Cell; fill: string; mark?: number }) {
-    const { x, y } = center(cell);
+/** A square of an arm. `children` are drawn upright around its middle, and are
+ *  told how to place a thing `far` units along the square's long side. */
+function Square({
+    arms,
+    cell,
+    fill,
+    square,
+    children
+}: {
+    arms: Arms;
+    cell: Cell;
+    fill: string;
+    square?: number;
+    children?: (along: (far: number) => Spot) => ReactNode;
+}) {
+    const { column, middle } = geometry(arms);
+    const turn = (-cell.color * 360) / arms;
+    const center = on(arms, cell.color, cell.column * column, cell.out);
+    const angle = (turn * Math.PI) / 180;
+    const along = (far: number) => ({ x: far * Math.cos(angle), y: far * Math.sin(angle) });
     return (
-        <g>
+        <g data-square={square}>
             <rect
-                x={cell.x * UNIT}
-                y={cell.y * UNIT}
-                width={cell.width * UNIT}
-                height={cell.height * UNIT}
+                transform={`translate(${middle} ${middle}) rotate(${turn})`}
+                x={(cell.column - 0.5) * column * UNIT}
+                y={(cell.out - 0.5) * UNIT}
+                width={column * UNIT}
+                height={UNIT}
                 fill={fill}
-                stroke="#334155"
+                stroke={INK}
                 strokeWidth="2"
             />
-            {mark !== undefined && (
-                <>
-                    <circle cx={x} cy={y} r="15" fill="none" stroke="#334155" strokeWidth="3" />
-                    <text
-                        x={(cell.x + 0.45) * UNIT}
-                        y={(cell.y + 0.6) * UNIT}
-                        textAnchor="middle"
-                        fontSize="15"
-                        fontWeight="700"
-                        fill="#334155"
-                    >
-                        {mark}
-                    </text>
-                </>
-            )}
+            <g transform={`translate(${center.x} ${center.y})`}>{children?.(along)}</g>
         </g>
     );
 }
 
-const scene = (
-    <g>
-        <rect width={SIDE * UNIT} height={SIDE * UNIT} rx="24" fill="#7c4a21" />
-        {NESTS.map(([x, y], color) => (
-            <g key={color}>
-                <rect
-                    x={x * UNIT + 8}
-                    y={y * UNIT + 8}
-                    width={8 * UNIT - 16}
-                    height={8 * UNIT - 16}
-                    rx="28"
-                    fill={PAWN_COLORS[color]}
-                />
-                <circle cx={(x + 4) * UNIT} cy={(y + 4) * UNIT} r={3 * UNIT} fill="#fef9ee" />
-                {SLOTS.map(([dx, dy]) => (
-                    <circle
-                        key={`${dx}-${dy}`}
-                        cx={(x + dx) * UNIT}
-                        cy={(y + dy) * UNIT}
-                        r="30"
-                        fill="none"
-                        stroke={PAWN_COLORS[color]}
-                        strokeWidth="6"
-                    />
-                ))}
-            </g>
-        ))}
-        {Array.from({ length: 68 }, (_, index) => {
-            const square = index + 1;
-            // A color's start is the fifth square after its own end of the arm
-            const start = [5, 22, 39, 56].indexOf(square);
-            return (
-                <Square
-                    key={square}
-                    cell={ringCell(square)}
-                    fill={start >= 0 ? PAWN_COLORS[start]! : SAFE.has(square) ? "#cbd5e1" : "#fef9ee"}
-                    mark={SAFE.has(square) ? square : undefined}
-                />
-            );
-        })}
-        {PAWN_COLORS.map((fill, color) =>
-            Array.from({ length: 7 }, (_, index) => (
-                <Square key={`${color}-${index}`} cell={laneCell(color, LAST_RING + 1 + index)} fill={fill} />
-            ))
-        )}
-        {[
-            ["8,17 17,17", 0],
-            ["17,17 17,8", 1],
-            ["17,8 8,8", 2],
-            ["8,8 8,17", 3]
-        ].map(([edge, color]) => (
-            <polygon
-                key={color}
-                points={`${edge} 12.5,12.5`
-                    .split(" ")
-                    .map((point) => point.split(",").map((value) => Number(value) * UNIT).join(","))
-                    .join(" ")}
-                fill={PAWN_COLORS[color as number]}
-                stroke="#334155"
-                strokeWidth="3"
-            />
-        ))}
-    </g>
-);
+const star = (x: number, radius: number) =>
+    Array.from({ length: 10 }, (_, index) => {
+        const angle = (index * Math.PI) / 5 - Math.PI / 2;
+        const size = index % 2 ? radius * 0.45 : radius;
+        return `${x + Math.cos(angle) * size},${Math.sin(angle) * size}`;
+    }).join(" ");
 
-export const parchisArt: RaceArt = {
-    width: SIDE * UNIT,
-    height: SIDE * UNIT,
-    pawnSize: 46,
-    scene,
-    spot
-};
+function Yard({ arms, color }: { arms: Arms; color: number }) {
+    const { yard } = geometry(arms);
+    const { x, y } = yardAt(arms, color);
+    const fill = PAWN_COLORS[color]!;
+    const size = yard * 2 * UNIT - 16;
+    return (
+        <g>
+            {arms === 4 ? (
+                <>
+                    <rect x={x - size / 2} y={y - size / 2} width={size} height={size} rx="28" fill={fill} stroke={INK} strokeWidth="4" />
+                    <rect x={x - size / 2 + 12} y={y - size / 2 + 12} width={size - 24} height={size - 24} rx="20" fill="none" stroke="#ffffff" strokeOpacity="0.45" strokeWidth="6" />
+                </>
+            ) : (
+                <circle cx={x} cy={y} r={yard * UNIT} fill={fill} stroke={INK} strokeWidth="4" />
+            )}
+            <circle cx={x} cy={y} r={yard * UNIT * (arms === 4 ? 0.74 : 0.8)} fill={PAPER} stroke={INK} strokeWidth="3" />
+            {slots(arms).map(([dx, dy]) => (
+                <g key={`${dx}-${dy}`}>
+                    <circle cx={x + dx * UNIT} cy={y + dy * UNIT} r="32" fill={fill} fillOpacity="0.25" />
+                    <circle cx={x + dx * UNIT} cy={y + dy * UNIT} r="28" fill="none" stroke={fill} strokeWidth="6" />
+                </g>
+            ))}
+        </g>
+    );
+}
+
+function Scene({ arms }: { arms: Arms }) {
+    const board = boardOf(arms);
+    const { half, inner, outer, rim, middle } = geometry(arms);
+    const colors = Array.from({ length: arms }, (_, color) => color);
+    const side = middle * 2;
+    const outline = (radius: number) =>
+        vertexAngles(arms)
+            .map((angle) => `${middle + Math.cos(angle) * radius * UNIT},${middle + Math.sin(angle) * radius * UNIT}`)
+            .join(" ");
+    return (
+        <g>
+            {arms === 4 ? (
+                <>
+                    <rect width={side} height={side} rx="28" fill={WOOD_DARK} />
+                    <rect x="5" y="5" width={side - 10} height={side - 10} rx="24" fill={WOOD} />
+                </>
+            ) : (
+                <>
+                    <polygon points={outline(rim)} fill={WOOD} stroke={WOOD_DARK} strokeWidth="12" strokeLinejoin="round" />
+                    <polygon points={outline(rim - 0.5)} fill="none" stroke={PAPER} strokeOpacity="0.35" strokeWidth="4" />
+                </>
+            )}
+            {colors.map((color) => (
+                <Yard key={color} arms={arms} color={color} />
+            ))}
+            {Array.from({ length: board.ring }, (_, index) => {
+                const square = index + 1;
+                // A color's start is the fifth square after its own end of the arm
+                const start = square % ARM === 5 ? Math.floor(square / ARM) : -1;
+                const safe = board.safe.has(square);
+                return (
+                    <Square
+                        key={square}
+                        arms={arms}
+                        cell={ringCell(square, arms)}
+                        square={square}
+                        fill={start >= 0 ? PAWN_COLORS[start]! : safe ? SAFE_FILL : PAPER}
+                    >
+                        {(along) => (
+                            <>
+                                <text {...along(-24)} dy="6" textAnchor="middle" fontSize="17" fontWeight="700" fill={INK}>
+                                    {square}
+                                </text>
+                                {safe && (
+                                    <g transform={`translate(${along(16).x} ${along(16).y})`}>
+                                        <circle r="14" fill={PAPER} stroke={INK} strokeWidth="3" />
+                                        <polygon points={star(0, 10)} fill={start >= 0 ? PAWN_COLORS[start]! : "#a16207"} stroke={INK} strokeWidth="1.5" />
+                                    </g>
+                                )}
+                            </>
+                        )}
+                    </Square>
+                );
+            })}
+            {colors.map((color) =>
+                Array.from({ length: 7 }, (_, index) => (
+                    <Square
+                        key={`${color}-${index}`}
+                        arms={arms}
+                        cell={{ color, column: 0, out: outer - 1.5 - index }}
+                        fill={PAWN_COLORS[color]!}
+                    >
+                        {() => (
+                            <>
+                                <circle r="13" fill={PAPER} fillOpacity="0.85" />
+                                <text y="6" textAnchor="middle" fontSize="17" fontWeight="700" fill={INK}>
+                                    {index + 1}
+                                </text>
+                            </>
+                        )}
+                    </Square>
+                ))
+            )}
+            {colors.map((color) => {
+                const points = [on(arms, color, -half, inner), on(arms, color, half, inner), on(arms, color, 0, 0)];
+                const mark = on(arms, color, 0, inner * 0.3);
+                return (
+                    <g key={color} data-goal={color}>
+                        <polygon
+                            points={points.map(({ x, y }) => `${x},${y}`).join(" ")}
+                            fill={PAWN_COLORS[color]}
+                            stroke={INK}
+                            strokeWidth="3"
+                            strokeLinejoin="round"
+                        />
+                        <g transform={`translate(${mark.x} ${mark.y})`}>
+                            <polygon points={star(0, 16)} fill={PAPER} stroke={INK} strokeWidth="2" />
+                        </g>
+                    </g>
+                );
+            })}
+            <circle cx={middle} cy={middle} r="18" fill="#fbbf24" stroke={INK} strokeWidth="4" />
+        </g>
+    );
+}
+
+const made = new Map<Arms, RaceArt>();
+
+/** The board with `arms` arms: 4, 6 or 8. */
+export function parchisArt(arms: Arms = 4): RaceArt {
+    let art = made.get(arms);
+    if (!art) {
+        const side = geometry(arms).middle * 2;
+        art = { width: side, height: side, pawnSize: 46, scene: <Scene arms={arms} />, spot: spot(arms) };
+        made.set(arms, art);
+    }
+    return art;
+}

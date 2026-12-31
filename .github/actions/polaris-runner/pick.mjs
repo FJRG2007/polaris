@@ -50,7 +50,8 @@ export function readChoice(raw, workflow, now) {
         if (!LABEL.test(value.label) || !MODES.has(mode)) return null;
         // `until` is a lease Polaris renews while its runners are up.
         if (!(Number(value.until) * 1000 > now)) return null;
-        return { label: value.label, mode, free: Number(value.free) || 0, waiting: Number(value.waiting) || 0 };
+        const vm = LABEL.test(value.vm ?? "") ? value.vm : "";
+        return { label: value.label, vm, mode, free: Number(value.free) || 0, waiting: Number(value.waiting) || 0 };
     } catch {
         return null;
     }
@@ -73,6 +74,12 @@ export function cancelledUnserved(jobs) {
             (job.labels ?? []).some((label) => label.startsWith("ubuntu-")) &&
             waitedMs(job.created_at, job.completed_at) >= STARVED_AFTER_MS
     );
+}
+
+/** The label for this run's jobs that need a container engine: the virtual
+ *  machines, and only when the run goes to Polaris at all. */
+export function vmLabel(label, raw, workflow, now) {
+    return label ? (readChoice(raw, workflow, now)?.vm ?? "") : "";
 }
 
 /** The self-hosted label for this run, or "" for GitHub's machines. */
@@ -110,10 +117,12 @@ async function main() {
         if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
         return res.json();
     };
+    const now = Date.now();
+    const workflow = (env.GITHUB_WORKFLOW_REF ?? "").split("@")[0].split("/").pop();
     const label = await pick({
         raw: env.INPUT_CHOICE ?? "",
         // owner/repo/.github/workflows/<file>@ref
-        workflow: (env.GITHUB_WORKFLOW_REF ?? "").split("@")[0].split("/").pop(),
+        workflow,
         context: {
             event: env.GITHUB_EVENT_NAME,
             ref: env.GITHUB_REF ?? "",
@@ -125,10 +134,10 @@ async function main() {
         listJobs: async (attempt) =>
             (await api(`runs/${env.GITHUB_RUN_ID}/attempts/${attempt}/jobs?per_page=100`)).jobs ?? [],
         queuedRuns: async () => (await api("runs?status=queued&per_page=1")).total_count ?? 0,
-        now: Date.now()
+        now
     });
     console.log(label ? `Running on ${label}.` : "Running on GitHub's machines.");
-    if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `label=${label}\n`);
+    if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `label=${label}\nvm_label=${vmLabel(label, env.INPUT_CHOICE ?? "", workflow, now)}\n`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

@@ -55,6 +55,8 @@ vi.mock("@polaris-app/hospitality/src/actions/kitchen", () => ({
     sendMessageAction: vi.fn(),
     readMessagesAction: vi.fn()
 }));
+// The paper still owed is not what this file checks, and loading it here brings in the print outbox.
+vi.mock("@polaris-app/hospitality/src/screens/print-jobs", () => ({ PrintJobs: () => null }));
 vi.mock("@polaris-app/hospitality/src/screens/sold-out-panel", () => ({
     SoldOutButton: () => null
 }));

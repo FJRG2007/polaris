@@ -4,13 +4,28 @@
  */
 
 import { host } from "@polaris/app-host";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { DEFAULT_LOCALE, type Locale, type Translator } from "@polaris/core";
 import { hospitalityCatalogs, type HospitalityKey } from "../../messages";
 
 export type HospitalityTranslator = Translator<HospitalityKey>;
 
+/** The language a job with no request around it speaks (a queued ticket). */
+const spoken = new AsyncLocalStorage<Locale>();
+
+export function inLanguage<T>(language: Locale, work: () => Promise<T>): Promise<T> {
+    return spoken.run(language, work);
+}
+
+/** The language of whoever is reading, or of whoever the running job speaks for. */
+export async function readerLanguage(): Promise<Locale> {
+    return spoken.getStore() ?? host.i18nRequest.getLocale();
+}
+
 /** The translator for whoever is reading this request. */
 export async function hospitalityT(): Promise<HospitalityTranslator> {
+    const job = spoken.getStore();
+    if (job) return hospitalityCatalogs.translator(job, "hospitality");
     return hospitalityCatalogs.translator(
         await host.i18nRequest.getLocale(),
         "hospitality",

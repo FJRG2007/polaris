@@ -78,7 +78,7 @@ export function Slots({ pool }: { pool: RunnerPoolView }) {
                 </p>
             ))}
             <p className="text-xs text-muted-foreground">
-                {pool.isolation === "container" ? t("status.limits") : t("status.noLimits")}
+                {t(`status.${pool.isolation === "vm" ? "vmLimits" : pool.isolation === "container" ? "limits" : "noLimits"}`)}
             </p>
         </div>
     );

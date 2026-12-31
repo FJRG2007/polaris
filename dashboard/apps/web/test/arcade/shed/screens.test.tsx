@@ -59,7 +59,9 @@ describe("on one device", () => {
         press('[data-action="draw"]');
         const keep = screen.queryByRole("button", { name: "party.shed.pass" });
         if (keep) fireEvent.click(keep);
-        for (let i = 0; i < 6; i++) act(() => void vi.advanceTimersByTime(2_600));
+        // The deal is random: a skip or a reverse can take a few more turns to come back.
+        for (let i = 0; i < 40 && !screen.queryByText("party.yourTurn"); i++)
+            act(() => void vi.advanceTimersByTime(2_600));
         expect(screen.getByText("party.yourTurn")).toBeTruthy();
     });
 });

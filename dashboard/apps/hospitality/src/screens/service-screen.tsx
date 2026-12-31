@@ -11,6 +11,7 @@
  * prices every line and computes every total.
  */
 
+import { useLatest } from "./latest";
 import { customRateBp, customRates, defaultCustomClass, type CustomItem } from "../model/custom-item";
 import { ReceiptQrButton, useReceiptQrOffer } from "./receipt-qr";
 import {
@@ -79,6 +80,7 @@ import {
 } from "../actions/till";
 import type { KitchenPrint } from "../lib/printing";
 import { useKitchenPrintNotice, usePaidNotice, usePrintNotice } from "./print-notice";
+import { PrintJobs } from "./print-jobs";
 import { useInvoiceOffer } from "./invoice-dialog";
 import { lineGross, lineTotal, orderTotals } from "../model/pricing";
 import type { MenuView, ProductView } from "../lib/catalog";
@@ -238,8 +240,9 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
     const guestTables = useMemo(() => waitingTables(guestQueue), [guestQueue]);
 
     // One request for everything this screen draws; the cached copy shows meanwhile.
+    const latest = useLatest();
     const load = useCallback(() => {
-        unwrap(() => readServiceScreenAction({ venueId: chosenVenue() }), t("errors.loadFailed"))
+        latest(unwrap(() => readServiceScreenAction({ venueId: chosenVenue() }), t("errors.loadFailed")))
             .then((answer) => {
                 setMenu(answer.menu);
                 setFailed(null);
@@ -251,7 +254,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                 writeCache("service", answer.service);
             })
             .catch((caught: Error) => setFailed(caught.message));
-    }, [t]);
+    }, [t, latest]);
     useEffect(load, [load]);
     useHospitalityLive(venueId, load);
 
@@ -441,6 +444,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                     table || paidPickup ? "hidden" : "flex"
                 )}
             >
+                <PrintJobs venueId={venueId} />
                 {manager && !editing ? (
                     <GettingStarted venueId={venueId} onEditFloor={() => setEditing(true)} />
                 ) : null}
@@ -726,6 +730,7 @@ export function ServiceScreen({ manager }: { manager: boolean }) {
                     />
                 ) : (
                     <FloorPlan
+                        zone={service?.zone}
                         currency={menu.venues.find((v) => v.id === venueId)?.currency ?? "EUR"}
                         room={room}
                         byTable={byTable}

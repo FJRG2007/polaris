@@ -19,6 +19,7 @@
  * (`./bump-bar`): select a check, serve the selected one, undo, scroll.
  */
 
+import { useLatest } from "./latest";
 import { TOUCH } from "./touch";
 import { TicketsSkeleton } from "./skeleton-shapes";
 import { LoadFailed, StepNote } from "./states";
@@ -107,8 +108,9 @@ export function ExpoScreen({ manager = false }: { manager?: boolean }) {
     const done = useRef<Set<string> | null>(null);
     useWakeLock();
 
+    const latest = useLatest();
     const load = useCallback(() => {
-        unwrap(() => readPassScreenAction({ venueId: chosenVenue() }), t("errors.loadFailed"))
+        latest(unwrap(() => readPassScreenAction({ venueId: chosenVenue() }), t("errors.loadFailed")))
             .then((answer) => {
                 setVenueId(answer.venueId);
                 setFailed(null);
@@ -135,7 +137,7 @@ export function ExpoScreen({ manager = false }: { manager?: boolean }) {
                     ? setFailed(caught.message)
                     : toast.show({ title: t("errors.loadFailed"), body: caught.message })
             );
-    }, [t, toast]);
+    }, [t, toast, latest]);
     useEffect(load, [load]);
     useHospitalityLive(venueId, load);
     const queue = useOfflineQueue(load, () => undefined);
