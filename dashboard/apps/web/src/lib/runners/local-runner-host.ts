@@ -93,7 +93,7 @@ export class LocalRunnerHost implements RunnerMachine {
                 }
             };
         } catch {
-            return { platform: "", arch: "", containerEngine: false, resources: empty };
+            return { platform: "", arch: "", containerEngine: false, vm: "local", resources: empty };
         }
     }
 
