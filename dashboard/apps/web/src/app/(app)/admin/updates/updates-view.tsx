@@ -610,6 +610,7 @@ export function UpdatesView({
         // whether a finished log is this run's result or the last one's.
         const before = await fetchTail(0);
         runFrom.current = before ? Math.max(before.now, before.updatedAt) : null;
+        setUpdateMsg(t("settings.run.copying"));
         const { status: result } = await triggerHostUpdateAction();
         if (result === "started") {
             if (runFrom.current !== null) rememberRunStart(runFrom.current);

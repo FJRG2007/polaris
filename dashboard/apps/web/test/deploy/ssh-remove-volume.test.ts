@@ -10,11 +10,17 @@ vi.mock("@polaris/db", () => ({ prisma: {} }));
 
 const commands: string[] = [];
 let exitCode = 0;
+let says = "";
 vi.mock("@polaris/ssh", async (load) => ({
     ...(await load<object>()),
     openSshClient: async () => ({ end: () => undefined }),
-    execCommand: async (_client: unknown, command: string) => {
+    execCommand: async (
+        _client: unknown,
+        command: string,
+        options?: { onStderr?: (chunk: Buffer) => void }
+    ) => {
         commands.push(command);
+        if (says) options?.onStderr?.(Buffer.from(says));
         return { code: exitCode, stdout: "", stderr: "" };
     }
 }));
@@ -35,6 +41,18 @@ function ports() {
 beforeEach(() => {
     commands.length = 0;
     exitCode = 0;
+    says = "";
+});
+
+describe("SshPorts.composeUp", () => {
+    it("says why it failed, in the words of the last line", async () => {
+        exitCode = 1;
+        says = " Network a  Created\r\n\u001b[31mError response: network b not found\u001b[0m\n\n";
+        const spec = { project: "polaris-x", services: [], volumes: [], networks: [] };
+        await expect(ports().composeUp(spec as never)).rejects.toThrow(
+            /^remote command exited with code 1: Error response: network b not found$/
+        );
+    });
 });
 
 describe("SshPorts.removeVolume", () => {

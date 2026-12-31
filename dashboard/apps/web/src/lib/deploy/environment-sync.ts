@@ -21,6 +21,7 @@ import { loadEnv } from "@polaris/config";
 import { slugify } from "@polaris/deploy";
 import * as quotas from "@/lib/orgs/quotas";
 import { decryptedValue } from "./env-values";
+import { FILE_SCOPE } from "./service-files";
 import { redactSource } from "./redact-source";
 import { encryptSecret } from "@polaris/storage";
 import * as quota from "@/lib/orgs/quota-service";
@@ -54,7 +55,7 @@ async function readEnvironment(environmentId: string, ownerId: string) {
             OR: [
                 { scopeType: "environment", scopeId: environment.id },
                 {
-                    scopeType: "application",
+                    scopeType: { in: ["application", FILE_SCOPE] },
                     scopeId: { in: environment.applications.map((one) => one.id) }
                 }
             ]
@@ -133,7 +134,11 @@ function settingsOf(application: SyncedApplication): Record<core.SyncSettingFiel
         ),
         build: field(canonical(application.buildConfig)),
         healthcheck: field(canonical(application.healthcheck)),
-        deployBranch: field(application.deployBranch),
+        // Either a branch or tags: one setting, so a sync cannot take half of it.
+        deployBranch: field(
+            application.tagPattern ? `tags ${application.tagPattern}` : application.deployBranch,
+            application.tagPattern ?? application.deployBranch
+        ),
         autoDeploy: onOff(application.autoDeploy),
         waitForCi: onOff(application.waitForCi),
         commitFilter: field(application.commitFilter),
@@ -185,7 +190,9 @@ function snapshotOf(read: ReadEnvironment): core.SyncSnapshot {
             settings: settingsOf(application),
             variables: variablesOf(
                 variables.filter(
-                    (row) => row.scopeType === "application" && row.scopeId === application.id
+                    (row) =>
+                        (row.scopeType === "application" || row.scopeType === FILE_SCOPE) &&
+                        row.scopeId === application.id
                 )
             ),
             volumes: application.volumes.map((volume) => ({
@@ -248,7 +255,7 @@ export interface SyncOutcome {
 /** Write one variable from the source onto the target scope, ciphertext as it is. */
 async function copyVariable(
     row: StoredVariable,
-    to: { scopeType: "application" | "environment"; scopeId: string }
+    to: { scopeType: "application" | "environment" | "file"; scopeId: string }
 ): Promise<void> {
     let data: {
         isSecret: boolean;
@@ -348,7 +355,11 @@ async function applySetting(
         source: { sourceType: from.sourceType, sourceConfig: from.sourceConfig },
         build: { buildConfig: from.buildConfig },
         healthcheck: { healthcheck: from.healthcheck },
-        deployBranch: { deployBranch: from.deployBranch },
+        deployBranch: {
+            deployBranch: from.deployBranch,
+            tagPattern: from.tagPattern,
+            lastTag: null
+        },
         autoDeploy: { autoDeploy: from.autoDeploy },
         waitForCi: { waitForCi: from.waitForCi },
         commitFilter: { commitFilter: from.commitFilter },
@@ -384,7 +395,9 @@ async function discardHalfAdded(environmentId: string, slug: string, ownerId: st
             select: { id: true }
         });
         if (!half) return;
-        await prisma.envVar.deleteMany({ where: { scopeType: "application", scopeId: half.id } });
+        await prisma.envVar.deleteMany({
+            where: { scopeType: { in: ["application", FILE_SCOPE] }, scopeId: half.id }
+        });
         await prisma.wafRule.deleteMany({ where: { scopeType: "application", scopeId: half.id } });
         const { deleteApplication } = await import("@/lib/deploy-service");
         await deleteApplication(half.id, ownerId);
@@ -487,7 +500,14 @@ export async function applySync(input: {
                     const key = item.key ?? "";
                     const scope =
                         item.kind === "variable"
-                            ? { scopeType: "application" as const, from: from?.id, to: into?.id }
+                            ? {
+                                  // A path is a file's: no variable's name starts with one.
+                                  scopeType: key.startsWith("/")
+                                      ? ("file" as const)
+                                      : ("application" as const),
+                                  from: from?.id,
+                                  to: into?.id
+                              }
                             : {
                                   scopeType: "environment" as const,
                                   from: source.environment.id,

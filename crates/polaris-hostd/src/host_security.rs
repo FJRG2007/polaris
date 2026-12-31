@@ -98,6 +98,20 @@ pub const RESERVE_ON_SCRIPT: &str = r#"D=/var/lib/polaris; F=$D/reserve.swap; C=
 
 pub const RESERVE_OFF_SCRIPT: &str = r#"D=/var/lib/polaris; F=$D/reserve.swap; C=/etc/sysctl.d/90-polaris-reserve.conf; if grep -qs "^$F " /proc/swaps; then used=$(awk -v f=$F '$1==f{print $4}' /proc/swaps); left=$(awk '/^MemAvailable:/{print $2}' /proc/meminfo); if [ "${left:-0}" -le $((${used:-0}+262144)) ] || ! swapoff $F 2>/dev/null; then echo 'POLARIS_RESERVE=in-use 0'; exit 0; fi; fi; [ -f $F ] && sed -i "\|^$F |d" /etc/fstab; rm -f $F; [ -f $C ] && sed -i '/^vm.swappiness/d' $C; echo 'POLARIS_RESERVE=off 0'"#;
 
+/// A server that freezes restarts by itself: the first process hands its watchdog a
+/// sign of life, and three minutes without one restarts the machine. Prints
+/// `POLARIS_WATCHDOG=own|other|unsupported|off`. The kernel's own timer is loaded by
+/// name on every boot, because Ubuntu keeps it out of the modules it loads from a list.
+/// The same scripts are in the dashboard's `overload-guard/watchdog.ts`.
+pub const WATCHDOG_ON_SCRIPT: &str = r#"U=/etc/systemd/system/polaris-watchdog.service; C=/etc/sysctl.d/90-polaris-watchdog.conf; P='org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager RuntimeWatchdogUSec'; say() { echo "POLARIS_WATCHDOG=$1"; exit 0; }; held() { ls -l /proc/1/fd 2>/dev/null | grep -q '/dev/watchdog'; }; [ -d /run/systemd/system ] && command -v busctl >/dev/null 2>&1 || say unsupported; systemd-detect-virt -q --container && say unsupported; if [ ! -f $U ]; then held && say other; for s in watchdog watchdog-mux sbd wd_keepalive; do systemctl is-active -q $s 2>/dev/null && say other; done; fi; [ -f $U ] && held && say own; [ -e /dev/watchdog ] || modprobe softdog 2>/dev/null; [ -e /dev/watchdog ] || say unsupported; printf '%s\n' '[Unit]' 'Description=Restart this server when it stops responding' '' '[Service]' 'Type=oneshot' 'RemainAfterExit=yes' "ExecStart=/bin/sh -c '[ -e /dev/watchdog ] || modprobe softdog; busctl set-property $P t 180000000'" '' '[Install]' 'WantedBy=multi-user.target' > $U || say unsupported; systemctl daemon-reload; systemctl enable -q polaris-watchdog.service 2>/dev/null; systemctl restart polaris-watchdog.service 2>/dev/null; sleep 1; if held; then [ -e /proc/sys/kernel/hardlockup_panic ] && echo 'kernel.hardlockup_panic = 1' > $C && sysctl -q -p $C >/dev/null 2>&1; say own; fi; systemctl disable -q polaris-watchdog.service 2>/dev/null; rm -f $U; systemctl daemon-reload; say unsupported"#;
+pub const WATCHDOG_OFF_SCRIPT: &str = r#"U=/etc/systemd/system/polaris-watchdog.service; C=/etc/sysctl.d/90-polaris-watchdog.conf; if [ -f $U ]; then busctl set-property org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager RuntimeWatchdogUSec t 0 2>/dev/null; systemctl disable -q --now polaris-watchdog.service 2>/dev/null; rm -f $U; systemctl daemon-reload; modprobe -r softdog 2>/dev/null; fi; [ -f $C ] && rm -f $C && sysctl -q -w kernel.hardlockup_panic=0 >/dev/null 2>&1; echo 'POLARIS_WATCHDOG=off'"#;
+
+/// Restart in a minute with every file system checked and mended before it is used,
+/// once: what asks for it is taken out again when the machine is back. Prints
+/// `POLARIS_DISK_REPAIR=scheduled|read-only|unsupported`. The same script is in the
+/// dashboard's `disk-health/repair-script.ts`.
+pub const DISK_REPAIR_SCRIPT: &str = r#"C=/etc/default/grub.d/99-polaris-disk-repair.cfg; U=/etc/systemd/system/polaris-disk-repaired.service; F=/etc/fstab; B="cmp -s $F $F.polaris-new && mv -f $F.polaris-old $F; rm -f $F.polaris-old $F.polaris-new"; say() { echo "POLARIS_DISK_REPAIR=$1"; exit 0; }; undo() { rm -f $C $U; sh -c "$B"; systemctl daemon-reload; update-grub >/dev/null 2>&1; say "$1"; }; [ -d /run/systemd/system ] || say unsupported; sh -c "$B"; mkdir -p /etc/default/grub.d 2>/dev/null && : > $C 2>/dev/null || say read-only; { command -v update-grub && command -v e2fsck; } >/dev/null 2>&1 || { rm -f $C; say unsupported; }; echo 'GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT fsck.mode=force fsck.repair=yes"' > $C; printf '%s\n' '[Unit]' 'Description=Finish the disk repair' 'ConditionKernelCommandLine=fsck.repair=yes' '' '[Service]' 'Type=oneshot' "ExecStart=/bin/sh -c 'rm -f $C; $B; update-grub; systemctl disable polaris-disk-repaired.service; rm -f $U'" '' '[Install]' 'WantedBy=multi-user.target' > $U || undo read-only; { cp -p $F $F.polaris-old && cp -p $F $F.polaris-new && awk '!/^[ \t]*#/ && NF > 3 && $3 ~ /^ext[234]$/ && $6 + 0 == 0 { if (NF < 5) $5 = 0; $6 = $2 == "/" ? 1 : 2 } { print }' $F.polaris-old > $F.polaris-new && cp -p $F.polaris-new $F.polaris-tmp && mv -f $F.polaris-tmp $F; } 2>/dev/null || undo read-only; systemctl daemon-reload; systemctl enable -q polaris-disk-repaired.service 2>/dev/null || undo unsupported; update-grub >/dev/null 2>&1 && grep -qs 'fsck.repair=yes' /boot/grub/grub.cfg || undo unsupported; shutdown -r +1 'Polaris: restarting in a minute to repair the disk' >/dev/null 2>&1 && say scheduled; undo unsupported"#;
+
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum HostAction {
@@ -123,6 +137,9 @@ pub enum HostAction {
     SshOff,
     ReserveOn,
     ReserveOff,
+    WatchdogOn,
+    WatchdogOff,
+    DiskRepair,
 }
 
 #[derive(Deserialize, Debug)]
@@ -298,6 +315,9 @@ pub fn argv(action: HostAction, arguments: &[String]) -> Vec<String> {
                 HostAction::SshOff => SSH_OFF_SCRIPT,
                 HostAction::ReserveOn => RESERVE_ON_SCRIPT,
                 HostAction::ReserveOff => RESERVE_OFF_SCRIPT,
+                HostAction::WatchdogOn => WATCHDOG_ON_SCRIPT,
+                HostAction::WatchdogOff => WATCHDOG_OFF_SCRIPT,
+                HostAction::DiskRepair => DISK_REPAIR_SCRIPT,
                 _ => UPDATES_OFF_SCRIPT,
             };
             args.extend([

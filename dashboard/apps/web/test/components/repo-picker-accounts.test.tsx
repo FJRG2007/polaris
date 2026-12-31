@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 vi.mock("@/components/brand-icons", () => ({ GitHubMark: () => null }));
+vi.mock("@/components/logos", () => ({ IntegrationLogo: () => null }));
 
 import { forgetPickerCache, RepoPicker, type PickerRepo } from "@/components/repo-picker";
 
@@ -72,6 +73,15 @@ describe("RepoPicker accounts", () => {
             target: { value: "polaris" }
         });
         await waitFor(() => expect(search).toHaveBeenCalledWith("polaris", "acme"), { timeout: 2000 });
+    });
+
+    it("keeps apart two repositories with one name on different servers", async () => {
+        const own = { ...repo("acme/api"), url: "https://git.example.com/acme/api", host: "gitea" as const };
+        const { onPick } = draw([repo("acme/api"), own]);
+        const rows = await screen.findAllByRole("button", { name: /acme\/api/ });
+        expect(rows).toHaveLength(2);
+        fireEvent.click(rows[1]!);
+        expect(onPick).toHaveBeenCalledWith(own);
     });
 
     it("puts the repository picked last at the top, under Recent, and remembers it", async () => {

@@ -15,7 +15,9 @@
         "empty": "No hypervisor connected",
         "emptyHint": "Install Incus on one of your servers, or connect one you already run.",
         "emptyAskAdmin": "An administrator has not connected a hypervisor yet.",
-        "forgetting": "Deleting..."
+        "forgetting": "Deleting...",
+        "all": "All hypervisors",
+        "show": "Show only {name}"
     },
     "machines": {
         "empty": "No machines yet",
@@ -29,7 +31,19 @@
         "vm": "Virtual machine",
         "container": "Container",
         "actions": "Actions for {name}",
-        "open": "Open"
+        "open": "Open",
+        "created": "Created",
+        "search": "Search machines",
+        "noMatch": "Nothing matches.",
+        "pauses": "Pauses",
+        "pausesSoon": "Pauses any moment",
+        "pausedIdle": "Paused, nobody was using it",
+        "states": {
+            "all": "Any state ({count})",
+            "running": "Running ({count})",
+            "paused": "Paused ({count})",
+            "stopped": "Stopped ({count})"
+        }
     },
     "power": {
         "start": "Start",
@@ -38,14 +52,19 @@
         "busy": {
             "start": "Starting",
             "stop": "Stopping",
-            "restart": "Restarting"
-        }
+            "restart": "Restarting",
+            "pause": "Pausing",
+            "resume": "Resuming"
+        },
+        "pause": "Pause",
+        "resume": "Resume"
     },
     "delete": {
         "open": "Delete",
         "title": "Delete {name}?",
         "description": "The machine, its disk and its snapshots are deleted. This cannot be undone.",
-        "confirm": "Delete"
+        "confirm": "Delete",
+        "runningDescription": "It is on. The machine, its disk and its snapshots are deleted now. This cannot be undone."
     },
     "status": {
         "running": "Running",
@@ -66,7 +85,7 @@
         "noServers": "You have no servers in Polaris yet. Add one under Servers first.",
         "needsSudo": "Polaris signs in to this server without administrator rights, so it cannot set up Incus there. Enroll it again with administrator access.",
         "install": "Install Incus if it is missing",
-        "installHint": "Ubuntu 24.04 or later, Debian 13, Fedora and Arch. Incus listens only on the server itself.",
+        "installHint": "Ubuntu 22.04 or later, Debian 12 or later, Fedora and Arch. Incus listens only on the server itself.",
         "tokenHint": "Make a trust token on that server and paste it here:",
         "installing": "Installing",
         "working": "Connecting",
@@ -115,7 +134,13 @@
         "terminal": "Console",
         "license": "License",
         "consoleOwnerOnly": "The interactive console opens for the person who added this server to Polaris.",
-        "consoleNeedsServer": "The interactive console needs Incus on one of your Polaris servers."
+        "consoleNeedsServer": "The interactive console needs Incus on one of your Polaris servers.",
+        "command": "Commands",
+        "files": "Files",
+        "activity": "Activity",
+        "settings": "Settings",
+        "needsRunning": "Turn the machine on to work in it.",
+        "ports": "Ports"
     },
     "usage": {
         "cpu": "CPU",
@@ -125,7 +150,15 @@
         "processes": "Processes",
         "addresses": "Addresses"
     },
+    "backup": {
+        "label": "Machine",
+        "summary": "A whole virtual machine or container: its disk and its settings.",
+        "inSentence": "a machine",
+        "restoreNote": "The machine is swapped for the copy in seconds. The one there is now stays beside it, off, until you delete it."
+    },
     "snapshots": {
+        "elsewhere": "Snapshots stay on the same disk. To keep a whole copy elsewhere, protect this machine in Backups.",
+        "backups": "Open Backups",
         "name": "Snapshot name",
         "namePlaceholder": "before-upgrade",
         "create": "Take snapshot",
@@ -135,7 +168,8 @@
         "restoreDescription": "The machine goes back to this snapshot. Anything changed since is lost.",
         "deleteTitle": "Delete {name}?",
         "deleteDescription": "The snapshot is deleted. The machine is not changed.",
-        "empty": "No snapshots yet."
+        "empty": "No snapshots yet.",
+        "newMachine": "New machine"
     },
     "console": {
         "notRunning": "Start the machine to see its screen.",
@@ -149,6 +183,9 @@
         "terminalHint": "The machine's serial console. Press Ctrl+A then Q to leave."
     },
     "errors": {
+        "updateNotYours": "Only the person who added this server to Polaris can update it.",
+        "backupSpace": "There is not enough free space on that server for it.",
+        "backupNotAllowed": "Whoever set this up can no longer manage virtual machines.",
         "generic": "Something went wrong. Try again.",
         "checkInput": "Check the fields and try again.",
         "serverGone": "That server is no longer in Polaris.",
@@ -159,7 +196,7 @@
         "needsSudo": "Polaris signs in to this server without administrator rights. Enroll it again with administrator access.",
         "sshFailed": "Polaris could not sign in to that server.",
         "notInstalled": "Incus is not installed on that server. Turn on the install option to have Polaris install it.",
-        "unsupportedOs": "Polaris installs Incus on Ubuntu 24.04 or later, Debian 13, Fedora and Arch. Install it on this server another way, then connect it.",
+        "unsupportedOs": "Polaris installs Incus on Ubuntu 22.04 or later, Debian 12 or later, Fedora and Arch. Install it on this server another way, then connect it.",
         "installFailed": "Installing Incus did not finish on that server.",
         "incusDown": "Incus is installed but not running on that server.",
         "initFailed": "Incus could not be set up on that server.",
@@ -167,7 +204,20 @@
         "imageUnavailable": "That system cannot be created here.",
         "consoleNeedsServer": "The interactive console needs Incus on one of your Polaris servers.",
         "consoleNotYours": "Only the person who added this server to Polaris can open its console.",
-        "badLink": "That link cannot be used."
+        "badLink": "That link cannot be used.",
+        "diskShrink": "A disk can only grow.",
+        "resizeRunning": "This machine cannot take that size while it is on. Stop it and try again.",
+        "paused": "This machine is paused. Resume it first.",
+        "notRunning": "This machine is off. Start it first.",
+        "noAgent": "This machine does not run commands from here yet. It may still be starting, or its system does not support it.",
+        "noFile": "That file or folder is not there.",
+        "fileRefused": "The machine did not allow it. The file may be too large, or the folder not empty.",
+        "moving": "This machine is being moved. Wait until it has arrived.",
+        "moveSame": "It is already on that hypervisor.",
+        "moveChanged": "It cannot be moved that way now. Check the move again.",
+        "connectionMoving": "A machine is being moved to or from this hypervisor. Wait until it ends.",
+        "portsNotYours": "Only the person who added this server to Polaris can share ports of its machines.",
+        "noAddress": "This machine has no network address yet. Try again in a moment."
     },
     "engine": {
         "unreachable": "The hypervisor did not answer.",
@@ -189,5 +239,151 @@
         "total": "Machines",
         "stopped": "Stopped",
         "unreachable": "Not answering"
+    },
+    "copy": {
+        "open": "Copy",
+        "title": "Copy {name}",
+        "fromNow": "A new machine with the same disk and settings. The original is not stopped.",
+        "fromSnapshot": "A new machine as it was in {snapshot}.",
+        "name": "New name",
+        "sameName": "Choose a name other than the original.",
+        "sameKeys": "The copy keeps the same accounts, passwords and keys inside.",
+        "submit": "Copy",
+        "working": "Copying"
+    },
+    "command": {
+        "label": "Command",
+        "run": "Run",
+        "working": "Running",
+        "hint": "Runs as the machine's administrator and is ended after a minute.",
+        "exit": "Exit {code}",
+        "tooLong": "Took too long",
+        "output": "Output",
+        "errors": "Errors",
+        "silent": "It printed nothing.",
+        "truncated": "Only the last part is shown."
+    },
+    "files": {
+        "path": "Folder",
+        "upload": "Upload",
+        "working": "Working",
+        "download": "Download",
+        "delete": "Delete",
+        "search": "Search this folder",
+        "empty": "This folder is empty.",
+        "emptyFile": "This file is empty.",
+        "noPreview": "This file cannot be shown here. Download it to open it.",
+        "tooLarge": "Files up to 15 MB can be uploaded here.",
+        "replace": "Replace",
+        "replaceTitle": "Replace {name}?",
+        "replaceDescription": "The file in the machine is lost.",
+        "deleteTitle": "Delete {name}?",
+        "deleteDescription": "It is deleted from the machine. This cannot be undone."
+    },
+    "settings": {
+        "size": "Size",
+        "sizeHint": "CPU and memory change while it runs when the machine allows it. A disk can only grow.",
+        "saved": "Saved",
+        "idle": "Pause when nobody uses it",
+        "idleHint": "After this long with almost no CPU or network use. It keeps its memory and uses no CPU until you resume it or work in it from here.",
+        "never": "Never",
+        "minutes": "{count} minutes",
+        "hours": "{count, plural, one {# hour} other {# hours}}",
+        "days": "{count, plural, one {# day} other {# days}}",
+        "schedule": "Automatic snapshots",
+        "scheduleHint": "Taken while the machine is on, and deleted once they are old enough.",
+        "keep": "How long to keep them",
+        "keepDays": "{count, plural, one {Keep # day} other {Keep # days}}",
+        "keepAlways": "Keep all",
+        "every": {
+            "never": "Never",
+            "hourly": "Every hour",
+            "daily": "Every day",
+            "weekly": "Every week",
+            "monthly": "Every month",
+            "other": "Set on the hypervisor"
+        }
+    },
+    "activity": {
+        "title": "Activity",
+        "description": "What was done to each machine and by whom, for ninety days.",
+        "empty": "Nothing has been done yet.",
+        "more": "Show more",
+        "byPolaris": "Polaris",
+        "byGone": "Deleted account",
+        "unused": "Nobody was using it",
+        "interrupted": "Polaris restarted before it ended.",
+        "failedOther": "It could not be done.",
+        "status": {
+            "running": "In progress",
+            "done": "Done",
+            "failed": "Failed"
+        },
+        "actions": {
+            "backup": "Backed up",
+            "backup-restore": "Restored from a backup",
+            "create": "Created",
+            "start": "Started",
+            "stop": "Stopped",
+            "restart": "Restarted",
+            "pause": "Paused",
+            "resume": "Resumed",
+            "copy": "Copied",
+            "resize": "Resized",
+            "delete": "Deleted",
+            "snapshot-create": "Snapshot taken",
+            "snapshot-restore": "Snapshot restored",
+            "snapshot-delete": "Snapshot deleted",
+            "schedule": "Schedule changed",
+            "command": "Command run",
+            "file-write": "File written",
+            "file-delete": "File deleted",
+            "move": "Moved"
+        }
+    },
+    "move": {
+        "open": "Move",
+        "title": "Move {name}",
+        "description": "To another of your hypervisors, with its disk, settings and snapshots.",
+        "to": "Move to",
+        "pick": "Choose a hypervisor",
+        "checking": "Checking both servers",
+        "modes": {
+            "live": "It keeps running the whole time, with nothing inside restarted.",
+            "short": "It is copied while it runs, then stops for a moment to bring over what changed.",
+            "off": "It is off and stays off until you start it there."
+        },
+        "reasons": {
+            "container": "Containers cannot be moved while they run.",
+            "version": "To move it without stopping, both servers need Incus 7.7 or later.",
+            "setting": "This machine was not made ready to move while it runs. It will be from the next time it is started here.",
+            "installer": "It still has its installer disc, which stays behind."
+        },
+        "newAddress": "Its address will change: the network it is on belongs to each server. Whatever connects to it by address has to use the new one.",
+        "sameAddress": "It keeps its address.",
+        "problems": {
+            "paused": "Resume this machine before moving it.",
+            "nameTaken": "That server already has a machine with this name.",
+            "profile": "That server does not have the profiles this machine uses.",
+            "network": "That server does not have the network this machine is on.",
+            "hardware": "This machine uses hardware of the server it is on.",
+            "disk": "This machine has more disks than its own, and those cannot be moved from here.",
+            "memory": "That server does not have enough free memory for it.",
+            "ports": "Stop sharing this machine's ports first: they could not follow it to that server."
+        },
+        "submitLive": "Move without stopping",
+        "submitShort": "Move with a short stop",
+        "submitOff": "Move",
+        "update": "Update Incus on {name}",
+        "updating": "Updating {name}",
+        "updateHint": "Its machines keep running. It takes a minute or two.",
+        "starting": "Starting",
+        "progress": "Moving to {to}",
+        "progressSize": "Moving to {to}, {size} so far",
+        "finishing": "Finishing the move to {to}"
+    },
+    "ports": {
+        "description": "Give a port of this machine an address on the internet. It keeps it when the machine moves to another of your servers.",
+        "off": "Turn the machine on to share one of its ports. What is already shared answers again when it is on."
     }
 }

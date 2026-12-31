@@ -24,8 +24,10 @@
 import { searchItems, type SearchField } from "@polaris/core/search-text";
 import { Button, Input, SearchableSelect } from "@polaris/ui";
 import { GitHubMark } from "@/components/brand-icons";
+import { IntegrationLogo } from "@/components/logos";
+import type { ForgeKind } from "@/lib/forges/address";
 import { externalGitUrl } from "@/lib/repo-reference";
-import { accountsOf, inAccount, withRecent } from "@/lib/repo-picker-accounts";
+import { accountsOf, inAccount, repoAddress, withRecent } from "@/lib/repo-picker-accounts";
 import { Globe, Loader2, Lock, RefreshCw, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -35,6 +37,18 @@ export interface PickerRepo {
     fullName: string;
     defaultBranch: string;
     private: boolean;
+    /** Where it is, for one that is not on GitHub. */
+    url?: string;
+    host?: ForgeKind;
+}
+
+/** The mark of the server a repository is on. */
+export function RepoHostMark({ host, className }: { host?: ForgeKind; className?: string }) {
+    return host ? (
+        <IntegrationLogo slug={host} className={className} />
+    ) : (
+        <GitHubMark className={`${className ?? ""} text-muted-foreground`} />
+    );
 }
 
 /** A repository is found by its "owner/name". */
@@ -183,8 +197,8 @@ export function RepoPicker({
     const recentHere = useMemo(() => (trimmed ? [] : inAccount(recent, owner)), [recent, owner, trimmed]);
     const mine = useMemo(() => {
         if (trimmed) return searchItems(inScope, trimmed, REPO_FIELDS, { limit: 20 });
-        const shown = new Set(recentHere.map((repo) => repo.fullName));
-        return inScope.filter((repo) => !shown.has(repo.fullName));
+        const shown = new Set(recentHere.map(repoAddress));
+        return inScope.filter((repo) => !shown.has(repoAddress(repo)));
     }, [inScope, trimmed, recentHere]);
 
     // Ask GitHub for whatever the loaded list does not already hold. A URL that is
@@ -223,8 +237,8 @@ export function RepoPicker({
         };
     }, [query, onPickUrl, owner]);
 
-    const owned = new Set([...mine, ...recentHere].map((repo) => repo.fullName));
-    const discovered = inAccount(found, owner).filter((repo) => !owned.has(repo.fullName));
+    const owned = new Set([...mine, ...recentHere].map(repoAddress));
+    const discovered = inAccount(found, owner).filter((repo) => !owned.has(repoAddress(repo)));
     const empty = !external && mine.length === 0 && discovered.length === 0 && recentHere.length === 0;
 
     return (
@@ -367,7 +381,7 @@ function RepoGroup({
             </p>
             {repos.map((repo) => (
                 <button
-                    key={repo.fullName}
+                    key={repoAddress(repo)}
                     type="button"
                     onClick={() => onPick(repo)}
                     aria-pressed={selected.includes(repo.fullName)}
@@ -375,7 +389,7 @@ function RepoGroup({
                         selected.includes(repo.fullName) ? "bg-muted/60" : ""
                     }`}
                 >
-                    <GitHubMark className="size-4 shrink-0 text-muted-foreground" />
+                    <RepoHostMark host={repo.host} className="size-4 shrink-0" />
                     <span className="min-w-0 flex-1 truncate" title={repo.fullName}>
                         {repo.fullName}
                     </span>

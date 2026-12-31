@@ -33,6 +33,8 @@ export interface SceneInput {
     /** The moves this viewer may make now. */
     readonly moves: readonly number[];
     readonly names: readonly string[];
+    /** The place in the game's colors that a seat is drawn with. */
+    readonly tone: (seat: number) => number;
     readonly t: (key: string, values?: Record<string, string | number>) => string;
 }
 

@@ -2,6 +2,7 @@
 /** Moving a service from its settings: what is said at each step, and each refusal. */
 
 import { MessagesWrapper } from "../setup/i18n";
+import type { MoveForecast } from "@/lib/server-moves/plan";
 import type { ServerMoveView } from "@/lib/server-moves/service";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
@@ -11,6 +12,7 @@ let move: ServerMoveView | null;
 const start = vi.fn(async (): Promise<MoveReply> => ({}));
 const startEmpty = vi.fn(async (): Promise<MoveReply> => ({}));
 const finish = vi.fn(async (): Promise<MoveReply> => ({}));
+const ahead = vi.fn(async (): Promise<MoveForecast | null> => null);
 
 vi.mock("@/components/use-live-resource", () => ({
     useLiveRead: () => ({ data: { move }, refresh: () => undefined })
@@ -18,7 +20,8 @@ vi.mock("@/components/use-live-resource", () => ({
 vi.mock("@/app/(app)/apps/deploy/server-move-actions", () => ({
     startServerMoveAction: start,
     startOnServerAction: startEmpty,
-    finishServerMoveAction: finish
+    finishServerMoveAction: finish,
+    moveForecastAction: ahead
 }));
 vi.mock("@/components/server-picker", () => ({
     ServerPicker: ({
@@ -111,6 +114,39 @@ describe("a move under way", () => {
         expect(text).toMatch(/needs 3(\.0+)? Gi?B and 1(\.0+)? Gi?B are free/);
         expect(text).toContain("It is running on this server, as before.");
     });
+});
+
+it("says what it will be like before anybody presses", async () => {
+    ahead.mockResolvedValueOnce({
+        cut: "none",
+        manual: [{ hostname: "shop.example.com", to: "192.0.2.7" }],
+        replaced: []
+    });
+    const page = draw();
+    expect(ahead).not.toHaveBeenCalled();
+    fireEvent.click(page.getByRole("button", { name: "pick" }));
+    await page.findByText("It starts on Madrid first and then takes over. Nobody notices.");
+    expect(page.container.textContent).toContain("change the DNS record of shop.example.com");
+    expect(ahead).toHaveBeenCalledWith("service", "app", "srv-2");
+    cleanup();
+
+    ahead.mockResolvedValueOnce({ refused: "neighbors", detail: "cache" });
+    const other = draw();
+    fireEvent.click(other.getByRole("button", { name: "pick" }));
+    await other.findByText(/It talks to cache/);
+    expect(start).not.toHaveBeenCalled();
+});
+
+it("comes into view when its menu asked for it", () => {
+    const seen = vi.fn();
+    Element.prototype.scrollIntoView = seen;
+    window.history.replaceState(null, "", "/?service=app&tab=settings&at=server");
+    draw();
+    expect(seen).toHaveBeenCalledOnce();
+    expect(window.location.search).toBe("?service=app&tab=settings");
+    cleanup();
+    draw();
+    expect(seen).toHaveBeenCalledOnce();
 });
 
 describe("pressing Move", () => {

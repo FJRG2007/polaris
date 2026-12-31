@@ -290,7 +290,8 @@ export async function storeSourceFolder(
 export function uploadedBuildContext(
     archive: string,
     onOutput: (chunk: Buffer) => void,
-    commands?: BuildCommands
+    commands?: BuildCommands,
+    onlyDirectory?: string
 ): () => Promise<BuildContext> {
     return async () => {
         await stat(archive).catch(() => {
@@ -306,7 +307,7 @@ export function uploadedBuildContext(
             await rm(dir, { recursive: true, force: true });
             throw error;
         }
-        return contextFromDirectory(dir, onOutput, commands);
+        return contextFromDirectory(dir, onOutput, commands, onlyDirectory);
     };
 }
 

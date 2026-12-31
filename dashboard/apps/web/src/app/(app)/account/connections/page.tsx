@@ -59,6 +59,8 @@ export default async function ConnectionsPage({
             tokenLabel: provider.tokenLabel,
             tokenHelp: provider.tokenHelp,
             tokenUrl: provider.tokenUrl,
+            instance: provider.instance,
+            instanceTokenPath: provider.instanceTokenPath,
             // Offered whether or not the operator has connected the application
             // behind the verified link: typing a name needs nothing from them.
             // Except Last.fm, whose name is only worth typing once the operator

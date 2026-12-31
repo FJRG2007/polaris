@@ -38,7 +38,8 @@ const row = {
 vi.mock("@polaris/db", () => ({
     prisma: {
         managedDatabase: { findFirst: async () => row, update: async () => row },
-        deployment: { create, update: async () => ({}) }
+        deployment: { create, update: async () => ({}) },
+        serverMove: { findUnique: async () => null }
     }
 }));
 vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_MASTER_KEY: "unused" }) }));

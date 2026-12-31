@@ -3,7 +3,7 @@
  * migration, most of the time.
  *
  * It runs once, whatever the copy count, in a container of its own made from the
- * release's image, with the service's variables and networks and none of its
+ * release's image, with the service's variables, files and networks and none of its
  * volumes, ports or names. The release only starts if it ends well, so a migration
  * that fails leaves the version already serving exactly as it was.
  */
@@ -41,6 +41,7 @@ export function preDeploySpec(plan: AppDeployPlan, image: string, network: strin
                 env: service.env,
                 ports: [],
                 volumes: [],
+                ...(service.files ? { files: service.files } : {}),
                 labels: {},
                 networks: service.networks,
                 extraHosts: service.extraHosts,

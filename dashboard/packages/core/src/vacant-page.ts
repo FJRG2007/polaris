@@ -66,6 +66,8 @@ export interface VacantPageInput {
     /** `missing` when no service claims the name, `down` when one does and is not
      *  answering, `asleep` when it was stopped for being idle and is starting. */
     readonly state: VacantState;
+    /** The owner's own words for a service that is down, each part optional. */
+    readonly words?: { readonly title: string; readonly message: string } | null;
 }
 
 /** A struck-through circle, drawn as the contents of a stroked 24x24 viewBox. Kept to
@@ -94,7 +96,7 @@ export function vacantCode(state: VacantState): string {
  *  what the catch-all router rewrites to. */
 export function vacantStateForPath(path: string): VacantState {
     const bare = (path.split("?")[0] ?? "").replace(/\/+$/, "");
-    return bare === VACANT_DOWN_PATH ? "down" : bare === VACANT_ASLEEP_PATH ? "asleep" : "missing";
+    return bare === VACANT_DOWN_PATH || bare.startsWith(`${VACANT_DOWN_PATH}/`) ? "down" : bare === VACANT_ASLEEP_PATH ? "asleep" : "missing";
 }
 
 /** Render the page for a hostname with nothing serving it. */
@@ -123,6 +125,23 @@ export function vacantPage(input: VacantPageInput): string {
         });
     }
     const down = input.state === "down";
+    const words = down ? input.words : null;
+    if (words && (words.title || words.message)) {
+        // The owner's words stand alone: advice about opening Polaris is for them,
+        // not for the visitors they wrote to.
+        const heading = edgeText(words.title, "This app is not running");
+        return edgePage({
+            title: heading,
+            badge: "Not running",
+            tone: "muted",
+            icon: STOPPED,
+            heading,
+            lead: edgeText(words.message, `The app on ${host} is not answering right now.`, 400),
+            sections: [],
+            facts: [{ label: "Reference ID", value: edgeText(input.reference, "unavailable", 64) }],
+            note: "Served by Polaris"
+        });
+    }
     return edgePage({
         title: down ? "502: SERVICE_NOT_RUNNING" : "404: NO_SERVICE_HERE",
         badge: down ? "Not running" : "Nothing here",

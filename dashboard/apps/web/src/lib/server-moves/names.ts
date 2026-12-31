@@ -56,9 +56,10 @@ async function ownDomains(applicationId: string) {
 
 /**
  * Work out what each address needs and shorten the lifetime of the records Polaris
- * writes, so the change reaches everybody within a minute of being made.
+ * writes, so the change reaches everybody within a minute of being made. With
+ * `onlyLook` nothing is changed.
  */
-export async function planNames(input: MoveNamesInput): Promise<MovingName[]> {
+export async function planNames(input: MoveNamesInput, onlyLook = false): Promise<MovingName[]> {
     const names: MovingName[] = [];
     const byHand = async (hostname: string, to: string | null) => {
         const { ttl } = await publicAnswer(hostname);
@@ -96,7 +97,7 @@ export async function planNames(input: MoveNamesInput): Promise<MovingName[]> {
             if (record.proxied === true) continue;
             const held = record.ttl ?? AUTOMATIC_TTL;
             ttl = Math.max(ttl, held === AUTOMATIC_TTL ? AUTOMATIC_TTL_S : held);
-            if (held === LOWERED_TTL) continue;
+            if (onlyLook || held === LOWERED_TTL) continue;
             await cf
                 .saveDnsRecord(zone.token, zone.zoneId, record.id, {
                     type: "A",
