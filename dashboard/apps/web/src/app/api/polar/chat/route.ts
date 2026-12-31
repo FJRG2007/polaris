@@ -26,6 +26,9 @@
  * widgets cannot take apart falls through to the model as usual.
  */
 
+import { withRuleApproval } from "@/lib/polar/rules/approval";
+import { enterRuleScope } from "@/lib/polar/rules/scope";
+import { ruleStopOf } from "@/lib/polar/rules/errors";
 import { polarCustomTools } from "@/lib/polar/custom-tools/runtime";
 import { dispatchPluginEvent } from "@/lib/polar/custom-tools/plugins";
 import { chatHooks, withChatHooks } from "@/lib/polar/user-hooks/chat";
@@ -527,6 +530,8 @@ export async function POST(request: Request): Promise<Response> {
     const signals = { ...turnSignals(messages), agentic: true, ...(building && { builds: true }) };
     // The thread stays on the model that answered it (`router/sticky.ts`), and
     // an image sent goes only to a model that reads images.
+    // Rules that name this agent follow it into every call of the turn.
+    enterRuleScope({ agentId: agent?.id ?? null });
     const planned = await planPolarTurn(user.id, body.data.choice, signals, access, agent, {
         conversation: threadConversation(body.data.threadId),
         needs: { tools: false, vision: sendsImageFiles(messages.at(-1)) },
@@ -534,6 +539,8 @@ export async function POST(request: Request): Promise<Response> {
     });
     if (typeof planned === "string") return refuse(planned, 409);
     let { resolved } = planned;
+    // This chat can show a rule's question and send again.
+    if (resolved.routed) resolved.routed.context.canAsk = true;
     const { choice, fellBackFrom, keptToPick } = planned;
     turnModel.current = { provider: resolved.option.provider, model: resolved.option.model };
 
@@ -787,7 +794,7 @@ export async function POST(request: Request): Promise<Response> {
         ...toolset.described,
         ...connectorSet.described
     };
-    const approvalRules = agentApproval(
+    const toolRules = agentApproval(
         gateApproval(
             {
                 ...toolset.approval,
@@ -809,6 +816,18 @@ export async function POST(request: Request): Promise<Response> {
                 .filter(([, described]) => described.grantable === false)
                 .map(([name]) => name)
         )
+    );
+    const approvalRules = withRuleApproval(
+        toolRules,
+        [...Object.keys(tools), ...(mayRunCommands ? Object.keys(serverTools) : [])],
+        () => ({
+            userId: user.id,
+            surface: "chat",
+            canAsk: true,
+            provider: resolved.option.provider,
+            model: resolved.option.model,
+            costInput: resolved.option.costInput
+        })
     );
     const ownAgents = await listAgents(user.id, org).catch((error: unknown) => {
         console.error("polar: could not read the agents for subagents", error);
@@ -1176,6 +1195,16 @@ export async function POST(request: Request): Promise<Response> {
         }
         // The person's own Claude subscription said why, in its own words
         // (`claude-subscription/model.ts`); no provider is held to it.
+        const stop = ruleStopOf(error);
+        if (stop) {
+            return JSON.stringify({
+                code: "rule",
+                reason: stop.code === "rule_ask" ? "ask" : stop.code === "rule_blocked" ? "blocked" : "unavailable",
+                rule: stop.rule?.name ?? "",
+                message: stop.rule?.message ?? "",
+                ...(stop.ask ? { ask: stop.ask } : {})
+            });
+        }
         const subscription = subscriptionFailureOf(error);
         if (subscription) return JSON.stringify({ code: "subscription", reason: subscription });
         // A model on the person's own computer, in words about that server.

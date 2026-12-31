@@ -7,6 +7,8 @@
  * OpenAI did not mint one.
  */
 
+import { ruleStopOf } from "@/lib/polar/rules/errors";
+import { assertDirectChannel } from "@/lib/polar/rules/guard";
 import { NextResponse } from "next/server";
 import { readCappedBody } from "@/lib/request-body";
 import { rateLimit } from "@/lib/rate-limit-service";
@@ -50,6 +52,12 @@ export async function POST(request: Request): Promise<Response> {
     const credential = await polarCredentialFor(user.id, "openai", "own", access);
     if (!credential || credential.source !== "own" || credential.baseUrl) return refuse("no_key", 409);
 
+    try {
+        await assertDirectChannel(user.id, "openai");
+    } catch (error) {
+        if (ruleStopOf(error)) return refuse("rule_blocked", 403);
+        throw error;
+    }
     const grant = await mintRealtimeSecret({
         apiKey: credential.secret,
         viewed: { id: viewed.session.id, title: viewed.session.title },

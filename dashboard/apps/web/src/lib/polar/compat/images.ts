@@ -5,6 +5,7 @@
  * link that needs nothing hosted and that every client can open.
  */
 
+import { guardTexts } from "@/lib/polar/rules/guard";
 import { generateImage } from "ai";
 import { compatCaller } from "@/lib/polar/compat/auth";
 import { compatError, errorResponse, isCompatError, providerError } from "@/lib/polar/compat/errors";
@@ -47,9 +48,13 @@ export async function createImages(request: Request): Promise<Response> {
         );
     }
     try {
+        const [prompt] = await guardTexts(
+            { userId: caller.userId, provider: resolved.provider, model: resolved.modelId, surface: "image" },
+            [body.prompt]
+        );
         const result = await generateImage({
             model: resolved.model,
-            prompt: body.prompt,
+            prompt: prompt!,
             n: body.n ?? 1,
             size: body.size as `${number}x${number}` | undefined,
             maxRetries: 0,
