@@ -26,6 +26,9 @@ const bridge: PolarisLauncher = {
     },
     onHidden: (listener) => {
         ipcRenderer.on(LAUNCHER_CHANNELS.hidden, () => listener());
+    },
+    onRefreshed: (listener) => {
+        ipcRenderer.on(LAUNCHER_CHANNELS.refreshed, () => listener());
     }
 };
 
