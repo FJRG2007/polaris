@@ -77,7 +77,7 @@ export function retryAfterMs(error: unknown, now = Date.now()): number | null {
         return Math.min(ms, RETRY_AFTER_MOST);
     }
     const value = headers["retry-after"]?.trim();
-    if (!value) return resetAtMs(headers["x-ratelimit-reset"], now);
+    if (!value) return resetAtMs(headers["x-ratelimit-reset"], now) ?? spentResetMs(headers, now);
     if (/^\d+(\.\d+)?$/.test(value)) return Math.min(Number(value) * SECOND, RETRY_AFTER_MOST);
     const at = Date.parse(value);
     if (Number.isNaN(at)) return null;
@@ -89,15 +89,51 @@ export function retryAfterMs(error: unknown, now = Date.now()): number | null {
  * OpenRouter's free-model and key 429s carry it in milliseconds since the
  * epoch and send Retry-After only when every provider it tried sent one
  * (https://openrouter.ai/docs/api-reference/limits); other APIs write seconds
- * since the epoch. A duration ("1s") or a moment already past says nothing.
+ * since the epoch, a duration ("6m0s") or a date. A bare small number or a
+ * moment already past says nothing.
  */
 function resetAtMs(value: string | undefined, now: number): number | null {
     const raw = value?.trim();
-    if (!raw || !/^\d+(\.\d+)?$/.test(raw)) return null;
+    if (!raw) return null;
+    const lasts = durationMs(raw);
+    if (lasts !== null) return Math.min(lasts, RETRY_AFTER_MOST);
+    if (/^\d{4}-\d{2}-\d{2}T/.test(raw)) {
+        const at = Date.parse(raw);
+        return Number.isNaN(at) || at <= now ? null : Math.min(at - now, RETRY_AFTER_MOST);
+    }
+    if (!/^\d+(\.\d+)?$/.test(raw)) return null;
     const number = Number(raw);
     const at = number >= 1e12 ? number : number >= 1e9 ? number * SECOND : null;
     if (at === null || at <= now) return null;
     return Math.min(at - now, RETRY_AFTER_MOST);
+}
+
+const UNIT_MS: Record<string, number> = { ms: 1, s: SECOND, m: 60 * SECOND, h: HOUR, d: 24 * HOUR };
+
+/** "6m0s", "2m59.56s", "120ms" in milliseconds; null for anything else. */
+function durationMs(value: string): number | null {
+    if (!/^(?:\d+(?:\.\d+)?(?:ms|[smhd]))+$/.test(value)) return null;
+    let total = 0;
+    for (const [, amount, unit] of value.matchAll(/(\d+(?:\.\d+)?)(ms|[smhd])/g)) {
+        total += Number(amount) * UNIT_MS[unit!]!;
+    }
+    return Math.ceil(total);
+}
+
+/**
+ * The wait until every allowance that ran out is back, from the headers that
+ * name each one apart: `x-ratelimit-{remaining,reset}-requests` (OpenAI, Groq)
+ * and `anthropic-ratelimit-tokens-{remaining,reset}`. An allowance with some
+ * left did not cause the refusal, so its reset says nothing.
+ */
+function spentResetMs(headers: Readonly<Record<string, string>>, now: number): number | null {
+    let wait: number | null = null;
+    for (const [name, left] of Object.entries(headers)) {
+        if (!name.includes("ratelimit") || !name.includes("remaining") || Number(left.trim() || NaN) !== 0) continue;
+        const until = resetAtMs(headers[name.replace("remaining", "reset")], now);
+        if (until !== null) wait = Math.max(wait ?? 0, until);
+    }
+    return wait;
 }
 
 /**

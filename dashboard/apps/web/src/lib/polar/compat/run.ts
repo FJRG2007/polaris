@@ -37,6 +37,7 @@ import { compatError, providerError, refusalError, type CompatError, type Failed
 import { answeredBy, failedTurn, polarCatalogue, resolvePolarModel, type ResolvedModel } from "@/lib/polar/models";
 import { fallbackDetailOn } from "@/lib/polar/router/detail-setting";
 import { routingHeaders } from "@/lib/polar/router/headers";
+import { contextWindowOf } from "@/lib/polar/compaction";
 import { apiConversation } from "@/lib/polar/router/sticky";
 import { taskTypeOf, type TaskType } from "@/lib/polar/router/scoring";
 import { sendsImages, type CallNeeds } from "@/lib/polar/router/capabilities";
@@ -283,7 +284,13 @@ export function callHeaders(resolved: ResolvedModel, detail: boolean): Record<st
     const timings = routed?.attempts() ?? [];
     const via = answered ?? (routed ? null : resolved);
     return routingHeaders(
-        via ? { provider: via.option.provider, model: via.option.model } : null,
+        via
+            ? {
+                  provider: via.option.provider,
+                  model: via.option.model,
+                  window: contextWindowOf({ provider: via.option.providerContextTokens, catalogue: via.option.contextTokens })
+              }
+            : null,
         passed.map(({ step, kind }) => ({
             provider: step.option.provider,
             model: step.option.model,

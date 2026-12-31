@@ -30,7 +30,7 @@ type Part =
 type Step = Part[] | ((options: { prompt: unknown }) => Part[]) | Error;
 
 /** A model that answers a script, one step per call, recording each call. */
-function scripted(steps: Step[]) {
+function scripted(steps: Step[], headers: Record<string, string> = {}) {
     let at = 0;
     const calls: { prompt: unknown; providerOptions: unknown }[] = [];
     const model = new MockLanguageModelV4({
@@ -50,6 +50,7 @@ function scripted(steps: Step[]) {
                 ),
                 finishReason: toolCalls.length ? { unified: "tool-calls" as const, raw: "tool_use" } : { unified: "stop" as const, raw: "stop" },
                 usage: USAGE,
+                response: { headers },
                 warnings: []
             };
         }
@@ -225,6 +226,19 @@ describe("what is sent to the model", () => {
         await native.turn("first", signal());
         await native.turn("second", signal());
         expect(promptText(calls[1]!.prompt)).toContain("Summarize this conversation");
+    });
+
+    it("learns the window from the answer, so a routed model is compacted in time too", async () => {
+        const { model, calls } = scripted(
+            [[{ type: "text", text: "one" }], [{ type: "text", text: "side" }], [{ type: "text", text: "SUMMARY" }]],
+            { "x-context-window": "110" }
+        );
+        const native = session(model, { contextWindow: null });
+        await native.turn("first", signal());
+        expect(native.contextLimit()).toBe(110);
+        await native.btw("what was that?", signal());
+        await native.turn("second", signal());
+        expect(promptText(calls[2]!.prompt)).toContain("Summarize this conversation");
     });
 });
 

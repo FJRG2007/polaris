@@ -218,6 +218,7 @@ import {
 import {
     modelChoiceSchema,
     pageContextSchema,
+    POLAR_SEND_MOST,
     storedScreen,
     withScreenNotes
 } from "@/lib/polar/shared";
@@ -239,14 +240,12 @@ const LOCKDOWN_PROMPT =
 
 /** Biggest request accepted: a conversation plus a few pictures. */
 const BODY_MAX = 12 * 1024 * 1024;
-/** Most messages one request may carry. */
-const MESSAGE_MAX = 400;
 /** Most tool steps one turn may take before it has to answer. */
 const STEP_MAX = 12;
 
 const bodySchema = z.object({
     threadId: z.string().uuid(),
-    messages: z.array(z.unknown()).min(1).max(MESSAGE_MAX),
+    messages: z.array(z.unknown()).min(1).max(POLAR_SEND_MOST),
     choice: modelChoiceSchema,
     context: pageContextSchema.nullable().default(null),
     /** The message the newest one follows: its parent, for edit versions. */
