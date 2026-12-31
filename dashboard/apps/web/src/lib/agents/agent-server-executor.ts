@@ -42,6 +42,18 @@ import { linkedReadToken, linkedRepositories, runRepository } from "@/lib/agents
  */
 const IMAGE = "node:24";
 
+/**
+ * Tells the agent CLIs this is a sandbox. The run's container is root (the
+ * image's default, and what setup scripts that install packages need), and
+ * Claude Code refuses `--dangerously-skip-permissions` as root unless it is told
+ * it is sandboxed - every server review died in its first second with "cannot be
+ * used with root/sudo privileges". The container is that sandbox: thrown away
+ * after one run, never restarted, its credentials unset before the agent starts.
+ * The terminal sets the same variable for the same reason (`IS_SANDBOX` in
+ * `clients/terminal/app/src/ai/agent_sdk/driver.rs`). docs/bugs BUG-0503.
+ */
+export const SANDBOX_ENV = { IS_SANDBOX: "1" } as const;
+
 /** Stamped on every container a run starts, so the sweep finds them by label
  *  rather than by matching names it does not own. */
 const LABEL_KEY = "polaris.agent-run";
@@ -128,6 +140,7 @@ async function bringUp(input: StartServerRunInput, signal: AbortSignal): Promise
                 env: {
                     POLARIS_API_URL: apiUrl,
                     POLARIS_RUN_ID: input.runId,
+                    ...SANDBOX_ENV,
                     // The pull request's status comment is written from here
                     // (`run-status-comment`), so the run does not post a failure
                     // comment of its own beside it. An issue run has no such
