@@ -1,5 +1,5 @@
 -- CreateTable
-CREATE TABLE "PolarRule" (
+CREATE TABLE IF NOT EXISTS "PolarRule" (
     "id" UUID NOT NULL,
     "level" TEXT NOT NULL,
     "ownerId" TEXT NOT NULL DEFAULT '',
@@ -16,7 +16,7 @@ CREATE TABLE "PolarRule" (
 );
 
 -- CreateTable
-CREATE TABLE "PolarRuleVersion" (
+CREATE TABLE IF NOT EXISTS "PolarRuleVersion" (
     "id" UUID NOT NULL,
     "ruleId" UUID NOT NULL,
     "version" INTEGER NOT NULL,
@@ -31,7 +31,7 @@ CREATE TABLE "PolarRuleVersion" (
 );
 
 -- CreateTable
-CREATE TABLE "PolarRuleMatch" (
+CREATE TABLE IF NOT EXISTS "PolarRuleMatch" (
     "id" UUID NOT NULL,
     "at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "ruleId" UUID NOT NULL,
@@ -52,7 +52,7 @@ CREATE TABLE "PolarRuleMatch" (
 );
 
 -- CreateTable
-CREATE TABLE "PolarRuleGrant" (
+CREATE TABLE IF NOT EXISTS "PolarRuleGrant" (
     "userId" UUID NOT NULL,
     "ask" TEXT NOT NULL,
     "expiresAt" TIMESTAMP(3) NOT NULL,
@@ -61,7 +61,7 @@ CREATE TABLE "PolarRuleGrant" (
 );
 
 -- CreateTable
-CREATE TABLE "PolarRuleState" (
+CREATE TABLE IF NOT EXISTS "PolarRuleState" (
     "id" INTEGER NOT NULL,
     "revision" INTEGER NOT NULL DEFAULT 0,
 
@@ -69,28 +69,31 @@ CREATE TABLE "PolarRuleState" (
 );
 
 -- CreateIndex
-CREATE INDEX "PolarRule_level_ownerId_position_idx" ON "PolarRule"("level", "ownerId", "position");
+CREATE INDEX IF NOT EXISTS "PolarRule_level_ownerId_position_idx" ON "PolarRule"("level", "ownerId", "position");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "PolarRuleVersion_ruleId_version_key" ON "PolarRuleVersion"("ruleId", "version");
+CREATE UNIQUE INDEX IF NOT EXISTS "PolarRuleVersion_ruleId_version_key" ON "PolarRuleVersion"("ruleId", "version");
 
 -- CreateIndex
-CREATE INDEX "PolarRuleMatch_level_ownerId_at_id_idx" ON "PolarRuleMatch"("level", "ownerId", "at", "id");
+CREATE INDEX IF NOT EXISTS "PolarRuleMatch_level_ownerId_at_id_idx" ON "PolarRuleMatch"("level", "ownerId", "at", "id");
 
 -- CreateIndex
-CREATE INDEX "PolarRuleMatch_ruleId_at_idx" ON "PolarRuleMatch"("ruleId", "at");
+CREATE INDEX IF NOT EXISTS "PolarRuleMatch_ruleId_at_idx" ON "PolarRuleMatch"("ruleId", "at");
 
 -- CreateIndex
-CREATE INDEX "PolarRuleMatch_at_idx" ON "PolarRuleMatch"("at");
+CREATE INDEX IF NOT EXISTS "PolarRuleMatch_at_idx" ON "PolarRuleMatch"("at");
 
 -- CreateIndex
-CREATE INDEX "PolarRuleGrant_expiresAt_idx" ON "PolarRuleGrant"("expiresAt");
+CREATE INDEX IF NOT EXISTS "PolarRuleGrant_expiresAt_idx" ON "PolarRuleGrant"("expiresAt");
 
 -- AddForeignKey
+ALTER TABLE "PolarRuleVersion" DROP CONSTRAINT IF EXISTS "PolarRuleVersion_ruleId_fkey";
 ALTER TABLE "PolarRuleVersion" ADD CONSTRAINT "PolarRuleVersion_ruleId_fkey" FOREIGN KEY ("ruleId") REFERENCES "PolarRule"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "PolarRuleMatch" DROP CONSTRAINT IF EXISTS "PolarRuleMatch_userId_fkey";
 ALTER TABLE "PolarRuleMatch" ADD CONSTRAINT "PolarRuleMatch_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "PolarRuleGrant" DROP CONSTRAINT IF EXISTS "PolarRuleGrant_userId_fkey";
 ALTER TABLE "PolarRuleGrant" ADD CONSTRAINT "PolarRuleGrant_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;

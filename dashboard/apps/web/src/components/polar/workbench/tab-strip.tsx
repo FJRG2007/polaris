@@ -48,18 +48,19 @@ export interface TabFace {
     readonly unsaved?: boolean;
 }
 
-/** Each color a tab can be given, on every theme. */
-export const TAB_COLOR: Record<bench.TabColor, string> = {
-    blue: "bg-blue-500",
-    purple: "bg-purple-500",
-    pink: "bg-pink-500",
-    red: "bg-red-500",
-    orange: "bg-orange-500",
-    yellow: "bg-yellow-500",
-    green: "bg-green-500",
-    teal: "bg-teal-500",
-    gray: "bg-zinc-500"
+/** Where each color a tab can be given is among the ones Polaris suggests everywhere. */
+const TAB_COLOR: Record<bench.TabColor, number> = {
+    blue: 0,
+    teal: 1,
+    green: 2,
+    yellow: 3,
+    orange: 4,
+    red: 5,
+    pink: 6,
+    purple: 7,
+    gray: 8
 };
+const tabColor = (color: bench.TabColor) => ({ backgroundColor: ui.SUGGESTED_COLORS[TAB_COLOR[color]] });
 
 /** Icon buttons on the strip; full-size targets on a touch screen. */
 export const STRIP_BUTTON =
@@ -241,10 +242,8 @@ export function TabStrip({
                                         {tab.color ? (
                                             <span
                                                 aria-hidden
-                                                className={ui.cn(
-                                                    "h-3 w-[3px] shrink-0 rounded-full",
-                                                    TAB_COLOR[tab.color]
-                                                )}
+                                                className="h-3 w-[3px] shrink-0 rounded-full"
+                                                style={tabColor(tab.color)}
                                             />
                                         ) : null}
                                         <span className="flex size-3.5 shrink-0 items-center justify-center [&_svg]:size-3.5">
@@ -543,7 +542,7 @@ function TabMenu({
                             )}
                         >
                             {color ? (
-                                <span className={ui.cn("size-3 rounded-full", TAB_COLOR[color])} />
+                                <span className="size-3 rounded-full" style={tabColor(color)} />
                             ) : (
                                 <X className="size-3 text-muted-foreground" />
                             )}

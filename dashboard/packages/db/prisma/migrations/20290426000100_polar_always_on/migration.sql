@@ -1,32 +1,32 @@
 -- Always-on Polar agents: their triggers, runs, memory, approvals and sharing.
 ALTER TABLE "PolarAgent"
-    ADD COLUMN "alwaysOn" BOOLEAN NOT NULL DEFAULT false,
-    ADD COLUMN "paused" BOOLEAN NOT NULL DEFAULT false,
-    ADD COLUMN "pausedReason" TEXT,
-    ADD COLUMN "avatar" TEXT NOT NULL DEFAULT '',
-    ADD COLUMN "triggers" JSONB,
-    ADD COLUMN "eventNames" TEXT[] DEFAULT ARRAY[]::TEXT[],
-    ADD COLUMN "limits" JSONB,
-    ADD COLUMN "codeRepoId" UUID,
-    ADD COLUMN "codeMode" TEXT NOT NULL DEFAULT 'edits',
-    ADD COLUMN "delivery" TEXT NOT NULL DEFAULT 'pr',
-    ADD COLUMN "nextRunAt" TIMESTAMP(3),
-    ADD COLUMN "checkBackAt" TIMESTAMP(3),
-    ADD COLUMN "checkBackNote" TEXT,
-    ADD COLUMN "failures" INTEGER NOT NULL DEFAULT 0,
-    ADD COLUMN "leaseUntil" TIMESTAMP(3),
-    ADD COLUMN "leaseRunId" UUID,
-    ADD COLUMN "hookPublicId" TEXT,
-    ADD COLUMN "hookSecret" BYTEA,
-    ADD COLUMN "hookNonce" BYTEA,
-    ADD COLUMN "hookKeyId" TEXT;
+    ADD COLUMN IF NOT EXISTS "alwaysOn" BOOLEAN NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS "paused" BOOLEAN NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS "pausedReason" TEXT,
+    ADD COLUMN IF NOT EXISTS "avatar" TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS "triggers" JSONB,
+    ADD COLUMN IF NOT EXISTS "eventNames" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    ADD COLUMN IF NOT EXISTS "limits" JSONB,
+    ADD COLUMN IF NOT EXISTS "codeRepoId" UUID,
+    ADD COLUMN IF NOT EXISTS "codeMode" TEXT NOT NULL DEFAULT 'edits',
+    ADD COLUMN IF NOT EXISTS "delivery" TEXT NOT NULL DEFAULT 'pr',
+    ADD COLUMN IF NOT EXISTS "nextRunAt" TIMESTAMP(3),
+    ADD COLUMN IF NOT EXISTS "checkBackAt" TIMESTAMP(3),
+    ADD COLUMN IF NOT EXISTS "checkBackNote" TEXT,
+    ADD COLUMN IF NOT EXISTS "failures" INTEGER NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS "leaseUntil" TIMESTAMP(3),
+    ADD COLUMN IF NOT EXISTS "leaseRunId" UUID,
+    ADD COLUMN IF NOT EXISTS "hookPublicId" TEXT,
+    ADD COLUMN IF NOT EXISTS "hookSecret" BYTEA,
+    ADD COLUMN IF NOT EXISTS "hookNonce" BYTEA,
+    ADD COLUMN IF NOT EXISTS "hookKeyId" TEXT;
 
-CREATE UNIQUE INDEX "PolarAgent_hookPublicId_key" ON "PolarAgent"("hookPublicId");
-CREATE INDEX "PolarAgent_alwaysOn_paused_nextRunAt_idx" ON "PolarAgent"("alwaysOn", "paused", "nextRunAt");
-CREATE INDEX "PolarAgent_checkBackAt_idx" ON "PolarAgent"("checkBackAt");
-CREATE INDEX "PolarAgent_eventNames_idx" ON "PolarAgent" USING GIN ("eventNames");
+CREATE UNIQUE INDEX IF NOT EXISTS "PolarAgent_hookPublicId_key" ON "PolarAgent"("hookPublicId");
+CREATE INDEX IF NOT EXISTS "PolarAgent_alwaysOn_paused_nextRunAt_idx" ON "PolarAgent"("alwaysOn", "paused", "nextRunAt");
+CREATE INDEX IF NOT EXISTS "PolarAgent_checkBackAt_idx" ON "PolarAgent"("checkBackAt");
+CREATE INDEX IF NOT EXISTS "PolarAgent_eventNames_idx" ON "PolarAgent" USING GIN ("eventNames");
 
-CREATE TABLE "PolarAgentRun" (
+CREATE TABLE IF NOT EXISTS "PolarAgentRun" (
     "id" UUID NOT NULL,
     "agentId" UUID NOT NULL,
     "userId" UUID NOT NULL,
@@ -49,15 +49,17 @@ CREATE TABLE "PolarAgentRun" (
 
     CONSTRAINT "PolarAgentRun_pkey" PRIMARY KEY ("id")
 );
-CREATE UNIQUE INDEX "PolarAgentRun_dedupeKey_key" ON "PolarAgentRun"("dedupeKey");
-CREATE INDEX "PolarAgentRun_agentId_userId_createdAt_idx" ON "PolarAgentRun"("agentId", "userId", "createdAt" DESC);
-CREATE INDEX "PolarAgentRun_agentId_status_idx" ON "PolarAgentRun"("agentId", "status");
-CREATE INDEX "PolarAgentRun_status_notBefore_idx" ON "PolarAgentRun"("status", "notBefore");
-CREATE INDEX "PolarAgentRun_userId_seenAt_idx" ON "PolarAgentRun"("userId", "seenAt");
+CREATE UNIQUE INDEX IF NOT EXISTS "PolarAgentRun_dedupeKey_key" ON "PolarAgentRun"("dedupeKey");
+CREATE INDEX IF NOT EXISTS "PolarAgentRun_agentId_userId_createdAt_idx" ON "PolarAgentRun"("agentId", "userId", "createdAt" DESC);
+CREATE INDEX IF NOT EXISTS "PolarAgentRun_agentId_status_idx" ON "PolarAgentRun"("agentId", "status");
+CREATE INDEX IF NOT EXISTS "PolarAgentRun_status_notBefore_idx" ON "PolarAgentRun"("status", "notBefore");
+CREATE INDEX IF NOT EXISTS "PolarAgentRun_userId_seenAt_idx" ON "PolarAgentRun"("userId", "seenAt");
+ALTER TABLE "PolarAgentRun" DROP CONSTRAINT IF EXISTS "PolarAgentRun_agentId_fkey";
 ALTER TABLE "PolarAgentRun" ADD CONSTRAINT "PolarAgentRun_agentId_fkey" FOREIGN KEY ("agentId") REFERENCES "PolarAgent"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "PolarAgentRun" DROP CONSTRAINT IF EXISTS "PolarAgentRun_userId_fkey";
 ALTER TABLE "PolarAgentRun" ADD CONSTRAINT "PolarAgentRun_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
-CREATE TABLE "PolarAgentNote" (
+CREATE TABLE IF NOT EXISTS "PolarAgentNote" (
     "id" UUID NOT NULL,
     "agentId" UUID NOT NULL,
     "userId" UUID NOT NULL,
@@ -68,12 +70,14 @@ CREATE TABLE "PolarAgentNote" (
 
     CONSTRAINT "PolarAgentNote_pkey" PRIMARY KEY ("id")
 );
-CREATE UNIQUE INDEX "PolarAgentNote_agentId_userId_name_key" ON "PolarAgentNote"("agentId", "userId", "name");
-CREATE INDEX "PolarAgentNote_agentId_userId_updatedAt_idx" ON "PolarAgentNote"("agentId", "userId", "updatedAt" DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS "PolarAgentNote_agentId_userId_name_key" ON "PolarAgentNote"("agentId", "userId", "name");
+CREATE INDEX IF NOT EXISTS "PolarAgentNote_agentId_userId_updatedAt_idx" ON "PolarAgentNote"("agentId", "userId", "updatedAt" DESC);
+ALTER TABLE "PolarAgentNote" DROP CONSTRAINT IF EXISTS "PolarAgentNote_agentId_fkey";
 ALTER TABLE "PolarAgentNote" ADD CONSTRAINT "PolarAgentNote_agentId_fkey" FOREIGN KEY ("agentId") REFERENCES "PolarAgent"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "PolarAgentNote" DROP CONSTRAINT IF EXISTS "PolarAgentNote_userId_fkey";
 ALTER TABLE "PolarAgentNote" ADD CONSTRAINT "PolarAgentNote_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
-CREATE TABLE "PolarAgentApproval" (
+CREATE TABLE IF NOT EXISTS "PolarAgentApproval" (
     "id" UUID NOT NULL,
     "agentId" UUID NOT NULL,
     "runId" UUID NOT NULL,
@@ -88,14 +92,17 @@ CREATE TABLE "PolarAgentApproval" (
 
     CONSTRAINT "PolarAgentApproval_pkey" PRIMARY KEY ("id")
 );
-CREATE INDEX "PolarAgentApproval_agentId_userId_status_idx" ON "PolarAgentApproval"("agentId", "userId", "status");
-CREATE INDEX "PolarAgentApproval_userId_status_idx" ON "PolarAgentApproval"("userId", "status");
-CREATE INDEX "PolarAgentApproval_runId_idx" ON "PolarAgentApproval"("runId");
+CREATE INDEX IF NOT EXISTS "PolarAgentApproval_agentId_userId_status_idx" ON "PolarAgentApproval"("agentId", "userId", "status");
+CREATE INDEX IF NOT EXISTS "PolarAgentApproval_userId_status_idx" ON "PolarAgentApproval"("userId", "status");
+CREATE INDEX IF NOT EXISTS "PolarAgentApproval_runId_idx" ON "PolarAgentApproval"("runId");
+ALTER TABLE "PolarAgentApproval" DROP CONSTRAINT IF EXISTS "PolarAgentApproval_agentId_fkey";
 ALTER TABLE "PolarAgentApproval" ADD CONSTRAINT "PolarAgentApproval_agentId_fkey" FOREIGN KEY ("agentId") REFERENCES "PolarAgent"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "PolarAgentApproval" DROP CONSTRAINT IF EXISTS "PolarAgentApproval_runId_fkey";
 ALTER TABLE "PolarAgentApproval" ADD CONSTRAINT "PolarAgentApproval_runId_fkey" FOREIGN KEY ("runId") REFERENCES "PolarAgentRun"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "PolarAgentApproval" DROP CONSTRAINT IF EXISTS "PolarAgentApproval_userId_fkey";
 ALTER TABLE "PolarAgentApproval" ADD CONSTRAINT "PolarAgentApproval_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
-CREATE TABLE "PolarAgentGrant" (
+CREATE TABLE IF NOT EXISTS "PolarAgentGrant" (
     "id" UUID NOT NULL,
     "agentId" UUID NOT NULL,
     "principalType" TEXT NOT NULL,
@@ -105,6 +112,7 @@ CREATE TABLE "PolarAgentGrant" (
 
     CONSTRAINT "PolarAgentGrant_pkey" PRIMARY KEY ("id")
 );
-CREATE UNIQUE INDEX "PolarAgentGrant_agentId_principalType_principalId_key" ON "PolarAgentGrant"("agentId", "principalType", "principalId");
-CREATE INDEX "PolarAgentGrant_principalType_principalId_idx" ON "PolarAgentGrant"("principalType", "principalId");
+CREATE UNIQUE INDEX IF NOT EXISTS "PolarAgentGrant_agentId_principalType_principalId_key" ON "PolarAgentGrant"("agentId", "principalType", "principalId");
+CREATE INDEX IF NOT EXISTS "PolarAgentGrant_principalType_principalId_idx" ON "PolarAgentGrant"("principalType", "principalId");
+ALTER TABLE "PolarAgentGrant" DROP CONSTRAINT IF EXISTS "PolarAgentGrant_agentId_fkey";
 ALTER TABLE "PolarAgentGrant" ADD CONSTRAINT "PolarAgentGrant_agentId_fkey" FOREIGN KEY ("agentId") REFERENCES "PolarAgent"("id") ON DELETE CASCADE ON UPDATE CASCADE;

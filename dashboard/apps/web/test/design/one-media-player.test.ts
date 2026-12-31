@@ -45,6 +45,9 @@ const ALLOWED: Readonly<Record<string, readonly [number, string]>> = {
     "apps/web/src/app/tv-show/meeting-view.tsx": [2, "a meeting-room call on a TV: live tiles and their sound"],
     "apps/web/src/app/(app)/chat/call-audio.tsx": [1, "a call's sound"],
     "apps/web/src/lib/polar/realtime-link.ts": [1, "a live voice conversation's sound"],
+    "apps/web/src/lib/polar/gpt-live-link.ts": [1, "a live voice conversation's sound"],
+    "apps/web/src/lib/polar/call-vision.ts": [1, PROBE],
+    "apps/web/src/components/polar/voice-stage.tsx": [1, LIVE_CAPTURE],
     "apps/web/src/app/(app)/year/slides.tsx": [
         1,
         "a music preview behind the year in review slide, a sound with no player"

@@ -7,6 +7,7 @@ import { z } from "zod";
 import { NextResponse } from "next/server";
 import { mediaFile } from "@/lib/polar/media/service";
 import { pipeThenDispose } from "@/lib/drive-stream";
+import { downloadTicketHeaders } from "@/lib/download-ticket";
 import { driverForTarget, LOCAL_TARGET } from "@/lib/storage-target";
 import { mediaCaller, mediaRefused } from "../../reply";
 
@@ -46,7 +47,8 @@ export async function GET(
             "x-content-type-options": "nosniff",
             "content-security-policy": "default-src 'none'; sandbox",
             "cache-control": "private, max-age=3600",
-            "accept-ranges": "bytes"
+            "accept-ranges": "bytes",
+            ...downloadTicketHeaders(request)
         });
         if (asked === null) {
             await driver.dispose().catch(() => undefined);

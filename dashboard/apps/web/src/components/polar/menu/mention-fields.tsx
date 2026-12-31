@@ -105,7 +105,7 @@ export function ArgumentForm({
                     />
                 </label>
             ))}
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
                 <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
                     {t("menu.cancel")}
                 </Button>

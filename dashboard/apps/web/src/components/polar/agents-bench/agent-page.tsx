@@ -72,7 +72,7 @@ export function AgentPage({ agentId }: { agentId: string }) {
     const owner = agent.access === "owner";
     const tabs = TABS.filter((each) => each !== "settings" || agent.access !== "chat");
     return (
-        <div className="h-full min-h-0 overflow-y-auto">
+        <div className="h-full min-h-0 overflow-y-auto overscroll-contain">
             <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-3 sm:p-5">
                 <header className="flex flex-wrap items-start gap-3">
                     <AgentAvatar avatar={agent.avatar} engine={agent.engine} className="size-11 rounded-lg" />
@@ -120,7 +120,7 @@ export function AgentPage({ agentId }: { agentId: string }) {
                 </header>
 
                 {agent.paused && agent.pausedReason && agent.pausedReason !== "person" ? (
-                    <p role="status" className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
+                    <p role="status" className="rounded-md border border-warning-edge bg-warning-soft px-3 py-2 text-sm">
                         {t(agent.pausedReason === "edited" ? "alwaysOn.stoppedEdited" : "alwaysOn.stoppedFailures")}
                     </p>
                 ) : null}

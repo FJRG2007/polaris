@@ -233,7 +233,7 @@ export function GitPanel({
                     <div role={said.error ? "alert" : "status"} className="text-xs">
                         <p className={said.error ? "text-danger-ink" : "text-muted-foreground"}>{said.text}</p>
                         {said.detail ? (
-                            <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap rounded-md bg-background p-2 font-mono text-[0.6875rem]">
+                            <pre className="mt-1 max-h-32 overflow-auto overscroll-contain whitespace-pre-wrap rounded-md bg-background p-2 font-mono text-[0.6875rem]">
                                 {said.detail}
                             </pre>
                         ) : null}

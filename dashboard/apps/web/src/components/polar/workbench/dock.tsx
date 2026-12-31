@@ -60,7 +60,7 @@ export function WorkbenchDock({
     return (
         <div data-code-theme={theme} className="flex h-full min-h-0 min-w-0 flex-col bg-muted">
             <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border px-2 [@media(pointer:coarse)]:h-12">
-                <div role="tablist" aria-label={t("bench.dock.title")} className="flex min-w-0 flex-1 gap-1">
+                <div role="tablist" aria-label={t("bench.dock.title")} className="no-scrollbar flex min-w-0 flex-1 gap-1 overflow-x-auto overflow-y-hidden">
                     {DOCK_VIEWS.map((each) => {
                         const Icon = ICONS[each];
                         return (
@@ -74,7 +74,7 @@ export function WorkbenchDock({
                                 onClick={() => onView(each)}
                                 className={ui.cn(
                                     STRIP_BUTTON,
-                                    "size-7",
+                                    "size-7 shrink-0",
                                     view === each && "bg-foreground/[0.14] text-foreground"
                                 )}
                             >

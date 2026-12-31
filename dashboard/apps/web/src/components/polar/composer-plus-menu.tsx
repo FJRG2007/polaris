@@ -164,7 +164,7 @@ function ConnectorSwitches({
                     }}
                 />
             </div>
-            <div className="max-h-56 overflow-y-auto">
+            <div className="max-h-56 overflow-y-auto overscroll-contain">
                 {shown.map((row) => {
                     const server = connectorServer(row.name);
                     const on = row.enabled && servers.isOn(server, true);

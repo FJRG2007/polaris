@@ -42,6 +42,8 @@ const PLAIN_PRE: Record<string, string> = {
     "apps/web/src/components/code-surface.tsx": "the highlighter itself",
     "apps/web/src/components/json-view.tsx": "the highlighter itself",
     "apps/web/src/components/model-keys/signin-dialog.tsx": "a terminal screen",
+    "apps/web/src/components/polar/rules/rule-try.tsx": "a message a rule rewrote, plain words",
+    "apps/web/src/components/polar/workbench/git-panel.tsx": "what git printed when it refused",
     "apps/web/src/components/polar/elements/tool.tsx": "a tool result that is not JSON",
     "apps/web/src/components/rich-text/code-block.tsx": "a code block painted by the highlighter",
     "apps/web/src/components/rich-text/editor-code-block.tsx": "a code block painted by the highlighter",
