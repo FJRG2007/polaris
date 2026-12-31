@@ -74,6 +74,8 @@ export interface PolarUsageReport {
     /** The gateway breakdowns (`usage-insights.ts`); absent on a report kept
      *  from before they existed. */
     insights?: PolarUsageInsights;
+    /** Absent on the deployment's report and on one kept from before. */
+    extras?: PolarUsageExtras;
 }
 
 /** One provider's or one key's share of a period. */
@@ -128,4 +130,28 @@ export interface PolarUsageInsights {
     keys: PolarUsageKeySlice[];
     /** The deployment report only: who spent the most. */
     people?: PolarUsagePerson[];
+}
+
+/** Work grouped by where it was: a Polar project's chats, or a repository's
+ *  Code sessions. A null name is work filed nowhere. */
+export interface PolarUsagePlace {
+    id: string;
+    kind: "project" | "repository";
+    name: string | null;
+    answers: number;
+    inputTokens: number;
+    outputTokens: number;
+    costUsd: number;
+}
+
+export interface PolarUsageExtras {
+    /** The same length of time just before the period. */
+    previous: {
+        answers: number;
+        inputTokens: number;
+        outputTokens: number;
+        cachedTokens: number;
+        costUsd: number;
+    };
+    places: PolarUsagePlace[];
 }
