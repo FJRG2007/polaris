@@ -123,6 +123,7 @@ import * as subagentShared from "@/lib/polar/subagents/shared";
 import * as subagentSizing from "@/lib/polar/subagents/sizing";
 import * as polarShared from "@/lib/polar/shared";
 import * as polarSlash from "@/lib/polar/slash";
+import { activeMentions, mentionsSchema, type Mention } from "@/lib/polar/menu/mentions";
 import * as enigmaSlash from "@/lib/polar/enigma-slash";
 import * as settingsPath from "@/lib/polar/settings-path";
 import { REPLY_PARAM } from "@/lib/notifications/view-subject";
@@ -131,13 +132,11 @@ import { useWide } from "@/components/polar/use-wide";
 import * as droppedItems from "@/lib/polar/dropped-items";
 import * as polarCommands from "@/components/polar/polar-commands";
 import { usePolarSidebar } from "@/components/polar/use-polar-sidebar";
-import { PolarSlashMenu } from "@/components/polar/polar-slash-menu";
-import {
-    firstPickable,
-    stepPickable,
-    suggestionOptionId,
-    type SuggestionListItem
-} from "@/components/rich-text/suggestion-list";
+import type { MenuGroupId } from "@/lib/polar/menu/rows";
+import type { MenuOption } from "@/components/polar/menu/composer-menu";
+import { useComposerMenu } from "@/components/polar/menu/use-composer-menu";
+import { useConversationServers, useDraftMentions } from "@/components/polar/menu/menu-store";
+import type { SuggestionListItem } from "@/components/rich-text/suggestion-list";
 import { Shimmer } from "@/components/polar/elements/shimmer";
 import { BusyVerb } from "@/components/polar/elements/busy-verb";
 import { BusyTip } from "@/components/polar/elements/busy-tip";
@@ -601,6 +600,38 @@ async function attachItem(item: droppedItems.DroppedItem): Promise<AttachmentDat
     return { ...body.file };
 }
 
+const CHAT_SLASH_GROUPS: readonly MenuGroupId[] = ["skills", "prompts", "servers"];
+const CHAT_MENTION_GROUPS: readonly MenuGroupId[] = [
+    "files",
+    "chats",
+    "projects",
+    "agents",
+    "resources",
+    "people"
+];
+
+/** The references a stored message was sent with. */
+function mentionsOf(message: UIMessage): Mention[] {
+    const kept = (message.metadata as { mentions?: unknown } | undefined)?.mentions;
+    return mentionsSchema.catch([]).parse(kept ?? []);
+}
+
+/** Null when every reference can be read, else why not; empty when the check
+ *  itself could not be made. */
+async function checkMentions(mentions: readonly Mention[]): Promise<string | null> {
+    const response = await fetch("/api/polar/menu/check", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ mentions })
+    }).catch(() => null);
+    const data = (await response?.json().catch(() => null)) as {
+        ok?: boolean;
+        message?: string;
+    } | null;
+    if (response?.ok && data?.ok) return null;
+    return data?.message ?? "";
+}
+
 export function PolarChat({
     onClose,
     fullPage = false,
@@ -681,12 +712,14 @@ export function PolarChat({
      *  without a repository, shown in Code where it was asked. */
     const [inCode, setInCode] = useState(false);
     /** A Code task's first message, sent once the new conversation is on screen. */
-    const codeOpening = useRef<string | null>(null);
+    const codeOpening = useRef<{ text: string; mentions?: Mention[] } | null>(null);
     const [input, setInput] = useState("");
     const moment = usePhraseMoment();
     // The seasonal event on the reader's screen, for the greeting's words.
     const season = useDecorationSeason();
     const [quote, setQuote] = useState<string | null>(null);
+    const [mentions, setMentions] = useDraftMentions("chat", input, setInput);
+    const checkingMentions = useRef(false);
     // Elements picked in a page an answer previews, carried ahead of the next
     // message the way a quote is.
     const [picks, setPicks] = useState<readonly PickedElement[]>([]);
@@ -768,8 +801,6 @@ export function PolarChat({
     // settings page while this panel stays open.
     const { prefs } = toolPrefs.useToolPrefs();
     const router = useRouter();
-    const [slashActive, setSlashActive] = useState(0);
-    const [slashDismissed, setSlashDismissed] = useState(false);
     const commands = polarCommands.usePolarCommands();
     const [commandDraft, setCommandDraft] = useState<polarCommands.CommandDraft | null>(null);
     const [managing, setManaging] = useState(false);
@@ -867,7 +898,8 @@ export function PolarChat({
     const pageOn = prefs.pageOn;
     const web = webAllowed && prefs.webOn;
     const toolsOff = prefs.toolsOff;
-    const serversOff = toolPrefs.serversOffOf(prefs, tools);
+    const conversationServers = useConversationServers(threadId);
+    const serversOff = conversationServers.serversOff(toolPrefs.serversOffOf(prefs, tools));
     const connectorsOn = !prefs.connectorsOff;
     const live = useRef({
         threadId,
@@ -1262,12 +1294,6 @@ export function PolarChat({
         setCollapsed(hidden);
         writeStored(SIDEBAR_KEY, hidden ? "hidden" : "shown");
     };
-    // A new "/" opens the list again after Escape closed it.
-    useEffect(() => {
-        setSlashActive(0);
-        if (!input.startsWith("/")) setSlashDismissed(false);
-    }, [input]);
-
     const saveQueue = useCallback(
         (next: QueuedMessage[]) => {
             setQueue(next);
@@ -1571,6 +1597,7 @@ export function PolarChat({
         setQuote(null);
         chat.setMessages(chat.messages.slice(0, at));
         setInput(textOf(message));
+        setMentions(mentionsOf(message));
         textarea.current?.focus();
     };
 
@@ -2037,7 +2064,7 @@ export function PolarChat({
         }
     }, [busy, chat.messages]);
 
-    const submit = () => {
+    const submit = (checked = false) => {
         const raw = input.trim();
         // A command that acts on the chat runs here, before a person's own
         // command of the same name could: it never reaches the model.
@@ -2046,6 +2073,18 @@ export function PolarChat({
         if (compacting) return;
         const ready = files.filter((file) => !file.pending && !file.failed);
         if ((!raw && ready.length === 0) || !choice || files.some(stillStaging)) return;
+        const pointed = activeMentions(input, mentions);
+        // Asked about before the box is cleared, so one that can no longer be
+        // read costs nothing typed. The send checks again.
+        if (pointed.length > 0 && !checked) {
+            if (checkingMentions.current) return;
+            checkingMentions.current = true;
+            return void checkMentions(pointed).then((refusal) => {
+                checkingMentions.current = false;
+                if (refusal === null) return submitRef.current(true);
+                toast.show({ title: refusal || t("menu.checkFailed") });
+            });
+        }
         const typed = COMMANDS.find((command) => raw === `/${command}`);
         if (typed) return runCommand(typed);
         // One of the person's own: its prompt, with what followed the shortcut,
@@ -2061,6 +2100,7 @@ export function PolarChat({
         const text = picks.length > 0 ? `${pickedContext(picks)}\n\n${quoted}` : quoted;
         const message = {
             text,
+            ...(pointed.length > 0 ? { metadata: { mentions: pointed } } : {}),
             files: ready.map((file) => ({
                 type: "file" as const,
                 mediaType: file.mediaType,
@@ -2077,6 +2117,11 @@ export function PolarChat({
             waitingApproval: !!waitingApproval,
             queued: queue.length
         });
+        // A queued message keeps words and files only.
+        if (route === "queue" && pointed.length > 0) {
+            toast.show({ title: t("menu.queueBusy") });
+            return;
+        }
         if (route === "full") {
             // Nothing is dropped without a word: the box keeps what was typed,
             // its quote and its files.
@@ -2184,6 +2229,7 @@ export function PolarChat({
         text: string;
         choice: ModelChoice;
         code: PolarCodeTask | null;
+        mentions?: Mention[];
     }) => {
         startNew();
         setChoice(task.choice);
@@ -2191,17 +2237,20 @@ export function PolarChat({
         // conversation then shows in Code, where it was asked.
         setCodeTask(task.code);
         setInCode(true);
-        codeOpening.current = task.text;
+        codeOpening.current = { text: task.text, mentions: task.mentions };
     };
     // Sent once the new conversation and its model are what the request reads.
     useEffect(() => {
-        const text = codeOpening.current;
-        if (text === null || !threadShown || chat.messages.length > 0) return;
+        const opening = codeOpening.current;
+        if (opening === null || !threadShown || chat.messages.length > 0) return;
         if (live.current.choice === null) return;
         codeOpening.current = null;
         turnChoice.current = null;
         setLastApproved(false);
-        void sendWithRoom({ text });
+        void sendWithRoom({
+            text: opening.text,
+            ...(opening.mentions?.length ? { metadata: { mentions: opening.mentions } } : {})
+        });
     });
 
     /** What was said in voice mode, sent as the next message of this thread. */
@@ -2304,13 +2353,6 @@ export function PolarChat({
               ]
             : [])
     ];
-    // Chat sits mounted under Code and shares its draft there, so its menu
-    // opens only while Chat is the side on screen.
-    const slashOpen = threadShown && !slashDismissed && slashItems.length > 0;
-    const slashHighlight =
-        slashItems[slashActive] && !slashItems[slashActive].disabled
-            ? slashActive
-            : firstPickable(slashItems);
     const ids = fullPage
         ? {
               input: "polar-input-page",
@@ -2374,41 +2416,44 @@ export function PolarChat({
         setInput(`/${name}${key === NEW_COMMAND ? "" : " "}`);
         textarea.current?.focus();
     };
-    // The keys the "/" list answers while it is open, as Chat's does: arrows
-    // walk the commands that can run, Enter runs the highlighted one, Tab
-    // completes its name into the box without running it, and Escape closes
-    // the list and leaves the text as it is.
+    const submitRef = useRef(submit);
+    submitRef.current = submit;
+    const slashRows: MenuOption[] = slashItems.map((item, index) => ({
+        ...item,
+        group: item.group ?? slashItems[index - 1]?.group ?? t("slash.groups.polar"),
+        run: () => pickSlash(index),
+        complete: () => completeSlash(index)
+    }));
+    const menu = useComposerMenu({
+        value: input,
+        onValueChange: (value) => {
+            if (value) setSuggested(null);
+            setInput(value);
+        },
+        textarea,
+        // A "/" with words after it is a message, so none of these show.
+        commands: /^\/\S*$/.test(input) ? slashRows : [],
+        slashGroups: CHAT_SLASH_GROUPS,
+        atGroups: CHAT_MENTION_GROUPS,
+        mentions,
+        onMentions: setMentions,
+        servers: conversationServers,
+        surface: "chat",
+        // Chat sits mounted under Code, so its menu opens only while it is
+        // the side on screen.
+        enabled: threadShown,
+        onAttach: (connectionId, path) => addItems([{ kind: "drive-file", connectionId, path }])
+    });
     const onComposerKey = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
-        if (event.nativeEvent.isComposing) return;
-        if (!slashOpen) {
-            if (!ghost) return;
-            if (event.key === "Tab" && !event.shiftKey) {
-                event.preventDefault();
-                acceptSuggestion(ghost);
-            } else if (event.key === "Escape") {
-                event.preventDefault();
-                event.stopPropagation();
-                setSuggested(null);
-            }
-            return;
-        }
-        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        menu.textareaProps.onKeyDown(event);
+        if (event.defaultPrevented || menu.open || event.nativeEvent.isComposing || !ghost) return;
+        if (event.key === "Tab" && !event.shiftKey) {
             event.preventDefault();
-            setSlashActive(
-                stepPickable(slashItems, slashHighlight, event.key === "ArrowDown" ? 1 : -1)
-            );
-        } else if (event.key === "Tab" && !event.shiftKey) {
-            if (slashHighlight < 0) return;
-            event.preventDefault();
-            completeSlash(slashHighlight);
-        } else if (event.key === "Enter" && !event.shiftKey) {
-            if (slashHighlight < 0) return;
-            event.preventDefault();
-            pickSlash(slashHighlight);
+            acceptSuggestion(ghost);
         } else if (event.key === "Escape") {
             event.preventDefault();
             event.stopPropagation();
-            setSlashDismissed(true);
+            setSuggested(null);
         }
     };
     // Not during a call: the composer, and the call with it, are drawn in a
@@ -2443,8 +2488,11 @@ export function PolarChat({
     // On a new conversation, Chat and Code type into one draft: the mode can be
     // switched after writing without losing what was written.
     const sharedDraft = useMemo(
-        () => (chat.messages.length === 0 && !inCode ? { value: input, set: setInput } : null),
-        [chat.messages.length, inCode, input]
+        () =>
+            chat.messages.length === 0 && !inCode
+                ? { value: input, set: setInput, mentions, setMentions }
+                : null,
+        [chat.messages.length, inCode, input, mentions, setMentions]
     );
     /** A new conversation on the side on screen: a chat, or a Code task. */
     const startNewHere = () => {
@@ -2550,16 +2598,7 @@ export function PolarChat({
 
     const composer = (
         <div className="relative">
-            <PolarSlashMenu
-                open={slashOpen}
-                id={ids.slash}
-                label={t("slash.title")}
-                items={slashItems}
-                active={slashHighlight}
-                onHover={setSlashActive}
-                onPick={pickSlash}
-                onDismiss={() => setSlashDismissed(true)}
-            />
+            {menu.list}
             {/* Voice mode takes the composer's place, as in ChatGPT; the
                 composer stays mounted, so a draft is still there after. */}
             {!inCall ? (
@@ -2700,13 +2739,11 @@ export function PolarChat({
                 placeholder={ghost ?? t("composer.placeholder")}
                 disabled={noKeys}
                 textareaRef={textarea}
+                marks={menu.marks}
+                servers={conversationServers}
                 textareaProps={{
+                    ...menu.textareaProps,
                     "aria-describedby": ghost ? ids.suggestion : undefined,
-                    "aria-controls": slashOpen ? ids.slash : undefined,
-                    "aria-activedescendant":
-                        slashOpen && slashHighlight >= 0
-                            ? suggestionOptionId(ids.slash, slashHighlight)
-                            : undefined,
                     onKeyDown: onComposerKey,
                     onPaste: (event) => {
                         const pasted = pastedFiles(event.clipboardData);
@@ -2716,9 +2753,10 @@ export function PolarChat({
                         }
                     }
                 }}
-                onSubmit={submit}
+                onSubmit={() => submit()}
                 header={
                     <>
+                        {menu.fields}
                         {codeTask ? (
                             <Chip
                                 label={t("code.taskOn", {
@@ -3217,6 +3255,7 @@ export function PolarChat({
                                             onEdit={() => {
                                                 setEditing(message.id);
                                                 setInput(textOf(message));
+                                                setMentions(mentionsOf(message));
                                                 textarea.current?.focus();
                                             }}
                                             onResend={() => {
