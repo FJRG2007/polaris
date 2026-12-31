@@ -7,7 +7,7 @@
  * reader is not told something new every second.
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
 const BUSY_VERBS = [
@@ -48,8 +48,26 @@ const BUSY_VERBS = [
     "snowballing"
 ] as const;
 
+type Verb = (typeof BUSY_VERBS)[number];
+
+/** The word last on screen. A sent message moves from the composer to its
+ *  thread within one wait, and the word goes with it. */
+let last: { verb: Verb; goneAt: number } | null = null;
+const SAME_WAIT_MS = 2_000;
+
+function pickVerb(): Verb {
+    if (last && Date.now() - last.goneAt < SAME_WAIT_MS) return last.verb;
+    return BUSY_VERBS[Math.floor(Math.random() * BUSY_VERBS.length)]!;
+}
+
 export function BusyVerb() {
     const t = useTranslations("polar");
-    const [verb] = useState(() => BUSY_VERBS[Math.floor(Math.random() * BUSY_VERBS.length)]!);
+    const [verb] = useState(pickVerb);
+    useEffect(
+        () => () => {
+            last = { verb, goneAt: Date.now() };
+        },
+        [verb]
+    );
     return <>{t(`busyVerbs.${verb}`)}</>;
 }

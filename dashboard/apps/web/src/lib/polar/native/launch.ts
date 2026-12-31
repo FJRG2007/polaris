@@ -17,6 +17,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { createAnthropic } from "@ai-sdk/anthropic";
+import { modelFetch } from "@/lib/polar/native/patience";
 import { COMPAT_PROVIDER, EFFORT_LEVELS, contextWindowFor, wireFor } from "@/lib/polar/native/model-wire";
 import { httpHookSink, withTurnEndSync, type HookSink } from "@/lib/polar/native/hooks";
 import { httpWebClient, type WebClient } from "@/lib/polar/native/web";
@@ -119,14 +120,14 @@ export function launchModel(config: Pick<LaunchConfig, "POLARIS_URL" | "POLARIS_
         return createAnthropic({
             baseURL: sessionRoutes({ ...config, POLARIS_SESSION_ID: "-" }).models,
             apiKey: config.POLARIS_SESSION_TOKEN,
-            ...(fetchImpl ? { fetch: fetchImpl } : {})
+            fetch: fetchImpl ?? modelFetch
         })(config.POLARIS_MODEL);
     }
     return createOpenAICompatible({
         name: COMPAT_PROVIDER,
         baseURL: sessionRoutes({ ...config, POLARIS_SESSION_ID: "-" }).models,
         apiKey: config.POLARIS_SESSION_TOKEN,
-        ...(fetchImpl ? { fetch: fetchImpl } : {})
+        fetch: fetchImpl ?? modelFetch
     })(config.POLARIS_MODEL);
 }
 

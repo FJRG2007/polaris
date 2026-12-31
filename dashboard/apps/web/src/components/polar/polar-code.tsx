@@ -75,7 +75,7 @@ import { useSessionScope } from "@/components/session-scope";
 import { Shimmer } from "@/components/polar/elements/shimmer";
 import { BusyVerb } from "@/components/polar/elements/busy-verb";
 import { BusyTip } from "@/components/polar/elements/busy-tip";
-import { CodeBootLine } from "@/components/polar/polar-code-boot";
+import { CodeBootDetail, CodeBootLine } from "@/components/polar/polar-code-boot";
 import { ClientMessages } from "@/components/i18n/client-namespaces";
 import { SessionDetailsButton } from "@/components/polar/session-lifecycle/session-details";
 import { ThinkingOrb } from "@/components/polar/motion/thinking-orb";
@@ -112,6 +112,7 @@ import {
     type SetStateAction
 } from "react";
 import type { GithubAppGap } from "@/lib/github-app-reach";
+import type { SpareTask } from "@/lib/agents/session-prepare";
 import type { VoiceNotice } from "@/components/polar/polar-voice";
 import { GithubAppGapNotice } from "@/components/github-app-gap";
 import * as core from "@polaris/core";
@@ -317,19 +318,38 @@ const STOP_SETTLE_MS = 5_000;
  *  shortest expiry so it never lapses while somebody is still typing. */
 const WARM_EVERY_MS = 50_000;
 
+/** How long a pick rests before the machine is prepared for it, so stepping
+ *  through a list does not start a checkout for each entry. */
+const WARM_SETTLE_MS = 600;
+
+function askForSpare(task: SpareTask | null): void {
+    if (document.visibilityState !== "visible") return;
+    void fetch("/api/polar/code/warm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ task })
+    }).catch(() => undefined);
+}
+
 /**
  * Keep a session machine waiting while Code is open (`session-spares`): asked
- * once on opening and again while the tab is in view. A spare is nearly free
- * while it waits, and it is what lets a sent message start in seconds. Best
- * effort - a failure only means the session starts the ordinary way.
+ * on opening, when the repository or agent picked changes, and again while the
+ * tab is in view. A spare is nearly free while it waits, and with the pick
+ * already in it a sent message starts at once. Best effort - a failure only
+ * means the session starts the ordinary way.
  */
-function useSpareWarmup(enabled: boolean): void {
+function useSpareWarmup(enabled: boolean, task: SpareTask | null): void {
+    const latest = useRef(task);
+    latest.current = task;
+    const key = task && JSON.stringify(task);
+    useEffect(() => {
+        if (!enabled || !key) return;
+        const settle = window.setTimeout(() => askForSpare(latest.current), WARM_SETTLE_MS);
+        return () => window.clearTimeout(settle);
+    }, [enabled, key]);
     useEffect(() => {
         if (!enabled) return;
-        const ask = () => {
-            if (document.visibilityState !== "visible") return;
-            void fetch("/api/polar/code/warm", { method: "POST" }).catch(() => undefined);
-        };
+        const ask = () => askForSpare(latest.current);
         ask();
         const timer = window.setInterval(ask, WARM_EVERY_MS);
         document.addEventListener("visibilitychange", ask);
@@ -1199,8 +1219,6 @@ function CodeStart({
     // while the machine for it comes up, rather than a composer that only
     // grays out for the minute that can take.
     const [sent, setSent] = useState<string | null>(null);
-    // Again after a send: the next session gets a spare of its own.
-    useSpareWarmup(sent === null);
 
     // The sources: the person's accounts and keys from the server, and Polar's
     // own keys from the chat's list (an API key already listed is not twice).
@@ -1259,6 +1277,19 @@ function CodeStart({
                 ? engineOverride
                 : resolved.cli
             : null;
+    // Again after a send: the next session gets a spare of its own. Only a task
+    // in Polaris's own container runs in one, and only a connected repository
+    // can be fetched before it is sent.
+    useSpareWarmup(
+        sent === null,
+        tool && !computerId && !localFolder && (workspace || (repoId && !githubRepoOf(repoId)))
+            ? {
+                  repoId: workspace ? null : repoId,
+                  baseRef: workspace ? "" : baseRef.trim(),
+                  cli: tool
+              }
+            : null
+    );
     // Only a tool whose questions are answered from here is given a mode.
     const asksMode = tool !== null && core.takesPermissionMode(tool);
     const offersChat =
@@ -1450,10 +1481,12 @@ function CodeStart({
                     </Message>
                     <div
                         role="status"
-                        className="flex items-center gap-2 text-sm text-muted-foreground"
+                        className="flex items-center gap-2 text-xs text-muted-foreground"
                     >
-                        <ThinkingOrb state="breathing" size={20} decorative />
-                        <Shimmer>{t("code.starting")}</Shimmer>
+                        <ThinkingOrb state="solving" size={20} decorative />
+                        <Shimmer>
+                            <BusyVerb />
+                        </Shimmer>
                     </div>
                 </div>
             ) : null}
@@ -2199,8 +2232,12 @@ function CodeThread({
     useEffect(() => {
         if (!turning) setStopping(false);
     }, [turning]);
+    // A session whose machine is still coming up is already on its message.
+    const starting =
+        live && session?.state === "starting" && (blocks.length > 0 || Boolean(firstPrompt));
     const indicator =
-        live && (pending || (turning && blocks.length > 0 && blocks.at(-1)?.kind !== "work"));
+        live &&
+        (pending || starting || (turning && blocks.length > 0 && blocks.at(-1)?.kind !== "work"));
     // Sending again and answering again are new turns: only for whoever may
     // steer it, while it is open and between turns.
     const retry = useMemo(() => codeRetryOf(thread?.entries ?? []), [thread]);
@@ -2572,7 +2609,9 @@ function CodeThread({
                                         <CodeAgentSwitch
                                             sessionId={sessionId}
                                             disabled={busy}
-                                            onSwitched={onOpen}
+                                            onSwitched={(id) =>
+                                                id === sessionId ? read() : onOpen(id)
+                                            }
                                             onError={setError}
                                         />
                                     </ClientMessages>
@@ -2776,11 +2815,17 @@ function CodeThread({
                                     <Shimmer>
                                         <BusyVerb />
                                     </Shimmer>
-                                    <BusyTip surface="code" />
+                                    {starting && thread.canManage ? (
+                                        <ClientMessages namespaces={["agents"]} fallback={null}>
+                                            <CodeBootDetail sessionId={sessionId} />
+                                        </ClientMessages>
+                                    ) : (
+                                        <BusyTip surface="code" />
+                                    )}
                                 </div>
                             </div>
                         ) : null}
-                        {thread.entries.length === 0 && live ? (
+                        {thread.entries.length === 0 && live && !indicator ? (
                             <div className="flex items-center gap-2 text-sm text-muted-foreground">
                                 <ThinkingOrb state="breathing" size={20} decorative />
                                 <Shimmer>

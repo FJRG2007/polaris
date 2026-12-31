@@ -326,6 +326,128 @@ const AGENT_ACCOUNT: readonly string[] = [
  */
 export const AGENT_ACCOUNT_SETUP = AGENT_ACCOUNT.join("\n");
 
+/** `under <pid>`: every process below one, parents first. Read from /proc,
+ *  since a slim image has no `ps`. */
+export const UNDER =
+    'under() { for c in $(grep -l "^PPid:[[:space:]]*$1$" /proc/[0-9]*/status 2>/dev/null | cut -d/ -f3); do echo "$c"; under "$c"; done; }';
+
+/** Clone `$GITHUB_REPOSITORY` at `$POLARIS_BASE_REF` into `$POLARIS_WORKDIR`. */
+const CLONE_REPO: readonly string[] = [
+    // The credential goes to git as a config value read from the environment,
+    // never as part of the URL - which would put it in the reflog and in every
+    // error message git prints.
+    //
+    // The ref the work starts from is a clone argument rather than a checkout
+    // afterwards, because a shallow clone only carries the history of what it
+    // was asked for. Empty is the repository's own default branch, which is what
+    // almost every session wants.
+    'if [ -n "$POLARIS_BASE_REF" ]; then',
+    '  git clone --depth 50 --branch "$POLARIS_BASE_REF" -c http.extraHeader="$GIT_AUTH_HEADER" "https://github.com/$GITHUB_REPOSITORY.git" "$POLARIS_WORKDIR"',
+    "else",
+    '  git clone --depth 50 -c http.extraHeader="$GIT_AUTH_HEADER" "https://github.com/$GITHUB_REPOSITORY.git" "$POLARIS_WORKDIR"',
+    "fi",
+    // `clone -c` writes the header into the new repository's own config, so the
+    // clone token would otherwise sit in .git/config for the agent to read.
+    'git -C "$POLARIS_WORKDIR" config --unset-all http.extraHeader || true'
+];
+
+/**
+ * What a waiting spare is asked to get ready: the environment of the repository
+ * and agent picked in Code, written there each time the pick changes. Root's,
+ * like `CLAIM_FILE`: it holds a clone token.
+ */
+export const PREPARE_FILE = `${SESSION_ROOT}/prepare.env`;
+
+/** Where the preparation's state lives: which pick it is for, the process doing
+ *  it, how far it got and what it printed. In the session's own directory, which
+ *  nobody else on a machine can write to. */
+const PREPARED = `${SESSION_ROOT}/prepared`;
+
+/** How long a session waits on its spare's clone or install, in tenths of a
+ *  second, before it does the work itself. */
+const PREPARED_WAIT_TENTHS = 6_000;
+
+/** End the preparation under way and everything it started, keeping the files it
+ *  fetched. Uses `UNDER`. */
+const STOP_PREPARED: readonly string[] = [
+    `polaris_pid="$(cat ${PREPARED}/pid 2>/dev/null || true)"`,
+    'case "$polaris_pid" in ""|*[!0-9]*) polaris_pids="" ;; *) polaris_pids="$(under "$polaris_pid") $polaris_pid" ;; esac',
+    "kill $polaris_pids 2>/dev/null || true",
+    // Until they are gone: a git still ending removes the folder it was cloning
+    // into, which by then could be the next one's.
+    "polaris_left=30",
+    'while [ "$polaris_left" -gt 0 ] && (for p in $polaris_pids; do grep -qs "^State:[[:space:]]*[^ZX[:space:]]" "/proc/$p/status" && exit 0; done; exit 1); do sleep 0.1; polaris_left=$((polaris_left - 1)); done'
+];
+
+/** Wait for one step of the preparation, showing what it prints. `step` is the
+ *  marker the step leaves when it ended, well or not. A preparation whose
+ *  process is gone is not waited for, and one that never left the marker is
+ *  ended before the session does the work itself. */
+const awaitPrepared = (step: "cloned" | "installed"): readonly string[] => [
+    `if [ -f ${PREPARED}/key ] && [ ! -f ${PREPARED}/${step} ]; then`,
+    `  tail -n +1 -f ${PREPARED}/log 2>/dev/null &`,
+    "  polaris_tail=$!",
+    "  polaris_waited=0",
+    `  while [ ! -f ${PREPARED}/${step} ] && [ "$polaris_waited" -lt ${PREPARED_WAIT_TENTHS} ] && grep -qs "^State:[[:space:]]*[^ZX[:space:]]" "/proc/$(cat ${PREPARED}/pid 2>/dev/null || true)/status"; do`,
+    "    sleep 0.1",
+    "    polaris_waited=$((polaris_waited + 1))",
+    "  done",
+    '  kill "$polaris_tail" 2>/dev/null || true',
+    `  if [ ! -f ${PREPARED}/${step} ]; then`,
+    ...STOP_PREPARED.map((line) => `    ${line}`),
+    "  fi",
+    "fi"
+];
+
+/** End the preparation, with the files it fetched: they are nobody's work. */
+const DROP_PREPARED: readonly string[] = [
+    `polaris_dir="$(cat ${PREPARED}/dir 2>/dev/null || true)"`,
+    ...STOP_PREPARED,
+    `case "$polaris_dir" in *..*) ;; ${SESSION_ROOT}/repos/*) rm -rf "$polaris_dir" || true ;; esac`,
+    `rm -rf ${PREPARED} || true`
+];
+
+/** The same for one left by a machine that restarted: its process is gone and
+ *  its number may be somebody else's by now. */
+const DROP_STALE_PREPARED: readonly string[] = [`rm -f ${PREPARED}/pid`, ...DROP_PREPARED];
+
+/**
+ * The session's side of a preparation. `polaris_early` is yes when the checkout
+ * in place is this session's own repository and starting point, fetched before
+ * it was claimed. One for anything else is stopped, and one installing another
+ * agent is stopped once its checkout is taken. Taken once - a machine that
+ * restarts under its session finds no preparation and reopens the checkout, as
+ * it always did.
+ */
+export const TAKE_PREPARED: readonly string[] = [
+    "polaris_early=no",
+    `if [ -f ${PREPARED}/key ]; then`,
+    `  ${UNDER}`,
+    `  if [ "$(head -n 1 ${PREPARED}/key)" = "$GITHUB_REPOSITORY $POLARIS_BASE_REF" ]; then`,
+    '    if [ -n "$GITHUB_REPOSITORY" ]; then',
+    ...awaitPrepared("cloned").map((line) => `      ${line}`),
+    `      if [ "$(cat ${PREPARED}/cloned 2>/dev/null || true)" = "ok" ]; then`,
+    "        polaris_early=yes",
+    "      else",
+    '        rm -rf "$POLARIS_WORKDIR"',
+    "      fi",
+    "    fi",
+    `    if [ "$(sed -n 2p ${PREPARED}/key)" != "$POLARIS_AGENT_BINARY" ]; then`,
+    ...STOP_PREPARED.map((line) => `      ${line}`),
+    `      rm -rf ${PREPARED} || true`,
+    "    fi",
+    "  else",
+    ...DROP_PREPARED.map((line) => `    ${line}`),
+    "  fi",
+    "fi"
+];
+
+/** Wait for the session's own agent where its preparation is installing it. */
+export const AWAIT_PREPARED_AGENT: readonly string[] = [
+    ...awaitPrepared("installed"),
+    `rm -rf ${PREPARED}`
+];
+
 /**
  * The worktree, and everything Polaris writes into it.
  *
@@ -362,6 +484,7 @@ const PREPARE_WORKTREE = [
     // agent's account: two of them carry the session's token.
     'mkdir -p "$POLARIS_STATE_DIR"',
     'chmod 0700 "$POLARIS_STATE_DIR"',
+    ...TAKE_PREPARED,
     'if [ -z "$GITHUB_REPOSITORY" ]; then',
     '  echo "polaris: opening your workspace"',
     '  if [ ! -d "$POLARIS_WORKDIR" ]; then',
@@ -373,29 +496,27 @@ const PREPARE_WORKTREE = [
     // restart of its machine: the branch, the commits and whatever the agent had
     // not committed yet. Cloning over it would throw all of that away, so the
     // session reopens on it instead.
-    'elif [ -d "$POLARIS_WORKDIR/.git" ]; then',
+    'elif [ "$polaris_early" != "yes" ] && [ -d "$POLARIS_WORKDIR/.git" ]; then',
     '  echo "polaris: reopening $GITHUB_REPOSITORY"',
     "  POLARIS_REOPENED=yes",
     '  cd "$POLARIS_WORKDIR"',
     "else",
     'echo "polaris: fetching $GITHUB_REPOSITORY"',
-    // The credential goes to git as a config value read from the environment,
-    // never as part of the URL - which would put it in the reflog and in every
-    // error message git prints.
-    //
-    // The ref the work starts from is a clone argument rather than a checkout
-    // afterwards, because a shallow clone only carries the history of what it
-    // was asked for. Empty is the repository's own default branch, which is what
-    // almost every session wants.
-    'if [ -n "$POLARIS_BASE_REF" ]; then',
-    '  git clone --depth 50 --branch "$POLARIS_BASE_REF" -c http.extraHeader="$GIT_AUTH_HEADER" "https://github.com/$GITHUB_REPOSITORY.git" "$POLARIS_WORKDIR"',
-    "else",
-    '  git clone --depth 50 -c http.extraHeader="$GIT_AUTH_HEADER" "https://github.com/$GITHUB_REPOSITORY.git" "$POLARIS_WORKDIR"',
+    // Fetched while the message was typed: only what was pushed since is left.
+    "polaris_ready=no",
+    'if [ "$polaris_early" = "yes" ] && [ -d "$POLARIS_WORKDIR/.git" ]; then',
+    '  polaris_ref="$POLARIS_BASE_REF"',
+    '  [ -n "$polaris_ref" ] || polaris_ref=HEAD',
+    '  if git -C "$POLARIS_WORKDIR" -c http.extraHeader="$GIT_AUTH_HEADER" fetch -q --depth 50 origin "$polaris_ref" && git -C "$POLARIS_WORKDIR" reset -q --hard FETCH_HEAD; then',
+    "    polaris_ready=yes",
+    "  else",
+    '    rm -rf "$POLARIS_WORKDIR"',
+    "  fi",
+    "fi",
+    'if [ "$polaris_ready" != "yes" ]; then',
+    ...CLONE_REPO.map((line) => `  ${line}`),
     "fi",
     'cd "$POLARIS_WORKDIR"',
-    // `clone -c` writes the header into the new repository's own config, so the
-    // clone token would otherwise sit in .git/config for the agent to read.
-    "git config --unset-all http.extraHeader || true",
     'git checkout -b "$POLARIS_BRANCH"',
     "POLARIS_WORKDIR_NEW=yes",
     "fi",
@@ -745,6 +866,15 @@ export function agentReadyCommand(session = TMUX_SESSION): string {
     const raw = `stty -F "${tty}" -a 2>/dev/null | grep -q -- -icanon`;
     const settled = `[ -n "$(find ${AGENT_READY_FLAG} -mmin +${AGENT_SETTLED_MINUTES} 2>/dev/null)" ]`;
     return `test -f ${AGENT_READY_FLAG} && { ${raw} || ${settled}; }`;
+}
+
+/**
+ * `ready`, asked on the machine itself every fifth of a second for up to
+ * `seconds`: one trip instead of one per ask, and an answer the moment it is
+ * true. Exits 1 when the time is up.
+ */
+export function untilReady(ready: string, seconds: number): string {
+    return `n=0; until { ${ready}; }; do n=$((n + 1)); [ "$n" -lt ${seconds * 5} ] || exit 1; sleep 0.2; done`;
 }
 
 /**
@@ -1750,7 +1880,7 @@ export function interruptTurnCommand(stateDir: string, session = TMUX_SESSION): 
         "fi",
         `: > "${stateDir}/interrupted"`,
         // Parent before child, so a child is never re-parented out of reach.
-        'under() { for c in $(ps -o pid= --ppid "$1" 2>/dev/null); do echo "$c"; under "$c"; done; }',
+        UNDER,
         `pane="$(tmux list-panes -t ${runner} -F '#{pane_pid}' 2>/dev/null | head -n 1)"`,
         // The turn: the runner's `launch.sh --turn` and everything under it.
         "turn() {",
@@ -2167,6 +2297,7 @@ export const SESSION_SETUP = [
     ...AWAIT_PREINSTALL,
     ...INSTALL_ENIGMA,
     ...INSTALL_NATIVE,
+    ...AWAIT_PREPARED_AGENT,
     ...INSTALL_AGENT,
     ...SIGNIN_CODEX_KEY,
     ...REQUIRE_AGENT,
@@ -2226,6 +2357,9 @@ const WRITE_SETUP = [
 /** tmux's argument: the file's name, expanded by the shell that calls tmux. */
 export const SETUP_COMMAND = `"sh '$POLARIS_SETUP_FILE'"`;
 
+/** The names of everything a boot was given, in its own environment. */
+export const ENV_NAMES = "POLARIS_ENV_NAMES";
+
 /**
  * What a `local` session's container does when it starts.
  *
@@ -2241,6 +2375,11 @@ export const SETUP_COMMAND = `"sh '$POLARIS_SETUP_FILE'"`;
  */
 export const SESSION_BOOT = [
     "set -eu",
+    // A session handed to another agent since (`SWAP_AGENT`) restarts as that
+    // one: the container's own environment still names the first.
+    // Every name the first one was given goes first, so no sign-in of its is
+    // left for the next to find.
+    `if [ -s ${SESSION_ROOT}/claim.env ]; then for name in $(printenv ${ENV_NAMES} || true); do unset "$name"; done; set -a; . ${SESSION_ROOT}/claim.env; set +a; fi`,
     // A container that restarted keeps its /tmp, and with it the flag that said
     // the last agent was up. Left there, a prompt would be typed into the setup.
     `rm -f ${AGENT_READY_FLAG}`,
@@ -2266,6 +2405,51 @@ export const SESSION_BOOT = [
 export const CLAIM_FILE = `${SESSION_ROOT}/claim.env`;
 
 /**
+ * Get the pick in `PREPARE_FILE` ready: its repository checked out where the
+ * session will look for it and its agent installed in the account's home, the
+ * two longest steps left once a message is sent. A pick that changed ends the
+ * one before it. Runs behind the wait, so a claim is never kept waiting for a
+ * preparation it has no use for; the session takes it over in `TAKE_PREPARED`.
+ *
+ * The file goes at once: it holds a clone token.
+ */
+const PREPARE_PICK: readonly string[] = [
+    `mv ${PREPARE_FILE} ${PREPARE_FILE}.taken`,
+    `polaris_key="$(sh -c '. "$1"; printf "%s %s" "$GITHUB_REPOSITORY" "$POLARIS_BASE_REF"; echo; printf %s "$POLARIS_AGENT_BINARY"' sh ${PREPARE_FILE}.taken || true)"`,
+    `if [ -n "$polaris_key" ] && [ "$polaris_key" != "$(cat ${PREPARED}/key 2>/dev/null || true)" ]; then`,
+    ...DROP_PREPARED.map((line) => `  ${line}`),
+    `  mkdir -p ${PREPARED}`,
+    "  (",
+    "    set +eu",
+    `    set -a; . ${PREPARE_FILE}.taken; set +a`,
+    `    rm -f ${PREPARE_FILE}.taken`,
+    `    printf %s "$POLARIS_WORKDIR" > ${PREPARED}/dir`,
+    "    GIT_TERMINAL_PROMPT=0; export GIT_TERMINAL_PROMPT",
+    '    mkdir -p "$(dirname "$POLARIS_WORKDIR")"',
+    '    if [ -n "$GITHUB_REPOSITORY" ]; then',
+    ...CLONE_REPO.map((line) => `      ${line}`),
+    "    fi",
+    // Read back rather than trusted: a clone that stopped halfway leaves files.
+    `    if git -C "$POLARIS_WORKDIR" rev-parse -q --verify HEAD >/dev/null 2>&1; then echo ok; else echo failed; fi > ${PREPARED}/cloned.part`,
+    `    mv ${PREPARED}/cloned.part ${PREPARED}/cloned`,
+    "    unset GIT_AUTH_HEADER",
+    // After the spare's own installs, which write into the same folder.
+    `    while [ -f ${PREINSTALL_PENDING} ]; do sleep 0.2; done`,
+    ...AGENT_ACCOUNT.map((line) => `    ${line}`),
+    ...INSTALL_AGENT.map((line) => `    ${line}`),
+    // What Chat drives the agent through, into the cache it is run from.
+    '    [ -z "$POLARIS_AGENT_WARM" ] || as_agent "$POLARIS_AGENT_WARM" </dev/null || true',
+    `    : > ${PREPARED}/installed`,
+    `  ) > ${PREPARED}.log 2>&1 &`,
+    `  echo $! > ${PREPARED}/pid`,
+    `  ln -sf ${PREPARED}.log ${PREPARED}/log`,
+    `  printf %s "$polaris_key" > ${PREPARED}/key`,
+    "else",
+    `  rm -f ${PREPARE_FILE}.taken`,
+    "fi"
+];
+
+/**
  * What a spare container does: the slow part of a boot first, then wait for a
  * session.
  *
@@ -2283,12 +2467,127 @@ export const CLAIM_FILE = `${SESSION_ROOT}/claim.env`;
  */
 export const SPARE_BOOT = [
     "set -eu",
+    UNDER,
+    // A machine that restarted part-way through a preparation starts it over:
+    // half a clone would otherwise be reopened as somebody's checkout.
+    ...DROP_STALE_PREPARED,
     ...INSTALL_TMUX,
     ...SPARE_PREINSTALL,
-    `while [ ! -s ${CLAIM_FILE} ]; do sleep 0.2; done`,
+    `while [ ! -s ${CLAIM_FILE} ]; do`,
+    `  if [ -s ${PREPARE_FILE} ]; then`,
+    ...PREPARE_PICK.map((line) => `    ${line}`),
+    "  fi",
+    "  sleep 0.2",
+    "done",
     `set -a; . ${CLAIM_FILE}; set +a`,
     ...SESSION_BOOT.split("\n").slice(1)
 ].join("\n");
+
+/** Why a session's agent was not replaced where it runs. */
+export const NOT_SWAPPED = { oldContainer: 6, noClaim: 7 } as const;
+
+/** Whether this container's boot reads `CLAIM_FILE`, so an agent replaced in it
+ *  stays replaced when it restarts: it was claimed from a spare, or it was
+ *  told the names it was given. Neither is true of one from before this. */
+export const SWAPPABLE_CHECK = `{ [ -s ${CLAIM_FILE} ] || printenv ${ENV_NAMES} >/dev/null 2>&1; }`;
+
+/** Whether an agent was ever launched here: before that the checkout and the
+ *  setup are still being made, and cutting them short would leave half of one. */
+export function launchedCheck(stateDir: string): string {
+    return `[ -f ${shellQuote(`${stateDir}/launch.sh`)} ]`;
+}
+
+/** What the outgoing agent left beside the checkout that the next one must not
+ *  read: its conversation, its settings changed mid-session, its sign-in and
+ *  the turns it had not taken. */
+const OUTGOING_AGENT_FILES = [
+    "agent-session-id",
+    "permission-mode",
+    "model",
+    "effort",
+    "prompts",
+    "steer",
+    "turn.txt",
+    "turn.rc",
+    "turn.log",
+    "interrupted",
+    // Chat's pipe, and which of the two held the conversation.
+    "acp",
+    "agent-lock",
+    "terminal-back",
+    "chat-conversation",
+    RUNNER_READY_FILE,
+    CREDENTIALS_FILE,
+    HOOK_ARGS_REFUSED_FILE
+];
+
+/** How long the outgoing agent is given to leave, in tenths of a second. */
+const SWAP_LEAVE_TENTHS = 50;
+
+/**
+ * Hand a running container to another agent: the terminal of the one it has is
+ * closed and the ordinary boot runs again on the same checkout with the next
+ * one's environment, which the caller wrote to `part`. Nothing is pushed,
+ * cloned or installed twice, and work that was never committed stays where it
+ * is.
+ *
+ * Everything that can be refused is refused before the terminal is touched.
+ * The processes are waited for and then ended: an agent still writing its
+ * transcript while the next one starts would be two agents on one checkout.
+ *
+ * A script the caller writes and runs, never an argument: it holds the whole
+ * boot, which is past what an exec takes (`EXEC_ARG_MAX_BYTES`).
+ */
+export function swapAgentScript(stateDir: string, part: string): string {
+    if (!/^[A-Za-z0-9/_.-]+$/.test(part)) throw new Error("That is not a file Polaris wrote.");
+    const boot = SESSION_BOOT.split("\n").slice(0, -1).join("\n");
+    return [
+        "set -u",
+        `[ -s ${part} ] || exit ${NOT_SWAPPED.noClaim}`,
+        `${SWAPPABLE_CHECK} || { rm -f ${part}; exit ${NOT_SWAPPED.oldContainer}; }`,
+        `chmod 0600 ${part} && mv ${part} ${CLAIM_FILE} || exit ${NOT_SWAPPED.noClaim}`,
+        `d=${shellQuote(stateDir)}`,
+        // Everything under its windows, read before they close: what outlives
+        // the terminal's hang-up is no longer found from it.
+        UNDER,
+        // One that ended and was never collected still answers `kill -0`, and
+        // nothing collects it in a container whose first process is `tail`.
+        'running() { grep -q "^State:[[:space:]]*[^ZX[:space:]]" "/proc/$1/status" 2>/dev/null; }',
+        `pids="$(for p in $(tmux list-panes -a -F '#{pane_pid}' 2>/dev/null); do echo "$p"; under "$p"; done)"`,
+        // The whole server: one left running would hand its own, older
+        // environment to every window opened later.
+        "tmux kill-server 2>/dev/null || true",
+        "tries=0",
+        "while :; do",
+        '  alive=""',
+        '  for pid in $pids; do if running "$pid"; then alive="$alive $pid"; fi; done',
+        '  [ -n "$alive" ] || break',
+        "  tries=$((tries + 1))",
+        '  if [ "$tries" -eq 1 ]; then kill -TERM $alive 2>/dev/null || true; fi',
+        `  if [ "$tries" -ge ${SWAP_LEAVE_TENTHS} ]; then kill -KILL $alive 2>/dev/null || true; break; fi`,
+        "  sleep 0.1",
+        "done",
+        ...OUTGOING_AGENT_FILES.map((file) => `rm -rf "$d/${file}"`),
+        // A session that began as a fork opened its parent's conversation once
+        // already; this one is handed its own.
+        ': > "$d/forked"',
+        boot
+    ].join("\n");
+}
+
+/** An environment as `CLAIM_FILE` holds it. */
+export function claimFileBody(env: Readonly<Record<string, string>>): string {
+    return `${Object.entries(env)
+        .map(([key, value]) => `${key}=${shellQuote(value)}`)
+        .join("\n")}\n`;
+}
+
+/** `env` with the list of its own names, which is what lets a later agent's
+ *  boot take every one of them away. */
+export function withEnvNames(env: Readonly<Record<string, string>>): Record<string, string> {
+    const names = Object.keys(env).filter((name) => ENV_NAME.test(name) && name !== "PATH");
+    return { ...env, [ENV_NAMES]: names.join(" ") };
+}
 
 /**
  * What makes one session on an enrolled server its own, prepended to every

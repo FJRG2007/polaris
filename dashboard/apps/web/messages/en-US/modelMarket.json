@@ -395,5 +395,19 @@
         "deprecated": "Deprecated",
         "providers": "Available on {count} providers",
         "more": "Show more"
+    },
+    "place": {
+        "title": "Models shown",
+        "ready": "Ready to use",
+        "all": "All models",
+        "install": "To install",
+        "hint": {
+            "ready": "Models your connected providers already serve",
+            "all": "Every model in the catalogs",
+            "install": "Open models you can download to a computer or a server"
+        },
+        "none": "None of your providers serves a model yet.",
+        "connect": "Connect a provider",
+        "seeAll": "See all models"
     }
 }

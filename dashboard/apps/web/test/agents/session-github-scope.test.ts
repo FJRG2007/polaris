@@ -117,7 +117,9 @@ describe("the credential helper", () => {
 describe("the boot script and GitHub", () => {
     it("drops the clone header from the checkout's config and installs the helper", () => {
         const setup = commands.SESSION_SETUP;
-        expect(setup).toContain("git config --unset-all http.extraHeader || true");
+        expect(setup).toContain(
+            'git -C "$POLARIS_WORKDIR" config --unset-all http.extraHeader || true'
+        );
         expect(setup).toContain(
             'git config credential.https://github.com.helper "!sh \\"$POLARIS_STATE_DIR/git-credential.sh\\""'
         );
