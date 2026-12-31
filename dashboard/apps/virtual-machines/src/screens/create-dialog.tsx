@@ -9,13 +9,26 @@
 import { useVmT } from "./i18n";
 import * as actions from "../actions/machines";
 import { useEffect, useMemo, useState } from "react";
+import { waitLabel } from "./settings-tab";
 import type { ConnectionView } from "../lib/service";
-import { CATALOG, catalogEntry, createSchema, isoImportSchema, LIMITS } from "../model/catalog";
+import { CATALOG, catalogEntry, createSchema, IDLE_CHOICES, isoImportSchema, LIMITS } from "../model/catalog";
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, Select, Switch } from "@polaris/ui";
 
 type IsoState = { volumes: { name: string; sizeBytes: number | null }[]; imports: { id: string; name: string; status: string; failed: boolean }[] };
 
-export function CreateDialog({ connection, onClose, onCreated }: { connection: ConnectionView; onClose: () => void; onCreated: () => void | Promise<void> }) {
+export function CreateDialog({
+    connection,
+    connections,
+    onPick,
+    onClose,
+    onCreated
+}: {
+    connection: ConnectionView;
+    connections: readonly ConnectionView[];
+    onPick: (connection: ConnectionView) => void;
+    onClose: () => void;
+    onCreated: () => void | Promise<void>;
+}) {
     const t = useVmT();
     const [image, setImage] = useState(CATALOG[0]!.id);
     const entry = catalogEntry(image)!;
@@ -26,6 +39,7 @@ export function CreateDialog({ connection, onClose, onCreated }: { connection: C
     const [diskGiB, setDiskGiB] = useState(entry.diskGiB);
     const [isoVolume, setIsoVolume] = useState("");
     const [tpm, setTpm] = useState(true);
+    const [idleMinutes, setIdleMinutes] = useState<number | null>(null);
     const [productKey, setProductKey] = useState("");
     const [kmsHost, setKmsHost] = useState("");
     const [iso, setIso] = useState<IsoState | null>(null);
@@ -46,13 +60,13 @@ export function CreateDialog({ connection, onClose, onCreated }: { connection: C
         const answer = await actions.isoAction(connection.id);
         if (!answer.ok) return setError(answer.error);
         setIso({ volumes: answer.volumes, imports: answer.imports });
-        setIsoVolume((current) => current || (answer.volumes[0]?.name ?? ""));
+        setIsoVolume((current) => (answer.volumes.some((one) => one.name === current) ? current : (answer.volumes[0]?.name ?? "")));
     };
 
     useEffect(() => {
         if (windows) void loadIso();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [windows]);
+    }, [windows, connection.id]);
 
     const input = {
         connectionId: connection.id,
@@ -64,6 +78,7 @@ export function CreateDialog({ connection, onClose, onCreated }: { connection: C
         diskGiB,
         tpm,
         start: true,
+        ...(idleMinutes ? { idleMinutes } : {}),
         ...(windows && isoVolume ? { isoVolume } : {}),
         ...(windows && productKey.trim() ? { productKey } : {}),
         ...(windows && kmsHost.trim() ? { kmsHost } : {})
@@ -104,6 +119,17 @@ export function CreateDialog({ connection, onClose, onCreated }: { connection: C
                     <DialogDescription className="truncate">{t("create.on", { name: connection.name })}</DialogDescription>
                 </DialogHeader>
                 <div className="flex flex-col gap-4">
+                    {connections.length > 1 && (
+                        <label className="flex flex-col gap-1 text-sm">
+                            <span>{t("connections.pick")}</span>
+                            <Select
+                                value={connection.id}
+                                onValueChange={(value) => onPick(connections.find((one) => one.id === value) ?? connection)}
+                                aria-label={t("connections.pick")}
+                                options={connections.map((one) => ({ value: one.id, label: one.name }))}
+                            />
+                        </label>
+                    )}
                     <label className="flex flex-col gap-1 text-sm">
                         <span>{t("create.image")}</span>
                         <Select
@@ -153,6 +179,16 @@ export function CreateDialog({ connection, onClose, onCreated }: { connection: C
                         </label>
                     </div>
                     {!check.success && (fieldError("cpus") || fieldError("memoryMiB") || fieldError("diskGiB")) && <p className="text-sm text-danger-ink">{t("create.sizeRule")}</p>}
+                    <label className="flex flex-col gap-1 text-sm">
+                        <span>{t("settings.idle")}</span>
+                        <Select
+                            value={idleMinutes === null ? "never" : String(idleMinutes)}
+                            onValueChange={(value) => setIdleMinutes(value === "never" ? null : Number(value))}
+                            aria-label={t("settings.idle")}
+                            options={[{ value: "never", label: t("settings.never") }, ...IDLE_CHOICES.map((one) => ({ value: String(one), label: waitLabel(t, one) }))]}
+                        />
+                        <span className="text-xs text-muted-foreground">{t("settings.idleHint")}</span>
+                    </label>
                     {windows && (
                         <section className="flex flex-col gap-3 rounded-md border border-border p-3">
                             <h3 className="text-sm font-medium">{t("windows.title")}</h3>

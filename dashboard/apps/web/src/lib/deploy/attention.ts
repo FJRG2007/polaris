@@ -1,6 +1,6 @@
 /**
  * What on a service needs somebody to look at it: its last deploy failed, one of
- * its addresses is down, or a scheduled job's last run failed.
+ * its addresses is down, a scheduled job's last run failed, or it keeps going down.
  *
  * One definition for every place that draws the dot - the service's own tabs and
  * the project's section rail - so they never disagree about whether a service is
@@ -15,7 +15,11 @@ export interface ServiceAttention {
     domainDown: boolean;
     /** An enabled scheduled job whose last run failed or timed out. */
     cronFailing: boolean;
+    /** It keeps going down, or went down and nothing started it again. */
+    crashing: boolean;
 }
+
+export type AttentionReason = keyof ServiceAttention;
 
 /** Deployment states that end a deploy that did not ship. */
 export const FAILED_DEPLOY_STATUSES: readonly string[] = ["failed", "rolled_back"];
@@ -25,15 +29,14 @@ export const FAILED_CRON_STATUSES: readonly string[] = ["failed", "timed_out"];
 
 /** Whether anything on the service needs a look. */
 export function needsAttention(attention: ServiceAttention | null | undefined): boolean {
-    return Boolean(attention && (attention.deployFailed || attention.domainDown || attention.cronFailing));
+    return attentionReasons(attention).length > 0;
 }
 
-/** The same, as the words a tooltip says. */
-export function attentionReasons(attention: ServiceAttention | null | undefined): string[] {
+/** The same, as the reasons a tooltip words, the most pressing first. */
+export function attentionReasons(
+    attention: ServiceAttention | null | undefined
+): AttentionReason[] {
     if (!attention) return [];
-    return [
-        attention.deployFailed ? "last deploy failed" : null,
-        attention.domainDown ? "an address is down" : null,
-        attention.cronFailing ? "a scheduled job is failing" : null
-    ].filter((reason): reason is string => reason !== null);
+    const order: AttentionReason[] = ["crashing", "deployFailed", "domainDown", "cronFailing"];
+    return order.filter((reason) => attention[reason]);
 }

@@ -10,6 +10,7 @@ import * as polls from "./deploy-polls";
 import { PATH_PORTS } from "@/lib/private-paths/ports";
 import { formatBytes } from "@polaris/core";
 import type { ProjectApp } from "./deploy-view";
+import { MoveForecastNote } from "./move-forecast";
 import { SaveBar, SettingsCard } from "./settings-kit";
 import { useConfirm } from "@/components/confirm-dialog";
 import { ServerPicker } from "@/components/server-picker";
@@ -32,7 +33,7 @@ const SETTLING_MS = 30_000;
 /** Refusals somebody can go past by giving up the old copy and its files. */
 const WITHOUT_FILES: readonly MoveRefusal[] = ["swarm", "compose-file", "old-server-away"];
 
-function isWorking(move: ServerMoveView | null): boolean {
+export function isWorking(move: ServerMoveView | null): boolean {
     return move !== null && !["settling", "finished", "failed"].includes(move.state);
 }
 
@@ -42,7 +43,8 @@ export function MoveStatus({
     pending
 }: {
     move: ServerMoveView;
-    onFinish: () => void;
+    /** Absent where nothing is waited for: a database has no addresses to change. */
+    onFinish?: () => void;
     pending: boolean;
 }) {
     const t = useTranslations("deployService");
@@ -93,11 +95,13 @@ export function MoveStatus({
                         {t("server.move.replaced", { names: move.replaced.join(", ") })}
                     </p>
                 ) : null}
-                <div>
-                    <Button variant="secondary" size="sm" disabled={pending} onClick={onFinish}>
-                        {t("server.move.finishNow")}
-                    </Button>
-                </div>
+                {onFinish ? (
+                    <div>
+                        <Button variant="secondary" size="sm" disabled={pending} onClick={onFinish}>
+                            {t("server.move.finishNow")}
+                        </Button>
+                    </div>
+                ) : null}
             </div>
         );
     }
@@ -141,6 +145,8 @@ export function MoveStatus({
     );
 }
 
+const SERVER_CARD = "service-server";
+
 export function ServerSection({ app, onChanged }: { app: ProjectApp; onChanged: () => void }) {
     const t = useTranslations("deployService");
     const [confirm, confirmDialog] = useConfirm();
@@ -171,6 +177,15 @@ export function ServerSection({ app, onChanged }: { app: ProjectApp; onChanged: 
         setServerId(app.serverId);
         setServerName(app.serverName);
     }, [app.serverId, app.serverName]);
+
+    // "Move to another server" on the service's menu opens the settings here.
+    useEffect(() => {
+        const url = new URL(window.location.href);
+        if (url.searchParams.get("at") !== "server") return;
+        url.searchParams.delete("at");
+        window.history.replaceState(null, "", url);
+        document.getElementById(SERVER_CARD)?.scrollIntoView?.({ block: "start" });
+    }, []);
 
     const changed = serverId !== app.serverId;
     const target = serverName || t("server.fallback");
@@ -219,6 +234,7 @@ export function ServerSection({ app, onChanged }: { app: ProjectApp; onChanged: 
 
     return (
         <SettingsCard
+            id={SERVER_CARD}
             entry="server"
             title={t("server.label")}
             description={t("kit.serverShort")}
@@ -247,6 +263,9 @@ export function ServerSection({ app, onChanged }: { app: ProjectApp; onChanged: 
                     includeLocal
                     aria-label={t("server.label")}
                 />
+                {changed && !working && !error ? (
+                    <MoveForecastNote kind="service" id={app.id} serverId={serverId} to={target} />
+                ) : null}
                 {move ? (
                     <MoveStatus
                         move={move}

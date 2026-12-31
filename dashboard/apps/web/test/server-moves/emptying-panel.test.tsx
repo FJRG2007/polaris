@@ -32,8 +32,7 @@ const IDLE: EmptyingPanelView = {
     left: 3,
     moved: 0,
     moving: null,
-    stays: [],
-    databases: ["orders"]
+    stays: []
 };
 
 const show = () =>
@@ -45,13 +44,12 @@ afterEach(() => {
     picked = { id: "server-b", name: "Second" };
 });
 
-it("asks before moving everything, and names what stays", async () => {
+it("asks before moving everything", async () => {
     view = IDLE;
     const page = show();
-    expect(page.container.textContent).toContain("Databases stay here: orders.");
     fireEvent.click(page.getByText("pick"));
     fireEvent.click(page.getByRole("button", { name: "Move everything" }));
-    await waitFor(() => page.getByText("Move 3 services to Second?"));
+    await waitFor(() => page.getByText("Move 3 services and databases to Second?"));
     expect(startEmptyingAction).not.toHaveBeenCalled();
     fireEvent.click(page.getAllByRole("button", { name: "Move everything" }).at(-1)!);
     await waitFor(() => expect(startEmptyingAction).toHaveBeenCalledWith("server-a", "server-b"));
@@ -73,8 +71,7 @@ it("shows how far it is, what could not leave and why", async () => {
         left: 2,
         moved: 2,
         moving: "shop",
-        stays: [{ id: "x", name: "legacy", why: "It has its own compose file." }],
-        databases: []
+        stays: [{ id: "x", name: "legacy", why: "It has its own compose file." }]
     };
     const page = show();
     const text = page.container.textContent ?? "";
@@ -89,9 +86,9 @@ it("shows how far it is, what could not leave and why", async () => {
 });
 
 it("says so when nothing is left", () => {
-    view = { ...IDLE, to: { machine: "local", name: "" }, left: 0, moved: 3, databases: [] };
+    view = { ...IDLE, to: { machine: "local", name: "" }, left: 0, moved: 3 };
     const page = show();
-    expect(page.container.textContent).toContain("Every service has left");
+    expect(page.container.textContent).toContain("Everything has left");
     expect(page.queryByRole("progressbar")).toBeNull();
     page.getByRole("button", { name: "Done" });
 });

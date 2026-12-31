@@ -110,7 +110,8 @@
         "from": {
             "cli": "Port {port} on {label}, from the CLI, through {server}",
             "desktop": "Port {port} on {label}, from the desktop app, through {server}",
-            "server": "Port {port} on the server {label}, through {server}"
+            "server": "Port {port} on the server {label}, through {server}",
+            "machine": "Port {port} on {label}, through {server}"
         },
         "firewall": "Visitors reach {protocol} port {port} on {server}. If they cannot, open it in that server's firewall."
     },
@@ -143,7 +144,9 @@
             "never": "Never"
         },
         "share": "Share port",
-        "sharing": "Sharing"
+        "sharing": "Sharing",
+        "machineTitle": "Share a port of {name}",
+        "machineDescription": "The service must listen on more than 127.0.0.1 inside the machine."
     },
     "shareRefusals": {
         "notFound": "This share no longer exists.",

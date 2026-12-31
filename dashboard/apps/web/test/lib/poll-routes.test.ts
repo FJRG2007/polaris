@@ -16,6 +16,7 @@ const actions = vi.hoisted(() => {
         "projectGlanceAction",
         "deployFreshnessAction",
         "imageUpdateAction",
+        "crashAction",
         "listDeploymentsAction",
         "listPromotionsAction",
         "serverEdgeAction",
@@ -132,6 +133,7 @@ const actions = vi.hoisted(() => {
         "overloadAction",
         "emptyingAction",
         "serverMoveAction",
+        "databaseMoveAction",
         "agentHandoffChoicesAction",
         "getTaskDetailAction",
         "getTaskShareAction",
@@ -201,7 +203,8 @@ vi.mock("@/app/(app)/apps/deploy/external-actions", () => ({
 vi.mock("@/app/(app)/apps/deploy/glance-actions", () => ({
     projectGlanceAction: actions.projectGlanceAction,
     deployFreshnessAction: actions.deployFreshnessAction,
-    imageUpdateAction: actions.imageUpdateAction
+    imageUpdateAction: actions.imageUpdateAction,
+    crashAction: actions.crashAction
 }));
 vi.mock("@/app/(app)/apps/deploy/actions", () => ({
     listDeploymentsAction: actions.listDeploymentsAction,
@@ -237,7 +240,8 @@ vi.mock("@/app/(app)/apps/servers/overload-actions", () => ({
     overloadAction: actions.overloadAction
 }));
 vi.mock("@/app/(app)/apps/deploy/server-move-actions", () => ({
-    serverMoveAction: actions.serverMoveAction
+    serverMoveAction: actions.serverMoveAction,
+    databaseMoveAction: actions.databaseMoveAction
 }));
 vi.mock("@/components/agents/sessions/actions", () => ({
     sessionScreenAction: actions.sessionScreenAction,
@@ -520,6 +524,7 @@ const ROUTES: Record<string, () => Promise<{ GET?: Handler; POST?: Handler }>> =
         import("@/app/api/deploy/external-services/status/route"),
     "/api/deploy/projects/glance": () => import("@/app/api/deploy/projects/glance/route"),
     "/api/deploy/freshness": () => import("@/app/api/deploy/freshness/route"),
+    "/api/deploy/crash": () => import("@/app/api/deploy/crash/route"),
     "/api/deploy/image-update": () => import("@/app/api/deploy/image-update/route"),
     "/api/deploy/deployments": () => import("@/app/api/deploy/deployments/route"),
     "/api/deploy/promotions": () => import("@/app/api/deploy/promotions/route"),
@@ -647,6 +652,7 @@ const ROUTES: Record<string, () => Promise<{ GET?: Handler; POST?: Handler }>> =
     "/api/servers/github-keys": () => import("@/app/api/servers/github-keys/route"),
     "/api/servers/leftover-auto-remove": () =>
         import("@/app/api/servers/leftover-auto-remove/route"),
+    "/api/deploy/database-move": () => import("@/app/api/deploy/database-move/route"),
     "/api/deploy/server-move": () => import("@/app/api/deploy/server-move/route"),
     "/api/servers/emptying": () => import("@/app/api/servers/emptying/route"),
     "/api/servers/overload": () => import("@/app/api/servers/overload/route"),
@@ -777,6 +783,13 @@ const CASES: Case[] = [
         ask: async () => (await deploy()).deployFreshness("app-1"),
         action: "deployFreshnessAction",
         args: ["app-1"]
+    },
+    {
+        name: "whether a service keeps going down",
+        path: "/api/deploy/crash",
+        ask: async () => (await deploy()).crash("application", "app-1"),
+        action: "crashAction",
+        args: ["application", "app-1"]
     },
     {
         name: "a service's newer image",
@@ -2171,6 +2184,18 @@ const CASES: Case[] = [
             ).serverOverload("server-1"),
         action: "overloadAction",
         args: ["server-1"]
+    },
+    {
+        name: "how a database's move to another server is going",
+        path: "/api/deploy/database-move",
+        ask: async () =>
+            (
+                await actual<typeof import("@/app/(app)/apps/deploy/deploy-polls")>(
+                    "@/app/(app)/apps/deploy/deploy-polls"
+                )
+            ).databaseMove(ID),
+        action: "databaseMoveAction",
+        args: [ID]
     },
     {
         name: "how a service's move to another server is going",

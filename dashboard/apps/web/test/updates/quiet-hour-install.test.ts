@@ -137,6 +137,8 @@ let status: UpdateStatus;
 const live = vi.hoisted(() => ({ line: false, payment: false, seat: false }));
 const present = (on: boolean) => (on ? { id: "row-1" } : null);
 
+const copyBeforeUpdate = vi.hoisted(() => vi.fn(async () => "copied"));
+vi.mock("@/lib/backups/before-update", () => ({ copyBeforeUpdate }));
 vi.mock("@polaris/db", () => ({
     prisma: {
         setting,

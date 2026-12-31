@@ -9,6 +9,7 @@
  */
 
 import * as engine from "./engine";
+import type { ColorWish } from "./colors";
 import { triviaBank } from "./trivia/bank";
 import * as progress from "../progress/round";
 import type { Level } from "./ai";
@@ -505,6 +506,8 @@ export function openMatch(options: {
     locale?: string;
     /** Everyone playing the wheel on this one device, which starts it at once. */
     names?: readonly string[];
+    /** The color the one opening it plays, where they chose. */
+    color?: ColorWish;
     /** The computer takes every other seat at once: one person's own match. */
     computer?: { level: Level; name: string };
     record?: MatchRecorder;
@@ -534,6 +537,7 @@ export function openMatch(options: {
         match: engine.createMatch(options.kind, {
             quiz: options.quiz,
             rules: options.rules,
+            drawColors: true,
             turns: Boolean(options.names),
             bank:
                 options.kind === "trivia"
@@ -563,7 +567,11 @@ export function openMatch(options: {
         entry.match = started;
     } else if (options.playAs) {
         const id = token();
-        const joined = engine.joinMatch(entry.match, { id, name: options.playAs });
+        const joined = engine.joinMatch(entry.match, {
+            id,
+            name: options.playAs,
+            color: options.color
+        });
         if (joined) {
             entry.match = joined;
             entry.players.set(entry.hostToken, id);
