@@ -106,7 +106,7 @@
         "firefly-maze": {
             "name": "Firefly Maze",
             "summary": "Gather the dew of a hedge maze while the toads hunt you. Alone, together or versus.",
-            "aliases": "pacman, pac, maze, chase, comecocos, laberinto, luciérnagas"
+            "aliases": "maze, chase, comecocos, laberinto, luciérnagas"
         }
     },
     "invite": "Invite to play",
@@ -1521,8 +1521,8 @@
             "eat": "Eat the specks to grow. You can swallow creatures that are clearly smaller than you.",
             "split": "Split to lunge at prey: half of you flies forward and rejoins later. Spit to feed others or push urchins.",
             "hazards": "Urchins burst big creatures into pieces. Whirlpools drain anyone who lingers in them.",
-            "gather": "You are a firefly. Gather every drop of dew to clear the hedge maze.",
-            "toads": "Toads hunt you, each in its own way: one chases, one cuts ahead, one guards, one wanders.",
+            "gather": "You are a firefly and never hover: you fly on until a hedge. Ask for a turn early and it is taken where the way opens. Gather every drop of dew.",
+            "toads": "Toads take turns guarding their corners and hunting: one chases, one cuts ahead, one closes from the other side, one shies away up close.",
             "flare": "A flare frightens the toads for a while, and you can send them back to the pond.",
             "together": "Gather together with others, or take a toad in versus. A star seed is worth extra points."
         },
