@@ -129,7 +129,8 @@ import {
     stepFailed
 } from "./editor-state";
 import { AppSlotView } from "@/components/app-extensions/installed-client";
-import { AssistPrepare, PolarAssist, PolarAutomationMenu } from "../polar-assist";
+import { AssistPrepare, PolarAssist } from "../polar-assist";
+import { PolarHere } from "@/components/polar/polar-here";
 import { usePolarChanges } from "@/lib/polar/tool-changes";
 import { usePolarContext } from "@/components/polar/polar-state";
 
@@ -717,8 +718,13 @@ function Loaded({
                                         <Play aria-hidden="true" />
                                         {t("editor.runNow")}
                                     </Button>
-                                    <PolarAutomationMenu
-                                        automationId={detail.id}
+                                    <PolarHere
+                                        about={{
+                                            kind: "automation",
+                                            id: detail.id,
+                                            name: detail.name
+                                        }}
+                                        prepare={prepare}
                                         disabled={pending}
                                     />
                                     <Button

@@ -185,6 +185,7 @@ import { Suggestion, Suggestions } from "@/components/polar/elements/suggestion"
 import { usePhraseMoment } from "@/components/polar/use-phrase-moment";
 import { useDecorationSeason } from "@/components/seasonal/season-context";
 import * as greeting from "@/lib/polar/greeting";
+import { askGroupOf, asksFor } from "@/lib/polar/screen-asks";
 import { WebSources } from "@/components/polar/elements/sources";
 import { citeSources, isWebTool, sourcesOf, webCallsOf, webStepOf } from "@/lib/polar/web-sources";
 import { answered, answeredNothing, showsFailure, showsNothingYet } from "@/lib/polar/unanswered";
@@ -863,6 +864,8 @@ export function PolarChat({
     const [reopened, setReopened] = useState(false);
     /** Words were handed to this chat by a screen. */
     const handed = useRef(false);
+    /** The record those words are about: it goes with them, not with later messages. */
+    const handedPage = useRef<PageContext | null>(null);
     useEffect(() => {
         if (!asked && !drafted) return;
         // Of several on screen, it is for the one being used.
@@ -875,6 +878,9 @@ export function PolarChat({
         if (asked) setQuote(asked);
         if (drafted) setInput(drafted);
         if (drafted && state?.sendDrafted) setToSend(drafted);
+        handedPage.current = state?.about
+            ? pageContextFrom(pathname, document.title, state.about)
+            : null;
         state?.takeAsked();
         textarea.current?.focus();
     }, [asked, drafted, pane?.focused]);
@@ -962,7 +968,8 @@ export function PolarChat({
 
     /** The page as it goes with the next turn: null with sharing off. */
     const sharedContext = () =>
-        live.current.pageOn || pageOnce.current ? live.current.context : null;
+        handedPage.current ??
+        (live.current.pageOn || pageOnce.current ? live.current.context : null);
     /** The page the message just sent took with it, for its own request only. */
     const pageTurn = useRef<ReturnType<typeof sharedContext>>(null);
 
@@ -979,7 +986,8 @@ export function PolarChat({
                         refine: refining,
                         model: sending?.model ?? null
                     };
-                    const context = live.current.pageOn ? live.current.context : pageTurn.current;
+                    const context =
+                        pageTurn.current ?? (live.current.pageOn ? live.current.context : null);
                     pageTurn.current = null;
                     return {
                         body: {
@@ -1970,6 +1978,7 @@ export function PolarChat({
         if (!message || !("text" in message)) return message;
         const screen = sharedContext();
         pageOnce.current = false;
+        handedPage.current = null;
         pageTurn.current = screen;
         return screen
             ? {
@@ -2582,9 +2591,29 @@ export function PolarChat({
     const greetingNow = moment
         ? greeting.pickGreeting({ ...moment, name: userName, season })
         : null;
+    // Beside a record, what can be asked about it comes first.
+    const record = pageOn ? context?.record : undefined;
+    const recordGroup = askGroupOf(record?.kind);
+    const recordAsks = record?.name && recordGroup ? asksFor(record.kind, false).slice(0, 3) : [];
     const suggestions = (
         <Suggestions>
-            {promptKeys.map((key) => (
+            {recordAsks.map((entry) => {
+                const words = (part: "label" | "draft") =>
+                    t(`here.asks.${recordGroup}.${entry.key}.${part}` as "here.open", {
+                        name: record?.name ?? ""
+                    });
+                return (
+                    <Suggestion
+                        key={entry.key}
+                        suggestion={words("label")}
+                        onClick={() => {
+                            setInput(words("draft"));
+                            textarea.current?.focus();
+                        }}
+                    />
+                );
+            })}
+            {promptKeys.slice(recordAsks.length).map((key) => (
                 <Suggestion
                     key={key}
                     suggestion={t(`suggestions.${key}` as "suggestions.tools")}

@@ -529,6 +529,99 @@
         "uploading": "Uploading {name}",
         "notSentYet": "Not sent yet"
     },
+    "here": {
+        "open": "Ask Polar",
+        "send": "Send",
+        "placeholder": "Ask about {name}",
+        "asks": {
+            "game": {
+                "status": {
+                    "label": "How is it doing?",
+                    "draft": "How is {name} doing, and who is playing?"
+                },
+                "problems": {
+                    "label": "Look for problems",
+                    "draft": "Check {name} for errors or lag, and tell me what to do"
+                },
+                "backup": {
+                    "label": "Back it up now",
+                    "draft": "Make a backup of {name} now"
+                },
+                "restart": {
+                    "label": "Restart it in 10 minutes",
+                    "draft": "Restart {name} in 10 minutes and warn the players"
+                },
+                "announce": {
+                    "label": "Tell the players something",
+                    "draft": "Announce to the players on {name}: "
+                }
+            },
+            "app": {
+                "status": {
+                    "label": "How is it doing?",
+                    "draft": "How is {name} doing?"
+                },
+                "problems": {
+                    "label": "Look for problems",
+                    "draft": "Check {name} for errors, and tell me what to do"
+                },
+                "explain": {
+                    "label": "Explain what it can do",
+                    "draft": "What can I do with {name}?"
+                }
+            },
+            "automation": {
+                "explain": {
+                    "label": "Explain what it does",
+                    "draft": "Explain what the automation {name} does, step by step"
+                },
+                "improve": {
+                    "label": "Improve it",
+                    "draft": "Improve the automation {name}"
+                },
+                "fix": {
+                    "label": "Fix what went wrong",
+                    "draft": "Find and fix what is wrong with the automation {name}"
+                },
+                "change": {
+                    "label": "Change it",
+                    "draft": "Change the automation {name} so that "
+                }
+            },
+            "project": {
+                "status": {
+                    "label": "How is it doing?",
+                    "draft": "How are the services of {name} doing?"
+                },
+                "problems": {
+                    "label": "Look for problems",
+                    "draft": "Read the logs of {name} and explain any error"
+                },
+                "deploy": {
+                    "label": "Deploy it again",
+                    "draft": "Deploy {name} again and tell me when it is up"
+                },
+                "domain": {
+                    "label": "Add a domain",
+                    "draft": "Add this domain to {name}: "
+                }
+            },
+            "server": {
+                "status": {
+                    "label": "How is it doing?",
+                    "draft": "How is the server {name} doing?"
+                },
+                "space": {
+                    "label": "See what fills the disk",
+                    "draft": "What is using the disk on {name}, and what can go?"
+                },
+                "updates": {
+                    "label": "Check for updates",
+                    "draft": "Does {name} have updates pending?"
+                }
+            }
+        }
+    },
     "suggestions": {
         "page": "What's on this page?",
         "tools": "What can you do here?",

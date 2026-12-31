@@ -145,14 +145,15 @@ export function RecipeCard({ view }: { view: RecipeView }) {
                             id={`${base}-${index}`}
                             className="mt-0.5"
                             checked={have.has(index)}
-                            onCheckedChange={(on) =>
+                            onChange={(event) => {
+                                const on = event.target.checked;
                                 setHave((current) => {
                                     const next = new Set(current);
                                     if (on) next.add(index);
                                     else next.delete(index);
                                     return next;
-                                })
-                            }
+                                });
+                            }}
                         />
                         <label htmlFor={`${base}-${index}`} className={cn("min-w-0 break-words text-foreground", have.has(index) && "text-muted-foreground line-through")}>
                             {item.amount !== undefined ? (
