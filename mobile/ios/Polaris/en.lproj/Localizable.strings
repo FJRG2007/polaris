@@ -1,5 +1,5 @@
 "server.title" = "Connect to your Polaris";
-"server.hint" = "The address you open Polaris at in a browser.";
+"server.hint" = "Scan its QR, type its address or import a list.";
 "server.connect" = "Connect";
 "server.invalid" = "That isn't a web address. Type it as you would in a browser.";
 "server.notPolaris" = "That address answers, but it isn't Polaris.";
@@ -13,9 +13,9 @@
 "dialog.ok" = "OK";
 "dialog.cancel" = "Cancel";
 "page.retrying" = "Trying again on its own as soon as it answers.";
-"server.scanHint" = "Polaris on your computer: open its servers QR and point this iPhone's camera at it to add them all.";
+"server.scanHint" = "On a computer signed in to Polaris, open Account > Downloads and choose iOS: the QR is there. The desktop app's servers QR works too.";
 "hosts.title" = "Your Polaris servers";
-"hosts.scanHint" = "Each one is signed in on its own. To add the servers from Polaris on your computer, point the camera at its servers QR.";
+"hosts.scanHint" = "Each one is signed in on its own. Add more by scanning a QR, typing the address or importing a list.";
 "link.invalid" = "That link isn't one Polaris can open.";
 "link.hostsInvalid" = "That code doesn't hold any Polaris servers.";
 "link.hostsAdded" = "Added %d servers.";
@@ -47,3 +47,12 @@
 "update.body" = "Your Polaris has a newer version of this app, or its signature is about to expire.";
 "update.later" = "Later";
 "update.open" = "Open the install page";
+"server.scan" = "Scan the QR from Account > Downloads";
+"server.type" = "Or type the address you open Polaris at";
+"server.import" = "Import a server list";
+"server.importFile" = "Choose a file";
+"server.importPaste" = "Paste the copied code";
+"scan.hint" = "Point the camera at the QR code.";
+"scan.denied" = "Polaris has no access to the camera. Allow it in Settings to scan.";
+"scan.openSettings" = "Open Settings";
+"scan.noCamera" = "This device has no camera Polaris can use.";

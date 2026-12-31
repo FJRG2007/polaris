@@ -59,7 +59,7 @@ targets:
           - IBMPlexSans-Regular.ttf
           - IBMPlexSans-Medium.ttf
           - IBMPlexSans-SemiBold.ttf
-        NSCameraUsageDescription: Polaris uses the camera in calls you join.
+        NSCameraUsageDescription: Polaris uses the camera in calls you join and to scan the QR code that adds your server.
         NSMicrophoneUsageDescription: Polaris uses the microphone in calls you join.
         NSLocationWhenInUseUsageDescription: Polaris shares your location in a chat only when you send it.
         NSPhotoLibraryAddUsageDescription: Polaris saves the pictures you download to your library.
