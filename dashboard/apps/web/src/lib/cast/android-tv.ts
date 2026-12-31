@@ -667,7 +667,6 @@ export async function openRemote(
             write(remoteMessage.voiceEnd(session));
         },
         voiceSession: () => voice,
-        alive,
         close: () => socket.destroy()
     };
 }

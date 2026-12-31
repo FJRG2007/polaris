@@ -282,7 +282,11 @@ export async function watchMatterNode(
         }
         const decoder = new TextDecoder();
         let buffered = "";
-        for await (const chunk of response.body) {
+        // Read through a reader: the web app's DOM types give a body no async iterator.
+        const reader = response.body.getReader();
+        for (;;) {
+            const { done, value: chunk } = await reader.read();
+            if (done) break;
             clearTimeout(timer);
             timer = setTimeout(() => quiet.abort(), silenceMs);
             const lines = (buffered + decoder.decode(chunk, { stream: true })).split("\n");
