@@ -22,7 +22,12 @@ const digest = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 export const digestsSchema = z.object({ cpu: digest, cuda: digest, vulkan: digest, rocm: digest });
 export type Digests = z.infer<typeof digestsSchema>;
 
+/** The release's files with the SHA-256 GitHub lists, by name. */
+export const assetsSchema = z.record(z.string(), z.string().regex(/^[0-9a-f]{64}$/));
+export type Assets = z.infer<typeof assetsSchema>;
+
 export interface EngineRelease {
+    readonly assets?: Assets;
     readonly build: string;
     readonly digests: Digests;
     readonly publishedAt: Date;
@@ -59,12 +64,27 @@ const releaseListSchema = z.array(
         tag_name: z.string(),
         draft: z.boolean(),
         prerelease: z.boolean(),
-        published_at: z.string().nullable()
+        published_at: z.string().nullable(),
+        assets: z
+            .array(z.object({ name: z.string(), digest: z.string().nullable().optional() }))
+            .optional()
     })
 );
 
+function assetsOf(list: readonly { name: string; digest?: string | null }[] = []): Assets {
+    return Object.fromEntries(
+        list.flatMap((asset) => {
+            const found = /^sha256:([0-9a-f]{64})$/.exec(asset.digest ?? "");
+            return found ? [[asset.name, found[1]!]] : [];
+        })
+    );
+}
+
 /** The builds GitHub's release list names that are old enough to take, newest first. */
-export function readReleaseList(body: unknown, now: number): { build: string; publishedAt: Date }[] {
+export function readReleaseList(
+    body: unknown,
+    now: number
+): { build: string; publishedAt: Date; assets: Assets }[] {
     const parsed = releaseListSchema.safeParse(body);
     if (!parsed.success) return [];
     return parsed.data
@@ -73,7 +93,7 @@ export function readReleaseList(body: unknown, now: number): { build: string; pu
             if (!BUILD.test(release.tag_name) || !release.published_at) return [];
             const publishedAt = new Date(release.published_at);
             return now - publishedAt.getTime() >= SOAK_MS
-                ? [{ build: release.tag_name, publishedAt }]
+                ? [{ build: release.tag_name, publishedAt, assets: assetsOf(release.assets) }]
                 : [];
         })
         .sort((a, b) => buildNumber(b.build) - buildNumber(a.build));

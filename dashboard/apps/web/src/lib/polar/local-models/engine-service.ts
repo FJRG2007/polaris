@@ -25,6 +25,7 @@ const KEPT = 20;
 interface ReleaseRow {
     build: string;
     digests: unknown;
+    assets?: unknown;
     publishedAt: Date;
 }
 interface ChannelRow {
@@ -41,6 +42,7 @@ export interface Benchmark {
     tokensPerSecond: number;
     ttftMs: number;
     measuredAt: Date;
+    memoryBytes?: number | null;
 }
 
 /** The three tables of this migration, typed here until the client is generated. */
@@ -67,9 +69,16 @@ export async function knownReleases(): Promise<releases.EngineRelease[]> {
     });
     return rows.flatMap((row) => {
         const digests = releases.digestsSchema.safeParse(row.digests);
-        return digests.success
-            ? [{ build: row.build, digests: digests.data, publishedAt: row.publishedAt }]
-            : [];
+        if (!digests.success) return [];
+        const assets = releases.assetsSchema.safeParse(row.assets ?? {});
+        return [
+            {
+                build: row.build,
+                digests: digests.data,
+                publishedAt: row.publishedAt,
+                assets: assets.success ? assets.data : {}
+            }
+        ];
     });
 }
 
@@ -121,7 +130,12 @@ export async function checkEngineReleases(
         }
         const digests = await digestsOf(candidate.build, token, fetcher);
         if (!digests) continue;
-        const data = { digests, publishedAt: candidate.publishedAt, checkedAt: new Date(now) };
+        const data = {
+            digests,
+            assets: candidate.assets,
+            publishedAt: candidate.publishedAt,
+            checkedAt: new Date(now)
+        };
         await db().polarEngineRelease.upsert({
             where: { build: candidate.build },
             create: { build: candidate.build, ...data },
@@ -132,20 +146,22 @@ export async function checkEngineReleases(
     return { found: null };
 }
 
+const keyOf = (engineId: string) => ({ engineId_runtime: { engineId, runtime: "llamacpp" } });
+
 export async function channelOf(engineId: string): Promise<releases.EngineChannel> {
-    const row = await db().polarEngineChannel.findUnique({ where: { engineId } });
+    const row = await db().polarEngineChannel.findUnique({ where: keyOf(engineId) });
     if (!row) return releases.DEFAULT_CHANNEL;
     const policy = releases.ENGINE_POLICIES.find((entry) => entry === row.policy) ?? "auto";
     return { ...row, policy };
 }
 
-async function saveChannel(
+export async function saveChannel(
     engineId: string,
     data: Partial<releases.EngineChannel>
 ): Promise<void> {
     const write = { ...data, ...(data.badBuilds ? { badBuilds: [...data.badBuilds] } : {}) };
     await db().polarEngineChannel.upsert({
-        where: { engineId },
+        where: keyOf(engineId),
         create: { engineId, ...write },
         update: write
     });

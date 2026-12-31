@@ -5,6 +5,7 @@ CREATE TABLE "PolarEngineRelease" (
     "build" TEXT NOT NULL,
     "digests" JSONB NOT NULL,
     "publishedAt" TIMESTAMP(3) NOT NULL,
+    "assets" JSONB,
     "checkedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "PolarEngineRelease_pkey" PRIMARY KEY ("build")
@@ -12,6 +13,7 @@ CREATE TABLE "PolarEngineRelease" (
 
 CREATE TABLE "PolarEngineChannel" (
     "engineId" UUID NOT NULL,
+    "runtime" TEXT NOT NULL DEFAULT 'llamacpp',
     "policy" TEXT NOT NULL DEFAULT 'auto',
     "build" TEXT,
     "previousBuild" TEXT,
@@ -19,7 +21,7 @@ CREATE TABLE "PolarEngineChannel" (
     "change" TEXT,
     "changedAt" TIMESTAMP(3),
 
-    CONSTRAINT "PolarEngineChannel_pkey" PRIMARY KEY ("engineId")
+    CONSTRAINT "PolarEngineChannel_pkey" PRIMARY KEY ("engineId", "runtime")
 );
 
 CREATE TABLE "PolarEngineBenchmark" (
@@ -28,6 +30,7 @@ CREATE TABLE "PolarEngineBenchmark" (
     "build" TEXT NOT NULL,
     "tokensPerSecond" DOUBLE PRECISION NOT NULL,
     "ttftMs" INTEGER NOT NULL,
+    "memoryBytes" DOUBLE PRECISION,
     "measuredAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "PolarEngineBenchmark_pkey" PRIMARY KEY ("engineId", "tag", "build")
@@ -46,3 +49,15 @@ CREATE TABLE "PolarCompareVote" (
 );
 
 CREATE INDEX "PolarCompareVote_userId_createdAt_idx" ON "PolarCompareVote"("userId", "createdAt");
+
+-- Who may use one model of a model server. No row: whoever may use server models.
+CREATE TABLE "PolarModelAccess" (
+    "engineId" UUID NOT NULL,
+    "tag" TEXT NOT NULL,
+    "principalType" TEXT NOT NULL,
+    "principalId" UUID NOT NULL,
+
+    CONSTRAINT "PolarModelAccess_pkey" PRIMARY KEY ("engineId", "tag", "principalType", "principalId")
+);
+
+CREATE INDEX "PolarModelAccess_principalType_principalId_idx" ON "PolarModelAccess"("principalType", "principalId");

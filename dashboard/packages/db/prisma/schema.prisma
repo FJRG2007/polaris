@@ -20276,18 +20276,22 @@ model PolarEngineRelease {
     build       String   @id
     digests     Json
     publishedAt DateTime
+    assets      Json?
     checkedAt   DateTime @default(now())
 }
 
 // Which llama.cpp build one model server runs, and how it moves to a newer one.
 model PolarEngineChannel {
-    engineId      String    @id @db.Uuid
+    engineId      String    @db.Uuid
+    runtime       String    @default("llamacpp")
     policy        String    @default("auto")
     build         String?
     previousBuild String?
     badBuilds     String[]  @default([])
     change        String?
     changedAt     DateTime?
+
+    @@id([engineId, runtime])
 }
 
 // What one model measured on one server with one build.
@@ -20297,9 +20301,21 @@ model PolarEngineBenchmark {
     build           String
     tokensPerSecond Float
     ttftMs          Int
+    memoryBytes     Float?
     measuredAt      DateTime @default(now())
 
     @@id([engineId, tag, build])
+}
+
+// Who may use one model of a model server. No row: whoever may use server models.
+model PolarModelAccess {
+    engineId      String @db.Uuid
+    tag           String
+    principalType String
+    principalId   String @db.Uuid
+
+    @@id([engineId, tag, principalType, principalId])
+    @@index([principalType, principalId])
 }
 
 // A Hugging Face download onto a model server, kept so a restart of the
