@@ -2591,8 +2591,10 @@ async function splitOptionLines(
     });
     const optionIds = readModifiers(dish.modifiers).flatMap((m) => (m.id ? [m.id] : []));
     for (const child of children) {
-        const goes = leavingShare(child.quantity, moving, dish.quantity);
-        if (goes === 0) continue;
+        // Part of the dish stays, so at least one of each of its options stays with it.
+        const share = leavingShare(child.quantity, moving, dish.quantity);
+        const goes = Math.min(share, child.quantity - 1);
+        if (goes <= 0) continue;
         const option = optionIds.find((id) => childId(dish.id, id) === child.id);
         await tx.hospitalityOrderLine.update({
             where: { id: child.id },
