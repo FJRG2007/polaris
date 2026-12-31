@@ -3,7 +3,8 @@
 //! The installer used to be run only by "Update and relaunch", and the download
 //! was remembered only in memory, so anyone who never clicked it stayed on the
 //! version they first installed. The next ordinary launch installs it instead,
-//! before any session exists to interrupt.
+//! before any session exists to interrupt, and
+//! quitting installs it without reopening the app.
 
 use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
@@ -62,12 +63,22 @@ pub fn record(dir: &Path, version: &str, installer: &Path, sha256: &str) -> io::
 /// out. `None` when there is none, it is not newer than `current`, it was
 /// already tried, or the file is no longer the one that was published.
 pub fn take_for_launch(dir: &Path, current: &str) -> Option<PendingUpdate> {
+    take(dir, current, false)
+}
+
+/// The update to install as the app quits. A failed attempt is retried here,
+/// where it delays and interrupts nothing.
+pub fn take_for_quit(dir: &Path, current: &str) -> Option<PendingUpdate> {
+    take(dir, current, true)
+}
+
+fn take(dir: &Path, current: &str, retry: bool) -> Option<PendingUpdate> {
     let mut pending = read(dir)?;
     if github::compare_release_tags(&pending.version, current) != Some(Ordering::Greater) {
         forget(dir);
         return None;
     }
-    if pending.attempted {
+    if pending.attempted && !retry {
         return None;
     }
     let published = fs::read(&pending.installer)
