@@ -97,6 +97,7 @@ export function PolarComposer({
     textareaProps,
     marks = [],
     servers,
+    onMake,
     onSubmit,
     header,
     beforeInput,
@@ -133,6 +134,7 @@ export function PolarComposer({
     marks?: readonly PromptHighlight[];
     /** This conversation's connector switches, offered in the "+" menu. */
     servers?: ConversationServers;
+    onMake?: (kind: "image" | "video") => void;
     onSubmit: () => void;
     /** Chips above the box: the page, a reply, an edit. */
     header?: ReactNode;
@@ -289,6 +291,7 @@ export function PolarComposer({
                             }}
                             views={views}
                             servers={servers}
+                            onMake={onMake}
                             registerOpenFiles={registerOpenFiles}
                         />
                         <DictationButton
