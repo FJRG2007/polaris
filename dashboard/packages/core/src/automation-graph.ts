@@ -1977,7 +1977,10 @@ function chain(
     return next;
 }
 
-/** The graph a list view describes. Pure, so the editor and the tests build the same one. */
+/**
+ * The graph a list view describes. Pure, so the editor and the tests build the
+ * same one. A step drawn under two Whens is one node with one set of wires.
+ */
 export function graphFromList(flow: ListFlow): AutomationGraph {
     const nodes: GraphNode[] = [];
     const edges: GraphEdge[] = [];
@@ -1992,8 +1995,8 @@ export function graphFromList(flow: ListFlow): AutomationGraph {
     return {
         schema: 1,
         timeZone: flow.timeZone,
-        nodes,
-        edges,
+        nodes: [...new Map(nodes.map((node) => [node.id, node])).values()],
+        edges: [...new Map(edges.map((edge) => [edgeKey(edge), edge])).values()],
         finally: { entry, onCancel: flow.finallyOnCancel },
         notes: [],
         when: flow.when ?? { kind: "any" }
@@ -2016,6 +2019,94 @@ function sameGraphShape(a: AutomationGraph, b: AutomationGraph): boolean {
         ids(a) === ids(b) &&
         (a.finally.entry ?? "") === (b.finally.entry ?? "")
     );
+}
+
+/** Every node a list draws, nested lists and lanes included, once per row. */
+function listNodes(list: readonly ListStep[]): GraphNode[] {
+    return list.flatMap((step) => [
+        step.node,
+        ...[
+            step.then,
+            step.else,
+            step.body,
+            step.onError,
+            step.always,
+            ...(step.branches ?? []),
+            ...(step.also ?? [])
+        ].flatMap((inner) => (inner ? listNodes(inner) : []))
+    ]);
+}
+
+/** The nodes drawn under more than one When-and-Do, each with the first that draws it. */
+export function sharedListNodes(flow: ListFlow): ReadonlyMap<string, number> {
+    const first = new Map<string, number>();
+    const shared = new Map<string, number>();
+    listBlocks(flow).forEach((block, at) => {
+        for (const { id } of listNodes(block.steps)) {
+            const home = first.get(id);
+            if (home === undefined) first.set(id, at);
+            else if (home !== at) shared.set(id, home);
+        }
+    });
+    return shared;
+}
+
+/**
+ * The graph after one block of a list changed. Where the block shares no step
+ * that is the list laid out again. Where it does, the other blocks still hold the
+ * old copy, so what this block added and removed is applied to the wires as they
+ * were: an edit to a shared step is an edit to the one node, and a step taken out
+ * of this When stays for the others that reach it.
+ */
+export function graphWithListBlock(flow: ListFlow, at: number, next: ListBlock): AutomationGraph {
+    const blocks = listBlocks(flow);
+    const laid = graphFromList(
+        withListBlocks(
+            flow,
+            blocks.map((block, index) => (index === at ? next : block))
+        )
+    );
+    const shared = sharedListNodes(flow);
+    const was = blocks[at];
+    if (!was || !listNodes(was.steps).some((node) => shared.has(node.id))) return laid;
+
+    const alone = (block: ListBlock) =>
+        graphFromList({ ...flow, triggers: block.triggers, steps: block.steps, more: undefined });
+    const before = graphFromList(flow);
+    const old = alone(was);
+    const now = alone(next);
+    const oldKeys = new Set(old.edges.map(edgeKey));
+    const nowKeys = new Set(now.edges.map(edgeKey));
+    const kept = new Set(now.nodes.map((node) => node.id));
+    const elsewhere = new Set(
+        blocks.flatMap((block, index) =>
+            index === at
+                ? []
+                : [...block.triggers, ...listNodes(block.steps)].map((node) => node.id)
+        )
+    );
+    // A node that only left this block keeps its own wires: the others follow them.
+    const gone = (edge: GraphEdge) =>
+        oldKeys.has(edgeKey(edge)) &&
+        !nowKeys.has(edgeKey(edge)) &&
+        !(!kept.has(edge.from.node) && elsewhere.has(edge.from.node));
+    const wires = [
+        ...before.edges.filter((edge) => !gone(edge)),
+        ...now.edges.filter((edge) => !oldKeys.has(edgeKey(edge)))
+    ];
+    const nodes = new Map(before.nodes.map((node) => [node.id, node]));
+    for (const node of now.nodes) nodes.set(node.id, node);
+    const entered = new Set(wires.map((edge) => edge.to.node));
+    for (const node of old.nodes)
+        if (!kept.has(node.id) && !(elsewhere.has(node.id) && entered.has(node.id)))
+            nodes.delete(node.id);
+    return {
+        ...laid,
+        nodes: [...nodes.values()],
+        edges: [...new Map(wires.map((edge) => [edgeKey(edge), edge])).values()].filter(
+            (edge) => nodes.has(edge.from.node) && nodes.has(edge.to.node)
+        )
+    };
 }
 
 /** The node where every branch meets again, or null when they run off the end. */
@@ -2150,6 +2241,18 @@ function walkLane(
     return steps;
 }
 
+/** The first node one block draws twice: two of its own paths meet there. */
+function drawnTwice(flow: ListFlow): string | null {
+    for (const list of [...listBlocks(flow).map((block) => block.steps), flow.finally]) {
+        const seen = new Set<string>();
+        for (const node of listNodes(list)) {
+            if (seen.has(node.id)) return node.id;
+            seen.add(node.id);
+        }
+    }
+    return null;
+}
+
 /** Why the list cannot draw a graph: the node that is the reason, and whether two paths meet there. */
 export interface ListBlocker {
     node: string;
@@ -2182,11 +2285,7 @@ function blockerOf(graph: AutomationGraph, drawn: AutomationGraph | null): ListB
     const inbound = (id: string) => graph.edges.filter((edge) => edge.to.node === id).length;
     const found = (node: string): ListBlocker => ({ node, join: inbound(node) > 1 });
     if (drawn) {
-        const seen = new Set<string>();
-        for (const node of drawn.nodes) {
-            if (seen.has(node.id)) return { node: node.id, join: true };
-            seen.add(node.id);
-        }
+        const seen = new Set(drawn.nodes.map((node) => node.id));
         const edges = new Set(drawn.edges.map(edgeKey));
         const lost = graph.edges.find((edge) => !edges.has(edgeKey(edge)));
         if (lost) return found(lost.from.port === "error" ? lost.from.node : lost.to.node);
@@ -2199,24 +2298,24 @@ function blockerOf(graph: AutomationGraph, drawn: AutomationGraph | null): ListB
 
 /**
  * The list view of a graph, or the node that keeps it on the canvas (two paths
- * meeting, a wire the list has no place for). Checked by rebuilding the graph
+ * of one When meeting, a wire the list has no place for). Checked by rebuilding the graph
  * from the list and comparing, so a list that would save a different graph is
  * never offered.
  */
 export function readList(graph: AutomationGraph): ListReading {
-    const budget = { left: graph.nodes.length * 4 + 4 };
+    const allowance = () => ({ left: graph.nodes.length * 4 + 4 });
     const refused = (drawn: AutomationGraph | null): ListReading => ({
         flow: null,
         blocker: blockerOf(graph, drawn)
     });
     const blocks: ListBlock[] = [];
     for (const { triggers, starts } of entries(graph)) {
-        const steps = walk(graph, starts, null, budget);
+        const steps = walk(graph, starts, null, allowance());
         if (!steps) return refused(null);
         blocks.push({ triggers, steps });
     }
     const entry = graph.finally.entry;
-    const lane = walk(graph, entry ? [entry] : [], null, budget);
+    const lane = walk(graph, entry ? [entry] : [], null, allowance());
     if (!lane) return refused(null);
     const [first, ...more] = blocks;
     const flow: ListFlow = {
@@ -2228,6 +2327,8 @@ export function readList(graph: AutomationGraph): ListReading {
         when: graph.when,
         ...(more.length ? { more } : {})
     };
+    const twice = drawnTwice(flow);
+    if (twice) return { flow: null, blocker: { node: twice, join: true } };
     const drawn = graphFromList(flow);
     return sameGraphShape(drawn, graph) ? { flow, blocker: null } : refused(drawn);
 }

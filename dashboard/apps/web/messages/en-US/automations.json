@@ -68,6 +68,7 @@
         "noTemplates": "No template matches \"{term}\""
     },
     "editor": {
+        "shared": "Also under another When",
         "back": "Automations",
         "save": "Save draft",
         "saved": "Draft saved",

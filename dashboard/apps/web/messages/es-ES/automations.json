@@ -68,6 +68,7 @@
         "noTemplates": "Ninguna plantilla coincide con \"{term}\""
     },
     "editor": {
+        "shared": "También en otro Cuando",
         "back": "Automatizaciones",
         "save": "Guardar",
         "saved": "Guardado",

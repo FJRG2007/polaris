@@ -11,6 +11,10 @@ A scene with two "Run by hand" triggers, each starting several device steps,
 could be edited neither in List ("joins the list cannot draw") nor in Simple
 ("does more than the simple view shows"). Nothing in it joins.
 
+A second automation (six device triggers, each moving two other lights) had the
+same cause: the List refused more than one first step, and Simple more than one
+When.
+
 ## Cause
 
 - `listFromGraph` returned null as soon as the triggers' successors held more
@@ -29,6 +33,8 @@ could be edited neither in List ("joins the list cannot draw") nor in Simple
   backlight and option actions.
 - When a view cannot draw a graph, its notice names the step that is the reason
   and opens the canvas on it.
+- A step two Whens both reach is drawn under each and edited as the one node.
+  Only two paths of the same When meeting keep a graph on the canvas.
 
 A view somebody chose (kept in the browser) is left as it was.
 
