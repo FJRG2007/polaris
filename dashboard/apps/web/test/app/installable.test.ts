@@ -117,6 +117,12 @@ describe("the service worker", () => {
         return { request, kept, offline, seed, message, waits };
     }
 
+    it("never keeps a page answered in a build file's place", async () => {
+        const worker = boot(async () => answer(200));
+        await worker.request("/_next/static/css/app.css", "no-cors");
+        expect(worker.kept()).toEqual([]);
+    });
+
     it("asks a navigation once more after a blip before showing the offline page", async () => {
         for (const path of ["/login", "/notes"]) {
             const page = answer(200);

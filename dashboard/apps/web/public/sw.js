@@ -323,7 +323,11 @@ self.addEventListener("fetch", (event) => {
                     (kept) =>
                         kept ||
                         fetch(event.request).then((answer) => {
-                            if (answer.ok && answer.type === "basic") {
+                            // A page answered in a file's place (a gateway, the edge) is
+                            // never kept: cache first, it would be served for ever.
+                            const type =
+                                (answer.headers && answer.headers.get("content-type")) || "";
+                            if (answer.ok && answer.type === "basic" && !type.includes("text/html")) {
                                 cache
                                     .put(event.request, answer.clone())
                                     .then(() => trimStatic(cache))

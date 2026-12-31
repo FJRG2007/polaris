@@ -13,7 +13,8 @@ import { PhoneRegionProvider, TitleTooltips } from "@polaris/ui";
 import { localeDirection, themeClass } from "@polaris/core";
 import { requestCountry } from "@/lib/request-context";
 import { resolveSession } from "@/lib/session";
-import { CHUNK_RECOVERY_SCRIPT } from "@/lib/stale-build";
+import { chunkRecoveryScript } from "@/lib/stale-build";
+import { TRAIL_CLEAR_SCRIPT } from "@/lib/redirect-loop";
 import { buildStamp } from "@/lib/build-stamp";
 import { INPUT_MODALITY_SCRIPT } from "@/lib/input-modality";
 import { PHONE_APP_SCRIPT } from "@/lib/phone-app-mark";
@@ -101,6 +102,11 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     ]);
 
     const build = buildStamp();
+    const t = await getTranslations("common");
+    const chunkRecovery = chunkRecoveryScript({
+        message: t("rawPage.message"),
+        reload: t("rawPage.reload")
+    });
 
     return (
         <html
@@ -116,7 +122,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             <head>
                 {/* First in the document, so it is listening before any chunk can
                     fail - see recoverMissingChunks. */}
-                <script dangerouslySetInnerHTML={{ __html: CHUNK_RECOVERY_SCRIPT }} />
+                <script dangerouslySetInnerHTML={{ __html: chunkRecovery }} />
+                <script dangerouslySetInnerHTML={{ __html: TRAIL_CLEAR_SCRIPT }} />
                 {/* A tap from a key, so a focus ring follows only the keyboard - see input-modality.ts. */}
                 <script dangerouslySetInnerHTML={{ __html: INPUT_MODALITY_SCRIPT }} />
                 {/* Inside the phone apps, the effects a phone pays for on every frame are dropped - see phone-app-mark.ts. */}

@@ -4,6 +4,10 @@
         "saving": "Guardando...",
         "cancel": "Cancelar"
     },
+    "rawPage": {
+        "message": "Polaris no terminó de cargar. Volviendo a cargarlo...",
+        "reload": "Recargar"
+    },
     "optimistic": {
         "failed": "Ese cambio no se ha guardado. Vuelve a estar como antes.",
         "deleting": "Borrando...",

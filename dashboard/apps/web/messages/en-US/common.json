@@ -4,6 +4,10 @@
         "saving": "Saving...",
         "cancel": "Cancel"
     },
+    "rawPage": {
+        "message": "Polaris did not load completely. Loading it again...",
+        "reload": "Reload"
+    },
     "optimistic": {
         "failed": "That change was not saved. It is back to how it was.",
         "deleting": "Deleting...",

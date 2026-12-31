@@ -20,6 +20,7 @@
 
 // First: its first line is when the bundle began to run.
 import { markStartup, startupMarked, writeStartupLog } from "./startup-log";
+import { forgetTrail } from "./page-render";
 import { join } from "node:path";
 import { pluginShortcutsNow, pluginsSnapshotNow, registerPluginViewScheme, startDevicePlugins, stopDevicePlugins } from "./plugins/electron";
 import { HOST_UPDATE_ACCESS_PATH, hostsRoute, readSettingsProbe, readUpdateAccess, settingsRoute, type HostPageOutcome, type LocalSettingsState, type SettingsPlace, type SettingsProbe } from "@/shared/settings-route";
@@ -1326,7 +1327,11 @@ function start(): void {
             manageHosts: () => void openSettings("hosts"),
             switchServer: (origin) => void switchOrSayWhy(origin),
             back: goBack,
-            reload: () => BrowserWindow.getFocusedWindow()?.webContents.reload(),
+            reload: () => {
+                const contents = BrowserWindow.getFocusedWindow()?.webContents;
+                // A reload somebody asked for is not a redirect the instance should count.
+                if (contents) void forgetTrail(contents).then(() => contents.reload());
+            },
             forgetApiKey: () => {
                 if (current) dropApiKey(current);
                 void dialog.showMessageBox({

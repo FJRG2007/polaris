@@ -53,3 +53,11 @@ export function followHop(
         visits >= LOOP_VISITS || onPath >= LOOP_PATH_VISITS || trail.length + 1 >= LOOP_HOPS;
     return { loop, cookie: loop ? "" : `${now}~${[...trail, here].join(".")}` };
 }
+
+/**
+ * The same forgetting as `RedirectTrail`, as an inline script: a screen whose
+ * scripts never arrived is still a screen that was served and shown, and left to
+ * the component alone its every reload counted as one more redirect, until the
+ * guard page answered for a plain screen (docs/bugs BUG-0524).
+ */
+export const TRAIL_CLEAR_SCRIPT = `addEventListener("load",function(){setTimeout(function(){document.cookie="${TRAIL_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax"},${RENDERED_AFTER_MS})});`;

@@ -10,11 +10,12 @@
 
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import {
-    CHUNK_RECOVERY_SCRIPT,
+    chunkRecoveryScript,
     isStaleBuildError,
     recoverMissingChunks,
     reloadForNewBuild
 } from "@/lib/stale-build";
+import { TRAIL_COOKIE } from "@/lib/redirect-loop";
 
 describe("recognizing an old build", () => {
     it("catches a server action from a build that is gone", () => {
@@ -202,9 +203,109 @@ describe("a page whose scripts never arrived", () => {
     });
 
     it("ships as a script that runs itself", () => {
-        expect(CHUNK_RECOVERY_SCRIPT.startsWith("(")).toBe(true);
-        expect(CHUNK_RECOVERY_SCRIPT.endsWith(")();")).toBe(true);
-        expect(CHUNK_RECOVERY_SCRIPT).toContain("/_next/static/");
+        const script = chunkRecoveryScript({ message: "</script>", reload: "Reload" });
+        expect(script.startsWith("(")).toBe(true);
+        expect(script.endsWith(");")).toBe(true);
+        expect(script).toContain("/_next/static/");
+        expect(script).not.toContain("</script>");
+        // Serialized, it may name nothing outside itself, so the literals are held here.
+        expect(script).toContain(TRAIL_COOKIE);
+    });
+});
+
+describe("a stylesheet that failed before anybody was listening", () => {
+    const reload = vi.fn();
+    const appended: { id: string }[] = [];
+    let onLoad: (() => void) | null = null;
+    let cookie = "";
+
+    function load(options: {
+        rules: number;
+        answer?: { ok: boolean; type: string };
+        safe?: boolean;
+        storage?: ReturnType<typeof sessionStorageStub>;
+    }): void {
+        onLoad = null;
+        appended.length = 0;
+        const element = () => ({ id: "", setAttribute: () => undefined, appendChild: () => undefined });
+        vi.stubGlobal("document", {
+            readyState: "loading",
+            querySelectorAll: () => [
+                {
+                    href: "https://polaris.test/_next/static/css/app.css",
+                    sheet: { cssRules: { length: options.rules } }
+                }
+            ],
+            createElement: element,
+            getElementById: (id: string) => appended.find((one) => one.id === id) ?? null,
+            body: { appendChild: (node: { id: string }) => void appended.push(node) },
+            set cookie(value: string) {
+                cookie = value;
+            }
+        });
+        vi.stubGlobal("window", {
+            sessionStorage: options.storage ?? sessionStorageStub(),
+            location: { reload },
+            polarisMoveCheck: { safe: () => options.safe ?? true },
+            fetch: async () => ({
+                ok: options.answer?.ok ?? false,
+                headers: { get: () => options.answer?.type ?? "text/html" }
+            }),
+            addEventListener: (type: string, listener: () => void) => {
+                if (type === "load") onLoad = listener;
+            }
+        });
+        recoverMissingChunks({ message: "Loading again", reload: "Reload" });
+        onLoad!();
+    }
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+        reload.mockClear();
+        cookie = "";
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+    });
+
+    it("covers the raw page and reloads it, forgetting the redirect trail", async () => {
+        load({ rules: 0 });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(appended.map((one) => one.id)).toEqual(["polaris-raw-cover"]);
+        await vi.advanceTimersByTimeAsync(1500);
+        expect(reload).toHaveBeenCalledTimes(1);
+        expect(cookie).toContain(`${TRAIL_COOKIE}=; `);
+    });
+
+    it("leaves a page whose styles arrived alone, an empty stylesheet included", async () => {
+        load({ rules: 12 });
+        await vi.advanceTimersByTimeAsync(5000);
+        load({ rules: 0, answer: { ok: true, type: "text/css; charset=utf-8" } });
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(reload).not.toHaveBeenCalled();
+        expect(appended).toEqual([]);
+    });
+
+    it("never covers or reloads over unsaved work", async () => {
+        load({ rules: 0, safe: false });
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(reload).not.toHaveBeenCalled();
+        expect(appended).toEqual([]);
+    });
+
+    it("keeps trying once a minute when the quick reloads did not cure it", async () => {
+        const storage = sessionStorageStub();
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+            load({ rules: 0, storage });
+            await vi.advanceTimersByTimeAsync(1500);
+        }
+        load({ rules: 0, storage });
+        await vi.advanceTimersByTimeAsync(1500);
+        expect(reload).toHaveBeenCalledTimes(3);
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(reload).toHaveBeenCalledTimes(4);
     });
 });
 
