@@ -727,7 +727,7 @@
                 },
                 "shed": {
                     "match": {
-                        "text": "A card goes on top if it shares the color or the number. Play your Ruby 8.",
+                        "text": "Everyone starts with seven cards. A card goes on top if it shares the color or the number. Play your Ruby 8.",
                         "done": "That is it. Empty your hand before everyone else."
                     },
                     "draw": {

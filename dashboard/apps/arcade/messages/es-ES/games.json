@@ -727,7 +727,7 @@
                 },
                 "shed": {
                     "match": {
-                        "text": "Una carta va encima si coincide el color o el número. Juega tu 8 de Rubí.",
+                        "text": "Todos empiezan con siete cartas. Una carta va encima si coincide el color o el número. Juega tu 8 de Rubí.",
                         "done": "Eso es. Quédate sin cartas antes que nadie."
                     },
                     "draw": {
