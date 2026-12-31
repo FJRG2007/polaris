@@ -388,3 +388,14 @@ export function hasSimilarIssues(params: {
 }): boolean {
   return params.repoIntelligence && !!params.event.issue_number && !params.event.is_pr;
 }
+
+// the checks a review passes before it is posted, for a forge reviewed by the
+// control plane itself.
+export {
+  evidenceHolds,
+  findingKey,
+  findingMark,
+  markOf,
+  type Reader,
+  suggestionApplies,
+} from "./utils/reviewGuard.ts";

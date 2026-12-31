@@ -45,7 +45,19 @@ interface Sent {
   body?: string;
 }
 
-function harness(options: { verify?: boolean; threads?: unknown[]; refuse?: string } = {}) {
+function harness(
+  options: {
+    verify?: boolean;
+    threads?: unknown[];
+    refuse?: string;
+    /** The submission lands and its answer never arrives, once. */
+    lost?: boolean;
+    dismissed?: string[];
+    allowed?: string[];
+  } = {}
+) {
+  const published: Array<{ id: number; body: string; state: string; user: { type: string } }> = [];
+  let lose = options.lost ?? false;
   const sent: Sent[] = [];
   const submitted: string[] = [];
   const createReview = vi.fn(async (params: Sent) => {
@@ -67,13 +79,18 @@ function harness(options: { verify?: boolean; threads?: unknown[]; refuse?: stri
         createReview,
         submitReview: async (params: { body: string }) => {
           submitted.push(params.body);
+          published.push({ id: 7, body: params.body, state: "COMMENTED", user: { type: "Bot" } });
+          if (lose) {
+            lose = false;
+            throw Object.assign(new Error("socket hang up"), { status: 500 });
+          }
           return { data: { id: 7, node_id: "n", html_url: "u", state: "COMMENTED" } };
         },
         deletePendingReview: async () => ({}),
       },
       issues: { listComments: async () => ({ data: [] }), createComment: async () => ({}) },
     },
-    paginate: async () => [],
+    paginate: async () => published,
     graphql: async () => ({
       repository: {
         pullRequest: {
@@ -93,6 +110,8 @@ function harness(options: { verify?: boolean; threads?: unknown[]; refuse?: stri
     agentId: "claude",
     prApproveEnabled: false,
     verifyFindings: options.verify ?? false,
+    dismissedFindings: options.dismissed,
+    allowedFindings: options.allowed,
   } as unknown as ToolContext;
   const tool = CreatePullRequestReviewTool(ctx);
   const review = async (args: Record<string, unknown>): Promise<string> => {
@@ -233,5 +252,54 @@ describe("a dashboard run that read a pull request", () => {
       payload: { event: { trigger: "unknown" }, progressComments: true },
     } as unknown as Parameters<typeof expectsReviewOutput>[0];
     expect(getUnsubmittedReview(h.toolState, expectsReviewOutput(run))).toBe("Review");
+  });
+});
+
+describe("a review whose answer was lost", () => {
+  it("is recognized by its marker and not posted twice", async () => {
+    const h = harness({ lost: true });
+    const first = await h.review(post([finding()]));
+    expect(first).toContain("socket hang up");
+    const second = await h.review(post([finding()]));
+    expect(second).not.toContain("socket hang up");
+    expect(h.submitted).toHaveLength(1);
+    expect(h.submitted[0]).toMatch(/<!-- polaris:review=[0-9a-f]{16} -->/);
+  });
+});
+
+describe("the findings Polaris keeps", () => {
+  const markOfFirst = async () => {
+    const h = harness();
+    await h.review(post([finding()]));
+    return /<!-- polaris:finding=[0-9a-f]{8} -->/.exec(inline(h.sent)[0]!.body)![0];
+  };
+
+  it("does not raise one dismissed in the dashboard", async () => {
+    const h = harness({ dismissed: [`cart.js\n${await markOfFirst()}`] });
+    await h.review(post([finding()]));
+    expect(inline(h.sent)).toHaveLength(0);
+  });
+
+  it("raises one again once its dismissal is taken back", async () => {
+    const mark = await markOfFirst();
+    const down = {
+      isResolved: false,
+      path: "cart.js",
+      comments: {
+        nodes: [
+          {
+            body: `**Sum starts wrong**\n\n${mark}`,
+            author: { login: "polaris-acme", __typename: "Bot" },
+            reactions: { totalCount: 1 },
+          },
+        ],
+      },
+    };
+    const still = harness({ threads: [down] });
+    await still.review(post([finding()]));
+    expect(inline(still.sent)).toHaveLength(0);
+    const back = harness({ threads: [down], allowed: [`cart.js\n${mark}`] });
+    await back.review(post([finding()]));
+    expect(inline(back.sent)).toHaveLength(1);
   });
 });

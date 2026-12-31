@@ -35,6 +35,13 @@ import {
     rulesInstructions
 } from "@polaris/core";
 import { issueRunToken, markRunStarted } from "@/lib/agents/agent-run-service";
+import { lastReviewedSha } from "@/lib/agents/last-review";
+import {
+    NO_SELF_NOTES,
+    dismissalsFor,
+    githubRepoKey,
+    guidanceInstructions
+} from "@/lib/code-review/review-memory";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -89,6 +96,7 @@ export async function GET(
             mode: true,
             model: true,
             trigger: true,
+            prNumber: true,
             instructions: true,
             state: true,
             startedAt: true
@@ -135,7 +143,21 @@ export async function GET(
           })
         : null;
 
+    // What the reviews of this repository remember. A memory that cannot be read
+    // leaves the review to run without it rather than failing the run.
+    const repoKey = githubRepoKey(row.repoFullName);
+    const [guided, dismissals, since] = await Promise.all([
+        guidanceInstructions(row.ownerId, repoKey).catch(() => ""),
+        dismissalsFor(row.ownerId, repoKey).catch(() => ({ dismissed: [], allowed: [] })),
+        run?.mode === "IncrementalReview" && run.prNumber
+            ? lastReviewedSha(caller.repoId, run.prNumber, caller.runId).catch(() => null)
+            : null
+    ]);
+    const reviewing = run?.mode === "Review" || run?.mode === "IncrementalReview";
+
     const context = await buildRunContext({
+        reviewScope: reviewing ? { full: run.mode === "Review" || !since, since } : null,
+        dismissals,
         endpoint,
         ownerId: row.ownerId,
         // Issued here rather than read back off the request. The caller may have
@@ -157,7 +179,9 @@ export async function GET(
         // otherwise. Never text from an issue or a comment: this reaches the
         // gate's review pass as the standard the diff is judged against.
         intent: instructions || `A ${run?.trigger ?? "manual"} agent run on ${row.repoFullName}.`,
-        reviewGuide: [reviewInstructions(review), rules].filter(Boolean).join("\n\n"),
+        reviewGuide: [reviewInstructions(review), rules, guided, NO_SELF_NOTES]
+            .filter(Boolean)
+            .join("\n\n"),
         recipes: recipeInstructions(review),
         learnings: row.learnings,
         xrepo: linkedRepoAccess(row.repoFullName, review.linkedRepos),

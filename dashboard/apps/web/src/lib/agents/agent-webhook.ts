@@ -438,6 +438,15 @@ export async function handleAgentWebhook(params: {
     )
         return runTickedActions(repo, payload, params.delivery ?? null);
 
+    // What somebody answers a finding with is kept whether or not it starts
+    // a run. Not awaited: the delivery does not wait on GitHub for it.
+    if (params.event === "pull_request_review_comment" && payload.action === "created")
+        void import("@/lib/code-review/reply-capture")
+            .then(({ captureReply }) => captureReply(repo, params.payload))
+            .catch((error: unknown) =>
+                console.error("polaris: could not keep a reply to a finding:", error)
+            );
+
     const incident = classify(params.event, payload, params.appHandle);
     if (!incident) return [];
 
@@ -532,7 +541,9 @@ export async function handleAgentWebhook(params: {
             id: claim("review"),
             trigger,
             prompt: describe(incident, repoFullName),
-            mode: REVIEW_MODE,
+            // A push reads what it changed since the last review; the run
+            // reads everything when there is none.
+            mode: trigger === "pr.updated" ? "IncrementalReview" : REVIEW_MODE,
             instructions: await reviewWords(repo, incident, { ...happening, trigger }),
             title: incidentTitle(params.payload, incident),
             issueNumber: incident.issueNumber,
