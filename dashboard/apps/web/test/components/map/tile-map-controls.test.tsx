@@ -52,6 +52,16 @@ describe("the street map", () => {
         ).toBe(true);
     });
 
+    it("leaves the wheel to the page when it is inline, and zooms with Ctrl", () => {
+        const { container } = render(<TileMap points={[MADRID]} zoom={12} controls inline />, { wrapper: MessagesWrapper });
+        const map = container.firstElementChild as HTMLElement;
+        // fireEvent answers false when the map kept the event from the page.
+        expect(fireEvent.wheel(map, { deltaY: 100 })).toBe(true);
+        expect(zoomOf(container)).toBe("12");
+        expect(fireEvent.wheel(map, { deltaY: 100, ctrlKey: true })).toBe(false);
+        expect(zoomOf(container)).toBe("11");
+    });
+
     it("zooms past the imagery's deepest level by stretching it, never stopping short", () => {
         const { container } = render(<TileMap points={[MADRID]} zoom={21} style="hybrid" zoomButtons />, {
             wrapper: MessagesWrapper

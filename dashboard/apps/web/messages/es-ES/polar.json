@@ -1876,7 +1876,13 @@
             "translation": "Traducción",
             "weather": "El tiempo",
             "time": "Hora",
-            "conversion": "Conversión"
+            "conversion": "Conversión",
+            "canvas": "Dibujo",
+            "places": "Lugares",
+            "recipe": "Receta",
+            "match": "Partidos",
+            "quote": "Precio",
+            "timeline": "Cronología"
         },
         "translation": {
             "detected": "Idioma detectado",
@@ -1945,6 +1951,21 @@
         "conversion": {
             "source": "Fuente: {source}",
             "asOf": "a {date}"
+        },
+        "full": "Ver en grande",
+        "downloadPage": "Descargar página",
+        "places": {
+            "map": "Abrir en el mapa",
+            "site": "Abrir su web"
+        },
+        "recipe": {
+            "servings": "{count, plural, one {# ración} other {# raciones}}",
+            "fewer": "Menos raciones",
+            "more": "Más raciones",
+            "minutes": "{count} min",
+            "ingredients": "Ingredientes",
+            "stop": "Parar el reloj",
+            "ready": "Ya está"
         }
     },
     "code": {

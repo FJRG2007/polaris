@@ -125,7 +125,8 @@ import {
     readTrialSkill,
     skillsPrompt
 } from "@/lib/polar/skills/tools";
-import { polarVisualTools } from "@/lib/polar/visual-tool";
+import { POLAR_CARD_TOOL, wantsCard } from "@/lib/polar/visual-extras";
+import { POLAR_CARD_ENTRY, polarCardTools, polarDrawTools, polarVisualTools } from "@/lib/polar/visual-tool";
 import { polarWeatherTools } from "@/lib/polar/weather";
 import { polarRepoTools } from "@/lib/polar/code-host-tools";
 import { BROWSER_TOOL, isBrowserTool } from "@/lib/polar/browser-steps";
@@ -401,7 +402,8 @@ export async function POST(request: Request): Promise<Response> {
         }
     }
     const web = access.web && body.data.web && (agent?.web ?? true) && !lockedDown;
-    const visualTools = polarVisualTools();
+    const visualTools = { ...polarVisualTools(), ...polarDrawTools() };
+    const cardTools = polarCardTools();
     // Pictures and videos, only the kinds this person has a model for.
     const mediaTools = await offeredMediaTools({
         userId: user.id,
@@ -423,6 +425,7 @@ export async function POST(request: Request): Promise<Response> {
     const catalog = [
         ...toolset.catalog,
         RENDER_UI_ENTRY,
+        POLAR_CARD_ENTRY,
         ...toolEntries({ ...visualTools, ...(web ? weatherTools : {}) }),
         ...(body.data.connectors && !lockedDown ? connectorSet.catalog : [])
     ].filter((entry) => !off.has(entry.name));
@@ -459,6 +462,7 @@ export async function POST(request: Request): Promise<Response> {
             ...screenTools,
             ...memoryTools,
             ...visualTools,
+            ...cardTools,
             // Every turn knows their names, so an older answer still validates.
             ...polarMediaTools({
                 userId: user.id,
@@ -760,6 +764,7 @@ export async function POST(request: Request): Promise<Response> {
             ...Object.fromEntries(Object.entries(toolset.tools).filter(([name]) => !off.has(name))),
             ...(remembers ? memoryTools : {}),
             ...visualTools,
+            ...cardTools,
             ...uiTools,
             ...webTools,
             // The forecast is fetched from outside the instance: the web switch.
@@ -899,6 +904,7 @@ export async function POST(request: Request): Promise<Response> {
         ...(automationChat ? [] : Object.keys(mediaTools).filter((name) => !off.has(name))),
         // The layout tool only for a question a layout helps; any other finds it.
         ...(wantsLayout(firstText(messages.at(-1))) ? [RENDER_UI_TOOL] : []),
+        ...(!automationChat && wantsCard(firstText(messages.at(-1))) ? [POLAR_CARD_TOOL] : []),
         ...Object.keys(remembers ? memoryTools : {}),
         ...Object.keys(webTools),
         ...Object.keys(web && !automationChat ? weatherTools : {}),
