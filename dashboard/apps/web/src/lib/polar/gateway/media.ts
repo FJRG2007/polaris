@@ -4,11 +4,7 @@
  *
  * Transcription and speech reuse what Polar's own voice uses
  * (`voice.ts`, `transcription.ts`): the same catalog, the same keys, the same
- * model factories. Images are their own short catalog: the image models the
- * installed AI SDK packages name (`@ai-sdk/openai` `image`, `@ai-sdk/google`
- * `image`, `@ai-sdk/fal` `image`, xAI and Together through their OpenAI-style
- * image endpoints, docs.x.ai/docs/guides/image-generations,
- * docs.together.ai/reference/post-images-generations).
+ * model factories. Images come from the one media catalog (`media/catalog.ts`).
  *
  * A model id is `provider/model`, or a bare model id found in a catalog;
  * absent or unknown, the first model this person holds a key for.
@@ -21,6 +17,7 @@ import { createFal } from "@ai-sdk/fal";
 import { createGoogle } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import { MEDIA_MODELS } from "@/lib/polar/media/catalog";
 import type { ChatCredential } from "@/lib/agents/model-keys";
 import { polarCredentialFor, polarKeySources, type PolarAccess } from "@/lib/polar/access";
 import { PROVIDER_ENDPOINTS } from "@/lib/polar/provider-endpoints";
@@ -32,18 +29,23 @@ export interface ImageCatalogEntry {
     model: string;
 }
 
-// i18n-ignore: model ids, never translated.
-export const IMAGE_MODELS: readonly ImageCatalogEntry[] = [
-    { provider: "openai", model: "gpt-image-1" },
-    { provider: "openai", model: "gpt-image-1-mini" },
-    { provider: "openai", model: "dall-e-3" },
-    { provider: "openai", model: "dall-e-2" },
-    { provider: "google-ai", model: "gemini-2.5-flash-image" },
-    { provider: "google-ai", model: "imagen-4.0-generate-001" },
-    { provider: "xai", model: "grok-2-image" },
-    { provider: "togetherai", model: "black-forest-labs/FLUX.1-schnell" },
-    { provider: "fal", model: "fal-ai/flux/dev" }
-];
+export const IMAGE_MODELS: readonly ImageCatalogEntry[] = MEDIA_MODELS.filter(
+    (entry) => entry.kind === "image"
+).map(({ provider, model }) => ({ provider, model }));
+
+/** Ids once offered here that their provider has shut down or dropped. A
+ *  client still asking for one gets a live model from the same provider. */
+// i18n-ignore: model ids.
+export const RETIRED_IMAGE_MODELS: Readonly<Record<string, string>> = {
+    "gpt-image-1": "openai",
+    "gpt-image-1-mini": "openai",
+    "dall-e-3": "openai",
+    "dall-e-2": "openai",
+    "gemini-2.5-flash-image": "google-ai",
+    "imagen-4.0-generate-001": "google-ai",
+    "grok-2-image": "xai",
+    "black-forest-labs/FLUX.1-schnell": "togetherai"
+};
 
 /** The catalog entries an id may mean, best match first. Pure. */
 export function catalogMatches<T extends { provider: string; model: string }>(
@@ -54,6 +56,13 @@ export function catalogMatches<T extends { provider: string; model: string }>(
     const usable = catalog.filter((entry) => held.has(entry.provider));
     const id = asked?.trim() ?? "";
     if (!id) return usable;
+    const retired = Object.entries(RETIRED_IMAGE_MODELS).find(
+        ([model, provider]) => id === model || id === `${provider}/${model}`
+    );
+    if (retired) {
+        const same = usable.filter((entry) => entry.provider === retired[1]);
+        return same.length > 0 ? same : usable;
+    }
     const exact = usable.filter((entry) => `${entry.provider}/${entry.model}` === id || entry.model === id);
     if (exact.length > 0) return exact;
     // A `provider/model` the catalog does not list, on a provider it does.
