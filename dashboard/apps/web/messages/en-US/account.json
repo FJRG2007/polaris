@@ -2840,6 +2840,9 @@
             "notFound": "You can no longer reach this terminal.",
             "closed": "The connection closed. Close this and open the terminal again.",
             "failed": "Could not reach the terminal. Try again.",
+            "timeout": "That terminal did not answer in time. Check it is open on that computer, then try again.",
+            "notReady": "Polaris Terminal on that computer is still starting or has no window open. Open it, then try again.",
+            "refused": "That terminal said no: {reason}",
             "linkIntro": "Shared with you through a link. You can watch it, not type.",
             "retry": "Try again"
         },
