@@ -84,15 +84,25 @@ describe("restoreCommands", () => {
     });
 
     it("renames a MongoDB dump taken from a database of another name", () => {
-        const [load] = core.restoreCommands({
+        const [, load] = core.restoreCommands({
             ...POSTGRES,
             engine: "mongo",
             sourceDatabase: "legacy"
         });
-        expect(load!.argv).toContain("--nsInclude=legacy.*");
-        expect(load!.argv).toContain("--nsFrom=legacy.*");
-        expect(load!.argv).toContain("--nsTo=shop.*");
-        expect(load!.argv).toContain("--drop");
+        expect(load!.argv.at(-1)).toContain("'--nsInclude=legacy.*'");
+        expect(load!.argv.at(-1)).toContain("'--nsFrom=legacy.*'");
+        expect(load!.argv.at(-1)).toContain("'--nsTo=shop.*'");
+        expect(load!.argv.at(-1)).toContain("'--drop'");
+    });
+
+    it("takes away the MongoDB collections made since the copy, and only once it has loaded", () => {
+        const load = core.restoreCommands({ ...POSTGRES, engine: "mongo" }).at(-1)!;
+        const lines = load.argv.at(-1)!.split("\n");
+        const at = (part: string) => lines.findIndex((line) => line.includes(part));
+        expect(at("found.map")).toBeGreaterThan(-1);
+        expect(at("'mongorestore'")).toBeGreaterThan(at("found.map"));
+        expect(lines[at("'mongorestore'")]).toMatch(/\|\| exit \$\?$/);
+        expect(at("before.includes")).toBeGreaterThan(at("'mongorestore'"));
     });
 
     it("drops the MongoDB collections a copy left out before loading, so none of their old documents stay", () => {
@@ -101,14 +111,15 @@ describe("restoreCommands", () => {
             engine: "mongo",
             dropCollections: ["sessions", "audit_log"]
         });
-        expect(steps).toHaveLength(2);
-        const [drop, load] = steps;
+        expect(steps).toHaveLength(3);
+        const [check, drop, load] = steps;
+        expect(check!.argv.slice(0, 2)).toEqual(["gunzip", "-t"]);
         expect(drop!.argv[0]).toBe("mongosh");
         expect(drop!.argv.at(-1)).toBe(
             'const target = db.getSiblingDB("shop"); for (const name of ["sessions","audit_log"]) target.getCollection(name).drop();'
         );
-        expect(load!.argv[0]).toBe("mongorestore");
-        expect(core.restoreCommands({ ...POSTGRES, engine: "mongo" })).toHaveLength(1);
+        expect(load!.argv.at(-1)).toContain("'mongorestore'");
+        expect(core.restoreCommands({ ...POSTGRES, engine: "mongo" })).toHaveLength(2);
         expect(() =>
             core.restoreCommands({
                 ...POSTGRES,
