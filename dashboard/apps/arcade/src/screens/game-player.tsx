@@ -14,6 +14,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useArcadeT } from "./i18n";
 import { GameFrame } from "./game-frame";
+import { useGameKeys } from "./kit/game-keys";
 import { findGame } from "../games/registry";
 import { hostUi } from "@polaris/app-host/client";
 import { useEffect, useRef, useState } from "react";
@@ -64,14 +65,7 @@ export function GamePlayer({
         return () => document.removeEventListener("fullscreenchange", read);
     }, []);
 
-    // Ctrl+W and Ctrl+Shift+W belong to the browser and no page can take them, so
-    // a key missed while playing would close the game outright: the browser asks first.
-    // The Close button leaves through the router, which does not ask.
-    useEffect(() => {
-        const leaving = (event: BeforeUnloadEvent) => event.preventDefault();
-        window.addEventListener("beforeunload", leaving);
-        return () => window.removeEventListener("beforeunload", leaving);
-    }, []);
+    useGameKeys();
 
     useEffect(() => {
         if (!multiplayer) return;
