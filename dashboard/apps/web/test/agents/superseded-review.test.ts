@@ -41,6 +41,7 @@ vi.mock("@/lib/agents/agent-repo-service", () => ({
         isPrivate: true,
         enabled: true,
         rules: [],
+        automations: [],
         skippedPrs: []
     })
 }));
