@@ -57,7 +57,7 @@ export default async function SessionsPage() {
         extensions,
         clients,
         terminals,
-        pinLength,
+        security,
         blockedDevices,
         sealedDevices,
         trustedTotal
@@ -90,7 +90,7 @@ export default async function SessionsPage() {
         // The command-line sign-ins, each an API key listed here as a session.
         listDeviceSessions(user.id),
         // So approving a sign-in checks the PIN on its last digit.
-        getUserSecurity(user.id).then((security) => security.pinLength),
+        getUserSecurity(user.id),
         // The devices this account refused, each with its Unblock: the first
         // page, the card reads the rest as it is scrolled.
         blockedDevicesPage(
@@ -119,6 +119,7 @@ export default async function SessionsPage() {
             .catch(() => []),
         countTrustedDevices(user.id)
     ]);
+    const pinLength = security.pinLength;
 
     // The first page placed sessions on devices after they were read above.
     const placedOn = new Map(
@@ -194,6 +195,7 @@ export default async function SessionsPage() {
             <SignInRequestsCard
                 initial={user.viewingAs ? [] : await listSignInRequests(user.id)}
                 pinLength={pinLength}
+                hasPin={security.hasPin}
             />
             <SessionDetailProvider>
                 <SessionsView
