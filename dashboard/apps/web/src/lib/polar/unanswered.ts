@@ -19,7 +19,7 @@ import {
     decodeSubscriptionFailure,
     type StoredFailure
 } from "@/lib/polar/provider-failure";
-import { POLAR_VISUAL_TOOL } from "@/lib/polar/visuals";
+import { isVisualPart, POLAR_VISUAL_TOOL } from "@/lib/polar/visuals";
 import { POLAR_IMAGE_TOOL, POLAR_VIDEO_TOOL } from "@/lib/polar/media/shared";
 import { POLAR_ASK_TOOL } from "@/lib/polar/ask";
 import { POLAR_FORM_TOOL } from "@/lib/polar/forms";
@@ -34,7 +34,7 @@ export function answeredNothing(parts: readonly AnswerPart[]): boolean {
             (part.type === "text" && !!withoutPseudoToolCalls(part.text ?? "").trim()) ||
             part.type === "file" ||
             part.type === FAILURE_PART ||
-            part.type === `tool-${POLAR_VISUAL_TOOL}` ||
+            isVisualPart(part) ||
             part.type === `tool-${POLAR_ASK_TOOL}` ||
             part.type === `tool-${POLAR_FORM_TOOL}` ||
             part.type === `tool-${POLAR_IMAGE_TOOL}` ||
@@ -91,7 +91,7 @@ function endsOnCard(parts: readonly AnswerPart[]): boolean {
     return parts.some(
         (part) =>
             part.state === "approval-requested" ||
-            part.type === `tool-${POLAR_VISUAL_TOOL}` ||
+            isVisualPart(part) ||
             part.type === `tool-${POLAR_ASK_TOOL}` ||
             part.type === `tool-${POLAR_FORM_TOOL}`
     );
