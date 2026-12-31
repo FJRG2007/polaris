@@ -220,6 +220,30 @@ describe("the simple view of an automation", () => {
         expect(graph.nodes[1]!.config).toMatchObject({ targets, do: "mirror" });
     });
 
+    it("shows two buttons with their own steps as two When and Do blocks", async () => {
+        const button = (id: string) => ({ id, type: "core.manual", typeVersion: 1, config: {} });
+        const lamp = (id: string, does: string) => ({
+            id,
+            type: "home.action.device",
+            typeVersion: 1,
+            config: { kind: "device", placeId: "p1", deviceId: "lamp-1", do: does }
+        });
+        const wire = (from: string, to: string) => ({
+            from: { node: from, port: "next" },
+            to: { node: to }
+        });
+        open({
+            ...core.emptyGraph("UTC"),
+            nodes: [button("on"), lamp("a", "turn-on"), button("off"), lamp("b", "turn-off")],
+            edges: [wire("on", "a"), wire("off", "b")]
+        });
+        expect(await screen.findAllByRole("region", { name: "When" })).toHaveLength(2);
+        expect(screen.getAllByRole("region", { name: "Do" })).toHaveLength(2);
+        expect(
+            ((await screen.findByRole("radio", { name: "List" })) as HTMLButtonElement).disabled
+        ).toBe(false);
+    });
+
     it("leaves a graph it cannot show on the canvas, unchanged", async () => {
         const graph: core.AutomationGraph = {
             ...core.emptyGraph("UTC"),
