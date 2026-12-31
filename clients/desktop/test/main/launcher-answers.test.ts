@@ -84,7 +84,7 @@ vi.mock("../../src/main/settings", () => ({
     launcherClipboardKeep: vi.fn(() => "day")
 }));
 vi.mock("../../src/main/call-hotkeys", () => ({ holdGlobalKey: vi.fn(() => () => undefined) }));
-const listed = [{ label: "Slow Picture", path: process.execPath }];
+const listed = [{ label: "Slow Picture", path: process.execPath, icon: process.execPath }];
 vi.mock("../../src/main/launcher-apps", () => ({
     installedApps: vi.fn(() => listed),
     listedApps: vi.fn(() => listed),
