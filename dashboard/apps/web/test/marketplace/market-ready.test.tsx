@@ -14,7 +14,12 @@ import type { PlacedFacets } from "@/lib/marketplace/facets";
 import { ModelCatalog } from "@/components/model-catalog/model-catalog";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { marketSearchSchema, marketWhere, NOTHING } from "@/lib/marketplace/search";
-import { EMPTY_FILTERS, placeOf, type Filters } from "@/components/polar/model-market-filters";
+import {
+    activeCount,
+    EMPTY_FILTERS,
+    placeOf,
+    type Filters
+} from "@/components/polar/model-market-filters";
 
 afterEach(cleanup);
 
@@ -123,6 +128,14 @@ describe("the three parts of the catalog", () => {
         fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
         expect(place()).toBe("ready");
         expect(screen.getByTestId("filters").textContent).toContain('"openWeights":false');
+    });
+
+    it("clears where a model runs when an old link set it, and says it was set", () => {
+        expect(activeCount({ ...EMPTY_FILTERS, runsOn: ["cloud"] })).toBe(1);
+        expect(activeCount({ ...EMPTY_FILTERS, runsOn: ["computer", "server"] })).toBe(0);
+        render(<Screen start={{ runsOn: ["cloud"] }} />, { wrapper: MessagesWrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+        expect(screen.getByTestId("filters").textContent).toContain('"runsOn":[]');
     });
 
     it("leads somebody with no provider to connect one, or to the whole catalog", () => {

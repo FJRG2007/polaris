@@ -267,6 +267,36 @@ describe("native session, end to end with a scripted model", () => {
         expect(prompts).toHaveLength(3);
     });
 
+    it("asks once for a summary it cannot get, not before every step", async () => {
+        for (let at = 1; at < 5; at++) await fs.writeFile(path.join(root, `${at}.txt`), "a");
+        let summaries = 0;
+        let steps = 0;
+        const model = new MockLanguageModelV4({
+            doGenerate: async (options) => {
+                const asked = JSON.stringify(options.prompt.at(-1)).includes("Summarize this conversation");
+                if (asked) summaries += 1;
+                else steps += 1;
+                const call = !asked && steps < 5;
+                return {
+                    content: call
+                        ? [{ type: "tool-call" as const, toolCallId: `c-${steps}`, toolName: "Read", input: JSON.stringify({ file_path: path.join(root, `${steps}.txt`) }) }]
+                        : [{ type: "text" as const, text: asked ? "" : "done" }],
+                    finishReason: call ? { unified: "tool-calls" as const, raw: "tool_use" } : { unified: "stop" as const, raw: "stop" },
+                    usage: USAGE,
+                    warnings: []
+                };
+            }
+        });
+        const native = new NativeSession({
+            ...(session(model, recorder().sink) as unknown as { options: object }).options,
+            compactAtChars: 50_000
+        } as ConstructorParameters<typeof NativeSession>[0]);
+        const result = await native.turn("x".repeat(60_000), new AbortController().signal);
+        expect(result).toMatchObject({ text: "done", steps: 5 });
+        // The one attempt: as a step, as text, and as shorter text.
+        expect(summaries).toBe(3);
+    });
+
     it("switches model mid-session", async () => {
         const first = scripted([{ text: "a" }]);
         const second = scripted([{ text: "b" }]);

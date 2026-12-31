@@ -1626,6 +1626,43 @@ const AGENT_READY_POLL_MS = 1000;
  *  meanwhile is noticed. */
 const AGENT_READY_HOLD_S = 8;
 
+/** A first message waiting for the agent it was written for. */
+interface PendingDelivery {
+    /** The session has another agent by now, which is told by a note of its own. */
+    replaced: boolean;
+}
+
+/** Kept on the process: a switch and the delivery it overtakes can come in
+ *  through different routes, each with its own copy of this module. */
+const deliveryHolder = globalThis as unknown as {
+    polarisPendingDeliveries?: Map<string, Set<PendingDelivery>>;
+};
+const pendingDeliveries = (deliveryHolder.polarisPendingDeliveries ??= new Map<
+    string,
+    Set<PendingDelivery>
+>());
+
+/** Run a first delivery so that a change of agent can call it off. */
+async function whilePending(
+    sessionId: string,
+    deliver: (delivery: PendingDelivery) => Promise<void>
+): Promise<void> {
+    const delivery: PendingDelivery = { replaced: false };
+    const waiting = pendingDeliveries.get(sessionId) ?? new Set<PendingDelivery>();
+    pendingDeliveries.set(sessionId, waiting.add(delivery));
+    try {
+        await deliver(delivery);
+    } finally {
+        waiting.delete(delivery);
+        if (waiting.size === 0) pendingDeliveries.delete(sessionId);
+    }
+}
+
+/** Call off what was waiting for the agent a session no longer has. */
+export function dropPendingDeliveries(sessionId: string): void {
+    for (const delivery of pendingDeliveries.get(sessionId) ?? []) delivery.replaced = true;
+}
+
 /**
  * Wait until there is a terminal to type into.
  *
@@ -1637,10 +1674,12 @@ const AGENT_READY_HOLD_S = 8;
  */
 async function waitForAgent(
     sessionId: string,
+    delivery: PendingDelivery,
     timeoutMs = AGENT_READY_TIMEOUT_MS
-): Promise<boolean> {
+): Promise<"ready" | "late" | "replaced"> {
     const deadline = Date.now() + timeoutMs;
     for (;;) {
+        if (delivery.replaced) return "replaced";
         // A session that ended while this was waiting stops it, rather than
         // spending the whole budget on a machine that is gone.
         const placement = await sessionPlacement(sessionId);
@@ -1666,8 +1705,9 @@ async function waitForAgent(
             PROBE_TIMEOUT_MS,
             "the agent's machine"
         ).catch(() => null);
-        if (ready?.code === 0) return true;
-        if (Date.now() + AGENT_READY_POLL_MS >= deadline) return false;
+        if (delivery.replaced) return "replaced";
+        if (ready?.code === 0) return "ready";
+        if (Date.now() + AGENT_READY_POLL_MS >= deadline) return "late";
         await new Promise((resolve) => setTimeout(resolve, AGENT_READY_POLL_MS));
     }
 }
@@ -1960,46 +2000,52 @@ export async function deliverFirstPrompt(
         files: readonly attachments.SessionAttachment[];
     } | null = null
 ): Promise<void> {
-    try {
-        if (!(await waitForAgent(sessionId))) {
-            throw new Error("its agent never opened a terminal to type into");
-        }
-        // Once the agent is up, the checkout is there to write into.
-        if (files)
-            await within(
-                placeAttachments(files.session, files.userId, files.files),
-                ATTACHMENTS_TIMEOUT_MS,
-                "writing the attached files"
-            );
-        // Cues are extra context: a slow or failed read never costs the prompt.
-        const cues = await within(repoCuesFor(sessionId), PROBE_TIMEOUT_MS, "reading cues").catch(
-            (error: unknown) => {
-                logDeliveryFailure(sessionId, "first prompt sent without cues", error);
-                return "";
+    await whilePending(sessionId, async (delivery) => {
+        try {
+            if ((await waitForAgent(sessionId, delivery)) === "late") {
+                throw new Error("its agent never opened a terminal to type into");
             }
-        );
-        // A session held in Chat from its start (Polar Code holds Claude and
-        // Codex there) whose Chat will not start falls back to its terminal
-        // rather than losing the first prompt, as a later message does.
-        await within(
-            promptSession(sessionId, withCues(cues, text), {
-                chatFallback: true,
-                confirmPaste: true
-            }),
-            PROMPT_TIMEOUT_MS,
-            "sending the prompt"
-        );
-    } catch (error) {
-        logDeliveryFailure(sessionId, "first prompt not delivered", error);
-        if (error instanceof SignInNeeded) return sayNeedsSignIn(sessionId, error.cli);
-        await addSessionMessage(
-            sessionId,
-            "system",
-            `Polaris could not send the first prompt: ${error instanceof Error ? error.message : "unknown"}. Send it again from the box below.`
-        ).catch((writeError: unknown) =>
-            logDeliveryFailure(sessionId, "could not say so on the session", writeError)
-        );
-    }
+            // Once the agent is up, the checkout is there to write into. An agent
+            // that took over reads the prompt in its own note, and finds the files.
+            if (files)
+                await within(
+                    placeAttachments(files.session, files.userId, files.files),
+                    ATTACHMENTS_TIMEOUT_MS,
+                    "writing the attached files"
+                );
+            if (delivery.replaced) return;
+            // Cues are extra context: a slow or failed read never costs the prompt.
+            const cues = await within(repoCuesFor(sessionId), PROBE_TIMEOUT_MS, "reading cues").catch(
+                (error: unknown) => {
+                    logDeliveryFailure(sessionId, "first prompt sent without cues", error);
+                    return "";
+                }
+            );
+            if (delivery.replaced) return;
+            // A session held in Chat from its start (Polar Code holds Claude and
+            // Codex there) whose Chat will not start falls back to its terminal
+            // rather than losing the first prompt, as a later message does.
+            await within(
+                promptSession(sessionId, withCues(cues, text), {
+                    chatFallback: true,
+                    confirmPaste: true
+                }),
+                PROMPT_TIMEOUT_MS,
+                "sending the prompt"
+            );
+        } catch (error) {
+            if (delivery.replaced) return;
+            logDeliveryFailure(sessionId, "first prompt not delivered", error);
+            if (error instanceof SignInNeeded) return sayNeedsSignIn(sessionId, error.cli);
+            await addSessionMessage(
+                sessionId,
+                "system",
+                `Polaris could not send the first prompt: ${error instanceof Error ? error.message : "unknown"}. Send it again from the box below.`
+            ).catch((writeError: unknown) =>
+                logDeliveryFailure(sessionId, "could not say so on the session", writeError)
+            );
+        }
+    });
 }
 
 /** Put a session whose tool is asking to sign in on "Needs you", saying what
@@ -2042,45 +2088,52 @@ export async function deliverHandoff(
     /** The note without the file, sent when the file could not be written. */
     bare: string = note
 ): Promise<void> {
-    try {
-        let sent = note;
-        if (!(await waitForAgent(session.id))) {
-            throw new Error("its agent never opened a terminal to type into");
-        }
+    await whilePending(session.id, async (delivery) => {
         try {
-            const workdir = (await sessionPlacement(session.id))?.workdir || workdirFor(session);
-            const bytes = new TextEncoder().encode(file.text);
-            for (const command of attachments.attachmentCommands(workdir, [
-                { path: file.path, bytes }
-            ])) {
-                await steer(session.id, command, "The conversation file did not reach the session");
+            let sent = note;
+            const agent = await waitForAgent(session.id, delivery);
+            if (agent === "replaced") return;
+            if (agent === "late") {
+                throw new Error("its agent never opened a terminal to type into");
             }
-        } catch (error) {
-            console.error(
-                `[agent-session] ${session.id}: conversation file not written:`,
-                error instanceof Error ? error.message : "unknown"
+            try {
+                const workdir = (await sessionPlacement(session.id))?.workdir || workdirFor(session);
+                const bytes = new TextEncoder().encode(file.text);
+                for (const command of attachments.attachmentCommands(workdir, [
+                    { path: file.path, bytes }
+                ])) {
+                    await steer(session.id, command, "The conversation file did not reach the session");
+                }
+            } catch (error) {
+                if (delivery.replaced) return;
+                console.error(
+                    `[agent-session] ${session.id}: conversation file not written:`,
+                    error instanceof Error ? error.message : "unknown"
+                );
+                await addSessionMessage(
+                    session.id,
+                    "system",
+                    "Polaris could not write the earlier conversation into this session. The agent was given a summary of it."
+                ).catch(() => undefined);
+                sent = bare;
+            }
+            if (delivery.replaced) return;
+            await within(
+                promptSession(session.id, sent, { confirmPaste: true }),
+                PROMPT_TIMEOUT_MS,
+                "sending the prompt"
             );
+        } catch (error) {
+            if (delivery.replaced) return;
+            logDeliveryFailure(session.id, "earlier conversation not delivered", error);
+            if (error instanceof SignInNeeded) return sayNeedsSignIn(session.id, error.cli);
             await addSessionMessage(
                 session.id,
                 "system",
-                "Polaris could not write the earlier conversation into this session. The agent was given a summary of it."
+                `Polaris could not send the earlier conversation: ${error instanceof Error ? error.message : "unknown"}. Tell the agent where things stand from the box below.`
             ).catch(() => undefined);
-            sent = bare;
         }
-        await within(
-            promptSession(session.id, sent, { confirmPaste: true }),
-            PROMPT_TIMEOUT_MS,
-            "sending the prompt"
-        );
-    } catch (error) {
-        logDeliveryFailure(session.id, "earlier conversation not delivered", error);
-        if (error instanceof SignInNeeded) return sayNeedsSignIn(session.id, error.cli);
-        await addSessionMessage(
-            session.id,
-            "system",
-            `Polaris could not send the earlier conversation: ${error instanceof Error ? error.message : "unknown"}. Tell the agent where things stand from the box below.`
-        ).catch(() => undefined);
-    }
+    });
 }
 
 /**
@@ -2781,6 +2834,7 @@ export async function swapSessionAgent(
             return ran.code;
         });
         if (code === 0) {
+            dropPendingDeliveries(sessionId);
             await clearSessionWaiting(sessionId);
             return session;
         }
