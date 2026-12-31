@@ -141,9 +141,20 @@ export function clockAt(at: Date | number, zone: string): Clock {
     return { day: WEEKDAY[parts.weekday ?? "Sun"] ?? 0, minute: hour * 60 + Number(parts.minute), date: `${parts.year}-${parts.month}-${parts.day}` };
 }
 
+/**
+ * The day a stretch running at `clock` started on: in the small hours of a
+ * window past midnight that is yesterday, so "Friday 22:00 to 02:00" is Friday
+ * night, and so is its last date.
+ */
+export function startedOn(from: number | null, to: number | null, clock: Clock): Clock {
+    if (from === null || to === null || from <= to || clock.minute >= to) return clock;
+    const date = clock.date ? new Date(Date.parse(`${clock.date}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10) : "";
+    return { day: (clock.day + 6) % 7, minute: clock.minute, date };
+}
+
 /** Whether `clock` falls in the days and the from..to window (a window past midnight wraps). */
 export function inWindow(days: readonly number[], from: number | null, to: number | null, clock: Clock): boolean {
-    if (days.length > 0 && !days.includes(clock.day)) return false;
+    if (days.length > 0 && !days.includes(startedOn(from, to, clock).day)) return false;
     if (from === null || to === null || from === to) return true;
     return from < to ? clock.minute >= from && clock.minute < to : clock.minute >= from || clock.minute < to;
 }

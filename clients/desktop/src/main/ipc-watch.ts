@@ -7,8 +7,11 @@
  * (a promise, for an async one). That is the part that freezes the window; an
  * async handler waiting on the network or the disk does not. The `loop` and
  * `main-stuck` lines (`perf-log.ts`, `hang-watch.ts`) say the main process was
- * held; this says which handler held it. Free of Electron, for the tests.
+ * held; this says which handler held it. The handler is also named while it
+ * runs (`current-task.ts`), for the hang watcher. Free of Electron, for the tests.
  */
+
+import { runTask } from "./current-task";
 
 /** How long a handler may hold the main process before it is written down. */
 export const IPC_SLOW_MS = 1_000;
@@ -27,7 +30,7 @@ export function timedHandler<T extends Listener>(
     return function (this: unknown, ...args: Parameters<T>) {
         const started = now();
         try {
-            return handler.apply(this, args);
+            return runTask(`ipc:${channelLabel(channel)}`, () => handler.apply(this, args));
         } finally {
             const ms = now() - started;
             if (ms >= slowMs) report(channel, Math.round(ms));

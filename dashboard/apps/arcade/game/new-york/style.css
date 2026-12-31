@@ -376,6 +376,14 @@ body::after {
   bottom: var(--edge);
 }
 
+/* Armed, the panels step up over the combat HUD's bars and weapon slots (engine/shooter/ui/combat-hud.js) */
+body.shooter-armed .hud-bottom-center { bottom: calc(var(--edge) + 68px); }
+body.shooter-armed:not(.touch-enabled) .hud-bottom-right { bottom: calc(var(--edge) + 72px); }
+
+@media (max-width: 1100px) {
+  body.shooter-armed:not(.touch-enabled) .hud-bottom-center { bottom: calc(var(--edge) + 140px); }
+}
+
 /* Clean view [H]: everything but the toggle itself steps out of the way */
 body.hud-minimized::before,
 body.hud-minimized::after {

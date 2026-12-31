@@ -52,6 +52,7 @@ export function bookingWords(t: HospitalityTranslator): BookingWords {
             tooSoon: w("errors.tooSoon"),
             tooFar: w("errors.tooFar"),
             tooMany: w("errors.tooMany"),
+            full: w("errors.full"),
             gone: w("errors.gone"),
             invalid: w("errors.invalid"),
             slow: w("errors.slow"),

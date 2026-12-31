@@ -1,7 +1,7 @@
 [
     {
         "id": "arcade",
-        "version": "0.1.13",
+        "version": "0.1.17",
         "name": {
             "en-US": "Games",
             "es-ES": "Juegos"
@@ -1098,7 +1098,7 @@
     },
     {
         "id": "home",
-        "version": "0.1.4",
+        "version": "0.1.18",
         "name": {
             "en-US": "Places",
             "es-ES": "Lugares"
@@ -1718,7 +1718,7 @@
     },
     {
         "id": "hospitality",
-        "version": "0.1.1",
+        "version": "0.1.4",
         "name": {
             "en-US": "Hospitality",
             "es-ES": "Hostelería"

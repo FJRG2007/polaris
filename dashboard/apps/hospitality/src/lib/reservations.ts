@@ -13,6 +13,7 @@ import { HospitalityRefusal } from "./outcome";
 import { publishHospitalityChange } from "./live";
 import { audit, LIVE, ownVenue, type Actor } from "./audit";
 import { venueFilter } from "./shelf";
+import { venueZone } from "../model/availability";
 import * as rules from "../model/reservations";
 
 /** The waitlist the stand shows: parties that joined in the last twelve hours. */
@@ -101,6 +102,15 @@ export async function readReservations(
         take: 500
     });
     return rows.map(viewOf);
+}
+
+/** The zone the venue's bookings are read and typed in. */
+export async function readZone(venueId: string): Promise<string> {
+    const venue = await prisma.hospitalityVenue.findUnique({
+        where: { id: venueId },
+        select: { timeZone: true, country: true }
+    });
+    return venueZone(venue ?? {});
 }
 
 export interface SeatingTable {
@@ -214,8 +224,6 @@ export async function saveReservation(input: rules.ReservationInput, actor: Acto
         });
         if (!stored || stored.venueId !== input.venueId || stored.kind !== input.kind)
             throw new HospitalityRefusal("reservations.gone");
-        if (!rules.isOpenReservation(stored.status))
-            throw new HospitalityRefusal("reservations.closed");
         const same =
             stored.name === fields.name &&
             stored.phone === fields.phone &&
@@ -225,7 +233,10 @@ export async function saveReservation(input: rules.ReservationInput, actor: Acto
             stored.tableId === fields.tableId &&
             (stored.roomId ?? null) === fields.roomId &&
             stored.quotedMinutes === fields.quotedMinutes;
+        // Sent again unchanged changes nothing, even once the party has sat down.
         if (same) return false;
+        if (!rules.isOpenReservation(stored.status))
+            throw new HospitalityRefusal("reservations.closed");
         const done = await tx.hospitalityReservation.updateMany({
             where: { id: input.id, status: { in: ["booked", "waiting"] } },
             data: fields
@@ -331,12 +342,12 @@ export async function seatReservation(
         actor
     );
     if (orderId !== input.orderId) throw new HospitalityRefusal("reservations.tableBusy");
-    await prisma.$transaction(async (tx) => {
+    const seated = await prisma.$transaction(async (tx) => {
         const done = await tx.hospitalityReservation.updateMany({
             where: { id: row.id, status: { in: ["booked", "waiting"] } },
             data: { status: "seated", tableId: input.tableId, orderId, seatedAt: new Date() }
         });
-        if (done.count > 0)
+        if (done.count > 0) {
             await audit(tx, actor, {
                 venueId: row.venueId,
                 subjectId: row.id,
@@ -344,8 +355,16 @@ export async function seatReservation(
                 kind: "reservation.seated",
                 payload: { tableId: input.tableId, partySize: row.partySize }
             });
+            return true;
+        }
+        const now = await tx.hospitalityReservation.findUnique({ where: { id: row.id }, select: { orderId: true } });
+        if (now?.orderId === orderId) return true;
+        // Another stand seated them elsewhere meanwhile: the check just opened here goes, the table stays free.
+        await tx.hospitalityOrder.updateMany({ where: { id: orderId, status: "open", lines: { none: {} } }, data: { status: "void", closedAt: new Date() } });
+        return false;
     });
     publishHospitalityChange({ venueId: row.venueId, actorId: actor.id, topic: "floor" });
+    if (!seated) throw new HospitalityRefusal("reservations.closed");
     return { orderId };
 }
 

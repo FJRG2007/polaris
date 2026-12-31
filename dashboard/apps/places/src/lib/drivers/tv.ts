@@ -199,9 +199,13 @@ async function act(
     });
 }
 
-function driver(protocol: Protocol, extra: Partial<DeviceDriver> = {}): DeviceDriver {
+function driver(
+    protocol: Protocol,
+    extra: Partial<Omit<DeviceDriver, "listen" | "polledBecause">> = {}
+): DeviceDriver {
     return {
         connection: protocol,
+        polledBecause: "Not built yet: Android TV and Roku both offer notifications over their remote protocols.",
         async verify(credentials) {
             const target = targetOf(protocol, credentials);
             if (protocol === ANDROID_TV && !target.cert) {

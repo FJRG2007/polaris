@@ -152,7 +152,8 @@ export function CanvasEditor({
     issues,
     onChanged,
     onAdded,
-    onRunFrom
+    onRunFrom,
+    focus = null
 }: {
     graph: core.AutomationGraph;
     change: Change;
@@ -170,11 +171,15 @@ export function CanvasEditor({
     onAdded?: (type: string) => void;
     /** Start a test that really runs this node and what follows, with data standing in for what comes before. */
     onRunFrom?: (nodeId: string) => void;
+    /** A node to open on: selected, with its panel. */
+    focus?: string | null;
 }) {
     const t = useTranslations("automations");
     const toast = useToast();
-    const [selection, setSelection] = useState<CanvasSelection>(NO_SELECTION);
-    const [panel, setPanel] = useState<string | null>(null);
+    const [selection, setSelection] = useState<CanvasSelection>(() =>
+        focus ? { ...NO_SELECTION, nodes: new Set([focus]) } : NO_SELECTION
+    );
+    const [panel, setPanel] = useState<string | null>(focus);
     const [palette, setPalette] = useState(false);
     const [renaming, setRenaming] = useState<string | null>(null);
     const [insertOn, setInsertOn] = useState<string | null>(null);

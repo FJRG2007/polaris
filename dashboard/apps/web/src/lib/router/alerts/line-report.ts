@@ -6,7 +6,10 @@
  * Server-only.
  */
 
+import { detectedStarlinkPorts } from "@/lib/router/starlink/detect";
 import { readWatches } from "./service";
+import { labelDishOutages } from "@/lib/router/starlink/service";
+import { starlinkPorts, type DishOutageLabel } from "@/lib/router/starlink/rules";
 import { uptimeShare } from "./line-history";
 import { keyOf, lineKey, routerKey } from "./rules";
 import { historyOutages, HISTORY_DAYS } from "./line-store";
@@ -20,12 +23,14 @@ const LISTED = 20;
 export interface LineHistory {
     readonly port: string;
     readonly name: string;
+    /** It runs through a Starlink dish. */
+    readonly starlink?: boolean;
     /** `unknown`: not watched yet, or its router is not answering. */
     readonly state: "up" | "down" | "unknown";
     readonly address: string | null;
     readonly watchedFrom: number | null;
     readonly uptime: { day: number | null; week: number | null; month: number | null };
-    readonly outages: { from: number; to: number | null }[];
+    readonly outages: { from: number; to: number | null; dish?: DishOutageLabel }[];
     /** Outages of the window beyond the ones listed. */
     readonly more: number;
 }
@@ -80,7 +85,33 @@ export async function lineHistoryReport(now = Date.now()): Promise<RouterLineHis
                     more: Math.max(0, outages.length - LISTED)
                 };
             });
-            return { id: router.id, name: router.name, answering, lines };
+            const detected = await detectedStarlinkPorts(router.id);
+            const labelled = await withDish(lines, detected, now);
+            return { id: router.id, name: router.name, answering, lines: labelled };
+        })
+    );
+}
+
+/** The lines through the dish, each outage beside what the dish recorded then. */
+async function withDish(
+    lines: LineHistory[],
+    detected: ReadonlySet<string>,
+    now: number
+): Promise<LineHistory[]> {
+    const ports = starlinkPorts(lines, detected);
+    return Promise.all(
+        lines.map(async (line) => {
+            if (!ports.has(line.port)) return line;
+            // A dish that cannot be read leaves the outages as they were.
+            const labels = await labelDishOutages(line.outages, now).catch(() => []);
+            return {
+                ...line,
+                starlink: true,
+                outages: line.outages.map((one, index) => {
+                    const dish = labels[index];
+                    return dish ? { ...one, dish } : one;
+                })
+            };
         })
     );
 }

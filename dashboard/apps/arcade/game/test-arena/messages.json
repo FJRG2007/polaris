@@ -2,7 +2,7 @@
     "shooter": {
         "hint": "Hold the right mouse button to aim, click to fire.",
         "lookHint": "Click to look",
-        "reloading": "Reloading",
+        "health": "Health", "shield": "Shield", "reloading": "Reloading",
         "outOfAmmo": "Out of ammo",
         "wanted": "Alert level {level}",
         "wasted": "Down",

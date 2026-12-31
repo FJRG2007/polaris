@@ -238,6 +238,7 @@ const PERSON_MOVE = {
   crouch: 2.4,       // m/s crouched
   crouchDrop: 0.42,  // m the hips and the camera's pivot come down, crouched
   crouchRate: 12,    // 1/s the body closes on the crouch or stands up
+  crouchHit: 0.6,    // share of a shot's chance to land on somebody crouched
   aimTurnRate: 22,   // rad/s the body swings to face the view while aiming or firing
   turnRate: 11,      // rad/s cap on how fast the body swings round to face where it goes
   turnSmooth: 16,    // 1/s exponential approach under that cap
@@ -549,7 +550,22 @@ const KEY_BINDINGS = Object.freeze({
   turbo: ['ShiftLeft', 'ShiftRight'] // the helicopter's turbo and the walker's sprint; Shift+V still steps the camera back
 });
 
+/** How far a crouch (0 standing to 1 down) brings the eyes down from `eye`, and the share of hits still landing. */
+function crouchProfile(crouch, eye) {
+  const low = Math.max(0, Math.min(1, crouch || 0));
+  return { eye: eye - PERSON_MOVE.crouchDrop * low, hitChance: 1 - (1 - PERSON_MOVE.crouchHit) * low };
+}
+
+/**
+ * Whether a crouched walker stays down this frame. Sprinting stands them up, unless the sprint input has been held
+ * since before the crouch began (`heldSinceCrouch`): it must be let go and pressed again first.
+ */
+function staysCrouched(crouching, sprinting, heldSinceCrouch) {
+  return Boolean(crouching) && !(sprinting && !heldSinceCrouch);
+}
+
 export {
+  crouchProfile, staysCrouched,
   BODY_MOTION, KEY_BINDINGS, BRAKE_LAMP, HELI_CRUISE_SPEED, LAMP_GLOW, HELI_TURBO, LOOK_SENSITIVITY, PERSON_CAMERA, PERSON_MOVE, TURN_SIGNAL, VEHICLE_CAMERA,
   approachVelocity, armDistance, clampOrbitPitch, stepRecenter, arrivalFor, bodyIsFinite, brakeLamp, cameraRelativeMove, clampSensitivity, clearLength,
   createJumpState, createTurnSignal, heliTopSpeed, hudReadout, lookCurve, lookDirection, personCameraPose,

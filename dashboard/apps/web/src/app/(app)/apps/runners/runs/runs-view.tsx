@@ -14,12 +14,13 @@
  */
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useDisplayFormat } from "@/components/display-format";
 import type { RunnerRunView } from "@/lib/runners/runner-runs";
 import { outcomeOf, type RunnerRunOutcome } from "@polaris/core";
-import { Badge, Button, Card, CardBody, Select, cn } from "@polaris/ui";
-import { CircleSlash, ExternalLink, GitBranch, Github, TriangleAlert, User } from "lucide-react";
+import { Badge, Button, Card, CardBody, Input, Select, cn } from "@polaris/ui";
+import { CircleSlash, Download, ExternalLink, TriangleAlert } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { runnerText } from "@/lib/runners/words";
 import type { NamespaceKey, NamespaceTranslator } from "@/lib/i18n/types";
@@ -28,6 +29,30 @@ const OUTCOMES: readonly RunnerRunOutcome[] = ["ran", "running", "refused", "fai
 
 function outcomeLabel(t: NamespaceTranslator<"runners">, outcome: RunnerRunOutcome): string {
     return t(`runs.outcomes.${outcome}` as NamespaceKey<"runners">);
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const WINDOWS = ["all", "1", "7", "30"] as const;
+
+/** A spreadsheet runs a cell that starts with one of these as a formula. */
+const csvCell = (value: string) => `"${(/^[=+\-@]/.test(value) ? `'${value}` : value).replaceAll('"', '""')}"`;
+
+function exportRuns(runs: readonly RunnerRunView[]) {
+    const columns = ["startedAt", "target", "workflow", "jobName", "event", "ref", "actor", "poolName", "hostName", "seconds"] as const;
+    const rows = [
+        [...columns, "outcome", "reason"],
+        ...runs.map((run) => [
+            ...columns.map((column) => String(run[column] ?? "")),
+            outcomeOf(run),
+            run.refusedReason ?? run.error ?? ""
+        ])
+    ];
+    const url = URL.createObjectURL(new Blob([rows.map((row) => row.map(csvCell).join(",")).join("\r\n")], { type: "text/csv" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "runs.csv";
+    link.click();
+    URL.revokeObjectURL(url);
 }
 
 const OUTCOME_TONE: Record<RunnerRunOutcome, "neutral" | "primary" | "warning" | "danger"> = {
@@ -47,9 +72,29 @@ export function RunsView({
     targets: string[];
 }) {
     const t = useTranslations("runners");
-    const [pool, setPool] = useState("all");
-    const [target, setTarget] = useState("all");
-    const [outcome, setOutcome] = useState("all");
+    // The filters live in the address, so a filtered list can be sent to somebody.
+    const params = useSearchParams();
+    const [filters, setFilters] = useState(() => ({
+        pool: params.get("pool") ?? "all",
+        target: params.get("repo") ?? "all",
+        outcome: params.get("outcome") ?? "all",
+        days: params.get("days") ?? "all",
+        query: params.get("q") ?? ""
+    }));
+    const { pool, target, outcome, days, query } = filters;
+
+    function filter(change: Partial<typeof filters>) {
+        const next = { ...filters, ...change };
+        setFilters(next);
+        const search = new URLSearchParams(
+            Object.entries({ pool: next.pool, repo: next.target, outcome: next.outcome, days: next.days, q: next.query })
+                .filter(([, value]) => value !== "all" && value !== "")
+        ).toString();
+        window.history.replaceState(null, "", search ? `?${search}` : window.location.pathname);
+    }
+    const setPool = (value: string) => filter({ pool: value });
+    const setTarget = (value: string) => filter({ target: value });
+    const setOutcome = (value: string) => filter({ outcome: value });
 
     const shown = useMemo(
         () =>
@@ -57,9 +102,11 @@ export function RunsView({
                 if (pool !== "all" && run.poolId !== pool) return false;
                 if (target !== "all" && run.target !== target) return false;
                 if (outcome !== "all" && outcomeOf(run) !== outcome) return false;
-                return true;
+                if (days !== "all" && Date.now() - Date.parse(run.startedAt) > Number(days) * DAY_MS) return false;
+                const text = [run.workflow, run.jobName, run.target, run.ref, run.actor].join(" ").toLowerCase();
+                return text.includes(query.trim().toLowerCase());
             }),
-        [runs, pool, target, outcome]
+        [runs, pool, target, outcome, days, query]
     );
 
     if (runs.length === 0) {
@@ -79,6 +126,21 @@ export function RunsView({
     return (
         <div className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center gap-2">
+                <Input
+                    type="search"
+                    className="w-56"
+                    aria-label={t("runs.search")}
+                    placeholder={t("runs.search")}
+                    value={query}
+                    onChange={(event) => filter({ query: event.target.value })}
+                />
+                <Select
+                    aria-label={t("runs.when")}
+                    value={days}
+                    onValueChange={(value) => filter({ days: value })}
+                    className="w-40"
+                    options={WINDOWS.map((value) => ({ value, label: t(`runs.windows.d${value}` as NamespaceKey<"runners">) }))}
+                />
                 {pools.length > 1 ? (
                     <Select
                         aria-label={t("runs.pool")}
@@ -118,95 +180,98 @@ export function RunsView({
                         ? t("runs.count", { count: runs.length })
                         : t("runs.countOf", { shown: shown.length, total: runs.length })}
                 </span>
+                <Button size="sm" variant="ghost" disabled={shown.length === 0} onClick={() => exportRuns(shown)}>
+                    <Download className="size-4" /> {t("runs.export")}
+                </Button>
             </div>
 
             {shown.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t("runs.noMatch")}</p>
             ) : (
-                <ul className="flex flex-col gap-2">
-                    {shown.map((run) => (
-                        <RunRow key={run.id} run={run} showPool={pools.length > 1} />
-                    ))}
-                </ul>
+                <div className="overflow-x-auto rounded-lg border border-border">
+                    <table className="w-full min-w-[46rem] text-start text-xs">
+                        <thead className="bg-muted/40 text-muted-foreground">
+                            <tr>
+                                {["outcome", "job", "repository", "trigger", "machine", "started", "link"].map((column) => (
+                                    <th key={column} scope="col" className="px-3 py-2 font-medium">
+                                        {t(`runs.columns.${column}` as NamespaceKey<"runners">)}
+                                    </th>
+                                ))}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {shown.map((run) => (
+                                <RunRow key={run.id} run={run} />
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
             )}
         </div>
     );
 }
 
-function RunRow({ run, showPool }: { run: RunnerRunView; showPool: boolean }) {
+function RunRow({ run }: { run: RunnerRunView }) {
     const t = useTranslations("runners");
     const outcome = outcomeOf(run);
     const href = run.runId ? `https://github.com/${run.target}/actions/runs/${run.runId}` : null;
+    const reason = run.refusedReason ?? run.error;
 
     return (
-        <li>
-            <Card>
-                <CardBody className="flex flex-col gap-2">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="flex min-w-0 flex-col gap-1">
-                            <span className="flex items-center gap-2 text-sm font-medium">
-                                <span className="truncate">{run.workflow ?? t("runs.neverStarted")}</span>
-                                {run.jobName ? (
-                                    <span className="truncate text-xs text-muted-foreground">{run.jobName}</span>
-                                ) : null}
-                            </span>
-                            <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                                <span className="flex items-center gap-1">
-                                    <Github className="size-3.5" />
-                                    {run.target}
-                                </span>
-                                {run.ref ? (
-                                    <span className="flex items-center gap-1">
-                                        <GitBranch className="size-3.5" />
-                                        {run.ref}
-                                    </span>
-                                ) : null}
-                                {run.actor ? (
-                                    <span className="flex items-center gap-1">
-                                        <User className="size-3.5" />
-                                        {run.actor}
-                                    </span>
-                                ) : null}
-                                {run.event ? <span>{run.event}</span> : null}
-                                {showPool ? <span>{run.poolName}</span> : null}
-                                <span>{t("runs.onHost", { host: run.hostName })}</span>
-                                <Started at={run.startedAt} seconds={run.seconds} />
-                            </span>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1">
-                            <Badge variant={OUTCOME_TONE[outcome]}>{outcomeLabel(t, outcome)}</Badge>
-                            {href ? (
-                                <Button
-                                    asChild
-                                    size="icon"
-                                    variant="ghost"
-                                    aria-label={t("runs.openRun")}
-                                    title={t("runs.openOnGithub")}
-                                >
-                                    <a href={href} target="_blank" rel="noreferrer noopener">
-                                        <ExternalLink className="size-4" />
-                                    </a>
-                                </Button>
+        <Fragment>
+            <tr className="border-t border-border align-top">
+                <td className="px-3 py-2">
+                    <Badge variant={OUTCOME_TONE[outcome]}>{outcomeLabel(t, outcome)}</Badge>
+                </td>
+                <td className="px-3 py-2">
+                    <span className="block break-words font-medium">{run.workflow ?? t("runs.neverStarted")}</span>
+                    <span className="block break-words text-muted-foreground">{run.jobName}</span>
+                </td>
+                <td className="break-all px-3 py-2">{run.target}</td>
+                <td className="break-words px-3 py-2 text-muted-foreground">
+                    {[run.event, run.ref, run.actor].filter(Boolean).join(", ")}
+                </td>
+                <td className="px-3 py-2 text-muted-foreground">
+                    <span className="block">{run.hostName}</span>
+                    <span className="block">{run.poolName}</span>
+                </td>
+                <td className="px-3 py-2 text-muted-foreground">
+                    <Started at={run.startedAt} seconds={run.seconds} />
+                </td>
+                <td className="px-3 py-2">
+                    {href ? (
+                        <Button asChild size="icon" variant="ghost" aria-label={t("runs.openRun")} title={t("runs.openOnGithub")}>
+                            <a href={href} target="_blank" rel="noreferrer noopener">
+                                <ExternalLink className="size-4" />
+                            </a>
+                        </Button>
+                    ) : null}
+                </td>
+            </tr>
+            {reason ? (
+                <tr>
+                    <td colSpan={7} className="px-3 pb-2">
+                        <Reason
+                            tone={run.refusedReason ? "warning" : "danger"}
+                            icon={
+                                run.refusedReason ? (
+                                    <CircleSlash className="size-3.5" />
+                                ) : (
+                                    <TriangleAlert className="size-3.5" />
+                                )
+                            }
+                        >
+                            {runnerText(t, reason)}{" "}
+                            {run.refusedReason ? (
+                                <Link href="/apps/runners/repos" className="underline">
+                                    {t("runs.changeAllowed")}
+                                </Link>
                             ) : null}
-                        </div>
-                    </div>
-
-                    {run.refusedReason ? (
-                        <Reason tone="warning" icon={<CircleSlash className="size-3.5" />}>
-                            {runnerText(t, run.refusedReason)}{" "}
-                            <Link href="/apps/runners/repos" className="underline">
-                                {t("runs.changeAllowed")}
-                            </Link>
                         </Reason>
-                    ) : null}
-                    {run.error ? (
-                        <Reason tone="danger" icon={<TriangleAlert className="size-3.5" />}>
-                            {runnerText(t, run.error)}
-                        </Reason>
-                    ) : null}
-                </CardBody>
-            </Card>
-        </li>
+                    </td>
+                </tr>
+            ) : null}
+        </Fragment>
     );
 }
 
