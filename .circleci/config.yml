@@ -60,9 +60,12 @@ jobs:
       - run:
           name: Build the workspace packages
           working_directory: ~/polaris/dashboard
-          # Four at once: sixteen ran this 8 GB machine out of memory.
+          # Three at once, each with room to write its type declarations: sixteen
+          # ran this 8 GB machine out of memory, and Node's default heap here is
+          # too small for @polaris/auth's declarations even on its own.
           environment:
-            BUILD_PACKAGES_LIMIT: "4"
+            BUILD_PACKAGES_LIMIT: "3"
+            NODE_OPTIONS: --max-old-space-size=6144
           command: npm run build:packages
       - persist_to_workspace:
           root: ~/polaris/dashboard
