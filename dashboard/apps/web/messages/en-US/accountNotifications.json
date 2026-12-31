@@ -231,6 +231,14 @@
             "label": "Deploy succeeded",
             "description": "A service or database finished deploying and is serving."
         },
+        "serviceCrashing": {
+            "label": "A service keeps stopping",
+            "description": "A service or database went down several times in a row, or did not start again."
+        },
+        "serviceSteady": {
+            "label": "A service holds again",
+            "description": "A service or database that kept stopping has stayed up for ten minutes."
+        },
         "cronFailed": {
             "label": "A scheduled job failed",
             "description": "A service's scheduled command failed on its last try, or ran out of time."
@@ -282,6 +290,18 @@
         "tasksDue": {
             "label": "Task reminder",
             "description": "A reminder you set on a task, and work falling due today."
+        },
+        "watchMonitorDown": {
+            "label": "Monitor down",
+            "description": "Something Polaris monitors stopped answering as expected."
+        },
+        "watchMonitorUp": {
+            "label": "Monitor recovered",
+            "description": "A monitor that was reported down answers again."
+        },
+        "watchCertExpiring": {
+            "label": "Certificate expiring",
+            "description": "A monitored TLS certificate is within its warning window."
         },
         "watchAlarm": {
             "label": "Alarm fired",

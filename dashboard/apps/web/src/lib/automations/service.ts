@@ -205,6 +205,8 @@ export interface AutomationDetail {
     readonly appNodes?: Readonly<Record<string, AppSlot>>;
     /** Node types a scene can switch off again; filled in by the screen's action. */
     readonly sceneSteps?: readonly string[];
+    /** The installed app that draws the simple editor, and its slot. */
+    readonly builder?: { readonly app: string; readonly slot: AppSlot } | null;
     /** The apps whose events this viewer may start automations on; filled in by the screen's action. */
     readonly eventApps?: readonly core.AppEventApp[];
     /** The steps installed apps declare in their manifests, this account may add. */

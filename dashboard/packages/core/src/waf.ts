@@ -9,6 +9,8 @@
  */
 
 import { expandWafPresets } from "./waf-presets.js";
+import { decodeMaintenance, encodeMaintenance, type GuardMaintenance } from "./maintenance.js";
+import { decodeGuardPassword, type GuardPassword } from "./service-password.js";
 import { cleanFrameAncestors } from "./frame-protection.js";
 import {
     createHash,
@@ -81,6 +83,11 @@ export interface GuardRule {
      * case on essentially every route.
      */
     readonly challenge?: boolean;
+    /** The service is off the air on purpose: everybody but the addresses it names
+     *  gets its page. Absent on every other route. */
+    readonly maintenance?: GuardMaintenance;
+    /** The password every visitor is asked for first (`service-password.ts`). */
+    readonly password?: GuardPassword;
     /**
      * Who may show the route's pages in a frame, besides the site itself. Absent means
      * the edge adds no framing protection at all (an operator switched it off);
@@ -147,7 +154,7 @@ export interface GuardRule {
  * denylist, `l` = require-login, `a` = where to sign in, `n` = the principal lists that
  * login admits, `y` = the principals it refuses, `b` = browser integrity, `s` = SQL
  * injection protection, `x` = XSS protection, `e` = email obfuscation, `c` = the
- * browser challenge, `f` = the origins allowed to frame the route, present only while
+ * browser challenge, `mt` = the maintenance page and who still gets through, `pw` = the password and the paths it leaves open, `f` = the origins allowed to frame the route, present only while
  * framing protection is on, `fr` = the conditional framing rules, only beside `f` and
  * only when there are any, `k` = the login's public keys, `o` = the route is the dashboard, `p` = pack ids, `r` = custom
  * rules).
@@ -173,6 +180,19 @@ export function encodeGuardRule(rule: GuardRule): string {
             x: rule.xssProtection === true,
             e: rule.emailObfuscation === true,
             ...(rule.challenge === true ? { c: true } : {}),
+            ...(rule.maintenance ? { mt: encodeMaintenance(rule.maintenance) } : {}),
+            // A guard from before passwords reads only `l`, and so asks its visitors to
+            // sign in instead of letting everybody through. `r` is what `l` really was.
+            ...(rule.password
+                ? {
+                      l: true,
+                      pw: {
+                          h: rule.password.hash,
+                          ...(rule.password.open.length > 0 ? { o: rule.password.open } : {}),
+                          ...(rule.requireLogin ? { r: true } : {})
+                      }
+                  }
+                : {}),
             ...(rule.frameAncestors !== undefined
                 ? { f: cleanFrameAncestors(rule.frameAncestors) }
                 : {}),
@@ -333,6 +353,8 @@ function decodeUncached(header: string): GuardRule {
                 x?: unknown;
                 e?: unknown;
                 c?: unknown;
+                mt?: unknown;
+                pw?: unknown;
                 f?: unknown;
                 fr?: unknown;
                 k?: unknown;
@@ -352,9 +374,14 @@ function decodeUncached(header: string): GuardRule {
             // until its edge is rewritten - dropping one silently on upgrade would be a
             // protection removed by a deploy nobody asked to change anything.
             const legacy = obj.i === true;
+            // One that cannot be read leaves the login it was written with standing.
+            const password = decodeGuardPassword(obj.pw);
             return {
                 deny,
-                requireLogin: obj.l === true,
+                requireLogin: password
+                    ? (obj.pw as { readonly r?: unknown }).r === true
+                    : obj.l === true,
+                ...(password ? { password } : {}),
                 loginUrl:
                     normalizeLoginUrl(typeof obj.a === "string" ? obj.a : undefined) ?? undefined,
                 loginAllowLists: parsePrincipalLists(obj.n),
@@ -364,6 +391,7 @@ function decodeUncached(header: string): GuardRule {
                 xssProtection: obj.x === true || legacy,
                 emailObfuscation: obj.e === true,
                 challenge: obj.c === true,
+                ...(obj.mt === undefined ? {} : { maintenance: decodeMaintenance(obj.mt) }),
                 // Re-validated like the rules: each origin is written into a response
                 // header, so one that does not normalize is dropped, never echoed.
                 frameAncestors: Array.isArray(obj.f) ? cleanFrameAncestors(obj.f) : undefined,
@@ -921,6 +949,81 @@ export function verifyEdgePass(
 }
 
 /* -------------------------------------------------------------------------- */
+/* The password                                                                */
+/* -------------------------------------------------------------------------- */
+
+/** The cookie a right password is kept in, on the app's own domain. */
+export const EDGE_PASSWORD_COOKIE = "polaris.access";
+
+/** How long a visitor who gave it is not asked again. */
+export const EDGE_PASSWORD_TTL_SECONDS = 7 * 24 * 60 * 60;
+
+function passwordSeal(until: string, hash: string, host: string, secret: string): string {
+    return createHmac("sha256", secret)
+        .update(`password:${host.toLowerCase()}:${until}:${hash}`)
+        .digest("base64url");
+}
+
+/**
+ * The proof a link carries that opens one host without its password, until a moment.
+ *
+ * Sealed with the password's own hash, which only Polaris and the guard asking for it
+ * hold: every server's guard can check it, and a new password ends every link given out.
+ */
+export function issuePasswordLink(input: {
+    readonly hash: string;
+    readonly host: string;
+    readonly until: number;
+}): string {
+    const until = String(Math.floor(input.until));
+    return `${until}.${passwordSeal(until, "link", input.host, input.hash)}`;
+}
+
+/** When a link's proof ends, or null when it is not one for this host and password. */
+export function verifyPasswordLink(
+    value: string,
+    input: { readonly hash: string; readonly host: string; readonly now: number }
+): number | null {
+    const [until = "", seal = "", ...rest] = value.split(".");
+    if (rest.length > 0 || !/^\d{1,12}$/.test(until)) return null;
+    const provided = Buffer.from(seal);
+    const expected = Buffer.from(passwordSeal(until, "link", input.host, input.hash));
+    if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) return null;
+    return Number(until) > input.now ? Number(until) : null;
+}
+
+/** What the cookie holds: when it ends, sealed to this host and to this password, so
+ *  changing the password asks everybody again. */
+export function issueEdgePassword(
+    input: {
+        readonly hash: string;
+        readonly host: string;
+        readonly now: number;
+        /** Seconds it lasts: a link's own, or the usual. */
+        readonly lasts?: number;
+    },
+    secret: string
+): string {
+    const until = String(input.now + (input.lasts ?? EDGE_PASSWORD_TTL_SECONDS));
+    return `${until}.${passwordSeal(until, input.hash, input.host, secret)}`;
+}
+
+/** Whether the cookie says this visitor already gave this host's password. */
+export function verifyEdgePassword(
+    value: string | undefined | null,
+    input: { readonly hash: string; readonly host: string; readonly now: number },
+    secret: string
+): boolean {
+    if (!value || !secret) return false;
+    const [until = "", seal = "", ...rest] = value.split(".");
+    if (rest.length > 0 || !/^\d{1,12}$/.test(until)) return false;
+    const provided = Buffer.from(seal);
+    const expected = Buffer.from(passwordSeal(until, input.hash, input.host, secret));
+    if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) return false;
+    return Number(until) > input.now;
+}
+
+/* -------------------------------------------------------------------------- */
 /* Apps on the tailnet                                                         */
 /* -------------------------------------------------------------------------- */
 
@@ -931,6 +1034,7 @@ export const TAILNET_COOKIES_PATH = "/tailnet-cookies";
  *  visitor sticks to (`STICKY_COOKIE`) and the release a canary visitor stays on. */
 const EDGE_APP_COOKIES: ReadonlySet<string> = new Set([
     EDGE_PASS_COOKIE,
+    EDGE_PASSWORD_COOKIE,
     "polaris_lb",
     "polaris_release"
 ]);

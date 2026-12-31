@@ -31,6 +31,8 @@ export interface BuildInput {
     /** method "dockerfile": multi-stage target. */
     readonly targetStage?: string;
     readonly buildArgs?: Readonly<Record<string, string>>;
+    /** Build every step again instead of reusing what earlier builds left. */
+    readonly noCache?: boolean;
     /** method "buildpacks": builder image (default paketo jammy base). */
     readonly builder?: string;
     /** method "static": directory of static output to serve. */

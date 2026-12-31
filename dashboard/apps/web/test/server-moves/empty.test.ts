@@ -47,7 +47,12 @@ vi.mock("@polaris/db", () => ({
                     .filter((app) => app.on === machineIn(where.target))
                     .map((app) => ({ ...app, environment: { project: { ownerId: app.owner } } }))
         },
-        managedDatabase: { findMany: async () => world.databases },
+        managedDatabase: {
+            findMany: async ({ where }: Row) =>
+                world.databases
+                    .filter((db) => db.on === machineIn(where.target))
+                    .map((db) => ({ ...db, environment: { project: { ownerId: db.owner } } }))
+        },
         serverMove: {
             findMany: async ({ where }: Row) =>
                 world.moves.filter(
@@ -74,6 +79,22 @@ vi.mock("@/lib/server-moves/service", () => ({
             createdAt: new Date()
         });
         return { id: `m-${input.applicationId}` };
+    }
+}));
+
+vi.mock("@/lib/server-moves/database", () => ({
+    startDatabaseMove: async (input: Row) => {
+        world.asked.push({ ...input, applicationId: input.databaseId });
+        world.moves.push({
+            kind: "database",
+            applicationId: input.databaseId,
+            openKey: input.databaseId,
+            fromTargetId: `t-${A}`,
+            state: "copying",
+            switchedAt: null,
+            createdAt: new Date()
+        });
+        return { id: `m-${input.databaseId}` };
     }
 }));
 
@@ -121,6 +142,17 @@ it("moves one service at a time, each as its own owner's", async () => {
     await empty.sweepEmptying();
     expect(asked()).toEqual(["one", "two"]);
     expect(await empty.emptyingView(A)).toMatchObject({ moving: "two", moved: 1, left: 2 });
+});
+
+it("takes the databases along once the services have left", async () => {
+    world.apps = world.apps.slice(0, 1);
+    world.databases = [{ id: "orders", name: "orders", on: A, owner: "owner-orders" }];
+    await start();
+    expect(await empty.emptyingView(A)).toMatchObject({ moving: "one", left: 2 });
+    arrive("one");
+    await empty.sweepEmptying();
+    expect(world.asked[1]).toMatchObject({ databaseId: "orders", ownerId: "owner-orders" });
+    expect(await empty.emptyingView(A)).toMatchObject({ moving: "orders", moved: 1, left: 1 });
 });
 
 it("goes past what cannot move and says why, without asking again", async () => {

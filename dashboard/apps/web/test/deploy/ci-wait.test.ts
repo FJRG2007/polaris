@@ -29,6 +29,7 @@ const state = vi.hoisted(() => ({
         lastDeployedSha: "old" as string | null,
         autoDeploy: true,
         waitForCi: true,
+        sourceConfig: JSON.stringify({ repoUrl: "https://gitlab.example.com/g/app" }),
         environment: { project: { ownerId: "owner-1" } }
     },
     lines: [] as { action: string; fromValue?: string | null; toValue?: string | null }[],
@@ -107,6 +108,13 @@ vi.mock("@/lib/deploy/pushed-commit", () => ({
     )
 }));
 vi.mock("@/lib/github-access", () => ({ githubTokenForOwner: vi.fn(async () => "token") }));
+vi.mock("@/lib/forges/access", () => ({
+    forgeRepository: vi.fn(async (_owner: string, url: string) =>
+        url === "https://gitlab.example.com/g/app" ? { forge: { kind: "gitlab" }, path: "g/app" } : null
+    )
+}));
+const forgeChecks = vi.fn(async () => ({ status: 200, statuses: [] as { context: string; state: string }[] }));
+vi.mock("@/lib/forges/client", () => ({ commitChecks: forgeChecks }));
 vi.mock("@/lib/github-service", () => ({ githubAppHandle: vi.fn(async () => "polaris-here") }));
 
 globalThis.fetch = vi.fn(async (url: string | URL | Request) => {
@@ -417,5 +425,26 @@ describe("a finished check from the webhook", () => {
         ).toBeNull();
         expect(ciWait.finishedCheckOf("push", { action: "completed", repository })).toBeNull();
         expect(ciWait.finishedCheckOf("check_suite", null)).toBeNull();
+    });
+});
+
+describe("a repository that is not on GitHub", () => {
+    it("asks its own server, and deploys once everything passed there", async () => {
+        const held = { ...push(SHA_A), repoFullName: "gitlab.example.com/g/app" };
+        expect(await ciWait.deployOrHold(state.app, "owner-1", held)).toBe(false);
+        const id = state.waits[0]?.id ?? "";
+        forgeChecks.mockResolvedValueOnce({
+            status: 200,
+            statuses: [{ context: "build", state: "pending" }]
+        });
+        expect(await ciWait.settleCiWait(id)).toBe(false);
+        expect(state.deploys).toEqual([]);
+        forgeChecks.mockResolvedValueOnce({
+            status: 200,
+            statuses: [{ context: "build", state: "success" }]
+        });
+        expect(await ciWait.settleCiWait(id)).toBe(true);
+        expect(forgeChecks).toHaveBeenLastCalledWith({ kind: "gitlab" }, "g/app", SHA_A);
+        expect(state.deploys).toEqual([SHA_A]);
     });
 });

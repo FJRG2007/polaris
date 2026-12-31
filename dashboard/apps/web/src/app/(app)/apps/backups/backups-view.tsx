@@ -76,9 +76,12 @@ type Tab = "protected" | "plans" | "destinations" | "keys" | "activity";
 const TABS: readonly Tab[] = ["protected", "plans", "destinations", "keys", "activity"];
 
 export function BackupsView({
-    appKinds = []
+    appKinds = [],
+    protect
 }: {
     appKinds?: readonly { value: string; label: string }[];
+    /** What another screen sent somebody here to protect, by its name. */
+    protect?: string;
 }) {
     const t = useTranslations("backups");
     const tc = useTranslations("components");
@@ -139,6 +142,8 @@ export function BackupsView({
                     plans={(overview?.plans ?? []).filter((plan) => !plan.shared)}
                     destinations={overview?.destinations ?? []}
                     appKinds={appKinds}
+                    protect={protect}
+                    ready={overview !== null}
                     onChanged={loadOverview}
                 />
             ) : null}
@@ -233,12 +238,17 @@ function ProtectedTable({
     plans,
     destinations,
     appKinds,
+    protect,
+    ready,
     onChanged
 }: {
     plans: PlanSummary[];
     destinations: DestinationSummary[];
     /** The kinds the installed apps bring, already worded by each app. */
     appKinds: readonly { value: string; label: string }[];
+    protect?: string;
+    /** Whether the plans and destinations are read already. */
+    ready: boolean;
     onChanged: () => Promise<void>;
 }) {
     const t = useTranslations("backups");
@@ -251,7 +261,8 @@ function ProtectedTable({
     const [busy, setBusy] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [removing, setRemoving] = useState<ResourceRow | null>(null);
-    const [protecting, setProtecting] = useState(false);
+    const [named, setNamed] = useState(protect);
+    const [protecting, setProtecting] = useState(Boolean(protect));
     const [, startTransition] = useTransition();
     // Debounced search: a keystroke per query would re-page the table five times
     // on the way to one word.
@@ -462,11 +473,21 @@ function ProtectedTable({
                 </Button>
             ) : null}
 
-            {protecting ? (
+            {protecting && ready ? (
                 <ProtectDialog
                     plans={plans}
                     destinations={destinations}
-                    onClose={() => setProtecting(false)}
+                    named={named}
+                    onAlready={() => {
+                        // Protected before: show it instead of a list without it.
+                        setQuery(named ?? "");
+                        setNamed(undefined);
+                        setProtecting(false);
+                    }}
+                    onClose={() => {
+                        setNamed(undefined);
+                        setProtecting(false);
+                    }}
                     onProtected={refresh}
                 />
             ) : null}

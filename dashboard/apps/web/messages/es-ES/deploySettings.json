@@ -153,6 +153,65 @@
         "syncNamed": "Sincronizar {name}",
         "syncNeedsTwo": "Requiere otro entorno donde desplegar"
     },
+    "logDrains": {
+        "title": "Enviar registros a otro sitio",
+        "description": "Polaris guarda la última semana de registros. También pueden ir a un servicio de registros según salen.",
+        "empty": "Solo se guardan aquí",
+        "notYours": "Solo lo ve quien puede cambiar los ajustes de este proyecto y leer todos sus registros",
+        "add": "Añadir sitio",
+        "addTitle": "Enviar registros a",
+        "editTitle": "Cambiar el destino",
+        "formHint": "Antes de guardar se envía una línea de prueba.",
+        "kind": "Servicio",
+        "json": "Otra dirección (JSON)",
+        "jsonHint": "Cada petición es una lista con la hora, el mensaje, el servicio y su entorno.",
+        "name": "Nombre",
+        "url": "Dirección",
+        "site": "Sitio Datadog",
+        "region": "Región",
+        "regions": {
+            "us-east-1": "Estados Unidos",
+            "eu-central-1": "Europa"
+        },
+        "dataset": "Dataset",
+        "username": "Usuario",
+        "optional": "Solo si lo pide",
+        "tokenLabel": "Clave o contraseña",
+        "tokenKept": "Déjalo vacío para mantener la guardada",
+        "header": "Cabecera de la clave",
+        "headerHint": "Solo si usa una propia, como api-key",
+        "environments": "Entornos",
+        "environmentsHint": "Si no eliges ninguno, van todos.",
+        "cancel": "Cancelar",
+        "save": "Guardar",
+        "edit": "Cambiar",
+        "editNamed": "Cambiar {name}",
+        "delete": "Quitar",
+        "deleteNamed": "Quitar {name}",
+        "deleteKind": "destino",
+        "deleteTitle": "Dejar de enviar",
+        "deleteDescription": "Lo que ya recibió se queda allí.",
+        "sendTo": "Enviar registros a {name}",
+        "sent": "{count, plural, one {# línea enviada} other {# líneas enviadas}}, la última el {date}",
+        "nothingYet": "Aún no se envió nada",
+        "failed": "No funcionó. Prueba otra vez.",
+        "issues": {
+            "url": "Escribe una dirección que empiece por https:// o http://",
+            "dataset": "Solo letras, números, puntos y guiones",
+            "username": "No puede llevar dos puntos",
+            "header": "Solo letras, números y guiones",
+            "token": "No puede llevar espacios"
+        },
+        "failure": {
+            "refused": "Esa dirección está en una red privada. Puede ponerla un administrador.",
+            "redirect": "Respondió con otra dirección. Usa esa en su lugar.",
+            "auth": "No aceptó la clave",
+            "rejected": "Rechazó las líneas (respuesta {status})",
+            "http": "Respondió con un error ({status})",
+            "timeout": "Tardó demasiado en responder",
+            "network": "No se pudo contactar"
+        }
+    },
     "sections": {
         "title": "Ajustes del proyecto",
         "general": {
@@ -178,6 +237,10 @@
         "automations": {
             "label": "Automatizaciones",
             "hint": "Horarios, webhooks y eventos que actúan sobre sus servicios"
+        },
+        "logs": {
+            "label": "Registros",
+            "hint": "A qué otros sitios se envían"
         },
         "flags": {
             "label": "Opciones",

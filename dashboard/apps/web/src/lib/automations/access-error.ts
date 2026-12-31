@@ -13,6 +13,7 @@ export class AutomationAccessError extends Error {
             | "triggerGone"
             | "tooLarge"
             | "webhookUnavailable"
+            | "destinationUnavailable"
     ) {
         super(code);
         this.name = "AutomationAccessError";

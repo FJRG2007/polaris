@@ -3,6 +3,7 @@
  * that every level costs at least as much as the one below it.
  */
 
+import "../../../arcade/game/new-york/engine/setup.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as quality from "../../../arcade/game/new-york/engine/quality.js";

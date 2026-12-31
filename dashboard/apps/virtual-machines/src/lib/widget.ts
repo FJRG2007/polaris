@@ -7,7 +7,7 @@
 
 import { vmT } from "./i18n";
 import * as store from "./store";
-import { engineFor } from "./service";
+import { engineFor } from "./reach";
 import type { AppHostTypes } from "@polaris/app-host";
 
 type AppWidgetView = AppHostTypes["AppWidgetView"];

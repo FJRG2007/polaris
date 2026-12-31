@@ -247,3 +247,18 @@ fn keys_params_take_control_bytes_and_refuse_bad_or_oversized_data() {
         assert_eq!(bad.bytes().unwrap_err().code, ErrorCode::InvalidParams);
     }
 }
+
+#[test]
+fn null_params_read_as_no_params() {
+    // The web viewer sent `params: null` for pane.list; every open was refused.
+    let action: Action =
+        serde_json::from_value(serde_json::json!({ "kind": "pane.list", "params": null })).unwrap();
+    assert!(action.params_as::<EmptyParams>().is_ok());
+    let missing: Action =
+        serde_json::from_value(serde_json::json!({ "kind": "pane.list" })).unwrap();
+    assert!(missing.params_as::<EmptyParams>().is_ok());
+    let stray: Action =
+        serde_json::from_value(serde_json::json!({ "kind": "pane.list", "params": { "x": 1 } }))
+            .unwrap();
+    assert!(stray.params_as::<EmptyParams>().is_err());
+}

@@ -8,8 +8,10 @@
 import { accessFor, requirePermission } from "@/lib/session";
 import { reachableApps } from "@/lib/app-access";
 import { visibleNotificationGroups } from "@/lib/notifications/group-apps";
-import { notificationEvents } from "@polaris/core";
-import { getTranslations } from "@/lib/i18n/request";
+import { hookEventId, notificationEvents } from "@polaris/core";
+import { appEventViews } from "@/lib/automations/app-events";
+import { heldRuntimeAppViews } from "@/lib/apps/runtime-catalog";
+import { getLocale, getTranslations } from "@/lib/i18n/request";
 import { Messages } from "@/components/i18n/messages";
 import { WebhooksView, type EventOption } from "./webhooks-view";
 import { listOutboundHooks } from "@/lib/notifications/outbound-hooks";
@@ -20,9 +22,11 @@ export const dynamic = "force-dynamic";
 export default async function WebhooksPage() {
     const user = await requirePermission("automations.use");
     const t = await getTranslations("accountNotifications");
-    const [hooks, apps] = await Promise.all([
+    const [hooks, apps, appEvents, locale] = await Promise.all([
         listOutboundHooks(user.id),
-        reachableApps(accessFor(user))
+        reachableApps(accessFor(user)),
+        appEventViews(user).catch(() => []),
+        getLocale()
     ]);
     // Only the events of apps this account can open, as Account > Notifications.
     const groups = new Set(visibleNotificationGroups(new Set(apps.map((app) => app.id))));
@@ -34,6 +38,17 @@ export default async function WebhooksPage() {
             groupId: event.group
         })
     );
+    // Then what those apps report by themselves, in the reader's words.
+    const views = new Map(heldRuntimeAppViews(locale).map((view) => [view.id, view]));
+    for (const event of appEvents) {
+        const view = views.get(event.app);
+        events.push({
+            id: hookEventId(event.name),
+            label: view?.events?.find((one) => one.name === event.name)?.label ?? event.label,
+            group: view?.name ?? event.appName,
+            appId: event.app
+        });
+    }
 
     return (
         <Messages namespaces={["accountNotifications", "validation"]}>

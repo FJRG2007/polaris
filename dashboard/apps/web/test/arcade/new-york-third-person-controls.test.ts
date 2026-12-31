@@ -4,10 +4,11 @@
  * handbrake, crouch, facing while aiming, and the vehicle camera against a wall.
  */
 
+import "../../../arcade/game/new-york/engine/setup.js";
 import * as THREE from "../../../arcade/node_modules/three/build/three.webgpu.js";
 import { describe, expect, it, vi } from "vitest";
 
-import { CameraSystem } from "../../../arcade/game/new-york/engine/cameras.js";
+import { CameraSystem } from "../../../arcade/engine/shooter/camera/cameras.js";
 import { ThirdPersonControllerManager } from "../../../arcade/game/new-york/engine/controllers.js";
 
 vi.mock("../../../arcade/game/new-york/engine/landmarks.js", () => ({ bryantParkLawn: () => 0 }));
@@ -22,8 +23,8 @@ vi.mock("../../../arcade/game/new-york/engine/city-config.js", () => ({
 }));
 vi.mock("../../../arcade/game/new-york/engine/cars.js", () => ({}));
 vi.mock("../../../arcade/game/new-york/engine/helicopter.js", () => ({}));
-vi.mock("../../../arcade/game/new-york/engine/pedestrians.js", () => ({}));
-vi.mock("../../../arcade/game/new-york/engine/tsl-materials.js", () => ({ cityUniforms: {} }));
+vi.mock("../../../arcade/engine/shooter/characters/pedestrians.js", () => ({}));
+vi.mock("../../../arcade/game/new-york/engine/tsl-materials.js", () => ({ cityUniforms: {}, createContactShadowMaterial: () => ({}) }));
 
 const proto = ThirdPersonControllerManager.prototype as unknown as Record<string, (...args: unknown[]) => unknown>;
 

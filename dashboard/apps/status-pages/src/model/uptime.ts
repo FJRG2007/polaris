@@ -4,39 +4,16 @@
  * its components. Pure.
  */
 
-/** How many days of bars a page shows. */
-export const HISTORY_DAYS = 90;
-
-/** How long single results are kept before only the day's rollup is left. */
-export const SAMPLE_RETENTION_MS = 24 * 60 * 60 * 1000;
-
-/** How long daily rollups are kept: the bars plus a margin. */
-export const DAY_RETENTION_DAYS = HISTORY_DAYS + 10;
+import { HISTORY_DAYS, dayKey, dayStart, type DayRollup } from "@polaris/core";
 
 export type DayTone = "none" | "ok" | "degraded" | "down";
 export type ComponentState = "operational" | "degraded" | "down" | "maintenance" | "unknown";
-
-export interface DayRollup {
-    readonly day: string;
-    readonly total: number;
-    readonly up: number;
-}
 
 export interface DayBar {
     readonly day: string;
     readonly tone: DayTone;
     /** Share of runs that were up, 0 to 1; null when nothing ran that day. */
     readonly ratio: number | null;
-}
-
-/** The UTC day an instant falls on, as `YYYY-MM-DD`. */
-export function dayKey(at: Date): string {
-    return at.toISOString().slice(0, 10);
-}
-
-/** The UTC midnight of an instant, as the `StatusDay.day` column stores it. */
-export function dayStart(at: Date): Date {
-    return new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()));
 }
 
 /** How a day reads from its share of up runs. */
@@ -68,18 +45,6 @@ export function dayBars(rollups: readonly DayRollup[], now: Date, days = HISTORY
         bars.push({ day: key, tone: dayTone(ratio), ratio });
     }
     return bars;
-}
-
-/** Uptime over the bars as a percentage with two decimals, or null with no data. */
-export function uptimePercent(rollups: readonly DayRollup[]): number | null {
-    let total = 0;
-    let up = 0;
-    for (const row of rollups) {
-        total += row.total;
-        up += row.up;
-    }
-    if (total === 0) return null;
-    return Math.floor((up / total) * 10_000) / 100;
 }
 
 /** A component's state now, from its checks' last results and whether a

@@ -175,6 +175,30 @@ describe("the webhooks page", () => {
         expect(create).not.toHaveBeenCalled();
     });
 
+    it("offers what an installed app reports under the app's name", async () => {
+        const own = {
+            id: "app:virtual-machines.instance-moved",
+            label: "Machine moved",
+            group: "Virtual machines",
+            appId: "virtual-machines"
+        };
+        render(<WebhooksView hooks={[HOOK]} events={[...EVENTS, own]} />, {
+            wrapper: MessagesWrapper
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Add endpoint" }));
+        fireEvent.change(screen.getByPlaceholderText("Deploy bot"), { target: { value: "Ops" } });
+        fireEvent.change(screen.getByPlaceholderText("https://example.com/hooks/polaris"), {
+            target: { value: "https://other.example.test/in" }
+        });
+        expect(screen.getByText("Virtual machines")).toBeTruthy();
+        fireEvent.click(screen.getByLabelText("Machine moved"));
+        const buttons = screen.getAllByRole("button", { name: "Add endpoint" });
+        fireEvent.click(buttons[buttons.length - 1]!);
+        await waitFor(() =>
+            expect(create).toHaveBeenCalledWith(expect.objectContaining({ events: [own.id] }))
+        );
+    });
+
     it("removes an endpoint only after the dialog is confirmed", async () => {
         render(<WebhooksView hooks={[HOOK]} events={EVENTS} />, { wrapper: MessagesWrapper });
         fireEvent.click(screen.getByRole("button", { name: "Remove endpoint" }));

@@ -48,12 +48,17 @@
 import {
     browserIntegrityFailure,
     evaluateWafRules,
+    heldByMaintenance,
     injectionFailure,
     ipAllowed,
     isPolarisOwnPath,
     isStaticAssetPath,
+    passwordLeavesOpen,
+    takePasswordLink,
     reputationSparesPath,
     signInLiftsBan,
+    type GuardMaintenance,
+    type GuardPassword,
     type WafBlockCause,
     type WafCustomRule,
     type WafIntelEntry,
@@ -64,12 +69,17 @@ import {
     decodeGuardRule,
     EDGE_CHALLENGE_BITS,
     EDGE_PASS_COOKIE,
+    EDGE_PASSWORD_COOKIE,
+    EDGE_PASSWORD_TTL_SECONDS,
     issueEdgeChallenge,
+    issueEdgePassword,
     loginTooOld,
     membershipTooOld,
     principalVerdict,
     principalsSuperseded,
     verifyEdgePass,
+    verifyEdgePassword,
+    verifyPasswordLink,
     verifyEdgeTokenFor,
     type GuardRule
 } from "@polaris/core/waf";
@@ -90,6 +100,21 @@ function passesChallenge(cfg: GuardConfig, req: GuardRequest, host: string): tru
         challenge: issueEdgeChallenge({ host, ip, now: cfg.now, nonce: cfg.nonce ?? "" }, secret),
         bits: EDGE_CHALLENGE_BITS
     };
+}
+
+/** The cookie for a visitor who just gave the right password, or came by a link. */
+export function passwordCookie(
+    cfg: GuardConfig,
+    req: GuardRequest,
+    password: GuardPassword,
+    lasts: number = EDGE_PASSWORD_TTL_SECONDS
+): string {
+    const value = issueEdgePassword(
+        { hash: password.hash, host: req.forwardedHost ?? "", now: cfg.now, lasts },
+        cfg.challengeSecret || cfg.secret
+    );
+    const secure = (req.forwardedProto || "https") === "https";
+    return buildCookie(EDGE_PASSWORD_COOKIE, value, secure, lasts);
 }
 
 /** Path (on the app's own domain) the login handoff returns to. */
@@ -145,6 +170,8 @@ export interface GuardConfig {
      * guard did before this existed. See `control-plane.ts`.
      */
     readonly controlPlane?: (base: string) => boolean | null;
+    /** Set once this very request has presented the route's right password. */
+    readonly passwordGiven?: boolean;
 }
 
 export type GuardDecision =
@@ -169,7 +196,10 @@ export type GuardDecision =
       }
     | { readonly status: 302; readonly location: string; readonly setCookie?: string }
     | { readonly status: 503; readonly challenge: string; readonly bits: number }
-    | { readonly status: 503; readonly signInUnavailable: true };
+    | { readonly status: 503; readonly maintenance: GuardMaintenance }
+    | { readonly status: 503; readonly signInUnavailable: true }
+    /** The route's password is needed. `password-gate.ts` decides what was presented. */
+    | { readonly status: 401; readonly password: GuardPassword };
 
 /** The originating client IP as Traefik forwarded it (leftmost X-Forwarded-For).
  *  Exported because the block page shows the visitor the same address the rules were
@@ -385,6 +415,12 @@ export function evaluate(req: GuardRequest, cfg: GuardConfig): GuardDecision {
         }
     }
 
+    // Off the air on purpose. Ahead of the operator's own rules, because one that
+    // admits a request admits it past the firewall, not into a service somebody is
+    // working on: who still gets in is the maintenance's own list.
+    if (heldByMaintenance(rule.maintenance, clientIp(req.forwardedFor), cfg.now))
+        return { status: 503, maintenance: rule.maintenance };
+
     // Custom rules next, before the login handoff: a rule that admits a request is
     // meant to admit it, and one that blocks it should not first be sent round a
     // login it was never going to be allowed past.
@@ -468,6 +504,28 @@ export function evaluate(req: GuardRequest, cfg: GuardConfig): GuardDecision {
         if (!host) return { status: 403, reason: "host unknown" };
         const passed = passesChallenge(cfg, req, host);
         if (passed !== true) return passed;
+    }
+
+    // The password next, ahead of the login: both are asked for where both are set.
+    if (rule.password && cfg.passwordGiven !== true) {
+        if (!host) return { status: 403, reason: "host unknown" };
+        const held = verifyEdgePassword(
+            readCookie(req.cookie, EDGE_PASSWORD_COOKIE),
+            { hash: rule.password.hash, host, now: cfg.now },
+            cfg.challengeSecret || cfg.secret
+        );
+        if (!held && !passwordLeavesOpen(rule.password.open, req.forwardedUri)) {
+            const link = takePasswordLink(req.forwardedUri);
+            const until =
+                link && verifyPasswordLink(link.proof, { hash: rule.password.hash, host, now: cfg.now });
+            if (!link || !until) return { status: 401, password: rule.password };
+            return {
+                status: 302,
+                // The whole address: a path alone could be read as another host's.
+                location: `${proto}://${host}${link.rest}`,
+                setCookie: passwordCookie(cfg, req, rule.password, until - cfg.now)
+            };
+        }
     }
 
     if (rule.requireLogin) {

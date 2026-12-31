@@ -9,6 +9,7 @@
 import { prisma } from "@polaris/db";
 import { trackedBranch } from "./branches";
 import { deployOrHold } from "./ci-wait";
+import { repositoryName } from "../forges/address";
 import { parseWatchPaths, shouldDeployForPaths } from "@polaris/deploy";
 
 // Where it always lived; kept importable from here for every caller that does.
@@ -52,7 +53,13 @@ export async function triggerAutoDeploysForPush(input: {
     changedPaths?: readonly string[];
 }): Promise<number> {
     const apps = await prisma.application.findMany({
-        where: { autoDeploy: true, sourceType: { in: ["dockerfile", "nixpacks"] } },
+        // A service that follows tags has nothing to do with a push to a branch,
+        // except in an environment made for one.
+        where: {
+            autoDeploy: true,
+            sourceType: { in: ["dockerfile", "nixpacks"] },
+            OR: [{ tagPattern: null }, { environment: { branch: { not: null } } }]
+        },
         include: { environment: { include: { project: true } } }
     });
     const wanted = input.repoFullName.toLowerCase();
@@ -64,12 +71,10 @@ export async function triggerAutoDeploysForPush(input: {
         } catch {
             continue;
         }
-        const repoUrl = typeof source.repoUrl === "string" ? source.repoUrl.toLowerCase() : "";
-        const matchesRepo =
-            repoUrl.includes(`github.com/${wanted}`) ||
-            repoUrl.endsWith(`/${wanted}`) ||
-            repoUrl.endsWith(`/${wanted}.git`);
-        if (!matchesRepo) continue;
+        // The whole name, server included: `acme/web` on GitHub is not the
+        // `acme/web` on somebody's GitLab.
+        const repoUrl = typeof source.repoUrl === "string" ? source.repoUrl : "";
+        if (repositoryName(repoUrl) !== wanted) continue;
         const configuredBranch = trackedBranch(app, app.environment);
         if (configuredBranch && configuredBranch !== input.branch) continue;
         if (!commitPassesFilter(input.commitMessage, app.commitFilter)) continue;

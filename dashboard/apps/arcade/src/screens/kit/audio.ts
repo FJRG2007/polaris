@@ -28,7 +28,10 @@ export type Sfx =
     | "flip"
     | "capture"
     | "box"
-    | "sow";
+    | "sow"
+    | "dice"
+    | "check"
+    | "castle";
 
 export type Mood = "lobby" | "quiz" | "board" | "sea";
 
@@ -87,8 +90,23 @@ export const SFX: Readonly<Record<Sfx, readonly Tone[]>> = {
         { at: 0.1, for: 0.16, hz: 220, to: 90, wave: "triangle", gain: 0.4 }
     ],
     box: notes([587, 880, 1175], 0.07, "sine", 0.28),
+    check: notes([784, 1047], 0.08, "square", 0.14),
+    // The king, then the rook
+    castle: [
+        { at: 0, for: 0.11, hz: 520, to: 260, wave: "triangle", gain: 0.35 },
+        { at: 0.13, for: 0.11, hz: 460, to: 230, wave: "triangle", gain: 0.3 }
+    ],
     // A handful of stones, one into each pit
-    sow: notes([760, 690, 800, 720], 0.08, "triangle", 0.18)
+    sow: notes([760, 690, 800, 720], 0.08, "triangle", 0.18),
+    // A die rattling to a stop
+    dice: [0, 0.07, 0.13, 0.22, 0.34].map((at) => ({
+        at,
+        for: 0.04,
+        hz: 2600,
+        to: 900,
+        wave: "noise" as const,
+        gain: 0.3
+    }))
 };
 
 interface Loop {

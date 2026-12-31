@@ -10,6 +10,7 @@ import { useState } from "react";
 import { useArcadeT } from "../i18n";
 import { Button } from "@polaris/ui";
 import { BoardStatus } from "./status";
+import { useTone } from "../kit/tones";
 import { dotsArt } from "./board/dots-art";
 import { BoardBox } from "../kit/board-box";
 import type { BoardArt } from "./board/scene";
@@ -57,11 +58,13 @@ function notice(view: MatchProps["view"], position: Position, mine: boolean) {
         return { key: "party.noMoves", values: { name: name(position.skipped) } };
     if (view.kind === "checkers" && mine) {
         if (position.chain !== null) return { key: "party.keepJumping" };
-        if (RULES.checkers.moves(position).some(isJump)) return { key: "party.mustCapture" };
+        const forced = position.rules.forcedCapture !== false;
+        if (forced && RULES.checkers.moves(position).some((move) => isJump(position.cells, move)))
+            return { key: "party.mustCapture" };
     }
     // Closing a box, or ending in the store, plays again
     const again =
-        (view.kind === "dots" && position.event === "box") ||
+        (view.kind === "dots" && position.streak > 0) ||
         (view.kind === "mancala" &&
             position.from !== null &&
             (position.from < 7 ? 0 : 1) === position.turn);
@@ -76,6 +79,7 @@ function Board({ view, send, shared, position }: MatchProps & { position: Positi
     const [held, setHeld] = useState<{ cell: number; ply: number } | null>(null);
     const [help, setHelp] = useState(false);
     const art = ART[kind];
+    const tone = useTone();
     const mine = view.phase === "playing" && view.you.seat === position.turn;
     const moves = mine ? RULES[kind].moves(position) : [];
     const scene = art.scene({
@@ -85,6 +89,7 @@ function Board({ view, send, shared, position }: MatchProps & { position: Positi
         aimed,
         moves,
         names: view.players.map((player) => player.name),
+        tone,
         t: t as never
     });
     const said = notice(view, position, mine);

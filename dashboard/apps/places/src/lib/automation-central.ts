@@ -87,6 +87,10 @@ export async function centralRecords(installedAppId: string): Promise<Automation
         const parsed = triggers.flatMap((row) => {
             const trigger = nodes.triggerOfNode(row.nodeId, row.config);
             const place = placeById.get((row.config as { placeId?: string }).placeId ?? "");
+            if (!trigger || !place)
+                console.warn(
+                    `places: trigger ${row.nodeId} of automation ${automationId} cannot be read, so it does not fire`
+                );
             return trigger && place ? [{ trigger, place }] : [];
         });
         if (parsed.length === 0) continue;
@@ -216,16 +220,16 @@ const TRIGGER_SAMPLES: Record<nodes.TriggerNodeKind, Record<string, unknown>> = 
     change: {
         kind: "change",
         deviceId: SAMPLE_DEVICE,
-        attribute: "on",
-        from: false,
-        to: true,
+        attribute: "state",
+        from: "off",
+        to: "on",
         at: SAMPLE_AT
     },
     stays: {
         kind: "stays",
         deviceId: SAMPLE_DEVICE,
-        attribute: "on",
-        to: true,
+        attribute: "state",
+        to: "on",
         minutes: 10,
         at: SAMPLE_AT
     },
@@ -243,7 +247,7 @@ function triggerNode(kind: nodes.TriggerNodeKind): ServerNode {
     return {
         type: nodes.triggerNodeType(kind),
         meta: TRIGGER_META as never,
-        config: nodes.triggerNodeConfig(kind),
+        config: nodes.checkedTriggerNodeConfig(kind),
         sample: TRIGGER_SAMPLES[kind]
     };
 }

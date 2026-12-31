@@ -35,10 +35,30 @@ interface Burst {
     readonly x: number;
     readonly y: number;
     readonly color: string;
+    /** Climbing toward its point, before the bang. */
+    readonly climbing: boolean;
 }
 
-/** One firework: sparks thrown out from a point, placed by index. */
-function Firework({ burst }: { burst: Burst }) {
+/** One firework: a rocket that climbs the moment the sky is pressed, then
+ *  sparks thrown out from its point, placed by index. */
+export function Firework({ burst }: { burst: Burst }) {
+    if (burst.climbing) {
+        return (
+            <div
+                aria-hidden="true"
+                className="new-year-rocket"
+                style={
+                    {
+                        left: `${burst.x * 100}%`,
+                        top: `${burst.y * 100}%`,
+                        "--climb": `${sounds.ROCKET_CLIMB_S}s`,
+                        backgroundColor: burst.color,
+                        boxShadow: `0 0 8px ${burst.color}`
+                    } as React.CSSProperties
+                }
+            />
+        );
+    }
     return (
         <div
             aria-hidden="true"
@@ -70,7 +90,7 @@ function Firework({ burst }: { burst: Burst }) {
  * The fireworks over the greeting: a short show when it arrives, and one more
  * wherever somebody taps the sky. Each is drawn when its bang is heard.
  */
-function useFireworks(design: core.NewYearDesign, sound: boolean, reduced: boolean) {
+export function useFireworks(design: core.NewYearDesign, sound: boolean, reduced: boolean) {
     const [bursts, setBursts] = useState<readonly Burst[]>([]);
     const next = useRef(0);
     const timers = useRef<number[]>([]);
@@ -86,10 +106,15 @@ function useFireworks(design: core.NewYearDesign, sound: boolean, reduced: boole
             if (reduced) return;
             const colors = [design.primary, design.secondary, "#ffffff", "#7dd3fc"];
             const id = (next.current += 1);
-            const burst = { id, x, y, color: colors[id % colors.length]! };
+            const burst = { id, x, y, color: colors[id % colors.length]!, climbing: true };
             const later = (ms: number, run: () => void) =>
                 timers.current.push(window.setTimeout(run, ms));
-            later(sounds.ROCKET_CLIMB_S * 1000, () => setBursts((was) => [...was, burst]));
+            // The rocket shows at once, so a tap answers on the same frame;
+            // the sparks open with the bang.
+            setBursts((was) => [...was, burst]);
+            later(sounds.ROCKET_CLIMB_S * 1000, () =>
+                setBursts((was) => was.map((b) => (b.id === id ? { ...b, climbing: false } : b)))
+            );
             later(sounds.ROCKET_CLIMB_S * 1000 + BURST_MS, () =>
                 setBursts((was) => was.filter((b) => b.id !== id))
             );
@@ -266,15 +291,19 @@ export function NewYearOverlay({
     return (
         <div
             data-new-year={moment.phase}
-            onClick={(event) => {
-                // The greeting's sky launches a firework where it is tapped;
-                // the countdown's closes, as it always has.
-                if (!greeting) return onDismiss();
+            onPointerDown={(event) => {
+                // The greeting's sky launches a firework where it is pressed,
+                // on the press itself rather than the release.
+                if (!greeting || event.button !== 0) return;
                 const box = event.currentTarget.getBoundingClientRect();
                 launch(
                     (event.clientX - box.left) / Math.max(1, box.width),
                     (event.clientY - box.top) / Math.max(1, box.height)
                 );
+            }}
+            onClick={() => {
+                // The countdown's sky closes, as it always has.
+                if (!greeting) onDismiss();
             }}
             className="new-year-sky new-year-enter fixed inset-0 z-40 flex flex-col items-center justify-center gap-6 overflow-hidden px-6 pt-[var(--window-controls-height,0px)] text-center text-white"
         >

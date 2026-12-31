@@ -213,7 +213,7 @@ describe("a device that left its connections", () => {
         const own = action("places.device");
         expect(
             own.read!.pick({ devices: [{ ...gone("away").devices[0], kind: "switch" }] }, "en-US")
-        ).toEqual({ tone: "bad", icon: "zap", detail: "Not here" });
+        ).toEqual({ tone: "bad", icon: "lightbulb", detail: "Not here" });
     });
 });
 

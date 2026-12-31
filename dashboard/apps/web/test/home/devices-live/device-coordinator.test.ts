@@ -20,7 +20,12 @@ const mocks = vi.hoisted(() => ({
     stopListening: vi.fn(),
     enabledAutomations: vi.fn(),
     runCount: vi.fn(),
-    deviceRows: vi.fn()
+    deviceRows: vi.fn(),
+    appTriggers: vi.fn()
+}));
+
+vi.mock("@polaris/app-host", () => ({
+    host: { automations: { appTriggers: mocks.appTriggers } }
 }));
 
 vi.mock("@polaris-app/places/src/lib/automation-store", () => ({
@@ -78,6 +83,7 @@ beforeEach(() => {
     });
     mocks.getDevice.mockResolvedValue({ id: "door", state: "locked" });
     mocks.enabledAutomations.mockResolvedValue([]);
+    mocks.appTriggers.mockResolvedValue([]);
     mocks.runCount.mockResolvedValue(0);
     mocks.deviceRows.mockResolvedValue([]);
 });
@@ -324,6 +330,20 @@ describe("an automation is somebody waiting", () => {
         await advance(0);
         expect(mocks.syncDevices).toHaveBeenCalledTimes(1);
         // The watched cloud pace is 30 s; unwatched it would be 60 s.
+        await advance(31_000);
+        expect(mocks.syncDevices).toHaveBeenCalledTimes(2);
+    });
+
+    it("reads the account a central automation's trigger watches at the watched pace", async () => {
+        mocks.appTriggers.mockResolvedValue([
+            {
+                nodeId: "on-any",
+                config: { placeId: "p", kind: "change", deviceId: "door", attribute: "state" }
+            }
+        ]);
+        mocks.deviceRows.mockResolvedValue([{ accountId: "nuki" }]);
+        watch.startDeviceCoordinator();
+        await advance(0);
         await advance(31_000);
         expect(mocks.syncDevices).toHaveBeenCalledTimes(2);
     });

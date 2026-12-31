@@ -34,7 +34,6 @@ import { CalendarWidget } from "./widgets/calendar";
 import { PolarWidget } from "./widgets/polar";
 import { DnsBlockerWidget } from "./widgets/dns-blocker";
 import {
-    AppWidgetCatalog,
     AppWidgetItem,
     appWidgetKindOf,
     useAppWidgetLive,
@@ -639,7 +638,8 @@ export function OverviewGrid({
                       appId: card.kind.app,
                       sizes: OVERVIEW_WIDGET_SIZES,
                       size: card.app.size,
-                      hidden: card.app.hidden
+                      hidden: card.app.hidden,
+                      instance: { card: card.app, kind: card.kind }
                   }
                 : {
                       key: card.key,
@@ -809,14 +809,18 @@ export function OverviewGrid({
                 open={customizing}
                 onOpenChange={setCustomizing}
                 layout={rows}
+                kinds={appKinds}
+                apps={apps}
+                full={appState.full}
                 greeting={greeting}
-                onMove={move}
                 onMoveOnto={moveOnto}
                 onToggle={toggle}
                 onResize={resize}
+                onAdd={appState.add}
+                onRetarget={appState.retarget}
+                onRemove={appState.remove}
                 onGreetingChange={(value) => persist({ ...current(), greeting: value })}
                 onReset={reset}
-                extra={<AppWidgetCatalog kinds={appKinds} state={appState} />}
             />
             <ShortcutPicker
                 open={picking}

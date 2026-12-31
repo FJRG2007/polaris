@@ -19,7 +19,13 @@ import { requireUser } from "@/lib/session";
 import { resolveDisplayPreferences } from "@polaris/core";
 import { DeviceCacheCard } from "@/components/device-cache-card";
 import { SeasonalCard } from "@/components/seasonal/seasonal-card";
-import { getSeasonalChoice, seasonCalendar, seasonsAllowed } from "@/lib/seasonal-service";
+import {
+    countdownHiddenBy,
+    getSeasonalChoice,
+    newYearChipAllowed,
+    seasonCalendar,
+    seasonsAllowed
+} from "@/lib/seasonal-service";
 import { AccessibilityForm } from "@/components/accessibility-form";
 import { Button, Card, CardBody, CardHeader, CardTitle, cn, settingType } from "@polaris/ui";
 import { LanguageCard } from "./language-card";
@@ -45,8 +51,19 @@ export const dynamic = "force-dynamic";
 
 export default async function PreferencesPage() {
     const session = await requireUser();
-    const [platform, mine, mayChooseTheme, locale, t, seasonsOn, seasonal, calendar, links] =
-        await Promise.all([
+    const [
+        platform,
+        mine,
+        mayChooseTheme,
+        locale,
+        t,
+        seasonsOn,
+        seasonal,
+        calendar,
+        countdownChip,
+        countdownHidden,
+        links
+    ] = await Promise.all([
             getPlatformDisplayPreferences(),
             getUserDisplayPreferences(session.id),
             usersMayChooseTheme(),
@@ -55,6 +72,8 @@ export default async function PreferencesPage() {
             seasonsAllowed(),
             getSeasonalChoice(session.id),
             seasonCalendar(),
+            newYearChipAllowed(),
+            countdownHiddenBy(session.id),
             prisma.user.findUnique({
                 where: { id: session.viewingAs?.actorId ?? session.id },
                 select: { openLinksInApp: true }
@@ -95,7 +114,13 @@ export default async function PreferencesPage() {
                     save={saveTextSizeAction}
                 />
                 <SidebarPresetCard />
-                <SeasonalCard allowed={seasonsOn} initial={seasonal} calendar={calendar} />
+                <SeasonalCard
+                    allowed={seasonsOn}
+                    initial={seasonal}
+                    calendar={calendar}
+                    countdownChip={countdownChip}
+                    countdownHidden={countdownHidden}
+                />
                 <OpenInAppCard
                     initial={links?.openLinksInApp ?? true}
                     save={setOpenLinksInAppAction}

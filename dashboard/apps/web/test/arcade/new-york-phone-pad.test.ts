@@ -6,13 +6,14 @@
  * frame, the game's side of the relay, and the start screen choosing it.
  */
 
+import "../../../arcade/game/new-york/engine/setup.js";
 import { resolve } from "node:path";
 import { readFileSync } from "node:fs";
 import * as pads from "@/lib/arcade/phone-pads";
 import * as input from "../../../arcade/src/screens/phone-pad-input";
-import * as phonePad from "../../../arcade/game/new-york/engine/phone-pad.js";
+import * as phonePad from "../../../arcade/engine/shooter/input/phone-pad.js";
 import * as start from "../../../arcade/game/shared/start-screen.js";
-import { t } from "../../../arcade/game/new-york/engine/i18n.js";
+import { t } from "../../../arcade/engine/shooter/i18n.js";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 describe("phone pads on the server", () => {

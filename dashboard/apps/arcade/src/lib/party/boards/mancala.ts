@@ -5,6 +5,7 @@
  */
 
 import * as base from "./types";
+import { bounded, choice, toggle, type RuleOptions } from "../rules/options";
 
 const { otherSeat } = base;
 export const PITS = 6;
@@ -13,11 +14,20 @@ export const storeOf = (seat: base.Seat) => (seat === 0 ? 6 : 13);
 export const pitsOf = (seat: base.Seat) =>
     Array.from({ length: PITS }, (_, pit) => (seat === 0 ? pit : pit + 7));
 
+export const MANCALA_OPTIONS: RuleOptions = {
+    stones: bounded(3, 6, 4),
+    /** Capture from your empty pit even when the pit across holds nothing. */
+    emptyCapture: toggle(false),
+    /** Who takes the stones left on the board when one side runs out. */
+    leftovers: choice("owner", "finisher")
+};
+
 export const mancala: base.BoardRules = {
     depth: 8,
-    start(first) {
-        const cells = Array.from({ length: HOLES }, (_, hole) => (hole % 7 === 6 ? 0 : 4));
-        return base.freshPosition(cells, first);
+    start(first, rules = {}) {
+        const stones = Number(rules.stones ?? 4);
+        const cells = Array.from({ length: HOLES }, (_, hole) => (hole % 7 === 6 ? 0 : stones));
+        return base.freshPosition(cells, first, [], rules);
     },
     moves: (position) =>
         position.winner === null
@@ -40,7 +50,8 @@ export const mancala: base.BoardRules = {
         }
         const removed: number[] = [];
         const opposite = 12 - hole;
-        if (pitsOf(seat).includes(hole) && cells[hole] === 1 && cells[opposite]! > 0) {
+        const takes = position.rules.emptyCapture === true || (cells[opposite] ?? 0) > 0;
+        if (pitsOf(seat).includes(hole) && cells[hole] === 1 && takes) {
             cells[storeOf(seat)]! += cells[opposite]! + 1;
             removed.push(hole, opposite);
             cells[hole] = 0;
@@ -48,9 +59,11 @@ export const mancala: base.BoardRules = {
         }
         const over = ([0, 1] as const).some((side) => pitsOf(side).every((pit) => !cells[pit]));
         if (over) {
+            const finisher = pitsOf(0).every((pit) => !cells[pit]) ? 0 : 1;
             for (const side of [0, 1] as const) {
+                const taker = position.rules.leftovers === "finisher" ? finisher : side;
                 for (const pit of pitsOf(side)) {
-                    cells[storeOf(side)]! += cells[pit]!;
+                    cells[storeOf(taker)]! += cells[pit]!;
                     cells[pit] = 0;
                 }
             }

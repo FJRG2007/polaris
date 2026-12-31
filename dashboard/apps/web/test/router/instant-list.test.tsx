@@ -12,6 +12,9 @@ vi.setConfig({ testTimeout: 30_000 });
 
 const never = () => new Promise<never>(() => undefined);
 const readCardAction = vi.fn<(input: { id: string }) => Promise<unknown>>();
+vi.mock("@/app/(app)/router/recommendations/actions", () => ({
+    listRecommendationsAction: async () => ({ routers: [] })
+}));
 vi.mock("@/app/(app)/router/reads", () => ({
     listEquipmentAction: never,
     readSitesAction: never,

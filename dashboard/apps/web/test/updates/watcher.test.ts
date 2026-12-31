@@ -13,6 +13,7 @@
  * published at 14:00, and must not forget it either.
  */
 
+import { LIMITED_CAPABILITIES, setCapabilities } from "@polaris/config";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { UpdateStatus } from "../../src/lib/update-service";
 
@@ -132,6 +133,8 @@ const lastUpdateOutcome = vi.fn(
 );
 let status: UpdateStatus;
 
+const copyBeforeUpdate = vi.hoisted(() => vi.fn(async () => "copied"));
+vi.mock("@/lib/backups/before-update", () => ({ copyBeforeUpdate }));
 vi.mock("@polaris/db", () => ({
     prisma: {
         setting,
@@ -154,7 +157,7 @@ vi.mock("@/lib/update-runner", () => ({
     lastUpdateOutcome: () => lastUpdateOutcome()
 }));
 
-const { checkForUpdate, saveAutoUpdatePolicy } = await import("../../src/lib/update-watcher");
+const { checkForUpdate, saveAutoUpdatePolicy, startUpdate } = await import("../../src/lib/update-watcher");
 
 function available(latest: string | null = SHA): UpdateStatus {
     return {
@@ -202,6 +205,8 @@ function raised(event: string): { userId: string; title: string; body: string }[
 }
 
 beforeEach(() => {
+    setCapabilities(LIMITED_CAPABILITIES);
+    copyBeforeUpdate.mockClear();
     rows.clear();
     notify.mockClear();
     startHostUpdate.mockClear();
@@ -504,6 +509,20 @@ describe("installing on its own", () => {
         expect(publishUpdateSource.mock.invocationCallOrder[0]).toBeLessThan(
             startHostUpdate.mock.invocationCallOrder[0] as number
         );
+    });
+
+    it("copies its own database before starting one", async () => {
+        setCapabilities({ ...LIMITED_CAPABILITIES, autoUpdate: true });
+        await saveAutoUpdatePolicy({ mode: "immediate", at: "05:00" });
+        await checkForUpdate();
+        expect(copyBeforeUpdate.mock.invocationCallOrder[0]).toBeLessThan(
+            startHostUpdate.mock.invocationCallOrder[0] as number
+        );
+    });
+
+    it("copies nothing where an update cannot start from here", async () => {
+        await startUpdate();
+        expect(copyBeforeUpdate).not.toHaveBeenCalled();
     });
 
     it("waits for its window instead of installing when the build appears", async () => {

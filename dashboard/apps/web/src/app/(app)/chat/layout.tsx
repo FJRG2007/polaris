@@ -13,50 +13,23 @@
  * regions genuinely waiting on an answer carry a skeleton.
  */
 
-import { can } from "@polaris/auth";
 import type { ReactNode } from "react";
 import { ChatShell } from "./chat-shell";
 import { Messages } from "@/components/i18n/messages";
 import { requirePermission } from "@/lib/session";
-import { resolveScope } from "@/lib/workspace-scope";
-import { chatE2eeState } from "@/lib/chat/e2ee/flag";
+import { chatProviderProps } from "@/lib/chat/provider-props";
 
 export const dynamic = "force-dynamic";
 
 export default async function ChatLayout({ children }: { children: ReactNode }) {
     const user = await requirePermission("chat.use");
-    // The shelf somebody is working from, so a space they start belongs to the
-    // organization they are standing in rather than to them personally. It is
-    // already memoized for this request by the app shell above.
-    //
-    // The grants beside it are what the screens draw from: resolved once here
-    // rather than asked for by each button, which would be a policy evaluation
-    // per button per render of a rail.
-    const [scope, spaces, groups, attach, call, meetings, e2ee] = await Promise.all([
-        resolveScope(user.id),
-        can(user.id, "chat.spaces"),
-        can(user.id, "chat.groups"),
-        can(user.id, "chat.attach"),
-        can(user.id, "chat.call"),
-        can(user.id, "chat.meetings"),
-        chatE2eeState()
-    ]);
+    const props = await chatProviderProps(user);
 
     // The file viewer an attachment opens in is Drive's, and says Drive's words;
     // the badges beside a name in a profile say their own.
     return (
         <Messages namespaces={["driveViewer", "badges"]}>
-            <ChatShell
-                viewerId={user.id}
-                viewerName={user.name}
-                may={{ spaces, groups, attach, call, meetings, settings: user.isAdmin }}
-                sealed={e2ee !== "off"}
-                sealedHeld={e2ee === "held"}
-                orgId={scope.org?.id ?? null}
-                orgName={scope.org?.name ?? null}
-            >
-                {children}
-            </ChatShell>
+            <ChatShell {...props}>{children}</ChatShell>
         </Messages>
     );
 }

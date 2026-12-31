@@ -231,6 +231,14 @@
             "label": "Despliegue correcto",
             "description": "Un servicio o una base de datos ha terminado de desplegarse y está funcionando."
         },
+        "serviceCrashing": {
+            "label": "Un servicio se cae sin parar",
+            "description": "Un servicio o una base de datos se ha caído varias veces seguidas o no ha vuelto a arrancar."
+        },
+        "serviceSteady": {
+            "label": "Un servicio ya aguanta",
+            "description": "Un servicio o una base de datos que se caía lleva diez minutos en marcha."
+        },
         "cronFailed": {
             "label": "Falló una tarea programada",
             "description": "El comando programado de un servicio falló en su último intento o se quedó sin tiempo."
@@ -282,6 +290,18 @@
         "tasksDue": {
             "label": "Aviso de tarea",
             "description": "Un recordatorio que pusiste en una tarea, y el trabajo que vence hoy."
+        },
+        "watchMonitorDown": {
+            "label": "Monitor caído",
+            "description": "Algo que Polaris vigila dejó de responder como debe."
+        },
+        "watchMonitorUp": {
+            "label": "Monitor recuperado",
+            "description": "Un monitor avisado como caído vuelve a responder."
+        },
+        "watchCertExpiring": {
+            "label": "Certificado por vencer",
+            "description": "Un certificado TLS vigilado está dentro del aviso."
         },
         "watchAlarm": {
             "label": "Alarma activa",

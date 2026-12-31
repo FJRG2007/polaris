@@ -32,6 +32,8 @@ export const placesExtension: AppExtension = {
     powerOnTv: async (viewer, id, open) => (await tvLookup()).powerOnTv(viewer, id, open),
 
     televisions: async (user) => (await import("./televisions")).televisions(user),
+    noticeRecords: async (user, ask) =>
+        (await import("./notice-records")).noticeRecords(user, ask),
 
     jobs: () => [
         {
@@ -113,6 +115,8 @@ export const placesExtension: AppExtension = {
     // Its triggers, conditions and steps in the central automations engine. The
     // triggers fire through the Places engine's own rules (automation-central).
     sceneSteps: [stepNodeType("device"), stepNodeType("privacy"), stepNodeType("run")],
+    // Its "When / Only if / Do" editor over a graph of those nodes.
+    automationBuilder: true,
     automationNodes: async () => (await import("./automation-central")).placesAutomationNodes(),
     // What a moved automation ran before the move, read from the Places tables.
     automationHistory: async (legacyRef) =>

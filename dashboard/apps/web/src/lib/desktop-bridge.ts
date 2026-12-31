@@ -747,7 +747,59 @@ export function isDesktopBridge(value: unknown): value is PolarisDesktop {
 export function desktopBridge(): PolarisDesktop | null {
     if (typeof window === "undefined") return null;
     const value = (window as { polarisDesktop?: unknown }).polarisDesktop;
-    return isDesktopBridge(value) ? value : null;
+    return isDesktopBridge(value) ? (answering(value) as PolarisDesktop) : null;
+}
+
+const answered = new WeakMap<object, object>();
+
+/**
+ * The bridge with every call that answers nothing answering a settled promise.
+ *
+ * The dashboard is newer than most of the apps it runs in, and an older app's
+ * method can return nothing where today's returns a promise. Every caller
+ * chains `.then` or `.catch` on the answer, so one such method took the whole
+ * page down with "Cannot read properties of undefined (reading 'catch')".
+ * Subscriptions (`on...`) are left alone: what they return is the way to stop
+ * listening, and an absent one is checked for by the caller.
+ *
+ * A plain copy, never a Proxy: the app hands the page its bridge through
+ * Electron's contextBridge, which freezes it, and a Proxy over a frozen object
+ * must return each property's own value. Handing back a wrapped `editing` broke
+ * that rule and threw on the first read, taking every page in the app down
+ * (BUG-0506).
+ */
+/** Every key a reader of the object can reach, inherited methods included. */
+function ownAndInherited(value: object): string[] {
+    const keys = new Set<string>();
+    for (let at: object | null = value; at && at !== Object.prototype; at = Object.getPrototypeOf(at))
+        for (const key of Object.getOwnPropertyNames(at)) if (key !== "constructor") keys.add(key);
+    return [...keys];
+}
+
+export function answering<T extends object>(target: T): T {
+    const known = answered.get(target);
+    if (known) return known as T;
+    const wrapped: Record<string, unknown> = {};
+    answered.set(target, wrapped);
+    const source = target as Record<string, unknown>;
+    for (const key of ownAndInherited(source)) {
+        const value = source[key];
+        if (typeof value === "function") {
+            const call = value as (...rest: unknown[]) => unknown;
+            wrapped[key] = /^on[A-Z]/.test(key)
+                ? call.bind(source)
+                : (...args: unknown[]) => {
+                      const result = call.apply(source, args);
+                      return result === undefined ? Promise.resolve(undefined) : result;
+                  };
+        } else if (value && typeof value === "object" && !Array.isArray(value)) {
+            wrapped[key] = answering(value);
+        } else {
+            // Read live: a value the app changes later is seen as it is now.
+            Object.defineProperty(wrapped, key, { enumerable: true, get: () => source[key] });
+        }
+    }
+    return wrapped as T;
 }
 
 /** The alerts the desktop app raises a notice for as they arrive: a deploy that

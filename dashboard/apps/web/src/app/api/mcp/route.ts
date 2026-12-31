@@ -86,6 +86,8 @@ const SERVER: McpServerInfo = {
         "call polaris_search first: it searches every app at once, in any language, and answers",
         "with ids and the tools to call next. polaris_tools lists the tools by category.",
         "Polaris is the control plane this work is being tracked in.",
+        "Asked to review a branch, worktree or pull request, or to plan work or explain how code",
+        "works, draw a review board: call review_instructions first.",
         "If you were given a task, read it with tasks_get before starting, move it on with",
         "tasks_update as you go, and say what you found in tasks_comment when you finish -",
         "including anything you could not do. Statuses, spaces and lists are named the way",

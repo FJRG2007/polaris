@@ -7,6 +7,7 @@
  * their own settings (DNS, System, Connections) paint at once.
  */
 
+import { RecommendationsList } from "../recommendations/recommendations-list";
 import * as ui from "@polaris/ui";
 import { useRouterDevice } from "./router-device";
 import { useRouterLines } from "./use-router-lines";
@@ -37,6 +38,7 @@ export function OverviewSection() {
     return (
         <>
             <RouterStatusView status={status} t={t} />
+            <RecommendationsList routerId={routerId} />
             <section className="flex min-w-0 flex-col gap-2">
                 <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                     <h3 className="text-sm font-medium">{t("ports")}</h3>

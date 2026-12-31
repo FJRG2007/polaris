@@ -1,7 +1,7 @@
 {
     "name": "polaris-desktop",
     "productName": "Polaris",
-    "version": "0.1.216",
+    "version": "0.1.217",
     "private": true,
     "description": "Polaris for Windows, macOS and Linux: an instance in its own window, local pushes and native notifications.",
     "author": "FJRG2007 <fjrg2007@tpeoficial.com>",
@@ -54,7 +54,7 @@
         "react": "19.0.8",
         "react-dom": "19.0.8",
         "tailwind-merge": "2.6.0",
-        "ws": "8.23.0",
+        "ws": "8.23.4",
         "zod": "4.6.7"
     }
 }

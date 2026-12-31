@@ -81,7 +81,19 @@ pub(super) async fn download_update_and_cleanup(
         new_installer.as_file_mut().write_all(&bytes)?;
     }
 
-    *INSTALLER_PATH.lock() = Some(new_installer.into_temp_path());
+    let installer_path = new_installer.into_temp_path();
+    // Kept for the next launch, in case this run ends without applying it.
+    if let Some(sha256) = expected_sha256.as_deref()
+        && let Err(e) = super::pending::record(
+            &pterm_core::paths::state_dir(),
+            &version_info.version,
+            &installer_path,
+            sha256,
+        )
+    {
+        log::warn!("Could not remember the downloaded update: {e:#}");
+    }
+    *INSTALLER_PATH.lock() = Some(installer_path);
 
     Ok(DownloadReady::Yes)
 }
@@ -281,10 +293,16 @@ const INSTALLER_START_TIMEOUT: Duration = Duration::from_secs(120);
 const INSTALLER_START_POLL: Duration = Duration::from_millis(250);
 
 pub(super) fn relaunch() -> Result<()> {
-    let install_dir = install_dir()?;
     let Some(installer_path) = downloaded_installer() else {
         bail!("No installer path");
     };
+    run_installer(&installer_path)
+}
+
+/// Runs a downloaded installer over this install. It reopens Polaris Terminal
+/// when it is done, so the caller exits.
+pub(super) fn run_installer(installer_path: &Path) -> Result<()> {
+    let install_dir = install_dir()?;
     let scope = install_scope(&install_dir);
     let started_marker = started_marker_path();
     // A marker left by an earlier attempt would read as this one having started.
@@ -299,7 +317,7 @@ pub(super) fn relaunch() -> Result<()> {
     // The Inno Setup install wizard runs without user input, except for the UAC
     // prompt a per-machine install raises. It re-launches Polaris Terminal after
     // installing the update files.
-    let mut installer = Command::new(&installer_path).args(&args).spawn()?;
+    let mut installer = Command::new(installer_path).args(&args).spawn()?;
 
     // This process is shutting down either way. If the installer never gets as
     // far as installing - the UAC prompt was declined, Setup could not run or
@@ -489,10 +507,11 @@ pub(super) fn installer_args(
     let mut args = vec![
         // Skip asking the user to confirm.
         "/SP-".to_owned(),
-        // Do not prompt the user for anything. Note that we do not use "VERYSILENT" so that a
-        // progress bar is still shown. This is useful since the update process may take a few
-        // seconds.
-        "/SILENT".to_owned(),
+        // No window at all, like Polaris desktop's own updates: no wizard, no
+        // progress bar and no message box. The update installs in the background
+        // and Polaris Terminal comes back by itself through the [Run] entry.
+        "/VERYSILENT".to_owned(),
+        "/SUPPRESSMSGBOXES".to_owned(),
         // Do not provide a cancel button on the progress bar page.
         "/NOCANCEL".to_owned(),
         // Indicate that restarting Windows is not necessary.

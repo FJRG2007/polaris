@@ -25,6 +25,9 @@ EDGE = (118, 50, 236, 255)
 STAR = (159, 107, 255, 255)
 INK = (255, 255, 255, 255)
 
+SMALL_IMAGE = 58
+SMALL_MARK = 42
+
 PROMPT = ((250, 360), (478, 540), (250, 720))
 PROMPT_WIDTH = 104
 CURSOR = (540, 672, 790, 772)
@@ -100,7 +103,11 @@ def render_channel(icon, out):
 
 def render_installer_images(icon):
     logo = INSTALLER_IMAGES / "polaris-terminal-logo.bmp"
-    place(Image.new("RGB", (58, 58), "white"), icon, 58, (0, 0)).save(logo, dpi=(96, 96))
+    # The wizard draws this flush against the window's top and right edges, so
+    # the margin around the mark has to be in the image.
+    margin = (SMALL_IMAGE - SMALL_MARK) // 2
+    canvas = Image.new("RGB", (SMALL_IMAGE, SMALL_IMAGE), "white")
+    place(canvas, icon, SMALL_MARK, (margin, margin)).save(logo, dpi=(96, 96))
     path = INSTALLER_IMAGES / "polaris-terminal-banner.bmp"
     with Image.open(path) as source:
         banner = source.convert("RGB")

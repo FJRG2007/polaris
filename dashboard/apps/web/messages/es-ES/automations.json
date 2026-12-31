@@ -585,7 +585,8 @@
         "selfCall": "Un paso Ejecutar otra automatización ejecuta esta misma. Elige otra.",
         "selfTrigger": "Un paso volvería a iniciar esta automatización. Añade una condición antes.",
         "missingReference": "Un paso lee de un paso que no existe. Corrige el valor.",
-        "laterReference": "Un paso lee de un paso que va después. Corrige el valor."
+        "laterReference": "Un paso lee de un paso que va después. Corrige el valor.",
+        "destinationUnavailable": "Un paso de aviso abre una pantalla que Polaris no tiene. Elígela de nuevo."
     },
     "canvas": {
         "board": "Lienzo de la automatización",
@@ -710,7 +711,9 @@
         "tidy": "Ordenar",
         "tidied": "Ordenado. Ctrl+Z lo deshace.",
         "runFromStarted": "Probando desde {name}",
-        "resizeNote": "Arrastra o Alt+flechas para el tamaño"
+        "resizeNote": "Arrastra o Alt+flechas para el tamaño",
+        "viewSimple": "Simple",
+        "simpleUnavailable": "Hace más de lo que muestra la vista simple: edítala aquí."
     },
     "stepStatus": {
         "ready": "Listo",
@@ -1014,7 +1017,21 @@
         "messagingPick": "Elige el canal",
         "messagingPeer": "A quién escribir en él",
         "messagingIncomplete": "Elige un canal y a quién escribir.",
-        "messagingGone": "Ese canal se quitó o ya no es tuyo."
+        "messagingGone": "Ese canal se quitó o ya no es tuyo.",
+        "open": {
+            "label": "Al tocarla, abrir",
+            "automation": "La automatización",
+            "none": "Nada",
+            "device": "Equipo de Lugares",
+            "camera": "Cámara de Lugares",
+            "panel": "Panel de Lugares",
+            "page": "Pantalla Polaris",
+            "choose": "Elegir...",
+            "search": "Buscar",
+            "empty": "No hay nada que elegir",
+            "incomplete": "Hasta que elijas, abre la automatización.",
+            "noPlaces": "Lugares no está instalado."
+        }
     },
     "appNodes": {
         "missing": "Necesita una app que aquí no está instalada: no se puede cambiar ni ejecutar.",

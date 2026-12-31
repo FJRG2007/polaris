@@ -1,44 +1,65 @@
 /**
- * Dots and boxes on a field of 5x5 boxes: draw one line a turn; closing a box
- * claims it and earns another turn. Lines 0..29 are the horizontal ones, row by
- * row, and 30..59 the vertical ones.
+ * Dots and boxes: draw one line a turn; closing a box claims it and, as a house
+ * rule, earns another turn. On a field of n by n boxes the horizontal lines come
+ * first, row by row, and then the vertical ones.
  */
 
 import * as base from "./types";
+import { bounded, choice, toggle, type RuleOptions } from "../rules/options";
 
 const { EMPTY, otherSeat } = base;
 export const DOTS_SIZE = 5;
-const ACROSS = (DOTS_SIZE + 1) * DOTS_SIZE;
-export const DOTS_LINES = ACROSS * 2;
+/** A line of the border drawn before the game, which is nobody's. */
+export const BORDER = 2;
 
-export const lineAcross = (row: number, column: number) => row * DOTS_SIZE + column;
-export const lineDown = (row: number, column: number) => ACROSS + row * (DOTS_SIZE + 1) + column;
+export const DOTS_OPTIONS: RuleOptions = {
+    extraTurn: toggle(true),
+    /** 0 is no limit. */
+    maxExtra: bounded(0, 5, 0, "extraTurn"),
+    size: choice("5", "3", "4", "6", "8"),
+    border: toggle(false)
+};
+
+export const lineCount = (size: number) => 2 * size * (size + 1);
+/** The side of the field these lines belong to. */
+export const dotsSide = (cells: readonly number[]) => (Math.sqrt(1 + 2 * cells.length) - 1) / 2;
+
+export const lineAcross = (row: number, column: number, size = DOTS_SIZE) => row * size + column;
+export const lineDown = (row: number, column: number, size = DOTS_SIZE) =>
+    (size + 1) * size + row * (size + 1) + column;
 
 /** Where a line sits: the dot it starts at, and which way it runs. */
-export function lineAt(line: number): { row: number; column: number; across: boolean } {
-    const across = line < ACROSS;
-    const index = across ? line : line - ACROSS;
-    const per = across ? DOTS_SIZE : DOTS_SIZE + 1;
+export function lineAt(line: number, size = DOTS_SIZE) {
+    const first = (size + 1) * size;
+    const across = line < first;
+    const index = across ? line : line - first;
+    const per = across ? size : size + 1;
     return { row: Math.floor(index / per), column: index % per, across };
 }
 
+const FIELDS = new Map<number, readonly (readonly number[])[]>();
+
 /** The four lines around each box. */
-export const BOX_LINES: readonly (readonly number[])[] = Array.from(
-    { length: DOTS_SIZE * DOTS_SIZE },
-    (_, box) => {
-        const row = Math.floor(box / DOTS_SIZE);
-        const column = box % DOTS_SIZE;
-        return [
-            lineAcross(row, column),
-            lineAcross(row + 1, column),
-            lineDown(row, column),
-            lineDown(row, column + 1)
-        ];
+export function boxLines(size: number): readonly (readonly number[])[] {
+    let found = FIELDS.get(size);
+    if (!found) {
+        found = Array.from({ length: size * size }, (_, box) => {
+            const row = Math.floor(box / size);
+            const column = box % size;
+            return [
+                lineAcross(row, column, size),
+                lineAcross(row + 1, column, size),
+                lineDown(row, column, size),
+                lineDown(row, column + 1, size)
+            ];
+        });
+        FIELDS.set(size, found);
     }
-);
+    return found;
+}
 
 export const drawnSides = (cells: readonly number[], box: number) =>
-    BOX_LINES[box]!.filter((line) => cells[line] !== EMPTY).length;
+    boxLines(dotsSide(cells))[box]!.filter((line) => cells[line] !== EMPTY).length;
 
 export const claimed = (boxes: readonly number[], seat: base.Seat) =>
     boxes.filter((owner) => owner === seat).length;
@@ -48,13 +69,14 @@ export const claimed = (boxes: readonly number[], seat: base.Seat) =>
 export function givesAway(cells: readonly number[], line: number): number {
     const drawn = [...cells];
     drawn[line] = 0;
+    const boxes = boxLines(dotsSide(cells));
     let taken = 0;
     for (;;) {
-        const box = BOX_LINES.findIndex((_, each) => drawnSides(drawn, each) === 3);
+        const box = boxes.findIndex((_, each) => drawnSides(drawn, each) === 3);
         if (box < 0) return taken;
-        const last = BOX_LINES[box]!.find((each) => drawn[each] === EMPTY)!;
+        const last = boxes[box]!.find((each) => drawn[each] === EMPTY)!;
         // One line may close two boxes at once
-        taken += BOX_LINES.filter(
+        taken += boxes.filter(
             (lines, each) => lines.includes(last) && drawnSides(drawn, each) === 3
         ).length;
         drawn[last] = 0;
@@ -63,12 +85,17 @@ export function givesAway(cells: readonly number[], line: number): number {
 
 export const dots: base.BoardRules = {
     depth: 2,
-    start: (first) =>
-        base.freshPosition(
-            new Array<number>(DOTS_LINES).fill(EMPTY),
-            first,
-            new Array<number>(DOTS_SIZE * DOTS_SIZE).fill(EMPTY)
-        ),
+    start(first, rules = {}) {
+        const size = Number(rules.size ?? DOTS_SIZE);
+        const cells = Array.from({ length: lineCount(size) }, (_, line) => {
+            if (rules.border !== true) return EMPTY;
+            const { row, column, across } = lineAt(line, size);
+            const edge = across ? row : column;
+            return edge === 0 || edge === size ? BORDER : EMPTY;
+        });
+        const boxes = new Array<number>(size * size).fill(EMPTY);
+        return base.freshPosition(cells, first, boxes, rules);
+    },
     moves: (position) =>
         position.winner === null
             ? position.cells.flatMap((owner, line) => (owner === EMPTY ? [line] : []))
@@ -79,18 +106,24 @@ export const dots: base.BoardRules = {
         const boxes = [...position.boxes];
         cells[move] = seat;
         const closed: number[] = [];
-        for (const [box, lines] of BOX_LINES.entries()) {
+        for (const [box, lines] of boxLines(dotsSide(cells)).entries()) {
             if (lines.includes(move) && boxes[box] === EMPTY && drawnSides(cells, box) === 4) {
                 boxes[box] = seat;
                 closed.push(box);
             }
         }
         const done = !cells.includes(EMPTY);
+        const limit = Number(position.rules.maxExtra ?? 0);
+        const again =
+            closed.length > 0 &&
+            position.rules.extraTurn !== false &&
+            (limit === 0 || position.streak < limit);
         return {
             ...position,
             cells,
             boxes,
-            turn: closed.length ? seat : otherSeat(seat),
+            turn: again ? seat : otherSeat(seat),
+            streak: again ? position.streak + 1 : 0,
             ply: position.ply + 1,
             event: closed.length ? "box" : "place",
             changed: [move],

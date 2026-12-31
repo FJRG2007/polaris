@@ -28,6 +28,7 @@ import {
 import { openTerminalAction } from "./actions";
 import { insertOutcome } from "./insert-outcome";
 import { createKeySender } from "./key-sender";
+import { type ViewerProblem, viewerProblem } from "./viewer-problem";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { TerminalView, type TerminalSink, type TerminalTransport } from "@/app/(app)/apps/deploy/terminal-view";
 
@@ -50,7 +51,9 @@ function envelope(kind: string, params: unknown, pane?: string) {
         protocol_version: PROTOCOL_VERSION,
         request_id: crypto.randomUUID(),
         target: pane ? { pane: { type: "id", id: pane } } : {},
-        action: { kind, params: params ?? null }
+        // The terminal decodes an action with no parameters from `{}` and refuses
+        // `null`, which turned every pane.list into "Could not reach the terminal".
+        action: { kind, params: params ?? {} }
     };
 }
 
@@ -93,14 +96,27 @@ export function TerminalViewer({
     const sink = useRef<TerminalSink | null>(null);
     const watched = useRef<string | null>(null);
 
-    const words = (code: string) =>
-        code === "offline"
-            ? t("terminals.viewer.offline")
-            : code === "busy"
-              ? t("terminals.viewer.busy")
-              : code === "not_found"
-                ? t("terminals.viewer.notFound")
-                : t("terminals.viewer.failed");
+    const say = (problem: ViewerProblem) => {
+        switch (problem.key) {
+            case "refused":
+                return t("terminals.viewer.refused", { reason: problem.reason });
+            case "offline":
+                return t("terminals.viewer.offline");
+            case "busy":
+                return t("terminals.viewer.busy");
+            case "notFound":
+                return t("terminals.viewer.notFound");
+            case "timeout":
+                return t("terminals.viewer.timeout");
+            case "controlOff":
+                return t("terminals.viewer.controlOff");
+            case "notReady":
+                return t("terminals.viewer.notReady");
+            default:
+                return t("terminals.viewer.failed");
+        }
+    };
+    const words = (code: string) => say(viewerProblem({ code }));
 
     useEffect(() => {
         let closed = false;
@@ -131,7 +147,7 @@ export function TerminalViewer({
                     ?.response;
                 if (answer.code || data?.status !== "ok") {
                     setState("failed");
-                    setProblem(words(answer.code ?? "failed"));
+                    setProblem(say(viewerProblem(answer)));
                     return;
                 }
                 const list = (data.data?.panes ?? []).filter((one) => typeof one?.pane_id === "string");
