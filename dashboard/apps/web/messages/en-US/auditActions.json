@@ -1172,5 +1172,6 @@
     "instance.sso.groups": "Changed access by sign-in groups",
     "deploy.variable.check": "Checked that a variable works",
     "outbound.block": "Cut off an outbound connection",
-    "outbound.allow": "Allowed an outbound connection again"
+    "outbound.allow": "Allowed an outbound connection again",
+    "deploy.rules.change": "Changed what services may do on the servers"
 }

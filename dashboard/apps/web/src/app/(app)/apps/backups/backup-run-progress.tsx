@@ -28,9 +28,13 @@ export function remainingText(t: Words, progress: NonNullable<JobRow["progress"]
 }
 
 /** How much has moved, said against the total when there is one. */
-function amountText(t: Words, progress: NonNullable<JobRow["progress"]>): string {
+function amountText(
+    t: Words,
+    progress: NonNullable<JobRow["progress"]>,
+    running: boolean
+): string {
     const done = formatBytes(BigInt(Math.round(progress.doneBytes)));
-    if (progress.totalBytes === null) return t("progress.doneOnly", { done });
+    if (progress.totalBytes === null) return running ? t("progress.doneOnly", { done }) : done;
     return t("progress.done", {
         done,
         total: formatBytes(BigInt(Math.round(progress.totalBytes)))
@@ -87,7 +91,7 @@ export function BackupRunProgress({ job, compact = false }: { job: JobRow; compa
                 <p className="min-w-0 text-sm font-medium">{title}</p>
                 {progress && (running || percent !== null) ? (
                     <p className={`${settingType.hint} min-w-0 tabular-nums`}>
-                        {amountText(t, progress)}
+                        {amountText(t, progress, running)}
                     </p>
                 ) : null}
             </div>
@@ -146,10 +150,10 @@ export function RestoredReport({ restored }: { restored: Restored }) {
     const t = useTranslations("backups");
     const format = useDisplayFormat();
     if (restored.count === 0)
-        return <p className="text-sm text-warning-ink">{t("progress.restore.none")}</p>;
+        return <p className={`${settingType.body} text-warning-ink`}>{t("progress.restore.none")}</p>;
     const named = restored.items;
     const total = (
-        <span className="text-sm">
+        <span className={settingType.body}>
             {t(`progress.restore.${restored.unit}`, { count: restored.count })}
             {restored.rows === null
                 ? ""

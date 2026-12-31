@@ -1172,5 +1172,6 @@
     "instance.sso.groups": "Cambió su acceso por sus grupos",
     "deploy.variable.check": "Comprobó una variable",
     "outbound.block": "Cortó una conexión saliente",
-    "outbound.allow": "Volvió a permitir una conexión saliente"
+    "outbound.allow": "Volvió a permitir una conexión saliente",
+    "deploy.rules.change": "Cambió qué pueden hacer los servicios"
 }

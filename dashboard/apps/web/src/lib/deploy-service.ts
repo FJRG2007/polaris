@@ -60,6 +60,7 @@ import {
 import { releaseEnvFor, releaseImageFor } from "./app-extensions/registry";
 import { findApp } from "@/lib/apps/catalog";
 import { hostNetworkImageFor } from "@/lib/deploy/host-network";
+import { holdToServiceRules } from "@/lib/deploy/service-rules";
 import { dropGrantsOfGoneDomains } from "@/lib/access/grants";
 import { forgetSubject } from "@/lib/access/forget";
 import { speaksHttp } from "@/lib/deploy/portless";
@@ -4314,6 +4315,17 @@ export async function deployApplication(
         }
     }
 
+    // What an administrator lets services do is asked of a new release only: one already
+    // accepted is started again, put back or moved whatever the rules say today.
+    const held =
+        rollback || onto
+            ? { refuseRoot: false }
+            : await holdToServiceRules(
+                  applicationId,
+                  !prebuilt && plan.build.method === "image" ? (plan.build.imageRef ?? null) : null,
+                  ["variables", "settings", "scale"].includes(meta?.trigger ?? "")
+              );
+
     const deployment = await prisma.deployment.create({
         data: {
             targetId: target.id,
@@ -4421,6 +4433,7 @@ export async function deployApplication(
             : {};
     planned = {
         ...planned,
+        ...(held.refuseRoot ? { refuseRoot: true } : {}),
         // Underneath what the operator set, like every variable of Polaris's own.
         env: { ...about, ...planned.env },
         build: {
