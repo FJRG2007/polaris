@@ -121,12 +121,20 @@ describe("the status comment of a server review", () => {
     it("reuses a marked comment, also when two writes overlap", async () => {
         await Promise.all([reportRunStatus("r"), reportRunStatus("r")]);
         expect(mocks.writes).toEqual(["POST"]);
+        mocks.run.report = JSON.stringify({ review: { reviewId: 1, hasFindings: false } });
         mocks.run.state = "succeeded";
         await reportRunStatus("r");
         expect(mocks.comments).toHaveLength(1);
         expect(body()).toContain(
             `${RUN_STATUS_COMMENT_MARK}\n**Polaris review**\n\nReview posted.\n\n**Actions**`
         );
+    });
+
+    it("never says a review was posted when none was", async () => {
+        mocks.run.state = "succeeded";
+        await reportRunStatus("r");
+        expect(body()).toContain("Review finished. No new review was posted.");
+        expect(body()).not.toContain("Review posted.");
     });
 
     it("does not throw when GitHub refuses", async () => {
@@ -169,6 +177,7 @@ describe("the status comment of a server review", () => {
         await reportRunStatus("r");
         expect(body()).toContain("Review limit reached");
         mocks.run.createdAt = new Date(Date.now() + 1000);
+        mocks.run.report = JSON.stringify({ review: { reviewId: 1, hasFindings: false } });
         await reportRunStatus("r");
         expect(body()).toContain("Review posted.");
     });

@@ -25,6 +25,7 @@ type BoolKey =
     | "applyLabels"
     | "suggestReviewers"
     | "scanners"
+    | "verifyFindings"
     | "webSearch";
 
 type CheckKey = "titleCheck" | "descriptionCheck" | "issueCheck" | "docstringCheck";
@@ -40,7 +41,8 @@ const BOOLS: readonly BoolKey[] = [
     "suggestLabels",
     "applyLabels",
     "suggestReviewers",
-    "scanners"
+    "scanners",
+    "verifyFindings"
 ];
 const CHECKS: readonly CheckKey[] = ["titleCheck", "descriptionCheck", "issueCheck", "docstringCheck"];
 
