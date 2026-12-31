@@ -4,7 +4,7 @@ use pterm_core::channel::Channel;
 
 use super::{
     InstallScope, installer_app_id, installer_args, parse_forcekill_exit_code,
-    parse_minidump_cleanup_exit_code, scope_for,
+    parse_minidump_cleanup_exit_code, quit_installer_args, scope_for,
 };
 
 fn log(line: &str) -> Vec<u8> {
@@ -182,5 +182,26 @@ fn app_id_matches_the_installer_uninstall_key() {
     assert_eq!(
         installer_app_id(Channel::Dev),
         "polaris-terminal-terminal-dev"
+    );
+}
+
+#[test]
+fn an_update_on_quit_does_not_reopen_the_app_or_ask_for_elevation() {
+    let marker = Path::new(r"C:\Temp\pterm_update.started");
+    let args = quit_installer_args(
+        Path::new(PROGRAM_FILES_DIR),
+        Some(InstallScope::User),
+        marker,
+    )
+    .expect("a per-user install updates on quit");
+    assert!(args.contains(&"/norelaunch=1".to_owned()));
+    assert!(args.contains(&"/VERYSILENT".to_owned()));
+    assert_eq!(
+        quit_installer_args(
+            Path::new(PROGRAM_FILES_DIR),
+            Some(InstallScope::Machine),
+            marker
+        ),
+        None
     );
 }
