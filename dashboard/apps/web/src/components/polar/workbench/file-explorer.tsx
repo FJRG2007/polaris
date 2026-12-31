@@ -9,6 +9,7 @@ import { refreshGit, useGitFeed } from "./git-feed";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import * as tree from "@/lib/polar/workbench/file-tree";
 import * as gitView from "@/lib/polar/workbench/git-view";
+import { copyText } from "@/lib/context-menu/editing";
 import { useConfirm } from "@/components/confirm-dialog";
 import type { FilesAnswer } from "@/lib/agents/session-files";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -533,7 +534,7 @@ function RowMenu({
     const naming = (then: () => void) => () => {
         names.current = then;
     };
-    const copy = (text: string) => void navigator.clipboard?.writeText(text).catch(() => undefined);
+    const copy = (text: string) => void copyText(text);
     return (
         <ui.ContextMenu>
             <ui.ContextMenuTrigger asChild>{children}</ui.ContextMenuTrigger>

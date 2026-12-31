@@ -74,7 +74,7 @@ export function RuleTry({ scope, draft }: { scope: ScopeInput; draft?: { id: str
                     {result.redacted !== null ? (
                         <div className="flex min-w-0 flex-col gap-1">
                             <span className="text-muted-foreground">{t("rules.try.sent")}</span>
-                            <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-field p-2 font-mono text-[0.75rem]">
+                            <pre className="max-h-40 overflow-auto overscroll-contain whitespace-pre-wrap break-words rounded bg-field p-2 font-mono text-[0.75rem]">
                                 {result.redacted}
                             </pre>
                         </div>

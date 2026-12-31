@@ -312,7 +312,7 @@ export function ConnectedRepos({
                 }}
             />
             <Dialog open={remembering !== null} onOpenChange={() => setRemembering(null)}>
-                <DialogContent className="max-h-[85dvh] overflow-y-auto">
+                <DialogContent className="max-h-[85dvh] overflow-y-auto overscroll-contain">
                     <DialogHeader>
                         <DialogTitle className="truncate" title={remembering?.name}>
                             {remembering?.name}

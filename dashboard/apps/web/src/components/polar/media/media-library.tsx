@@ -9,6 +9,7 @@ import dynamic from "next/dynamic";
 import * as catalog from "@/lib/polar/media/catalog";
 import { useCallback, useEffect, useState } from "react";
 import * as api from "@/components/polar/media/media-api";
+import { VideoPreview } from "@/components/video-preview";
 import type { MediaItem } from "@/lib/polar/media/shared";
 import { Choice } from "@/components/polar/media/make-chip";
 import { ModelPick } from "@/components/polar/media/model-pick";
@@ -289,13 +290,11 @@ function Tile({
         );
     }
     return item.kind === "video" ? (
-        <video
-            controls
-            playsInline
-            preload="metadata"
+        <VideoPreview
             src={item.url}
-            aria-label={item.prompt}
-            className="aspect-square w-full rounded-md bg-muted"
+            name={item.prompt}
+            download={`${item.url}?download=1`}
+            className="aspect-square"
         />
     ) : (
         <button

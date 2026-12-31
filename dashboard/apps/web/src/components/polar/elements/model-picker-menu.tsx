@@ -723,7 +723,7 @@ export function ModelPickerMenu<R extends PickerRow>({
                                     <div
                                         role="toolbar"
                                         aria-label={t("picker.providers")}
-                                        className="flex shrink-0 gap-0.5 overflow-auto border-border p-1 [scrollbar-width:none] max-sm:border-b sm:flex-col sm:border-e"
+                                        className="flex shrink-0 gap-0.5 overflow-auto overscroll-contain border-border p-1 [scrollbar-width:none] max-sm:border-b sm:flex-col sm:border-e"
                                     >
                                         <RailButton
                                             on={scope === null}

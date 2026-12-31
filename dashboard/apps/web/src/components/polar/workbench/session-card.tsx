@@ -11,6 +11,7 @@ import { useRef, useState } from "react";
 import { agentCliById } from "@polaris/core";
 import { AgentLogo } from "@/components/logos";
 import type { PolarCodeRow } from "@/lib/polar/code";
+import { copyText } from "@/lib/context-menu/editing";
 import { RelativeTime } from "@/components/relative-time";
 import type { TabTarget } from "@/lib/polar/workbench/layout";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -139,10 +140,9 @@ export function SessionCard({
             {row.branch ? (
                 <Item
                     onSelect={() =>
-                        void navigator.clipboard
-                            .writeText(row.branch)
-                            .then(() => toast.show({ title: t("bench.branchCopied") }))
-                            .catch(() => undefined)
+                        void copyText(row.branch!).then((copied) => {
+                            if (copied) toast.show({ title: t("bench.branchCopied") });
+                        })
                     }
                 >
                     <Copy />

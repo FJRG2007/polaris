@@ -232,7 +232,7 @@ export function PlanUsagePopover({
                         </DropdownMenuContent>
                     </DropdownMenu>
                 </div>
-                <div className="min-h-0 flex-1 overflow-y-auto">
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                     {accounts === null ? (
                         <div className="flex flex-col gap-3 border-t border-border/70 px-3.5 py-3" aria-busy="true">
                             <Skeleton className="h-5 w-full" />

@@ -152,9 +152,22 @@ describe("Polar access", () => {
             // activity (`backgroundUser`), and asks the Polar policy itself.
             const background =
                 source.includes("backgroundUser()") && source.includes("polarAccessFor(");
-            if (!background) expect(source, path).toContain("polarCaller()");
+            // A timed read answers through an action, which asks the policy itself.
+            const action = source.includes("pollRoute(")
+                ? /from "@\/(app\/[^"]+-actions)"/.exec(source)?.[1]
+                : undefined;
+            if (action) {
+                const asked = readFileSync(resolve(__dirname, "../../src", `${action}.ts`), "utf8");
+                expect(asked, path).toContain("polarAccessFor(");
+                continue;
+            }
+            // The media routes ask through one helper of theirs, checked below.
+            if (!background && !source.includes("mediaCaller(")) {
+                expect(source, path).toContain("polarCaller()");
+            }
             expect(source, path).not.toMatch(/\bapiUser\(/);
         }
+        expect(readFileSync(join(root, "media/reply.ts"), "utf8")).toContain("await polarCaller()");
     });
 
     it("has no audience card or editor left on any screen", () => {
