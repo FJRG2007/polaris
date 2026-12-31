@@ -410,7 +410,12 @@ export async function sweepUnsentPolarAttachments(
     olderThanMs: number = UNSENT_TTL_MS
 ): Promise<{ swept: number }> {
     const stale = await prisma.polarAttachment.findMany({
-        where: { threadId: null, createdAt: { lt: new Date(Date.now() - olderThanMs) } },
+        where: {
+            threadId: null,
+            createdAt: { lt: new Date(Date.now() - olderThanMs) },
+            // Kept while the library holds it (`lib/polar/media`).
+            ...({ media: { is: null } } as object)
+        },
         select: { id: true, connectionId: true, path: true },
         take: 500
     });
