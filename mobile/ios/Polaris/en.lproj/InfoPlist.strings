@@ -1,1 +1,2 @@
 "NSPhotoLibraryUsageDescription" = "Polaris shows your recent photos and videos so you can send them in chat.";
+"NSCameraUsageDescription" = "Polaris uses the camera in calls you join and to scan the QR code that adds your server.";
