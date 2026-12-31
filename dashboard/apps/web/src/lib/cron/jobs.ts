@@ -984,7 +984,7 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // told a few hundred people at a time.
         everyMs: 30 * MINUTE,
         // Leased, although each person's week is claimed on its own.
-        leaseMs: 30 * MINUTE,
+        leaseMs: 60 * MINUTE,
         run: async () => (await import("@/lib/deploy/weekly-summary")).sendWeeklySummaries()
     },
     {
@@ -993,7 +993,7 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // lets an account be read in a month.
         everyMs: 60 * MINUTE,
         // Leased, so an account is read once at a time.
-        leaseMs: 60 * MINUTE,
+        leaseMs: 90 * MINUTE,
         run: async () => (await import("@/lib/analytics-revenue/service")).syncAllPayments()
     },
     {
@@ -1002,7 +1002,7 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // for servers that do not have the Docker Hub mirror yet.
         everyMs: 60 * MINUTE,
         // Leased, so nobody is told twice about the same login.
-        leaseMs: 60 * MINUTE,
+        leaseMs: 90 * MINUTE,
         run: async () => ({
             ...(await (await import("@/lib/registries/registry-health")).sweepRegistryLogins()),
             mirrors: await (await import("@/lib/registries/mirror")).sweepMirror()

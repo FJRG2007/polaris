@@ -17,6 +17,8 @@ vi.stubEnv("POLARIS_AUTH_SECRET", "a-long-enough-string-for-the-schema");
 vi.stubEnv("POLARIS_MASTER_KEY", Buffer.alloc(32, 7).toString("base64"));
 
 vi.mock("@polaris/db", () => ({
+    // Some of the services put their SQL together as they load.
+    Prisma: { sql: () => ({}), raw: () => ({}), join: () => ({}), empty: {} },
     prisma: {
         installedApp: { findMany: async () => [] },
         protectedResource: { findMany: async () => [] },
@@ -109,9 +111,12 @@ describe("the work Polaris runs on a schedule", () => {
             // An announcement fans out to every reader, so two clocks in the same
             // minute would both send it and everybody would be told twice.
             "announcements",
+            // Two passes would send the same message, or delete the same files, twice.
+            "app-mail",
             // Two sweeps would both see the same stopped server off its place and
             // both start moving it, and the second copy fails on the first's lease.
             "app-storage",
+            "app-store",
             // Two runners would race the same app's update and announce the
             // same release twice.
             "app-updates",
@@ -265,8 +270,6 @@ describe("the work Polaris runs on a schedule", () => {
             "mail-send",
             // Two passes would read the same DMARC report mailbox at once.
             // Two passes would both ask a mail server that is slow to answer.
-            "app-mail",
-            "app-store",
             "mail-server",
             "mail-sync",
             // Two passes would both walk the same trash and both delete what is
