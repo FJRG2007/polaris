@@ -131,6 +131,11 @@ export function LivePlay({
         paused: menu || Boolean(watching)
     });
     const over = kind === "fireflies" && hud.phase === "over";
+    // A game on this device stands still while its menu is open
+    useEffect(() => {
+        session.pause?.(menu);
+        return () => session.pause?.(false);
+    }, [session, menu]);
     // The menu is walked with a remote or a pad like every other screen
     const idle = useRef<HTMLDivElement>(null);
     useGameInput(menu || over ? root : idle);
