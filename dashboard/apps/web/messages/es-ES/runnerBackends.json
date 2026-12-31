@@ -18,6 +18,8 @@
         "checking": "Comprobando...",
         "usageUnknown": "Uso no disponible",
         "nextUsed": "Se salta por ahora: los trabajos van al siguiente de su grupo.",
+        "waiting": "Espera",
+        "waitingConfig": "Falta publicar la configuración de esta versión.",
         "noneNext": "Se salta por ahora. Ningún grupo da otra opción a estos trabajos, así que esperan."
     },
     "failures": {

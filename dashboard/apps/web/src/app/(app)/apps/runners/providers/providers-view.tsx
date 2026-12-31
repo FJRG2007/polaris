@@ -98,6 +98,7 @@ export function ProvidersView({
         if (!backend.ready) {
             return <Badge variant="danger">{t(`failures.${backend.lastFailure ?? "setup"}` as Key)}</Badge>;
         }
+        if (backend.waitingConfig) return <Badge variant="warning">{t("accounts.waiting")}</Badge>;
         if (backend.cooldownUntil) {
             return <Badge variant="warning">{t(`failures.${backend.lastFailure ?? "start"}` as Key)}</Badge>;
         }
@@ -118,6 +119,7 @@ export function ProvidersView({
             backend.monthlyMinutes !== null &&
             backend.minutesUsed !== null &&
             backend.minutesUsed >= backend.monthlyMinutes;
+        if (backend.ready && backend.waitingConfig) return t("accounts.waitingConfig");
         if (backend.ready && !backend.cooldownUntil && !spent && !entry.cloud?.capped) return null;
         const next = groups.some(
             (held) =>

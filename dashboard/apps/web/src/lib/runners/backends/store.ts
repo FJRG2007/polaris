@@ -30,6 +30,7 @@ import {
     type CiProvider,
     type CloudRunnerConfig
 } from "@polaris/core";
+import { circleciConfigPublished } from "./circleci-published";
 import { CiProviderError } from "./http";
 import { appRunnerCompute } from "@/lib/app-extensions/registry";
 import { cloudCapped, cloudCompute, cloudUsage, sweepCloudBackend } from "./cloud";
@@ -67,6 +68,8 @@ export interface CiAccountView {
         /** Null when a GitHub account does not share its usage. */
         minutesUsed: number | null;
         ready: boolean;
+        /** CircleCI only: this version's configuration tag does not exist yet. */
+        waitingConfig?: boolean;
         cooldownUntil: string | null;
         lastFailure: CiFailure | null;
     } | null;
@@ -115,6 +118,9 @@ export async function listCiAccounts(ownerId: string): Promise<CiAccountView[]> 
         const token = await backendToken(row.id).catch(() => null);
         hosted.set(row.id, token ? await githubMinutes(row.label, token) : null);
     }
+    const waitingConfig =
+        rows.some((row) => row.provider === "circleci" && row.ciBackend?.readyAt) &&
+        !(await circleciConfigPublished());
     const accounts = rows.map((row): CiAccountView => {
         const provider = row.provider as CiProvider | "github";
         const backend = row.ciBackend;
@@ -131,6 +137,7 @@ export async function listCiAccounts(ownerId: string): Promise<CiAccountView[]> 
                       minutesUsed:
                           provider === "github" ? (hosted.get(row.id) ?? null) : (minutes.get(backend.id) ?? 0),
                       ready: backend.readyAt !== null,
+                      waitingConfig: provider === "circleci" && waitingConfig,
                       cooldownUntil:
                           backend.cooldownUntil && backend.cooldownUntil.getTime() > Date.now()
                               ? backend.cooldownUntil.toISOString()

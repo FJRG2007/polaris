@@ -1588,12 +1588,12 @@ jobs:
   # run red (`held-back`), so the next one measures from the last run that
   # published everything.
   # The CircleCI runner backend reads runner/circleci.yml at a tag named after
-  # its content (lib/runners/backends/circleci.ts). The tag has to exist before
-  # any install can pull a build that asks for it, so `tag` waits for this. A tag
-  # is only ever created: one holding other content fails the job.
+  # its content (lib/runners/backends/circleci.ts). It runs beside the images and
+  # nothing waits for it: an update never depends on it, and a failure here does
+  # not fail the run. A build without its tag passes CircleCI over until the tag
+  # exists, and every publish tries again. A tag is only ever created.
   circleci-runner-tag:
-    needs: changes
-    if: ${{ needs.changes.outputs.web == 'true' }}
+    continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -1617,7 +1617,7 @@ jobs:
         run: node .github/scripts/circleci-runner.mjs tag
 
   tag:
-    needs: [circleci-runner-tag, changes, dashboard-checks, dashboard-ci, web, app-bundles, guard, hytale, relay, matter, broker, dnsblock, session, vpn, vision, face, tunnel-manifest, integrity]
+    needs: [changes, dashboard-checks, dashboard-ci, web, app-bundles, guard, hytale, relay, matter, broker, dnsblock, session, vpn, vision, face, tunnel-manifest, integrity]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1701,7 +1701,7 @@ jobs:
       # changed - the warning over the page and the locked password fields, on a
       # server serving exactly what CI built (docs/bugs/accounts-and-security/BUG-0330).
       - name: Tag the dashboard
-        if: ${{ env.PUBLISH == 'true' && needs.web.result == 'success' && env.WEB_OK == 'true' && steps.tunnel.outputs.ready == 'true' && needs.integrity.result == 'success' && needs.circleci-runner-tag.result == 'success' }}
+        if: ${{ env.PUBLISH == 'true' && needs.web.result == 'success' && env.WEB_OK == 'true' && steps.tunnel.outputs.ready == 'true' && needs.integrity.result == 'success' }}
         run: |
           docker buildx imagetools create -t ghcr.io/fjrg2007/polaris-dashboard:latest \
             ghcr.io/fjrg2007/polaris-dashboard@${{ needs.web.outputs.digest }}
@@ -1756,11 +1756,6 @@ jobs:
       - name: Report a dashboard held back for its tunnel daemon
         if: ${{ steps.tunnel.outputs.ready == 'false' }}
         run: exit 1
-      - name: Report a dashboard held back for its CircleCI runner tag
-        if: ${{ env.PUBLISH == 'true' && needs.web.result == 'success' && env.WEB_OK == 'true' && needs.circleci-runner-tag.result != 'success' }}
-        run: |
-          echo "::error::the dashboard image was built but not tagged, because the CircleCI runner configuration tag it reads was not published"
-          exit 1
       - name: Report a dashboard held back for its integrity manifest
         if: ${{ env.PUBLISH == 'true' && needs.web.result == 'success' && env.WEB_OK == 'true' && needs.integrity.result != 'success' }}
         env:

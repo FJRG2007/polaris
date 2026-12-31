@@ -111,8 +111,9 @@ organization. Whoever can push to that file controls what runs in these projects
 a repository and a path; the ref is chosen per run, where
 [`pipeline/run`](https://circleci.com/docs/api/v2/) takes `config.tag` and
 `checkout.tag`. Each build sends `circleci-runner-<hash of the file it carries>`.
-The publish workflow creates that tag before the image is tagged and never moves
-it, so a change to the file reaches an install only with its update. A tag ruleset
+The publish workflow creates that tag in a job beside the images, which nothing
+waits for and which cannot fail the run, and never moves it. Until it exists a
+group passes CircleCI over (not a failure) and the account reads as waiting. So a change to the file reaches an install only with its update. A tag ruleset
 is what stops a person from moving it.
 `.github/workflows/circleci-runner-guard.yml` fails a change that makes the file
 differ from its generator or do more than decrypt and boot, and

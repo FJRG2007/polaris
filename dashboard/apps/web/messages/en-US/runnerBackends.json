@@ -18,6 +18,8 @@
         "checking": "Checking...",
         "usageUnknown": "Usage not available",
         "nextUsed": "Skipped for now: the next one in its group takes the jobs.",
+        "waiting": "Waiting",
+        "waitingConfig": "Waiting for this version's runner config to be published.",
         "noneNext": "Skipped for now. No group gives these jobs another one, so they wait."
     },
     "failures": {

@@ -22,6 +22,7 @@ const repos = vi.hoisted(() => ({ publishHosted: vi.fn(async () => undefined) })
 const usage = vi.hoisted(() => ({ githubMinutes: vi.fn() }));
 const compute = vi.hoisted(() => ({ create: vi.fn(), destroy: vi.fn(), status: vi.fn(), list: vi.fn() }));
 
+const tags = vi.hoisted(() => ({ circleciConfigPublished: vi.fn() }));
 vi.mock("@polaris/db", () => ({ prisma: db }));
 vi.mock("@/lib/github-runners", () => github);
 vi.mock("@/lib/runners/runner-secrets", () => secrets);
@@ -45,6 +46,7 @@ vi.mock("@/lib/runners/backends/store", () => ({
 vi.mock("@/lib/app-extensions/registry", () => ({ appRunnerCompute: async () => compute }));
 vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_MASTER_KEY: "k".repeat(64) }) }));
 vi.mock("@/lib/runners/backends/demand", () => demand);
+vi.mock("@/lib/runners/backends/circleci-published", () => tags);
 vi.mock("@/lib/runners/ci-repos", () => repos);
 vi.mock("@/lib/runners/backends/github-usage", () => usage);
 vi.mock("@/lib/runners/backends/sightings", () => ({ recordSighting: vi.fn() }));
@@ -92,6 +94,7 @@ beforeEach(() => {
     github.deleteGithubRunner.mockResolvedValue(undefined);
     driver.start.mockResolvedValue({ externalId: "p", externalUrl: null });
     driver.cancel.mockResolvedValue(undefined);
+    tags.circleciConfigPublished.mockResolvedValue(true);
     db.runnerJob.findMany.mockResolvedValue([]);
     compute.destroy.mockResolvedValue(undefined);
 });
@@ -112,6 +115,16 @@ describe("placing a queued job", () => {
         expect(github.deleteGithubRunner).toHaveBeenCalledWith(expect.anything(), 5);
         expect(db.ciBackend.update.mock.calls[0]![0].data.lastFailure).toBe("quota");
         expect(machine.start).toHaveBeenCalledWith(target);
+    });
+
+    it("passes over CircleCI, without failing it, until this version's tag exists", async () => {
+        tags.circleciConfigPublished.mockResolvedValue(false);
+        const machine = own();
+        await expect(placeGroupedJobs(pool, [target], new Map(), machine, clock)).resolves.toBeNull();
+        expect(driver.start).not.toHaveBeenCalled();
+        expect(machine.start).toHaveBeenCalledWith(target);
+        expect(db.ciBackend.update).not.toHaveBeenCalled();
+        expect(db.runnerJob.create).not.toHaveBeenCalled();
     });
 
     it("keeps a repository with pool secrets on the pool's own machine", async () => {

@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { buildkiteDriver, buildkiteSteps } from "@/lib/runners/backends/buildkite";
 import { renderBootstrap, sealPayload } from "@/lib/runners/backends/payload";
 import * as circle from "@/lib/runners/backends/circleci";
+import { circleciConfigPublished } from "@/lib/runners/backends/circleci-published";
 
 const release = {
     downloadUrl: "https://github.com/actions/runner/releases/download/v2.0.0/actions-runner-linux-x64-2.0.0.tar.gz",
@@ -183,5 +184,21 @@ describe("the CircleCI driver", () => {
         await expect(circle.circleciDriver.state({ token: "t", config, externalId: "p-1" })).resolves.toMatchObject({
             phase: "failed"
         });
+    });
+});
+
+describe("the CircleCI configuration tag", () => {
+    it("is waited for while missing, asked again later, and then held", async () => {
+        const answers = [new Response("", { status: 404 }), new Response(circle.circleciConfigFile())];
+        const asked = vi.fn(async () => answers.shift() ?? new Response("", { status: 500 }));
+        vi.stubGlobal("fetch", asked);
+        await expect(circleciConfigPublished(0)).resolves.toBe(false);
+        await expect(circleciConfigPublished(60_000)).resolves.toBe(false);
+        expect(asked).toHaveBeenCalledTimes(1);
+        await expect(circleciConfigPublished(6 * 60_000)).resolves.toBe(true);
+        expect(String(asked.mock.calls[0])).toContain(circle.CIRCLECI_CONFIG_SOURCE.tag);
+        // An outage later does not take it back.
+        await expect(circleciConfigPublished(3 * 60 * 60_000)).resolves.toBe(true);
+        vi.unstubAllGlobals();
     });
 });
