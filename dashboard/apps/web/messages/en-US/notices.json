@@ -1,4 +1,8 @@
 {
+    "server": {
+        "movedTitle": "{name} moved to a new address",
+        "movedBody": "It was at {from} and now answers at {to} with the same host key, so Polaris uses {to}. Reserve it in your router so it stays there."
+    },
     "guestNetwork": {
         "joined": "Your account was used to join the guest network {network}"
     },

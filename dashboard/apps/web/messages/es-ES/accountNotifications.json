@@ -223,6 +223,10 @@
         }
     },
     "events": {
+        "serverMoved": {
+            "label": "Un servidor cambió de dirección",
+            "description": "Uno de tus servidores tomó otra dirección en la red local y Polaris lo encontró y lo sigue."
+        },
         "deployFailed": {
             "label": "Despliegue falló",
             "description": "Una compilación o un despliegue de un servicio o una base de datos no ha arrancado."

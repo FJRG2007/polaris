@@ -17,7 +17,7 @@
 import { MAXIMIZED_DIALOG, useTerminalLayout } from "@/lib/use-terminal-layout";
 import Link from "next/link";
 import { LOCAL_SERVER_ID } from "@polaris/core";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { EdgePanel } from "../edge-panel";
 import { OverloadPanel } from "../overload-panel";
 import { EmptyingPanel } from "../emptying-panel";
@@ -123,12 +123,15 @@ export function ServerDetail({
     const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
     usePolarContext({ record: { kind: "server", id: server.id, name: server.name } });
 
-    const { data: live } = useLiveResource<ServerStatusPayload>({
+    const { data: live, refresh: probeAgain } = useLiveResource<ServerStatusPayload>({
         url: "/api/servers/status",
         cacheKey: "servers.status",
         intervalMs: STATUS_POLL_MS,
         select: (body) => body as ServerStatusPayload
     });
+    // A new address is asked about at once, so a "not reachable since" does
+    // not outlive the move until the next poll.
+    useEffect(() => probeAgain(), [server.address, probeAgain]);
     const status: ServerStatus | null =
         live?.servers.find((entry) => entry.id === server.id) ?? null;
     // Only a machine that answered with a refusal or a timeout is treated as down;

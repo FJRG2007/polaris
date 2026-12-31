@@ -58,6 +58,8 @@ import {
 import * as serverEdge from "@/lib/deploy/server-edge";
 import { getOrCreateHostTarget } from "@/lib/deploy-target-service";
 import { isSharedHost, setSharedHost } from "@/lib/deploy/server-space";
+import { prisma } from "@polaris/db";
+import { followMove } from "@/lib/server-follow";
 import { findLocalPath, adoptLocalPath, type LocalPath } from "@/lib/server-local-path";
 import {
     createEnrollmentSchema,
@@ -253,37 +255,10 @@ export async function setServerEnvironmentAction(input: unknown): Promise<{ erro
 }
 
 /**
- * Whether this server could be reached across the local network instead of
- * around the world, and switching it to that address.
- *
- * Two actions rather than one because there is a decision in between: what comes
- * back is shown to somebody, who then presses the button. Doing both in one call
- * would move a server's address as a side effect of asking a question.
- */
-export async function findLocalPathAction(
-    hostId: unknown
-): Promise<{ error?: string; path?: LocalPath }> {
-    const user = await requirePermission("system.manage");
-    const parsed = z.string().uuid().safeParse(hostId);
-    if (!parsed.success) return { error: await say("errors.notFound") };
-    try {
-        return { path: await findLocalPath(parsed.data, user.id) };
-    } catch {
-        // The reason is for the log; what a reader can do about it is the same
-        // either way, and the message would name internals.
-        return { error: await say("errors.askNetwork") };
-    }
-}
-
-/**
  * Find a server that has moved, and move Polaris with it. One call, no question.
  *
- * The two-step above exists because there is usually a decision in between:
- * a machine reachable at its public name still works, and taking the short way
- * round is an improvement somebody chooses. This is the other case, and it has
- * no decision in it. The recorded address answers nothing, the machine was found
- * by presenting the host key this server is already pinned to, and leaving it
- * unreachable while somebody reads a sentence about it helps nobody.
+ * A machine found by presenting the host key this server is already pinned to,
+ * while the recorded address answers nothing, leaves nothing to decide.
  *
  * It writes ONLY when the address on record had stopped working. A server that
  * answers where it is stays where it is - this is a repair, not a preference.
@@ -304,15 +279,13 @@ export async function recoverServerAddressAction(
     if (path.kind !== "found" || !path.moved) return { path };
 
     // Verified a second time inside, against the same pinned key.
-    const result = await adoptLocalPath(parsed.data, user.id, path.address);
-    if (result.error) return { error: result.error, path };
-    await recordAudit({
-        actorId: user.id,
-        action: "server.address.recovered",
-        targetType: "host",
-        targetId: parsed.data,
-        metadata: { address: path.address }
+    const server = await prisma.host.findFirst({
+        where: { id: parsed.data, ownerId: user.id },
+        select: { id: true, ownerId: true, name: true, address: true }
     });
+    if (!server) return { error: await say("errors.notFound") };
+    const result = await followMove(server, path.address);
+    if (result.error) return { error: result.error, path };
     revalidatePath("/drive");
     revalidatePath(`/apps/servers/${parsed.data}`);
     return { found: path.address, path };

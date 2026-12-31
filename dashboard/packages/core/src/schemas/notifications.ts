@@ -1283,6 +1283,15 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: true }
     },
     {
+        id: "server.moved",
+        group: "system",
+        label: "A server moved to a new address",
+        description: "One of your servers took a new address on the local network and Polaris found it and follows it.",
+        level: "info",
+        target: "/apps/servers",
+        defaults: { inapp: true, email: true }
+    },
+    {
         id: "storage.unreachable",
         group: "system",
         label: "Upload storage is not reachable",

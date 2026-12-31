@@ -109,12 +109,15 @@ export function ServersView({
     const [renamed, setRenamed] = useState<Record<string, string>>({});
     const [renameError, setRenameError] = useState<string | null>(null);
 
-    const { data: live } = useLiveResource<ServerStatusPayload>({
+    const { data: live, refresh: probeAgain } = useLiveResource<ServerStatusPayload>({
         url: "/api/servers/status",
         cacheKey: "servers.status",
         intervalMs: STATUS_POLL_MS,
         select: (body) => body as ServerStatusPayload
     });
+    // A new address is asked about at once, not at the next poll.
+    const addresses = servers.map((server) => server.address).join();
+    useEffect(() => probeAgain(), [addresses, probeAgain]);
     const statusOf = (id: string): ServerStatus | null =>
         live?.servers.find((entry) => entry.id === id) ?? null;
 

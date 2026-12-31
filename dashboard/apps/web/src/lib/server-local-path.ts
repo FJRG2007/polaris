@@ -217,7 +217,8 @@ export async function adoptLocalPath(
         return { error: (await readerWords("api"))("refusals.servers.notThisServer") };
     }
 
-    await prisma.host.update({ where: { id: hostId }, data: { address } });
+    // It just answered there, so it is not down: the clock starts over.
+    await prisma.host.update({ where: { id: hostId }, data: { address, offlineSince: null } });
     await recordAudit({
         actorId: ownerId,
         action: "server.address",
