@@ -40,6 +40,6 @@ export async function POST(request: Request, segment: Segment): Promise<Response
     const user = await polarCaller();
     if (user instanceof NextResponse) return user;
     const result = await runAgentAction(user.id, (await segment.params).id, await request.json().catch(() => null));
-    if ("error" in result) return refused(result.error);
+    if (typeof result.error === "string") return refused(result.error);
     return NextResponse.json(result);
 }
