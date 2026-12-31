@@ -47,7 +47,7 @@ import {
     type CodeSource
 } from "@/lib/polar/agents/code-sources";
 import { CodeModelPicker } from "@/components/polar/code-model-picker";
-import { neighbourSession, useCodeKeys } from "@/components/polar/polar-code-keys";
+import { neighborSession, useCodeKeys } from "@/components/polar/polar-code-keys";
 import {
     runConfigCommand,
     useCodeSteps,
@@ -844,7 +844,7 @@ export function PolarCodeView({
     const sessionIds = (code.history.rows ?? []).map((row) => row.id);
     const pane = usePolarPane();
     const step = (direction: 1 | -1) => () => {
-        const next = neighbourSession(sessionIds, code.selected, direction);
+        const next = neighborSession(sessionIds, code.selected, direction);
         if (next === null) return false;
         code.open(next);
     };

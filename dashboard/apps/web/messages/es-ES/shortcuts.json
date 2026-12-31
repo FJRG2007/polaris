@@ -187,13 +187,13 @@
             "toggleWorkspace": "Mostrar u ocultar archivos y cambios",
             "help": "Ver los atajos",
             "newTab": "Nueva pestaña",
-            "closeTab": "Cerrar la pestaña",
+            "closeTab": "Cerrar pestaña",
             "reopenTab": "Reabrir la última cerrada",
             "nextTab": "Pestaña siguiente",
             "previousTab": "Pestaña anterior",
             "splitRight": "Dividir a la derecha",
             "splitDown": "Dividir abajo",
-            "nextPane": "Panel siguiente",
+            "nextPane": "Ir al panel siguiente",
             "previousPane": "Panel anterior"
         },
         "notes": {

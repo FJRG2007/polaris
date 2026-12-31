@@ -9,7 +9,7 @@
 
 import * as ui from "@polaris/ui";
 import { useLayout } from "./use-layout";
-import { neighbourSession, useCodeKeys } from "@/components/polar/polar-code-keys";
+import { neighborSession, useCodeKeys } from "@/components/polar/polar-code-keys";
 import { TabContent } from "./tab-content";
 import { StatusBar, StepButtons, useSteps, WorkbenchRail } from "./chrome";
 import { AgentLogo } from "@/components/logos";
@@ -415,7 +415,7 @@ export function PolarWorkbench({
         (tab) => change((now) => bench.activate(now, tab))
     );
     const nextSession = (step: 1 | -1) => () => {
-        const next = neighbourSession((rows ?? []).map((row) => row.id), session, step);
+        const next = neighborSession((rows ?? []).map((row) => row.id), session, step);
         if (next === null) return false;
         open({ kind: "session", sessionId: next });
     };
@@ -851,13 +851,14 @@ function DropShade({
     const rect = rectOf.get(drag.drop.group);
     if (!rect) return null;
     const { zone } = drag.drop;
+    // Placed by inline offsets like the pane itself: a drop on the right is the
+    // right of the screen, whichever way the language reads.
     const half = {
-        center: "inset-0",
-        left: "inset-y-0 left-0 w-1/2",
-        right: "inset-y-0 right-0 w-1/2",
-        up: "inset-x-0 top-0 h-1/2",
-        down: "inset-x-0 bottom-0 h-1/2"
-    }[zone];
+        left: zone === "right" ? "50%" : 0,
+        right: zone === "left" ? "50%" : 0,
+        top: zone === "down" ? "50%" : 0,
+        bottom: zone === "up" ? "50%" : 0
+    };
     return (
         <div
             aria-hidden
@@ -871,10 +872,8 @@ function DropShade({
         >
             <div className="relative h-full w-full">
                 <div
-                    className={ui.cn(
-                        "absolute rounded-lg border border-primary bg-primary/15 transition-all duration-fast",
-                        half
-                    )}
+                    className="absolute rounded-lg border border-primary bg-primary/15 transition-all duration-fast"
+                    style={half}
                 />
             </div>
         </div>

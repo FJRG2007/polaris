@@ -65,7 +65,7 @@ export function useCodeKeys(
 }
 
 /** The session after or before `current` in the history's order, or null at an end. */
-export function neighbourSession(
+export function neighborSession(
     ids: readonly string[],
     current: string | null,
     step: 1 | -1

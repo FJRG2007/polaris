@@ -10,3 +10,9 @@ vi.mock("@/app/(app)/polar/settings/agents-actions", () => ({
     saveAgentAction: async () => ({ ok: false, error: "invalid" }),
     deleteAgentAction: async () => ({ ok: true, value: null })
 }));
+
+// The usage popover in its header imports its actions the same way.
+vi.mock("@/app/(app)/polar/settings/usage/plan-actions", () => ({
+    loadPlanUsageAction: async () => ({ accounts: [] }),
+    redeemCodexResetAction: async () => ({ ok: false })
+}));
