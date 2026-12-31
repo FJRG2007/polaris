@@ -100,6 +100,11 @@ in [CITATION.cff](CITATION.cff).
   > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   > SOFTWARE.
 
+- **ObsidianUI** (obsidianui.dev), Copyright (c) 2026 ObsidianUI, MIT License.
+  The status day bars (`dashboard/packages/ui/src/components/status-bars.tsx`
+  and `dashboard/packages/ui/src/styles/status-bars.css`) are copied from its
+  registry, with the full license text in each file.
+
 - **uap-core** (github.com/ua-parser/uap-core), Copyright (c) its contributors,
   Apache License 2.0, tag v0.18.0 (commit d668d6c6157d). Its `regexes.yaml`
   browser, operating system and device rules are vendored as

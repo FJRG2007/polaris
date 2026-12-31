@@ -10,6 +10,7 @@
             "import": "./src/index.ts"
         },
         "./styles.css": "./src/styles/tokens.css",
+        "./status-bars.css": "./src/styles/status-bars.css",
         "./preset": "./src/tailwind-preset.ts",
         "./title-tooltips": {
             "types": "./src/lib/title-tooltips.ts",

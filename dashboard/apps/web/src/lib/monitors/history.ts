@@ -5,7 +5,7 @@
  */
 
 import { prisma } from "@polaris/db";
-import { dayStart, HISTORY_DAYS, SAMPLE_RETENTION_MS } from "@polaris/core";
+import { dayBars, dayKey, dayStart, HISTORY_DAYS, SAMPLE_RETENTION_MS, type DayBar } from "@polaris/core";
 import {
     dailyLatency,
     recentLatency,
@@ -23,6 +23,8 @@ const BEAT_FLOOR_MS = 5000;
 export const PUSH_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
 export interface MonitorHistory {
+    /** The last ninety days, one bar each. */
+    readonly days: readonly DayBar[];
     readonly uptime: Record<UptimeWindow, number | null>;
     readonly latency: {
         readonly "24h": readonly LatencyPoint[];
@@ -33,6 +35,11 @@ export interface MonitorHistory {
         readonly at: string;
         readonly ok: boolean;
         readonly latencyMs: number | null;
+        readonly error: string | null;
+    }[];
+    readonly barOutages: readonly {
+        readonly startedAt: string;
+        readonly endedAt: string | null;
         readonly error: string | null;
     }[];
     readonly outages: readonly {
@@ -62,11 +69,15 @@ export async function monitorHistory(checkId: string, now = new Date()): Promise
         prisma.monitorOutage.findMany({
             where: { checkId },
             orderBy: { startedAt: "desc" },
-            take: RECENT_OUTAGES,
+            take: BAR_OUTAGES,
             select: { id: true, startedAt: true, endedAt: true, error: true }
         })
     ]);
     return {
+        days: dayBars(
+            days.map((row) => ({ day: dayKey(row.day), total: row.total, up: row.up })),
+            now
+        ),
         uptime: uptimeWindows(samples, days, now),
         latency: {
             "24h": recentLatency(samples, now),
@@ -79,7 +90,13 @@ export async function monitorHistory(checkId: string, now = new Date()): Promise
             latencyMs: run.latencyMs,
             error: run.error
         })),
-        outages: outages.map((outage) => ({
+        // The list shows the newest; the bars name every one of these.
+        barOutages: outages.map((outage) => ({
+            startedAt: outage.startedAt.toISOString(),
+            endedAt: outage.endedAt?.toISOString() ?? null,
+            error: outage.error
+        })),
+        outages: outages.slice(0, RECENT_OUTAGES).map((outage) => ({
             id: outage.id,
             startedAt: outage.startedAt.toISOString(),
             endedAt: outage.endedAt?.toISOString() ?? null,

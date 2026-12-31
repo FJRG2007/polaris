@@ -73,22 +73,11 @@
         "affects": "Afecta a {names}",
         "components": "Servicios",
         "noComponents": "Esta página aún no muestra nada.",
-        "barsLabel": "Disponibilidad en 90 días",
-        "barNoData": "{day}: sin datos",
-        "barUptime": "{day}: {percent}% disponible",
-        "daysAgo": "Hace 90 días",
-        "noData": "Aún sin datos",
-        "uptime": "{percent}% de disponibilidad",
-        "today": "Hoy",
         "pastIncidents": "Historial",
         "noPastIncidents": "Sin incidencias en los últimos 14 días."
     },
     "state": {
-        "operational": "Funciona",
-        "degraded": "Degradado",
-        "down": "Caído",
-        "maintenance": "Mantenimiento",
-        "unknown": "Sin datos"
+        "maintenance": "Mantenimiento"
     },
     "impact": {
         "minor": "Leve",

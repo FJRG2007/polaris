@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const prisma = vi.hoisted(() => ({ statusPage: { findFirst: vi.fn() } }));
 vi.mock("@polaris/db", () => ({ prisma }));
 
-import { publicStatusPage } from "@polaris-app/status-pages/src/lib/public";
+import { cachedPublicStatusPage, publicStatusPage } from "@polaris-app/status-pages/src/lib/public";
 
 const now = new Date("2026-03-10T12:00:00Z");
 
@@ -107,11 +107,37 @@ describe("publicStatusPage", () => {
         await publicStatusPage("acme", now);
         const select = prisma.statusPage.findFirst.mock.calls[0]![0].select;
         expect(select.components.take).toBe(100);
-        expect(select.incidents.take).toBe(20);
+        expect(select.incidents.take).toBe(100);
         expect(select.maintenance.take).toBe(10);
         expect(select.components.select.monitors.select.check.select.days.where.day.gte).toEqual(
             new Date("2025-12-11T00:00:00Z")
         );
+    });
+
+    it("lists only the last two weeks of incidents, while older ones stay on their days", async () => {
+        const old = {
+            ...row.incidents[0]!,
+            id: "i0",
+            title: "Outage in January",
+            state: "resolved",
+            impact: "major",
+            startedAt: new Date("2026-01-05T23:00:00Z"),
+            resolvedAt: new Date("2026-01-06T00:30:00Z")
+        };
+        prisma.statusPage.findFirst.mockResolvedValue({ ...row, incidents: [old] });
+        const view = await publicStatusPage("acme", now);
+        expect(view!.incidents).toEqual([]);
+        const days = view!.components[0]!.bars.filter((bar) => bar.incidents);
+        expect(days.map((bar) => [bar.day, bar.incidents![0]!.minutes])).toEqual([
+            ["2026-01-05", 60],
+            ["2026-01-06", 30]
+        ]);
+    });
+
+    it("answers many visitors of one page from a single read", async () => {
+        prisma.statusPage.findFirst.mockResolvedValue(null);
+        await Promise.all([cachedPublicStatusPage("busy"), cachedPublicStatusPage("busy")]);
+        expect(prisma.statusPage.findFirst).toHaveBeenCalledTimes(1);
     });
 
     it("derives states, bars and names, and nothing private reaches the answer", async () => {
@@ -121,7 +147,12 @@ describe("publicStatusPage", () => {
         const [website, api] = view!.components;
         expect(website!.state).toBe("degraded");
         expect(website!.uptime).toBe(75);
-        expect(website!.bars.at(-1)).toEqual({ day: "2026-03-10", tone: "down", ratio: 0.75 });
+        expect(website!.bars.at(-1)).toEqual({
+            day: "2026-03-10",
+            tone: "down",
+            ratio: 0.75,
+            incidents: [{ title: "Slow pages", status: "degraded", minutes: 120 }]
+        });
         expect(api!.state).toBe("maintenance");
         expect(view!.state).toBe("degraded");
         expect(view!.incidents[0]!.components).toEqual(["Website"]);

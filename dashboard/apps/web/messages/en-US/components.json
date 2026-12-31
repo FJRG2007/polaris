@@ -168,6 +168,24 @@
         "unavailable": "Link unavailable"
     },
     "ui": {
+        "statusBars": {
+            "operational": "Operational",
+            "degradedShort": "Degraded",
+            "degraded": "Degraded performance",
+            "outage": "Outage",
+            "noData": "No data",
+            "noDataYet": "No data yet",
+            "checking": "Checking...",
+            "loading": "Loading...",
+            "today": "Today",
+            "beforeTracking": "Before tracking",
+            "noIncidents": "No incidents",
+            "uptime": "{percent} uptime",
+            "daysAgo": "{count} days ago",
+            "incidentFor": "{title} for {duration}",
+            "downFor": "{duration} down",
+            "strip": "{label}, last {count} days"
+        },
         "cancel": "Cancel",
         "deleteTitle": "Delete {kind}",
         "deleteConfirm": "Delete {kind}",

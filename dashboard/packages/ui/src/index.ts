@@ -306,3 +306,16 @@ export {
 } from "./lib/use-optimistic-remove";
 export { createDepartures, type Departures } from "./lib/departures";
 export { DIALOG_WIPE_MS, useResetOnOpen } from "./lib/use-reset-on-open";
+export {
+    StatusBars,
+    fillStatusDays,
+    formatStatusDuration,
+    getDayStatus,
+    getDayUptime,
+    toIsoDate,
+    useStatusToday,
+    type StatusBarsProps,
+    type StatusDay,
+    type StatusIncident,
+    type StatusLevel
+} from "./components/status-bars";

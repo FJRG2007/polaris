@@ -16,7 +16,7 @@ import {
     type IncidentImpact,
     type IncidentState
 } from "../model/incidents";
-import { HISTORY_DAYS, dayKey, dayStart, uptimePercent } from "@polaris/core";
+import { HISTORY_DAYS, dayKey, dayStart, uptimePercent, withSpans } from "@polaris/core";
 import { componentState, dayBars, pageState, type ComponentState, type DayBar } from "../model/uptime";
 
 /** How far back resolved incidents are listed. */
@@ -103,9 +103,10 @@ export async function publicStatusPage(
                 }
             },
             incidents: {
-                where: { OR: [{ resolvedAt: null }, { startedAt: { gte: incidentsSince } }] },
+                // Ninety days of them: the bars name what happened each day.
+                where: { OR: [{ resolvedAt: null }, { resolvedAt: { gte: since } }] },
                 orderBy: { startedAt: "desc" },
-                take: 20,
+                take: 100,
                 select: {
                     id: true,
                     title: true,
@@ -160,7 +161,18 @@ export async function publicStatusPage(
                 inMaintenance
             ),
             uptime: uptimePercent(rollups),
-            bars: dayBars(rollups, now)
+            bars: withSpans(
+                dayBars(rollups, now),
+                page.incidents
+                    .filter((incident) => incident.componentIds.includes(component.id))
+                    .map((incident) => ({
+                        title: incident.title,
+                        status: incident.impact === "minor" ? "degraded" : "down",
+                        from: incident.startedAt,
+                        to: incident.resolvedAt
+                    })),
+                now
+            )
         };
     });
 
@@ -169,7 +181,11 @@ export async function publicStatusPage(
         description: page.description,
         state: pageState(components.map((component) => component.state)),
         components,
-        incidents: page.incidents.map((incident) => ({
+        // Listed: what is open, and what began in the last two weeks.
+        incidents: page.incidents
+            .filter((incident) => !incident.resolvedAt || incident.startedAt >= incidentsSince)
+            .slice(0, 20)
+            .map((incident) => ({
             id: incident.id,
             title: incident.title,
             state: incident.state as IncidentState,
@@ -198,4 +214,23 @@ export async function publicStatusPage(
 /** Whether any incident on the page is still open. */
 export function hasOpenIncident(page: PublicStatusPage): boolean {
     return page.incidents.some((incident) => isOpen(incident.state));
+}
+
+/** How long one reading answers every visitor of the same page. */
+const PUBLIC_TTL_MS = 15_000;
+const PUBLIC_KEPT = 500;
+const readings = new Map<string, { at: number; result: Promise<PublicStatusPage | null> }>();
+
+/** The published page, read once per window however many visitors ask. */
+export function cachedPublicStatusPage(slug: string): Promise<PublicStatusPage | null> {
+    const now = Date.now();
+    const kept = readings.get(slug);
+    if (kept && now - kept.at < PUBLIC_TTL_MS) return kept.result;
+    const result = publicStatusPage(slug);
+    readings.delete(slug);
+    readings.set(slug, { at: now, result });
+    if (readings.size > PUBLIC_KEPT) readings.delete(readings.keys().next().value!);
+    // A failed read is not kept: the next visitor asks again.
+    result.catch(() => readings.delete(slug));
+    return result;
 }

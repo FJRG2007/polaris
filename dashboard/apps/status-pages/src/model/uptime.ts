@@ -1,12 +1,11 @@
 /**
- * Uptime arithmetic: one day's bar from the checks' daily rollups, a
+ * Uptime arithmetic (the day bars are core's): a
  * component's current state from its checks' last results, and the page's from
  * its components. Pure.
  */
 
-import { HISTORY_DAYS, dayKey, dayStart, type DayRollup } from "@polaris/core";
+export { dayBars, dayTone, type DayBar, type DayTone } from "@polaris/core";
 
-export type DayTone = "none" | "ok" | "degraded" | "down";
 export type ComponentState = "operational" | "degraded" | "down" | "maintenance" | "unknown";
 
 export interface DayBar {
@@ -14,37 +13,6 @@ export interface DayBar {
     readonly tone: DayTone;
     /** Share of runs that were up, 0 to 1; null when nothing ran that day. */
     readonly ratio: number | null;
-}
-
-/** How a day reads from its share of up runs. */
-export function dayTone(ratio: number | null): DayTone {
-    if (ratio === null) return "none";
-    if (ratio >= 0.999) return "ok";
-    if (ratio >= 0.95) return "degraded";
-    return "down";
-}
-
-/**
- * The last `days` bars, oldest first, ending today. Rollups of several checks on
- * the same day are summed, so a component's bar weighs each run equally.
- */
-export function dayBars(rollups: readonly DayRollup[], now: Date, days = HISTORY_DAYS): DayBar[] {
-    const sums = new Map<string, { total: number; up: number }>();
-    for (const row of rollups) {
-        const sum = sums.get(row.day) ?? { total: 0, up: 0 };
-        sum.total += row.total;
-        sum.up += row.up;
-        sums.set(row.day, sum);
-    }
-    const today = dayStart(now).getTime();
-    const bars: DayBar[] = [];
-    for (let back = days - 1; back >= 0; back--) {
-        const key = dayKey(new Date(today - back * 86_400_000));
-        const sum = sums.get(key);
-        const ratio = sum && sum.total > 0 ? sum.up / sum.total : null;
-        bars.push({ day: key, tone: dayTone(ratio), ratio });
-    }
-    return bars;
 }
 
 /** A component's state now, from its checks' last results and whether a
