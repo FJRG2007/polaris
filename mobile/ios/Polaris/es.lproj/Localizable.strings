@@ -1,5 +1,5 @@
 "server.title" = "Conecta con tu Polaris";
-"server.hint" = "La dirección con la que abres Polaris en el navegador.";
+"server.hint" = "Escanea su QR, escribe su dirección o importa una lista.";
 "server.connect" = "Conectar";
 "server.invalid" = "Eso no es una dirección web. Escríbela como en el navegador.";
 "server.notPolaris" = "Esa dirección responde, pero no es Polaris.";
@@ -13,9 +13,9 @@
 "dialog.ok" = "Vale";
 "dialog.cancel" = "Cancelar";
 "page.retrying" = "Se reintenta solo en cuanto responda.";
-"server.scanHint" = "Polaris en tu ordenador: abre su QR de servidores y apunta la cámara de este iPhone para añadirlos todos.";
+"server.scanHint" = "En un ordenador con sesión en Polaris, abre Cuenta > Descargas y elige iOS: el QR está ahí. También sirve el QR de servidores de la app de escritorio.";
 "hosts.title" = "Tus servidores Polaris";
-"hosts.scanHint" = "Cada uno tiene su propia sesión. Para añadir los servidores de Polaris en tu ordenador, apunta la cámara a su QR de servidores.";
+"hosts.scanHint" = "En cada uno se inicia sesión por separado. Añade más escaneando un QR, escribiendo la dirección o importando una lista.";
 "link.invalid" = "Polaris no puede abrir ese enlace.";
 "link.hostsInvalid" = "Ese código no contiene servidores Polaris.";
 "link.hostsAdded" = "Añadidos %d servidores.";
@@ -43,3 +43,12 @@
 "domain.switch" = "Cambiar";
 "domain.later" = "Ahora no";
 "domain.notReady" = "%@ aún no responde como este Polaris. La dirección se queda igual.";
+"server.scan" = "Escanear el QR de Cuenta > Descargas";
+"server.type" = "O escribe la dirección con la que abres Polaris";
+"server.import" = "Importar una lista de servidores";
+"server.importFile" = "Elegir un archivo";
+"server.importPaste" = "Pegar el código copiado";
+"scan.hint" = "Apunta la cámara al código QR.";
+"scan.denied" = "Polaris no tiene acceso a la cámara. Permítelo en Ajustes para escanear.";
+"scan.openSettings" = "Abrir Ajustes";
+"scan.noCamera" = "Este dispositivo no tiene una cámara que Polaris pueda usar.";
