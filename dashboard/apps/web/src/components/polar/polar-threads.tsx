@@ -832,20 +832,17 @@ function Section({
     id,
     label,
     action,
-    unnamed = false,
     children
 }: {
     id: string;
     label: string;
-    /** Its heading is only read out: what is over it already says what it is. */
-    unnamed?: boolean;
     /** A link beside the heading, such as the Code board. */
     action?: ReactNode;
     children: ReactNode;
 }) {
     return (
-        <div role="group" aria-labelledby={id} className={unnamed ? undefined : "pt-4"}>
-            <div className={unnamed ? "sr-only" : "flex min-w-0 items-center gap-2 px-2 pb-1"}>
+        <div role="group" aria-labelledby={id} className="pt-4">
+            <div className="flex min-w-0 items-center gap-2 px-2 pb-1">
                 <p id={id} className={cn("min-w-0 flex-1 truncate", HEADING)}>
                     {label}
                 </p>
@@ -2483,7 +2480,7 @@ function ProjectDialog({
 
     return (
         <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
-            <DialogContent className="max-w-lg">
+            <DialogContent className="max-w-lg" aria-describedby={undefined}>
                 <form
                     className="flex flex-col gap-4"
                     onSubmit={(event) => {
@@ -2495,7 +2492,6 @@ function ProjectDialog({
                         <DialogTitle>
                             {t(project ? "history.editProject" : "history.newProject")}
                         </DialogTitle>
-                        <DialogDescription>{t("history.projectHint")}</DialogDescription>
                     </DialogHeader>
                     <div className="space-y-1">
                         <label
@@ -2549,11 +2545,15 @@ function ProjectDialog({
                         </label>
                         <Textarea
                             id="polar-project-instructions"
+                            aria-describedby="polar-project-hint"
                             rows={6}
                             value={instructions}
                             maxLength={polarShared.POLAR_PROJECT_INSTRUCTIONS_MAX}
                             onChange={(event) => setInstructions(event.target.value)}
                         />
+                        <p id="polar-project-hint" className="text-xs text-muted-foreground">
+                            {t("history.projectHint")}
+                        </p>
                     </div>
                     <DialogFooter>
                         <Button type="button" variant="ghost" onClick={onClose}>
