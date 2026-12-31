@@ -44,8 +44,10 @@ import {
     PromptInputHeader,
     PromptInputSubmit,
     PromptInputTextarea,
-    PromptInputTools
+    PromptInputTools,
+    type PromptHighlight
 } from "@/components/polar/elements/prompt-input";
+import type { ConversationServers } from "@/components/polar/menu/menu-store";
 
 /** What the microphone needs, owned by Polar's chat and lent to Code. */
 export interface PolarVoiceKit {
@@ -93,6 +95,8 @@ export function PolarComposer({
     maxLength = 20_000,
     textareaRef,
     textareaProps,
+    marks = [],
+    servers,
     onSubmit,
     header,
     beforeInput,
@@ -125,6 +129,10 @@ export function PolarComposer({
     textareaRef?: Ref<HTMLTextAreaElement>;
     /** Keys, paste and the like, for a side that does more with the box. */
     textareaProps?: TextareaExtras;
+    /** The references in the text, marked behind it. */
+    marks?: readonly PromptHighlight[];
+    /** This conversation's connector switches, offered in the "+" menu. */
+    servers?: ConversationServers;
     onSubmit: () => void;
     /** Chips above the box: the page, a reply, an edit. */
     header?: ReactNode;
@@ -260,7 +268,7 @@ export function PolarComposer({
                     ref={setRef}
                     id={inputId}
                     value={value}
-                    highlight={highlight}
+                    marks={highlight ? [highlight, ...marks] : marks}
                     maxLength={maxLength}
                     disabled={disabled}
                     placeholder={placeholder}
@@ -280,6 +288,7 @@ export function PolarComposer({
                                 own.current?.focus();
                             }}
                             views={views}
+                            servers={servers}
                             registerOpenFiles={registerOpenFiles}
                         />
                         <DictationButton

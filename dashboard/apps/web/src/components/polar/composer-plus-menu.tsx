@@ -16,7 +16,19 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { needsAttention } from "@/lib/polar/connectors/directory";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Paperclip, Plug, Plus, Sparkles, SquareSlash, Wrench } from "lucide-react";
+import { ranked } from "@/lib/polar/menu/rank";
+import { connectorServer } from "@/lib/polar/tool-servers";
+import type { ConversationServers } from "@/components/polar/menu/menu-store";
+import {
+    Paperclip,
+    Plug,
+    Plus,
+    Sparkles,
+    SquareSlash,
+    ToggleLeft,
+    ToggleRight,
+    Wrench
+} from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -25,7 +37,9 @@ import {
     DropdownMenuSub,
     DropdownMenuSubContent,
     DropdownMenuSubTrigger,
-    DropdownMenuTrigger
+    DropdownMenuTrigger,
+    Input,
+    Skeleton
 } from "@polaris/ui";
 import { PromptInputButton } from "@/components/polar/elements/prompt-input";
 
@@ -63,29 +77,126 @@ export function isAttachShortcut(event: {
     );
 }
 
-/** How many of the reader's connectors cannot be used until they act, read
- *  when the menu opens; null when it could not be read. */
-function useAttentionCount(open: boolean): number | null {
-    const [count, setCount] = useState<number | null>(null);
+interface MenuConnector {
+    readonly id: string;
+    readonly name: string;
+    readonly enabled: boolean;
+    readonly status: string;
+}
+
+/** The reader's connectors, read each time the menu opens: how many wait on
+ *  them, and the rows the switches are drawn from. */
+function useConnectors(open: boolean) {
+    const [state, setState] = useState<{
+        rows: MenuConnector[] | null;
+        attention: number | null;
+        failed: boolean;
+    }>({ rows: null, attention: null, failed: false });
     useEffect(() => {
         if (!open) return;
         const controller = new AbortController();
+        const failed = () => {
+            if (!controller.signal.aborted) setState((now) => ({ ...now, failed: true }));
+        };
         fetch("/api/polar/connectors", { signal: controller.signal })
             .then((response) => (response.ok ? response.json() : null))
             .then((data: unknown) => {
                 const rows = (data as { connectors?: unknown } | null)?.connectors;
-                if (!Array.isArray(rows)) return;
-                setCount(
-                    rows.filter(
-                        (row): row is Parameters<typeof needsAttention>[0] =>
-                            typeof row === "object" && row !== null && needsAttention(row as never)
-                    ).length
+                if (!Array.isArray(rows)) return failed();
+                const found = rows.filter(
+                    (row): row is MenuConnector & Parameters<typeof needsAttention>[0] =>
+                        typeof row === "object" && row !== null
                 );
+                setState({
+                    rows: found,
+                    attention: found.filter((row) => needsAttention(row)).length,
+                    failed: false
+                });
             })
-            .catch(() => undefined);
+            .catch(failed);
         return () => controller.abort();
     }, [open]);
-    return count;
+    return state;
+}
+
+/** This conversation's connector switches, with a search over them. */
+function ConnectorSwitches({
+    rows,
+    failed,
+    servers
+}: {
+    rows: readonly MenuConnector[] | null;
+    failed: boolean;
+    servers: ConversationServers;
+}) {
+    const t = useTranslations("polar");
+    const [query, setQuery] = useState("");
+    if (!rows) {
+        return failed ? (
+            <p className="px-2 py-1 text-xs text-muted-foreground">{t("menu.failed")}</p>
+        ) : (
+            <div className="space-y-2 px-2 py-2">
+                <Skeleton className="h-3 w-2/3" />
+                <Skeleton className="h-3 w-1/2" />
+            </div>
+        );
+    }
+    if (rows.length === 0) {
+        return <p className="px-2 py-1 text-xs text-muted-foreground">{t("menu.noServers")}</p>;
+    }
+    const shown = ranked(rows, (row) => row.name, query.trim());
+    return (
+        <>
+            <div className="px-1 pb-1">
+                <Input
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder={t("menu.search")}
+                    aria-label={t("menu.search")}
+                    // The menu's own type-to-jump would take the letters.
+                    onKeyDown={(event) => {
+                        if (event.key !== "Escape" && event.key !== "ArrowDown") {
+                            event.stopPropagation();
+                        }
+                    }}
+                />
+            </div>
+            <div className="max-h-56 overflow-y-auto">
+                {shown.map((row) => {
+                    const server = connectorServer(row.name);
+                    const on = row.enabled && servers.isOn(server, true);
+                    return (
+                        <DropdownMenuItem
+                            key={row.id}
+                            role="menuitemcheckbox"
+                            aria-checked={on}
+                            disabled={!row.enabled}
+                            title={row.enabled ? row.name : t("menu.server.offEverywhere")}
+                            onSelect={(event) => {
+                                event.preventDefault();
+                                servers.set(server, !on);
+                            }}
+                        >
+                            {on ? <ToggleRight className="text-primary" /> : <ToggleLeft />}
+                            <span className="min-w-0 truncate">{row.name}</span>
+                            <Trailing
+                                className={row.status === "sign_in" ? "text-warning-ink" : undefined}
+                            >
+                                {row.status === "sign_in"
+                                    ? t("menu.server.signIn")
+                                    : on
+                                      ? t("menu.server.on")
+                                      : t("menu.server.off")}
+                            </Trailing>
+                        </DropdownMenuItem>
+                    );
+                })}
+                {shown.length === 0 ? (
+                    <p className="px-2 py-1 text-xs text-muted-foreground">{t("menu.nothing")}</p>
+                ) : null}
+            </div>
+        </>
+    );
 }
 
 function Trailing({ children, className }: { children: ReactNode; className?: string }) {
@@ -103,7 +214,8 @@ export function ComposerPlusMenu({
     onSlash,
     disabled = false,
     views = [],
-    registerOpenFiles
+    registerOpenFiles,
+    servers
 }: {
     attach: PlusMenuAttach;
     /** The id the hidden attach button sits under, for a command that presses it. */
@@ -117,11 +229,14 @@ export function ComposerPlusMenu({
     views?: readonly PlusMenuView[];
     /** Hands the composer the file picker, for Ctrl+U. */
     registerOpenFiles?: (open: (() => void) | null) => void;
+    /** This conversation's connector switches; absent where connectors are
+     *  not what answers, as in a Code session. */
+    servers?: ConversationServers;
 }) {
     const t = useTranslations("polar");
     const [open, setOpen] = useState(false);
     const [choose, chooser] = useChooseFiles();
-    const attention = useAttentionCount(open);
+    const { rows, attention, failed } = useConnectors(open);
     const takes = "accept" in attach && !attach.disabled;
 
     const openFiles = useCallback(async () => {
@@ -195,7 +310,13 @@ export function ComposerPlusMenu({
                                 </Trailing>
                             ) : null}
                         </DropdownMenuSubTrigger>
-                        <DropdownMenuSubContent className="w-64">
+                        <DropdownMenuSubContent className="w-64 max-w-[calc(100vw-2rem)]">
+                            {servers ? (
+                                <>
+                                    <ConnectorSwitches rows={rows} failed={failed} servers={servers} />
+                                    <DropdownMenuSeparator />
+                                </>
+                            ) : null}
                             <DropdownMenuItem asChild>
                                 <Link href={settings("connectors")}>
                                     <Plug />
