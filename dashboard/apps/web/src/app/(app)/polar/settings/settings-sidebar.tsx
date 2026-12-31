@@ -24,6 +24,7 @@ import {
     Plug,
     ScrollText,
     ShieldCheck,
+    ShieldAlert,
     Shuffle,
     Sparkles,
     SquareTerminal,
@@ -52,6 +53,7 @@ const ICONS: Record<PolarSettingsSection, ComponentType<{ className?: string }>>
     agents: Bot,
     hooks: Webhook,
     permissions: ShieldCheck,
+    rules: ShieldAlert,
     browser: Globe,
     display: MessageSquare,
     extras: Sparkles,
@@ -89,7 +91,7 @@ const GROUPS: readonly { id: GroupId; sections: readonly PolarSettingsSection[] 
         id: "models",
         sections: ["providers", "marketplace", "routing", "quality", "local-models", "api", "usage"]
     },
-    { id: "privacy", sections: ["permissions", "data"] }
+    { id: "privacy", sections: ["permissions", "rules", "data"] }
 ];
 
 function SettingsNav({
@@ -109,6 +111,7 @@ function SettingsNav({
         agents: t("settings.nav.agents"),
         hooks: t("settings.nav.hooks"),
         permissions: t("settings.nav.permissions"),
+        rules: t("rules.nav"),
         browser: t("settings.browserSites.title"),
         display: t("settings.opening.nav"),
         extras: t("settings.helper.title"),

@@ -5486,5 +5486,226 @@
             "tool_in_code": "{name} is a Chat tool; a session's agent can't use it.",
             "agent_in_code": "{name} runs in Code. Start a task with that agent."
         }
+    },
+    "rules": {
+        "nav": "Rules",
+        "title": "AI rules",
+        "intro": "Decide what may reach a model and what may come back. No model can talk its way past them.",
+        "scopes": {
+            "user": "Mine",
+            "instance": "Everyone",
+            "label": "Whose rules",
+            "above": "Rules set for everyone or your organization also apply to you, and yours cannot loosen them."
+        },
+        "tabs": {
+            "rules": "Rules",
+            "log": "Log"
+        },
+        "new": "New rule",
+        "startFrom": "Start from",
+        "empty": {
+            "title": "No rules yet",
+            "body": "Start from a ready-made rule. It only watches until you switch it on."
+        },
+        "loadFailed": "The rules could not be loaded.",
+        "retry": "Try again",
+        "errors": {
+            "refused": "You cannot change these rules.",
+            "invalid": "Something in the rule is not right.",
+            "stale": "Somebody changed this rule. Close it and open it again.",
+            "full": "This list is full.",
+            "failed": "That did not work. Try again."
+        },
+        "row": {
+            "move": "Move {name}",
+            "edit": "Edit {name}",
+            "delete": "Delete {name}",
+            "history": "History of {name}",
+            "mode": "State of {name}",
+            "matches": "{count} matches in 7 days"
+        },
+        "modes": {
+            "on": "On",
+            "monitor": "Watch only",
+            "off": "Off"
+        },
+        "actions": {
+            "block": "Block",
+            "redact": "Hide the data",
+            "ask": "Ask me first",
+            "route": "Use another model",
+            "log": "Only record",
+            "allow": "Allow"
+        },
+        "phases": {
+            "prompt": "Messages sent",
+            "answer": "Answers",
+            "tool_call": "Tool calls",
+            "tool_result": "Tool results",
+            "file": "Attached files"
+        },
+        "detectors": {
+            "card": "Card numbers",
+            "iban": "Bank accounts (IBAN)",
+            "es_id": "Spanish DNI and NIE",
+            "email": "Email addresses",
+            "phone": "Phone numbers",
+            "private_key": "Private keys",
+            "api_token": "API keys and tokens"
+        },
+        "editor": {
+            "newTitle": "New rule",
+            "editTitle": "Edit rule",
+            "description": "What to look for, and what to do when it shows up.",
+            "name": "Name",
+            "simple": "Simple",
+            "advanced": "Advanced",
+            "level": "Editor",
+            "lookFor": "Look for",
+            "words": "Words or phrases",
+            "wordsHint": "Press Enter after each one",
+            "then": "Then",
+            "message": "Message for the person",
+            "messageHint": "Shown when the rule stops or asks",
+            "restore": "Show the real values in the answer",
+            "state": "State",
+            "where": "Applies to",
+            "who": "Who",
+            "everyone": "Everyone, unless you name someone",
+            "teams": "Teams",
+            "users": "People",
+            "apiKeys": "API keys",
+            "agents": "Agents",
+            "providers": "Providers",
+            "models": "Models",
+            "any": "Any",
+            "add": "Add",
+            "search": "Search",
+            "noResults": "Nothing found",
+            "remove": "Remove {name}",
+            "conditions": "Conditions",
+            "noConditions": "No conditions: every call it covers.",
+            "match": "Match",
+            "all": "All",
+            "anyOf": "Any",
+            "none": "None",
+            "addCondition": "Add condition",
+            "addGroup": "Add group",
+            "removeCondition": "Remove condition",
+            "routeTo": "Send to",
+            "save": "Save",
+            "saving": "Saving...",
+            "cancel": "Cancel",
+            "required": "Required"
+        },
+        "conditions": {
+            "contains": "Contains",
+            "regex": "Pattern (regex)",
+            "detector": "Kind of data",
+            "tool": "Tool name",
+            "target": "Address or path",
+            "size": "Longer than",
+            "cost": "Costs more than (USD)",
+            "time": "Time of day",
+            "type": "Kind of condition",
+            "hosts": "Hosts, such as *.example.com",
+            "paths": "Paths, such as /etc/",
+            "toolHint": "Tool names; * matches anything",
+            "from": "From",
+            "to": "To",
+            "zone": "Time zone",
+            "characters": "characters"
+        },
+        "problems": {
+            "redactNeedsContent": "To hide data, say what to look for.",
+            "askNotForAnswers": "Asking does not work on answers.",
+            "routeNeedsModel": "Choose the model to use.",
+            "routeOnlyBefore": "Another model only applies before the call.",
+            "targetEmpty": "Add a host or a path.",
+            "badPattern": "That pattern cannot be used. Lookarounds and backreferences are not supported.",
+            "name": "Give the rule a name.",
+            "phases": "Choose where it applies.",
+            "other": "Finish the empty fields."
+        },
+        "delete": {
+            "title": "Delete rule",
+            "kind": "rule",
+            "note": "You can bring it back from the list of deleted rules."
+        },
+        "deleted": {
+            "title": "Deleted rules",
+            "restore": "Restore"
+        },
+        "history": {
+            "title": "History of {name}",
+            "description": "Every change, and a way back to each.",
+            "create": "Created",
+            "update": "Changed",
+            "delete": "Deleted",
+            "restore": "Restored",
+            "use": "Use this version",
+            "current": "Current",
+            "someone": "Somebody who left"
+        },
+        "try": {
+            "title": "Try it",
+            "intro": "Paste text to see which rule would act. Nothing is sent to any model.",
+            "placeholder": "Paste a message, an answer or a tool call",
+            "phase": "Test as",
+            "tool": "Tool name",
+            "run": "Test",
+            "running": "Testing...",
+            "draft": "Test this rule",
+            "sent": "What would be sent",
+            "none": "No rule matches.",
+            "outcome": {
+                "block": "It would be blocked",
+                "ask": "You would be asked first",
+                "route": "It would go to another model",
+                "redact": "Data would be hidden",
+                "none": "It would go through"
+            }
+        },
+        "surfaces": {
+            "api": "API",
+            "browser": "Browser",
+            "chat": "Chat",
+            "code": "Code",
+            "embeddings": "Embeddings",
+            "helper": "Background task",
+            "image": "Images",
+            "phone-app": "Phone app",
+            "session": "Code session",
+            "terminal": "Terminal",
+            "translate": "Translate",
+            "voice": "Voice",
+            "widget": "Widget"
+        },
+        "log": {
+            "empty": "Nothing has matched yet.",
+            "allRules": "All rules",
+            "allActions": "All actions",
+            "rule": "Rule",
+            "action": "Action",
+            "watched": "Watched",
+            "more": "Load more",
+            "retention": "Keep for (days)",
+            "save": "Save",
+            "saved": "Saved"
+        },
+        "presets": {
+            "card": "Card numbers",
+            "secrets": "Keys and tokens",
+            "personal": "Personal data",
+            "commands": "Dangerous commands",
+            "commandsMessage": "This command can destroy data. Run it only if you are sure."
+        },
+        "notice": {
+            "blocked": "A rule blocked this: {name}",
+            "ask": "A rule asks you to confirm: {name}",
+            "unavailable": "The rules could not be read, so nothing was sent.",
+            "send": "Send anyway",
+            "live": "Live voice is off while AI rules apply to you."
+        }
     }
 }

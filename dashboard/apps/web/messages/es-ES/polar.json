@@ -5486,5 +5486,226 @@
             "tool_in_code": "{name} es una herramienta de Chat; el agente de una sesión no puede usarla.",
             "agent_in_code": "{name} funciona en Code. Empieza una tarea con ese agente."
         }
+    },
+    "rules": {
+        "nav": "Reglas",
+        "title": "Reglas IA",
+        "intro": "Decide qué puede llegar a un modelo y qué puede volver. Ningún modelo puede saltárselas.",
+        "scopes": {
+            "user": "Mías",
+            "instance": "Todos",
+            "label": "Reglas de",
+            "above": "Las reglas de todos o de tu organización también se te aplican, y las tuyas no pueden relajarlas."
+        },
+        "tabs": {
+            "rules": "Reglas",
+            "log": "Log"
+        },
+        "new": "Nueva regla",
+        "startFrom": "Partir de",
+        "empty": {
+            "title": "Sin reglas aún",
+            "body": "Parte de una regla preparada. Solo observa hasta que la actives."
+        },
+        "loadFailed": "No se han podido cargar las reglas.",
+        "retry": "Reintentar",
+        "errors": {
+            "refused": "No puedes cambiar estas reglas.",
+            "invalid": "Algo en la regla no está bien.",
+            "stale": "Alguien ha cambiado esta regla. Ciérrala y vuelve a abrirla.",
+            "full": "Esta lista está llena.",
+            "failed": "No ha funcionado. Vuelve a intentarlo."
+        },
+        "row": {
+            "move": "Mover {name}",
+            "edit": "Editar {name}",
+            "delete": "Borrar {name}",
+            "history": "Historial de {name}",
+            "mode": "Estado de {name}",
+            "matches": "{count} coincidencias en 7 días"
+        },
+        "modes": {
+            "on": "Sí",
+            "monitor": "Solo observar",
+            "off": "No"
+        },
+        "actions": {
+            "block": "Bloquear",
+            "redact": "Ocultar los datos",
+            "ask": "Preguntar",
+            "route": "Usar otro modelo",
+            "log": "Solo registrar",
+            "allow": "Permitir"
+        },
+        "phases": {
+            "prompt": "Mensajes enviados",
+            "answer": "Respuestas",
+            "tool_call": "Herramientas",
+            "tool_result": "Resultados",
+            "file": "Archivos adjuntos"
+        },
+        "detectors": {
+            "card": "Tarjetas",
+            "iban": "Cuentas bancarias (IBAN)",
+            "es_id": "DNI y NIE",
+            "email": "Correos",
+            "phone": "Teléfonos",
+            "private_key": "Claves privadas",
+            "api_token": "Claves de API y tokens"
+        },
+        "editor": {
+            "newTitle": "Nueva regla",
+            "editTitle": "Editar regla",
+            "description": "Qué buscar y qué hacer cuando aparezca.",
+            "name": "Nombre",
+            "simple": "Sencillo",
+            "advanced": "Avanzado",
+            "level": "Editor",
+            "lookFor": "Buscar",
+            "words": "Palabras o frases",
+            "wordsHint": "Pulsa Intro tras cada una",
+            "then": "Hacer",
+            "message": "Mensaje para la persona",
+            "messageHint": "Se muestra si la regla frena o pregunta",
+            "restore": "Mostrar los valores reales en la respuesta",
+            "state": "Estado",
+            "where": "Se aplica a",
+            "who": "Quién",
+            "everyone": "Todos, salvo que nombres a alguien",
+            "teams": "Equipos",
+            "users": "Personas",
+            "apiKeys": "Claves API",
+            "agents": "Agentes",
+            "providers": "Proveedores",
+            "models": "Modelos",
+            "any": "Todo",
+            "add": "Añadir",
+            "search": "Buscar",
+            "noResults": "Sin resultados",
+            "remove": "Quitar {name}",
+            "conditions": "Condiciones",
+            "noConditions": "Sin condiciones: todas las llamadas que cubre.",
+            "match": "Cumplir",
+            "all": "Todas",
+            "anyOf": "Alguna",
+            "none": "Ninguna",
+            "addCondition": "Añadir condición",
+            "addGroup": "Añadir grupo",
+            "removeCondition": "Quitar condición",
+            "routeTo": "Enviar a",
+            "save": "Guardar",
+            "saving": "Guardando...",
+            "cancel": "Cancelar",
+            "required": "Obligatorio"
+        },
+        "conditions": {
+            "contains": "Contiene",
+            "regex": "Patrón (regex)",
+            "detector": "Tipo de dato",
+            "tool": "Herramienta",
+            "target": "Dirección o ruta",
+            "size": "Más largo que",
+            "cost": "Cuesta más de (USD)",
+            "time": "Hora del día",
+            "type": "Tipo de condición",
+            "hosts": "Dominios, como *.example.com",
+            "paths": "Rutas, como /etc/",
+            "toolHint": "Nombres; * vale por cualquier texto",
+            "from": "Desde",
+            "to": "Hasta",
+            "zone": "Zona horaria",
+            "characters": "caracteres"
+        },
+        "problems": {
+            "redactNeedsContent": "Para ocultar datos, indica qué buscar.",
+            "askNotForAnswers": "Preguntar no sirve en las respuestas.",
+            "routeNeedsModel": "Elige el modelo que se usará.",
+            "routeOnlyBefore": "Otro modelo solo sirve antes de la llamada.",
+            "targetEmpty": "Añade un dominio o una ruta.",
+            "badPattern": "Ese patrón no se puede usar. No admite lookarounds ni referencias hacia atrás.",
+            "name": "Ponle nombre a la regla.",
+            "phases": "Elige dónde se aplica.",
+            "other": "Completa los campos vacíos."
+        },
+        "delete": {
+            "title": "Borrar regla",
+            "kind": "regla",
+            "note": "Puedes recuperarla desde las reglas borradas."
+        },
+        "deleted": {
+            "title": "Reglas borradas",
+            "restore": "Recuperar"
+        },
+        "history": {
+            "title": "Historial de {name}",
+            "description": "Cada cambio, con vuelta atrás.",
+            "create": "Creada",
+            "update": "Cambiada",
+            "delete": "Borrada",
+            "restore": "Recuperada",
+            "use": "Usar esta versión",
+            "current": "Actual",
+            "someone": "Alguien que ya no está"
+        },
+        "try": {
+            "title": "Probar",
+            "intro": "Pega un texto para ver qué regla actuaría. No se envía a ningún modelo.",
+            "placeholder": "Pega un mensaje, una respuesta o una llamada",
+            "phase": "Como",
+            "tool": "Herramienta",
+            "run": "Probar",
+            "running": "Probando...",
+            "draft": "Probar esta regla",
+            "sent": "Lo que se enviaría",
+            "none": "Ninguna regla coincide.",
+            "outcome": {
+                "block": "Se bloquearía",
+                "ask": "Se te preguntaría antes",
+                "route": "Iría a otro modelo",
+                "redact": "Se ocultarían datos",
+                "none": "Pasaría sin cambios"
+            }
+        },
+        "surfaces": {
+            "api": "API",
+            "browser": "Navegador",
+            "chat": "Chat",
+            "code": "Código",
+            "embeddings": "Embeddings",
+            "helper": "Tarea de fondo",
+            "image": "Imágenes",
+            "phone-app": "App móvil",
+            "session": "Sesión",
+            "terminal": "Terminal",
+            "translate": "Traducir",
+            "voice": "Voz",
+            "widget": "Widget"
+        },
+        "log": {
+            "empty": "Aún no ha coincidido nada.",
+            "allRules": "Toda regla",
+            "allActions": "Toda acción",
+            "rule": "Regla",
+            "action": "Acción",
+            "watched": "Observada",
+            "more": "Cargar más",
+            "retention": "Conservar (días)",
+            "save": "Guardar",
+            "saved": "Guardado"
+        },
+        "presets": {
+            "card": "Tarjetas",
+            "secrets": "Claves y tokens",
+            "personal": "Datos personales",
+            "commands": "Comandos peligrosos",
+            "commandsMessage": "Este comando puede destruir datos. Ejecútalo solo si tienes claro lo que hace."
+        },
+        "notice": {
+            "blocked": "Una regla lo ha bloqueado: {name}",
+            "ask": "Una regla pide tu confirmación: {name}",
+            "unavailable": "No se han podido leer las reglas, así que no se ha enviado nada.",
+            "send": "Enviar ya",
+            "live": "La voz en directo está desactivada mientras se te apliquen reglas de IA."
+        }
     }
 }
