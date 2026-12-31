@@ -14,6 +14,7 @@ import { readReport } from "./reports";
 import { stampOrg, venueFilter, shelfForUser, venueIsOnShelf, venueShelfWhere } from "./shelf";
 import { changeBp } from "../model/report-shape";
 import { reportInput } from "../model/report-ranges";
+import { LIVE } from "./audit";
 import type { AppHostTypes } from "@polaris/app-host";
 
 type AppMcpToolHandler = AppHostTypes["AppMcpToolHandler"];
@@ -28,7 +29,8 @@ const openOrders: AppMcpToolHandler = async (input, context) => {
     const venueId = str(input.venueId);
     // Only the venues on the caller's personal shelf: another organization's are not listed.
     const rows = await prisma.hospitalityOrder.findMany({
-        where: { status: "open", ...(await venueFilter(venueId, context.userId)) },
+        // A check asked for is still open: it has not been paid.
+        where: { status: { in: LIVE }, ...(await venueFilter(venueId, context.userId)) },
         orderBy: { openedAt: "desc" },
         take: MAX_ORDERS,
         select: { id: true, venueId: true, tableId: true, label: true, covers: true, total: true, waiterName: true, openedAt: true }
@@ -71,7 +73,7 @@ const availability: AppMcpToolHandler = async (input, context) => {
               select: { available: true }
           })
         : null;
-    return { output: { productId: product.id, name: product.name, available: override?.available ?? product.available } };
+    return { output: { productId: product.id, name: product.name, available: product.available && (override?.available ?? true) } };
 };
 
 /** The most products one sales answer lists, best sellers first. */

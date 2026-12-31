@@ -90,7 +90,8 @@ describe("disconnecting a repository", () => {
 describe("changing the repository", () => {
     it("re-points the source and the branch pushes are heard on", async () => {
         await repointSource("app-1", "owner-1", "user-1", {
-            repoFullName: "acme/api",
+            repoUrl: "https://github.com/acme/api",
+            name: "acme/api",
             branch: "release"
         });
         const data = state.updates[0] ?? {};
@@ -115,8 +116,26 @@ describe("changing the repository", () => {
     it("refuses a service that runs an image", async () => {
         state.app.sourceType = "image";
         await expect(
-            repointSource("app-1", "owner-1", "user-1", { repoFullName: "acme/api", branch: "" })
+            repointSource("app-1", "owner-1", "user-1", {
+                repoUrl: "https://github.com/acme/api",
+                name: "acme/api",
+                branch: ""
+            })
         ).rejects.toThrow();
+    });
+
+    it("takes a repository on another server by its address", async () => {
+        const parsed = repointSourceSchema.parse({
+            repoUrl: "https://gitlab.example.com/g/s/app",
+            branch: "main"
+        });
+        await repointSource("app-1", "owner-1", "user-1", parsed);
+        const saved = JSON.parse(String(state.updates[0]?.sourceConfig));
+        expect(saved.repoUrl).toBe("https://gitlab.example.com/g/s/app");
+        // The old mark would say it is still on GitHub.
+        expect(saved).not.toHaveProperty("provider");
+        for (const repoUrl of ["https://u:p@x.example/a/b", "file:///etc/passwd", "https://x.example", ""])
+            expect(repointSourceSchema.safeParse({ repoUrl, branch: "" }).success).toBe(false);
     });
 
     it("accepts only a repository name and a git branch name", () => {

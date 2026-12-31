@@ -243,6 +243,10 @@
             "types": "./src/downloads/account/ios-files-offer.tsx",
             "import": "./src/downloads/account/ios-files-offer.tsx"
         },
+        "./account-downloads/copy-line": {
+            "types": "./src/downloads/account/copy-line.tsx",
+            "import": "./src/downloads/account/copy-line.tsx"
+        },
         "./account-downloads/download-guide": {
             "types": "./src/downloads/account/download-guide.tsx",
             "import": "./src/downloads/account/download-guide.tsx"
@@ -295,6 +299,7 @@
         "class-variance-authority": "0.7.1",
         "clsx": "2.1.1",
         "lucide-react": "0.469.0",
+        "qrcode.react": "4.2.0",
         "tailwind-merge": "2.6.0",
         "tailwindcss-animate": "1.0.7"
     },

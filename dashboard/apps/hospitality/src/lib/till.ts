@@ -585,8 +585,30 @@ export async function pay(
     if (!head) throw new HospitalityRefusal("orders.gone");
     ownVenue(actor, head.venueId);
     if (head.status === "void") throw new HospitalityRefusal("orders.closed");
+    const unstored = async (db: Prisma.TransactionClient | typeof prisma) => {
+        const stored = await db.hospitalityPayment.findMany({
+            where: { id: { in: input.payments.map((p) => p.id) } },
+            select: { id: true }
+        });
+        const storedIds = new Set(stored.map((p) => p.id));
+        return input.payments.filter((p) => !storedIds.has(p.id));
+    };
+    // A retry of what is already stored answers what it did, even with the till closed since.
+    if (head.status === "paid") {
+        // A close of nothing stores no payment, so its retry is told apart by the amounts.
+        if (
+            input.payments.every((p) => p.amount === 0) ||
+            (await unstored(prisma)).length === 0
+        )
+            return standing(input.orderId);
+        // Another till closed it: money in this one's hand must never read as taken.
+        throw new HospitalityRefusal("orders.closed");
+    }
     const shift = await openShift(head.venueId);
-    if (!shift) throw new HospitalityRefusal("till.noShift");
+    if (!shift) {
+        if ((await unstored(prisma)).length === 0) return standing(input.orderId);
+        throw new HospitalityRefusal("till.noShift");
+    }
     const venue = await prisma.hospitalityVenue.findUnique({
         where: { id: head.venueId },
         select: {
@@ -612,16 +634,6 @@ export async function pay(
     }
     const year = seriesYear(venue ?? {});
     const result = await prisma.$transaction(async (tx) => {
-        // A payment already stored (a retry, a queue replayed) answers what it did, before any lock.
-        const unstored = async () => {
-            const stored = await tx.hospitalityPayment.findMany({
-                where: { id: { in: input.payments.map((p) => p.id) } },
-                select: { id: true }
-            });
-            const storedIds = new Set(stored.map((p) => p.id));
-            return input.payments.filter((p) => !storedIds.has(p.id));
-        };
-        if (head.status === "paid" || (await unstored()).length === 0) return null;
         // No sale closes without the issuer's data a receipt must carry (model/business-data).
         if (missingForReceipt(venue ?? {}).length > 0) throw new HospitalityRefusal("till.businessData");
         // The lock: a second till paying the same table waits here and then sees this payment.
@@ -629,11 +641,11 @@ export async function pay(
             await touchOrder(tx, input.orderId, actor);
         } catch (caught) {
             // The same payment, sent again while the first was closing the check.
-            if ((await unstored()).length === 0) return null;
+            if ((await unstored(tx)).length === 0) return null;
             throw caught;
         }
         // Read again under the lock: a retry that overtook its own first send finds it stored now.
-        const fresh = await unstored();
+        const fresh = await unstored(tx);
         if (fresh.length === 0) return null;
         await holdShift(tx, shift.id);
         const order = await tx.hospitalityOrder.findUniqueOrThrow({
@@ -782,9 +794,15 @@ export async function pay(
         if (answer.closed) await takeStock(head.venueId, { orderId: input.orderId }, actor);
         return answer;
     }
-    // Nothing new: answer the order as it stands.
+    return standing(input.orderId);
+}
+
+/** Nothing new to take: the check as it stands. */
+async function standing(
+    orderId: string
+): Promise<{ closed: boolean; ticketNo: string | null; due: number }> {
     const now = await prisma.hospitalityOrder.findUniqueOrThrow({
-        where: { id: input.orderId },
+        where: { id: orderId },
         include: {
             lines: true,
             payments: { where: STANDING, select: { amount: true, rounding: true } }

@@ -28,6 +28,8 @@ import { parseChessRules } from "./chess/options";
 import type { Action, PartyKind, Quiz } from "./schema";
 import { MAX_LOCAL_PLAYERS, MAX_QUIZ_PLAYERS } from "./schema";
 import { defaultRules } from "./house-rules";
+import { armsFor, colorOf } from "./race/parchis";
+import { assignColors, colorCount, type ColorWish } from "./colors";
 
 /** A question stays open, and its answer shown, at least this long: a second
  *  press of the same button never skips the step it just opened. */
@@ -47,6 +49,8 @@ export interface Player {
     choice: number | null;
     /** The side it plays for on the trivia wheel. */
     side?: string;
+    /** The color they asked for; none keeps the game's standard. */
+    color?: ColorWish;
 }
 
 /** The last thing fired or scanned at sea, for the screens to play out. */
@@ -88,6 +92,10 @@ export interface Match {
     mines: mines.MinesState | null;
     /** What a puzzle is dealt from; a fresh one each round where left out. */
     seed?: string;
+    /** Each seat's color in the round, by its place in the game's list. */
+    colors: number[];
+    /** Whether a seat that asked for no color is given a random one. */
+    readonly drawColors: boolean;
     phase: Phase;
     players: Player[];
     // Quiz
@@ -162,6 +170,7 @@ export function createMatch(
         /** The questions the trivia wheel draws from. */
         bank?: readonly trivia.BankQuestion[];
         seed?: string;
+        drawColors?: boolean;
     } = {}
 ): Match {
     const rules = options.rules ?? defaultRules(kind);
@@ -172,6 +181,8 @@ export function createMatch(
         memory: null,
         mines: null,
         seed: options.seed,
+        colors: [],
+        drawColors: options.drawColors ?? false,
         turns: options.turns ?? false,
         quiz: options.bank ? { title: "", questions: [] } : (options.quiz ?? null),
         trivia: options.bank ? trivia.createTrivia(options.bank) : null,
@@ -223,7 +234,7 @@ function copy(match: Match): Match {
  *  board game starts by itself once both seats are filled. */
 export function joinMatch(
     match: Match,
-    player: { id: string; name: string; computer?: boolean },
+    player: { id: string; name: string; computer?: boolean; color?: ColorWish },
     now = Date.now()
 ): Match | null {
     if (match.players.length >= maxPlayers(match) || match.phase === "over") return null;
@@ -237,7 +248,8 @@ export function joinMatch(
         computer: player.computer ?? false,
         score: 0,
         gain: 0,
-        choice: null
+        choice: null,
+        ...(player.color === undefined ? {} : { color: player.color })
     });
     if (next.trivia && next.phase !== "lobby") trivia.seatSide(next, next.players.at(-1)!);
     if (!isAsking(next.kind) && next.players.length === maxPlayers(next)) beginRound(next, now);
@@ -265,7 +277,37 @@ function pass(match: Match, now: number) {
     startTurn(match, now);
 }
 
-function beginRound(match: Match, now: number) {
+/** Settles who plays which color for the round about to start. */
+function colorRound(match: Match, rematch: boolean, random: () => number) {
+    // A bigger parchis table has a color for every arm of its board
+    const count =
+        match.kind === "parchis" ? armsFor(match.players.length) : colorCount(match.kind);
+    if (!count) return;
+    const seats = match.players.length;
+    const standard = match.players.map((_, seat) => {
+        // White moves first, so it follows the starter, which a rematch swaps
+        if (match.kind === "chess") return seat === match.starter ? 0 : 1;
+        const kept = rematch ? match.colors[seat] : undefined;
+        return kept ?? (match.kind === "parchis" ? colorOf(seats, seat) : seat);
+    });
+    match.colors = assignColors({
+        wishes: match.players.map((player) => player.color),
+        standard,
+        count,
+        draw: match.drawColors && !rematch,
+        opposite: match.kind === "parchis",
+        random
+    });
+    if (match.kind === "chess") match.starter = match.colors[1] === 0 ? 1 : 0;
+}
+
+function beginRound(
+    match: Match,
+    now: number,
+    rematch = false,
+    random: () => number = Math.random
+) {
+    colorRound(match, rematch, random);
     match.board = grid.emptyBoard(shapeOf(match.kind, match.rules));
     match.position = isBoardKind(match.kind) ? RULES[match.kind].start(match.starter, match.rules) : null;
     match.fleets = [null, null];
@@ -281,7 +323,10 @@ function beginRound(match: Match, now: number) {
     match.banks = [match.clockMs, match.clockMs];
     match.timedOut = false;
     match.race = race.isRaceKind(match.kind)
-        ? race.RACES[match.kind].start(maxPlayers(match), match.starter)
+        ? {
+              ...race.RACES[match.kind].start(maxPlayers(match), match.starter, match.rules),
+              colors: match.colors
+          }
         : null;
     match.phase = match.kind === "sea" ? "placing" : "playing";
     match.chess = null;
@@ -536,8 +581,10 @@ function advanceRace(
     next.race = state;
     if (state.winner !== null) {
         next.phase = "over";
-        const winner = next.players[state.winner];
-        if (winner) winner.score += 1;
+        for (const each of state.winners ?? [state.winner]) {
+            const player = next.players[each];
+            if (player) player.score += 1;
+        }
     }
     return next;
 }
@@ -670,7 +717,7 @@ export function act(
                 (next.kind === "shed" && next.players.length >= 2)
             ) {
                 next.starter = next.starter === 0 ? 1 : 0;
-                beginRound(next, now);
+                beginRound(next, now, true, random);
             } else return null;
             return next;
         }
@@ -680,6 +727,19 @@ export function act(
         case "leave":
             // The host ends the match instead
             return actor.host || !actor.playerId ? null : unseat(match, actor.playerId, now);
+        case "color": {
+            const count = colorCount(match.kind);
+            if (!count || index < 0 || (match.phase !== "lobby" && match.phase !== "over"))
+                return null;
+            const { color } = action;
+            // Whoever holds a color keeps it until they let it go
+            const held = (player: Player, seat: number) => seat !== index && player.color === color;
+            if (typeof color === "number" && (color >= count || match.players.some(held)))
+                return null;
+            const next = copy(match);
+            next.players[index]!.color = color;
+            return next;
+        }
         case "answer":
             return actor.playerId ? answer(match, actor.playerId, action.choice, now) : null;
         case "card":
@@ -752,6 +812,7 @@ export interface PublicPlayer {
     readonly name: string;
     readonly score: number;
     readonly computer: boolean;
+    readonly color?: ColorWish;
 }
 
 export interface QuestionView {
@@ -795,6 +856,8 @@ export interface MatchView {
     readonly kind: PartyKind;
     readonly rules: HouseRules;
     readonly chess: ChessState | null;
+    /** Each seat's color; empty until a round starts. */
+    readonly colors: readonly number[];
     readonly phase: Phase;
     readonly turns: boolean;
     readonly title: string | null;
@@ -915,10 +978,12 @@ export function viewFor(match: Match, actor: Actor, now: number): MatchView {
         kind: match.kind,
         rules: match.rules,
         chess: match.chess,
+        colors: match.colors,
         phase: match.phase,
         turns: match.turns,
         title: match.quiz?.title || null,
-        players: listed(match, actor, me).map(({ id, name, score, gain, computer }) => ({
+        players: listed(match, actor, me).map(({ id, name, score, gain, computer, color }) => ({
+            ...(color === undefined ? {} : { color }),
             id,
             name,
             score: open && !match.trivia ? score - gain : score,

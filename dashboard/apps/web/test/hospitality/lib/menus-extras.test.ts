@@ -74,9 +74,11 @@ vi.mock("@polaris/db", () => {
             hospitalityPriceOverride: { findMany: vi.fn(async () => []) },
             hospitalityAreaOverride: { findMany: vi.fn(async () => []) },
             hospitalityModifierSet: { findMany: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) => db.sets.filter((s) => where.id.in.includes(s.id))) },
+            hospitalityPrintJob: { create: vi.fn(async () => ({})), findMany: vi.fn(async () => []) },
             hospitalityOrderLine: lineTable,
             hospitalityVenue: { findUnique: vi.fn(async () => venueRow()) },
             $transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run({
+                hospitalityPrintJob: { create: vi.fn(async () => ({})), findMany: vi.fn(async () => []) },
                 hospitalityOrderLine: lineTable,
                 hospitalityProduct: productTable,
                 hospitalityOrder: { findUnique: vi.fn(async () => null) },

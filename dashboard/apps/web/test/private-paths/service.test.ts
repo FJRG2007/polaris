@@ -318,7 +318,7 @@ describe("a service that moves", () => {
 
 describe("visitors of a service that is stopped for its last files", () => {
     const front = (edges: string[]) =>
-        paths.openFront({ applicationId: "web", ownerId: "o", toTargetId: "b", edges, ports: [3000] });
+        paths.openFront({ service: { kind: "application", id: "web" }, ownerId: "o", toTargetId: "b", edges, ports: [3000] });
     const move = { applicationId: "web", fromTargetId: "a", toTargetId: "b" };
 
     it("are sent by the old server's edge and held at the new one", async () => {
@@ -341,7 +341,7 @@ describe("visitors of a service that is stopped for its last files", () => {
         await front(["a", "home"]);
         const before = ran("a").spec.services.slice(0, 2);
         world.log = [];
-        await paths.answerThroughFront("web", "a", "b");
+        await paths.answerThroughFront({ kind: "application", id: "web" }, "a", "b");
         expect(world.log).toEqual(["up a"]);
         expect(ran("a").spec.services.slice(0, 2)).toEqual(before);
         expect(ran("a").spec.services[2].aliases).toEqual(["shop-web-9f"]);

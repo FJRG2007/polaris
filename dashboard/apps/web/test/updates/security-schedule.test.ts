@@ -125,6 +125,8 @@ const lastUpdateOutcome = vi.fn(
 );
 let status: UpdateStatus;
 
+const copyBeforeUpdate = vi.hoisted(() => vi.fn(async () => "copied"));
+vi.mock("@/lib/backups/before-update", () => ({ copyBeforeUpdate }));
 vi.mock("@polaris/db", () => ({
     prisma: {
         setting,

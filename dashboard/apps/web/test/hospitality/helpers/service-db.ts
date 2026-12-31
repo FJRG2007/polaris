@@ -24,7 +24,14 @@ export function serviceDb() {
             if ("in" in cond) return cond.in.includes(value);
             if ("notIn" in cond) return !cond.notIn.includes(value);
             if ("not" in cond) return value !== cond.not;
-            if ("gte" in cond) return value !== null && value >= cond.gte;
+            if (["gt", "gte", "lt", "lte"].some((op) => op in cond))
+                return (
+                    value !== null &&
+                    (cond.gt === undefined || value > cond.gt) &&
+                    (cond.gte === undefined || value >= cond.gte) &&
+                    (cond.lt === undefined || value < cond.lt) &&
+                    (cond.lte === undefined || value <= cond.lte)
+                );
             return true;
         });
 

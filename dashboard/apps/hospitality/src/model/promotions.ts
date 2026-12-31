@@ -13,7 +13,7 @@
  */
 
 import { z } from "zod";
-import { clockAt, inDates, inWindow, CHANNELS, type Channel } from "./availability";
+import { clockAt, inDates, inWindow, startedOn, CHANNELS, type Channel } from "./availability";
 import { allocate, discountOf, unitWithModifiers, type PricedModifier } from "./pricing";
 
 export const PROMOTION_KINDS = ["multibuy", "combo", "percent", "amount"] as const;
@@ -167,7 +167,7 @@ export function eligible(promo: Promotion, line: PromoLine, ctx: PromoContext): 
         return false;
     const clock = clockAt(line.orderedAt, ctx.zone);
     if (
-        !inDates(promo.startsOn, promo.endsOn, clock) ||
+        !inDates(promo.startsOn, promo.endsOn, startedOn(promo.fromMinute, promo.toMinute, clock)) ||
         !inWindow(promo.days, promo.fromMinute, promo.toMinute, clock)
     )
         return false;

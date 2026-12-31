@@ -47,6 +47,7 @@ export function gameOptions(kind: PartyKind): RuleOptions {
 function valueSchema(option: RuleOption): z.ZodTypeAny {
     if (option.type === "boolean") return z.boolean();
     if (option.type === "number") return z.number().int().min(option.min).max(option.max);
+    if (option.accepts) return z.string().refine(option.accepts);
     return z.enum(option.values as [string, ...string[]]);
 }
 

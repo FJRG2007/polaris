@@ -1,3 +1,4 @@
+import { maintenanceActive, parseAppEdgeConfig } from "@polaris/core";
 import { leaveIfPolarisProject } from "./polaris-redirect";
 import { notFound } from "next/navigation";
 import { localServerName } from "@/lib/local-server";
@@ -155,6 +156,7 @@ export default async function DeployProjectPage({
                 autoDeploy: app.autoDeploy,
                 waitForCi: app.waitForCi,
                 deployBranch: app.deployBranch,
+                tagPattern: app.tagPattern,
                 commitFilter: app.commitFilter,
                 watchPaths: app.watchPaths,
                 keepReleases: app.keepReleases,
@@ -165,6 +167,10 @@ export default async function DeployProjectPage({
                 startCommand: storedText(app.buildConfig, "startCommand"),
                 runtimeVersion: storedText(app.buildConfig, "runtimeVersion"),
                 outputDirectory: storedText(app.buildConfig, "outputDirectory"),
+                maintenance: maintenanceActive(
+                    parseAppEdgeConfig(app.edgeConfig).maintenance,
+                    Date.now()
+                ),
                 replicas: app.replicas,
                 port: portOf(app.sourceConfig),
                 // None for a service whose port is kept closed: it has no address of

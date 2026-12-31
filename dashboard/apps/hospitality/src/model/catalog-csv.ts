@@ -85,11 +85,27 @@ export interface CsvRead {
     readonly skipped: Array<{ row: number; reason: "name" | "price" | "category" }>;
 }
 
+/**
+ * A picked file's text. Excel in Spain saves CSV as Windows-1252, and its
+ * "Unicode text" as UTF-16: read as UTF-8 either one loses every accent.
+ */
+export function decodeSheet(bytes: ArrayBuffer): string {
+    const [a, b] = new Uint8Array(bytes, 0, Math.min(2, bytes.byteLength));
+    if (a === 0xff && b === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
+    if (a === 0xfe && b === 0xff) return new TextDecoder("utf-16be").decode(bytes);
+    try {
+        return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+        return new TextDecoder("windows-1252").decode(bytes);
+    }
+}
+
 /** Splits CSV text into rows of cells (quotes, doubled quotes, newlines in quotes). */
 export function parseCsv(text: string): string[][] {
     const source = text.replace(/^﻿/, "");
     const firstLine = source.split(/\r?\n/, 1)[0] ?? "";
-    const delimiter = (firstLine.match(/;/g)?.length ?? 0) > (firstLine.match(/,/g)?.length ?? 0) ? ";" : ",";
+    const count = (mark: RegExp) => firstLine.match(mark)?.length ?? 0;
+    const delimiter = count(/\t/g) > Math.max(count(/;/g), count(/,/g)) ? "\t" : count(/;/g) > count(/,/g) ? ";" : ",";
     const rows: string[][] = [];
     let row: string[] = [];
     let cell = "";

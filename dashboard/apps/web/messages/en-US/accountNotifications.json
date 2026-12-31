@@ -231,6 +231,14 @@
             "label": "Deploy succeeded",
             "description": "A service or database finished deploying and is serving."
         },
+        "serviceCrashing": {
+            "label": "A service keeps stopping",
+            "description": "A service or database went down several times in a row, or did not start again."
+        },
+        "serviceSteady": {
+            "label": "A service holds again",
+            "description": "A service or database that kept stopping has stayed up for ten minutes."
+        },
         "cronFailed": {
             "label": "A scheduled job failed",
             "description": "A service's scheduled command failed on its last try, or ran out of time."

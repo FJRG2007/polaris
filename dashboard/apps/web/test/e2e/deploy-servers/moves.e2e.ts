@@ -1,0 +1,342 @@
+/**
+ * Services and a database on two real servers: added, set up, deployed again and moved
+ * from one to the other while somebody keeps using them.
+ *
+ * The visitor asks the first server throughout, the way an old answer from DNS keeps
+ * sending people there, and never retries: one refused request is a cut. Everything the
+ * service said it had written has to be there at the end.
+ */
+
+import { join } from "node:path";
+import { request } from "node:http";
+import { prisma } from "@polaris/db";
+import { readFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import * as hosts from "@/lib/host-service";
+import { getPorts } from "@/lib/deploy/runtime";
+import * as deploys from "@/lib/deploy-service";
+import { createHostSchema } from "@polaris/core";
+import { setEnvVar } from "@/lib/env-var-service";
+import * as databases from "@/lib/database-service";
+import * as moves from "@/lib/server-moves/service";
+import { currentReleaseRef } from "@/lib/deploy/releases";
+import { setUpNewServer } from "@/lib/deploy/server-edge";
+import { createVolume } from "@/lib/deploy-volume-service";
+import { startDatabaseMove } from "@/lib/server-moves/database";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { getOrCreateHostTarget } from "@/lib/deploy-target-service";
+import { createAuth, provisionUser, seedDefaultRoles } from "@polaris/auth";
+
+const dir = process.env.E2E_SERVERS_DIR ?? "";
+const addressOf = (name: string) => readFileSync(join(dir, `${name}.address`), "utf8").trim();
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Give a server the tunnel daemon this branch builds, when nobody can download it yet. */
+function handOverTunnel(name: string): void {
+    const image = process.env.E2E_TUNNEL_IMAGE;
+    if (!image) return;
+    const incus = (...args: string[]) => execFileSync("sudo", ["incus", ...args], { stdio: "inherit" });
+    incus("file", "push", image, `${name}/root/tunnel.tar`);
+    incus("exec", name, "--", "docker", "load", "-i", "/root/tunnel.tar");
+}
+
+/** Writes down each id it is given before saying so, and lists them all. */
+const SITE = [
+    "const fs = require('fs');",
+    "fs.mkdirSync('/data', { recursive: true });",
+    "fs.appendFileSync('/data/log', '');",
+    "const site = require('http').createServer((ask, answer) => {",
+    "const url = new URL(ask.url, 'http://site');",
+    "if (url.pathname === '/all') return answer.end(fs.readFileSync('/data/log'));",
+    "const id = url.searchParams.get('id');",
+    "if (id) fs.appendFileSync('/data/log', id + ' ');",
+    "answer.end('ok'); }).listen(3000);",
+    "process.on('SIGTERM', () => { site.close(() => process.exit(0)); site.closeIdleConnections(); });"
+].join(" ");
+
+/** Adds a row, a connection each time, and keeps the number of each one that went in. */
+const WRITER = [
+    "touch /tmp/in /tmp/out;",
+    'until psql "$DATABASE_URL" -qc "create table if not exists seen (id int primary key, at timestamptz default clock_timestamp())"; do sleep 1; done;',
+    "i=0; while true; do i=$((i + 1));",
+    'if psql "$DATABASE_URL" -qc "insert into seen (id) values ($i)" 2>>/tmp/why; then echo $i >> /tmp/in; else echo $i >> /tmp/out; fi;',
+    "sleep 0.1; done"
+].join(" ");
+
+let ownerId = "";
+let environmentId = "";
+const server = { one: "", two: "" };
+const target = { one: "", two: "" };
+
+function get(address: string, host: string, path: string): Promise<{ status: number; body: string }> {
+    return new Promise((resolve, reject) => {
+        const ask = request(
+            { host: address, port: 80, path, headers: { host }, timeout: 120_000, agent: false },
+            (answer) => {
+                let body = "";
+                answer.setEncoding("utf8");
+                answer.on("data", (chunk: string) => (body += chunk));
+                answer.on("end", () => resolve({ status: answer.statusCode ?? 0, body }));
+                answer.on("error", reject);
+            }
+        );
+        ask.on("timeout", () => ask.destroy(new Error("no answer in two minutes")));
+        ask.on("error", reject);
+        ask.end();
+    });
+}
+
+/** Somebody asking ten times a second until told to stop. */
+function visit(address: string, host: string) {
+    const asked: Promise<void>[] = [];
+    const written: string[] = [];
+    const cut: string[] = [];
+    let longest = 0;
+    let next = 0;
+    const timer = setInterval(() => {
+        const id = `v${next++}`;
+        const from = Date.now();
+        asked.push(
+            get(address, host, `/?id=${id}`)
+                .then(({ status, body }) => {
+                    if (status === 200 && body === "ok") written.push(id);
+                    else cut.push(`${id}: ${status} ${body.slice(0, 80)}`);
+                })
+                .catch((error: Error) => void cut.push(`${id}: ${error.message}`))
+                .finally(() => (longest = Math.max(longest, Date.now() - from)))
+        );
+    }, 100);
+    return async (what: string) => {
+        clearInterval(timer);
+        await Promise.all(asked);
+        console.log(
+            `${what}: ${asked.length} requests, ${cut.length} refused, longest wait ${longest} ms`,
+            cut.slice(0, 5)
+        );
+        return { written, cut, longest };
+    };
+}
+
+async function answers(address: string, host: string): Promise<void> {
+    let last = "";
+    for (let look = 0; look < 60; look++) {
+        const said = await get(address, host, "/").catch((error: Error) => ({
+            status: 0,
+            body: error.message
+        }));
+        if (said.status === 200) return;
+        last = `${said.status} ${said.body.slice(0, 200)}`;
+        await sleep(1000);
+    }
+    throw new Error(`${host} does not answer: ${last}`);
+}
+
+/** Wait for a move to get where it is going, the way the scheduled job would. */
+async function follow(id: string, until: readonly string[]): Promise<string> {
+    let seen = "";
+    for (let look = 0; look < 800; look++) {
+        const row = await prisma.serverMove.findUniqueOrThrow({ where: { id } });
+        if (row.state !== seen) {
+            console.log(`${new Date().toISOString()} ${row.kind} move: ${row.state} ${row.error ?? ""}`);
+            seen = row.state;
+        }
+        if (until.includes(row.state)) return row.state;
+        if (row.state === "failed") throw new Error(`the move failed: ${row.error}`);
+        if (look % 20 === 19) await moves.sweepServerMoves();
+        await sleep(500);
+    }
+    throw new Error(`the move stayed ${seen}`);
+}
+
+async function site(name: string, files: boolean): Promise<{ id: string; host: string }> {
+    const app = await deploys.createApplication(ownerId, {
+        environmentId,
+        targetId: target.one,
+        name,
+        sourceType: "image",
+        sourceConfig: { imageRef: "node:22-alpine", command: ["node", "-e", SITE] },
+        publishPort: false
+    });
+    if (files)
+        await createVolume(ownerId, {
+            applicationId: app.id,
+            name: "data",
+            mountPath: "/data",
+            kind: "volume"
+        });
+    const host = await deploys.addApplicationDomain(app.id, ownerId, {
+        hostname: `${name}.example.com`,
+        targetPort: 3000,
+        cert: "none"
+    });
+    expect(await deploys.deployAndWait(app.id, ownerId, ownerId)).toBeNull();
+    await answers(addressOf("one"), host);
+    return { id: app.id, host };
+}
+
+async function moveAcross(app: { id: string; host: string }, what: string) {
+    const stop = visit(addressOf("one"), app.host);
+    await sleep(2000);
+    const started = await moves.startServerMove({
+        applicationId: app.id,
+        ownerId,
+        actorId: ownerId,
+        serverId: server.two
+    });
+    console.log(what, JSON.stringify(started));
+    if (!("id" in started)) throw new Error(`refused: ${JSON.stringify(started)}`);
+    await follow(started.id, ["settling", "finished"]);
+    // Both servers lead to it while the names change over.
+    await answers(addressOf("two"), app.host);
+    await sleep(5000);
+    const seen = await stop(what);
+    await moves.finishServerMove(app.id, ownerId);
+    await follow(started.id, ["finished"]);
+    await answers(addressOf("two"), app.host);
+    return seen;
+}
+
+beforeAll(async () => {
+    if (!dir) throw new Error("E2E_SERVERS_DIR must be set");
+    await seedDefaultRoles();
+    const user = await provisionUser(createAuth(), {
+        email: "deployer@example.com",
+        name: "Deployer",
+        username: "deployer",
+        password: `E2e-${randomBytes(16).toString("hex")}`
+    });
+    ownerId = user.id;
+    const project = await deploys.createProject(ownerId, "Moves");
+    environmentId = project.environments[0]!.id;
+});
+
+afterAll(async () => {
+    await prisma.$disconnect();
+});
+
+describe("two servers", () => {
+    it.each(["one", "two"] as const)("takes server %s and sets it up", async (name) => {
+        const input = createHostSchema.parse({
+            name,
+            config: { address: addressOf(name), port: 22, username: "root", authMethod: "key" },
+            credentials: { method: "key", privateKey: readFileSync(join(dir, "key"), "utf8") }
+        });
+        const { id } = await hosts.createHost(ownerId, input);
+        server[name] = id;
+        const row = await getOrCreateHostTarget(id, ownerId, name);
+        target[name] = row.id;
+        expect(row.runtime).toBe("compose");
+        expect(await setUpNewServer(id, ownerId, name)).toEqual({ ok: true });
+        handOverTunnel(name);
+    });
+});
+
+describe("a service in use", () => {
+    it("moves without a refused request", async () => {
+        const app = await site("plain", false);
+        const seen = await moveAcross(app, "a service with no files");
+        expect(seen.cut).toEqual([]);
+        expect(seen.longest).toBeLessThan(5000);
+    });
+
+    it("moves with its files, and holds whoever arrives meanwhile", async () => {
+        const app = await site("shop", true);
+        const seen = await moveAcross(app, "a service with files");
+        expect(seen.cut).toEqual([]);
+        expect(seen.longest).toBeLessThan(60_000);
+        const kept = (await get(addressOf("two"), app.host, "/all")).body.split(" ");
+        expect(seen.written.filter((id) => !kept.includes(id))).toEqual([]);
+        expect(new Set(kept).size).toBe(kept.length);
+    });
+
+    it("is deployed again without a refused request", async () => {
+        const app = await site("again", false);
+        const stop = visit(addressOf("one"), app.host);
+        await sleep(2000);
+        expect(await deploys.deployAndWait(app.id, ownerId, ownerId)).toBeNull();
+        await sleep(15_000);
+        expect((await stop("a new deploy")).cut).toEqual([]);
+    });
+});
+
+describe("a database in use", () => {
+    it("moves away from the service that writes to it, and loses nothing", async () => {
+        const db = await databases.createDatabase(ownerId, {
+            environmentId,
+            targetId: target.one,
+            name: "store",
+            engine: "postgres",
+            privileges: "owner"
+        });
+        expect(await databases.deployDatabaseAndWait(db.id, ownerId, ownerId)).toBeNull();
+        const app = await deploys.createApplication(ownerId, {
+            environmentId,
+            targetId: target.one,
+            name: "writer",
+            sourceType: "image",
+            sourceConfig: { imageRef: "postgres:17-alpine", command: ["sh", "-c", WRITER] },
+            publishPort: false
+        });
+        await setEnvVar("application", app.id, ownerId, {
+            key: "DATABASE_URL",
+            value: "${{store.DATABASE_URL}}",
+            isSecret: true
+        });
+        expect(await deploys.deployAndWait(app.id, ownerId, ownerId)).toBeNull();
+        await sleep(10_000);
+
+        const started = await startDatabaseMove({
+            databaseId: db.id,
+            ownerId,
+            actorId: ownerId,
+            serverId: server.two
+        });
+        if (!("id" in started)) throw new Error(`refused: ${JSON.stringify(started)}`);
+        if ((await follow(started.id, ["settling", "finished"])) === "settling")
+            await moves.finishServerMove(db.id, ownerId);
+        await follow(started.id, ["finished"]);
+        await sleep(10_000);
+
+        const said = async (on: string, container: string, command: string) => {
+            const row = await prisma.deployTarget.findUniqueOrThrow({ where: { id: on } });
+            const ports = await getPorts(row, ownerId);
+            try {
+                const result = await ports.runIn(container, ["sh", "-c", command]);
+                expect(result.code, result.output).toBe(0);
+                return result.output.trim();
+            } finally {
+                await ports.dispose();
+            }
+        };
+        const service = await prisma.application.findUniqueOrThrow({
+            where: { id: app.id },
+            include: { environment: { include: { project: true } } }
+        });
+        const writer = (await currentReleaseRef(service)).name;
+        const moved = await prisma.managedDatabase.findUniqueOrThrow({ where: { id: db.id } });
+        expect(moved.targetId).toBe(target.two);
+
+        // The last one it is sure of, read before what the database holds.
+        const last = Number(await said(target.one, writer, "tail -n 1 /tmp/in"));
+        const refused = await said(target.one, writer, "cat /tmp/out /tmp/why | tail -n 20");
+        const ask = (sql: string) =>
+            said(
+                target.two,
+                moved.containerName,
+                `psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "${sql}"`
+            );
+        const holds = Number(await ask(`select count(*) from seen where id <= ${last}`));
+        const missed = Number(await said(target.one, writer, "wc -l < /tmp/out"));
+        const longest = await ask(
+            "select max(gap) from (select at - lag(at) over (order by id) as gap from seen) as gaps"
+        );
+        console.log(
+            `a database: ${last} writes, ${missed} refused, longest between two ${longest}`,
+            refused
+        );
+        // One the engine was busy with when it stopped may have to be asked again.
+        expect(missed).toBeLessThanOrEqual(1);
+        expect(holds).toBeGreaterThanOrEqual(last - missed);
+    });
+});

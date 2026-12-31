@@ -6,7 +6,13 @@ export type HouseRules = Readonly<Record<string, RuleValue>>;
 
 export type RuleOption = (
     | { readonly type: "boolean"; readonly default: boolean }
-    | { readonly type: "choice"; readonly values: readonly string[]; readonly default: string }
+    | {
+          readonly type: "choice";
+          readonly values: readonly string[];
+          readonly default: string;
+          /** Set where more than the listed values may be chosen. */
+          readonly accepts?: (value: string) => boolean;
+      }
     | {
           readonly type: "number";
           readonly min: number;

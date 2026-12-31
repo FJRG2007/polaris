@@ -38,14 +38,17 @@ const setting = {
         }: {
             where: {
                 key: string;
-                value?: { startsWith: string };
+                value?: string | { startsWith: string };
                 NOT?: { value: { startsWith: string } };
             };
             data: { value: string };
         }) => {
             const current = rows.get(where.key);
             if (current === undefined) return { count: 0 };
-            if (where.value && !current.startsWith(where.value.startsWith)) return { count: 0 };
+            // A plain value is a compare-and-swap: only the exact row is replaced.
+            if (typeof where.value === "string" && current !== where.value) return { count: 0 };
+            if (typeof where.value === "object" && !current.startsWith(where.value.startsWith))
+                return { count: 0 };
             if (where.NOT && current.startsWith(where.NOT.value.startsWith)) return { count: 0 };
             rows.set(where.key, data.value);
             return { count: 1 };
@@ -137,6 +140,8 @@ let status: UpdateStatus;
 const live = vi.hoisted(() => ({ line: false, payment: false, seat: false }));
 const present = (on: boolean) => (on ? { id: "row-1" } : null);
 
+const copyBeforeUpdate = vi.hoisted(() => vi.fn(async () => "copied"));
+vi.mock("@/lib/backups/before-update", () => ({ copyBeforeUpdate }));
 vi.mock("@polaris/db", () => ({
     prisma: {
         setting,

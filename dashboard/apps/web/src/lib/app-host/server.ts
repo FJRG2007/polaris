@@ -179,6 +179,7 @@ const load = {
     envVarService: once(() => import("@/lib/env-var-service")),
     footageStorage: once(() => import("@/lib/footage-storage")),
     hostService: once(() => import("@/lib/host-service")),
+    machinePorts: once(() => import("@/lib/deploy/wireguard/machine-ports")),
     networkLegs: once(() => import("@/lib/router/equipment/leg-service")),
     tvControl: once(() => import("@/lib/cast/tv-control")),
     speakers: once(() => import("@/lib/cast/speakers")),
@@ -241,6 +242,8 @@ export const serverHost = {
         removePrinter: later(load.receiptPrinters, "removePrinter"),
         printTicket: later(load.receiptPrinters, "printTicket"),
         openDrawer: later(load.receiptPrinters, "openDrawer"),
+        // Host API 1.35: whether a queued paper came out.
+        jobStates: later(load.receiptPrinters, "jobStates"),
         claimDeviceJobs: later(load.receiptDeviceJobs, "claimDeviceJobs"),
         settleDeviceJob: later(load.receiptDeviceJobs, "settleDeviceJob"),
         discoverPrinters: later(load.receiptDiscover, "discoverPrinters")
@@ -307,6 +310,16 @@ export const serverHost = {
         search: later(load.notesHost, "searchNotes"),
         shelves: later(load.notesHost, "noteShelves"),
         create: later(load.notesHost, "createNote")
+    },
+    // Host API 1.33: a port of a machine an app runs on one of the reader's servers, on an
+    // address of its own. Sharing asks for `deploy.manage`, checked there.
+    machinePorts: {
+        mayShare: later(load.machinePorts, "mayShare"),
+        portsOf: later(load.machinePorts, "portsOf"),
+        openPort: later(load.machinePorts, "openPort"),
+        closePort: later(load.machinePorts, "closePort"),
+        openPorts: later(load.machinePorts, "openPorts"),
+        followPort: later(load.machinePorts, "followPort")
     },
     apiSession: {
         apiUser: later(load.apiSession, "apiUser")

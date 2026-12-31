@@ -49,6 +49,19 @@ defaults to the LAN name, so a guard trusting it sends anyone off the network to
 rewritten whenever routes are published, so it follows the configured domain. A value
 that is not an absolute http(s) URL is dropped rather than redirected to.
 
+## A password on a route
+
+`pw` carries a scrypt hash and the paths left open. `evaluate` answers 401 for a visitor
+who holds no cookie for it, and `src/password-gate.ts` checks what was presented: the
+attempt the password page sends with `fetch`, or `Authorization: Basic` from a program
+(any user name). A right one from the page becomes a `polaris.access` cookie, sealed to
+the host and to that hash for seven days, so changing the password asks everybody again.
+Ten wrong ones from an address make it wait ten minutes.
+
+`l` is always sent beside `pw`, so a guard from before passwords asks for a Polaris
+sign-in rather than letting everybody in; whether the route really requires a login is
+`pw.r`.
+
 ## Who the login admits
 
 A rule can name the users, groups and roles its login lets through (`n`: one list per

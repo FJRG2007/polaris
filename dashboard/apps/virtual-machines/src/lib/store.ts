@@ -95,6 +95,11 @@ export async function saveLicense(connectionId: string, instance: string, produc
     );
 }
 
+export async function moveLicense(from: string, instance: string, to: string): Promise<void> {
+    await forgetLicense(to, instance);
+    await (await db()).execute("UPDATE vm_license SET connection_id = $3::uuid WHERE connection_id = $1::uuid AND instance = $2", from, instance, to);
+}
+
 export async function forgetLicense(connectionId: string, instance: string): Promise<void> {
     await (await db()).execute("DELETE FROM vm_license WHERE connection_id = $1::uuid AND instance = $2", connectionId, instance);
 }

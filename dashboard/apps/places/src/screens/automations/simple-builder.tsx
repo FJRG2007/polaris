@@ -11,6 +11,7 @@ import * as actions from "./actions";
 import * as fields from "./flow-fields";
 import { usePlacesT } from "../use-places-t";
 import { hostUi } from "@polaris/app-host/client";
+import * as kinds from "../../lib/device-kinds";
 import * as auto from "../../lib/automation-kinds";
 import * as words from "../../lib/automation-words";
 import * as nodes from "../../lib/automation-nodes";
@@ -44,8 +45,8 @@ export interface SimpleBuilderProps {
     readonly graph: AutomationGraph;
     readonly setGraph: (graph: AutomationGraph) => void;
     readonly disabled?: boolean;
-    /** The graph says more than these cards can show. */
-    readonly onUnsupported: () => void;
+    /** The graph says more than these cards can show, because of this node. */
+    readonly onUnsupported: (nodeId: string | null) => void;
     /** The first trigger was picked: an unnamed automation takes its name. */
     readonly onAdded?: (type: string) => void;
 }
@@ -84,13 +85,14 @@ export function SimpleBuilder({
     const [error, setError] = useState("");
     /** A starter was picked: a fresh graph no longer means "show the gallery". */
     const [started, setStarted] = useState(false);
-    const read = useMemo(() => simple.readSimple(graph), [graph]);
+    const reading = useMemo(() => simple.readBlocks(graph), [graph]);
+    const read = reading.read;
     const named = graph.nodes
         .map((node) => simple.configOf(node).placeId)
         .find((id): id is string => typeof id === "string" && id !== "");
 
     useEffect(() => {
-        if (!read) onUnsupported();
+        if (!read) onUnsupported(reading.blocker);
     }, [read === null]);
 
     useEffect(() => {
@@ -137,15 +139,18 @@ export function SimpleBuilder({
     const placeId = named ?? listing.placeId;
     const byId = known.byId;
     const devices = [...byId.values()];
-    const synced = simple.syncedDevices(read);
-    const write = (next: Partial<simple.SimpleAutomation>) =>
-        setGraph(simple.writeSimple(graph, { ...read, ...next }));
+    const only = read.blocks.length === 1 && !read.finally.length ? read.blocks[0]! : null;
+    const synced = only ? simple.syncedDevices(only) : null;
+    const writeAll = (next: Partial<simple.SimpleBlocks>) =>
+        setGraph(simple.writeBlocks(graph, { ...read, ...next }));
+    const writeBlock = (at: number, next: Partial<simple.SimpleAutomation>) =>
+        writeAll({
+            blocks: read.blocks.map((block, index) =>
+                index === at ? { ...block, ...next } : block
+            )
+        });
     const swap = (list: readonly GraphNode[], id: string, next: GraphNode | null) =>
         list.flatMap((node) => (node.id === id ? (next ? [next] : []) : [node]));
-    const setTrigger = (id: string, next: GraphNode | null) =>
-        write({ triggers: swap(read.triggers, id, next) });
-    const setStep = (id: string, next: GraphNode | null) =>
-        write({ steps: swap(read.steps, id, next) });
     const configured = (node: GraphNode, config: Record<string, unknown>): GraphNode => ({
         ...node,
         config
@@ -173,7 +178,7 @@ export function SimpleBuilder({
             kind === "sync"
                 ? simple.syncAutomation(placeId, [])
                 : { triggers: [newTrigger(kind)], check: null, steps: [], parallel: false };
-        setGraph(simple.writeSimple(graph, next));
+        writeAll({ blocks: [next] });
         onAdded?.(next.triggers[0]!.type);
     };
 
@@ -217,9 +222,7 @@ export function SimpleBuilder({
                     filter="mirrorable"
                     max={auto.LIMITS.targets}
                     onChange={(ids) =>
-                        setGraph(
-                            simple.writeSimple(graph, simple.syncAutomation(placeId, ids, read))
-                        )
+                        writeAll({ blocks: [simple.syncAutomation(placeId, ids, only!)] })
                     }
                 />
                 <p className="text-xs text-muted-foreground">
@@ -230,149 +233,220 @@ export function SimpleBuilder({
             </Card>
         ) : (
             <>
-                <Card title={t("automations.simple.when")}>
-                    {read.triggers.map((node, at) => (
-                        <Row
-                            key={node.id}
-                            divide={at > 0}
-                            label={at > 0 ? t("automations.simple.or") : undefined}
-                            disabled={disabled}
-                            onRemove={() => setTrigger(node.id, null)}
+                {read.blocks.map((block, at) => {
+                    const setTrigger = (id: string, next: GraphNode | null) =>
+                        writeBlock(at, { triggers: swap(block.triggers, id, next) });
+                    const setStep = (id: string, next: GraphNode | null) =>
+                        writeBlock(at, { steps: swap(block.steps, id, next) });
+                    return (
+                        <div
+                            key={block.triggers[0]?.id ?? block.steps[0]?.id ?? at}
+                            className={cn(
+                                "flex min-w-0 flex-col gap-3",
+                                at > 0 && "border-t border-border pt-4"
+                            )}
                         >
-                            <TriggerRow
-                                {...shared}
-                                node={node}
-                                byId={byId}
-                                onChange={(next) => setTrigger(node.id, next)}
-                                setConfig={(config) =>
-                                    setTrigger(node.id, configured(node, config))
-                                }
-                            />
-                        </Row>
-                    ))}
-                    {!disabled && read.triggers.length < auto.LIMITS.triggers ? (
-                        <div className="flex flex-wrap gap-2">
-                            {(["change", "sensor", "time", "sun", "manual"] as const)
-                                .filter(
-                                    (kind) =>
-                                        kind !== "manual" ||
-                                        !read.triggers.some(
-                                            (node) => node.type === simple.MANUAL_TYPE
-                                        )
-                                )
-                                .map((kind) => (
-                                    <Button
-                                        key={kind}
-                                        type="button"
-                                        size="sm"
-                                        variant={read.triggers.length ? "ghost" : "outline"}
-                                        onClick={() => {
-                                            const node = newTrigger(kind);
-                                            write({ triggers: [...read.triggers, node] });
-                                            if (!read.triggers.length) onAdded?.(node.type);
-                                        }}
+                            <Card title={t("automations.simple.when")}>
+                                {block.triggers.map((node, row) => (
+                                    <Row
+                                        key={node.id}
+                                        divide={row > 0}
+                                        label={row > 0 ? t("automations.simple.or") : undefined}
+                                        disabled={disabled}
+                                        onRemove={() => setTrigger(node.id, null)}
                                     >
-                                        + {t(`automations.simple.starters.${kind}.title`)}
-                                    </Button>
+                                        <TriggerRow
+                                            {...shared}
+                                            node={node}
+                                            byId={byId}
+                                            onChange={(next) => setTrigger(node.id, next)}
+                                            setConfig={(config) =>
+                                                setTrigger(node.id, configured(node, config))
+                                            }
+                                        />
+                                    </Row>
                                 ))}
-                        </div>
-                    ) : null}
-                </Card>
-                <OnlyIf
-                    {...shared}
-                    check={read.check}
-                    placeId={placeId}
-                    byId={byId}
-                    onChange={(check) => write({ check })}
-                />
-                <Card title={t("automations.simple.do")}>
-                    {read.steps.map((node, at) => (
-                        <Row
-                            key={node.id}
-                            divide={at > 0}
-                            label={
-                                at > 0 && !read.parallel ? t("automations.simple.then") : undefined
-                            }
-                            disabled={disabled}
-                            onRemove={() => setStep(node.id, null)}
-                        >
-                            <StepRow
+                                {!disabled && block.triggers.length < auto.LIMITS.triggers ? (
+                                    <div className="flex flex-wrap gap-2">
+                                        {(["change", "sensor", "time", "sun", "manual"] as const)
+                                            .filter(
+                                                (kind) =>
+                                                    kind !== "manual" ||
+                                                    !block.triggers.some(
+                                                        (node) => node.type === simple.MANUAL_TYPE
+                                                    )
+                                            )
+                                            .map((kind) => (
+                                                <Button
+                                                    key={kind}
+                                                    type="button"
+                                                    size="sm"
+                                                    variant={
+                                                        block.triggers.length ? "ghost" : "outline"
+                                                    }
+                                                    onClick={() => {
+                                                        const node = newTrigger(kind);
+                                                        writeBlock(at, {
+                                                            triggers: [...block.triggers, node]
+                                                        });
+                                                        if (!block.triggers.length)
+                                                            onAdded?.(node.type);
+                                                    }}
+                                                >
+                                                    +{" "}
+                                                    {t(`automations.simple.starters.${kind}.title`)}
+                                                </Button>
+                                            ))}
+                                    </div>
+                                ) : null}
+                            </Card>
+                            <OnlyIf
                                 {...shared}
-                                node={node}
+                                check={block.check}
+                                placeId={placeId}
                                 byId={byId}
-                                listing={listing}
-                                setConfig={(config) => setStep(node.id, configured(node, config))}
+                                onChange={(check) => writeBlock(at, { check })}
                             />
-                        </Row>
-                    ))}
-                    {!disabled && read.steps.length < auto.LIMITS.steps ? (
-                        <div className="flex flex-wrap gap-2">
-                            {(
-                                [
-                                    ["device", Zap, { do: "turn-on", deviceId: "" }],
-                                    ["notify", Bell, { message: "" }],
-                                    ...(listing.scenes.length
-                                        ? ([["run", Play, { automationId: "" }]] as const)
-                                        : [])
-                                ] as const
-                            ).map(([kind, Icon, blank]) => (
-                                <Button
-                                    key={kind}
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() =>
-                                        write({
-                                            steps: [
-                                                ...read.steps,
-                                                simple.newNode(nodes.stepNodeType(kind), {
-                                                    ...blank,
-                                                    kind,
-                                                    placeId
-                                                })
-                                            ]
+                            <Card title={t("automations.simple.do")}>
+                                {block.steps.map((node, row) => (
+                                    <Row
+                                        key={node.id}
+                                        divide={row > 0}
+                                        label={
+                                            row > 0 && !block.parallel
+                                                ? t("automations.simple.then")
+                                                : undefined
+                                        }
+                                        disabled={disabled}
+                                        onRemove={() => setStep(node.id, null)}
+                                    >
+                                        <StepRow
+                                            {...shared}
+                                            node={node}
+                                            byId={byId}
+                                            listing={listing}
+                                            setConfig={(config) =>
+                                                setStep(node.id, configured(node, config))
+                                            }
+                                        />
+                                    </Row>
+                                ))}
+                                {!disabled && block.steps.length < auto.LIMITS.steps ? (
+                                    <div className="flex flex-wrap gap-2">
+                                        {(
+                                            [
+                                                ["device", Zap, { do: "turn-on", deviceId: "" }],
+                                                ["notify", Bell, { message: "" }],
+                                                ...(listing.scenes.length
+                                                    ? ([
+                                                          ["run", Play, { automationId: "" }]
+                                                      ] as const)
+                                                    : [])
+                                            ] as const
+                                        ).map(([kind, Icon, blank]) => (
+                                            <Button
+                                                key={kind}
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                onClick={() =>
+                                                    writeBlock(at, {
+                                                        steps: [
+                                                            ...block.steps,
+                                                            simple.newNode(
+                                                                nodes.stepNodeType(kind),
+                                                                {
+                                                                    ...blank,
+                                                                    kind,
+                                                                    placeId
+                                                                }
+                                                            )
+                                                        ]
+                                                    })
+                                                }
+                                            >
+                                                <Icon aria-hidden="true" />
+                                                {t(`automations.simple.add.${kind}`)}
+                                            </Button>
+                                        ))}
+                                    </div>
+                                ) : null}
+                            </Card>
+                        </div>
+                    );
+                })}
+                {read.finally.length ? (
+                    <Card title={t("automations.simple.finally")}>
+                        {read.finally.map((node, row) => (
+                            <Row
+                                key={node.id}
+                                divide={row > 0}
+                                label={row > 0 ? t("automations.simple.then") : undefined}
+                                disabled={disabled}
+                                onRemove={() =>
+                                    writeAll({ finally: swap(read.finally, node.id, null) })
+                                }
+                            >
+                                <StepRow
+                                    {...shared}
+                                    node={node}
+                                    byId={byId}
+                                    listing={listing}
+                                    setConfig={(config) =>
+                                        writeAll({
+                                            finally: swap(
+                                                read.finally,
+                                                node.id,
+                                                configured(node, config)
+                                            )
                                         })
                                     }
-                                >
-                                    <Icon aria-hidden="true" />
-                                    {t(`automations.simple.add.${kind}`)}
-                                </Button>
-                            ))}
-                        </div>
-                    ) : null}
-                </Card>
+                                />
+                            </Row>
+                        ))}
+                    </Card>
+                ) : null}
             </>
         );
 
     const lookup = words.lookupOf(devices, listing.rooms, [], []);
     const nameOf = (id: string) =>
         [...listing.scenes, ...listing.siblings].find((one) => one.id === id)?.name;
-    const said = read.triggers.flatMap((node) => {
-        const trigger = { ...simple.configOf(node), id: node.id } as unknown as auto.Trigger;
-        return node.type === simple.MANUAL_TYPE
-            ? [t("automations.simple.starters.manual.title")]
-            : [summary.triggerSummary(trigger, lookup, devices, t)];
+    const sentences = read.blocks.flatMap((block) => {
+        const said = block.triggers.flatMap((node) => {
+            const trigger = { ...simple.configOf(node), id: node.id } as unknown as auto.Trigger;
+            return node.type === simple.MANUAL_TYPE
+                ? [t("automations.simple.starters.manual.title")]
+                : [summary.triggerSummary(trigger, lookup, devices, t)];
+        });
+        const done = block.steps.map((node) =>
+            summary.stepSummary(
+                { ...simple.configOf(node), id: node.id } as unknown as auto.Step,
+                lookup,
+                nameOf,
+                t
+            )
+        );
+        return said.length && done.length
+            ? [
+                  t("automations.simple.sentence", {
+                      when: said.join(", "),
+                      then: done.join(", ")
+                  })
+              ]
+            : [];
     });
-    const done = read.steps.map((node) =>
-        summary.stepSummary(
-            { ...simple.configOf(node), id: node.id } as unknown as auto.Step,
-            lookup,
-            nameOf,
-            t
-        )
-    );
 
     return (
         <fields.TargetPlaceProvider value={{ labels: [] }}>
             <DevicesProvider value={known}>
                 <div className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-3">
-                    {synced === null && said.length && done.length ? (
-                        <p aria-live="polite" className="break-words text-sm font-medium">
-                            {t("automations.simple.sentence", {
-                                when: said.join(", "),
-                                then: done.join(", ")
-                            })}
-                        </p>
+                    {synced === null && sentences.length ? (
+                        <div aria-live="polite" className="break-words text-sm font-medium">
+                            {sentences.map((sentence, at) => (
+                                <p key={at}>{sentence}</p>
+                            ))}
+                        </div>
                     ) : null}
                     {body}
                     {error ? (
@@ -745,14 +819,23 @@ function StepRow({
     const offeredFor = (picked: readonly string[]): auto.StepDeviceAction[] => {
         const lists = picked.flatMap((id) => {
             const device = byId.get(id);
-            return device ? [auto.stepActionsFor(device.kind)] : [];
+            return device ? [auto.stepActionsFor(device.kind, device.switchSettings)] : [];
         });
         if (lists.length === 0) return [...ON_OFF];
         return simple.SIMPLE_ACTIONS.filter(
             (action) => action !== "mirror" && lists.every((list) => list.includes(action))
         );
     };
-    const setting = config.setting as { target?: number } | undefined;
+    const setting = config.setting as
+        | { target?: number; option?: string; on?: boolean }
+        | undefined;
+    const first = byId.get(ids[0] ?? "");
+    const switchable: string[] =
+        first?.climate
+            ? kinds.CLIMATE_OPTIONS.filter((option) => first.climate!.options[option] !== undefined)
+            : first?.air
+              ? kinds.AIR_OPTIONS.filter((option) => first.air!.options[option] !== undefined)
+              : [];
     const choose = (next: Record<string, unknown>, action: auto.StepDeviceAction) => {
         const { setting: _was, ...rest } = next;
         setConfig({
@@ -760,7 +843,9 @@ function StepRow({
             do: action,
             ...(action === "set-temperature"
                 ? { setting: { action, target: setting?.target } }
-                : {})
+                : action === "set-option"
+                  ? { setting: { action, option: switchable[0], on: true } }
+                  : {})
         });
     };
 
@@ -774,7 +859,9 @@ function StepRow({
                 disabled={disabled}
                 onChange={(next, picked) => {
                     const held = simple.withDevices(config, next);
-                    const lists = picked.map((device) => auto.stepActionsFor(device.kind));
+                    const lists = picked.map((device) =>
+                        auto.stepActionsFor(device.kind, device.switchSettings)
+                    );
                     const does = config.do as auto.StepDeviceAction;
                     if (lists.every((list) => list.includes(does))) return setConfig(held);
                     const first = simple.SIMPLE_ACTIONS.find(
@@ -797,6 +884,48 @@ function StepRow({
                     pick: () => choose(config, action)
                 }))}
             />
+            {config.do === "set-option" ? (
+                <div className="flex min-w-0 flex-col gap-2">
+                    <Select
+                        value={setting?.option ?? ""}
+                        disabled={disabled}
+                        aria-label={t("automations.simple.option")}
+                        placeholder={t("automations.simple.option")}
+                        options={switchable.map((option) => ({
+                            value: option,
+                            label: optionText(option, first?.air !== undefined && !first.climate, t)
+                        }))}
+                        onValueChange={(option) =>
+                            setConfig({
+                                ...config,
+                                setting: {
+                                    action: "set-option",
+                                    option,
+                                    on: setting?.on ?? true
+                                }
+                            })
+                        }
+                    />
+                    <Tiles
+                        label={t("automations.simple.option")}
+                        disabled={disabled}
+                        choices={([true, false] as const).map((on) => ({
+                            key: String(on),
+                            label: t(`automations.simple.turns.${on ? "on" : "off"}`),
+                            on: setting?.on === on,
+                            pick: () =>
+                                setConfig({
+                                    ...config,
+                                    setting: {
+                                        action: "set-option",
+                                        option: setting?.option ?? switchable[0],
+                                        on
+                                    }
+                                })
+                        }))}
+                    />
+                </div>
+            ) : null}
             {config.do === "set-temperature" ? (
                 <Amount
                     label={t("automations.simple.temperature")}
@@ -809,6 +938,12 @@ function StepRow({
             ) : null}
         </div>
     );
+}
+
+function optionText(option: string, air: boolean, t: ReturnType<typeof usePlacesT>): string {
+    return air
+        ? kinds.airOptionText(option as kinds.AirOption, t)
+        : kinds.climateOptionText(option as kinds.ClimateOption, t);
 }
 
 type ConditionKind = "device" | "time" | "weekday" | "sun";

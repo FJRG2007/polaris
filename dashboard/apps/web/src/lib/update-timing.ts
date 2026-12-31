@@ -8,6 +8,7 @@
  */
 
 import { z } from "zod";
+import { STALE_LOG_MS, UPDATE_START_GRACE_MS } from "@/lib/update-log";
 
 /** The guess before this deployment has timed an update of its own. */
 export const DEFAULT_UPDATE_MS = 4 * 60_000;
@@ -138,6 +139,31 @@ export function updateProgress(elapsedMs: number, estimateMs: number): UpdatePro
 export interface RunOutcome {
     readonly exitCode: number | null;
     readonly endedAt: number;
+}
+
+/**
+ * Whether the updater's log was written to recently and carries no exit marker:
+ * an updater is running, whoever started it.
+ */
+export function updaterWriting(outcome: RunOutcome | null, now: number): boolean {
+    return outcome !== null && outcome.exitCode === null && now - outcome.endedAt <= STALE_LOG_MS;
+}
+
+/**
+ * Whether an accepted run is still going, so that no second updater is started
+ * beside it and the screen keeps saying it is updating. Before its first line it
+ * has the start grace (the copy and the updater's own image come first); after
+ * that it lives as long as its log does. Both are bounded, so a run that died
+ * without a word never holds the button for good.
+ */
+export function updateRunActive(
+    run: { readonly startedAt: number },
+    outcome: RunOutcome | null,
+    now: number
+): boolean {
+    if (now - run.startedAt > MAX_UPDATE_MS) return false;
+    if (outcome && outcome.endedAt > run.startedAt) return updaterWriting(outcome, now);
+    return now - run.startedAt <= UPDATE_START_GRACE_MS;
 }
 
 /**

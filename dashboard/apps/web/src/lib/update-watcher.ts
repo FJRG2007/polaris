@@ -30,7 +30,7 @@ import { getUpdateStatus, type UpdateStatus } from "@/lib/update-service";
 import { forgetSettingReads, getSetting, setSetting } from "@/lib/setting-store";
 import { installedUpdate, recordInstallFrom } from "@/lib/update-installed";
 import { postponeForActivity } from "@/lib/update-busy";
-import { currentUpdateRun, markUpdateStarted } from "@/lib/update-timing-store";
+import { currentUpdateRun, runUpdateOnce } from "@/lib/update-timing-store";
 import { notifyOperators, type OperatorAlert } from "@/lib/notifications/operators";
 import { translatorFor } from "@/lib/i18n/translate";
 import { DEFAULT_LOCALE } from "@polaris/core";
@@ -292,11 +292,22 @@ async function firstSeen(
  * was unwritable still gets the update it asked for rather than the other one.
  */
 export async function startUpdate(): Promise<UpdateTrigger> {
+    // One at a time: a second press, or the schedule during a press, attaches to
+    // the run already going instead of starting an updater beside it.
+    const outcome = await lastUpdateOutcome().catch(() => null);
+    return runUpdateOnce(outcome, launchUpdate);
+}
+
+async function launchUpdate(): Promise<UpdateTrigger> {
     await publishUpdateSource(await getUpdateSource());
+    // Only where an update can start at all: otherwise the copy is for nothing.
+    // Loaded here, not at the top: every backup source comes with it.
+    if (getCapabilities().autoUpdate) {
+        const { copyBeforeUpdate } = await import("@/lib/backups/before-update");
+        await copyBeforeUpdate();
+    }
     const trigger = await startHostUpdate();
     if (trigger === "started") {
-        // Timed from here, for the progress bar on the Updates screen.
-        await markUpdateStarted().catch(() => undefined);
         // And the build it starts from, so the next one can still say what
         // this update changed once it has landed.
         try {

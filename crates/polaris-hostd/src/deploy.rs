@@ -38,6 +38,7 @@ use serde::Deserialize;
 use crate::config::Config;
 use crate::networks;
 use crate::security::{self, PathError};
+use crate::service_files::{self, FileSpec};
 
 /// A deploy request: one compose project made of one or more services.
 #[derive(Debug, Deserialize)]
@@ -145,7 +146,39 @@ pub struct ServiceSpec {
     /// beside `devices`, never group 0.
     #[serde(default)]
     pub group_add: Vec<u32>,
+    /// A throwaway CI job runner, cut off from the private network: no route to
+    /// this machine, its other containers or the LAN, only to the internet. The
+    /// routes are removed by a second container this daemon writes itself (the
+    /// only one ever given `NET_ADMIN`, running a fixed command), and the job's
+    /// own container never holds the capability to put them back. The service's
+    /// command must wait for the fence before it starts anything.
+    #[serde(default)]
+    pub fenced: bool,
+    /// The one exception a fence makes: private addresses the job must still
+    /// reach, which is Polaris itself on an install whose address is on the LAN.
+    /// Typed as addresses, so nothing but an address can reach the fence script.
+    #[serde(default)]
+    pub fence_allow: Vec<std::net::Ipv4Addr>,
+    /// Files written on the host and mounted read-only (see `service_files`).
+    #[serde(default)]
+    pub files: Vec<FileSpec>,
 }
+
+/// The most addresses one fence may let through.
+const MAX_FENCE_ALLOW: usize = 4;
+
+/// The image the fence runs from, pinned by digest.
+const FENCE_IMAGE: &str =
+    "busybox:1.37.0@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028";
+
+/// What the fence does inside the runner's network namespace: drop the routes to
+/// the attached networks, then black-hole every private range. 10/8 goes last, so
+/// its presence means all of it ran. The same script as `RUNNER_FENCE_SCRIPT` in
+/// `packages/core/src/runner-fence.ts`, which a test there reads this file to hold.
+const FENCE_SCRIPT: &str = "set -e; for net in $(ip -4 route show scope link | cut -d' ' -f1); do ip route del \"$net\"; done; for net in 100.64.0.0/10 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 10.0.0.0/8; do ip route add blackhole \"$net\"; done";
+
+/// The most processes a fenced runner may have at once.
+const FENCED_PIDS: u32 = 4096;
 
 /// How many NVIDIA cards a container asks for.
 #[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
@@ -355,6 +388,14 @@ pub fn validate_spec(spec: &DeploySpec, config: &Config) -> Result<(), String> {
                 }
             }
         }
+        if service.fenced {
+            validate_fenced(spec, service)?;
+        } else if !service.fence_allow.is_empty() {
+            return Err(format!(
+                "{} has no fence to make an exception in",
+                service.name
+            ));
+        }
         if service.network_mode.as_deref() == Some(HOST_NETWORK) {
             validate_host_network(service)?;
         } else if let Some(mode) = &service.network_mode {
@@ -388,6 +429,15 @@ pub fn validate_spec(spec: &DeploySpec, config: &Config) -> Result<(), String> {
         }
         for volume in &service.volumes {
             validate_volume(volume, config)?;
+        }
+        service_files::validate(&service.files)?;
+        for file in &service.files {
+            if service.volumes.iter().any(|v| v.target == file.path) {
+                return Err(format!(
+                    "{} is already a volume of {}",
+                    file.path, service.name
+                ));
+            }
         }
         if let Some(health) = &service.healthcheck {
             if health.test.is_empty() {
@@ -567,6 +617,72 @@ pub fn verify_host_network_image(spec: &DeploySpec) -> Result<(), String> {
     }
     Ok(())
 }
+/// A fenced service is a job runner and nothing else: capped, publishing nothing,
+/// mounting nothing and on no network but its own project's.
+fn validate_fenced(spec: &DeploySpec, service: &ServiceSpec) -> Result<(), String> {
+    let bare = service.network_mode.is_none()
+        && service.networks.is_empty()
+        && service.ports.is_empty()
+        && service.volumes.is_empty()
+        // A name the fenced job's public resolvers cannot answer, and only for
+        // an address the fence lets through.
+        && service.extra_hosts.iter().all(|entry| {
+            entry.split_once(':').is_some_and(|(_, address)| {
+                service
+                    .fence_allow
+                    .iter()
+                    .any(|allowed| allowed.to_string() == address)
+            })
+        })
+        && service.devices.is_empty()
+        && service.gpus.is_none();
+    let fence = format!("{}-fence", service.name);
+    if !bare || spec.services.iter().any(|other| other.name == fence) {
+        return Err(format!(
+            "{} is fenced: it cannot have networks, ports, volumes, devices or a sibling named {fence}",
+            service.name
+        ));
+    }
+    // Private addresses only, and never link-local, where cloud metadata lives.
+    let allowable = |a: &std::net::Ipv4Addr| {
+        let [first, second, ..] = a.octets();
+        a.is_private() || (first == 100 && (64..128).contains(&second))
+    };
+    if service.fence_allow.len() > MAX_FENCE_ALLOW || !service.fence_allow.iter().all(allowable) {
+        return Err(format!(
+            "{} may only let private addresses through, at most {MAX_FENCE_ALLOW}",
+            service.name
+        ));
+    }
+    if service.cpus.is_none() || service.memory_mb.is_none() {
+        return Err(format!(
+            "{} is fenced and needs cpu and memory limits",
+            service.name
+        ));
+    }
+    Ok(())
+}
+
+/// The fence container, sharing the runner's network namespace and exiting once
+/// its routes are in place.
+fn fence_service(runner: &str, allow: &[std::net::Ipv4Addr]) -> String {
+    // The exceptions go in before the attached network's route is dropped, while
+    // the gateway they go through is still a valid next hop.
+    let mut full = String::new();
+    if !allow.is_empty() {
+        full.push_str("gw=$(ip -4 route show default | cut -d' ' -f3); ");
+        for address in allow {
+            full.push_str(&format!("ip route add {address}/32 via \"$gw\"; "));
+        }
+    }
+    full.push_str(FENCE_SCRIPT);
+    // `$$` is compose's spelling of a literal `$`.
+    let script = yaml_quote(&full.replace('$', "$$"));
+    format!(
+        "  {runner}-fence:\n    image: \"{FENCE_IMAGE}\"\n    network_mode: \"service:{runner}\"\n    restart: \"no\"\n    cap_drop: [\"ALL\"]\n    cap_add: [\"NET_ADMIN\"]\n    command: [\"sh\", \"-c\", {script}]\n    depends_on:\n      - {runner}\n{LOGGING}"
+    )
+}
+
 fn validate_devices(service: &ServiceSpec) -> Result<(), String> {
     if service.devices.len() > MAX_DEVICES {
         return Err(format!("too many devices for {}", service.name));
@@ -627,7 +743,11 @@ fn validate_volume(volume: &VolumeSpec, config: &Config) -> Result<(), String> {
         "nas" => {
             // Like "bind", but confined under the mount root, where storage
             // connections are mounted (`<mount_root>/<connectionId>/...`). Same
-            // confinement guarantee: never an arbitrary host path.
+            // confinement guarantee: never an arbitrary host path. The files of
+            // every service live there too, and belong to no share.
+            if service_files::is_reserved(&volume.source) {
+                return Err("nas source belongs to Polaris".into());
+            }
             match security::resolve_within(&config.mount_root, &volume.source) {
                 Ok(_) => Ok(()),
                 Err(PathError::Nul) => Err("nas source contains a NUL byte".into()),
@@ -669,6 +789,9 @@ fn deploy_block(service: &ServiceSpec) -> String {
         }
         if let Some(memory) = service.memory_mb {
             out.push_str(&format!("          memory: {memory}M\n"));
+        }
+        if service.fenced {
+            out.push_str(&format!("          pids: {FENCED_PIDS}\n"));
         }
     }
     if let Some(gpus) = service.gpus {
@@ -763,7 +886,7 @@ pub fn render_compose(spec: &DeploySpec, config: &Config) -> String {
                 ));
             }
         }
-        if !service.volumes.is_empty() {
+        if !service.volumes.is_empty() || !service.files.is_empty() {
             out.push_str("    volumes:\n");
             for volume in &service.volumes {
                 let source = match volume.kind.as_str() {
@@ -782,6 +905,13 @@ pub fn render_compose(spec: &DeploySpec, config: &Config) -> String {
                 out.push_str(&format!(
                     "      - {}\n",
                     yaml_quote(&format!("{}:{}", source, volume.target))
+                ));
+            }
+            for file in &service.files {
+                let source = service_files::dir(&config.mount_root, &spec.project).join(&file.id);
+                out.push_str(&format!(
+                    "      - {}\n",
+                    yaml_quote(&format!("{}:{}:ro", source.to_string_lossy(), file.path))
                 ));
             }
         }
@@ -874,7 +1004,17 @@ pub fn render_compose(spec: &DeploySpec, config: &Config) -> String {
                 out.push_str(&format!("      start_period: {start}s\n"));
             }
         }
+        if service.fenced {
+            // No raw sockets to step around the routes with, and public
+            // resolvers: the machine's own is usually an address on the LAN.
+            out.push_str("    cap_drop: [\"NET_RAW\"]\n");
+            out.push_str("    dns: [\"1.1.1.1\", \"9.9.9.9\"]\n");
+            out.push_str("    sysctls:\n      - net.ipv6.conf.all.disable_ipv6=1\n");
+        }
         out.push_str(&deploy_block(service));
+        if service.fenced {
+            out.push_str(&fence_service(&service.name, &service.fence_allow));
+        }
     }
     if !spec.networks.is_empty() {
         out.push_str("networks:\n");
@@ -1330,7 +1470,22 @@ pub fn compose_down(config: &Config, project: &str) -> io::Result<Box<dyn Read +
         .arg(&file)
         .arg("down")
         .stdin(Stdio::null());
-    stream_command(cmd)
+    Ok(Box::new(service_files::ForgetAfter::new(
+        stream_command(cmd)?,
+        &config.mount_root,
+        project,
+    )))
+}
+
+/// Write the files a spec's services mount, before anything starts on them.
+/// What neither this spec nor the compose file it replaces names is removed: the
+/// container still running until compose replaces it keeps its own.
+pub fn write_service_files(config: &Config, spec: &DeploySpec) -> io::Result<()> {
+    let files: Vec<&FileSpec> = spec.services.iter().flat_map(|s| &s.files).collect();
+    let before = project_dir(config, &spec.project)
+        .and_then(|dir| std::fs::read_to_string(dir.join("compose.yml")))
+        .unwrap_or_default();
+    service_files::write(&config.mount_root, &spec.project, &files, &before)
 }
 
 /// `docker stack deploy` a rendered compose file onto a swarm, streaming output.
@@ -1369,6 +1524,8 @@ pub fn stack_down(project: &str) -> io::Result<Box<dyn Read + Send>> {
 pub struct BuildOptions {
     pub target: Option<String>,
     pub args: Vec<(String, String)>,
+    /// Build every step again and fetch the base images anew.
+    pub no_cache: bool,
 }
 
 /// The most build arguments one build takes, and the longest value.
@@ -1417,6 +1574,7 @@ pub fn parse_build_options(target: &str, args: &str) -> Result<BuildOptions, Str
     Ok(BuildOptions {
         target: (!target.is_empty()).then(|| target.to_string()),
         args: parsed,
+        no_cache: false,
     })
 }
 
@@ -1432,6 +1590,10 @@ pub fn build_args(tag: &str, dockerfile: &str, options: &BuildOptions) -> Vec<St
     if let Some(target) = &options.target {
         argv.push("--target".into());
         argv.push(target.clone());
+    }
+    if options.no_cache {
+        argv.push("--no-cache".into());
+        argv.push("--pull".into());
     }
     for (key, value) in &options.args {
         argv.push("--build-arg".into());
@@ -1610,6 +1772,7 @@ pub fn build_nixpacks(
     tag: &str,
     context_dir: &std::path::Path,
     root: &str,
+    no_cache: bool,
 ) -> io::Result<Box<dyn Read + Send>> {
     let source = if root.is_empty() {
         context_dir.to_path_buf()
@@ -1618,11 +1781,13 @@ pub fn build_nixpacks(
     };
     let mut cmd = Command::new("sh");
     cmd.arg("-c")
-        .arg("nixpacks build \"$1\" --name \"$2\" 2>&1; code=$?; rm -rf \"$3\"; exit $code")
+        .arg("nixpacks build \"$1\" --name \"$2\" $4 2>&1; code=$?; rm -rf \"$3\"; exit $code")
         .arg("sh")
         .arg(&source)
         .arg(tag)
         .arg(context_dir)
+        // Unquoted in the script on purpose: empty is no argument at all.
+        .arg(if no_cache { "--no-cache" } else { "" })
         .stdin(Stdio::null());
     stream_command(cmd)
 }
@@ -1883,6 +2048,23 @@ mod tests {
             build_args("app:1", "Dockerfile", &BuildOptions::default()),
             vec!["build", "-t", "app:1", "-f", "Dockerfile", "-"]
         );
+        let fresh = BuildOptions {
+            no_cache: true,
+            ..BuildOptions::default()
+        };
+        assert_eq!(
+            build_args("app:1", "Dockerfile", &fresh),
+            vec![
+                "build",
+                "-t",
+                "app:1",
+                "-f",
+                "Dockerfile",
+                "--no-cache",
+                "--pull",
+                "-"
+            ]
+        );
         for bad in ["-x", "a b", "a;b", "--target"] {
             assert!(parse_build_options(bad, "").is_err(), "{bad}");
         }
@@ -2094,6 +2276,53 @@ mod tests {
         let rendered = render_compose(&plain, &config);
         assert!(!rendered.contains("entrypoint"));
         assert!(!rendered.contains("volumes:"));
+    }
+
+    #[test]
+    fn a_fenced_runner_is_capped_and_gets_its_routes_removed_by_a_sibling() {
+        let config = test_config();
+        let fenced = spec(
+            r#"{"project":"p","services":[{"name":"run","image":"nginx","fenced":true,"cpus":2,"memoryMb":2048}]}"#,
+        );
+        assert!(validate_spec(&fenced, &config).is_ok());
+        let rendered = render_compose(&fenced, &config);
+        assert!(rendered.contains("    cap_drop: [\"NET_RAW\"]\n"));
+        assert!(rendered.contains("          pids: 4096\n"));
+        assert!(rendered.contains("  run-fence:\n"));
+        assert!(rendered.contains("    network_mode: \"service:run\"\n"));
+        assert_eq!(rendered.matches("NET_ADMIN").count(), 1);
+        assert!(rendered.contains("$$(ip -4 route show scope link"));
+
+        for bad in [
+            r#"{"project":"p","services":[{"name":"run","image":"nginx","fenced":true}]}"#,
+            r#"{"project":"p","services":[{"name":"run","image":"nginx","fenced":true,"cpus":2,"memoryMb":2048,"networks":["polaris-proxy"]}],"networks":["polaris-proxy"]}"#,
+            r#"{"project":"p","services":[{"name":"run","image":"nginx","fenced":true,"cpus":2,"memoryMb":2048,"ports":[{"host":80,"container":80}]}]}"#,
+        ] {
+            assert!(validate_spec(&spec(bad), &config).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_fence_lets_through_only_the_private_addresses_it_is_given() {
+        let config = test_config();
+        let with = |allow: &str, hosts: &str| {
+            spec(&format!(
+                r#"{{"project":"p","services":[{{"name":"run","image":"nginx","fenced":true,"cpus":2,"memoryMb":2048,"fenceAllow":[{allow}],"extraHosts":[{hosts}]}}]}}"#
+            ))
+        };
+        let lan = with("\"192.168.1.10\"", "\"polaris.local:192.168.1.10\"");
+        assert!(validate_spec(&lan, &config).is_ok());
+        assert!(render_compose(&lan, &config).contains("ip route add 192.168.1.10/32 via"));
+        for (allow, hosts) in [
+            ("\"8.8.8.8\"", ""),
+            ("\"169.254.169.254\"", ""),
+            ("\"192.168.1.10\"", "\"other:192.168.1.11\""),
+        ] {
+            assert!(
+                validate_spec(&with(allow, hosts), &config).is_err(),
+                "{allow}"
+            );
+        }
     }
 
     #[test]
@@ -2461,6 +2690,32 @@ mod tests {
         let bad_project =
             spec(r#"{"project":"Bad Proj","services":[{"name":"a","image":"nginx"}]}"#);
         assert!(validate_spec(&bad_project, &config).is_err());
+    }
+
+    #[test]
+    fn mounts_a_service_file_read_only_and_never_over_a_volume() {
+        let config = test_config();
+        let id = "a".repeat(32);
+        let with = |path: &str| {
+            spec(&format!(
+                r#"{{"project":"p","services":[{{"name":"a","image":"nginx",
+                "volumes":[{{"source":"data","target":"/data","kind":"volume"}}],
+                "files":[{{"id":"{id}","path":"{path}","content":"x: $HOME\n"}}]}}]}}"#
+            ))
+        };
+        let ok = with("/etc/app.yml");
+        assert!(validate_spec(&ok, &config).is_ok());
+        let source = service_files::dir(&config.mount_root, "p").join(&id);
+        assert!(render_compose(&ok, &config).contains(&yaml_quote(&format!(
+            "{}:/etc/app.yml:ro",
+            source.to_string_lossy()
+        ))));
+        assert!(validate_spec(&with("/data"), &config).is_err());
+        assert!(validate_spec(&with("/etc/../x"), &config).is_err());
+        let stolen = spec(
+            r#"{"project":"p","services":[{"name":"a","image":"nginx","volumes":[{"source":".service-files/other","target":"/d","kind":"nas"}]}]}"#,
+        );
+        assert!(validate_spec(&stolen, &config).is_err());
     }
 
     #[test]

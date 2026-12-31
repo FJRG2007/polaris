@@ -234,6 +234,15 @@ export async function printTicket(printerId: string, document: print.TicketDocum
 }
 
 /**
+ * Where queued jobs are, for a caller that must know the paper came out. A job
+ * missing from the answer is gone (its printer was removed).
+ */
+export async function jobStates(ids: readonly string[]): Promise<{ id: string; state: string; problem: string | null }[]> {
+    const wanted = z.array(z.string().uuid()).max(500).parse(ids);
+    return prisma.receiptPrintJob.findMany({ where: { id: { in: wanted } }, select: { id: true, state: true, problem: true } });
+}
+
+/**
  * Opens the cash drawer wired to a printer (`ESC p`, or Star's `BEL`) and
  * prints nothing: a "no sale", or cash put in or taken out. Queued like a
  * ticket, under the caller's key, so a retried request opens it once. A

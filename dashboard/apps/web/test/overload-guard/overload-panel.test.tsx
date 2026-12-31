@@ -13,10 +13,10 @@ const setOverloadAction = vi.fn(async (): Promise<{ error?: string }> => ({}));
 vi.mock("@/components/use-live-resource", () => ({
     useLiveRead: () => ({ data: { view }, error: null, replace })
 }));
-const setReserveAction = vi.fn(async (): Promise<{ error?: string }> => ({}));
+const setUpkeepAction = vi.fn(async (): Promise<{ error?: string }> => ({}));
 vi.mock("@/app/(app)/apps/servers/overload-actions", () => ({
     setOverloadAction,
-    setReserveAction
+    setUpkeepAction
 }));
 
 const { OverloadPanel } = await import("@/app/(app)/apps/servers/overload-panel");
@@ -25,6 +25,7 @@ const RUNNING: OverloadView = {
     state: "running",
     choice: { enabled: true, restart: true },
     reserve: { wanted: true, found: { state: "own", megabytes: 2048 } },
+    watchdog: { wanted: true, found: "own" },
     holds: [{ service: "Shop", kind: "memory", since: 1 }],
     events: [
         {
@@ -73,6 +74,7 @@ it("cannot be switched where nothing runs it, and says what does", () => {
         state: "unavailable",
         choice: RUNNING.choice,
         reserve: { wanted: true, found: null },
+        watchdog: { wanted: true, found: null },
         holds: [],
         events: []
     };
@@ -86,5 +88,17 @@ it("says how much memory is in reserve, and turns it off", async () => {
     const page = render(<OverloadPanel server="local" />, { wrapper: MessagesWrapper });
     expect(page.container.textContent).toMatch(/2(\.0+)? Gi?B of disk stands in/);
     fireEvent.click(page.getByRole("switch", { name: "Memory in reserve" }));
-    await waitFor(() => expect(setReserveAction).toHaveBeenCalledWith("local", false));
+    await waitFor(() =>
+        expect(setUpkeepAction).toHaveBeenCalledWith("local", { kind: "reserve", wanted: false })
+    );
+});
+
+it("says it restarts when it freezes, and turns that off", async () => {
+    view = RUNNING;
+    const page = render(<OverloadPanel server="local" />, { wrapper: MessagesWrapper });
+    expect(page.container.textContent).toContain("for three minutes, it restarts by itself");
+    fireEvent.click(page.getByRole("switch", { name: "Restart if it freezes" }));
+    await waitFor(() =>
+        expect(setUpkeepAction).toHaveBeenCalledWith("local", { kind: "watchdog", wanted: false })
+    );
 });

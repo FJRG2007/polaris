@@ -10,10 +10,20 @@ import { Readable } from "node:stream";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ findFirst: vi.fn(), create: vi.fn(), update: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+    findFirst: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
+    parent: vi.fn((): string | null => null),
+    moving: vi.fn(async (_query: unknown): Promise<unknown> => null)
+}));
 
 vi.mock("@polaris/db", () => ({
-    prisma: { databaseOperation: { findFirst: mocks.findFirst, create: mocks.create, update: mocks.update } }
+    prisma: {
+        databaseOperation: { findFirst: mocks.findFirst, create: mocks.create, update: mocks.update },
+        managedDatabase: { findUnique: async () => ({ parentId: mocks.parent() }) },
+        serverMove: { findUnique: mocks.moving }
+    }
 }));
 vi.mock("@/lib/deploy/runtime", () => ({ getPorts: vi.fn() }));
 vi.mock("@/lib/database-service", () => ({ databaseCredentials: vi.fn() }));
@@ -85,6 +95,16 @@ describe("startOperation", () => {
         mocks.findFirst.mockResolvedValue({ kind: "restore", startedAt: new Date() });
         await expect(ops.startOperation("db-1", "copy", "user")).rejects.toThrow("A restore is already running");
         expect(mocks.create).not.toHaveBeenCalled();
+    });
+
+    it("refuses while the instance it lives in is on its way to another server", async () => {
+        mocks.findFirst.mockResolvedValue(null);
+        mocks.parent.mockReturnValueOnce("instance-1");
+        mocks.moving.mockResolvedValueOnce({ id: "move-1" });
+        await expect(ops.startOperation("db-1", "copy", "user")).rejects.toThrow(/being moved/);
+        expect(mocks.moving).toHaveBeenCalledWith(
+            expect.objectContaining({ where: { openKey: "instance-1" } })
+        );
     });
 
     it("treats one left running for six hours as abandoned", async () => {
