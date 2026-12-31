@@ -9788,6 +9788,7 @@ model AnalyticsSite {
     events   AnalyticsEvent[]
     days     AnalyticsDay[]
     reports  AnalyticsReport[]
+    surveys  AnalyticsSurvey[]
     vitals   AnalyticsVital[]
     alerts   AnalyticsAlert[]
     shareLinks AnalyticsShareLink[]
@@ -9940,6 +9941,7 @@ model AnalyticsSession {
     site   AnalyticsSite    @relation(fields: [siteId], references: [id], onDelete: Cascade)
     visitor AnalyticsVisitor? @relation(fields: [visitorId], references: [id], onDelete: SetNull)
     events AnalyticsEvent[]
+    surveyAnswers AnalyticsSurveyAnswer[]
     vitals AnalyticsVital[]
 
     @@index([siteId, visitorId])
@@ -10399,10 +10401,51 @@ model AnalyticsShareLink {
     @@index([siteId])
 }
 
+/// A few questions a site asks its visitors in a corner of the page.
+model AnalyticsSurvey {
+    id          String   @id @default(uuid(7)) @db.Uuid
+    siteId      String   @db.Uuid
+    name        String
+    /// draft | live | closed
+    state       String   @default("draft")
+    /// JSON string: `surveyDefinitionSchema`.
+    definition  String
+    /// Times it was put in front of somebody, and closed without an answer.
+    shown       Int      @default(0)
+    dismissed   Int      @default(0)
+    createdById String?
+    createdAt   DateTime @default(now())
+    updatedAt   DateTime @updatedAt
+
+    site    AnalyticsSite           @relation(fields: [siteId], references: [id], onDelete: Cascade)
+    answers AnalyticsSurveyAnswer[]
+
+    @@index([siteId, state])
+}
+
+model AnalyticsSurveyAnswer {
+    /// Made up by the page, so the answers to later questions join the first.
+    id        String  @id @db.Uuid
+    surveyId  String  @db.Uuid
+    /// The visit it came in, while that is kept.
+    sessionId String?
+    at        DateTime
+    path      String
+    done      Boolean @default(false)
+    /// JSON string: question id to answer.
+    answers   String
+
+    survey  AnalyticsSurvey   @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+    session AnalyticsSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+    @@index([surveyId, at, id])
+    @@index([sessionId])
+}
+
 model AnalyticsReport {
     id          String   @id @default(uuid(7)) @db.Uuid
     siteId      String   @db.Uuid
-    /// funnel | goal | journey | segment
+    /// funnel | goal | journey | segment | experiment
     kind        String
     name        String
     /// JSON string, shaped by the kind.

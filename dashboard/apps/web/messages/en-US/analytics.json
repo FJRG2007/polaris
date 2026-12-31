@@ -119,7 +119,9 @@
         "tooMany": "This site has too many saved reports.",
         "siteInput": "Give it a name and an address like example.com.",
         "tooManySites": "You have reached the limit of websites for one account.",
-        "siteTaken": "You already measure this address as {name}."
+        "siteTaken": "You already measure this address as {name}.",
+        "survey": "This survey is not there any more, or something in it is missing.",
+        "tooManySurveys": "A site can have up to 100 surveys. Delete one first."
     },
     "tabs": {
         "overview": "Overview",
@@ -130,7 +132,9 @@
         "goals": "Goals",
         "retention": "Retention",
         "revenue": "Revenue",
-        "site": "Site"
+        "site": "Site",
+        "experiments": "Experiments",
+        "surveys": "Surveys"
     },
     "compare": {
         "label": "Compared with",
@@ -294,6 +298,106 @@
         "add": "New goal",
         "target": "Page or event"
     },
+    "experiments": {
+        "title": "Experiments",
+        "intro": "Which version of a page gets more people to do what you want.",
+        "how": "Decide which version each visitor sees, and tell Polaris when you show it:",
+        "name": "Experiment",
+        "control": "Compared with",
+        "controlAuto": "First by name",
+        "seen": "On your site:",
+        "goal": "Goal",
+        "compare": "Compare",
+        "none": "Nobody was shown this experiment in this period.",
+        "counts": "{reached} of {people} people",
+        "sure": "Sure at {percent}",
+        "earlyHint": "Too early: each version needs at least 100 people, and 5 who reach the goal.",
+        "mixed": "{count, plural, one {# person saw more than one version and is not counted.} other {# people saw more than one version and are not counted.}}",
+        "verdict": {
+            "control": "Baseline",
+            "early": "Too early",
+            "same": "No difference",
+            "better": "Better",
+            "worse": "Worse"
+        }
+    },
+    "surveys": {
+        "title": "Surveys",
+        "intro": "Ask your visitors a few questions in a corner of the page.",
+        "none": "No surveys yet.",
+        "new": "New survey",
+        "edit": "Edit survey",
+        "off": "Turn on visit collection for this site first: the questions are shown by the same script.",
+        "state": {
+            "draft": "Draft",
+            "live": "Running",
+            "closed": "Finished"
+        },
+        "start": "Start",
+        "stop": "Finish",
+        "restart": "Start again",
+        "back": "All surveys",
+        "export": "Export CSV",
+        "delete": "Delete",
+        "deleteTitle": "Delete {name}?",
+        "deleteText": "Its answers are deleted too.",
+        "answers": "{count, plural, one {# answer} other {# answers}}",
+        "rate": "{percent} of {shown} asked",
+        "nobody": "No answers yet.",
+        "latest": "Latest answers",
+        "visit": "Open the visit",
+        "partial": "Left halfway",
+        "average": "Average {value} of 5",
+        "score": "Score {value}",
+        "scoreHint": "From -100 to 100: those who answered 9 or 10, less those who answered 6 or under.",
+        "readBelow": "Read them below.",
+        "name": "Name",
+        "questions": "Questions",
+        "question": "Question {n}",
+        "kind": "Type of answer",
+        "kinds": {
+            "rating": "Stars, 1 to 5",
+            "recommend": "Recommend, 0 to 10",
+            "choice": "One of a list",
+            "choices": "Several of a list",
+            "text": "Written answer"
+        },
+        "options": "Answers, one per line",
+        "optionsBad": "Between 2 and 12 different answers.",
+        "required": "Required",
+        "up": "Move up",
+        "down": "Move down",
+        "remove": "Remove question",
+        "add": "Add question",
+        "when": "Show it",
+        "whens": {
+            "seconds": "After seconds on the page",
+            "scroll": "After scrolling (%)",
+            "event": "When this event happens"
+        },
+        "whenBad": {
+            "seconds": "From 0 to 600 seconds.",
+            "scroll": "From 1 to 100.",
+            "event": "Write the event's name."
+        },
+        "paths": "Only on these pages",
+        "pathsHint": "One per line, like /pricing or /docs*. Empty is every page.",
+        "pathsBad": "Each page starts with /.",
+        "sample": "Visitors asked (%)",
+        "sampleBad": "From 1 to 100.",
+        "side": "Corner",
+        "sides": {
+            "end": "Right",
+            "start": "Left"
+        },
+        "thanks": "Message at the end",
+        "thanksAuto": "Thank you",
+        "preview": "Preview",
+        "save": "Save",
+        "saveStart": "Save and start",
+        "cancel": "Cancel",
+        "changes": "Changing the questions keeps the answers already given."
+    },
     "retention": {
         "title": "Retention",
         "intro": "Who came back, by the day they first came. Counts only visitors the site identifies.",
@@ -377,7 +481,8 @@
         "exportJson": "JSON",
         "exportXlsx": "Excel (first 100,000)",
         "exportPdf": "PDF report",
-        "apiOptOutLink": "Add to any page address to stop counting that browser; =off undoes it."
+        "apiOptOutLink": "Add to any page address to stop counting that browser; =off undoes it.",
+        "apiExperiment": "Which version of a page this visitor saw, for Experiments."
     },
     "sections": {
         "overview": "Overview",

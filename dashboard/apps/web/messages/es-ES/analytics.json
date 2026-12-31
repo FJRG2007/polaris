@@ -119,7 +119,9 @@
         "tooMany": "Este sitio tiene demasiados informes.",
         "siteInput": "Ponle un nombre y una dirección como example.com.",
         "tooManySites": "Has llegado al límite de sitios web para una cuenta.",
-        "siteTaken": "Ya mides esta dirección como {name}."
+        "siteTaken": "Ya mides esta dirección como {name}.",
+        "survey": "Esta encuesta ya no existe, o le falta algo.",
+        "tooManySurveys": "Un sitio puede tener hasta 100 encuestas. Borra una antes."
     },
     "tabs": {
         "overview": "Resumen",
@@ -130,7 +132,9 @@
         "goals": "Metas",
         "retention": "Retorno",
         "revenue": "Ingresos",
-        "site": "Sitio"
+        "site": "Sitio",
+        "experiments": "Experimentos",
+        "surveys": "Encuestas"
     },
     "compare": {
         "label": "Comparado con",
@@ -294,6 +298,106 @@
         "add": "Nueva meta",
         "target": "Página o evento"
     },
+    "experiments": {
+        "title": "Experimentos",
+        "intro": "Qué versión de una página consigue que más gente haga lo que buscas.",
+        "how": "Decide qué versión ve cada visitante y avísalo a Polaris al mostrarla:",
+        "name": "Experimento",
+        "control": "Comparar con",
+        "controlAuto": "La primera",
+        "seen": "En tu sitio:",
+        "goal": "Meta",
+        "compare": "Comparar",
+        "none": "Nadie ha visto este experimento en este periodo.",
+        "counts": "{reached} de {people} personas",
+        "sure": "Seguro al {percent}",
+        "earlyHint": "Aún es pronto: cada versión necesita 100 personas o más, y 5 que cumplan la meta.",
+        "mixed": "{count, plural, one {# persona vio más de una versión y no se cuenta.} other {# personas vieron más de una versión y no se cuentan.}}",
+        "verdict": {
+            "control": "Base",
+            "early": "Pronto",
+            "same": "Sin diferencia",
+            "better": "Mejor",
+            "worse": "Peor"
+        }
+    },
+    "surveys": {
+        "title": "Encuestas",
+        "intro": "Haz unas preguntas a tus visitantes en una esquina de la página.",
+        "none": "Aún no hay encuestas.",
+        "new": "Nueva",
+        "edit": "Cambiarla",
+        "off": "Activa antes la recogida de visitas de este sitio: las preguntas las muestra el mismo código.",
+        "state": {
+            "draft": "Borrador",
+            "live": "En curso",
+            "closed": "Terminada"
+        },
+        "start": "Iniciar",
+        "stop": "Terminar",
+        "restart": "Reiniciar",
+        "back": "Ver todas",
+        "export": "Exportar CSV",
+        "delete": "Borrar",
+        "deleteTitle": "¿Borrar {name}?",
+        "deleteText": "También se borran sus respuestas.",
+        "answers": "{count, plural, one {# respuesta} other {# respuestas}}",
+        "rate": "{percent} de {shown}",
+        "nobody": "Aún sin respuestas.",
+        "latest": "Últimas",
+        "visit": "Abrir la visita",
+        "partial": "A medias",
+        "average": "Media {value} de 5",
+        "score": "Nota {value}",
+        "scoreHint": "De -100 a 100: quienes respondieron 9 o 10, menos quienes respondieron 6 o menos.",
+        "readBelow": "Léelas abajo.",
+        "name": "Nombre",
+        "questions": "Preguntas",
+        "question": "Pregunta {n}",
+        "kind": "Tipo de respuesta",
+        "kinds": {
+            "rating": "Estrellas, 1 a 5",
+            "recommend": "Recomendar, 0 a 10",
+            "choice": "Una de la lista",
+            "choices": "Varias de la lista",
+            "text": "Texto escrito"
+        },
+        "options": "Respuestas, una por línea",
+        "optionsBad": "Entre 2 y 12 respuestas distintas.",
+        "required": "Obligatoria",
+        "up": "Subir",
+        "down": "Bajar",
+        "remove": "Quitar pregunta",
+        "add": "Añadir otra",
+        "when": "Mostrarla",
+        "whens": {
+            "seconds": "Tras unos segundos",
+            "scroll": "Tras bajar la página (%)",
+            "event": "Al ocurrir este evento"
+        },
+        "whenBad": {
+            "seconds": "De 0 a 600 segundos.",
+            "scroll": "De 1 a 100.",
+            "event": "Escribe el evento."
+        },
+        "paths": "Solo en estas páginas",
+        "pathsHint": "Una por línea, como /precios o /docs*. Vacío, en todas.",
+        "pathsBad": "Cada una empieza por /.",
+        "sample": "A cuántos (%)",
+        "sampleBad": "De 1 a 100.",
+        "side": "Esquina",
+        "sides": {
+            "end": "Der.",
+            "start": "Izq."
+        },
+        "thanks": "Mensaje al final",
+        "thanksAuto": "Gracias",
+        "preview": "Muestra",
+        "save": "Guardar",
+        "saveStart": "Guardar e iniciar",
+        "cancel": "Cancelar",
+        "changes": "Cambiar las preguntas conserva las respuestas ya dadas."
+    },
     "retention": {
         "title": "Retorno",
         "intro": "Quién volvió, según el día en que vino. Solo cuenta visitas que el sitio identifica.",
@@ -377,7 +481,8 @@
         "exportJson": "JSON",
         "exportXlsx": "Excel (100.000 máx.)",
         "exportPdf": "Informe PDF",
-        "apiOptOutLink": "Añádelo a la dirección de una página para no contar ese navegador; =off lo deshace."
+        "apiOptOutLink": "Añádelo a la dirección de una página para no contar ese navegador; =off lo deshace.",
+        "apiExperiment": "La versión de una página que vio, para Experimentos."
     },
     "sections": {
         "overview": "Resumen",

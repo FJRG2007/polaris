@@ -2761,7 +2761,7 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             // Somebody a single site was shared with reads every section of it.
             reachedBy: "analytics.site",
             icon: Filter,
-            keywords: ["funnels", "journeys", "goals", "retention", "revenue"]
+            keywords: ["funnels", "journeys", "goals", "experiments", "surveys", "retention", "revenue"]
         },
         {
             label: "Settings", // i18n-ignore

@@ -80,6 +80,8 @@ import { REPORT_TABS, type AnalyticsTab } from "./analytics-tabs";
 import { RankList } from "./analytics-sections";
 import { SessionsPanel } from "./sessions-panel";
 import { HeatmapsPanel } from "./heatmaps-panel";
+import { ExperimentsPanel } from "./experiments-panel";
+import { SurveysPanel } from "./surveys-panel";
 import { grouped, money } from "./analytics-format";
 
 function share(part: number, whole: number): string {
@@ -537,7 +539,7 @@ export function BarList({
                     <span
                         aria-hidden
                         className="absolute inset-y-0.5 start-0 rounded bg-primary/10"
-                        style={{ width: `${top > 0 ? Math.max(2, (row.value / top) * 100) : 0}%` }}
+                        style={{ width: `${row.value > 0 ? Math.max(2, (row.value / top) * 100) : 0}%` }}
                     />
                     <span className="relative min-w-0 flex-1 truncate ps-2">{row.label}</span>
                     {row.note ? (
@@ -568,6 +570,10 @@ export function ReportPanel(props: PanelProps & { tab: Exclude<AnalyticsTab, "ov
             return <JourneysPanel {...props} />;
         case "goals":
             return <GoalsPanel {...props} />;
+        case "experiments":
+            return <ExperimentsPanel {...props} />;
+        case "surveys":
+            return <SurveysPanel {...props} />;
         case "retention":
             return <RetentionPanel {...props} />;
         case "revenue":
@@ -649,7 +655,7 @@ function EventsPanel(props: PanelProps) {
 
 // --- matches: one step, one goal ------------------------------------------------------
 
-function MatchFields({
+export function MatchFields({
     match,
     onChange,
     label
@@ -694,7 +700,7 @@ function MatchFields({
 }
 
 /** Saved reports of one kind: load one, or delete it. */
-function SavedList({
+export function SavedList({
     props,
     kind,
     onLoad
@@ -765,7 +771,7 @@ function SavedList({
 }
 
 /** Name the report on screen and keep it. Only offered to whoever may edit the site. */
-function SaveForm({
+export function SaveForm({
     props,
     report
 }: {
@@ -1627,6 +1633,10 @@ function SitePanel(props: PanelProps) {
                                 [
                                     'polaris.event("purchase", { revenue: 19.9, currency: "EUR" })',
                                     "site.apiRevenue"
+                                ],
+                                [
+                                    'polaris.experiment("checkout", "green")',
+                                    "site.apiExperiment"
                                 ],
                                 [
                                     'polaris.identify("user-42", { plan: "pro" })',

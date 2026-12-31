@@ -32,6 +32,7 @@ import {
     type AnalyticsSiteView
 } from "@/lib/analytics-service";
 import * as reports from "@/lib/analytics-reports";
+import * as surveys from "@/lib/analytics-surveys";
 import * as lists from "@/lib/analytics-lists";
 import * as alerts from "@/lib/analytics-alerts";
 import * as shareLinks from "@/lib/analytics-share";
@@ -495,6 +496,14 @@ const reportRequestSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("funnel"), definition: core.funnelDefinitionSchema }),
     z.object({ kind: z.literal("journey"), definition: core.journeyDefinitionSchema }),
     z.object({ kind: z.literal("goals") }),
+    z.object({ kind: z.literal("experiment"), definition: core.experimentDefinitionSchema }),
+    z.object({ kind: z.literal("surveys") }),
+    z.object({ kind: z.literal("survey"), id: z.string().uuid() }),
+    z.object({
+        kind: z.literal("surveyAnswers"),
+        id: z.string().uuid(),
+        cursor: z.string().max(100).nullish()
+    }),
     z.object({ kind: z.literal("retention") }),
     z.object({ kind: z.literal("sessions"), before: z.string().datetime().optional() }),
     z.object({ kind: z.literal("session"), id: z.string().trim().min(8).max(128) }),
@@ -535,6 +544,10 @@ export type AnalyticsReportAnswer =
           total: number;
           results: (reports.GoalResult & { name: string; goal: core.GoalDefinition })[];
       }
+    | { kind: "experiment"; results: core.VariantResult[]; mixed: number }
+    | { kind: "surveys"; surveys: surveys.SurveyRow[] }
+    | { kind: "survey"; counts: surveys.SurveyCount[] }
+    | ({ kind: "surveyAnswers" } & Awaited<ReturnType<typeof surveys.surveyAnswerPage>>)
     | { kind: "retention"; cells: reports.RetentionCell[] }
     | { kind: "sessions"; rows: Awaited<ReturnType<typeof recentVisits>>; more: boolean }
     | {
@@ -633,6 +646,27 @@ export async function runAnalyticsReportAction(input: {
                 }))
             };
         }
+        case "experiment": {
+            const { counts, mixed } = await reports.experiment(window, ask.definition);
+            return {
+                kind: "experiment",
+                results: core.compareVariants(counts, ask.definition.control),
+                mixed
+            };
+        }
+        case "surveys":
+            return { kind: "surveys", surveys: await surveys.listSurveys(siteId) };
+        case "survey":
+        case "surveyAnswers": {
+            const survey = await surveys.readSurvey(siteId, ask.id);
+            if (!survey) return { error: await say("errors.survey") };
+            if (ask.kind === "survey")
+                return { kind: "survey", counts: await surveys.surveyCounts(survey) };
+            return {
+                kind: "surveyAnswers",
+                ...(await surveys.surveyAnswerPage(survey, ask.cursor))
+            };
+        }
         case "retention":
             return { kind: "retention", cells: await reports.retention(window) };
         case "sessions": {
@@ -706,6 +740,49 @@ export async function deleteAnalyticsReportAction(input: {
     await recordAudit({
         actorId: reached.userId,
         action: "analytics.report.delete",
+        targetType: "analytics",
+        targetId: reached.access.site.id
+    });
+    return {};
+}
+
+// --- surveys ---------------------------------------------------------------------
+
+export async function saveSurveyAction(input: {
+    scopeType: string;
+    scopeId: string;
+    id?: string;
+    survey: unknown;
+}): Promise<{ error?: string; id?: string }> {
+    const reached = await reach(input, "edit");
+    if ("error" in reached) return reached;
+    const survey = core.surveyInputSchema.safeParse(input.survey);
+    const id = z.string().uuid().optional().safeParse(input.id);
+    if (!survey.success || !id.success) return { error: await say("errors.survey") };
+    const siteId = reached.access.site.id;
+    const saved = await surveys.saveSurvey(siteId, reached.userId, survey.data, id.data);
+    if (!saved) return { error: await say(id.data ? "errors.survey" : "errors.tooManySurveys") };
+    await recordAudit({
+        actorId: reached.userId,
+        action: id.data ? "analytics.survey.update" : "analytics.survey.create",
+        targetType: "analytics",
+        targetId: siteId
+    });
+    return { id: saved };
+}
+
+export async function deleteSurveyAction(input: {
+    scopeType: string;
+    scopeId: string;
+    id: string;
+}): Promise<{ error?: string }> {
+    const reached = await reach(input, "edit");
+    if ("error" in reached) return reached;
+    if (!z.string().uuid().safeParse(input.id).success) return { error: await say("errors.survey") };
+    await surveys.deleteSurvey(reached.access.site.id, input.id);
+    await recordAudit({
+        actorId: reached.userId,
+        action: "analytics.survey.delete",
         targetType: "analytics",
         targetId: reached.access.site.id
     });
