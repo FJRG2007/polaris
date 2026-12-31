@@ -6,6 +6,7 @@
  * its owner cannot change is not offered to them.
  */
 
+import { useAppUrl } from "@/components/app-url";
 import * as ui from "@polaris/ui";
 import * as core from "@polaris/core";
 import type { Send } from "./agent-page";
@@ -53,6 +54,7 @@ export function AgentSettings({
     save: (patch: AgentPatch) => Promise<boolean>;
 }) {
     const t = useTranslations("polar");
+    const appUrl = useAppUrl();
     const owner = agent.access === "owner";
     // Read once: a poll must not write over what is being typed.
     const [saved, setSaved] = useState(() => formOf(agent));
@@ -169,8 +171,8 @@ export function AgentSettings({
                             {agent.webhookPath && triggers.webhook ? (
                                 <div className="flex flex-col gap-1 rounded-md border border-border p-2 text-xs">
                                     <div className="flex min-w-0 items-center gap-1">
-                                        <code className="min-w-0 flex-1 break-all">{`${window.location.origin}${agent.webhookPath}`}</code>
-                                        <ui.CopyButton value={`${window.location.origin}${agent.webhookPath}`} />
+                                        <code className="min-w-0 flex-1 break-all">{`${appUrl}${agent.webhookPath}`}</code>
+                                        <ui.CopyButton value={`${appUrl}${agent.webhookPath}`} />
                                     </div>
                                     {secret ? (
                                         <div className="flex min-w-0 items-center gap-1">
