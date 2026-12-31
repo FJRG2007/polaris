@@ -67,11 +67,13 @@ export function MobileMethods({
 
     useEffect(() => {
         if (isApplePhone(navigator.userAgent, navigator.maxTouchPoints ?? 0)) setPhone("ios");
-        // Following the code another screen showed for this phone.
+        // Following the code another screen showed for this phone, or coming back
+        // from enrolling it: a bare ?ios is the paid way, ?ios=altstore that one.
         const asked = new URLSearchParams(window.location.search).get("ios");
         if (asked !== null) {
             setPhone("ios");
             if (asked === "altstore") setIosWay("altstore");
+            else if (asked === "") setIosWay("paid");
         }
     }, []);
 

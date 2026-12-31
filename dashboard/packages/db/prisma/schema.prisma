@@ -33,6 +33,7 @@ datasource db {
 
 model User {
     pushSubscriptions PushSubscription[]
+    appleDevices      AppleDevice[]
     placeFavorites    PlaceFavorite[]
     placeDeviceOrders PlaceDeviceOrder[]
     protectedSites    ProtectedSite[]
@@ -25026,6 +25027,60 @@ model ResourceScope {
     updatedAt     DateTime @updatedAt
 
     @@unique([principalType, principalId, app])
+}
+
+// The operator's Apple Developer account, used to sign the iPhone app for this
+// Polaris's own members (lib/ios-install). One row, id "default". The API key
+// (.p8) and the distribution certificate's private key are sealed with the
+// master key and never leave the server.
+model AppleDeveloperAccount {
+    id                 String    @id @default("default")
+    keyId              String
+    issuerId           String
+    apiKeyCiphertext   Bytes
+    apiKeyNonce        Bytes
+    apiKeyKeyId        String
+    certResourceId     String?
+    certPem            String?
+    certExpiresAt      DateTime?
+    certKeyCiphertext  Bytes?
+    certKeyNonce       Bytes?
+    certKeyKeyId       String?
+    bundleResourceId   String?
+    bundleIdentifier   String?
+    profileResourceId  String?
+    profileContent     String?
+    // The certificate and the device ids the profile was made for.
+    profileFingerprint String?
+    profileExpiresAt   DateTime?
+    teamId             String?
+    teamName           String?
+    iphoneCount        Int       @default(0)
+    ipadCount          Int       @default(0)
+    lastError          String?
+    checkedAt          DateTime?
+    createdAt          DateTime  @default(now())
+    updatedAt          DateTime  @updatedAt
+}
+
+// A member's iPhone or iPad, registered with Apple so the app can be signed for it.
+model AppleDevice {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    userId    String   @db.Uuid
+    udid      String   @unique
+    product   String
+    osVersion String
+    // Apple's own id for it, and the state Apple keeps (ENABLED, PROCESSING, ...).
+    appleId   String?
+    status    String   @default("PENDING")
+    // Whether the current provisioning profile lists it.
+    inProfile Boolean  @default(false)
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@index([userId])
 }
 
 // A review board: an agent's explanation of a change, written block by block,

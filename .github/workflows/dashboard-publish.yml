@@ -87,9 +87,11 @@ on:
         type: boolean
         default: false
 
+# Read only here. A job that pushes to the registry says so on itself, so the
+# credential that can publish is never in a job that does not push.
 permissions:
   contents: read
-  packages: write
+  packages: read
   # Read by `changes`, to find the last run that published.
   actions: read
 
@@ -113,7 +115,8 @@ concurrency:
 # registry - no image, no build cache, no bundle, no manifest list, no tag. How a
 # change to the build itself (an action's new major) is proven before merging.
 env:
-  PUBLISH: ${{ github.event_name != 'workflow_dispatch' || !inputs.dry_run }}
+  # Only main and tags ever push.
+  PUBLISH: ${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) && (github.event_name != 'workflow_dispatch' || !inputs.dry_run) }}
   # Base images (node, debian, gradle, rust, alpine) come from Docker Hub, which
   # answers anonymous pulls from GitHub's shared runners with 429 Too Many
   # Requests once their address has pulled enough - and then every image job
@@ -132,6 +135,27 @@ env:
   BUILDKIT_IMAGE: mirror.gcr.io/moby/buildkit:buildx-stable-1
 
 jobs:
+  # Where the jobs that need it run: GitHub's machines or this repository's
+  # Polaris runners. Chosen in Polaris under Apps > Runners.
+  polaris-pick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      label: ${{ steps.pick.outputs.label }}
+      vm_label: ${{ steps.pick.outputs.vm_label }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
+      - id: pick
+        uses: ./.github/actions/polaris-runner
+        with:
+          choice: ${{ vars.POLARIS_CI }}
+
   # Decide which images need rebuilding from the paths that changed in this push.
   # A workflow_dispatch, the weekly schedule, an unknown base, or a change to this
   # file rebuilds all.
@@ -530,9 +554,13 @@ jobs:
   # `latest` tag resolves to, so a cache tag parked inside polaris-dashboard would be
   # deleted after every publish. polaris-buildcache is not in its list.
   web:
-    needs: changes
+    needs: [changes, polaris-pick]
     if: ${{ needs.changes.outputs.web == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
-    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+    runs-on: ${{ needs.polaris-pick.outputs.vm_label || 'ubuntu-latest' }}
     timeout-minutes: 60
     outputs:
       digest: ${{ steps.build.outputs.digest }}
@@ -736,9 +764,13 @@ jobs:
   # `tag` names them once both dashboard suites are green. No image is built or
   # pushed, and no integrity manifest: the dashboard did not change.
   app-bundles:
-    needs: changes
+    needs: [changes, polaris-pick]
     if: ${{ needs.changes.outputs.apps != '' && needs.changes.outputs.web != 'true' }}
-    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+    runs-on: ${{ needs.polaris-pick.outputs.vm_label || 'ubuntu-latest' }}
     timeout-minutes: 60
     outputs:
       # {"<app>": "<manifest digest>"} for the apps that changed.
@@ -830,9 +862,13 @@ jobs:
           retention-days: 7
 
   mdns:
-    needs: changes
+    needs: [changes, polaris-pick]
     if: ${{ needs.changes.outputs.mdns == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
-    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+    runs-on: ${{ needs.polaris-pick.outputs.vm_label || 'ubuntu-latest' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -862,9 +898,13 @@ jobs:
   # architectures, since it is the one database every install runs; the arm64
   # half only runs `apk upgrade` under emulation, so it costs seconds.
   postgres:
-    needs: changes
+    needs: [changes, polaris-pick]
     if: ${{ needs.changes.outputs.postgres == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
-    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+    runs-on: ${{ needs.polaris-pick.outputs.vm_label || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -921,6 +961,10 @@ jobs:
           - platform: linux/arm64
             arch: arm64
             runner: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      packages: write
+      actions: read
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
@@ -973,9 +1017,13 @@ jobs:
   # digests in the registry with no tag pointing at them - unreachable, and cleaned
   # up by ghcr-prune.yml.
   hostd-manifest:
-    needs: [changes, rust-ci-hostd, hostd]
+    needs: [changes, rust-ci-hostd, hostd, polaris-pick]
     if: ${{ needs.changes.outputs.hostd == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
-    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+    runs-on: ${{ needs.polaris-pick.outputs.vm_label || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/download-artifact@v4
@@ -1018,6 +1066,10 @@ jobs:
           - platform: linux/arm64
             arch: arm64
             runner: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      packages: write
+      actions: read
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
@@ -1077,9 +1129,13 @@ jobs:
   # published fail here and ask for a new version. ci.yml refuses the same on the
   # pull request.
   tunnel-manifest:
-    needs: [changes, rust-ci-tunnel, tunnel]
+    needs: [changes, rust-ci-tunnel, tunnel, polaris-pick]
     if: ${{ needs.changes.outputs.tunnel == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
-    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+    runs-on: ${{ needs.polaris-pick.outputs.vm_label || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/download-artifact@v4
@@ -1131,9 +1187,13 @@ jobs:
 
   # One-shot self-update runner spawned by hostd's /v1/update.
   updater:
-    needs: changes
+    needs: [changes, polaris-pick]
     if: ${{ needs.changes.outputs.updater == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
-    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+    runs-on: ${{ needs.polaris-pick.outputs.vm_label || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -1167,9 +1227,13 @@ jobs:
   # guard at whatever was built on install day. The two have to move together - the
   # dashboard writes edge routes that name the guard's listeners.
   guard:
-    needs: changes
+    needs: [changes, polaris-pick]
     if: ${{ needs.changes.outputs.guard == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
-    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+    runs-on: ${{ needs.polaris-pick.outputs.vm_label || 'ubuntu-latest' }}
     timeout-minutes: 45
     outputs:
       digest: ${{ steps.build.outputs.digest }}
@@ -1211,9 +1275,13 @@ jobs:
   # that account - so what is published here is the thing that waits for them and
   # runs them, which is also why this image is tiny and changes rarely.
   hytale:
-    needs: changes
+    needs: [changes, polaris-pick]
     if: ${{ needs.changes.outputs.hytale == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
-    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+    runs-on: ${{ needs.polaris-pick.outputs.vm_label || 'ubuntu-latest' }}
     timeout-minutes: 45
     outputs:
       digest: ${{ steps.build.outputs.digest }}
@@ -1248,9 +1316,13 @@ jobs:
   # machine so a house does not build a media server the first time somebody adds
   # a camera.
   relay:
-    needs: changes
+    needs: [changes, polaris-pick]
     if: ${{ needs.changes.outputs.relay == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
-    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+    runs-on: ${{ needs.polaris-pick.outputs.vm_label || 'ubuntu-latest' }}
     timeout-minutes: 45
     outputs:
       digest: ${{ steps.build.outputs.digest }}
@@ -1292,9 +1364,13 @@ jobs:
   # the camera relay dials to watch a Matter camera. Published so a house does not
   # build a Matter controller the first time somebody adds one.
   matter:
-    needs: changes
+    needs: [changes, polaris-pick]
     if: ${{ needs.changes.outputs.matter == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
-    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+    runs-on: ${{ needs.polaris-pick.outputs.vm_label || 'ubuntu-latest' }}
     timeout-minutes: 45
     outputs:
       digest: ${{ steps.build.outputs.digest }}
@@ -1335,9 +1411,13 @@ jobs:
   # has no way to arrive with. Published so a house does not build a broker the
   # first time somebody links a lock.
   broker:
-    needs: changes
+    needs: [changes, polaris-pick]
     if: ${{ needs.changes.outputs.broker == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
-    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+    runs-on: ${{ needs.polaris-pick.outputs.vm_label || 'ubuntu-latest' }}
     timeout-minutes: 45
     outputs:
       digest: ${{ steps.build.outputs.digest }}
@@ -1377,9 +1457,13 @@ jobs:
   # private until somebody changes its visibility by hand - which no install
   # could pull until they did. ghcr-prune.yml keeps what that tag names.
   dnsblock:
-    needs: changes
+    needs: [changes, polaris-pick]
     if: ${{ needs.changes.outputs.dnsblock == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
-    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+    runs-on: ${{ needs.polaris-pick.outputs.vm_label || 'ubuntu-latest' }}
     timeout-minutes: 45
     outputs:
       digest: ${{ steps.build.outputs.digest }}
@@ -1415,9 +1499,13 @@ jobs:
   # dnsblock job. A box that has not pulled it yet starts sessions on the stock
   # Node image and fetches this one behind them (lib/agents/session-image.ts).
   session:
-    needs: changes
+    needs: [changes, polaris-pick]
     if: ${{ needs.changes.outputs.session == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
-    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+    runs-on: ${{ needs.polaris-pick.outputs.vm_label || 'ubuntu-latest' }}
     timeout-minutes: 60
     outputs:
       digest: ${{ steps.build.outputs.digest }}
@@ -1450,9 +1538,13 @@ jobs:
   # that writes the configuration Polaris renders. Into the dashboard's package
   # under `latest-service-vpn`, for the reason given on the dnsblock job.
   vpn:
-    needs: changes
+    needs: [changes, polaris-pick]
     if: ${{ needs.changes.outputs.vpn == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
-    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+    runs-on: ${{ needs.polaris-pick.outputs.vm_label || 'ubuntu-latest' }}
     timeout-minutes: 45
     outputs:
       digest: ${{ steps.build.outputs.digest }}
@@ -1486,9 +1578,13 @@ jobs:
   # build a video pipeline the first time somebody asks a camera to watch for
   # people.
   vision:
-    needs: changes
+    needs: [changes, polaris-pick]
     if: ${{ needs.changes.outputs.vision == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
-    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+    runs-on: ${{ needs.polaris-pick.outputs.vm_label || 'ubuntu-latest' }}
     timeout-minutes: 45
     outputs:
       digest: ${{ steps.build.outputs.digest }}
@@ -1531,9 +1627,13 @@ jobs:
   # from a button. Heavier than the rest - it carries onnxruntime and the model
   # weights - and rebuilt only when its own directory changes.
   face:
-    needs: changes
+    needs: [changes, polaris-pick]
     if: ${{ needs.changes.outputs.face == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
-    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+    runs-on: ${{ needs.polaris-pick.outputs.vm_label || 'ubuntu-latest' }}
     timeout-minutes: 45
     outputs:
       digest: ${{ steps.build.outputs.digest }}
@@ -1588,9 +1688,13 @@ jobs:
   # run red (`held-back`), so the next one measures from the last run that
   # published everything.
   tag:
-    needs: [changes, dashboard-checks, dashboard-ci, web, app-bundles, guard, hytale, relay, matter, broker, dnsblock, session, vpn, vision, face, tunnel-manifest, integrity]
+    needs: [changes, dashboard-checks, dashboard-ci, web, app-bundles, guard, hytale, relay, matter, broker, dnsblock, session, vpn, vision, face, tunnel-manifest, integrity, polaris-pick]
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+    runs-on: ${{ needs.polaris-pick.outputs.vm_label || 'ubuntu-latest' }}
     timeout-minutes: 10
     env:
       # 'true' when the suites covering that image passed or had nothing to cover.
@@ -1879,9 +1983,9 @@ jobs:
           gh release upload app-catalog -R "$GITHUB_REPOSITORY" --clobber ai-providers.json.sig
 
   integrity:
-    needs: [web, dashboard-checks, dashboard-ci]
+    needs: [web, dashboard-checks, dashboard-ci, polaris-pick]
     if: ${{ !cancelled() && needs.web.result == 'success' && (needs.dashboard-checks.result == 'success' || needs.dashboard-checks.result == 'skipped') && (needs.dashboard-ci.result == 'success' || needs.dashboard-ci.result == 'skipped') && (github.event_name != 'workflow_dispatch' || !inputs.dry_run) }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ needs.polaris-pick.outputs.vm_label || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: write
