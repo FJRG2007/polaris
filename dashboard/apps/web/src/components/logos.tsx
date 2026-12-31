@@ -18,6 +18,7 @@ import { SPEECH_PROVIDER_SEEDS } from "@/lib/integrations/speech-providers";
 import * as models from "./model-marks";
 import * as email from "./email-marks";
 import { PROVIDER_LOGO_FILES } from "./provider-logo-files";
+import { isChatgptPlanProvider, isClaudePlanProvider } from "@/lib/polar/chatgpt-plan/accounts";
 import themed from "./agent-logo.module.css";
 
 /** The Models catalog, keyed by its integration slug. Kept as a map because that
@@ -472,6 +473,8 @@ const MAKER_ALIASES: Record<string, string> = {
     "together-ai": "togetherai",
     "google-ai-studio": "google-ai",
     "aws-bedrock": "amazon-bedrock",
+    // OpenCode Zen's free tier.
+    "opencode-free": "opencode",
     coherelabs: "cohere",
     novita: "novita-ai",
     nanogpt: "nano-gpt",
@@ -493,6 +496,9 @@ const MAKER_ALIASES: Record<string, string> = {
  *  maker prefix is not always (`Qwen/...`, `MiniMaxAI/...`, `~google/...`). */
 function logoKey(slug: string): string {
     const key = slug.toLowerCase().replace(/^~/, "");
+    // A plan's provider id carries the account it is, one mark for all of them.
+    if (isClaudePlanProvider(key)) return "anthropic";
+    if (isChatgptPlanProvider(key)) return "openai";
     return MAKER_ALIASES[key] ?? key;
 }
 

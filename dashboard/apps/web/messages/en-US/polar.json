@@ -361,8 +361,6 @@
         "payer": "Pays with",
         "own": "Your key, personal",
         "instance": "Shared by this Polaris",
-        "signin": "Agent sign-in",
-        "signinReason": "Sign-ins only run inside Code sessions; Polar uses API keys.",
         "manage": "Manage AI providers",
         "noReasoning": "This model has one fixed level",
         "search": "Find a model",
@@ -381,6 +379,32 @@
         "bedrockListUnreadable": "This key cannot list its models, so this list may include some your account cannot call. Allow bedrock:ListFoundationModels and bedrock:ListInferenceProfiles for it.",
         "onlyProvider": "Only {name}",
         "showAll": "Show all",
+        "providers": "Providers",
+        "allProviders": "All providers",
+        "favorites": "Favorites",
+        "noFavorites": "No favorites yet. Star a model to keep it here.",
+        "star": "Add {model} to favorites",
+        "unstar": "Remove {model} from favorites",
+        "allOf": "All {count, number} models",
+        "sortBy": "Sort by",
+        "sorts": {
+            "suggested": "Suggested",
+            "newest": "Newest",
+            "cheapest": "Cheapest",
+            "context": "Largest context"
+        },
+        "filters": {
+            "reasoning": "Reasoning",
+            "images": "Reads images",
+            "free": "Free"
+        },
+        "facts": {
+            "included": "Included",
+            "reasoning": "Thinks before answering",
+            "images": "Reads images",
+            "context": "Reads up to {count} tokens at once",
+            "price": "Price per million tokens: read / written"
+        },
         "browse": "Browse models"
     },
     "intelligence": {

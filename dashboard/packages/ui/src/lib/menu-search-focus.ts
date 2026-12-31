@@ -35,6 +35,14 @@ export const MENU_SEARCH_FIELD_ATTRIBUTE = "data-menu-search-field";
 export const MENU_OPTION_SELECTOR =
     "[role='menuitem']:not([data-disabled]), [role='menuitemcheckbox']:not([data-disabled]), [role='menuitemradio']:not([data-disabled])";
 
+/** What a menu's own controls mark themselves with - a filter above the list,
+ *  the providers down its side - so tab reaches them while the arrows and enter
+ *  keep to the options. */
+export const MENU_CONTROL_ATTRIBUTE = "data-menu-control";
+
+/** Every stop of the tab key: the options, and the controls around them. */
+export const MENU_STOP_SELECTOR = `${MENU_OPTION_SELECTOR}, [${MENU_CONTROL_ATTRIBUTE}]:not(:disabled)`;
+
 /**
  * The handler a menu surface puts on its own focus.
  *
@@ -133,7 +141,7 @@ export function tabThroughMenu(event: KeyboardEvent<HTMLElement>): void {
     const field = surface.querySelector<HTMLElement>(`[${MENU_SEARCH_FIELD_ATTRIBUTE}]`);
     const stops = [
         ...(field ? [field] : []),
-        ...surface.querySelectorAll<HTMLElement>(MENU_OPTION_SELECTOR)
+        ...surface.querySelectorAll<HTMLElement>(MENU_STOP_SELECTOR)
     ];
     const at = stops.indexOf(document.activeElement as HTMLElement);
     // Nothing to step to: left to the menu, as before.

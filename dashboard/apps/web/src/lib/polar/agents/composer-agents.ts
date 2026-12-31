@@ -26,6 +26,7 @@ import { chatgptPlanAccountListings } from "@/lib/agents/plan-models";
 import { nativeModelsFor } from "@/lib/agents/native-models-service";
 import { polarCatalogue } from "@/lib/polar/models";
 import type { SourceProblem } from "@/lib/polar/source-problems";
+import { modelFacts, type ModelFacts } from "@/lib/polar/model-facts";
 import type { AgentOption } from "@/lib/agents/agent-readiness";
 import {
     accountModelsKey,
@@ -68,6 +69,7 @@ export interface ComposerModel {
     readonly provider: string;
     readonly model: string;
     readonly name: string;
+    readonly facts?: ModelFacts;
 }
 
 export interface ComposerAgent {
@@ -143,7 +145,12 @@ function toolCatalogue(): Promise<ComposerModel[]> {
     const models = Promise.all(
         providers.map((provider) =>
             latestCatalogModels(provider, MODELS_PER_PROVIDER).then((rows) =>
-                rows.map((model) => ({ provider, model: model.modelId, name: model.name }))
+                rows.map((model) => ({
+                    provider,
+                    model: model.modelId,
+                    name: model.name,
+                    facts: modelFacts({ ...model, inputs: model.inputModalities })
+                }))
             )
         )
     ).then((lists) => lists.flat());
