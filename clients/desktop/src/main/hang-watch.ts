@@ -10,6 +10,13 @@
  * with no `main-back` after it, and the next line a `start`, is a main process
  * that never recovered.
  *
+ * Both lines carry `task=`, the unit of work that held the thread when it was
+ * found stuck (`current-task.ts`), and `last=`, the last one before it that took
+ * a while. `task=none` is time spent outside every named unit, which does not
+ * clear the app's own code: after an `await`, a callback nothing names (sockets
+ * accepted by a server, responses, file streams, `webRequest`, protocols, menus),
+ * Electron or Chromium themselves, or collecting memory.
+ *
  * A watcher that was itself paused - the computer asleep - starts its count
  * over instead of calling the main process stuck.
  *
@@ -20,6 +27,7 @@
  */
 
 import { Worker } from "node:worker_threads";
+import { TASK_NAME_BYTES, TASK_SLOTS, taskBuffer } from "./current-task";
 
 /** How often the main process bumps the counter, and the watcher reads it. */
 export const HANG_BEAT_MS = 1_000;
@@ -29,6 +37,9 @@ export const HANG_STUCK_MS: readonly number[] = [5_000, 30_000, 120_000, 600_000
 
 export interface HangWatchData {
     readonly shared: SharedArrayBuffer;
+    readonly tasks: SharedArrayBuffer;
+    readonly slots: { readonly current: number; readonly last: number; };
+    readonly nameBytes: number;
     readonly file: string;
     readonly beatMs: number;
     readonly steps: readonly number[];
@@ -38,13 +49,18 @@ export interface HangWatchData {
 export const HANG_WATCH_SOURCE = `
 const { workerData } = require("node:worker_threads");
 const { appendFile } = require("node:fs/promises");
-const { shared, file, beatMs, steps } = workerData;
+const { shared, tasks, slots, nameBytes, file, beatMs, steps } = workerData;
 const counter = new Int32Array(shared);
 let beat = Atomics.load(counter, 0);
 let movedAt = Date.now();
 let lookedAt = movedAt;
 let reported = 0;
-const write = (event, ms) => appendFile(file, new Date().toISOString() + " " + event + " ms=" + Math.round(ms) + "\\n").catch(() => undefined);
+let blamed = "";
+const nameAt = (offset) => {
+    const length = Math.min(Atomics.load(new Int32Array(tasks, offset, 1), 0), nameBytes);
+    return length > 0 ? Buffer.from(new Uint8Array(tasks, offset + 4, length).slice()).toString("latin1") : "none";
+};
+const write = (event, ms) => appendFile(file, new Date().toISOString() + " " + event + " ms=" + Math.round(ms) + blamed + "\\n").catch(() => undefined);
 setInterval(() => {
     const now = Date.now();
     const paused = now - lookedAt > beatMs * 3;
@@ -64,6 +80,7 @@ setInterval(() => {
     const next = steps[reported];
     if (next === undefined || now - movedAt < next) return;
     reported += 1;
+    blamed = " task=" + nameAt(slots.current) + " last=" + nameAt(slots.last);
     write("main-stuck", now - movedAt);
 }, beatMs);
 `;
@@ -84,7 +101,7 @@ export function startHangWatch(file: string, beatMs: number = HANG_BEAT_MS, step
     const counter = new Int32Array(shared);
     let worker: Worker;
     try {
-        worker = new Worker(HANG_WATCH_SOURCE, { eval: true, workerData: { shared, file, beatMs, steps: [...steps] } satisfies HangWatchData });
+        worker = new Worker(HANG_WATCH_SOURCE, { eval: true, workerData: { shared, tasks: taskBuffer, slots: TASK_SLOTS, nameBytes: TASK_NAME_BYTES, file, beatMs, steps: [...steps] } satisfies HangWatchData });
     } catch {
         return null;
     }
