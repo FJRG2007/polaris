@@ -43,6 +43,7 @@ const setWafRuleAction = vi.fn(
 );
 const getWafRuleAction = vi.fn(async () => ({ rule: held, inherited: null, tor: null }));
 
+vi.mock("@/app/(app)/firewall/test-actions", () => ({}));
 vi.mock("../../src/app/(app)/apps/deploy/restore-actions", () => ({
     listHistoryAction: async () => ({ points: [] }),
     restoreHistoryAction: async () => ({})

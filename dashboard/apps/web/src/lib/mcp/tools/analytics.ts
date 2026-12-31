@@ -15,7 +15,7 @@ import { scopeFor } from "@polaris/auth";
 import * as reports from "@/lib/analytics-reports";
 import { readAnalytics } from "@/lib/analytics-service";
 import { crawlersReport } from "@/lib/analytics-crawlers";
-import { seesPolarisSite } from "@/app/(app)/analytics/reader";
+import { seesPolarisSite } from "@/app/(app)/analytics/own-site";
 import { siteOptionsFor } from "@/app/(app)/analytics/site-options";
 import { siteAccess, type SiteAccess } from "@/app/(app)/analytics/site-access";
 import { McpRefusal, defineMcpTool, type McpCaller, type McpTool } from "../protocol";

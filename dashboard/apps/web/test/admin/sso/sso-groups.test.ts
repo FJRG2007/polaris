@@ -21,6 +21,7 @@ const orgs = { removeOrgMember: vi.fn(), removeTeamMember: vi.fn(), setOrgMember
 const assertRoom = vi.fn(async () => undefined);
 const recordAudit = vi.fn();
 
+vi.mock("server-only", () => ({}));
 vi.mock("@polaris/db", () => ({ prisma: db }));
 vi.mock("@polaris/auth", () => ({ markPrincipalsMoved: vi.fn() }));
 vi.mock("@/lib/audit-service", () => ({ recordAudit }));

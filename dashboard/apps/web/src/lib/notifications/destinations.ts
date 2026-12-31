@@ -27,7 +27,11 @@ import { forgetDestination } from "./preferences";
 import { LISTED_SCAN_LIMIT, listEntryKey } from "@/lib/list-entry";
 import { wordsFor } from "./notice-words";
 import { deliveryText } from "./delivery-words";
-import { visibleProjectIds, visibleProjectPage } from "@/lib/deploy-project-access";
+import type { visibleProjectPage } from "@/lib/deploy-project-access";
+
+/** Loaded when a destination is limited to projects: every notice passes through this
+ *  module, and the rules on projects bring most of the server with them. */
+const projectAccess = () => import("@/lib/deploy-project-access");
 
 /** A destination as the UI sees it. Never carries the target itself. */
 export interface DestinationView {
@@ -110,7 +114,7 @@ async function projectNames(
     ids: readonly string[]
 ): Promise<ReadonlyMap<string, string>> {
     if (ids.length === 0) return new Map();
-    const open = new Set(await visibleProjectIds(userId));
+    const open = new Set(await (await projectAccess()).visibleProjectIds(userId));
     const rows = await prisma.project.findMany({
         where: { id: { in: ids.filter((id) => open.has(id)) } },
         select: { id: true, name: true }
@@ -119,7 +123,8 @@ async function projectNames(
 }
 
 /** The projects an account can keep a destination to, a page at a time. */
-export const alertProjects: typeof visibleProjectPage = (...asked) => visibleProjectPage(...asked);
+export const alertProjects: typeof visibleProjectPage = async (...asked) =>
+    (await projectAccess()).visibleProjectPage(...asked);
 
 /**
  * Send a destination alerts about these projects only, or about all of them when
@@ -138,7 +143,7 @@ export async function setDestinationProjects(
     if (!row) return false;
     const added = projectIds.filter((one) => !row.projectIds.includes(one));
     if (added.length > 0) {
-        const open = new Set(await visibleProjectIds(userId));
+        const open = new Set(await (await projectAccess()).visibleProjectIds(userId));
         if (added.some((one) => !open.has(one))) return false;
     }
     await prisma.notificationDestination.updateMany({

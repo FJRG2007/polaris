@@ -57,6 +57,8 @@ none) run $W ;;
 deaf) echo '{"log-driver":"local"}' > "$F"; touch "$M/deaf"; start; run $W ;;
 old-engine) touch "$M/old-engine"; start; run $W ;;
 esac
+# The engine hears a HUP between two of its naps: let the last one be heard.
+sleep 0.5
 [ -e "$M/pid" ] && kill "$(cat "$M/pid")"
 echo "file=$(jq -c . "$F" 2>/dev/null)"
 echo "live=$(cat "$M/live")"
