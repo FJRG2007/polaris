@@ -12,7 +12,7 @@
  */
 
 import type { PermissionRule } from "@/lib/polar/agents/permissions";
-import { prisma, type Prisma } from "@polaris/db";
+import { prisma, Prisma } from "@polaris/db";
 import { applyTaskTool, storedTodos } from "@/lib/agents/session-asks";
 import { touchSession } from "./session-live";
 import { createdSessionBranch } from "./session-branch";
@@ -657,6 +657,132 @@ export async function reopenSessionRecord(sessionId: string): Promise<boolean> {
         }
     });
     return updated.count > 0;
+}
+
+/** What a session is told about the agent it changes to. */
+export interface SessionAgentChange {
+    readonly cli: string;
+    readonly accountId: string | null;
+    readonly useMachineLogin: boolean;
+    readonly modelChoice: core.SessionModelChoice | null;
+}
+
+/** Everything on the record that belongs to the agent it has rather than to the
+ *  session: put back whole when the change does not go through. */
+const AGENT_FIELDS = {
+    cli: true,
+    command: true,
+    accountId: true,
+    useMachineLogin: true,
+    modelProvider: true,
+    model: true,
+    modelPayer: true,
+    permissionMode: true,
+    effort: true,
+    surface: true,
+    state: true,
+    detail: true,
+    tokenHash: true,
+    vendorSessionId: true,
+    transcriptPath: true,
+    transcriptFile: true,
+    transcriptOffset: true,
+    contextTokens: true,
+    contextModel: true,
+    limitSeq: true,
+    limitWaitUntil: true,
+    limitRetries: true,
+    turnFailedAt: true,
+    lastEventAt: true,
+    lastEventSeq: true,
+    lastAliveAt: true,
+    startedAt: true
+} as const satisfies Prisma.AgentSessionSelect;
+
+/** The record as it was before a change of agent. Opaque to callers. */
+export type SessionAgentBefore = Prisma.AgentSessionGetPayload<{ select: typeof AGENT_FIELDS }> & {
+    readonly todos: Prisma.JsonValue;
+    readonly contextUsage: Prisma.JsonValue;
+};
+
+/**
+ * Give a live session another agent on its record: the same thread, branch and
+ * machine, with nothing left of the last agent's own conversation, limits or
+ * settings, and a new reporting token - the outgoing agent's last hooks are
+ * refused rather than recorded as the new one's. Null when the session ended or
+ * somebody else changed it first, so two presses never start two agents.
+ */
+export async function changeSessionAgent(
+    sessionId: string,
+    change: SessionAgentChange
+): Promise<{ session: SessionView; token: string; before: SessionAgentBefore } | null> {
+    const before = await prisma.agentSession.findUnique({
+        where: { id: sessionId },
+        select: { ...AGENT_FIELDS, todos: true, contextUsage: true }
+    });
+    if (!before) return null;
+    const token = generateToken();
+    const changed = await prisma.agentSession.updateMany({
+        where: {
+            id: sessionId,
+            state: { notIn: ["stopped", "failed", "queued"] },
+            cli: before.cli,
+            tokenHash: before.tokenHash
+        },
+        data: {
+            cli: change.cli,
+            command: null,
+            accountId: change.accountId,
+            useMachineLogin: change.useMachineLogin,
+            modelProvider: change.modelChoice?.provider ?? null,
+            model: change.modelChoice?.model ?? null,
+            modelPayer: change.modelChoice?.payer ?? null,
+            // The last agent's own words for how it asks and how hard it thinks.
+            permissionMode: null,
+            effort: null,
+            surface: "terminal",
+            state: "starting",
+            detail: "",
+            tokenHash: hashToken(token),
+            vendorSessionId: null,
+            transcriptPath: null,
+            transcriptFile: null,
+            transcriptOffset: null,
+            contextTokens: null,
+            contextModel: null,
+            contextUsage: Prisma.DbNull,
+            todos: Prisma.DbNull,
+            limitSeq: null,
+            limitWaitUntil: null,
+            limitRetries: 0,
+            turnFailedAt: null,
+            lastEventAt: null,
+            lastEventSeq: null,
+            lastAliveAt: null,
+            startedAt: new Date()
+        }
+    });
+    if (changed.count === 0) return null;
+    const session = await sessionViewById(sessionId);
+    return session ? { session, token, before } : null;
+}
+
+/** Undo `changeSessionAgent` for a session whose old agent is still running. */
+export async function restoreSessionAgent(
+    sessionId: string,
+    token: string,
+    before: SessionAgentBefore
+): Promise<void> {
+    const { todos, contextUsage, ...rest } = before;
+    await prisma.agentSession.updateMany({
+        where: { id: sessionId, tokenHash: hashToken(token) },
+        data: {
+            ...rest,
+            todos: (todos as Prisma.InputJsonValue | null) ?? Prisma.DbNull,
+            contextUsage: (contextUsage as Prisma.InputJsonValue | null) ?? Prisma.DbNull
+        }
+    });
+    touchSession(sessionId);
 }
 
 /**

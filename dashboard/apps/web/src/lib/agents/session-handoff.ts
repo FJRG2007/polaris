@@ -23,6 +23,12 @@ export const HANDOFF_PREFIX = "<polaris-handoff";
 export const RESUME_REFUSED_NOTICE =
     "The agent could not reopen this conversation, so it was given a summary of it.";
 
+/** The line a thread shows where another agent took over (translated in
+ *  `words.ts`). */
+export function switchedNotice(from: string, to: string): string {
+    return `Switched from ${from} to ${to}.`;
+}
+
 const HANDOFF_BLOCK = /^\s*<polaris-handoff[^>]*>[\s\S]*?<\/polaris-handoff>\s*/;
 
 /**

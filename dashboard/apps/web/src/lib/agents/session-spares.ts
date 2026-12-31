@@ -36,7 +36,6 @@ import * as core from "@polaris/core";
 import { prisma } from "@polaris/db";
 import { Readable } from "node:stream";
 import { randomUUID } from "node:crypto";
-import { shellQuote } from "./session-hooks";
 import * as commands from "./session-commands";
 import { totalCeiling } from "./session-capacity";
 import { startContainer } from "./session-container";
@@ -257,10 +256,7 @@ export async function claimSpare(
     env: Record<string, string>
 ): Promise<boolean> {
     const name = commands.sessionContainerName(target.id);
-    const body = Object.entries(env)
-        .map(([key, value]) => `${key}=${shellQuote(value)}`)
-        .join("\n");
-    const bytes = Buffer.from(`${body}\n`, "utf8");
+    const bytes = Buffer.from(commands.claimFileBody(env), "utf8");
     try {
         return await withContainerPorts(target.hostId, async (ports) => {
             if ((await containerState(ports, name)) !== "running" || !ports.writeFile) return false;
