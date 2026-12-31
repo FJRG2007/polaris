@@ -251,6 +251,7 @@ describe("the work Polaris runs on a schedule", () => {
             // Two passes would each remove the same volume, and the one that lost
             // would fail on a volume the other already took.
             "leftover-volumes",
+            "log-drains",
             // Two passes over one mailbox is two IMAP sessions per account,
             // which is how a client gets rate limited by the large services -
             // and sending a queued message twice is the one thing the outgoing
@@ -309,6 +310,8 @@ describe("the work Polaris runs on a schedule", () => {
             "router-alerts",
             // Two passes would rewrite the same router, each inside the other's undo window.
             "router-device-policies",
+            // Two passes would send the same recommendation twice.
+            "router-recommendations",
             // Two passes would each create the same missing Wi-Fi network.
             "router-saved-wifi",
             // Two runners would announce the same dish outage twice.
@@ -324,8 +327,11 @@ describe("the work Polaris runs on a schedule", () => {
             "server-standby",
             // Two passes would run the same fix on the same server at once.
             "server-templates",
+            "server-watchdog",
             // Two passes would both see the same streak and both add a copy.
             "service-autoscale",
+            // Two passes would each tell the same crash.
+            "service-crashes",
             // Two passes would both stop the same container, and the one that
             // lost would fail on a container the other had already halted.
             "service-desired-state",

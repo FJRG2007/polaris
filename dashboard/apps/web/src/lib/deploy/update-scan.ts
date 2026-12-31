@@ -31,6 +31,9 @@ export const updateCheckSchema = z.object({
     behindBy: z.number().int().nonnegative().nullable().default(null),
     branch: z.string().nullable().default(null),
     compareUrl: z.string().nullable().default(null),
+    /** The digest a deploy was already started for: one that failed is not tried
+     *  again until the next version. */
+    tried: z.string().nullable().default(null),
     checkedAt: z.string(),
     error: z.string().nullable().default(null)
 });
@@ -68,7 +71,7 @@ export function splitImageRef(ref: string): { image: string; tag: string } | nul
 }
 
 /** The image a service runs from, when it runs from one. */
-function imageRefOf(app: { sourceType: string; sourceConfig: string }): string | null {
+export function imageRefOf(app: { sourceType: string; sourceConfig: string }): string | null {
     if (app.sourceType !== "image") return null;
     try {
         const source = JSON.parse(app.sourceConfig) as { imageRef?: unknown };
@@ -99,7 +102,8 @@ export async function checkService(
                 image: ref,
                 // A release seen for the first time is taken to run what its tag is now.
                 baseline: prior ? (prior.baseline ?? latest) : latest,
-                latest
+                latest,
+                tried: prior?.tried ?? null
             });
         } catch {
             return updateCheckSchema.parse({
@@ -108,6 +112,7 @@ export async function checkService(
                 image: ref,
                 baseline: prior?.baseline ?? null,
                 latest: prior?.latest ?? null,
+                tried: prior?.tried ?? null,
                 // i18n-ignore stored with the scan, written once in the default language
                 error: "The registry could not be read, so this was not checked."
             });
@@ -124,6 +129,25 @@ export async function checkService(
     });
 }
 
+/** Deploy the newer image for a service that asked for it. Answers the digest that was
+ *  tried, or what it was when nothing was started. */
+async function followImage(
+    app: { id: string; updateImage: boolean; environment: { project: { ownerId: string } } },
+    check: UpdateCheck
+): Promise<string | null> {
+    if (!app.updateImage || check.kind !== "image" || !hasUpdate(check) || check.tried === check.latest)
+        return check.tried;
+    try {
+        const { deployApplication } = await import("@/lib/deploy-service");
+        await deployApplication(app.id, app.environment.project.ownerId, null, { trigger: "image" });
+        return check.latest;
+    } catch (error) {
+        // Moving to another server, or being copied: the next pass asks again.
+        console.warn(`polaris: ${app.id} could not follow its image yet:`, error);
+        return check.tried;
+    }
+}
+
 /**
  * Check every running service, one after another, and store what was found.
  *
@@ -137,7 +161,15 @@ export async function scanServiceUpdates(
 ): Promise<{ checked: number; updates: number }> {
     const apps = await prisma.application.findMany({
         where: { currentDeploymentId: { not: null }, desiredState: "running" },
-        select: { id: true, sourceType: true, sourceConfig: true, currentDeploymentId: true, updateCheck: true }
+        select: {
+            id: true,
+            sourceType: true,
+            sourceConfig: true,
+            currentDeploymentId: true,
+            updateCheck: true,
+            updateImage: true,
+            environment: { select: { project: { select: { ownerId: true } } } }
+        }
     });
     const asked = new Map<string, Promise<string | null>>();
     const readOnce = (image: string, tag: string): Promise<string | null> => {
@@ -162,6 +194,7 @@ export async function scanServiceUpdates(
         if (!next) continue;
         checked += 1;
         if (hasUpdate(next)) updates += 1;
+        next.tried = await followImage(app, next);
         await prisma.application.update({ where: { id: app.id }, data: { updateCheck: JSON.stringify(next) } });
     }
     return { checked, updates };

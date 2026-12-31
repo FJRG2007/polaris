@@ -8,12 +8,14 @@
  */
 
 import { prisma } from "@polaris/db";
+import { crashingServices } from "@/lib/service-crashes/service";
 import { projectAccess } from "../deploy-project-access";
 import { listActiveTunnelDomains } from "./tunnel-domains";
 import {
     FAILED_CRON_STATUSES,
     FAILED_DEPLOY_STATUSES,
     attentionReasons,
+    type AttentionReason,
     type ServiceAttention
 } from "./attention";
 
@@ -40,7 +42,7 @@ export interface EnvironmentGlance {
         createdAt: string;
     } | null;
     /** Services that need a look, and why. */
-    attention: { applicationId: string; service: string; reasons: string[] }[];
+    attention: { applicationId: string; service: string; reasons: AttentionReason[] }[];
 }
 
 /** Whether each service needs a look (see `attention.ts`), three queries for all of them. */
@@ -51,7 +53,7 @@ export async function serviceAttention(
     if (appIds.length === 0) return result;
     const ids = [...appIds];
 
-    const [latest, down, crons] = await Promise.all([
+    const [latest, down, crons, crashing] = await Promise.all([
         // The newest deployment of each service - one row each.
         prisma.deployment.findMany({
             where: { deployableType: "application", deployableId: { in: ids } },
@@ -75,11 +77,17 @@ export async function serviceAttention(
                 lastStatus: { in: [...FAILED_CRON_STATUSES] }
             },
             select: { applicationId: true }
-        })
+        }),
+        crashingServices(ids)
     ]);
 
     for (const id of ids)
-        result.set(id, { deployFailed: false, domainDown: false, cronFailing: false });
+        result.set(id, {
+            deployFailed: false,
+            domainDown: false,
+            cronFailing: false,
+            crashing: crashing.has(id)
+        });
     for (const row of latest) {
         const entry = result.get(row.deployableId);
         if (entry && FAILED_DEPLOY_STATUSES.includes(row.status)) entry.deployFailed = true;

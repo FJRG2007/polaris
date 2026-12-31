@@ -67,8 +67,8 @@ export async function scopeValues(
  * which the editor flags as waiting for a value.
  */
 export async function copyScopeValues(
-    from: { scopeType: "application" | "environment"; scopeId: string },
-    to: { scopeType: "application" | "environment"; scopeId: string },
+    from: { scopeType: "application" | "environment" | "file"; scopeId: string },
+    to: { scopeType: "application" | "environment" | "file"; scopeId: string },
     options: { secrets?: boolean } = {}
 ): Promise<{ copied: number; withheld: string[] }> {
     const [rows, existing] = await Promise.all([

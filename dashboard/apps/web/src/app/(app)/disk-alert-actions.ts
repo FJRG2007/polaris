@@ -16,6 +16,7 @@ import { runScheduledJob } from "@/lib/cron/scheduler";
 import { requireAdmin, requireUser, sessionCan, type SessionUser } from "@/lib/session";
 import type { DiskFinding } from "@/lib/disk-health/assess";
 import { lastDiskHealth } from "@/lib/disk-health/service";
+import { canRepair, scheduleRepair } from "@/lib/disk-health/repair";
 import { worstLevel } from "@/lib/disk-health/assess";
 import { actionSentence, findingSentence, type OwnCopy } from "@/lib/disk-health/words";
 import { copyOwnDataNow, ownDataOffsite } from "@/lib/backups/own-protection";
@@ -99,6 +100,8 @@ export interface DiskHealthAlert {
     readonly action: string;
     /** Whether this reader may start the copy (the Backups app is admin-only). */
     readonly canBackup: boolean;
+    /** Whether restarting it with a full check would mend what is wrong. */
+    readonly canRepair: boolean;
 }
 
 /** The machines whose disks are failing, as last read. Empty for who cannot act on it. */
@@ -130,7 +133,8 @@ export async function diskHealthAction(): Promise<DiskHealthAlert[]> {
             // The same sentence the notice carries: the local machine's own
             // data is copied by Polaris, a server's is not.
             action: actionSentence(t, level, ownCopy(one.machine, one.backupAt)),
-            canBackup: user.isAdmin
+            canBackup: user.isAdmin,
+            canRepair: canRepair(one.findings)
         };
     });
 }
@@ -156,4 +160,26 @@ export async function copyOwnDataAction(): Promise<{
         metadata: { offsite: result.offsite }
     });
     return { started: true, offsite: result.offsite };
+}
+
+/** Restart a server so its file systems are mended before anything uses them. */
+export async function repairDiskAction(machine: string): Promise<{ error?: string }> {
+    const user = await manager();
+    const t = await getTranslations("components");
+    if (!user) return { error: t("diskAlert.notAllowed") };
+    const parsed = machineSchema.safeParse(machine);
+    const reading = parsed.success
+        ? (await lastDiskHealth()).find((one) => one.machine === parsed.data)
+        : undefined;
+    if (!reading) return { error: t("diskAlert.unknownServer") };
+    if (!canRepair(reading.findings)) return { error: t("diskHealth.repair.notNow") };
+    const answer = await scheduleRepair(reading.machine);
+    if (answer !== "scheduled") return { error: t(`diskHealth.repair.${answer}`) };
+    await recordAudit({
+        actorId: user.id,
+        action: "server.disk-health.repair",
+        targetType: "host",
+        targetId: reading.machine
+    });
+    return {};
 }

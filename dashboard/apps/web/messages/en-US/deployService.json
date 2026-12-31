@@ -18,7 +18,8 @@
     "attention": {
         "deployFailed": "The last deploy failed",
         "domainDown": "An address is down",
-        "cronFailing": "A scheduled job is failing"
+        "cronFailing": "A scheduled job is failing",
+        "crashing": "It keeps stopping"
     },
     "panel": {
         "removalPending": "Removal pending",
@@ -65,6 +66,7 @@
         "status": "Status: {status}",
         "history": "History",
         "builtOn": " - built on {machine}",
+        "viaImage": " - new version of its image",
         "viaPromotion": " - promoted from another environment",
         "viaMove": " - moved from another server"
     },
@@ -88,6 +90,7 @@
         "rollBack": "Roll back to this version",
         "redeploy": "Redeploy",
         "deployLatest": "Deploy latest source",
+        "rebuild": "Rebuild without cache",
         "unpin": "Stop keeping this version",
         "pin": "Keep this version",
         "stopTraffic": "Stop sending {percent}% of traffic here",
@@ -115,6 +118,14 @@
         "started": "{who} started it",
         "stopped": "{who} stopped it",
         "stoppedUnasked": "{who} stopped it: it was running although it was set to stopped",
+        "crashed": {
+            "memory": "It ran out of memory and stopped",
+            "error": "It stopped with an error",
+            "killed": "It was ended by force",
+            "stopped": "Something on the server stopped it",
+            "finished": "The program finished by itself",
+            "unknown": "It stopped unexpectedly"
+        },
         "resumed": "{who} set it back to running: it was stopped for failing to start and is up again",
         "tornDown": "{who} tore down the running deployment",
         "duplicated": "{who} duplicated it",
@@ -338,7 +349,13 @@
         "containerPortShort": "The port the app listens on inside its container. Blank detects it from the image.",
         "portInvalid": "Enter a port from 1 to 65535.",
         "buildShort": "Detected from the repository. Fill one in only to override it.",
-        "autoDeployShort": "Deploy each push to the branch, filtered by commit or path.",
+        "autoDeployShort": "Deploy each push to a branch, or each new tag.",
+        "follow": "Deploy on",
+        "followPush": "Each push",
+        "followTags": "New tags",
+        "tagPattern": "Tags",
+        "tagPatternHint": "* stands for anything and ! leaves tags out, as in v* !*-rc*. The highest version is deployed, so v1.9 never replaces v2.0.",
+        "tagPatternInvalid": "Enter the tags to follow, such as v*",
         "watchPathsShort": "One glob per line, ! to exclude. Blank means any change.",
         "keepReleasesShort": "Earlier versions keep running, each on its own address.",
         "disableDomainNamed": "Turn off {hostname}",
@@ -396,6 +413,9 @@
         "hint": "Move the service to another connected server while it keeps running. Its files are copied first, and it only stops for the last changes. Connect more servers under Servers.",
         "moveTo": "Move to {server}",
         "fallback": "server",
+        "databaseHint": "Its data is copied while it answers. Whoever connects at the change waits a moment; open transactions start over.",
+        "databaseKept": "After the move it can no longer go back to version {version}.",
+        "databasePort": "Programs outside Polaris reach it on port {port} of {from}. After the move they have to use {to}.",
         "move": {
             "thisServer": "this server",
             "busyDeploy": "This service is being moved to another server. Deploy again once it is there.",
@@ -405,6 +425,14 @@
             "lastFiles": "Stopped on {from} to copy the last changes to {to}",
             "lastFilesHeld": "Copying the last changes to {to}. Visitors wait and none is turned away.",
             "willPause": "It will be down for a moment at the end, while the last changes are copied. With UDP ports {ports} open between {from} and {to}, visitors would wait instead.",
+            "ahead": {
+                "none": "It starts on {to} first and then takes over. Nobody notices.",
+                "waits": "It keeps running while its files are copied. At the end visitors wait a few seconds.",
+                "connections": "It keeps answering while its data is copied. At the end connections wait a few seconds.",
+                "stopped": "It is stopped. Its files go with it and it stays stopped.",
+                "records": "You will have to change the DNS record of {names}.",
+                "replaced": "It gets another free address. {names} stops with the old copy."
+            },
             "undoing": "Putting it back on {from}",
             "progress": "{done} of {total}",
             "settling": "It runs on {to} now. The copy on {from} goes once every address leads to {to}.",
@@ -422,9 +450,12 @@
             "withoutConfirm": "Start without files",
             "problem": {
                 "same-server": "It already runs on that server.",
+                "cluster": "It runs as several containers, or was recovered from an archive on its server. Copy its data into a new database there instead.",
+                "inside": "It lives inside another database and moves with it.",
                 "swarm": "Services on a server cluster cannot be moved while running.",
                 "compose-file": "A service with its own compose file cannot be moved while running.",
                 "neighbors": "It talks to {detail} in a way that only works on one server: a database cluster, or a service with its own compose file.",
+                "no-wait": "It was not moved: whoever arrives during the change would be turned away, because {detail} did not answer the other server. Open UDP ports 52000-52999 there and try again, or stop it first and move it stopped.",
                 "private-path": "It uses services on other servers and {detail} did not answer them. Open UDP ports 52000-52999 there and try again.",
                 "busy": "It is already being moved, or its files are in use. Try again when that ends.",
                 "deploying": "It is being deployed. Try again when that ends.",
@@ -438,6 +469,7 @@
                 "volume-missing": "The volume {detail} is not attached to the running service. Deploy it once and try again.",
                 "still-running": "It did not stop for the last copy.",
                 "release": "It did not start there: {detail}",
+                "other-processor": "The chosen server has another kind of processor, which cannot open these files. Copy the data into a new database there instead.",
                 "unexpected": "Something went wrong. Try again."
             }
         }
@@ -541,6 +573,21 @@
         "deployLatest": "Deploy latest",
         "newerImage": "A newer image is published"
     },
+    "crash": {
+        "restarted": "{count, plural, one {It stopped and started again} other {It stopped # times and is up again}}",
+        "looping": "It keeps stopping: {count, plural, one {once} other {# times}} in a row",
+        "down": "It stopped and did not start again",
+        "last": "Last time {when}.",
+        "memoryLimit": "Change its memory",
+        "reasons": {
+            "memory": "It ran out of memory. Give it more, or find what fills it.",
+            "error": "The program ended with an error (code {code}).",
+            "killed": "Something ended it by force: often the server running short of memory, or a stop that took too long.",
+            "stopped": "Something on the server asked it to stop.",
+            "finished": "The program finished by itself. A service has to keep running.",
+            "unknown": "The reason was not recorded. Its logs may say."
+        }
+    },
     "failure": {
         "failedTitle": "Why it failed",
         "stoppedTitle": "Why it stopped",
@@ -613,6 +660,9 @@
             "networkTwice": "Each network once",
             "networkTooMany": "Up to 8 networks and 8 names each"
         },
+        "image": "Update by itself",
+        "imageShort": "Deploy again when a new version of its image comes out.",
+        "imageHint": "Looked for every half hour under the tag it runs, such as latest or 17. If the new version does not start, the one that is running stays and the next version is tried.",
         "networksShort": "Docker networks on the server it joins on its next deploy.",
         "nameMissing": "Every network needs a name.",
         "noNetworks": "Only its project's own network."
@@ -1034,6 +1084,8 @@
         "description": "Values the Dockerfile reads with ARG, and the stage the build stops at. They stay in the image's history, so keep secrets in Variables.",
         "target": "Target stage",
         "targetPlaceholder": "Last stage",
+        "ownFolder": "Build from its own folder only",
+        "ownFolderHint": "The Dockerfile sees the root directory instead of the whole repository.",
         "name": "Name",
         "value": "Value",
         "add": "Add argument",

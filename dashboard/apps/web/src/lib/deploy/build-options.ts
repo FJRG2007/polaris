@@ -44,6 +44,7 @@ export async function setBuildOptions(
     const current = buildOptionsView(build);
     if (JSON.stringify(current) === JSON.stringify(next)) return false;
     build.targetStage = next.targetStage || undefined;
+    build.ownFolder = next.ownFolder || undefined;
     build.buildArgs = next.args.length > 0 ? Object.fromEntries(next.args.map((row) => [row.key, row.value])) : undefined;
     await prisma.application.update({ where: { id: app.id }, data: { buildConfig: JSON.stringify(build) } });
     return true;

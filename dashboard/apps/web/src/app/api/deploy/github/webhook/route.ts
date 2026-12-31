@@ -28,6 +28,7 @@ import { handleAgentWebhook } from "@/lib/agents/agent-webhook";
 import { isPullFactEvent, onPullFactWebhook } from "@/lib/agents/session-pr-facts";
 import { finishedCheckOf, onChecksFinished } from "@/lib/deploy/ci-wait";
 import { branchFromRef, triggerAutoDeploysForPush } from "@/lib/deploy/push-deploys";
+import { deployTagsOf } from "@/lib/deploy/tag-deploys";
 import { closePullRequestPreview, ensurePullRequestPreview } from "@/lib/deploy/environments";
 import {
     getGithubWebhookSecret,
@@ -299,6 +300,11 @@ export async function POST(request: Request): Promise<Response> {
     const ref = payload.ref;
     if (payload.deleted || typeof repoFullName !== "string" || typeof ref !== "string") {
         return Response.json({ ok: true });
+    }
+
+    // A tag is not a branch: only the services that follow tags look at one.
+    if (ref.startsWith("refs/tags/")) {
+        return Response.json({ deployed: await deployTagsOf(repoFullName) });
     }
 
     const started = await triggerAutoDeploysForPush({

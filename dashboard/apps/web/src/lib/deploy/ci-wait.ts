@@ -27,6 +27,9 @@ import * as activity from "@/lib/activity/activity";
 import { githubAppHandle } from "../github-service";
 import { deployPushedCommit } from "./pushed-commit";
 import { githubTokenForOwner } from "../github-access";
+import { isRepositoryKey } from "../forges/address";
+import { forgeRepository } from "../forges/access";
+import { commitChecks } from "../forges/client";
 
 /** How long a push may wait for its checks before Polaris gives up on it. */
 export const CI_WAIT_TIMEOUT_MS = 2 * 60 * 60 * 1000;
@@ -310,6 +313,7 @@ const waitSelect = {
             lastDeployedSha: true,
             autoDeploy: true,
             waitForCi: true,
+            sourceConfig: true,
             environment: { select: { project: { select: { ownerId: true } } } }
         }
     }
@@ -366,6 +370,22 @@ async function release(row: WaitRow): Promise<boolean> {
     }
 }
 
+/** What CI said about a held commit, asked of whichever server has it. */
+async function checksOf(row: WaitRow) {
+    const ownerId = row.application.environment.project.ownerId;
+    if (isRepositoryKey(row.repoFullName)) {
+        const source = JSON.parse(row.application.sourceConfig || "{}") as { repoUrl?: unknown };
+        const url = typeof source.repoUrl === "string" ? source.repoUrl : "";
+        const repository = await forgeRepository(ownerId, url);
+        if (!repository) return null;
+        return { ...(await commitChecks(repository.forge, repository.path, row.commitSha)), runs: [] };
+    }
+    const [owner, repo] = row.repoFullName.split("/");
+    if (!owner || !repo) return null;
+    const token = await githubTokenForOwner(ownerId, owner);
+    return readCommitChecks(owner, repo, row.commitSha, token);
+}
+
 /**
  * Read the checks of one held push and act on them. `fromEvent` is GitHub saying
  * a check on this commit finished, which is allowed to revive a hold that timed
@@ -390,11 +410,8 @@ export async function settleCiWait(
     // Wait for CI turned off while it waited: it deploys the way a push would.
     if (!app.waitForCi) return release(row);
 
-    const [owner, repo] = row.repoFullName.split("/");
-    if (!owner || !repo) return false;
-    const ownerId = app.environment.project.ownerId;
-    const token = await githubTokenForOwner(ownerId, owner);
-    const read = await readCommitChecks(owner, repo, row.commitSha, token);
+    const read = await checksOf(row);
+    if (!read) return false;
     const ageMs = Date.now() - row.createdAt.getTime();
     const verdict = judgeChecks({
         ...read,

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { strict as assert } from "node:assert";
 import { readdirSync, readFileSync } from "node:fs";
-import { cancelledUnserved, pick, trusted, waitedTooLong } from "../actions/polaris-runner/pick.mjs";
+import { cancelledUnserved, pick, trusted, vmLabel, waitedTooLong } from "../actions/polaris-runner/pick.mjs";
 
 const REPO = "example-owner/example-repo";
 const pr = (over = {}) => ({
@@ -106,12 +106,36 @@ test("no mode reaches self-hosted for an untrusted run, or with the runners down
     assert.equal(await pick({ ...base, listJobs: broken }), "");
 });
 
+test("a virtual-machine pool is only named for a run that goes to Polaris", async () => {
+    for (const mode of ["failover", "primary", "balance"]) {
+        const raw = choice({ mode, free: 4, vm: "polaris-vm" });
+        const named = async (over) => vmLabel(await pick({ ...base, raw, ...over }), raw, base.workflow, over.now ?? base.now);
+        assert.equal(await named({}), "polaris-vm", mode);
+        for (const bad of [context("pull_request_target", pr()), context("pull_request"), context("issue_comment")]) {
+            assert.equal(await named({ context: bad }), "", mode);
+        }
+        const fork = context("pull_request", pr({ head: { repo: { full_name: "someone/example-repo" } } }));
+        assert.equal(await named({ context: fork }), "", mode);
+        assert.equal(await named({ now: 3_000_000 }), "", mode);
+    }
+    assert.equal(vmLabel("polaris-ci", choice({ vm: "self-hosted" }), "ci.yml", base.now), "");
+    assert.equal(vmLabel("polaris-ci", choice(), "ci.yml", base.now), "");
+});
+
+test("the credential that publishes images is never reachable from a pull request", () => {
+    const text = readFileSync(fileURLToPath(new URL("../workflows/dashboard-publish.yml", import.meta.url)), "utf8").replace(/\r\n/g, "\n");
+    assert.ok(!/^\s*(pull_request|pull_request_target|workflow_run|issue_comment):/m.test(text));
+    const top = /^permissions:\n((?: {2}.*\n)+)/m.exec(text)[1];
+    assert.ok(!top.includes("write"), "no write permission for every job");
+    assert.match(text, /^ {2}PUBLISH: \$\{\{ \(github\.ref == 'refs\/heads\/main' \|\| startsWith\(github\.ref, 'refs\/tags\/'\)\) && /m);
+});
+
 // Everything a `runs-on` in this repository may say.
 const HOSTED_LABEL = /^(ubuntu|windows|macos)-[a-z0-9.-]+$/;
 const EXPRESSIONS = [
     /^\$\{\{ matrix\.(os|runner) \}\}$/,
     // The answer of the step above, which is where the trust rules live.
-    /^\$\{\{ needs\.[\w-]+\.outputs\.(label|web_runner) \|\| 'ubuntu-[a-z0-9.]+' \}\}$/
+    /^\$\{\{ needs\.[\w-]+\.outputs\.(label|vm_label|web_runner) \|\| 'ubuntu-[a-z0-9.]+' \}\}$/
 ];
 
 test("no workflow can send a fork's pull request to a self-hosted runner", () => {

@@ -12,6 +12,7 @@
  *    This is the path the future build/webhook system builds on.
  */
 
+import { readStack, STACK_FILE_NAMES, type StackInput } from "@/lib/deploy/stack-file";
 import { createHmac, createSign, timingSafeEqual } from "node:crypto";
 import * as scoping from "@/lib/github-installation-scope";
 import {
@@ -1305,6 +1306,8 @@ export interface RepoInspection {
     /** What the repository's own deploy files set, for the form to show before
      *  anything is created. Null when it has none. */
     imported: ImportedConfig | null;
+    /** Its Compose files, the one closest to the top first. */
+    stackFiles?: string[];
 }
 
 /** The most of one file read from a repository for detection. */
@@ -1377,13 +1380,31 @@ export interface RepoSetup {
     readonly imported: ImportedConfig;
 }
 
-async function readRepoSetupFrom(
+/** One branch of a repository, read file by file. */
+export interface RepoReader {
+    /** Every file and directory, by path. Empty when nothing could be read. */
+    tree(): Promise<Map<string, "blob" | "tree">>;
+    /** One file's text, or undefined when it cannot be read or is too big. */
+    text(path: string): Promise<string | undefined>;
+}
+
+export function githubReader(
     owner: string,
     repo: string,
     branch: string,
+    token: string | null
+): RepoReader {
+    const headers = optionalAuthHeaders(token);
+    return {
+        tree: () => repoTree(owner, repo, branch, headers),
+        text: (path) => repoText(owner, repo, branch, path, headers)
+    };
+}
+
+async function readRepoSetupFrom(
+    reader: RepoReader,
     rootDirectory: string,
-    tree: Map<string, "blob" | "tree">,
-    headers: HeadersInit
+    tree: Map<string, "blob" | "tree">
 ): Promise<RepoSetup> {
     const wanted = new Set<string>([...CONFIG_FILES, ...LANGUAGE_FILES, "package.json"]);
     const directories = [...new Set(["", rootDirectory])];
@@ -1397,13 +1418,7 @@ async function readRepoSetupFrom(
         );
         await Promise.all(
             present.map(async (name) => {
-                const text = await repoText(
-                    owner,
-                    repo,
-                    branch,
-                    directory ? `${directory}/${name}` : name,
-                    headers
-                );
+                const text = await reader.text(directory ? `${directory}/${name}` : name);
                 if (text !== undefined) found[name] = text;
             })
         );
@@ -1445,10 +1460,16 @@ export async function readGithubRepoSetup(
     rootDirectory: string,
     token: string | null
 ): Promise<RepoSetup | null> {
-    const headers = optionalAuthHeaders(token);
-    const tree = await repoTree(owner, repo, branch, headers);
-    if (tree.size === 0) return null;
-    return readRepoSetupFrom(owner, repo, branch, rootDirectory, tree, headers);
+    return readRepoSetup(githubReader(owner, repo, branch, token), rootDirectory);
+}
+
+/** The same, from whichever server the reader reads. */
+export async function readRepoSetup(
+    reader: RepoReader,
+    rootDirectory: string
+): Promise<RepoSetup | null> {
+    const tree = await reader.tree();
+    return tree.size === 0 ? null : readRepoSetupFrom(reader, rootDirectory, tree);
 }
 
 /**
@@ -1465,21 +1486,78 @@ export async function inspectGithubRepo(
     branch: string,
     token: string | null
 ): Promise<RepoInspection> {
-    const headers = optionalAuthHeaders(token);
-    const tree = await repoTree(owner, repo, branch, headers);
+    return inspectRepo(githubReader(owner, repo, branch, token));
+}
+
+/** The same, from whichever server the reader reads. */
+export async function inspectRepo(reader: RepoReader): Promise<RepoInspection> {
+    const tree = await reader.tree();
     const paths = [...tree].filter(([, type]) => type === "blob").map(([path]) => path);
     const dockerfile =
         paths.find((p) => p === "Dockerfile") ??
         paths.find((p) => p.endsWith("/Dockerfile")) ??
         null;
-    const setup =
-        tree.size > 0 ? await readRepoSetupFrom(owner, repo, branch, "", tree, headers) : null;
+    const setup = tree.size > 0 ? await readRepoSetupFrom(reader, "", tree) : null;
     return {
         dockerfile,
         framework: setup?.framework ?? null,
         builder: dockerfile ? "dockerfile" : "nixpacks",
-        imported: setup && importedAnything(setup.imported) ? setup.imported : null
+        imported: setup && importedAnything(setup.imported) ? setup.imported : null,
+        stackFiles: stackFilesIn(paths)
     };
+}
+
+/** The Compose files of a repository: the closest to the top first, and in one
+ *  folder the name the tools prefer. */
+export function stackFilesIn(paths: readonly string[]): string[] {
+    const rank = (path: string) =>
+        (STACK_FILE_NAMES as readonly string[]).indexOf(path.split("/").pop() ?? "");
+    const depth = (path: string) => path.split("/").length;
+    return paths
+        .filter((path) => rank(path) >= 0 && !path.includes("node_modules/"))
+        .sort((a, b) => depth(a) - depth(b) || rank(a) - rank(b) || a.localeCompare(b))
+        .slice(0, 50);
+}
+
+/** The most files a Compose file may name beside it. */
+const MAX_STACK_READS = 60;
+
+/**
+ * A repository's Compose file and the files it names - env files, configuration
+ * it mounts - read as whoever asked. `path` picks one when there are several; a
+ * path the repository does not hold falls back to the first. Null when it has none.
+ */
+export async function readGithubStack(
+    owner: string,
+    repo: string,
+    branch: string,
+    path: string | undefined,
+    token: string | null
+): Promise<{ input: StackInput; path: string; candidates: string[] } | null> {
+    return readRepoStack(githubReader(owner, repo, branch, token), path);
+}
+
+/** The same, from whichever server the reader reads. */
+export async function readRepoStack(
+    reader: RepoReader,
+    path: string | undefined
+): Promise<{ input: StackInput; path: string; candidates: string[] } | null> {
+    const tree = await reader.tree();
+    const blobs = [...tree].filter(([, type]) => type === "blob").map(([name]) => name);
+    const candidates = stackFilesIn(blobs);
+    const chosen = path && candidates.includes(path) ? path : candidates[0];
+    const text = chosen ? await reader.text(chosen) : undefined;
+    if (!chosen || text === undefined) return null;
+    const directory = chosen.split("/").slice(0, -1).join("/");
+    const wanted = readStack({ text, directory }).reads.filter((name) => tree.get(name) === "blob");
+    const files = new Map<string, string>();
+    await Promise.all(
+        wanted.slice(0, MAX_STACK_READS).map(async (name) => {
+            const content = await reader.text(name);
+            if (content !== undefined) files.set(name, content);
+        })
+    );
+    return { input: { text, directory, files }, path: chosen, candidates };
 }
 
 /**
@@ -1828,6 +1906,38 @@ export async function listRepoBranches(
             if (data.length < 100) break;
         }
         return names;
+    } catch {
+        return null;
+    }
+}
+
+/** Most pages of a repository's tags read: a thousand, highest names first. */
+const TAG_PAGES = 10;
+
+/** A repository's tags with the commit each points at, or null when GitHub would
+ *  not say. */
+export async function listRepoTags(
+    owner: string,
+    repo: string,
+    token: string | null
+): Promise<{ name: string; sha: string }[] | null> {
+    const tags: { name: string; sha: string }[] = [];
+    try {
+        for (let page = 1; page <= TAG_PAGES; page += 1) {
+            const res = await fetch(`${repoPath(owner, repo)}/tags?per_page=100&page=${page}`, {
+                headers: optionalAuthHeaders(token),
+                cache: "no-store"
+            });
+            if (!res.ok) return null;
+            const data = (await res.json()) as Array<{ name?: unknown; commit?: { sha?: unknown } }>;
+            if (!Array.isArray(data)) return null;
+            for (const tag of data) {
+                if (typeof tag.name === "string" && typeof tag.commit?.sha === "string")
+                    tags.push({ name: tag.name, sha: tag.commit.sha });
+            }
+            if (data.length < 100) break;
+        }
+        return tags;
     } catch {
         return null;
     }

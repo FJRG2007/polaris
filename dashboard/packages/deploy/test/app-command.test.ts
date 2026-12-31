@@ -39,4 +39,13 @@ describe("an application's command", () => {
         expect(appComposeSpec(appPlan(), "nginx:1.27", NETWORK).services[0]!.command).toBeUndefined();
         expect(appComposeSpec(appPlan([]), "nginx:1.27", NETWORK).services[0]!.command).toBeUndefined();
     });
+
+    it("replaces the entrypoint only for a service that says which", () => {
+        const plan = { ...appPlan(["serve"]), entrypoint: ["/run.sh"] };
+        expect(appComposeSpec(plan, "nginx:1.27", NETWORK).services[0]).toMatchObject({
+            entrypoint: ["/run.sh"],
+            command: ["serve"]
+        });
+        expect(appComposeSpec(appPlan(), "nginx:1.27", NETWORK).services[0]!.entrypoint).toBeUndefined();
+    });
 });

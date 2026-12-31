@@ -59,6 +59,7 @@ import {
     renderJobGuard,
     repoServingRefusal,
     runnerContainerLimits,
+    runnerVmLimits,
     RUNNER_JOB_MAX_DISK_BYTES,
     RUNNER_JOB_MAX_MINUTES,
     runnerName,
@@ -433,7 +434,7 @@ async function applyBudgets(pool: PoolRow, targets: readonly StoredTarget[]): Pr
         const visibility = visibilityOf(target.visibility);
         // A public repository's jobs only ever run in a throwaway container.
         const uncontained =
-            visibility === "public" && pool.isolation !== "container"
+            visibility === "public" && pool.isolation === "workspace"
                 ? // i18n-ignore stored, and said in the reader's words by lib/runners/words
                   "This repository is public, so its jobs only run in containers. Make a contained pool for it."
                 : null;
@@ -504,13 +505,14 @@ async function prepareMachine(
 
     const release = await resolveRunnerRelease(platform);
     await machine.prepare(release, isolation);
-    return { release, isolation, limits: runnerContainerLimits(probed.resources, pool.maxConcurrent) };
+    const limits = isolation === "vm" ? runnerVmLimits(probed.resources, pool.maxConcurrent) : runnerContainerLimits(probed.resources, pool.maxConcurrent);
+    return { release, isolation, limits };
 }
 
 interface PreparedMachine {
     readonly release: Awaited<ReturnType<typeof resolveRunnerRelease>>;
     readonly isolation: RunnerIsolation;
-    readonly limits: RunnerContainerLimits;
+    readonly limits: RunnerContainerLimits & { readonly diskGb?: number };
 }
 
 /**
@@ -561,7 +563,8 @@ async function startRunner(
             secrets,
             limits,
             // A public repository gets no way to anything private, Polaris included.
-            callback: visibilityOf(target.visibility) === "private" ? await callbackRoute() : NO_CALLBACK
+            // Nor does a virtual machine, which reaches the internet only.
+            callback: isolation !== "vm" && visibilityOf(target.visibility) === "private" ? await callbackRoute() : NO_CALLBACK
         });
         await prisma.runnerJob.update({ where: { id: job.id }, data: { handle: handle.handle } });
         await markServed(target.id);

@@ -14,9 +14,9 @@ import * as standbys from "@/lib/server-moves/standby";
 import { refuseWhileMoving } from "@/lib/server-moves/hooks";
 import * as deployService from "@/lib/deploy-service";
 import { recordDeployAudit } from "@/lib/deploy-audit";
-import type { MoveRefusal } from "@/lib/server-moves/plan";
+import type { MoveForecast, MoveRefusal } from "@/lib/server-moves/plan";
 import type { StandbyProblem } from "@/lib/server-moves/standby-plan";
-import { requireApplicationAccess } from "@/lib/deploy-project-access";
+import { requireApplicationAccess, requireDatabaseAccess } from "@/lib/deploy-project-access";
 
 const DEPLOY_PATH = "/apps/deploy";
 
@@ -127,6 +127,79 @@ export async function setStandbyAction(
     } catch (caught) {
         console.error("polaris: a backup server could not be set:", caught);
         return { error: await reply("service.serverFailed") };
+    }
+}
+
+async function databaseAccess(databaseId: string) {
+    const user = await requirePermission("deploy.manage");
+    const { ownerId } = await requireDatabaseAccess(databaseId, user.id, "databases.manage");
+    return { userId: user.id, ownerId };
+}
+
+/** A database's latest move to another server. */
+export async function databaseMoveAction(
+    databaseId: string
+): Promise<{ move: moves.ServerMoveView | null; error?: string }> {
+    const parsed = z.string().uuid().safeParse(databaseId);
+    if (!parsed.success) return { move: null, error: await reply("service.serverFailed") };
+    try {
+        const { ownerId } = await databaseAccess(parsed.data);
+        return { move: await moves.serverMoveView(parsed.data, ownerId) };
+    } catch {
+        return { move: null, error: await reply("service.serverFailed") };
+    }
+}
+
+/** Move a database to another server while whoever connects waits. */
+export async function startDatabaseMoveAction(
+    databaseId: string,
+    serverId: string
+): Promise<MoveReply> {
+    const parsed = z
+        .object({ databaseId: z.string().uuid(), serverId: moveSchema.shape.serverId })
+        .safeParse({ databaseId, serverId });
+    if (!parsed.success) return { error: await reply("service.serverFailed") };
+    try {
+        const { userId, ownerId } = await databaseAccess(parsed.data.databaseId);
+        const { startDatabaseMove } = await import("@/lib/server-moves/database");
+        const result = await startDatabaseMove({ ...parsed.data, ownerId, actorId: userId });
+        if ("refused" in result) return { refused: result.refused, detail: result.detail };
+        revalidatePath(DEPLOY_PATH);
+        return {};
+    } catch (caught) {
+        console.error("polaris: a database could not be moved:", caught);
+        return { error: await reply("service.serverFailed") };
+    }
+}
+
+const forecastSchema = z.object({
+    kind: z.enum(["service", "database"]),
+    id: z.string().uuid(),
+    serverId: moveSchema.shape.serverId
+});
+
+/** What moving would be like, asked when another server is picked and before pressing. Null
+ *  when it could not be found out, which never stops anybody from pressing. */
+export async function moveForecastAction(
+    kind: "service" | "database",
+    id: string,
+    serverId: string
+): Promise<MoveForecast | null> {
+    const parsed = forecastSchema.safeParse({ kind, id, serverId: serverId || "local" });
+    if (!parsed.success) return null;
+    const to = parsed.data.serverId;
+    try {
+        if (parsed.data.kind === "service") {
+            const { ownerId } = await access(parsed.data.id);
+            const asked = { applicationId: parsed.data.id, ownerId, serverId: to };
+            return await moves.serverMoveForecast(asked);
+        }
+        const { ownerId } = await databaseAccess(parsed.data.id);
+        const { databaseMoveForecast } = await import("@/lib/server-moves/database");
+        return await databaseMoveForecast({ databaseId: parsed.data.id, ownerId, serverId: to });
+    } catch (caught) {
+        console.error("polaris: a move could not be looked at first:", caught);
+        return null;
     }
 }
 

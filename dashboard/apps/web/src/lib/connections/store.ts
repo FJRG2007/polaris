@@ -81,6 +81,9 @@ export interface ConnectionCredential {
     readonly clientId?: string;
     /** A personal access token, for the "token" method. */
     readonly token?: string;
+    /** The address of the server the token is for, when the service is one people
+     *  run themselves. Absent is the vendor's own. */
+    readonly instance?: string;
     /**
      * An AWS key pair and the region it was linked for.
      *
@@ -323,7 +326,9 @@ export async function saveConnection(
                 input.signIn ?? findConnectionProvider(input.provider)?.signInDefault ?? false,
             ...stored
         },
-        update: stored,
+        // A credential just accepted has not stopped working, whatever was said
+        // about the one it replaces.
+        update: { ...stored, healthNotice: "" },
         select: VIEW_COLUMNS
     });
 

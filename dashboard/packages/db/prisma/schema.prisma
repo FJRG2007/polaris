@@ -547,6 +547,11 @@ model User {
     reviewBoardPreference ReviewBoardPreference?
     ciBackends      CiBackend[]
     ciBackendGroups CiBackendGroup[]
+
+    arcadeResults      ArcadeMatchResult[]
+    arcadeProgress     ArcadeGameProgress[]
+    arcadeAchievements ArcadeAchievement[]
+    arcadeProfile      ArcadeProfile?
 }
 
 // What somebody last searched for, so the panel opens on their own work.
@@ -4990,7 +4995,7 @@ model OutboundWebhook {
     encryptedSecret     Bytes
     secretNonce         Bytes
     secretKeyId         String?
-    // Catalog event ids this endpoint is sent.
+    // What this endpoint is sent: catalog event ids, and app:<event> for an app's own.
     events              String[]
     // Extra headers and the sign-in sent with every body: names, the auth type
     // and every value not marked secret. Null is no extra headers, no sign-in.
@@ -5012,6 +5017,7 @@ model OutboundWebhook {
     deliveries OutboundWebhookDelivery[]
 
     @@index([userId])
+    @@index([events], type: Gin)
 }
 
 // One event sent, or being sent, to one OutboundWebhook. The body is kept so a
@@ -5033,9 +5039,12 @@ model OutboundWebhookDelivery {
     durationMs     Int?
     deliveredAt    DateTime?
     createdAt      DateTime  @default(now())
+    // Set on an app's event: the same thing reported twice is one delivery.
+    dedupeKey      String?
 
     webhook OutboundWebhook @relation(fields: [webhookId], references: [id], onDelete: Cascade)
 
+    @@unique([webhookId, dedupeKey])
     @@index([webhookId, createdAt])
     @@index([status, nextAttemptAt])
     @@index([createdAt])
@@ -5913,6 +5922,7 @@ model Project {
     telemetry    TelemetryProject[]
     promotions   EnvironmentPromotion[]
     automations  DeployAutomation[]
+    logDrains    LogDrain[]
 
     @@unique([ownerId, slug])
     @@index([ownerId])
@@ -6200,6 +6210,12 @@ model Application {
     waitForCi           Boolean   @default(false)
     // Branch that triggers auto-deploy (falls back to the source branch).
     deployBranch        String?
+    // Deploy new tags matching this instead of pushes to a branch: `v*`, several
+    // with a space between them, `!` to leave some out. Null follows the branch.
+    tagPattern          String?
+    // The last tag seen, as "<name> <commit>"; "" when none matched yet, null
+    // when nobody has looked (lib/deploy/tag-deploys.ts).
+    lastTag             String?
     // Only auto-deploy when the head commit message matches this (substring, or
     // "regex:<pattern>"); empty = any commit. e.g. "build:".
     commitFilter        String?
@@ -6222,6 +6238,9 @@ model Application {
     // vulnerability in (see lib/security/deploy-gate.ts). Off by default: such a
     // release then only carries a warning.
     blockVulnerableDeploys Boolean @default(false)
+    // Deploy again by itself when the image's tag gets a new version (see
+    // lib/deploy/update-scan.ts). Only for a service that runs from an image.
+    updateImage         Boolean   @default(false)
     // Whether the container port is published on the host's interfaces, so the
     // service answers on the machine's IP and a port with no proxy in the way.
     // True for every service that existed before this could be switched off, so
@@ -6361,6 +6380,34 @@ model ServiceCron {
     @@index([retryAt])
 }
 
+// A spell of a service or database going down by itself (lib/service-crashes): open
+// while `openKey` is set, which is the server and container it is about, and over once
+// it has stayed up for a while. Kept a month.
+model ServiceCrash {
+    id         String    @id @default(uuid(7)) @db.Uuid
+    // application | database
+    kind       String
+    serviceId  String    @db.Uuid
+    openKey    String?   @unique
+    // restarted | looping | down
+    state      String
+    // memory | error | killed | stopped | finished | unknown
+    reason     String
+    exitCode   Int?
+    // How many times since it began, and the engine's own count when last read.
+    restarts   Int       @default(0)
+    lastCount  Int       @default(0)
+    // The line of its output that best explains it. Shown only to who reads its logs.
+    line       String?
+    openedAt   DateTime  @default(now())
+    lastAt     DateTime  @default(now())
+    notifiedAt DateTime?
+    endedAt    DateTime?
+
+    @@index([serviceId, openKey])
+    @@index([endedAt])
+}
+
 // One run of a scheduled command, and what it printed.
 model ServiceCronRun {
     id         String    @id @default(uuid(7)) @db.Uuid
@@ -6407,6 +6454,41 @@ model RuntimeLogLine {
     @@index([applicationId, stamp])
     @@index([applicationId, container, stamp])
     @@index([at])
+}
+
+// Where a project's log lines are also sent as they are kept: a log service, or
+// any address that takes them (see lib/deploy/log-drains.ts).
+model LogDrain {
+    id             String    @id @default(uuid(7)) @db.Uuid
+    projectId      String    @db.Uuid
+    name           String
+    // loki | otlp | datadog | axiom | betterstack | json
+    kind           String
+    // Where, as JSON: the address, or the region and dataset. Nothing secret.
+    config         String
+    encryptedToken Bytes?
+    tokenNonce     Bytes?
+    tokenKeyId     String?
+    // The environments whose services are sent; empty is every one.
+    environmentIds String[]  @db.Uuid
+    // Whether the address may be on the local network: an administrator set it.
+    allowPrivate   Boolean   @default(false)
+    enabled        Boolean   @default(true)
+    // The last line sent, in the order lines are kept. Null: from the first.
+    cursor         String?   @db.Uuid
+    sentLines      BigInt    @default(0)
+    lastSentAt     DateTime?
+    failures       Int       @default(0)
+    retryAt        DateTime?
+    // Why the last try failed, as a code, and the status it was answered with.
+    lastError      String?
+    lastStatus     Int?
+    createdAt      DateTime  @default(now())
+    updatedAt      DateTime  @updatedAt
+
+    project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+    @@index([projectId])
 }
 
 // A service this project runs somewhere that is not Polaris.
@@ -6770,6 +6852,9 @@ model Deployment {
     // replaced is taken down once this one is serving. Named after the deployment
     // rather than its commit, so redeploying one commit still gets a fresh container.
     cutover        Boolean   @default(false)
+    // True when its containers were given the commit they were built from. A release
+    // from before that is scaled without it, or its running copies would restart.
+    commitVars     Boolean   @default(false)
     // True when it was started with the service's host port closed, the port the
     // release before it published. Its service stores the port as closed only when
     // this is promoted, so the edge keeps dialing the release still serving.
@@ -6949,7 +7034,8 @@ model DnsCutover {
 // Polymorphic (no FK) like PolicyAttachment; secrets use the envelope columns.
 model EnvVar {
     id             String   @id @default(uuid(7)) @db.Uuid
-    // application | environment | group (a VariableGroup)
+    // application | environment | group (a VariableGroup) | file (a file in a
+    // service's container: scopeId is the service, key the path, value the contents)
     scopeType      String
     scopeId        String   @db.Uuid
     key            String
@@ -18444,6 +18530,8 @@ model CrmWorkflowRun {
 // described in apps/web/src/lib/server-moves/plan.ts.
 model ServerMove {
     id               String    @id @default(uuid(7)) @db.Uuid
+    // application | database: what `applicationId` is the id of.
+    kind             String    @default("application")
     applicationId    String    @db.Uuid
     // The application's id while the move is open, so only one can be.
     openKey          String?   @unique @db.Uuid
@@ -18462,6 +18550,8 @@ model ServerMove {
     state            String    @default("queued")
     // Whether the service was meant to be running.
     running          Boolean   @default(true)
+    // A database whose changes reach the new server as they are written.
+    follows          Boolean   @default(false)
     // JSON { volumeId: seconds }: from when each volume's changes are still to send.
     copied           String    @default("{}")
     totalBytes       BigInt?
@@ -19462,6 +19552,9 @@ model PortShare {
     originLabel          String
     // Set for a share whose other end runs on one of the owner's servers.
     originTargetId       String?   @db.Uuid
+    // The address the port is on when it belongs to a machine that server runs; null
+    // for a port of the server itself.
+    originHost           String?
     // public | password | org
     access               String    @default("public")
     // scrypt$<salt>$<hash>, base64; only for access = password.
@@ -25095,6 +25188,68 @@ model ReviewBoardPreference {
     userId    String   @id @db.Uuid
     diff      Json
     updatedAt DateTime @updatedAt
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// One finished match as one account played it, written by the server that ran
+// the match. Unique per match and account, so recording it again adds nothing.
+model ArcadeMatchResult {
+    id         String   @id @default(uuid(7)) @db.Uuid
+    matchId    String   @db.Uuid
+    userId     String   @db.Uuid
+    game       String
+    // online | bot
+    mode       String
+    // person | guest | bot | none
+    opponent   String
+    // win | loss | draw | solo
+    outcome    String
+    score      Int?
+    durationMs Int
+    xp         Int
+    createdAt  DateTime @default(now())
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@unique([matchId, userId])
+    @@index([userId, game, createdAt])
+}
+
+// The running totals of one account in one game, kept so a leaderboard page is
+// one indexed read rather than a sum over every match.
+model ArcadeGameProgress {
+    userId       String @db.Uuid
+    game         String
+    played       Int    @default(0)
+    wins         Int    @default(0)
+    losses       Int    @default(0)
+    draws        Int    @default(0)
+    streak       Int    @default(0)
+    bestStreak   Int    @default(0)
+    bestScore    Int?
+    fastestWinMs Int?
+    xp           Int    @default(0)
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@id([userId, game])
+    @@index([game, xp(sort: Desc), userId])
+}
+
+model ArcadeAchievement {
+    userId        String   @db.Uuid
+    achievementId String
+    unlockedAt    DateTime @default(now())
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@id([userId, achievementId])
+}
+
+model ArcadeProfile {
+    userId            String  @id @db.Uuid
+    leaderboardHidden Boolean @default(false)
 
     user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

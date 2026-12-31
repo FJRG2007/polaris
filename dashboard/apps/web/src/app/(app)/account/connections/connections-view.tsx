@@ -39,6 +39,7 @@ import {
     Search,
     Unlink
 } from "lucide-react";
+import { forgeAddress } from "@/lib/forges/address";
 import {
     connectAwsAction,
     connectTokenAction,
@@ -94,6 +95,9 @@ export interface ConnectionProviderCard {
     tokenLabel?: string;
     tokenHelp?: string;
     tokenUrl?: string;
+    /** Whether the token form asks where the service is. */
+    instance?: "optional" | "required";
+    instanceTokenPath?: string;
     /** Whether a name may be typed instead of proved. Such a link is shown as not
      *  verified, and a proved account replaces it. */
     acceptsTypedName?: boolean;
@@ -683,6 +687,8 @@ function ProviderCard({
                     label={provider.tokenLabel ?? t("connections.token.accessToken")}
                     help={provider.tokenHelp}
                     tokenUrl={provider.tokenUrl}
+                    instance={provider.instance}
+                    instanceTokenPath={provider.instanceTokenPath}
                     onClose={() => setTokenOpen(false)}
                     onDone={() => {
                         setTokenOpen(false);
@@ -986,6 +992,8 @@ function TokenDialog({
     label,
     help,
     tokenUrl,
+    instance,
+    instanceTokenPath = "",
     onClose,
     onDone
 }: {
@@ -996,20 +1004,29 @@ function TokenDialog({
     label: string;
     help?: string;
     tokenUrl?: string;
+    /** Whether it asks where the service is, for one people run themselves. */
+    instance?: "optional" | "required";
+    instanceTokenPath?: string;
     onClose: () => void;
     onDone: () => void;
 }) {
     const t = useTranslations("account");
     const tc = useTranslations("common");
     const [token, setToken] = useState("");
+    const [address, setAddress] = useState("");
     const [error, setError] = useState<string | null>(null);
     const [pending, startTransition] = useTransition();
+    const typed = address.trim();
+    const server = instance && typed ? forgeAddress(typed) : null;
+    const ready = token.trim() !== "" && (typed ? server !== null : instance !== "required");
+    // A server of theirs hands out its own tokens.
+    const createAt = server ? `${server}${instanceTokenPath}` : typed ? undefined : tokenUrl;
 
     function submit() {
         setError(null);
         startTransition(async () => {
             const result = await runAction(
-                () => connectTokenAction(provider, token),
+                () => connectTokenAction(provider, token, instance ? typed : undefined),
                 (message) => setError(message)
             );
             if (!result) return;
@@ -1033,6 +1050,42 @@ function TokenDialog({
                     </DialogDescription>
                 </DialogHeader>
                 <div className="flex flex-col gap-2">
+                    {instance ? (
+                        <div className="mb-1 flex flex-col gap-2">
+                            <label
+                                className={cn(settingType.body, "font-medium")}
+                                htmlFor="connection-address"
+                            >
+                                {t("connections.token.server")}
+                            </label>
+                            <Input
+                                id="connection-address"
+                                value={address}
+                                inputMode="url"
+                                autoComplete="off"
+                                autoCapitalize="none"
+                                spellCheck={false}
+                                aria-invalid={typed !== "" && !server}
+                                placeholder={
+                                    instance === "optional" ? "https://gitlab.com" : "https://git.example.com"
+                                }
+                                onChange={(event) => setAddress(event.target.value)}
+                            />
+                            <p
+                                className={
+                                    typed && !server ? settingType.error : settingType.hint
+                                }
+                            >
+                                {typed && !server
+                                    ? t("connections.errors.serverAddress")
+                                    : t(
+                                          instance === "optional"
+                                              ? "connections.token.serverOptional"
+                                              : "connections.token.serverHint"
+                                      )}
+                            </p>
+                        </div>
+                    ) : null}
                     <label
                         className={cn(settingType.body, "font-medium")}
                         htmlFor="connection-token"
@@ -1044,13 +1097,13 @@ function TokenDialog({
                         type="password"
                         autoComplete="off"
                         value={token}
-                        placeholder="ghp_..."
+                        placeholder={provider === "github" ? "ghp_..." : undefined}
                         onChange={(event) => setToken(event.target.value)}
                     />
                     {help ? <p className={settingType.hint}>{help}</p> : null}
-                    {tokenUrl ? (
+                    {createAt ? (
                         <a
-                            href={tokenUrl}
+                            href={createAt}
                             target="_blank"
                             rel="noreferrer noopener"
                             className={cn(
@@ -1068,7 +1121,7 @@ function TokenDialog({
                     <Button variant="ghost" onClick={onClose} disabled={pending}>
                         {tc("actions.cancel")}
                     </Button>
-                    <Button onClick={submit} disabled={pending || token.trim().length === 0}>
+                    <Button onClick={submit} disabled={pending || !ready}>
                         {pending ? <Loader2 className="size-4 animate-spin" /> : null}
                         {t("connections.connect")}
                     </Button>

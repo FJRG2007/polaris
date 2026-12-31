@@ -34,6 +34,20 @@ const WORLD_TOOL_PATH = "/data/.polaris-world-trim.py";
 export const BUILD_OPTIONS_UNSUPPORTED =
     "this machine's Polaris service cannot pass a target stage or build arguments yet - update Polaris from Settings, then deploy again";
 
+/** The same, for one asked to build without its cache. */
+export const BUILD_NO_CACHE_UNSUPPORTED =
+    "this machine's Polaris service cannot build without its cache yet - update Polaris from Settings, then deploy again";
+
+/** Why a service with files of its own did not start here. */
+export const SERVICE_FILES_UNSUPPORTED =
+    "this machine's Polaris service cannot give a service files yet - update Polaris from Settings, then deploy again";
+
+function refuseFilesHere(spec: ComposeSpec): void {
+    if (getCapabilities().serviceFiles) return;
+    if (spec.services.some((service) => (service.files ?? []).length > 0))
+        throw new Error(SERVICE_FILES_UNSUPPORTED);
+}
+
 /** How long a command known to be long may stay silent: a large database, over a
  *  slow line, takes most of a day. */
 const LONG_RUN_MS = 24 * 3_600_000;
@@ -56,6 +70,7 @@ export class HostdPorts implements RuntimePorts {
     }
 
     public async composeUp(spec: ComposeSpec, onOutput?: OutputSink): Promise<void> {
+        refuseFilesHere(spec);
         // The daemon writes values into the compose file as they are, so a `$` in any
         // of them is escaped here - see `forCompose`. Held open against a prune:
         // compose fetches any image it does not have yet - see `image-store-lock`.
@@ -71,6 +86,7 @@ export class HostdPorts implements RuntimePorts {
     }
 
     public async stackUp(spec: ComposeSpec, onOutput?: OutputSink): Promise<void> {
+        refuseFilesHere(spec);
         await withImageUse(LOCAL_MACHINE, async () => {
             const res = await this.client.stackUp(forDaemon(forCompose(spec), { countedRestart: getCapabilities().countedRestart }));
             await drain(res, onOutput);
@@ -90,6 +106,7 @@ export class HostdPorts implements RuntimePorts {
         // A daemon from before build options ignores both headers and would build
         // something other than what was asked; better a deploy that says why.
         if (Object.keys(options).length > 0 && !getCapabilities().buildOptions) throw new Error(BUILD_OPTIONS_UNSUPPORTED);
+        if (request.noCache && !getCapabilities().buildNoCache) throw new Error(BUILD_NO_CACHE_UNSUPPORTED);
         const tar = await bufferStream(request.contextTar);
         await withImageUse(LOCAL_MACHINE, async () => {
             const res = await this.client.deployBuild(
@@ -98,7 +115,7 @@ export class HostdPorts implements RuntimePorts {
                 tar,
                 request.builder ?? "docker",
                 request.root ?? "",
-                options
+                { ...options, ...(request.noCache ? { noCache: true } : {}) }
             );
             await drain(res, onOutput);
         });
@@ -249,10 +266,16 @@ export class HostdPorts implements RuntimePorts {
         return result.created;
     }
 
-    public async container(ref: string, action: "restart" | "stop" | "start"): Promise<void> {
+    public async container(
+        ref: string,
+        action: "restart" | "stop" | "start",
+        graceSeconds?: number
+    ): Promise<void> {
+        const grace =
+            action === "stop" && graceSeconds ? `?t=${Math.trunc(graceSeconds)}` : "";
         const response = await this.client.dockerRequest(
             "POST",
-            `/containers/${encodeURIComponent(ref)}/${action}`
+            `/containers/${encodeURIComponent(ref)}/${action}${grace}`
         );
         // 204 = done, 304 = already in that state (start/stop a no-op) - both fine.
         if (response.status !== 204 && response.status !== 304) {

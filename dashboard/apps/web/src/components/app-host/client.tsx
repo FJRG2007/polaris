@@ -85,6 +85,12 @@ const PartyInviteButton = dynamic(
     { ssr: false }
 );
 
+/** The shared ports of a machine an app runs. Drawn in its own tab only. */
+const MachinePorts = dynamic(
+    () => import("@/components/machine-ports").then((module) => module.MachinePorts),
+    { ssr: false }
+);
+
 /** "Send to" beside a remote support code. */
 const RemoteHelpSendButton = dynamic(
     () =>
@@ -381,6 +387,16 @@ const revokeInstallAccessAction = (
 const shareInstallAction = (...args: Parameters<AccessActions["shareInstallAction"]>) =>
     accessActions().then((module) => module.shareInstallAction(...args));
 
+// The chat's graph is large and drawn on few screens.
+const ChatThread = dynamic(
+    () => import("@/app/(app)/chat/chat-thread").then((mod) => mod.ChatThread),
+    { ssr: false, loading: () => <Skeleton className="h-full w-full" /> }
+);
+const SeatChat = dynamic(() => import("@/app/(app)/chat/seat-chat").then((mod) => mod.SeatChat), {
+    ssr: false,
+    loading: () => <Skeleton className="h-full w-full" />
+});
+
 export const clientHost = {
     accessShareDialog: { ShareDialog },
     transferDialog: { TransferDialog },
@@ -406,6 +422,7 @@ export const clientHost = {
     automationsReferences: { RefInput },
     automationsNotice: { NoticeDeliveryFields },
     avatar: { Avatar },
+    chatThread: { ChatThread, SeatChat },
     brandIcons: { TpLinkMark },
     confirmDialog: { useConfirm },
     copyButton: { CopyButton },
@@ -434,6 +451,7 @@ export const clientHost = {
     pagedPicker: { PagedPicker },
     partyInvite: { PartyInviteButton },
     remoteHelp: { RemoteHelpSendButton },
+    machinePorts: { MachinePorts },
     polar: { usePolarAllowed },
     qrCode: { QRCodeSVG },
     qrScan: { QrScanPanel },

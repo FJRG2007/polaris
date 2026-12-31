@@ -18,6 +18,9 @@
  * The URL and the secret are envelope encrypted like every other credential here
  * and never read back to a client; the secret is shown once, when it is made.
  *
+ * An endpoint may also be sent what installed apps report (`queueAppEventHooks`),
+ * the events their manifests declare, each only while its owner may see it.
+ *
  * An endpoint may also carry extra headers and a sign-in (`outbound-request.ts`),
  * sent before Polaris's own headers, which they can never replace.
  */
@@ -28,6 +31,8 @@ import { userHasPermission } from "@polaris/auth";
 import { createHmac, randomBytes } from "node:crypto";
 import { decryptSecret, encryptSecret } from "@polaris/storage";
 import {
+    hookAppEvent,
+    hookEventId,
     MAX_OUTBOUND_WEBHOOKS,
     maskWebhookUrl,
     type NotificationLevel,
@@ -195,7 +200,7 @@ function toDeliveryView(row: {
         : null;
     return {
         id: row.id,
-        event: row.event,
+        event: hookAppEvent(row.event) ?? row.event,
         status,
         attempts: row.attempts,
         nextAttemptAt: row.nextAttemptAt?.toISOString() ?? null,
@@ -466,6 +471,90 @@ export async function queueOutboundHooks(userId: string, payload: OutboundPayloa
     await Promise.allSettled(rows.map((row) => attemptDelivery(row.id)));
 }
 
+/** Endpoints read at once when an app's event is sent. */
+const HOOK_PAGE = 200;
+
+/** Whether any endpoint is sent this app event. */
+export async function anyHookFor(name: string): Promise<boolean> {
+    const found = await prisma.outboundWebhook.findFirst({
+        where: { enabled: true, events: { has: hookEventId(name) } },
+        select: { id: true }
+    });
+    return found !== null;
+}
+
+/**
+ * Queue one thing an app reported for every endpoint that asked for it and whose
+ * owner may see what it is about. The rows are written before this returns, once per
+ * `key`; the sending goes on by itself, and the background pass sends what it leaves.
+ */
+export async function queueAppEventHooks(
+    name: string,
+    data: Record<string, unknown>,
+    options: {
+        readonly key: string;
+        readonly mayReceive: (owner: { id: string; isAdmin: boolean }) => Promise<boolean>;
+    }
+): Promise<number> {
+    const event = hookEventId(name);
+    const body = JSON.stringify({ event: name, at: new Date().toISOString(), data });
+    const decided = new Map<string, Promise<boolean>>();
+    const mayBeSent = (owner: { id: string; isAdmin: boolean }): Promise<boolean> => {
+        const known = decided.get(owner.id);
+        if (known) return known;
+        const answer = (async () =>
+            (owner.isAdmin || (await userHasPermission(owner.id, "automations.use"))) &&
+            (await options.mayReceive(owner)))().catch(() => false);
+        decided.set(owner.id, answer);
+        return answer;
+    };
+    const queued: string[] = [];
+    let cursor: string | undefined;
+    for (;;) {
+        const page = await prisma.outboundWebhook.findMany({
+            where: {
+                enabled: true,
+                events: { has: event },
+                user: { bannedAt: null, disabledAt: null }
+            },
+            orderBy: { id: "asc" },
+            take: HOOK_PAGE,
+            ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+            select: { id: true, user: { select: { id: true, isAdmin: true } } }
+        });
+        const allowed = await Promise.all(page.map((hook) => mayBeSent(hook.user)));
+        const rows = page.filter((_, index) => allowed[index]);
+        if (rows.length > 0) {
+            const now = new Date();
+            const made = await prisma.outboundWebhookDelivery.createManyAndReturn({
+                data: rows.map((hook) => ({
+                    webhookId: hook.id,
+                    event,
+                    payload: body,
+                    nextAttemptAt: now,
+                    dedupeKey: `${name}:${options.key}`
+                })),
+                skipDuplicates: true,
+                select: { id: true }
+            });
+            queued.push(...made.map((row) => row.id));
+        }
+        cursor = page.at(-1)?.id;
+        if (page.length < HOOK_PAGE) break;
+    }
+    void sendAll(queued);
+    return queued.length;
+}
+
+/** Try each delivery now, a few at a time: one slow endpoint must not hold up everybody else's. */
+async function sendAll(ids: readonly string[], now?: Date): Promise<void> {
+    let next = 0;
+    const worker = async (): Promise<void> => {
+        while (next < ids.length) await attemptDelivery(ids[next++]!, { now }).catch(() => null);
+    };
+    await Promise.all(Array.from({ length: Math.min(5, ids.length) }, worker));
+}
+
 /** Post one body, signed. Only a 2xx counts; a redirect is never followed. */
 async function post(
     url: string,
@@ -493,7 +582,7 @@ async function post(
                     ...extra,
                     ...agent,
                     "Content-Type": "application/json",
-                    "X-Polaris-Event": event,
+                    "X-Polaris-Event": hookAppEvent(event) ?? event,
                     "X-Polaris-Delivery": deliveryId,
                     "X-Polaris-Timestamp": String(timestamp),
                     "X-Polaris-Signature": signPayload(secret, timestamp, body)
@@ -765,15 +854,10 @@ export async function runOutboundHooks(
         take: PASS_LIMIT,
         select: { id: true }
     });
-    // A few at a time: one slow endpoint must not hold up everybody else's.
-    let next = 0;
-    const worker = async (): Promise<void> => {
-        while (next < due.length) {
-            const row = due[next++];
-            if (row) await attemptDelivery(row.id, { now }).catch(() => null);
-        }
-    };
-    await Promise.all(Array.from({ length: Math.min(5, due.length) }, worker));
+    await sendAll(
+        due.map((row) => row.id),
+        now
+    );
 
     const pruned = await prisma.outboundWebhookDelivery.deleteMany({
         where: { createdAt: { lt: new Date(now.getTime() - LOG_RETENTION_MS) } }

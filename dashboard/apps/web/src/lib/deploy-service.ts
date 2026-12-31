@@ -31,9 +31,7 @@ import * as activity from "./activity/activity";
 import * as comments from "./comments/comments";
 import { commitUrl } from "./deploy/commit-url";
 import { ensureLocalCa } from "./local-ca-service";
-import { getLatestCommit } from "./github-service";
 import type { DomainOwner } from "./owner-domains";
-import { parseGithubRepo } from "./repo-reference";
 import { resolveAutoDomain } from "./network-service";
 import { mkdir, readFile, rm } from "node:fs/promises";
 import { resolveMountTarget } from "./storage-service";
@@ -78,6 +76,7 @@ import { getFlagsForEnvironment } from "./deploy-project-service";
 import { resolveRegistryLogin } from "./registry-credential-service";
 import { notifyDeployFinished } from "./notifications/deploy-events";
 import { copyScopeValues, decryptedValue } from "./deploy/env-values";
+import { filesForPlan } from "./deploy/service-files";
 import { challengeActive, floodedServices } from "./deploy/edge-state";
 import { hasTunnel, networksForService } from "./deploy/service-networks";
 import {
@@ -113,12 +112,8 @@ import {
     announceDeployQueued,
     announceDeployStarted
 } from "./deploy/github-deployment";
-import {
-    githubCloneIdentity,
-    githubCloneProblem,
-    githubRepoReach,
-    githubTokenForOwner
-} from "./github-access";
+import { sourceRepository } from "./deploy/source-repository";
+import { cloneAccess, repoReach } from "./deploy/repository-access";
 import * as deployReleases from "./deploy/releases";
 import { downSupersededReleases } from "./deploy/release-sweep";
 import {
@@ -134,12 +129,19 @@ import { notifyVolumeHealth } from "./notifications/volume-events";
 import { nasBinding } from "./deploy/nas-binding";
 import * as quotas from "@/lib/orgs/quotas";
 import * as quota from "@/lib/orgs/quota-service";
+import { commitEnv } from "./deploy/commit-env";
+import { trackedBranch } from "./deploy/branches";
+import { newestTag, trackedTags } from "./deploy/tags";
+import { startingMark, taggedMessage } from "./deploy/tag-deploys";
 import { storedBuildOptions } from "./deploy/build-options-schema";
 import { refreshFileAccess, takeDownFileAccess } from "./deploy/file-access";
 import {
     appEdgeConfigSchema,
     applicationDefaultWafPresets,
     type AppEdgeConfig,
+    edgeConfigForCopy,
+    guardMaintenance,
+    guardPassword,
     hostnameCovers,
     isTunnelHostname,
     isWildcardHostname,
@@ -1235,7 +1237,8 @@ export async function getApplicationEdgeSettings(
         select: { id: true }
     });
     return {
-        config: parseAppEdgeConfig(app.edgeConfig),
+        // The password has a card of its own, and its hash stays here.
+        config: { ...parseAppEdgeConfig(app.edgeConfig), password: null },
         // Closed already when the release that closes it is on its way.
         publishPort: app.publishPort && !(await closingInFlight(app.id)),
         flooded: (await floodedServices()).has(app.id),
@@ -1264,12 +1267,16 @@ export async function setApplicationEdgeConfig(
     });
     if (!app) throw new Error("Application not found");
     // How traffic is spread over copies and releases is set from Scaling and from
-    // the deployments, not from this screen, so what those saved is kept.
+    // the deployments, and what visitors read from its own cards, not from this
+    // screen, so what those saved is kept.
     const stored = parseAppEdgeConfig(app.edgeConfig);
     const next = {
         ...appEdgeConfigSchema.parse(config),
         balancing: stored.balancing,
-        canary: stored.canary
+        canary: stored.canary,
+        maintenance: stored.maintenance,
+        downPage: stored.downPage,
+        password: stored.password
     };
     await prisma.application.update({
         where: { id: app.id },
@@ -1423,7 +1430,7 @@ const ROUTE_APP_SELECT = {
     asleepSince: true,
     target: { select: { kind: true, hostId: true, runtime: true } },
     environment: {
-        select: { project: { select: { slug: true, ownerId: true } } }
+        select: { pullRequest: true, project: { select: { slug: true, ownerId: true } } }
     }
 } as const satisfies Prisma.ApplicationSelect;
 
@@ -1580,6 +1587,9 @@ async function publishAppRoutes(
             challenge: machineProtocol.has(domain.applicationId)
                 ? false
                 : await challengeActive(domain.applicationId, edge.challenge, flooded),
+            maintenance: machineProtocol.has(domain.applicationId)
+                ? undefined
+                : guardMaintenance(edge.maintenance, Date.now()),
             appHostnames: domains
                 .filter((other) => other.applicationId === domain.applicationId)
                 .map((other) => normalizeDeployHostname(other.hostname) ?? other.hostname)
@@ -1686,7 +1696,9 @@ async function publishAppRoutes(
                           sourceType: true,
                           sourceConfig: true,
                           edgeConfig: true,
-                          environment: { select: { project: { select: { slug: true } } } },
+                          environment: {
+                              select: { pullRequest: true, project: { select: { slug: true } } }
+                          },
                           domains: { select: { targetPort: true }, take: 1 }
                       }
                   })
@@ -1798,6 +1810,7 @@ async function publishAppRoutes(
                         hostname: domain.hostname,
                         pathPrefix: domain.pathPrefix ?? undefined,
                         ...edgeOf.get(domain.applicationId),
+                        password: passwordAt(domain, edgeOf),
                         certResolver: domain.certResolver,
                         dialHost,
                         dialPort: front
@@ -1848,6 +1861,8 @@ async function publishAppRoutes(
                 certResolver: "none",
                 edge,
                 challenge: await challengeActive(app.id, edge.challenge, flooded),
+                maintenance: guardMaintenance(edge.maintenance, Date.now()),
+                password: guardPassword(edge.password, app.environment.pullRequest !== null),
                 dialHost: privately
                     ? deployReleases.edgeDialName(
                           deployReleases.serviceRef(app.environment.project.slug, app.slug, app.id),
@@ -1966,7 +1981,21 @@ function frontFor(
 }
 
 /** The per-service edge settings a route carries, resolved once per service. */
-type EdgeRouteFields = Pick<AppRoute, "edge" | "challenge" | "appHostnames">;
+type EdgeRouteFields = Pick<AppRoute, "edge" | "challenge" | "maintenance" | "appHostnames">;
+
+/**
+ * The password one address asks for. A preview is an address of one release, or any
+ * address of a copy made for a pull request.
+ */
+function passwordAt(
+    domain: Pick<RoutableDomain, "applicationId" | "deploymentId" | "application">,
+    edgeOf: ReadonlyMap<string, EdgeRouteFields>
+): AppRoute["password"] {
+    return guardPassword(
+        edgeOf.get(domain.applicationId)?.edge?.password ?? null,
+        domain.deploymentId !== null || domain.application.environment.pullRequest !== null
+    );
+}
 
 /** One row of the query above, narrowed to what a remote push reads. */
 type RoutableDomain = {
@@ -1987,7 +2016,7 @@ type RoutableDomain = {
         sourceConfig: string;
         replicas: number;
         target: { kind: string; hostId: string | null; runtime: string };
-        environment: { project: { slug: string; ownerId: string } };
+        environment: { pullRequest: number | null; project: { slug: string; ownerId: string } };
     };
 };
 
@@ -2072,6 +2101,7 @@ async function pushRemoteRoutes(
                             hostname: domain.hostname,
                             pathPrefix: domain.pathPrefix ?? undefined,
                             ...edgeOf.get(domain.applicationId),
+                            password: passwordAt(domain, edgeOf),
                             certResolver: domain.certResolver,
                             // The container itself, by name, on the proxy network both
                             // it and that server's edge are on. Never a published host
@@ -2999,7 +3029,9 @@ export async function deleteApplication(
     await prisma.deployment.deleteMany({
         where: { deployableType: "application", deployableId: applicationId }
     });
-    await prisma.envVar.deleteMany({ where: { scopeType: "application", scopeId: applicationId } });
+    await prisma.envVar.deleteMany({
+        where: { scopeType: { in: ["application", "file"] }, scopeId: applicationId }
+    });
     // Polymorphic like the env vars: a firewall rule for a service that no longer
     // exists guards nothing, and would be read back onto a new service given the id.
     await prisma.wafRule.deleteMany({
@@ -3156,6 +3188,7 @@ export async function duplicateApplication(
             cpuLimit: app.cpuLimit,
             memoryLimitMb: app.memoryLimitMb,
             deployBranch: app.deployBranch,
+            tagPattern: app.tagPattern,
             commitFilter: app.commitFilter,
             waitForCi: app.waitForCi,
             keepReleases: app.keepReleases,
@@ -3164,7 +3197,7 @@ export async function duplicateApplication(
             // A copy is reached the way the original is, and guarded the same way.
             publishPort: app.publishPort,
             publishPortChosen: app.publishPortChosen,
-            edgeConfig: app.edgeConfig
+            edgeConfig: edgeConfigForCopy(app.edgeConfig)
         }
     });
     // With their ciphertext: copying only `value` gave every secret on the copy
@@ -3172,6 +3205,10 @@ export async function duplicateApplication(
     await copyScopeValues(
         { scopeType: "application", scopeId: app.id },
         { scopeType: "application", scopeId: created.id }
+    );
+    await copyScopeValues(
+        { scopeType: "file", scopeId: app.id },
+        { scopeType: "file", scopeId: created.id }
     );
     await copyGroupLinks(app.id, created.id);
     return created.id;
@@ -3224,8 +3261,12 @@ async function buildAppPlan(
     plan: AppDeployPlan;
     target: TargetRow & { name: string };
     gitSource?: GitSource;
+    /** The tags it is deployed from instead of a branch. */
+    followsTags?: string | null;
     /** The kept archive of an uploaded folder, for a service built from one. */
     uploadArchive?: string;
+    /** The one directory of the source the build is given. */
+    onlyDirectory?: string;
     /** The stored build settings, for the machine it builds on. */
     buildConfig: string;
     buildCommands?: BuildCommands;
@@ -3295,6 +3336,7 @@ async function buildAppPlan(
         ownerId
     });
     const env = references.env;
+    const files = await filesForPlan(app.id);
     // An app may decide the image a release runs - a Minecraft server runs the
     // Java its release needs, which changes with the release it is set to.
     const storedImage = typeof source.imageRef === "string" ? source.imageRef : undefined;
@@ -3323,6 +3365,11 @@ async function buildAppPlan(
     // check, read once here and carried into the labels like the rest of the plan.
     const edge = parseAppEdgeConfig(app.edgeConfig);
     const challenge = await challengeActive(app.id, edge.challenge);
+    // In the labels too, so it is still asked for if the edge loses its own route.
+    const password = guardPassword(
+        edge.password,
+        app.environment.pullRequest !== null || (release !== undefined && !release.cutover)
+    );
     const waf =
         resolvedWaf.allowLists.length > 0 ||
         resolvedWaf.deny.length > 0 ||
@@ -3333,7 +3380,8 @@ async function buildAppPlan(
         resolvedWaf.sqlInjectionProtection ||
         resolvedWaf.xssProtection ||
         resolvedWaf.frameProtection ||
-        challenge
+        challenge ||
+        password
             ? // The login address rides along for the same reason it does on a local
               // route: the remote server's guard would otherwise redirect to whatever
               // address it was deployed with. Baked in at deploy here rather than
@@ -3344,6 +3392,7 @@ async function buildAppPlan(
                   ...resolvedWaf,
                   frameAncestors: frameRuleOf(resolvedWaf),
                   challenge,
+                  password,
                   loginUrl: resolvedWaf.requireLogin ? await appBaseUrl() : undefined,
                   loginKeys: resolvedWaf.requireLogin ? await edgeLoginKeys() : undefined
               }
@@ -3478,6 +3527,14 @@ async function buildAppPlan(
               })
             : null;
 
+    // A Dockerfile that was written to see its own directory and nothing above it.
+    const ownFolder =
+        app.sourceType === "dockerfile" && build.ownFolder === true
+            ? normalizeRoot(
+                  typeof source.rootDirectory === "string" ? source.rootDirectory : undefined
+              )
+            : undefined;
+
     const plan: AppDeployPlan = {
         ref,
         mounts,
@@ -3510,13 +3567,17 @@ async function buildAppPlan(
             // context that stays the whole repository (the lockfile and the shared
             // packages it needs are above it), with the builder pointed at its own
             // directory inside that context.
-            dockerfilePath: resolveDockerfilePath(
-                typeof source.rootDirectory === "string" ? source.rootDirectory : undefined,
-                typeof source.dockerfilePath === "string" ? source.dockerfilePath : undefined
-            ),
-            rootDirectory: normalizeRoot(
-                typeof source.rootDirectory === "string" ? source.rootDirectory : undefined
-            ),
+            dockerfilePath: ownFolder
+                ? insideFolder(ownFolder, source.dockerfilePath)
+                : resolveDockerfilePath(
+                      typeof source.rootDirectory === "string" ? source.rootDirectory : undefined,
+                      typeof source.dockerfilePath === "string" ? source.dockerfilePath : undefined
+                  ),
+            rootDirectory: ownFolder
+                ? undefined
+                : normalizeRoot(
+                      typeof source.rootDirectory === "string" ? source.rootDirectory : undefined
+                  ),
             contextPath: ".",
             composeYaml: typeof source.composeYaml === "string" ? source.composeYaml : undefined,
             // Read whole through the same parser the settings card uses, so a
@@ -3575,6 +3636,7 @@ async function buildAppPlan(
                                       ...resolvedWaf,
                                       frameAncestors: frameRuleOf(resolvedWaf),
                                       challenge,
+                                      password,
                                       ...privateLogin
                                   },
                                   access
@@ -3587,6 +3649,7 @@ async function buildAppPlan(
             mountPath: volume.mountPath,
             ...volumeMountSource(volume)
         })),
+        ...(files.length > 0 ? { files } : {}),
         healthcheck,
         restart,
         // A move starts the release already serving, whose command has run.
@@ -3597,6 +3660,11 @@ async function buildAppPlan(
         source.command.length > 0 &&
         source.command.every((part): part is string => typeof part === "string")
             ? { command: source.command }
+            : {}),
+        ...(Array.isArray(source.entrypoint) &&
+        source.entrypoint.length > 0 &&
+        source.entrypoint.every((part): part is string => typeof part === "string")
+            ? { entrypoint: source.entrypoint }
             : {})
     };
     // Which networks it joins: the proxy network alone in a shared environment,
@@ -3660,34 +3728,25 @@ async function buildAppPlan(
     if (typeof source.repoUrl === "string" && source.repoUrl) {
         gitSource = {
             repoUrl: source.repoUrl,
-            // A branch environment builds every service in it from its branch.
-            branch:
-                app.environment.branch ??
-                (typeof source.branch === "string" ? source.branch : undefined)
+            // The same answer auto-deploy watches: a branch environment builds every
+            // service in it from its branch.
+            branch: trackedBranch(app, app.environment) || undefined,
+            ...(ownFolder ? { onlyDirectory: ownFolder } : {})
         };
-        // GitHub-sourced repos clone with the project owner's own account so their
-        // private repositories build, falling back to the App installation an
-        // administrator put on them; the header is null (public clone) when there
-        // is neither.
-        //
-        // The address is what decides this, not the note left on the service when
-        // it was created. That note is only written when the repository was picked
-        // out of the browser, so a URL somebody pasted by hand - the same
-        // repository, typed rather than clicked - was cloned as nobody, and a
-        // private one failed with git asking a terminal that does not exist for a
-        // username. Read with the anchored parser rather than by looking for the
-        // words: what hangs on the answer is whether a token is handed over, and
-        // `https://elsewhere.example/github.com/o/r` contains the words.
-        const repo = parseGithubRepo(gitSource.repoUrl);
-        if (repo) {
-            const identity = await githubCloneIdentity(ownerId, repo.owner);
-            if (identity) {
-                gitSource.authHeader = identity.header;
-                gitSource.authAs = identity.as;
+        // Cloned with the project owner's own account, so their private repositories
+        // build; on GitHub it falls back to the App installation an administrator put
+        // on them. The address decides which, not the note left on the service when it
+        // was created: that note is only written when the repository was picked, and
+        // one pasted by hand has to clone the same way.
+        const access = await cloneAccess(ownerId, gitSource.repoUrl);
+        if (access) {
+            if (access.identity) {
+                gitSource.authHeader = access.identity.header;
+                gitSource.authAs = access.identity.as;
             }
-            // Asked only if the clone is refused, and asked of GitHub rather
+            // Asked only if the clone is refused, and asked of the server rather
             // than guessed at from what git printed.
-            gitSource.explain = () => githubCloneProblem(ownerId, repo.owner, repo.repo);
+            gitSource.explain = access.explain;
         }
     }
     // A folder somebody uploaded is built the way a clone is, from the newest upload.
@@ -3717,7 +3776,9 @@ async function buildAppPlan(
         plan: finalPlan,
         target: app.target,
         gitSource,
+        followsTags: gitSource ? trackedTags(app, app.environment) : null,
         uploadArchive,
+        ...(ownFolder ? { onlyDirectory: ownFolder } : {}),
         buildConfig: app.buildConfig,
         buildCommands,
         keepsHistory: deployReleases.keepsReleases(app),
@@ -3782,6 +3843,12 @@ export function limitsOf(row: {
         ...(row.memoryLimitMb !== null ? { memoryMb: row.memoryLimitMb } : {}),
         ...(row.useGpu ? { gpus: "all" as const } : {})
     };
+}
+
+/** The Dockerfile's path as seen from the only folder the build is given. */
+function insideFolder(folder: string, stored: unknown): string {
+    const path = (typeof stored === "string" ? stored : "").trim().replace(/^(\.?\/)+/, "");
+    return (path.startsWith(`${folder}/`) ? path.slice(folder.length + 1) : path) || "Dockerfile";
 }
 
 /** A stored setting as a command, or null when it was never set. Blank is not an
@@ -4013,6 +4080,8 @@ export async function deployApplication(
         /** The server a move starts the new copy on, which becomes the service's
          *  own once this release is promoted (see lib/server-moves). */
         onto?: string;
+        /** Build every step again instead of reusing what earlier builds left. */
+        noCache?: boolean;
     },
     /** Run a kept release image instead of building: a rollback, or the live
      *  release started again with changed variables. */
@@ -4036,7 +4105,7 @@ export async function deployApplication(
         rollback?.kind === "scale" && keptImage
             ? await prisma.deployment.findUnique({
                   where: { id: rollback.deploymentId },
-                  select: { id: true, commitSha: true, cutover: true }
+                  select: { id: true, commitSha: true, cutover: true, commitVars: true }
               })
             : null;
     // On another server there is nothing to change over beside: the copy it
@@ -4077,7 +4146,7 @@ export async function deployApplication(
     // the account's owner is told their link has stopped working at the same
     // time - which is how they find out before the next thing needs it.
     if (gitSource) {
-        const reach = await githubRepoReach(ownerId, gitSource.repoUrl);
+        const reach = await repoReach(ownerId, gitSource.repoUrl);
         if (reach) throw new Error(reach);
     }
 
@@ -4089,19 +4158,35 @@ export async function deployApplication(
     let commitSha = (rollback ? rollback.commitSha : meta?.commitSha) || null;
     let authorName = rollback ? rollback.authorName : (meta?.authorName ?? null);
     let authorAvatarUrl = rollback ? rollback.authorAvatarUrl : (meta?.authorAvatarUrl ?? null);
-    if (gitSource && !authorAvatarUrl) {
-        const parsed = parseGithubRepo(gitSource.repoUrl);
-        if (parsed) {
-            const token = await githubTokenForOwner(ownerId, parsed.owner);
-            const commit = await getLatestCommit(
-                parsed.owner,
-                parsed.repo,
-                commitSha ?? gitSource.branch ?? "HEAD",
-                token
-            ).catch(() => null);
+    const wantsTag = Boolean(gitSource && built.followsTags && !commitSha);
+    if (gitSource && (!authorAvatarUrl || wantsTag)) {
+        const repository = await sourceRepository(ownerId, gitSource.repoUrl).catch(() => null);
+        // Deployed by hand, a service that follows tags gets the newest of them, not
+        // whatever its branch holds between two.
+        let tag: string | null = null;
+        if (wantsTag && built.followsTags) {
+            const tags = (await repository?.tags()) ?? null;
+            if (!tags)
+                throw new Error("This repository's tags could not be read. Try again in a moment.");
+            const newest = newestTag(tags, built.followsTags);
+            if (!newest)
+                throw new Error(
+                    `No tag in ${repository?.name} matches ${built.followsTags} yet. Push one, or follow a branch instead in this service's settings.`
+                );
+            tag = newest.name;
+            commitSha = newest.sha;
+        }
+        if (repository) {
+            const commit = await repository
+                .latestCommit(commitSha ?? gitSource.branch ?? "HEAD")
+                .catch(() => null);
             if (commit) {
                 commitSha = commitSha ?? commit.sha;
-                commitMessage = commitMessage ?? (commit.message.split("\n")[0]?.trim() || null);
+                commitMessage =
+                    commitMessage ??
+                    (tag
+                        ? taggedMessage(tag, commit.message)
+                        : commit.message.split("\n")[0]?.trim() || null);
                 authorName = authorName ?? commit.authorName;
                 authorAvatarUrl = commit.authorAvatarUrl;
             }
@@ -4121,6 +4206,7 @@ export async function deployApplication(
             authorAvatarUrl,
             isolated: keepsHistory || cutover,
             cutover,
+            commitVars: scaled ? scaled.commitVars : true,
             // Promoted, it stores the service's port as closed (`promoteRelease`).
             closesPort: built.closesPort,
             // Where its image is built, when that is not where it runs - so the
@@ -4193,10 +4279,22 @@ export async function deployApplication(
     // exactly as it was; a rollback runs one of those instead of making one. The
     // build also goes at the commit it names, when there is one - the branch head
     // can have moved on since whatever announced this deploy.
+    // A scale step adds copies beside running ones, which a change to what they
+    // are given would start again: it gives them what its release was given.
+    const about =
+        !scaled || scaled.commitVars
+            ? commitEnv({
+                  commitSha,
+                  branch: built.followsTags ? null : built.gitSource?.branch
+              })
+            : {};
     planned = {
         ...planned,
+        // Underneath what the operator set, like every variable of Polaris's own.
+        env: { ...about, ...planned.env },
         build: {
             ...planned.build,
+            ...(meta?.noCache && fromSource ? { noCache: true } : {}),
             ...(keptImage
                 ? { rollbackImage: keptImage }
                 : prebuilt
@@ -4220,7 +4318,10 @@ export async function deployApplication(
             planned,
             target,
             ownerId,
-            pinnedSource ?? (uploadArchive ? { archive: uploadArchive } : undefined),
+            pinnedSource ??
+                (uploadArchive
+                    ? { archive: uploadArchive, onlyDirectory: built.onlyDirectory }
+                    : undefined),
             buildCommands,
             builder ?? undefined,
             scaled ? { releaseId: scaled.id, inPlace: scaled.cutover } : undefined
@@ -4243,6 +4344,8 @@ export type DeploymentTrigger =
     | "promotion"
     /** The new copy of a service being moved to another server. */
     | "move"
+    /** Its image's tag got a new version. */
+    | "image"
     /** One of the project's automations asked for it. */
     | "automation";
 
@@ -5147,15 +5250,31 @@ export async function updateAutoDeploy(
         keepReleases?: boolean;
         /** Left out keeps what is stored, for a caller that does not show it. */
         waitForCi?: boolean;
+        /** Follow these tags instead of the branch; null follows the branch. Left
+         *  out keeps what is stored. */
+        tagPattern?: string | null;
     }
 ): Promise<void> {
     const app = await prisma.application.findFirst({
         where: { id: applicationId, environment: { project: { ownerId } } }
     });
     if (!app) throw new Error("Application not found");
+    const tagPattern = settings.tagPattern === undefined ? app.tagPattern : settings.tagPattern;
+    // Where the tags stand when somebody starts following them, or turns this back
+    // on: what came before is not new.
+    const looksAgain =
+        tagPattern !== app.tagPattern || (settings.autoDeploy && !app.autoDeploy);
+    const lastTag =
+        looksAgain && tagPattern
+            ? await startingMark(ownerId, app.sourceConfig, tagPattern)
+            : null;
     await prisma.application.update({
         where: { id: applicationId },
         data: {
+            tagPattern,
+            ...(looksAgain ? { lastTag } : {}),
+            // Back to a branch: its next push deploys, not where it stands today.
+            ...(app.tagPattern && !tagPattern ? { lastDeployedSha: null } : {}),
             autoDeploy: settings.autoDeploy,
             deployBranch: settings.deployBranch?.trim() || null,
             commitFilter: settings.commitFilter?.trim() || null,
@@ -5416,7 +5535,9 @@ async function settleScaleInPlace(deploymentId: string, releaseId: string): Prom
 
 /** Where a build from source comes from: a repository, or an uploaded folder's
  *  kept archive. */
-export type BuildSource = GitSource | { readonly archive: string };
+export type BuildSource =
+    | GitSource
+    | { readonly archive: string; readonly onlyDirectory?: string };
 
 /**
  * Keep the container port a deploy read from the image.
@@ -5776,7 +5897,12 @@ export async function executeDeployment(
         const driver = getDriver(target);
         const buildContext = buildSource
             ? "archive" in buildSource
-                ? sourceUpload.uploadedBuildContext(buildSource.archive, log, buildCommands)
+                ? sourceUpload.uploadedBuildContext(
+                      buildSource.archive,
+                      log,
+                      buildCommands,
+                      buildSource.onlyDirectory
+                  )
                 : gitBuildContext(buildSource, log, buildCommands, (dir) =>
                       queuedRow.deployableType === "application"
                           ? queueDependencyScan(deploymentId, dir)

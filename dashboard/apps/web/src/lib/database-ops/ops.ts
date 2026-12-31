@@ -307,6 +307,18 @@ export async function startOperation(
     if (busy && Date.now() - busy.startedAt.getTime() < 6 * 3_600_000) {
         throw new DatabaseOperationError(`A ${busy.kind} is already running on this database.`);
     }
+    const instance = await prisma.managedDatabase.findUnique({
+        where: { id: databaseId },
+        select: { parentId: true }
+    });
+    const moving = await prisma.serverMove.findUnique({
+        where: { openKey: instance?.parentId ?? databaseId },
+        select: { id: true }
+    });
+    if (moving)
+        throw new DatabaseOperationError(
+            "This database is being moved to another server. Try again once it is there."
+        );
     const row = await prisma.databaseOperation.create({
         data: { databaseId, kind, actorId, step: "Starting" },
         select: { id: true }

@@ -28,7 +28,8 @@
         "atOnce": "{count} a la vez cada uno",
         "minutesDay": "{count} min al día",
         "minutesMonth": "{count} min al mes",
-        "jobsDay": "{count, plural, one {# trabajo} other {# trabajos}} al día"
+        "jobsDay": "{count, plural, one {# trabajo} other {# trabajos}} al día",
+        "virtualMachines": "Máquinas virtuales"
     },
     "jobs": {
         "states": {
@@ -145,7 +146,8 @@
         "checkValue": "Revisa este valor",
         "isolation": {
             "container": "Su propio contenedor",
-            "workspace": "Un directorio limpio en la máquina"
+            "workspace": "Un directorio limpio en la máquina",
+            "vm": "Su propia máquina virtual"
         },
         "summary": {
             "noLabels": "sin etiquetas",
@@ -153,7 +155,8 @@
             "contained": "aislado",
             "directory": "un directorio en la máquina",
             "each": "{count} cada uno",
-            "noLimits": "sin límites"
+            "noLimits": "sin límites",
+            "vm": "máquinas virtuales"
         },
         "add": "Añadir grupo",
         "title": "Nuevo grupo",
@@ -189,7 +192,8 @@
             "container": "Nada sobrevive al trabajo. Los pasos que necesiten su propio motor de contenedores no funcionarán.",
             "localOnly": "No disponible aquí: Polaris solo llega a esta máquina a través de su motor de contenedores.",
             "workspace": "Un directorio vacío, no una frontera: un trabajo puede llegar a todo lo que alcance el usuario de Polaris.",
-            "addEngine": "Añade el motor de contenedores al usuario de Polaris de esta máquina para aislar bien los trabajos."
+            "addEngine": "Añade el motor de contenedores al usuario de Polaris de esta máquina para aislar bien los trabajos.",
+            "vm": "Una máquina nueva para cada trabajo, destruida al terminar. Dentro se pueden construir imágenes. Solo llega a internet. Polaris prepara el servidor solo; el primer trabajo espera unos quince minutos."
         }
     },
     "scopeField": {
@@ -368,7 +372,8 @@
         "noLimits": "Los trabajos se ejecutan en la propia máquina, sin límites. No atiende repositorios públicos.",
         "failed": "No se pudieron cargar los runners",
         "failedHint": "No se cambió nada. Inténtalo de nuevo.",
-        "retry": "Reintentar"
+        "retry": "Reintentar",
+        "vmLimits": "Cada trabajo: una máquina virtual nueva, con CPU, memoria y disco limitados, 6 h, sin acceso a tu red."
     },
     "ci": {
         "title": "Repositorios",
@@ -414,5 +419,16 @@
         "job": "Cada trabajo tiene un contenedor nuevo que se elimina al terminar. Llega a internet, no a tu máquina ni a tu red.",
         "trust": "Aquí solo corre tu código: la rama principal, las etiquetas, las ejecuciones manuales y los pull requests de tus propias ramas. Los forks se quedan en GitHub.",
         "limits": "Solo Linux. Si GitHub Actions está caído, ningún runner recibe trabajos, tampoco los tuyos."
+    },
+    "vm": {
+        "noKvm": "Este servidor no puede ejecutar máquinas virtuales: la virtualización del procesador (KVM) está desactivada o no disponible. En un servidor virtual alquilado, el proveedor tiene que activar la virtualización anidada.",
+        "noRoot": "El acceso de Polaris a este servidor no puede administrarlo, y las máquinas virtuales lo necesitan. Vuelve a añadir el servidor con un acceso que pueda.",
+        "unsupportedOs": "Polaris no puede preparar máquinas virtuales en este sistema. Puede en Ubuntu 24.04 o posterior, Debian 13 o posterior, Fedora y Arch.",
+        "local": "Las máquinas virtuales no están disponibles en el equipo donde se ejecuta Polaris. Añade un servidor en Servidores y elígelo aquí.",
+        "preparing": "Polaris está preparando la imagen de máquina virtual en este servidor. Los trabajos empiezan cuando esté lista, normalmente en quince minutos.",
+        "setupFailed": "Polaris no pudo preparar las máquinas virtuales en este servidor. Lo volverá a intentar en media hora.",
+        "noMemory": "Este servidor no tiene ahora memoria libre para otra máquina virtual.",
+        "newPool": "Nuevo grupo de VMs",
+        "tooSmall": "Este servidor es demasiado pequeño para una máquina virtual: cada una necesita 4 GB de memoria, 2 procesadores y 30 GB de disco libre."
     }
 }

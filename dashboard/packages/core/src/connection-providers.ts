@@ -45,6 +45,7 @@ export function providerForMailbox(email: string): ConnectionProviderSlug | null
 export type ConnectionProviderSlug =
     | "github"
     | "gitlab"
+    | "gitea"
     | "google"
     | "microsoft"
     | "dropbox"
@@ -108,6 +109,13 @@ export interface ConnectionProvider {
     tokenHelp?: string;
     /** Where to get one, for the token form. */
     tokenUrl?: string;
+    /**
+     * For a service people run themselves: whether the token form asks where it
+     * is. "optional" means the vendor's own when left empty.
+     */
+    instance?: "optional" | "required";
+    /** Where a server of theirs hands out tokens, after its address. */
+    instanceTokenPath?: string;
     /**
      * Whether somebody may type their name on this service instead of proving
      * it. Such a link is held as not verified: it says what its owner claims to
@@ -181,15 +189,36 @@ export const CONNECTION_PROVIDERS: readonly ConnectionProvider[] = [
         slug: "gitlab",
         name: "GitLab",
         category: "developer",
-        summary: "Have your gitlab.com merge requests reviewed by Polar.",
+        summary: "Deploy your GitLab projects, and have merge requests reviewed by Polar.",
         description:
-            "Polaris lists the projects your token reaches, adds a webhook to the ones you turn review on for, and posts each review on the merge request as you. Unlinking stops the reviews.",
+            "Polaris lists the projects your token reaches, builds the ones you deploy and follows their branches. On gitlab.com it can also review merge requests and post each review as you. Unlinking stops both.",
         acceptsToken: true,
         tokenLabel: "Personal access token",
         tokenHelp:
-            "A gitlab.com personal access token with the 'api' scope, from an account with the Maintainer role on the projects to review: adding the webhook needs it.",
+            "A personal access token. To deploy, 'read_api' and 'read_repository' are enough. Reviews need 'api' and the Maintainer role on the project.",
         tokenUrl: "https://gitlab.com/-/user_settings/personal_access_tokens",
-        defaultLimit: 1,
+        instance: "optional",
+        instanceTokenPath: "/-/user_settings/personal_access_tokens",
+        defaultLimit: 5,
+        requires: "nothing",
+        // A token for machines, not an account anybody signs in with here.
+        signInDefault: false,
+        signInWarning:
+            "This is an access token rather than an account you sign in to, so it cannot prove who you are."
+    },
+    {
+        slug: "gitea",
+        name: "Gitea or Forgejo",
+        category: "developer",
+        summary: "Deploy the repositories on your own Gitea or Forgejo, or on Codeberg.",
+        description:
+            "Polaris lists the repositories your token reaches, builds the ones you deploy and follows their branches. Services already deployed keep running if you unlink it, but stop updating.",
+        acceptsToken: true,
+        tokenLabel: "Access token",
+        tokenHelp: "An access token with read permission on user and repository.",
+        instance: "required",
+        instanceTokenPath: "/user/settings/applications",
+        defaultLimit: 5,
         requires: "nothing",
         // A token for machines, not an account anybody signs in with here.
         signInDefault: false,

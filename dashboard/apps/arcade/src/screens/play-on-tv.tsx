@@ -8,6 +8,7 @@
  * the dialog or leaving the page takes the game off the TV.
  */
 
+import { OwnQuestions } from "./party/own-questions";
 import { z } from "zod";
 import { useGuestPolicy } from "./use-guest-policy";
 import Link from "next/link";
@@ -17,6 +18,7 @@ import { call, type Failure } from "./party/api";
 import { hostUi } from "@polaris/app-host/client";
 import { RemoteMatch } from "./party/remote-match";
 import type { PartyKind } from "../lib/party/schema";
+import type { HouseRules } from "../lib/party/rules/options";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
     Button,
@@ -36,7 +38,9 @@ const storedSchema = z.object({
     screen: z.string(),
     play: z.boolean(),
     quizId: z.string(),
-    guests: z.boolean()
+    guests: z.boolean(),
+    /** The house rules it was opened with, as text to compare. */
+    rules: z.string().default("")
 });
 type Stored = z.output<typeof storedSchema>;
 
@@ -74,10 +78,16 @@ export function useHasTv(): boolean {
 export function PlayOnTv({
     gameId,
     party,
+    rules,
+    compact,
     className
 }: {
     gameId: string;
     party?: PartyKind;
+    /** What a party match opened from here is played by. */
+    rules?: HouseRules;
+    /** The icon alone, named for a screen reader and on hover. */
+    compact?: boolean;
     className?: string;
 }) {
     const t = useArcadeT();
@@ -100,9 +110,16 @@ export function PlayOnTv({
     };
     return (
         <>
-            <Button size="sm" variant="outline" className={className} onClick={() => setOpen(true)}>
+            <Button
+                size="sm"
+                variant="ghost"
+                className={className}
+                aria-label={compact ? t("tv.button") : undefined}
+                title={compact ? t("tv.button") : undefined}
+                onClick={() => setOpen(true)}
+            >
                 <Tv className="h-4 w-4" aria-hidden />
-                {t("tv.button")}
+                {!compact && t("tv.button")}
             </Button>
             {open && (
                 <Dialog open onOpenChange={(next) => void change(next)}>
@@ -111,7 +128,13 @@ export function PlayOnTv({
                             <DialogTitle className="break-words">{name}</DialogTitle>
                             <DialogDescription>{t("tv.intro")}</DialogDescription>
                         </DialogHeader>
-                        <TvPanel gameId={gameId} party={party} name={name} onLive={setLive} />
+                        <TvPanel
+                            gameId={gameId}
+                            party={party}
+                            rules={rules}
+                            name={name}
+                            onLive={setLive}
+                        />
                     </DialogContent>
                 </Dialog>
             )}
@@ -125,20 +148,23 @@ type Session = { state: { phase: string } } | null;
 function TvPanel({
     gameId,
     party,
+    rules,
     name,
     onLive
 }: {
     gameId: string;
     party?: PartyKind;
+    rules?: HouseRules;
     name: string;
     onLive: (live: boolean) => void;
 }) {
     const t = useArcadeT();
     const CastPanel = hostUi.castPanel.CastPanel;
-    const [guests, setGuests] = useState(party === "quiz");
+    const [guests, setGuests] = useState(party === "quiz" || party === "trivia");
+    const locale = hostUi.i18nProvider.useLocale();
     const policy = useGuestPolicy();
     // A quiz's opener runs it; in the other games they are one of the players
-    const [play, setPlay] = useState(party !== "quiz");
+    const [play, setPlay] = useState(party !== "quiz" && party !== "trivia");
     // Going to the controller page is how this device plays a framed game
     const [toPad, setToPad] = useState(false);
     const [quizzes, setQuizzes] = useState<{ id: string; title: string }[] | null>(null);
@@ -175,7 +201,14 @@ function TvPanel({
         if (!party) return source;
         setError(null);
         const kept = readStored(gameId);
-        if (kept && kept.quizId === quizId && kept.guests === guests && kept.play === play) {
+        const chosen = JSON.stringify(rules ?? null);
+        if (
+            kept &&
+            kept.quizId === quizId &&
+            kept.guests === guests &&
+            kept.play === play &&
+            kept.rules === chosen
+        ) {
             const held = await call(`party/${kept.code}?token=${kept.token}`);
             if (held.ok) return { ...source, match: { code: kept.code, token: kept.screen } };
         }
@@ -183,13 +216,15 @@ function TvPanel({
             kind: party,
             quizId: quizId || undefined,
             play,
-            guests
+            guests,
+            rules,
+            locale
         });
         if (!answer.ok) {
             setError(answer.error);
             return null;
         }
-        const opened = { ...answer.data, play, quizId, guests };
+        const opened = { ...answer.data, play, quizId, guests, rules: chosen };
         sessionStorage.setItem(storeKey(gameId), JSON.stringify(opened));
         setMatch(opened);
         return { ...source, match: { code: opened.code, token: opened.screen } };
@@ -218,6 +253,7 @@ function TvPanel({
                     options={quizzes.map((quiz) => ({ value: quiz.id, label: quiz.title }))}
                 />
             )}
+            {party === "trivia" && !live && <OwnQuestions value={quizId} onChange={setQuizId} />}
             {noQuiz ? (
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                     <p className="min-w-0">{t("tv.noQuiz")}</p>

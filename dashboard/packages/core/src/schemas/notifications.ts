@@ -13,6 +13,7 @@
  * that quietly muted its own break-in alert is not a setting anyone wants.
  */
 
+import { hookAppEvent } from "../automation-app-events";
 import { z } from "zod";
 import { toE164 } from "../phone.js";
 import { alertMinLevelSchema } from "./alert-filters.js";
@@ -198,6 +199,24 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         level: "success",
         target: "/apps/deploy/[projectId]",
         defaults: { inapp: false, email: false }
+    },
+    {
+        id: "service.crashing",
+        group: "deploy",
+        label: "A service keeps stopping",
+        description: "A service or database went down several times in a row, or did not start again.",
+        level: "danger",
+        target: "/apps/deploy/[projectId]",
+        defaults: { inapp: true, email: true }
+    },
+    {
+        id: "service.steady",
+        group: "deploy",
+        label: "A service holds again",
+        description: "A service or database that kept stopping has stayed up for ten minutes.",
+        level: "success",
+        target: "/apps/deploy/[projectId]",
+        defaults: { inapp: true, email: false }
     },
     {
         id: "cron.failed",
@@ -1225,6 +1244,16 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: false }
     },
     {
+        id: "network.routerRecommendation",
+        group: "network",
+        label: "Router finds something important to fix",
+        description:
+            "A new high-severity recommendation, such as a router open to the internet. Told once.",
+        level: "warning",
+        target: "/router",
+        defaults: { inapp: true, email: false }
+    },
+    {
         id: "network.routerUnreachable",
         group: "network",
         label: "A router stops answering",
@@ -2009,7 +2038,9 @@ export const outboundWebhookInputSchema = z.object({
         .min(1, "Pick at least one event")
         .max(NOTIFICATION_EVENTS.length + 2_048)
         .refine(
-            (ids) => ids.every((id) => isNotificationEvent(id)),
+            // An app's own event is named by its manifest, which a browser may not have read:
+            // its shape is checked here, and what the account may receive when it is sent.
+            (ids) => ids.every((id) => isNotificationEvent(id) || hookAppEvent(id) !== null),
             "One of those events does not exist"
         )
         .transform((ids) => [...new Set(ids)])
