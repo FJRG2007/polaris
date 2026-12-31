@@ -570,7 +570,22 @@
         "permissionAllow": "Allow",
         "permissionDeny": "Deny",
         "reply": "Answer",
-        "permissionAlways": "Always allow this"
+        "permissionAlways": "Always allow this",
+        "finish": {
+            "savedTitle": "{session} is done",
+            "stoppedTitle": "{session} needs you",
+            "saved": "The work is on its branch.",
+            "opened": "Pull request #{number} has what it did.",
+            "limit": "It worked for a day without finishing.",
+            "impossible": "It can't be done as asked.",
+            "idle": "It wasn't making progress.",
+            "push": "It finished, but the branch couldn't be pushed.",
+            "noChanges": "It finished without changing any file.",
+            "github": "It finished, but GitHub didn't open the pull request.",
+            "protected": "The repository asks for an approval before merging.",
+            "refused": "Your GitHub account isn't allowed to merge it.",
+            "late": "It wasn't ready to merge after a day."
+        }
     },
     "cloudLeft": {
         "title": "{name} may still be running in CloudAMQP",

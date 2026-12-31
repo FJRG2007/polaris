@@ -449,7 +449,8 @@
             },
             "draftTitle": "Cambios de una sesión de agente",
             "draftAsked": "Lo que se le pidió al agente:",
-            "draftFrom": "Abierta desde la sesión de agente en Polaris: {url}"
+            "draftFrom": "Abierta desde la sesión de agente en Polaris: {url}",
+            "draftUnfinished": "El agente paró antes de terminar."
         },
         "history": {
             "loadOlder": "Cargar mensajes anteriores",

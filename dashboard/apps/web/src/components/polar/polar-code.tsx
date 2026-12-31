@@ -140,6 +140,7 @@ import { useDraftMentions } from "@/components/polar/menu/menu-store";
 import { useCodeSuggestion } from "@/components/polar/code-suggestion";
 import * as codeCommands from "@/lib/polar/code-commands";
 import * as goals from "@/lib/polar/goals";
+import { finishActive, type FinishMode } from "@/lib/polar/finish";
 import { goalStateKey, PolarGoalBar } from "@/components/polar/polar-goal";
 import {
     CommandForm,
@@ -1179,6 +1180,8 @@ function CodeStart({
     // Full access until the stored pick is read: the server render has no storage.
     const [mode, setMode] = useState<core.SessionPermissionMode>("full");
     useEffect(() => setMode(readPermissionMode(readStored(PERMISSION_MODE_KEY))), []);
+    // Never remembered: a task that merges by itself is chosen each time.
+    const [finish, setFinish] = useState<FinishMode | null>(null);
     const chooseMode = (next: core.SessionPermissionMode) => {
         setMode(next);
         writeStored(PERMISSION_MODE_KEY, next);
@@ -1481,7 +1484,8 @@ function CodeStart({
                             // Code in Polar is the harness's work: Enigma on, the
                             // rest following the repository and the instance.
                             enigma: { enabled: true },
-                            goal
+                            goal,
+                            finish: workspace || localFolder ? null : finish
                         }
                     ),
                 setError
@@ -1592,6 +1596,11 @@ function CodeStart({
                                 />
                                 <CodeStartOptions
                                     mode={asksMode ? { value: mode, onChange: chooseMode } : null}
+                                    finish={
+                                        !polar && !workspace && !localFolder
+                                            ? { value: finish, onChange: setFinish }
+                                            : null
+                                    }
                                     surface={
                                         offersChat
                                             ? { value: surface, onChange: chooseSurface }
@@ -2234,6 +2243,26 @@ function CodeThread({
         });
     };
 
+    // What the session does with its work once it is done, while it is on it.
+    const liveFinish = thread?.goal?.finish;
+    const changeFinish = (finish: FinishMode | null) => {
+        setError(null);
+        startTransition(() => {
+            void runAction(
+                () =>
+                    postCode<{ error?: string }>("/api/polar/code/goal", {
+                        action: "finish",
+                        sessionId,
+                        finish
+                    }),
+                setError
+            ).then((result) => {
+                if (result?.error) setError(result.error);
+                read();
+            });
+        });
+    };
+
     // Terminal or Chat, for an agent Polaris can drive over ACP where it runs.
     const liveSurface =
         cli && thread?.session.live && acpProviders.chatAvailable(cli, thread.view.place)
@@ -2762,6 +2791,17 @@ function CodeThread({
                                     <PermissionModePicker
                                         value={liveMode}
                                         onChange={changeMode}
+                                        finish={
+                                            thread?.view.repoFullName
+                                                ? {
+                                                      value:
+                                                          liveFinish && finishActive(liveFinish)
+                                                              ? liveFinish.mode
+                                                              : null,
+                                                      onChange: changeFinish
+                                                  }
+                                                : null
+                                        }
                                         disabled={busy}
                                     />
                                 ) : null}

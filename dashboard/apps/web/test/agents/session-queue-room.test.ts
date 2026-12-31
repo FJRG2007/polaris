@@ -117,6 +117,7 @@ describe("makeRoom", () => {
         const where = {
             startedById: "user-1",
             state: "idle",
+            limitWaitUntil: null,
             updatedAt: { lt: cutoff },
             messages: { none: { role: "user", createdAt: { gte: cutoff } } }
         };

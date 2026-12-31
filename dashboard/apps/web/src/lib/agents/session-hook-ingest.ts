@@ -34,7 +34,7 @@ import { after } from "next/server";
 import * as history from "@/lib/agents/session-history";
 import { deliverNextQueued } from "@/lib/agents/session-prompt-queue";
 import { isSignInRefusal, noteRefusedSignIn } from "@/lib/agents/signin-refusal";
-import { judgeSessionGoal } from "@/lib/agents/session-goal";
+import { settleTurn, unattendedAnswer } from "@/lib/agents/session-finish";
 import { handleTurnFailure, noteTurnFinished, turnAccountName } from "@/lib/agents/account-rotation";
 import { pushPermissionRequest } from "@/lib/agents/agent-notices";
 import * as permissions from "@/lib/agents/session-permissions";
@@ -123,7 +123,7 @@ export async function ingestHookPayload(session: HookSession, payload: unknown, 
     else if (kind === "turn.end")
         after(async () => {
             await noteTurnFinished(id);
-            if (!(await deliverNextQueued(id))) await judgeSessionGoal(id);
+            if (!(await deliverNextQueued(id))) await settleTurn(id);
         });
     if (state && isSessionOver(state)) after(() => history.syncFinalSessionHistory(id));
     else if (HISTORY_KINDS.has(kind)) after(() => history.syncSessionHistorySoon(id));
@@ -144,6 +144,8 @@ export async function decidePermissionHook(
     if (question) {
         try {
             const tool = question.ask.kind === "plan" ? "ExitPlanMode" : "AskUserQuestion";
+            const alone = await unattendedAnswer(id, question.ask.kind === "plan" ? "plan" : "questions");
+            if (alone) return asks.askDecision(tool, alone.status, question.raw, alone.answer) as Record<string, unknown>;
             const requestId = await permissions.openPermissionRequest(id, {
                 tool,
                 detail: question.ask.kind === "plan" ? "" : question.ask.questions[0]!.question,

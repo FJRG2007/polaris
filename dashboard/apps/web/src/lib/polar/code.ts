@@ -23,7 +23,9 @@ import { z } from "zod";
 import { after } from "next/server";
 import { getTranslations } from "@/lib/i18n/request";
 import { GOAL_CONDITION_MAX, readGoal, type PolarGoal } from "@/lib/polar/goals";
+import { finishModeSchema, type FinishMode } from "@/lib/polar/finish";
 import { clearSessionGoal, setSessionGoal } from "@/lib/agents/session-goal";
+import { changeFinish, nudgeFinish, startFinish } from "@/lib/agents/session-finish";
 import { prisma } from "@polaris/db";
 import * as acpProviders from "@/lib/agents/acp/providers";
 import * as acpHandoff from "@/lib/agents/acp/handoff";
@@ -815,11 +817,13 @@ export async function polarCodeStart(
     const {
         agentId: _agentId,
         goal: rawGoal,
+        finish: rawFinish,
         surface: rawSurface,
         ...body
     } = (raw ?? {}) as {
         agentId?: unknown;
         goal?: unknown;
+        finish?: unknown;
         surface?: unknown;
     } & Record<string, unknown>;
     const surface = startSurfaceSchema.safeParse(rawSurface ?? "terminal");
@@ -832,6 +836,12 @@ export async function polarCodeStart(
         return {
             error: (await getTranslations("polar"))("goal.tooLong", { max: GOAL_CONDITION_MAX })
         };
+    // What happens with the work when nobody is there; only a repository has
+    // somewhere to put it.
+    const finish = finishModeSchema.nullable().safeParse(rawFinish ?? null);
+    if (!finish.success || (finish.data && typeof body.repoId !== "string"))
+        return { error: (await getTranslations("polar"))("code.finish.needsRepo") };
+    const toward = { condition: goal.data, finish: finish.data, task: typed };
     // A repository listed from GitHub with no agent row yet gets one now - the
     // composer does this on picking it, a start by name (`polarCodeStartLike`)
     // does it here.
@@ -872,13 +882,13 @@ export async function polarCodeStart(
                     },
                     asAgent?.rules ?? []
                 ),
-                goal.data
+                toward
             ),
             surface.data
         );
     }
     return withSurface(
-        await withGoal(await startSessionAction(input, asAgent?.rules ?? []), goal.data),
+        await withGoal(await startSessionAction(input, asAgent?.rules ?? []), toward),
         surface.data
     );
 }
@@ -932,13 +942,16 @@ async function withSurface<T extends { id?: string }>(
 
 const startGoalSchema = z.string().trim().min(1).max(GOAL_CONDITION_MAX).nullable();
 
-/** Puts the start's `/goal` on the session just created. Its first prompt is
- *  delivered once the machine is up, well after this, so that turn is judged. */
+/** Puts the start's `/goal`, or the one a task left to finish on its own works
+ *  toward, on the session just created. Its first prompt is delivered once the
+ *  machine is up, well after this, so that turn is judged. */
 async function withGoal<T extends { id?: string }>(
     started: T,
-    condition: string | null
+    toward: { condition: string | null; finish: FinishMode | null; task: string }
 ): Promise<T> {
-    if (started.id && condition) await setSessionGoal(started.id, condition);
+    if (!started.id) return started;
+    if (toward.finish) await startFinish(started.id, toward.finish, toward.task, toward.condition);
+    else if (toward.condition) await setSessionGoal(started.id, toward.condition);
     return started;
 }
 
@@ -979,7 +992,15 @@ const polarCodeGoalSchema = z.discriminatedUnion("action", [
             condition: z.string().trim().min(1).max(GOAL_CONDITION_MAX)
         })
         .strict(),
-    z.object({ action: z.literal("clear"), sessionId: z.string().trim().uuid() }).strict()
+    z.object({ action: z.literal("clear"), sessionId: z.string().trim().uuid() }).strict(),
+    /** What happens with the work when it is done; null hands it back. */
+    z
+        .object({
+            action: z.literal("finish"),
+            sessionId: z.string().trim().uuid(),
+            finish: finishModeSchema.nullable()
+        })
+        .strict()
 ]);
 
 /**
@@ -1003,6 +1024,15 @@ export async function polarCodeGoal(
     }
     if (core.isSessionOver(session.state) || core.isSessionQueued(session.state))
         return { error: t("code.goalFailed") };
+    if (parsed.data.action === "finish") {
+        if (parsed.data.finish && !session.repoFullName)
+            return { error: t("code.finish.needsRepo") };
+        await changeFinish(session.id, parsed.data.finish);
+        // An idle session goes on from here; judging it takes a model, so the
+        // press is answered first.
+        after(() => nudgeFinish(session.id));
+        return {};
+    }
     const goal = await setSessionGoal(session.id, parsed.data.condition);
     const sent = await promptSessionAction({
         sessionId: session.id,

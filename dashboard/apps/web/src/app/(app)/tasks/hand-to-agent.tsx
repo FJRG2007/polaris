@@ -19,6 +19,7 @@
 import { useRouter } from "next/navigation";
 import { Bot, Loader2 } from "lucide-react";
 import { runAction } from "@/lib/run-action";
+import { FINISH_MODES, type FinishMode } from "@/lib/polar/finish";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useEffect, useState, useTransition } from "react";
 import { PagedPicker } from "@/components/paged-picker";
@@ -39,6 +40,7 @@ import {
     DialogFooter,
     DialogHeader,
     DialogTitle,
+    Select,
     SegmentedControl,
     Textarea
 } from "@polaris/ui";
@@ -104,6 +106,7 @@ export function HandOffDialog({
             .filter((line) => line !== "")
             .join("\n\n")
     );
+    const [finish, setFinish] = useState<FinishMode | null>("pull");
     const [error, setError] = useState<string | null>(null);
     const [busy, startTransition] = useTransition();
     const router = useRouter();
@@ -113,6 +116,7 @@ export function HandOffDialog({
             void runAction(
                 () =>
                     handTaskToAgentAction({
+                        finish,
                         repoId,
                         title: `${reference} ${name}`.slice(0, 80),
                         // The server resolves the tool from this.
@@ -156,6 +160,26 @@ export function HandOffDialog({
                                 rows={6}
                             />
                         </label>
+                        <div className="space-y-1">
+                            <span className="block text-xs text-muted-foreground">
+                                {t("agent.finish.label")}
+                            </span>
+                            <Select
+                                value={finish ?? "wait"}
+                                onValueChange={(value) =>
+                                    setFinish(FINISH_MODES.find((mode) => mode === value) ?? null)
+                                }
+                                disabled={busy}
+                                aria-label={t("agent.finish.label")}
+                                options={(["wait", ...FINISH_MODES] as const).map((mode) => ({
+                                    value: mode,
+                                    label: t(`agent.finish.${mode}.name`)
+                                }))}
+                            />
+                            <p className="text-xs text-muted-foreground">
+                                {t(`agent.finish.${finish ?? "wait"}.hint`)}
+                            </p>
+                        </div>
                         {error ? <p className="text-sm text-danger">{error}</p> : null}
                     </div>
                 )}
@@ -256,7 +280,7 @@ function HandoffFields({ choices, busy }: { choices: HandoffChoices; busy: boole
                     aria-label={t("agent.repository")}
                 />
             </label>
-            <label className="block space-y-1">
+            <label className="flex flex-col items-start gap-1">
                 <span className="text-xs text-muted-foreground">{t("agent.agent")}</span>
                 <CodeModelPicker
                     sources={sources}
