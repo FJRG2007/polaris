@@ -34,12 +34,26 @@ function scripted(script: Answer[], input: (prompt: string) => number = () => 10
                 content: [
                     ...(text ? [{ type: "text" as const, text }] : []),
                     ...(called
-                        ? [{ type: "tool-call" as const, toolCallId: `c${calls.length}`, toolName: called.call, input: JSON.stringify(called.input) }]
+                        ? [
+                              {
+                                  type: "tool-call" as const,
+                                  toolCallId: `c${calls.length}`,
+                                  toolName: called.call,
+                                  input: JSON.stringify(called.input)
+                              }
+                          ]
                         : [])
                 ],
-                finishReason: called ? { unified: "tool-calls" as const, raw: "tool_use" } : { unified: "stop" as const, raw: "stop" },
+                finishReason: called
+                    ? { unified: "tool-calls" as const, raw: "tool_use" }
+                    : { unified: "stop" as const, raw: "stop" },
                 usage: {
-                    inputTokens: { total: input(prompt), noCache: input(prompt), cacheRead: 0, cacheWrite: 0 },
+                    inputTokens: {
+                        total: input(prompt),
+                        noCache: input(prompt),
+                        cacheRead: 0,
+                        cacheWrite: 0
+                    },
                     outputTokens: { total: 7, text: 7, reasoning: 0 }
                 },
                 warnings: []
@@ -51,7 +65,9 @@ function scripted(script: Answer[], input: (prompt: string) => number = () => 10
 
 const sink: HookSink = {
     event: async () => undefined,
-    decide: async () => ({ hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow" } } })
+    decide: async () => ({
+        hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow" } }
+    })
 };
 
 let root: string;
@@ -62,7 +78,10 @@ afterEach(async () => {
     await fs.rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
-function session(model: MockLanguageModelV4, extra: Partial<ConstructorParameters<typeof NativeSession>[0]> = {}) {
+function session(
+    model: MockLanguageModelV4,
+    extra: Partial<ConstructorParameters<typeof NativeSession>[0]> = {}
+) {
     return new NativeSession({
         sessionId: "s-1",
         ws: nodeWorkspace(root),
@@ -71,7 +90,15 @@ function session(model: MockLanguageModelV4, extra: Partial<ConstructorParameter
         hooks: sink,
         writeTranscript: () => undefined,
         transcriptPath: path.join(root, ".t.jsonl"),
-        environment: { platform: "linux", shell: "sh", branch: null, repository: null, place: "container", date: "2026-12-31", memory: [] },
+        environment: {
+            platform: "linux",
+            shell: "sh",
+            branch: null,
+            repository: null,
+            place: "container",
+            date: "2026-12-31",
+            memory: []
+        },
         mode: "bypassPermissions",
         pause: async () => undefined,
         ...extra
@@ -80,8 +107,14 @@ function session(model: MockLanguageModelV4, extra: Partial<ConstructorParameter
 
 const signal = () => new AbortController().signal;
 const refusal = (statusCode: number, message: string, responseHeaders?: Record<string, string>) =>
-    Object.assign(new Error(message), { statusCode, ...(responseHeaders ? { responseHeaders } : {}) });
-const TOO_LONG = refusal(400, "prompt is too long: the conversation does not fit this model's context window.");
+    Object.assign(new Error(message), {
+        statusCode,
+        ...(responseHeaders ? { responseHeaders } : {})
+    });
+const TOO_LONG = refusal(
+    400,
+    "prompt is too long: the conversation does not fit this model's context window."
+);
 const BUSY = refusal(429, "The model provider is rate limiting this key. Try again shortly.");
 const SUMMARY_ASKED = "Summarize this conversation";
 
@@ -95,7 +128,11 @@ describe("a compaction", () => {
     });
 
     it("never takes a tool call's lead-in for the summary", async () => {
-        const { model } = scripted(["one", { call: "Read", input: { file_path: "a" }, text: "Let me look first." }, "REAL SUMMARY"]);
+        const { model } = scripted([
+            "one",
+            { call: "Read", input: { file_path: "a" }, text: "Let me look first." },
+            "REAL SUMMARY"
+        ]);
         const native = session(model);
         await native.turn("go", signal());
         await native.compact(signal());
@@ -123,7 +160,13 @@ describe("a compaction", () => {
     });
 
     it("summarizes a conversation too long to be sent whole", async () => {
-        const { model, calls } = scripted(["one", TOO_LONG, TOO_LONG, "SHORT SUMMARY", "carried on"]);
+        const { model, calls } = scripted([
+            "one",
+            TOO_LONG,
+            TOO_LONG,
+            "SHORT SUMMARY",
+            "carried on"
+        ]);
         const native = session(model);
         await native.turn("first", signal());
         expect((await native.turn("second", signal())).text).toBe("carried on");
@@ -133,7 +176,14 @@ describe("a compaction", () => {
 
     it("does not run on every step when the prompt and tools alone fill the window", async () => {
         const list = { call: "Glob", input: { pattern: "*" } };
-        const { model, calls } = scripted(["one", "SUMMARY", list, { call: "Glob", input: { pattern: "*.a" } }, { call: "Glob", input: { pattern: "*.b" } }, "end"]);
+        const { model, calls } = scripted([
+            "one",
+            "SUMMARY",
+            list,
+            { call: "Glob", input: { pattern: "*.a" } },
+            { call: "Glob", input: { pattern: "*.b" } },
+            "end"
+        ]);
         const native = session(model, { contextWindow: 110 });
         await native.turn("first", signal());
         expect((await native.turn("second", signal())).text).toBe("end");
@@ -175,13 +225,20 @@ describe("a model that is busy", () => {
     });
 
     it("is not waited for when waiting cannot help", () => {
-        expect(patienceFor(refusal(429, "ChatGPT plan limit reached, resets at 2026-12-31T20:00:00.000Z."), 0)).toBeNull();
+        expect(
+            patienceFor(
+                refusal(429, "ChatGPT plan limit reached, resets at 2026-12-31T20:00:00.000Z."),
+                0
+            )
+        ).toBeNull();
         expect(patienceFor(refusal(402, "no credit"), 0)).toBeNull();
         expect(patienceFor(refusal(403, "refused key"), 0)).toBeNull();
         expect(patienceFor(refusal(400, "bad request"), 0)).toBeNull();
         expect(patienceFor(refusal(429, "later", { "retry-after": "3600" }), 0)).toBeNull();
         expect(patienceFor(refusal(429, "soon", { "retry-after": "30" }), 0)).toBe(30_000);
-        expect(patienceFor(Object.assign(new Error("Cannot connect to API"), { isRetryable: true }), 0)).toBe(PATIENCE_MS[0]);
+        expect(
+            patienceFor(Object.assign(new Error("Cannot connect to API"), { isRetryable: true }), 0)
+        ).toBe(PATIENCE_MS[0]);
     });
 });
 
@@ -200,12 +257,20 @@ describe("the fetch a model is called with", () => {
         await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
         const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
         try {
-            const answer = await modelFetch(`${base}/x`, { method: "POST", headers: { "x-a": "b" }, body: '"hé"' });
+            const answer = await modelFetch(`${base}/x`, {
+                method: "POST",
+                headers: { "x-a": "b" },
+                body: '"hé"'
+            });
             expect(answer.status).toBe(429);
             expect(answer.headers.get("retry-after")).toBe("7");
             expect(await answer.json()).toEqual({ echo: "hé" });
             const stop = new AbortController();
-            const hung = modelFetch(`${base}/hang`, { method: "POST", body: "1", signal: stop.signal });
+            const hung = modelFetch(`${base}/hang`, {
+                method: "POST",
+                body: "1",
+                signal: stop.signal
+            });
             setTimeout(() => stop.abort(new Error("stopped")), 30);
             await expect(hung).rejects.toThrow("stopped");
         } finally {

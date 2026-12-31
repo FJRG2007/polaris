@@ -12,12 +12,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-    useCallback,
-    useContext,
-    useEffect,
-    useMemo,
     useRef,
+    useMemo,
     useState,
+    Fragment,
+    useEffect,
+    createContext,
+    useContext,
+    useCallback,
     useTransition,
     type ReactNode
 } from "react";
@@ -205,7 +207,6 @@ function readView(): View | null {
  */
 function builderCanShow(graph: core.AutomationGraph, app: string): boolean {
     return (
-        graph.finally.entry === null &&
         graph.when.kind === "any" &&
         graph.nodes.every(
             (node) => node.type === "core.manual" || core.nodeTypeApp(node.type) === app
@@ -287,10 +288,17 @@ function Loaded({
     const [testRunId, setTestRunId] = useState<string | null>(detail.lastTestRunId);
     const [testOpen, setTestOpen] = useState(false);
     const [selected, setSelected] = useState<string | null>(null);
+    /** Which block a step under several was opened from. */
+    const [openedIn, setOpenedIn] = useState<OpenedIn | null>(null);
     const [slot, setSlot] = useState<HTMLElement | null>(null);
     const beside = useWide("(min-width: 1024px)");
     const testRun = useTestRun(testRunId);
-    const flow = useMemo(() => core.listFromGraph(graph), [graph]);
+    const reading = useMemo(() => core.readList(graph), [graph]);
+    const flow = reading.flow;
+    const shared = useMemo(
+        () => (flow ? core.sharedListNodes(flow) : new Map<string, number>()),
+        [flow]
+    );
     const dirty = JSON.stringify(graph) !== saved;
     const readOnly = !detail.canEdit;
     const [name, setName] = useState(detail.name);
@@ -351,6 +359,10 @@ function Loaded({
     useEffect(() => setChosen(readView()), []);
     const builder = detail.builder?.slot.bundle ? detail.builder : null;
     const [refused, setRefused] = useState(false);
+    /** The node the simple view said it cannot show. */
+    const [refusedNode, setRefusedNode] = useState<string | null>(null);
+    /** The node the canvas opens on, when a notice sent somebody to it. */
+    const [focused, setFocused] = useState<string | null>(null);
     const simpleFits = builder !== null && !refused && builderCanShow(graph, builder.app);
     // Where it starts is decided as it opens, so an edit never swaps the view under somebody.
     const [opensSimple] = useState(() => builder !== null && builderCanShow(initial, builder.app));
@@ -366,6 +378,38 @@ function Loaded({
         builder !== null &&
         !simpleFits &&
         graph.nodes.some((node) => core.nodeTypeApp(node.type) === builder.app);
+    // The node a notice names: why the list, or else the simple view, cannot show this.
+    const listBlocker = reading.blocker;
+    const simpleBlocker = beyondSimple
+        ? (refusedNode ??
+          graph.nodes.find(
+              (node) => node.type !== "core.manual" && core.nodeTypeApp(node.type) !== builder?.app
+          )?.id ??
+          null)
+        : null;
+    const reasonName = (id: string | null) => {
+        const node = graph.nodes.find((entry) => entry.id === id);
+        return node ? (node.alias ?? nodeLabel(t, node)) : null;
+    };
+    const openOnCanvas = (id: string) => {
+        setFocused(id);
+        choose("canvas");
+    };
+    const notice = (words: string, node: string | null) => (
+        <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <p className="min-w-0 break-words">{words}</p>
+            {node && view !== "canvas" ? (
+                <Button variant="outline" size="sm" onClick={() => openOnCanvas(node)}>
+                    {t("canvas.openOnCanvas")}
+                </Button>
+            ) : null}
+            {node && view === "canvas" && focused !== node ? (
+                <Button variant="outline" size="sm" onClick={() => setFocused(node)}>
+                    {t("canvas.showStep")}
+                </Button>
+            ) : null}
+        </div>
+    );
     const choose = (next: View) => {
         setChosen(next);
         try {
@@ -802,7 +846,11 @@ function Loaded({
                                     value: "list",
                                     label: t("canvas.viewList"),
                                     disabled: !flow,
-                                    title: !flow ? t("canvas.listUnavailable") : undefined
+                                    title: listBlocker
+                                        ? t("canvas.listUnavailableAt", {
+                                              name: reasonName(listBlocker.node) ?? "?"
+                                          })
+                                        : undefined
                                 }
                             ]}
                         />
@@ -826,16 +874,24 @@ function Loaded({
                                   : t("editorState.bannerDraft")}
                         </p>
                     ) : null}
-                    {!flow ? (
-                        <p className="text-xs text-muted-foreground">
-                            {t("canvas.listUnavailable")}
-                        </p>
-                    ) : null}
-                    {beyondSimple ? (
-                        <p className="text-xs text-muted-foreground">
-                            {t("canvas.simpleUnavailable")}
-                        </p>
-                    ) : null}
+                    {listBlocker
+                        ? notice(
+                              t(listBlocker.join ? "canvas.listJoin" : "canvas.listUnavailableAt", {
+                                  name: reasonName(listBlocker.node) ?? "?"
+                              }),
+                              listBlocker.node
+                          )
+                        : null}
+                    {beyondSimple && !listBlocker
+                        ? notice(
+                              reasonName(simpleBlocker)
+                                  ? t("canvas.simpleUnavailableAt", {
+                                        name: reasonName(simpleBlocker)!
+                                    })
+                                  : t("canvas.simpleUnavailable"),
+                              simpleBlocker
+                          )
+                        : null}
                     {!readOnly ? <IssuesPanel issues={issues} title={titleOf} /> : null}
                     {view === "canvas" && !wide && !readOnly ? (
                         <p className="text-xs text-muted-foreground">{t("canvas.phoneReadOnly")}</p>
@@ -850,7 +906,10 @@ function Loaded({
                                     setGraph: (next: core.AutomationGraph) =>
                                         draft.change(() => core.placeNew(next), { group: true }),
                                     disabled: readOnly,
-                                    onUnsupported: () => setRefused(true),
+                                    onUnsupported: (node?: string | null) => {
+                                        setRefused(true);
+                                        setRefusedNode(node ?? null);
+                                    },
                                     onAdded
                                 }
                             }}
@@ -858,6 +917,8 @@ function Loaded({
                     ) : view === "canvas" ? (
                         <StepSelectionContext.Provider value={panel}>
                             <CanvasEditor
+                                key={focused ?? "canvas"}
+                                focus={focused}
                                 graph={graph}
                                 change={draft.change}
                                 undo={draft.undo}
@@ -928,46 +989,105 @@ function Loaded({
                                             example: "{{trigger.body.name}}"
                                         })}
                                     </p>
-                                    <Section
-                                        title={t("editor.when")}
-                                        hint={
-                                            flow.when && flow.when.kind !== "any"
-                                                ? t("flow.whenCombined")
-                                                : t("editor.whenHint")
-                                        }
-                                    >
-                                        <WhenFields
-                                            when={flow.when ?? { kind: "any" }}
-                                            triggers={flow.triggers.length}
-                                            readOnly={!detail.canEdit}
-                                            onChange={(when) => update({ when })}
-                                        />
-                                        <NodeList
-                                            nodes={flow.triggers.map((node) => ({ node }))}
-                                            onChange={(steps) =>
-                                                update({ triggers: steps.map((step) => step.node) })
-                                            }
-                                            only="triggers"
-                                            addLabel={t("editor.addTrigger")}
-                                            onAdded={onAdded}
-                                            detail={detail}
-                                            secrets={secrets}
-                                            readOnly={readOnly}
-                                            onChanged={onChanged}
-                                        />
-                                    </Section>
-                                    <Section title={t("editor.steps")} hint={t("editor.stepsHint")}>
-                                        <NodeList
-                                            nodes={flow.steps}
-                                            onChange={(steps) => update({ steps })}
-                                            only="steps"
-                                            addLabel={t("editor.addStep")}
-                                            detail={detail}
-                                            secrets={secrets}
-                                            readOnly={readOnly}
-                                            onChanged={onChanged}
-                                        />
-                                    </Section>
+                                    {core.listBlocks(flow).map((block, at, blocks) => {
+                                        const setBlock = (change: Partial<core.ListBlock>) =>
+                                            draft.change(
+                                                (current) =>
+                                                    core.placeNew({
+                                                        ...core.graphWithListBlock(flow, at, {
+                                                            ...block,
+                                                            ...change
+                                                        }),
+                                                        notes: current.notes
+                                                    }),
+                                                { group: true }
+                                            );
+                                        return (
+                                            <SharedRows
+                                                key={
+                                                    block.triggers[0]?.id ??
+                                                    block.steps[0]?.node.id ??
+                                                    at
+                                                }
+                                                shared={shared}
+                                                at={at}
+                                                openedIn={openedIn}
+                                                onOpenedIn={setOpenedIn}
+                                            >
+                                                <div
+                                                    className={`space-y-6 ${
+                                                        at > 0 ? "border-t border-border pt-6" : ""
+                                                    }`}
+                                                >
+                                                    <Section
+                                                        title={t("editor.when")}
+                                                        hint={
+                                                            !block.triggers.length &&
+                                                            blocks.length > 1
+                                                                ? t("editor.noTrigger")
+                                                                : flow.when &&
+                                                                    flow.when.kind !== "any"
+                                                                  ? t("flow.whenCombined")
+                                                                  : blocks.length > 1
+                                                                    ? t("editor.blockHint")
+                                                                    : t("editor.whenHint")
+                                                        }
+                                                    >
+                                                        {at === 0 ? (
+                                                            <WhenFields
+                                                                when={flow.when ?? { kind: "any" }}
+                                                                triggers={blocks.reduce(
+                                                                    (sum, entry) =>
+                                                                        sum + entry.triggers.length,
+                                                                    0
+                                                                )}
+                                                                readOnly={!detail.canEdit}
+                                                                onChange={(when) =>
+                                                                    update({ when })
+                                                                }
+                                                            />
+                                                        ) : null}
+                                                        <NodeList
+                                                            nodes={block.triggers.map((node) => ({
+                                                                node
+                                                            }))}
+                                                            onChange={(steps) =>
+                                                                setBlock({
+                                                                    triggers: steps.map(
+                                                                        (step) => step.node
+                                                                    )
+                                                                })
+                                                            }
+                                                            only="triggers"
+                                                            addLabel={t("editor.addTrigger")}
+                                                            onAdded={onAdded}
+                                                            detail={detail}
+                                                            secrets={secrets}
+                                                            readOnly={readOnly}
+                                                            onChanged={onChanged}
+                                                        />
+                                                    </Section>
+                                                    <Section
+                                                        title={t("editor.steps")}
+                                                        hint={t("editor.stepsHint")}
+                                                    >
+                                                        <NodeList
+                                                            nodes={block.steps}
+                                                            onChange={(steps) =>
+                                                                setBlock({ steps })
+                                                            }
+                                                            only="steps"
+                                                            addLabel={t("editor.addStep")}
+                                                            detail={detail}
+                                                            secrets={secrets}
+                                                            readOnly={readOnly}
+                                                            onChanged={onChanged}
+                                                        />
+                                                    </Section>
+                                                </div>
+                                            </SharedRows>
+                                        );
+                                    })}
                                     <AdvancedBox
                                         title={t("editor.always")}
                                         hint={t("editor.alwaysHint")}
@@ -1685,6 +1805,49 @@ function NumberField({
     );
 }
 
+const SharedContext = createContext<ReadonlyMap<string, number>>(new Map());
+
+interface OpenedIn {
+    id: string;
+    at: number;
+}
+
+/**
+ * One block of the list. A step under another When too has one settings panel:
+ * under the block it was opened from, so one node is never edited in two places.
+ */
+export function SharedRows({
+    shared,
+    at,
+    openedIn,
+    onOpenedIn,
+    children
+}: {
+    shared: ReadonlyMap<string, number>;
+    at: number;
+    openedIn: OpenedIn | null;
+    onOpenedIn: (opened: OpenedIn | null) => void;
+    children: ReactNode;
+}) {
+    const outer = useContext(StepSelectionContext);
+    const id = outer.selected;
+    // Opened from elsewhere (a notice, the run): the first block that draws it shows it.
+    const home = id === null ? undefined : openedIn?.id === id ? openedIn.at : shared.get(id);
+    const value = {
+        ...outer,
+        selected: id !== null && shared.has(id) && home !== at ? null : id,
+        select: (next: string | null) => {
+            onOpenedIn(next === null ? null : { id: next, at });
+            outer.select(next);
+        }
+    };
+    return (
+        <SharedContext.Provider value={shared}>
+            <StepSelectionContext.Provider value={value}>{children}</StepSelectionContext.Provider>
+        </SharedContext.Provider>
+    );
+}
+
 interface ListProps {
     nodes: core.ListStep[];
     onChange: (steps: core.ListStep[]) => void;
@@ -1701,36 +1864,69 @@ interface ListProps {
 
 export function NodeList({ nodes, onChange, only, addLabel, onAdded, ...rest }: ListProps) {
     const [picking, setPicking] = useState(false);
+    const t = useTranslations("automations");
     const { select } = useContext(StepSelectionContext);
+    // Steps all started together are drawn side by side in one list.
+    const parallel = core.isParallelList(nodes);
+    const rows = parallel ? core.parallelRows(nodes) : nodes;
+    const change = (next: core.ListStep[]) => onChange(parallel ? core.parallelList(next) : next);
     const replaceAt = (index: number, step: core.ListStep | null) =>
-        onChange(
+        change(
             step
-                ? nodes.map((entry, at) => (at === index ? step : entry))
-                : nodes.filter((_, at) => at !== index)
+                ? rows.map((entry, at) => (at === index ? step : entry))
+                : core.removeRow(rows, index)
         );
+    const setLane = (index: number, lane: number, steps: core.ListStep[]) => {
+        const also = (rows[index]!.also ?? [])
+            .map((entry, at) => (at === lane ? steps : entry))
+            .filter((entry) => entry.length);
+        const { also: _was, ...step } = rows[index]!;
+        replaceAt(index, also.length ? { ...step, also } : step);
+    };
     // The same picker as the canvas: grouped by app, with presets and app nodes.
     const add = (value: string) => {
         const picked = pickedNode(value);
         if (!picked) return;
         const node = newNode(picked.type);
         const fresh = picked.config === undefined ? node : { ...node, config: picked.config };
-        onChange([...nodes, core.listStepFor(fresh)]);
+        change([...rows, core.listStepFor(fresh)]);
         onAdded?.(picked.type);
         // A new step opens its panel: it has settings to fill in.
         select(fresh.id);
     };
     return (
         <div className="space-y-2">
-            {nodes.map((step, index) => (
-                <NodeCard
-                    key={step.node.id}
-                    step={step}
-                    onChange={(next) => replaceAt(index, next)}
-                    onMove={(by) => onChange(core.moveBy(nodes, index, by))}
-                    first={index === 0}
-                    last={index === nodes.length - 1}
-                    {...rest}
-                />
+            {parallel ? (
+                <p className="text-xs text-muted-foreground">{t("editor.together")}</p>
+            ) : null}
+            {rows.map((step, index) => (
+                <Fragment key={step.node.id}>
+                    <NodeCard
+                        step={step}
+                        onChange={(next) => replaceAt(index, next)}
+                        onMove={(by) => change(core.moveRow(rows, index, by))}
+                        first={index === 0}
+                        last={index === rows.length - 1}
+                        {...rest}
+                    />
+                    {step.also?.map((lane, at) => (
+                        <div
+                            key={lane[0]?.node.id ?? at}
+                            className="space-y-2 border-s-2 border-border ps-3"
+                        >
+                            <p className="text-xs font-semibold uppercase text-muted-foreground">
+                                {t("editor.sameTime")}
+                            </p>
+                            <NodeList
+                                nodes={lane}
+                                onChange={(steps) => setLane(index, at, steps)}
+                                only="steps"
+                                addLabel={t("editor.addStep")}
+                                {...rest}
+                            />
+                        </div>
+                    ))}
+                </Fragment>
             ))}
             {rest.readOnly ? null : (
                 <>
@@ -1796,6 +1992,7 @@ function NodeCard({
     const t = useTranslations("automations");
     const { selected, select, steps } = useContext(StepSelectionContext);
     const open = selected === step.node.id;
+    const shared = useContext(SharedContext).has(step.node.id);
     const ran = steps[step.node.id];
     const failed = stepFailed(ran);
     const valid = configValid(step.node);
@@ -1833,6 +2030,11 @@ function NodeCard({
                     <span className="block truncate text-xs text-muted-foreground">
                         {nodeHint(t, step.node.type)}
                     </span>
+                    {shared ? (
+                        <span className="block text-xs text-muted-foreground">
+                            {t("editor.shared")}
+                        </span>
+                    ) : null}
                     {!valid ? (
                         <span className="block text-xs text-warning-ink">
                             {t("runErrors.badConfig")}

@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
     /** How many pastes the tool reads and drops before it has an input box. */
     dropped: 0,
     hang: "" as string,
+    ready: true,
+    typed: [] as string[],
     screen: "Ask anything",
     messages: [] as { role: string; body: string }[]
 }));
@@ -44,11 +46,14 @@ vi.mock("@/lib/agents/session-ports", async () => ({
             runIn: async (_container: string, argv: string[]) => {
                 const command = argv.join(" ");
                 if (mocks.hang && command.includes(mocks.hang)) return new Promise(() => undefined);
+                if (!mocks.ready && command.includes("polaris-agent-started"))
+                    return { code: 1, output: "" };
                 // What the live container answered: no runner, so nothing is queued.
                 if (command.includes("/prompts\"")) return { code: 3, output: "" };
                 if (command.includes("capture-pane")) return { code: 0, output: mocks.screen };
                 if (command.includes("paste-buffer")) {
                     mocks.pastes += 1;
+                    mocks.typed.push(command);
                     if (mocks.pastes > mocks.dropped) mocks.screen = "Ask anything\n> hola";
                 }
                 if (command.includes("send-keys") && command.includes("Enter")) mocks.enters += 1;
@@ -57,7 +62,8 @@ vi.mock("@/lib/agents/session-ports", async () => ({
         })
 }));
 
-const { deliverFirstPrompt } = await import("@/lib/agents/session-runtime");
+const { deliverFirstPrompt, deliverHandoff, dropPendingDeliveries } =
+    await import("@/lib/agents/session-runtime");
 
 async function deliver(): Promise<void> {
     const done = deliverFirstPrompt("s-1", "Reply with the single word: hola");
@@ -67,7 +73,15 @@ async function deliver(): Promise<void> {
 
 describe("the first prompt of a typed agent", () => {
     beforeEach(() => {
-        Object.assign(mocks, { pastes: 0, enters: 0, dropped: 0, hang: "", screen: "Ask anything" });
+        Object.assign(mocks, {
+            pastes: 0,
+            enters: 0,
+            dropped: 0,
+            hang: "",
+            screen: "Ask anything",
+            ready: true
+        });
+        mocks.typed.length = 0;
         mocks.messages.length = 0;
         vi.useFakeTimers();
         vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -115,5 +129,21 @@ describe("the first prompt of a typed agent", () => {
         expect(mocks.messages).toEqual([
             { role: "system", body: expect.stringContaining("never opened a terminal") }
         ]);
+    });
+
+    it("is called off, with nothing said, once another agent takes over", async () => {
+        const file = { path: ".polaris/attachments/conversation.md", text: "said" };
+        const session = { id: "s-1" } as Parameters<typeof deliverHandoff>[0];
+        mocks.ready = false;
+        const first = deliverFirstPrompt("s-1", "first prompt");
+        const older = deliverHandoff(session, "older note", file);
+        await vi.advanceTimersByTimeAsync(5_000);
+        dropPendingDeliveries("s-1");
+        const newest = deliverHandoff(session, "> hola", file);
+        mocks.ready = true;
+        await vi.advanceTimersByTimeAsync(20 * 60 * 1000);
+        await Promise.all([first, older, newest]);
+        expect(mocks).toMatchObject({ pastes: 1, enters: 1, messages: [] });
+        expect(mocks.typed[0]).toContain(Buffer.from("> hola", "utf8").toString("base64"));
     });
 });

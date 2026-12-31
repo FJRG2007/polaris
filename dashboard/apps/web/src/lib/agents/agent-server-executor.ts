@@ -19,6 +19,8 @@
  */
 
 import { availableParallelism } from "node:os";
+import { RUNNER_FENCE_WAIT } from "@polaris/core";
+import { callbackRoute } from "@/lib/runners/callback-route";
 import { appBaseUrl } from "@/lib/domain-service";
 import { HostdPorts } from "@/lib/deploy/ports-hostd";
 import * as scoping from "@/lib/github-installation-scope";
@@ -119,6 +121,9 @@ async function bringUp(input: StartServerRunInput, signal: AbortSignal): Promise
         console.error("polaris: could not clear finished runs:", error)
     );
 
+    // The agent reads a stranger's pull request and holds a shell, so it is
+    // fenced off from this machine and the LAN, Polaris's own address excepted.
+    const callback = await callbackRoute(apiUrl);
     await ports.composeUp({
         project: name,
         services: [
@@ -156,8 +161,11 @@ async function bringUp(input: StartServerRunInput, signal: AbortSignal): Promise
                 ports: [],
                 volumes: [],
                 labels: { [LABEL_KEY]: input.runId },
-                command: ["sh", "-c", BOOT],
+                command: ["sh", "-c", `${RUNNER_FENCE_WAIT}; ${BOOT}`],
                 networks: [],
+                fenced: true,
+                fenceAllow: callback.allow,
+                extraHosts: callback.hosts,
                 // Never restarted. A run exists once; bringing it back would replay
                 // whatever it had already done with a token that no longer works.
                 restart: "no",

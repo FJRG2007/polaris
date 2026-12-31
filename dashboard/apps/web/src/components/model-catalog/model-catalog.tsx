@@ -74,9 +74,7 @@ function facetsAt(facets: PlacedFacets | null, place: MarketPlace): MarketFacets
 
 function PlaceCount({ count }: { count: number | null }) {
     if (count === null) return null;
-    return (
-        <span className={cn(settingType.hint, "tabular-nums")}>{count.toLocaleString()}</span>
-    );
+    return <span className={cn(settingType.hint, "tabular-nums")}>{count.toLocaleString()}</span>;
 }
 
 /** Asks for the next page as the end of the cards comes into view; the button does the same by hand. */
@@ -196,7 +194,7 @@ export function ModelCatalog({
                 <div className="flex min-w-0 flex-1 flex-col gap-3">
                     {/* The strip above it covers the page's own padding, where the
                         list would otherwise show over the search as it scrolls. */}
-                    <div className="sticky top-0 z-10 flex min-w-0 flex-col gap-2 bg-background py-2 before:absolute before:inset-x-0 before:bottom-full before:h-6 before:bg-background">
+                    <div className="sticky top-0 z-10 flex min-w-0 flex-col gap-2 bg-background py-2 before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-background">
                         <SegmentedControl
                             aria-label={t("place.title")}
                             className="self-start"
@@ -208,7 +206,9 @@ export function ModelCatalog({
                                 label: (
                                     <span className="flex items-center gap-1.5">
                                         {t(`place.${place}`)}
-                                        <PlaceCount count={facetsAt(placed, place)?.total ?? null} />
+                                        <PlaceCount
+                                            count={facetsAt(placed, place)?.total ?? null}
+                                        />
                                     </span>
                                 )
                             }))}
@@ -234,7 +234,11 @@ export function ModelCatalog({
                                     ))}
                                 </DropdownMenuContent>
                             </DropdownMenu>
-                            <div className="flex gap-1" role="group" aria-label={t("catalog.layout")}>
+                            <div
+                                className="flex gap-1"
+                                role="group"
+                                aria-label={t("catalog.layout")}
+                            >
                                 {(["cards", "table"] as const).map((option) => (
                                     <Button
                                         key={option}

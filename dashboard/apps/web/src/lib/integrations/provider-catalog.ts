@@ -535,7 +535,10 @@ export function parseProviderIndex(
 /** A variable for a provider whose own is taken, named after its id so the same
  *  provider gets the same one from every download. Null when that is taken too. */
 function ownVariable(id: string, taken: ReadonlySet<string>): string | null {
-    const stem = id.toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+    const stem = id
+        .toUpperCase()
+        .replace(/[^A-Z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, "");
     const name = `${/^[0-9]/.test(stem) ? "AI_" : ""}${stem}_API_KEY`;
     return taken.has(name) ? null : name;
 }

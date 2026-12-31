@@ -16,6 +16,18 @@ type Key = NamespaceKey<"runners">;
 
 const EXACT: Readonly<Record<string, Key>> = {
     "Could not reconcile this pool": "notes.couldNotReconcile",
+    "This server cannot run virtual machines: its processor virtualization (KVM) is off or not available. A rented virtual server needs nested virtualization turned on by the provider.":
+        "vm.noKvm",
+    "The Polaris login on this server cannot administer it, which virtual machines need. Add the server again with a login that can.":
+        "vm.noRoot",
+    "Polaris cannot set up virtual machines on this system. It can on Ubuntu 24.04 or later, Debian 13 or later, Fedora and Arch.":
+        "vm.unsupportedOs",
+    "Virtual machines are not available on the machine Polaris itself runs on. Add a server under Servers and pick it here.":
+        "vm.local",
+    "Polaris is preparing the virtual machine image on this server. Jobs start once it is ready, usually within fifteen minutes.":
+        "vm.preparing",
+    "Polaris could not set up virtual machines on this server. It tries again in half an hour.": "vm.setupFailed",
+    "This server does not have enough free memory for another virtual machine right now.": "vm.noMemory",
     "This pool serves no repositories.": "notes.servesNothing",
     "The pool no longer serves this repository.": "notes.noLongerServed",
     "The machine did not start the runner": "notes.didNotStart",
@@ -32,6 +44,10 @@ const EXACT: Readonly<Record<string, Key>> = {
     "Pull requests from forks run here and their jobs can read the secrets set for it. Whoever opens one chooses the code that reads them.":
         "notes.forkSecrets",
     "Pool not found": "notes.poolNotFound",
+    "The job ran past the six hour limit and was stopped.": "notes.tooLong",
+    "The job wrote more than 30 GB and was stopped.": "notes.tooLarge",
+    "This repository is public, so its jobs only run in containers. Make a contained pool for it.":
+        "notes.publicNeedsContainer",
     "This pool does not serve that repository": "notes.notServed",
     "GitHub returned no usable runner version": "notes.noRunnerVersion",
     "This repository is public, and public repositories are not allowed on this runner.": "guard.publicRefused",

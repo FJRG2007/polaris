@@ -54,8 +54,29 @@ export const bookingSettingsInput = z.object({
     maxParty: z.number().int().min(1).max(BOOKING_PARTY_CAP)
 });
 
+/** How long a party is taken to keep its seats, for counting who is there at once. */
+export const BOOKING_SITTING_MS = 2 * 3_600_000;
+
+/** A party that holds seats: when it sits down, and how many it takes. */
+export interface SeatedParty {
+    readonly at: number;
+    readonly seats: number;
+}
+
+/**
+ * Whether a party fits the venue's seats through its whole sitting: at no
+ * moment of it may the booked parties and this one be more than the seats. A
+ * venue with no tables drawn has no capacity to count, so everybody fits.
+ */
+export function fitsSeats(at: number, partySize: number, booked: readonly SeatedParty[], seats: number): boolean {
+    if (seats <= 0) return true;
+    // The crowd only grows when somebody arrives: now, or a later arrival inside this sitting.
+    const moments = [at, ...booked.map((b) => b.at).filter((t) => t > at && t < at + BOOKING_SITTING_MS)];
+    return moments.every((moment) => partySize + booked.reduce((sum, b) => (b.at <= moment && moment < b.at + BOOKING_SITTING_MS ? sum + b.seats : sum), 0) <= seats);
+}
+
 /** Why a request the form allowed cannot be booked; each one names what the guest can do. */
-export type BookingRefusal = "past" | "tooSoon" | "tooFar" | "tooMany";
+export type BookingRefusal = "past" | "tooSoon" | "tooFar" | "tooMany" | "full";
 
 /**
  * The rules a request meets once its instant is known: not in the past, not

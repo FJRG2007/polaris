@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { Notice } from "./notice";
-import { PageHeader } from "@polaris/ui";
+import { PageHeader, Skeleton } from "@polaris/ui";
+import { CiSection } from "./ci-section";
 import { RunnersView } from "./runners-view";
 import { LOCAL_SERVER_ID } from "@polaris/core";
 import { requirePermission } from "@/lib/session";
@@ -52,6 +53,11 @@ export default async function RunnersPage() {
                 accessNotice={
                     <Suspense fallback={null}>
                         <GithubAccess />
+                    </Suspense>
+                }
+                repositories={
+                    <Suspense fallback={<Skeleton className="h-24 w-full" />}>
+                        <CiSection ownerId={user.id} />
                     </Suspense>
                 }
             />

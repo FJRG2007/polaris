@@ -1272,8 +1272,9 @@ const polarCodeSwitchSchema = z
 /**
  * Hand a running session to another agent or model, from its thread. The pick
  * is resolved from this person's own sources, the way a start resolves it, so
- * only an agent they can use is ever started; the Agents action then saves the
- * work, stops the session and starts the new one with the conversation.
+ * only an agent they can use is ever started; the Agents action then replaces
+ * the agent where the session runs or, where that is not possible, saves the
+ * work, stops the session and starts a new one with the conversation.
  */
 export async function polarCodeSwitch(
     user: SessionUser,

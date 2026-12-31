@@ -338,6 +338,10 @@ export class NativeSession {
     /** The step input an automatic compaction last left, or gave up at, in
      *  tokens; null right after one, until a step measures it. */
     private compactFloor: number | null = 0;
+    /** How long the conversation was, in characters, when an automatic
+     *  compaction last gave up; 0 when none did. Read while no answer has
+     *  measured it or the model's window is unknown. */
+    private compactFloorChars = 0;
     private effort: EffortLevel | null;
     private wire: ModelWire;
     private contextWindow: number | null;
@@ -403,6 +407,7 @@ export class NativeSession {
         if (this.options.contextWindow !== undefined) this.contextWindow = contextWindowFor(name);
         this.usage.lastInputTokens = 0;
         this.compactFloor = 0;
+        this.compactFloorChars = 0;
     }
 
     /** The model the session answers with now. */
@@ -655,6 +660,7 @@ export class NativeSession {
         }
         if (conversation) {
             this.messages = withPairedToolCalls(this.messages.slice(0, point.messages));
+            this.compactFloorChars = 0;
             this.checkpoints.splice(index);
             this.checkpointBytes = this.checkpoints.reduce((sum, entry) => sum + [...entry.files.values()].reduce((size, buffer) => size + (buffer?.length ?? 0), 0), 0);
             // A resume reads from the last boundary on: the kept turns, as text.
@@ -735,7 +741,9 @@ export class NativeSession {
             } catch (error) {
                 const wait = signal.aborted ? null : patienceFor(error, tried);
                 if (wait === null) throw error;
-                this.options.onHookNotice?.(`the model is busy, trying again in ${Math.round(wait / 1000)} s`);
+                this.options.onHookNotice?.(
+                    `the model is busy, trying again in ${Math.round(wait / 1000)} s`
+                );
                 await (this.options.pause ?? pause)(wait, signal);
             }
         }
@@ -749,9 +757,17 @@ export class NativeSession {
             await this.compact(signal, "auto");
         } catch (error) {
             if (signal.aborted) throw error;
-            this.compactFloor = this.usage.lastInputTokens;
-            this.options.onHookNotice?.(`the conversation was not compacted: ${error instanceof Error ? error.message : "the model gave no summary"}`);
+            this.holdCompaction();
+            this.options.onHookNotice?.(
+                `the conversation was not compacted: ${error instanceof Error ? error.message : "the model gave no summary"}`
+            );
         }
+    }
+
+    /** Leaves the next automatic compaction until the conversation has grown. */
+    private holdCompaction(): void {
+        this.compactFloor = this.usage.lastInputTokens || null;
+        this.compactFloorChars = JSON.stringify(this.messages).length;
     }
 
     /** Whether the conversation is due for compaction before the next step. */
@@ -760,12 +776,22 @@ export class NativeSession {
         const measured = this.usage.lastInputTokens;
         if (window && measured > 0) {
             const floor = this.compactFloor ?? 0;
-            return measured > window * COMPACT_AT_SHARE && (floor === 0 || measured > floor + window * COMPACT_AGAIN_SHARE);
+            return (
+                measured > window * COMPACT_AT_SHARE &&
+                (floor === 0 || measured > floor + window * COMPACT_AGAIN_SHARE)
+            );
         }
         // Nothing measured yet: a conversation just reopened, or handed to a
         // model with a smaller window.
-        if (window) return JSON.stringify(this.messages).length / CHARS_PER_TOKEN > window * COMPACT_AT_SHARE;
-        return JSON.stringify(this.messages).length > (this.options.compactAtChars ?? COMPACT_AT_CHARS);
+        const length = JSON.stringify(this.messages).length;
+        const most = window
+            ? window * COMPACT_AT_SHARE * CHARS_PER_TOKEN
+            : (this.options.compactAtChars ?? COMPACT_AT_CHARS);
+        return (
+            length > most &&
+            (this.compactFloorChars === 0 ||
+                length > this.compactFloorChars + most * COMPACT_AGAIN_SHARE)
+        );
     }
 
     /** One user turn, to its end, an interruption, the step ceiling or the
@@ -1428,6 +1454,7 @@ export class NativeSession {
         this.state.tasks.clear();
         this.state.webSearches = 0;
         this.usage.lastInputTokens = 0;
+        this.compactFloorChars = 0;
         // A resume reads from the last boundary on: from here, nothing.
         this.transcript.compacted();
     }
@@ -1442,7 +1469,6 @@ export class NativeSession {
         this.compactInstructions = text.trim().slice(0, 5_000);
     }
 
-    /** Replaces the conversation with a summary the work can continue from. */
     /**
      * The conversation summarized, never an empty text. Asked first exactly as
      * a step is - same system prompt, tools and messages - so all but the
@@ -1478,6 +1504,7 @@ export class NativeSession {
         throw failure;
     }
 
+    /** Replaces the conversation with a summary the work can continue from. */
     async compact(signal: AbortSignal, trigger: "auto" | "manual" = "manual", instructions?: string): Promise<void> {
         if (this.messages.length === 0) return;
         const custom = (instructions ?? this.compactInstructions).trim();
@@ -1485,7 +1512,7 @@ export class NativeSession {
         const before = await this.userHook("PreCompact", { trigger, custom_instructions: custom || null }, signal);
         // A PreCompact hook may hold compaction off; its output adds instructions.
         if (before.blocked !== null) {
-            this.compactFloor = this.usage.lastInputTokens;
+            this.holdCompaction();
             return;
         }
         const written = await this.summarize([SUMMARY_PROMPT, ...(custom ? [`Focus the summary on: ${custom}`] : []), ...before.context].join("\n\n"), signal);
@@ -1497,6 +1524,7 @@ export class NativeSession {
         this.messages = [{ role: "user", content: summary }];
         this.turnStart = 0;
         this.compactFloor = null;
+        this.compactFloorChars = 0;
         // What was read before is no longer in view: read it again before editing.
         this.state.read.clear();
         this.usage.lastInputTokens = 0;

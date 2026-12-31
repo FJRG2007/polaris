@@ -733,7 +733,12 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
             }
             // A stand-in for a picked model that waits for it to be busy is not
             // somewhere else to go: the picked model is retried first.
-            const later = steps.some((candidate, other) => other > index && !candidate.onlyAfter && fits(other, ignoreWindow && index !== held));
+            const later = steps.some(
+                (candidate, other) =>
+                    other > index &&
+                    !candidate.onlyAfter &&
+                    fits(other, ignoreWindow && index !== held)
+            );
             let waited = 0;
             for (let retry = 0; ; retry++) {
                 try {
@@ -796,13 +801,20 @@ export function routeMiddleware(steps: readonly RouteStep[], hooks: RouteHooks =
                     const unexplained = kind === "other" && retry === 0;
                     // The step the turn is on is worth a short wait even when
                     // another could answer.
-                    const brief = index === held && retry === 0 && RETRYABLE.has(kind) && pause <= STANDING_WAIT_MS;
-                    const mayRetry = !limit && (unexplained || brief || (
-                        !later &&
+                    const brief =
+                        index === held &&
+                        retry === 0 &&
                         RETRYABLE.has(kind) &&
-                        retry < RETRY.times &&
-                        (retryAfter ?? 0) <= RETRY.mostMs &&
-                        waited + pause <= RETRY.totalMs));
+                        pause <= STANDING_WAIT_MS;
+                    const mayRetry =
+                        !limit &&
+                        (unexplained ||
+                            brief ||
+                            (!later &&
+                                RETRYABLE.has(kind) &&
+                                retry < RETRY.times &&
+                                (retryAfter ?? 0) <= RETRY.mostMs &&
+                                waited + pause <= RETRY.totalMs));
                     if (mayRetry) {
                         waited += pause;
                         await wait(pause, signal);

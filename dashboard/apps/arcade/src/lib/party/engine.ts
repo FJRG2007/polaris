@@ -28,7 +28,7 @@ import { parseChessRules } from "./chess/options";
 import type { Action, PartyKind, Quiz } from "./schema";
 import { MAX_LOCAL_PLAYERS, MAX_QUIZ_PLAYERS } from "./schema";
 import { defaultRules } from "./house-rules";
-import { colorOf } from "./race/parchis";
+import { armsFor, colorOf } from "./race/parchis";
 import { assignColors, colorCount, type ColorWish } from "./colors";
 
 /** A question stays open, and its answer shown, at least this long: a second
@@ -279,7 +279,9 @@ function pass(match: Match, now: number) {
 
 /** Settles who plays which color for the round about to start. */
 function colorRound(match: Match, rematch: boolean, random: () => number) {
-    const count = colorCount(match.kind);
+    // A bigger parchis table has a color for every arm of its board
+    const count =
+        match.kind === "parchis" ? armsFor(match.players.length) : colorCount(match.kind);
     if (!count) return;
     const seats = match.players.length;
     const standard = match.players.map((_, seat) => {
@@ -322,7 +324,7 @@ function beginRound(
     match.timedOut = false;
     match.race = race.isRaceKind(match.kind)
         ? {
-              ...race.RACES[match.kind].start(maxPlayers(match), match.starter),
+              ...race.RACES[match.kind].start(maxPlayers(match), match.starter, match.rules),
               colors: match.colors
           }
         : null;
@@ -579,8 +581,10 @@ function advanceRace(
     next.race = state;
     if (state.winner !== null) {
         next.phase = "over";
-        const winner = next.players[state.winner];
-        if (winner) winner.score += 1;
+        for (const each of state.winners ?? [state.winner]) {
+            const player = next.players[each];
+            if (player) player.score += 1;
+        }
     }
     return next;
 }

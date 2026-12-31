@@ -1,4 +1,7 @@
 {
+    "account.ios-device.enroll": "Registró un iPhone para instalar la app",
+    "settings.ios-install.update": "Configuró la cuenta de Apple para instalar en iPhone",
+    "settings.ios-install.remove": "Quitó la cuenta de Apple para instalar en iPhone",
     "*.ai-key.*": "Cambió una clave de proveedor de IA ({what})",
     "*.ai-key.added": "Añadió una clave de proveedor de IA",
     "*.ai-key.audience": "Cambió quién puede usar una clave de proveedor de IA",
@@ -1128,5 +1131,7 @@
     "router.equipment.client.timeoutEnd": "Terminó un aislamiento",
     "router.portal.invited": "Invitó a una persona a una red de invitados",
     "router.portal.invite-revoked": "Revocó una invitación a una red de invitados",
-    "router.portal.invite-granted": "Entró en una red de invitados con una invitación"
+    "router.portal.invite-granted": "Entró en una red de invitados con una invitación",
+    "runner.ci.adopt": "Abrió un pull request para pasar workflows a Polaris",
+    "runner.ci.mode": "Cambió dónde se ejecuta la CI de un repositorio"
 }

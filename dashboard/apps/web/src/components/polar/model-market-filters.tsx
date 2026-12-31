@@ -108,9 +108,20 @@ export function placeFilters(place: MarketPlace): Pick<Filters, "ready" | "runsO
     };
 }
 
+/** Where a model runs, when an old link set it to something the switch between
+ *  parts does not show ("cloud"). */
+function strayRunsOn(filters: Filters): Filters["runsOn"] {
+    return placeOf(filters) === "install" ? [] : filters.runsOn;
+}
+
 /** Every filter off, in the same part of the catalog and with the same words typed. */
 function cleared(filters: Filters): Filters {
-    return { ...EMPTY_FILTERS, q: filters.q, ready: filters.ready, runsOn: filters.runsOn };
+    return {
+        ...EMPTY_FILTERS,
+        q: filters.q,
+        ready: filters.ready,
+        runsOn: placeOf(filters) === "install" ? filters.runsOn : []
+    };
 }
 
 /** How many filters besides the search are set. */
@@ -118,6 +129,7 @@ export function activeCount(filters: Filters): number {
     return (
         filters.kind.length +
         filters.host.length +
+        strayRunsOn(filters).length +
         filters.size.length +
         filters.speed.length +
         filters.license.length +
@@ -485,7 +497,7 @@ function ActiveChips({
         })),
         // Which part of the catalog shows is the switch above, not a chip; only
         // an old link's "cloud" has no place there.
-        ...(placeOf(filters) === "install" ? [] : filters.runsOn).map((value) => ({
+        ...strayRunsOn(filters).map((value) => ({
             key: `runsOn:${value}`,
             label: `${t("filter.runsOn")}: ${t(`runsOn.${value}`)}`,
             remove: () => onChange({ runsOn: filters.runsOn.filter((one) => one !== value) })
@@ -576,11 +588,7 @@ function ActiveChips({
                     </button>
                 </Badge>
             ))}
-            <Button
-                size="xs"
-                variant="ghost"
-                onClick={() => onChange(cleared(filters))}
-            >
+            <Button size="xs" variant="ghost" onClick={() => onChange(cleared(filters))}>
                 {t("filter.clear")}
             </Button>
         </div>

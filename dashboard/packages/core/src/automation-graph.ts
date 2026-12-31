@@ -17,7 +17,7 @@ import { z } from "zod";
 import { ALERT_LIMITS } from "./schemas/alert-topics.js";
 import { nextCronRun, parseCron } from "./cron.js";
 import { wallClock, zonedInstant } from "./schemas/display.js";
-import { durationSchema, durationSeconds } from "./automation-schema.js";
+import { durationSchema, durationSeconds, moveBy } from "./automation-schema.js";
 import { automationNodeId } from "./automation-nodes.js";
 import { isAppOwnedEventName, type AppEventApp } from "./automation-app-events.js";
 import { AGENT_RUN_MODES, AGENT_WORK_TARGETS } from "./agents.js";
@@ -1829,19 +1829,32 @@ export interface ListStep {
     /** A Try's On error and Always paths; its Then path is what follows it in the list. */
     onError?: ListStep[];
     always?: ListStep[];
+    /** Lanes that start together with this row, from the same step before it. */
+    also?: ListStep[][];
 }
 
 /** Node types the list view draws with one nested list per output port. */
 const BRANCHING = new Set(["core.switch", "core.parallel"]);
 
+/** A node with a Then and an Else: an If, or an app's own condition. */
+function isConditional(type: string): boolean {
+    return type === "core.if" || (!isCoreNodeType(type) && appNodeRole(type) === "condition");
+}
+
 /** A new list row for a node, with the empty nested lists its type draws. */
 export function listStepFor(node: GraphNode): ListStep {
-    if (node.type === "core.if") return { node, then: [], else: [] };
+    if (isConditional(node.type)) return { node, then: [], else: [] };
     if (BRANCHING.has(node.type))
         return { node, branches: nodePorts(node.type, node).map(() => []) };
     if (isLoopNode(node.type)) return { node, body: [] };
     if (node.type === "core.try") return { node, body: [], onError: [], always: [] };
     return { node };
+}
+
+/** Triggers and the steps only they start: one When and its Do. */
+export interface ListBlock {
+    triggers: GraphNode[];
+    steps: ListStep[];
 }
 
 export interface ListFlow {
@@ -1852,74 +1865,138 @@ export interface ListFlow {
     finallyOnCancel: boolean;
     /** How the triggers combine; any one starts a run when absent. */
     when?: WhenConfig;
+    /** Further triggers with steps of their own, after the first block. */
+    more?: ListBlock[];
 }
 
+/** Every When-and-Do of a list, the first one included. */
+export function listBlocks(flow: ListFlow): ListBlock[] {
+    return [{ triggers: flow.triggers, steps: flow.steps }, ...(flow.more ?? [])];
+}
+
+/** A list with these blocks; a block left with nothing in it is dropped. */
+export function withListBlocks(flow: ListFlow, blocks: readonly ListBlock[]): ListFlow {
+    const [first, ...more] = blocks.filter((block) => block.triggers.length || block.steps.length);
+    return {
+        ...flow,
+        triggers: first?.triggers ?? [],
+        steps: first?.steps ?? [],
+        more: more.length ? more : undefined
+    };
+}
+
+const bare = ({ also: _also, ...step }: ListStep): ListStep => step;
+
+/** A list that is nothing but single steps started together. */
+export function isParallelList(list: readonly ListStep[]): boolean {
+    const also = list.length === 1 ? list[0]!.also : undefined;
+    return Boolean(also?.length) && also!.every((lane) => lane.length === 1 && !lane[0]!.also);
+}
+
+/** The steps of a parallel list, side by side. */
+export function parallelRows(list: readonly ListStep[]): ListStep[] {
+    return [bare(list[0]!), ...(list[0]!.also ?? []).map((lane) => lane[0]!)];
+}
+
+/** Those steps as a list again: all started together. */
+export function parallelList(rows: readonly ListStep[]): ListStep[] {
+    const [first, ...others] = rows;
+    if (!first) return [];
+    return [others.length ? { ...first, also: others.map((row) => [row]) } : bare(first)];
+}
+
+/** Adds lanes beside a row, keeping the ones it has. */
+function beside(step: ListStep, lanes: readonly ListStep[][]): ListStep {
+    return lanes.length ? { ...step, also: [...(step.also ?? []), ...lanes] } : step;
+}
+
+/** The list without one row; the lanes that started beside it stay. */
+export function removeRow(list: readonly ListStep[], index: number): ListStep[] {
+    const lanes = list[index]?.also ?? [];
+    const out = list.filter((_, at) => at !== index);
+    if (!lanes.length) return out;
+    if (index < out.length) {
+        out[index] = beside(out[index]!, lanes);
+        return out;
+    }
+    const [[head, ...rest], ...others] = lanes as [ListStep[], ...ListStep[][]];
+    return head ? [...out, beside(head, others), ...rest] : out;
+}
+
+/** A row moved up or down; what forks off the list stays at its place in it. */
+export function moveRow(list: readonly ListStep[], index: number, by: number): ListStep[] {
+    return moveBy(list.map(bare), index, by).map((step, at) => {
+        const also = list[at]!.also;
+        return also ? { ...step, also } : step;
+    });
+}
+
+/**
+ * Lays a list out as nodes and edges and answers the nodes it is entered by:
+ * its first step, and the heads of the lanes beside it. `after` is what the
+ * list continues into.
+ */
 function chain(
     steps: readonly ListStep[],
-    after: string | null,
+    after: readonly string[],
     nodes: GraphNode[],
     edges: GraphEdge[]
-): string | null {
-    // Built back to front so each step knows the node it continues into.
+): readonly string[] {
+    // Built back to front so each step knows what it continues into.
     let next = after;
     for (let index = steps.length - 1; index >= 0; index--) {
         const step = steps[index]!;
+        const id = step.node.id;
+        const link = (port: string, targets: readonly string[]) => {
+            for (const target of targets)
+                edges.push({ from: { node: id, port }, to: { node: target } });
+        };
         nodes.push(step.node);
-        if (step.node.type === "core.if") {
-            const thenStart = chain(step.then ?? [], next, nodes, edges);
-            const elseStart = chain(step.else ?? [], next, nodes, edges);
-            if (thenStart)
-                edges.push({ from: { node: step.node.id, port: "then" }, to: { node: thenStart } });
-            if (elseStart)
-                edges.push({ from: { node: step.node.id, port: "else" }, to: { node: elseStart } });
+        if (isConditional(step.node.type)) {
+            link("then", chain(step.then ?? [], next, nodes, edges));
+            link("else", chain(step.else ?? [], next, nodes, edges));
         } else if (BRANCHING.has(step.node.type)) {
             const ports = nodePorts(step.node.type, step.node);
-            ports.forEach((port, at) => {
-                const start = chain(step.branches?.[at] ?? [], next, nodes, edges);
-                if (start) edges.push({ from: { node: step.node.id, port }, to: { node: start } });
-            });
+            ports.forEach((port, at) =>
+                link(port, chain(step.branches?.[at] ?? [], next, nodes, edges))
+            );
         } else if (isLoopNode(step.node.type)) {
-            const start = chain(step.body ?? [], null, nodes, edges);
-            if (start)
-                edges.push({ from: { node: step.node.id, port: "each" }, to: { node: start } });
-            if (next)
-                edges.push({ from: { node: step.node.id, port: "done" }, to: { node: next } });
+            link("each", chain(step.body ?? [], [], nodes, edges));
+            link("done", next);
         } else if (step.node.type === "core.try") {
-            const lists = [
-                ["body", step.body],
-                ["catch", step.onError],
-                ["always", step.always]
-            ] as const;
-            for (const [port, list] of lists) {
-                const start = chain(list ?? [], null, nodes, edges);
-                if (start) edges.push({ from: { node: step.node.id, port }, to: { node: start } });
-            }
-            if (next)
-                edges.push({ from: { node: step.node.id, port: "then" }, to: { node: next } });
-        } else if (step.node.type === "core.stop") {
+            link("body", chain(step.body ?? [], [], nodes, edges));
+            link("catch", chain(step.onError ?? [], [], nodes, edges));
+            link("always", chain(step.always ?? [], [], nodes, edges));
+            link("then", next);
+        } else if (step.node.type !== "core.stop") {
             // A Stop ends the run: nothing follows it.
-        } else if (next) {
-            edges.push({ from: { node: step.node.id, port: "next" }, to: { node: next } });
+            link("next", next);
         }
-        next = step.node.id;
+        next = [id, ...(step.also ?? []).flatMap((lane) => chain(lane, after, nodes, edges))];
     }
     return next;
 }
 
-/** The graph a list view describes. Pure, so the editor and the tests build the same one. */
+/**
+ * The graph a list view describes. Pure, so the editor and the tests build the
+ * same one. A step drawn under two Whens is one node with one set of wires.
+ */
 export function graphFromList(flow: ListFlow): AutomationGraph {
-    const nodes: GraphNode[] = [...flow.triggers];
+    const nodes: GraphNode[] = [];
     const edges: GraphEdge[] = [];
-    const first = chain(flow.steps, null, nodes, edges);
-    if (first)
-        for (const trigger of flow.triggers)
-            edges.push({ from: { node: trigger.id, port: "next" }, to: { node: first } });
-    const entry = chain(flow.finally, null, nodes, edges);
+    for (const block of listBlocks(flow)) {
+        nodes.push(...block.triggers);
+        const firsts = chain(block.steps, [], nodes, edges);
+        for (const trigger of block.triggers)
+            for (const first of firsts)
+                edges.push({ from: { node: trigger.id, port: "next" }, to: { node: first } });
+    }
+    const entry = chain(flow.finally, [], nodes, edges)[0] ?? null;
     return {
         schema: 1,
         timeZone: flow.timeZone,
-        nodes,
-        edges,
+        nodes: [...new Map(nodes.map((node) => [node.id, node])).values()],
+        edges: [...new Map(edges.map((edge) => [edgeKey(edge), edge])).values()],
         finally: { entry, onCancel: flow.finallyOnCancel },
         notes: [],
         when: flow.when ?? { kind: "any" }
@@ -1942,6 +2019,94 @@ function sameGraphShape(a: AutomationGraph, b: AutomationGraph): boolean {
         ids(a) === ids(b) &&
         (a.finally.entry ?? "") === (b.finally.entry ?? "")
     );
+}
+
+/** Every node a list draws, nested lists and lanes included, once per row. */
+function listNodes(list: readonly ListStep[]): GraphNode[] {
+    return list.flatMap((step) => [
+        step.node,
+        ...[
+            step.then,
+            step.else,
+            step.body,
+            step.onError,
+            step.always,
+            ...(step.branches ?? []),
+            ...(step.also ?? [])
+        ].flatMap((inner) => (inner ? listNodes(inner) : []))
+    ]);
+}
+
+/** The nodes drawn under more than one When-and-Do, each with the first that draws it. */
+export function sharedListNodes(flow: ListFlow): ReadonlyMap<string, number> {
+    const first = new Map<string, number>();
+    const shared = new Map<string, number>();
+    listBlocks(flow).forEach((block, at) => {
+        for (const { id } of listNodes(block.steps)) {
+            const home = first.get(id);
+            if (home === undefined) first.set(id, at);
+            else if (home !== at) shared.set(id, home);
+        }
+    });
+    return shared;
+}
+
+/**
+ * The graph after one block of a list changed. Where the block shares no step
+ * that is the list laid out again. Where it does, the other blocks still hold the
+ * old copy, so what this block added and removed is applied to the wires as they
+ * were: an edit to a shared step is an edit to the one node, and a step taken out
+ * of this When stays for the others that reach it.
+ */
+export function graphWithListBlock(flow: ListFlow, at: number, next: ListBlock): AutomationGraph {
+    const blocks = listBlocks(flow);
+    const laid = graphFromList(
+        withListBlocks(
+            flow,
+            blocks.map((block, index) => (index === at ? next : block))
+        )
+    );
+    const shared = sharedListNodes(flow);
+    const was = blocks[at];
+    if (!was || !listNodes(was.steps).some((node) => shared.has(node.id))) return laid;
+
+    const alone = (block: ListBlock) =>
+        graphFromList({ ...flow, triggers: block.triggers, steps: block.steps, more: undefined });
+    const before = graphFromList(flow);
+    const old = alone(was);
+    const now = alone(next);
+    const oldKeys = new Set(old.edges.map(edgeKey));
+    const nowKeys = new Set(now.edges.map(edgeKey));
+    const kept = new Set(now.nodes.map((node) => node.id));
+    const elsewhere = new Set(
+        blocks.flatMap((block, index) =>
+            index === at
+                ? []
+                : [...block.triggers, ...listNodes(block.steps)].map((node) => node.id)
+        )
+    );
+    // A node that only left this block keeps its own wires: the others follow them.
+    const gone = (edge: GraphEdge) =>
+        oldKeys.has(edgeKey(edge)) &&
+        !nowKeys.has(edgeKey(edge)) &&
+        !(!kept.has(edge.from.node) && elsewhere.has(edge.from.node));
+    const wires = [
+        ...before.edges.filter((edge) => !gone(edge)),
+        ...now.edges.filter((edge) => !oldKeys.has(edgeKey(edge)))
+    ];
+    const nodes = new Map(before.nodes.map((node) => [node.id, node]));
+    for (const node of now.nodes) nodes.set(node.id, node);
+    const entered = new Set(wires.map((edge) => edge.to.node));
+    for (const node of old.nodes)
+        if (!kept.has(node.id) && !(elsewhere.has(node.id) && entered.has(node.id)))
+            nodes.delete(node.id);
+    return {
+        ...laid,
+        nodes: [...nodes.values()],
+        edges: [...new Map(wires.map((edge) => [edgeKey(edge), edge])).values()].filter(
+            (edge) => nodes.has(edge.from.node) && nodes.has(edge.to.node)
+        )
+    };
 }
 
 /** The node where every branch meets again, or null when they run off the end. */
@@ -1992,88 +2157,186 @@ function meeting(
     return best?.id ?? null;
 }
 
+/** The list from these entry nodes: the first is the list, the others run beside its first row. */
 function walk(
     graph: AutomationGraph,
-    start: string | undefined,
+    starts: readonly string[],
+    stop: string | null,
+    budget: { left: number }
+): ListStep[] | null {
+    const lanes: ListStep[][] = [];
+    for (const start of starts) {
+        const lane = walkLane(graph, start, stop, budget);
+        if (!lane) return null;
+        lanes.push(lane);
+    }
+    const [first, ...others] = lanes;
+    if (!first) return [];
+    if (!others.length) return first;
+    if (!first.length || others.some((lane) => !lane.length)) return null;
+    return [beside(first[0]!, others), ...first.slice(1)];
+}
+
+function walkLane(
+    graph: AutomationGraph,
+    start: string,
     stop: string | null,
     budget: { left: number }
 ): ListStep[] | null {
     const byId = new Map(graph.nodes.map((node) => [node.id, node]));
     const steps: ListStep[] = [];
-    let at = start;
+    let at: string | undefined = start;
+    const from = (port: string, until: string | null) =>
+        walk(graph, successors(graph, at!, port), until, budget);
     while (at && at !== stop) {
         if (--budget.left < 0) return null;
         const node = byId.get(at);
         if (!node) return null;
-        if (node.type === "core.if") {
+        let onward: readonly string[];
+        if (isConditional(node.type)) {
             const thenStart = successors(graph, at, "then")[0];
             const elseStart = successors(graph, at, "else")[0];
             const join = meeting(graph, thenStart, elseStart) ?? stop;
-            const thenSteps = walk(graph, thenStart, join, budget);
-            const elseSteps = walk(graph, elseStart, join, budget);
+            const thenSteps = from("then", join);
+            const elseSteps = from("else", join);
             if (!thenSteps || !elseSteps) return null;
             steps.push({ node, then: thenSteps, else: elseSteps });
-            at = join ?? undefined;
-            if (at === stop) break;
+            onward = join ? [join] : [];
         } else if (BRANCHING.has(node.type)) {
-            const starts = nodePorts(node.type, node).map(
-                (port) => successors(graph, at!, port)[0]
-            );
+            const ports = nodePorts(node.type, node);
+            const starts = ports.map((port) => successors(graph, node.id, port)[0]);
             const join = meetingOf(graph, starts) ?? stop;
             const branches: ListStep[][] = [];
-            for (const start of starts) {
-                const branch = walk(graph, start, join, budget);
+            for (const port of ports) {
+                const branch = from(port, join);
                 if (!branch) return null;
                 branches.push(branch);
             }
             steps.push({ node, branches });
-            at = join ?? undefined;
-            if (at === stop) break;
+            onward = join ? [join] : [];
         } else if (isLoopNode(node.type)) {
-            const body = walk(graph, successors(graph, at, "each")[0], null, budget);
+            const body = from("each", null);
             if (!body) return null;
             steps.push({ node, body });
-            at = successors(graph, at, "done")[0];
+            onward = successors(graph, at, "done");
         } else if (node.type === "core.try") {
-            const body = walk(graph, successors(graph, at, "body")[0], null, budget);
-            const onError = walk(graph, successors(graph, at, "catch")[0], null, budget);
-            const always = walk(graph, successors(graph, at, "always")[0], null, budget);
+            const body = from("body", null);
+            const onError = from("catch", null);
+            const always = from("always", null);
             if (!body || !onError || !always) return null;
             steps.push({ node, body, onError, always });
-            at = successors(graph, at, "then")[0];
+            onward = successors(graph, at, "then");
         } else {
             steps.push({ node });
-            at = successors(graph, at, "next")[0];
+            onward = successors(graph, at, "next");
         }
+        if (onward.length > 1) {
+            const rest = walk(graph, onward, stop, budget);
+            if (!rest) return null;
+            steps.push(...rest);
+            break;
+        }
+        at = onward[0];
     }
     return steps;
 }
 
+/** The first node one block draws twice: two of its own paths meet there. */
+function drawnTwice(flow: ListFlow): string | null {
+    for (const list of [...listBlocks(flow).map((block) => block.steps), flow.finally]) {
+        const seen = new Set<string>();
+        for (const node of listNodes(list)) {
+            if (seen.has(node.id)) return node.id;
+            seen.add(node.id);
+        }
+    }
+    return null;
+}
+
+/** Why the list cannot draw a graph: the node that is the reason, and whether two paths meet there. */
+export interface ListBlocker {
+    node: string;
+    join: boolean;
+}
+
+export type ListReading = { flow: ListFlow; blocker: null } | { flow: null; blocker: ListBlocker };
+
+/** The blocks of a graph as entry points: triggers that start the same steps share one. */
+function entries(graph: AutomationGraph): { triggers: GraphNode[]; starts: string[] }[] {
+    const blocks = new Map<string, { triggers: GraphNode[]; starts: string[] }>();
+    const reached = finallyNodes(graph);
+    for (const trigger of triggerNodes(graph)) {
+        const starts = successors(graph, trigger.id, "next");
+        const key = [...starts].sort().join("|");
+        const block = blocks.get(key);
+        if (block) block.triggers.push(trigger);
+        else blocks.set(key, { triggers: [trigger], starts });
+        for (const id of reachableFrom(graph, trigger.id)) reached.add(id);
+    }
+    // Steps nothing starts yet (their trigger was removed) keep a block of their own.
+    const entered = new Set(graph.edges.map((edge) => edge.to.node));
+    const loose = graph.nodes
+        .filter((node) => !reached.has(node.id) && !entered.has(node.id))
+        .map((node) => node.id);
+    return [...blocks.values(), ...(loose.length ? [{ triggers: [], starts: loose }] : [])];
+}
+
+function blockerOf(graph: AutomationGraph, drawn: AutomationGraph | null): ListBlocker {
+    const inbound = (id: string) => graph.edges.filter((edge) => edge.to.node === id).length;
+    const found = (node: string): ListBlocker => ({ node, join: inbound(node) > 1 });
+    if (drawn) {
+        const seen = new Set(drawn.nodes.map((node) => node.id));
+        const edges = new Set(drawn.edges.map(edgeKey));
+        const lost = graph.edges.find((edge) => !edges.has(edgeKey(edge)));
+        if (lost) return found(lost.from.port === "error" ? lost.from.node : lost.to.node);
+        const missing = graph.nodes.find((node) => !seen.has(node.id));
+        if (missing) return found(missing.id);
+    }
+    const met = graph.nodes.find((node) => inbound(node.id) > 1);
+    return found(met?.id ?? graph.finally.entry ?? graph.nodes[0]?.id ?? "");
+}
+
 /**
- * The list view of a graph, or null when the graph is not one the list can draw
- * (a free merge, a branch that skips the join). Checked by rebuilding the graph
+ * The list view of a graph, or the node that keeps it on the canvas (two paths
+ * of one When meeting, a wire the list has no place for). Checked by rebuilding the graph
  * from the list and comparing, so a list that would save a different graph is
  * never offered.
  */
-export function listFromGraph(graph: AutomationGraph): ListFlow | null {
-    const triggers = triggerNodes(graph);
-    const firsts = new Set(triggers.flatMap((trigger) => successors(graph, trigger.id, "next")));
-    if (firsts.size > 1) return null;
-    const budget = { left: graph.nodes.length * 4 + 4 };
-    const steps = walk(graph, [...firsts][0], null, budget);
-    const lane = walk(graph, graph.finally.entry ?? undefined, null, budget);
-    if (!steps || !lane) return null;
+export function readList(graph: AutomationGraph): ListReading {
+    const allowance = () => ({ left: graph.nodes.length * 4 + 4 });
+    const refused = (drawn: AutomationGraph | null): ListReading => ({
+        flow: null,
+        blocker: blockerOf(graph, drawn)
+    });
+    const blocks: ListBlock[] = [];
+    for (const { triggers, starts } of entries(graph)) {
+        const steps = walk(graph, starts, null, allowance());
+        if (!steps) return refused(null);
+        blocks.push({ triggers, steps });
+    }
+    const entry = graph.finally.entry;
+    const lane = walk(graph, entry ? [entry] : [], null, allowance());
+    if (!lane) return refused(null);
+    const [first, ...more] = blocks;
     const flow: ListFlow = {
         timeZone: graph.timeZone,
-        triggers,
-        steps,
+        triggers: first?.triggers ?? [],
+        steps: first?.steps ?? [],
         finally: lane,
         finallyOnCancel: graph.finally.onCancel,
-        when: graph.when
+        when: graph.when,
+        ...(more.length ? { more } : {})
     };
-    return sameGraphShape(graphFromList(flow), graph) ? flow : null;
+    const twice = drawnTwice(flow);
+    if (twice) return { flow: null, blocker: { node: twice, join: true } };
+    const drawn = graphFromList(flow);
+    return sameGraphShape(drawn, graph) ? { flow, blocker: null } : refused(drawn);
 }
 
+/** The list view of a graph, or null when the list cannot draw it. */
+export function listFromGraph(graph: AutomationGraph): ListFlow | null {
+    return readList(graph).flow;
+}
 // ---------------------------------------------------------------------------
 // Stored data
 // ---------------------------------------------------------------------------

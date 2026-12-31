@@ -79,7 +79,7 @@ describe("the swap script", () => {
     it.runIf(hasSh())("writes an environment a shell reads back exactly", () => {
         const dir = mkdtempSync(join(tmpdir(), "polaris-claim-"));
         const file = join(dir, "claim.env").replace(/\\/g, "/");
-        const value = "it's \"$HOME\" `id` \\ end";
+        const value = 'it\'s "$HOME" `id` \\ end';
         writeFileSync(file, commands.claimFileBody({ ODD: value }));
         const said = execFileSync("sh", ["-c", '. "$1"; printf %s "$ODD"', "sh", file], {
             windowsHide: true,

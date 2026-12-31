@@ -28,14 +28,19 @@ const refusal = (status: number, body: unknown, headers?: Record<string, string>
         ...(headers ? { responseHeaders: headers } : {})
     });
 
-const RATE = refusal(429, { error: { message: "Rate limit reached", code: "rate_limit_exceeded" } });
+const RATE = refusal(429, {
+    error: { message: "Rate limit reached", code: "rate_limit_exceeded" }
+});
 const RATE_LONG = refusal(
     429,
     { error: { message: "Rate limit reached", code: "rate_limit_exceeded" } },
     { "retry-after": "15" }
 );
 const OVERFLOW = refusal(400, {
-    error: { message: "This model's maximum context length is 32768 tokens. Your prompt contains 40000 input tokens." }
+    error: {
+        message:
+            "This model's maximum context length is 32768 tokens. Your prompt contains 40000 input tokens."
+    }
 });
 
 /** A model that answers a script of answers and refusals, then its own name. */
@@ -49,7 +54,11 @@ function scripted(name: string, script: Array<"ok" | Error>) {
     return { specificationVersion: "v4", provider: "test", modelId: name, doGenerate };
 }
 
-const step = (model: ReturnType<typeof scripted>, provider: string, extra: Record<string, unknown> = {}) =>
+const step = (
+    model: ReturnType<typeof scripted>,
+    provider: string,
+    extra: Record<string, unknown> = {}
+) =>
     ({
         model: () => model as never,
         modelId: model.modelId,
@@ -66,7 +75,12 @@ const step = (model: ReturnType<typeof scripted>, provider: string, extra: Recor
 const params = { prompt: [{ role: "user", content: [{ type: "text", text: "go" }] }] } as never;
 
 const ask = (middleware: ReturnType<typeof routeMiddleware>) =>
-    middleware.wrapGenerate!({ doGenerate: vi.fn(), doStream: vi.fn(), params, model: {} as never });
+    middleware.wrapGenerate!({
+        doGenerate: vi.fn(),
+        doStream: vi.fn(),
+        params,
+        model: {} as never
+    });
 
 describe("a later call of a turn", () => {
     it("waits and asks again when the only model is rate limited halfway", async () => {
@@ -83,18 +97,24 @@ describe("a later call of a turn", () => {
         const first = scripted("a", ["ok", RATE]);
         const other = scripted("b", []);
         const sleep = vi.fn(async () => undefined);
-        const middleware = routeMiddleware([step(first, "groq"), step(other, "mistral")], { sleep });
+        const middleware = routeMiddleware([step(first, "groq"), step(other, "mistral")], {
+            sleep
+        });
         await ask(middleware);
         expect(await ask(middleware)).toBe("a");
         expect(other.doGenerate).not.toHaveBeenCalled();
-        expect((sleep.mock.calls[0] as unknown as [number])[0]).toBeLessThanOrEqual(STANDING_WAIT_MS);
+        expect((sleep.mock.calls[0] as unknown as [number])[0]).toBeLessThanOrEqual(
+            STANDING_WAIT_MS
+        );
     });
 
     it("moves on at once when the wait asked for is long and another model fits", async () => {
         const first = scripted("a", ["ok", RATE_LONG]);
         const other = scripted("b", []);
         const sleep = vi.fn(async () => undefined);
-        const middleware = routeMiddleware([step(first, "groq"), step(other, "mistral")], { sleep });
+        const middleware = routeMiddleware([step(first, "groq"), step(other, "mistral")], {
+            sleep
+        });
         await ask(middleware);
         expect(await ask(middleware)).toBe("b");
         expect(sleep).not.toHaveBeenCalled();
@@ -112,7 +132,9 @@ describe("a later call of a turn", () => {
 
     it("says the conversation is too long, in the provider's words, when no model is larger", async () => {
         const small = scripted("small", ["ok", OVERFLOW]);
-        const middleware = routeMiddleware([step(small, "groq")], { sleep: vi.fn(async () => undefined) });
+        const middleware = routeMiddleware([step(small, "groq")], {
+            sleep: vi.fn(async () => undefined)
+        });
         await ask(middleware);
         await expect(ask(middleware)).rejects.toBe(OVERFLOW);
     });

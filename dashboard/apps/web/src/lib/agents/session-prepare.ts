@@ -24,7 +24,11 @@ import { githubInstallGapForRepo } from "@/lib/github-app-reach";
 export const spareTaskSchema = z.object({
     /** Null for a task with no repository. */
     repoId: z.string().uuid().nullable(),
-    baseRef: z.string().trim().max(250).regex(/^\P{Cc}*$/u),
+    baseRef: z
+        .string()
+        .trim()
+        .max(250)
+        .regex(/^\P{Cc}*$/u),
     cli: z.string().max(64)
 });
 

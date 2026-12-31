@@ -367,32 +367,42 @@ const PREPARED = `${SESSION_ROOT}/prepared`;
  *  second, before it does the work itself. */
 const PREPARED_WAIT_TENTHS = 6_000;
 
-/** Wait for one step of the preparation, showing what it prints. `step` is the
- *  marker the step leaves when it ended, well or not. */
-const awaitPrepared = (step: "cloned" | "installed"): readonly string[] => [
-    `if [ -f ${PREPARED}/key ] && [ ! -f ${PREPARED}/${step} ]; then`,
-    `  tail -n +1 -f ${PREPARED}/log 2>/dev/null &`,
-    "  polaris_tail=$!",
-    "  polaris_waited=0",
-    `  while [ ! -f ${PREPARED}/${step} ] && [ "$polaris_waited" -lt ${PREPARED_WAIT_TENTHS} ]; do`,
-    "    sleep 0.1",
-    "    polaris_waited=$((polaris_waited + 1))",
-    "  done",
-    '  kill "$polaris_tail" 2>/dev/null || true',
-    "fi"
-];
-
-/** End the preparation under way and everything it started, with the files it
- *  fetched: they are nobody's work. */
-const DROP_PREPARED: readonly string[] = [
-    `polaris_dir="$(cat ${PREPARED}/dir 2>/dev/null || true)"`,
+/** End the preparation under way and everything it started, keeping the files it
+ *  fetched. Uses `UNDER`. */
+const STOP_PREPARED: readonly string[] = [
     `polaris_pid="$(cat ${PREPARED}/pid 2>/dev/null || true)"`,
     'case "$polaris_pid" in ""|*[!0-9]*) polaris_pids="" ;; *) polaris_pids="$(under "$polaris_pid") $polaris_pid" ;; esac',
     "kill $polaris_pids 2>/dev/null || true",
     // Until they are gone: a git still ending removes the folder it was cloning
     // into, which by then could be the next one's.
     "polaris_left=30",
-    'while [ "$polaris_left" -gt 0 ] && (for p in $polaris_pids; do grep -qs "^State:[[:space:]]*[^ZX[:space:]]" "/proc/$p/status" && exit 0; done; exit 1); do sleep 0.1; polaris_left=$((polaris_left - 1)); done',
+    'while [ "$polaris_left" -gt 0 ] && (for p in $polaris_pids; do grep -qs "^State:[[:space:]]*[^ZX[:space:]]" "/proc/$p/status" && exit 0; done; exit 1); do sleep 0.1; polaris_left=$((polaris_left - 1)); done'
+];
+
+/** Wait for one step of the preparation, showing what it prints. `step` is the
+ *  marker the step leaves when it ended, well or not. A preparation whose
+ *  process is gone is not waited for, and one that never left the marker is
+ *  ended before the session does the work itself. */
+const awaitPrepared = (step: "cloned" | "installed"): readonly string[] => [
+    `if [ -f ${PREPARED}/key ] && [ ! -f ${PREPARED}/${step} ]; then`,
+    `  tail -n +1 -f ${PREPARED}/log 2>/dev/null &`,
+    "  polaris_tail=$!",
+    "  polaris_waited=0",
+    `  while [ ! -f ${PREPARED}/${step} ] && [ "$polaris_waited" -lt ${PREPARED_WAIT_TENTHS} ] && grep -qs "^State:[[:space:]]*[^ZX[:space:]]" "/proc/$(cat ${PREPARED}/pid 2>/dev/null || true)/status"; do`,
+    "    sleep 0.1",
+    "    polaris_waited=$((polaris_waited + 1))",
+    "  done",
+    '  kill "$polaris_tail" 2>/dev/null || true',
+    `  if [ ! -f ${PREPARED}/${step} ]; then`,
+    ...STOP_PREPARED.map((line) => `    ${line}`),
+    "  fi",
+    "fi"
+];
+
+/** End the preparation, with the files it fetched: they are nobody's work. */
+const DROP_PREPARED: readonly string[] = [
+    `polaris_dir="$(cat ${PREPARED}/dir 2>/dev/null || true)"`,
+    ...STOP_PREPARED,
     `case "$polaris_dir" in *..*) ;; ${SESSION_ROOT}/repos/*) rm -rf "$polaris_dir" || true ;; esac`,
     `rm -rf ${PREPARED} || true`
 ];
@@ -404,10 +414,12 @@ const DROP_STALE_PREPARED: readonly string[] = [`rm -f ${PREPARED}/pid`, ...DROP
 /**
  * The session's side of a preparation. `polaris_early` is yes when the checkout
  * in place is this session's own repository and starting point, fetched before
- * it was claimed. One for anything else is stopped. Taken once - a machine that restarts under its session finds
- * no preparation and reopens the checkout, as it always did.
+ * it was claimed. One for anything else is stopped, and one installing another
+ * agent is stopped once its checkout is taken. Taken once - a machine that
+ * restarts under its session finds no preparation and reopens the checkout, as
+ * it always did.
  */
-const TAKE_PREPARED: readonly string[] = [
+export const TAKE_PREPARED: readonly string[] = [
     "polaris_early=no",
     `if [ -f ${PREPARED}/key ]; then`,
     `  ${UNDER}`,
@@ -420,10 +432,20 @@ const TAKE_PREPARED: readonly string[] = [
     '        rm -rf "$POLARIS_WORKDIR"',
     "      fi",
     "    fi",
+    `    if [ "$(sed -n 2p ${PREPARED}/key)" != "$POLARIS_AGENT_BINARY" ]; then`,
+    ...STOP_PREPARED.map((line) => `      ${line}`),
+    `      rm -rf ${PREPARED} || true`,
+    "    fi",
     "  else",
     ...DROP_PREPARED.map((line) => `    ${line}`),
     "  fi",
     "fi"
+];
+
+/** Wait for the session's own agent where its preparation is installing it. */
+export const AWAIT_PREPARED_AGENT: readonly string[] = [
+    ...awaitPrepared("installed"),
+    `rm -rf ${PREPARED}`
 ];
 
 /**
@@ -483,7 +505,9 @@ const PREPARE_WORKTREE = [
     // Fetched while the message was typed: only what was pushed since is left.
     "polaris_ready=no",
     'if [ "$polaris_early" = "yes" ] && [ -d "$POLARIS_WORKDIR/.git" ]; then',
-    '  if git -C "$POLARIS_WORKDIR" -c http.extraHeader="$GIT_AUTH_HEADER" fetch -q --depth 50 origin "$([ -n "$POLARIS_BASE_REF" ] && printf %s "$POLARIS_BASE_REF" || echo HEAD)" && git -C "$POLARIS_WORKDIR" reset -q --hard FETCH_HEAD; then',
+    '  polaris_ref="$POLARIS_BASE_REF"',
+    '  [ -n "$polaris_ref" ] || polaris_ref=HEAD',
+    '  if git -C "$POLARIS_WORKDIR" -c http.extraHeader="$GIT_AUTH_HEADER" fetch -q --depth 50 origin "$polaris_ref" && git -C "$POLARIS_WORKDIR" reset -q --hard FETCH_HEAD; then',
     "    polaris_ready=yes",
     "  else",
     '    rm -rf "$POLARIS_WORKDIR"',
@@ -2273,8 +2297,7 @@ export const SESSION_SETUP = [
     ...AWAIT_PREINSTALL,
     ...INSTALL_ENIGMA,
     ...INSTALL_NATIVE,
-    ...awaitPrepared("installed"),
-    `rm -rf ${PREPARED}`,
+    ...AWAIT_PREPARED_AGENT,
     ...INSTALL_AGENT,
     ...SIGNIN_CODEX_KEY,
     ...REQUIRE_AGENT,

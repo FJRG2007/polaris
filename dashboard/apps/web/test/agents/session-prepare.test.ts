@@ -86,8 +86,14 @@ describe("getting the spare ready for the pick", () => {
     });
 
     it("prepares only the agent for a task with no repository", async () => {
-        expect(await prepare.prepareSpare(USER, { repoId: null, baseRef: "", cli: "codex" })).toBe(true);
-        expect(handed[0]!.env).toMatchObject({ GITHUB_REPOSITORY: "", GIT_AUTH_HEADER: "", POLARIS_AGENT_BINARY: "codex" });
+        expect(await prepare.prepareSpare(USER, { repoId: null, baseRef: "", cli: "codex" })).toBe(
+            true
+        );
+        expect(handed[0]!.env).toMatchObject({
+            GITHUB_REPOSITORY: "",
+            GIT_AUTH_HEADER: "",
+            POLARIS_AGENT_BINARY: "codex"
+        });
         expect(tokens).toHaveLength(0);
     });
 
