@@ -2513,7 +2513,7 @@ export async function publishCheck(input: {
     name: string;
     status: "queued" | "in_progress" | "completed";
     /** Only on a completed one, and required there. */
-    conclusion?: "success" | "failure" | "cancelled";
+    conclusion?: "success" | "neutral" | "failure" | "cancelled";
     /** The sentence beside the name, which is the whole of what most people
      *  read: "Deployment has completed". */
     summary: string;
@@ -2527,6 +2527,8 @@ export async function publishCheck(input: {
     /** Update the one already on the commit, and write nothing when there is
      *  none - for closing a row an earlier state opened. */
     onlyExisting?: boolean;
+    /** Open a new one instead of writing over one already completed. */
+    freshWhenDone?: boolean;
 }): Promise<AnnounceResult> {
     try {
         const base = `${API}/repos/${input.owner}/${input.repo}/check-runs`;
@@ -2549,10 +2551,13 @@ export async function publishCheck(input: {
             `${API}/repos/${input.owner}/${input.repo}/commits/${encodeURIComponent(input.sha)}/check-runs?check_name=${encodeURIComponent(input.name)}&per_page=1`,
             { headers: apiHeaders(input.token), cache: "no-store" }
         ).catch(() => null);
-        const existing =
+        const listed =
             found?.ok === true
-                ? ((await found.json()) as { check_runs?: { id?: number }[] }).check_runs?.[0]?.id
+                ? ((await found.json()) as { check_runs?: { id?: number; status?: string }[] })
+                      .check_runs?.[0]
                 : undefined;
+        const existing =
+            input.freshWhenDone && listed?.status === "completed" ? undefined : listed?.id;
         if (input.onlyExisting && !existing) return { id: null, status: 204 };
 
         const res = await fetch(existing ? `${base}/${existing}` : base, {

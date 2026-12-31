@@ -207,7 +207,7 @@ export async function createAgentRun(
         if (input.id && (caught as { code?: string } | null)?.code === "P2002") return null;
         throw caught;
     }
-    if (input.execution === "server" && input.prNumber) void reportStatus(row.id);
+    if (input.prNumber) void reportStatus(row.id);
     return { id: row.id, token };
 }
 
@@ -336,9 +336,15 @@ function startNextServerRun(): void {
         .catch(() => undefined);
 }
 
-/** Say on the pull request where its server review stands. Loaded when needed,
- *  so what only opens and closes rows does not load GitHub with it. */
+/** Say on the pull request where its review stands, in its comment and in the
+ *  commit's checks. Loaded when needed, so what only opens and closes rows does
+ *  not load GitHub with it. */
 async function reportStatus(runId: string): Promise<void> {
+    void import("./run-check")
+        .then(({ reportRunCheck }) => reportRunCheck(runId))
+        .catch((error: unknown) =>
+            console.error(`[agent-runs] run ${runId}: could not report its check:`, error)
+        );
     try {
         const { reportRunStatus } = await import("./run-status-comment");
         await reportRunStatus(runId);

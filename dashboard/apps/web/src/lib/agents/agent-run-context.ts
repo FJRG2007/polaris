@@ -199,7 +199,9 @@ export async function buildRunContext(input: BuildRunContextInput): Promise<RunC
             signedCommits: false,
             repoIntelligence: false,
             progressComments: true,
-            statusChecks: true,
+            // The dashboard writes the commit's check itself (`run-check.ts`),
+            // so it ends even when the run does not.
+            statusChecks: false,
             // A merge gate must never turn itself on.
             approvalCheck: false,
             modeInstructions,
