@@ -5,10 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const world = vi.hoisted(() => ({ source: null as Record<string, unknown> | null, kept: 0 }));
 
-vi.mock("@polaris/db", async () => {
-    const client = await vi.importActual<{ Prisma: unknown }>("@prisma/client");
+vi.mock("@polaris/db", () => {
+    const sql = (strings: TemplateStringsArray, ...values: unknown[]) => ({ strings, values });
     return {
-        Prisma: client.Prisma,
+        Prisma: { sql, join: (values: unknown[]) => values },
         prisma: {
             $executeRaw: async () => (world.kept += 1),
             $transaction: async (work: unknown[]) => Promise.all(work),

@@ -6,6 +6,7 @@
  */
 
 import * as ui from "@polaris/ui";
+import { useAppUrl } from "@/components/app-url";
 import { CodeView } from "@/components/json-view";
 import { SettingsCard } from "../project-settings";
 import { workflowFor } from "@/lib/deploy/ci/workflow";
@@ -342,7 +343,8 @@ function FileDialog({
     const t = useTranslations("deploySettings");
     const [ref, setRef] = useState<string | null>(null);
     const service = data.services.find((one) => one.ref === ref) ?? data.services[0];
-    const url = data.url ?? (typeof window === "undefined" ? "" : window.location.origin);
+    const appUrl = useAppUrl();
+    const url = data.url ?? appUrl;
     const file = rule && service ? workflowFor(rule, { projectId, url, service }) : null;
     return (
         <ui.Dialog open={rule !== null} onOpenChange={(next) => !next && onClose()}>

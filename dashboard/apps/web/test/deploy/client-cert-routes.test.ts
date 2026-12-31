@@ -3,8 +3,7 @@
  * whatever the visitor claims to hold, and hands what was proved to the guard.
  */
 
-// @ts-expect-error - it ships no types.
-import { load } from "js-yaml";
+import { parse } from "yaml";
 import { describe, expect, it } from "vitest";
 import { NO_WAF_PROTECTIONS } from "@polaris/core";
 import { decodeGuardRule } from "@polaris/core/waf";
@@ -37,7 +36,7 @@ const asking: AppRoute = {
     clientCertScopes: ["project:p1"]
 };
 const render = (routes: AppRoute[], clientCa: string | undefined = CA) =>
-    load(renderDynamicConfig(routes, clientCa ? { clientCa } : {})) as Rendered;
+    parse(renderDynamicConfig(routes, clientCa ? { clientCa } : {})) as Rendered;
 
 describe("a route that asks for a client certificate", () => {
     it("has the device asked for one the authority signed", () => {
