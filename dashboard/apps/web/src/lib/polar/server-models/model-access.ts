@@ -18,8 +18,6 @@ import { principalsOf, type GrantPrincipals } from "@/lib/access/grants";
 /** The `principalId` of the "everyone" row. */
 export const EVERYONE_ID = "00000000-0000-0000-0000-000000000000";
 export const PRINCIPALS_MAX = 100;
-/** Rows read for one listing: far more than any deployment restricts by hand. */
-const ROWS_MAX = 5000;
 
 export const principalSchema = z.object({
     type: z.enum(["user", "team", "role"]),
@@ -86,13 +84,28 @@ export async function modelGate(
     userId: string,
     access: { use: boolean; servers: boolean }
 ): Promise<(engineId: string, tag: string) => boolean> {
-    const [rows, user, principals] = await Promise.all([
-        db().polarModelAccess.findMany({ take: ROWS_MAX }),
+    const [restricted, user, principals] = await Promise.all([
+        // One row per model that has any, so a model is never read as open
+        // because the rows that restrict it were left out.
+        db().polarModelAccess.findMany({ distinct: ["engineId", "tag"] }),
         prisma.user.findUnique({ where: { id: userId }, select: { isAdmin: true } }),
         principalsOf(userId)
     ]);
+    const mine =
+        restricted.length === 0
+            ? []
+            : await db().polarModelAccess.findMany({
+                  where: {
+                      OR: [
+                          { principalType: "everyone" },
+                          { principalType: "user", principalId: principals.userId },
+                          { principalType: "team", principalId: { in: [...principals.teamIds] } },
+                          { principalType: "role", principalId: { in: [...principals.roleIds] } }
+                      ]
+                  }
+              });
     const byModel = new Map<string, AccessRow[]>();
-    for (const row of rows) {
+    for (const row of [...restricted, ...mine]) {
         const key = `${row.engineId}/${row.tag}`;
         byModel.set(key, [...(byModel.get(key) ?? []), row]);
     }

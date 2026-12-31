@@ -1,10 +1,23 @@
 import { describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ rows: [] as unknown[], admin: false }));
+interface Row {
+    tag: string;
+    principalType: string;
+    principalId: string;
+}
+const state = vi.hoisted(() => ({ rows: [] as Row[], admin: false }));
 
 vi.mock("@polaris/db", () => ({
     prisma: {
-        polarModelAccess: { findMany: async () => state.rows },
+        polarModelAccess: {
+            // One row per model, or the rows that name this person.
+            findMany: async (args: { distinct?: string[] }) =>
+                args.distinct
+                    ? state.rows.filter((one, at, all) => all.findIndex((two) => two.tag === one.tag) === at)
+                    : state.rows.filter(
+                          (one) => one.principalType === "everyone" || ["me", "team-1"].includes(one.principalId)
+                      )
+        },
         user: { findUnique: async () => ({ isAdmin: state.admin }) }
     }
 }));
@@ -59,6 +72,14 @@ describe("who may use a server model", () => {
         await expect(access.serverEntriesFor("me", { use: false, servers: false })).resolves.toEqual(
             []
         );
+    });
+
+    it("finds the person among everyone a model is shared with, at the call too", async () => {
+        state.rows = [row("user", "someone"), row("team", "team-1"), row("user", "someone", "other:1")];
+        const allowed = await access.modelGate("me", { use: true, servers: false });
+        expect(allowed("e1", "closed:1")).toBe(true);
+        expect(allowed("e1", "other:1")).toBe(false);
+        expect(allowed("e1", "open:1")).toBe(false);
     });
 
     it("refuses an audience with nobody in it", () => {
