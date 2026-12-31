@@ -332,6 +332,25 @@ FROM scratch AS integrity
 COPY --from=integrity-build /build/integrity /
 
 # ---------------------------------------------------------------------------
+# zsign - signs the iPhone app with the operator's own Apple certificate
+# (apps/web/src/lib/ios-install/signer.ts). https://github.com/zhlynn/zsign,
+# MIT, the release binaries pinned by checksum. Downloaded with Node and picked
+# with `uname`, so it builds with the classic builder too.
+# ---------------------------------------------------------------------------
+FROM node:22-bookworm-slim AS zsign
+
+ARG ZSIGN_VERSION=1.1.3
+RUN case "$(uname -m)" in \
+        x86_64) arch=x86_64; sum=e384af9432a86d72262436f6df32c39d4193a31fcde5349f1ac6c3c293c8b8b2 ;; \
+        aarch64) arch=aarch64; sum=cc6f82b351c2f2e136cb08119a50546d8fff797e7d9dda9c0c307ba059dff7e8 ;; \
+        *) echo "no zsign build for $(uname -m)" >&2; exit 1 ;; \
+    esac \
+    && node -e 'fetch(process.argv[1]).then(async (r) => { if (!r.ok) throw new Error(r.status); require("fs").writeFileSync("/tmp/zsign.tar.gz", Buffer.from(await r.arrayBuffer())); })' \
+        "https://github.com/zhlynn/zsign/releases/download/v${ZSIGN_VERSION}/zsign-linux-${arch}.tar.gz" \
+    && echo "$sum  /tmp/zsign.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/zsign.tar.gz -C /usr/local/bin zsign
+
+# ---------------------------------------------------------------------------
 # Runner - minimal runtime. Non-root, only the standalone server + migrations.
 # `runtime-base` is the system packages and the Prisma CLI, which do not change
 # from one commit to the next; `runner` adds this build's output on top.
@@ -428,6 +447,10 @@ COPY --from=minecraft-anticheat /out /minecraft-anticheat/
 COPY --from=minecraft-symbiote /out /minecraft-symbiote/
 
 FROM runtime-base AS runner
+
+# Signs the iPhone app; running it once proves it loads on this base.
+COPY --from=zsign /usr/local/bin/zsign /usr/local/bin/zsign
+RUN zsign -v
 
 # Commit this image was built from, passed by CI. Surfaced by the update checker
 # so the dashboard can report how far behind the release branch it is.

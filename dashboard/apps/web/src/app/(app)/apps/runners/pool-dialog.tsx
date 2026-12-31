@@ -70,7 +70,19 @@ function optional(value: string): number | null {
     return trimmed === "" ? null : Number(trimmed);
 }
 
-export function PoolDialog({ local }: { local: LocalServer }) {
+/** The label of a first pool. Its own, not `self-hosted`, so only a workflow that
+ *  names this pool reaches it. */
+const CI_POOL_LABEL = "polaris-ci";
+
+export function PoolDialog({
+    local,
+    first = false
+}: {
+    local: LocalServer;
+    /** No pool exists yet: the form opens filled in as a CI pool on this machine,
+     *  so what is left to choose is the repository. */
+    first?: boolean;
+}) {
     const t = useTranslations("runners");
     const router = useRouter();
     const [open, setOpen] = useState(false);
@@ -205,13 +217,13 @@ export function PoolDialog({ local }: { local: LocalServer }) {
     const spread = scopeCount > Number(maxConcurrent || 1);
 
     function reset() {
-        setName("");
+        setName(first ? "ci" : "");
         // One server and nothing to choose: pick it, so the machine is probed while
         // the rest of the form is still being filled in.
-        setServerId(local.alone ? local.id : "");
+        setServerId(first || local.alone ? local.id : "");
         setScope(EMPTY_SCOPE);
         setScopeCount(0);
-        setLabels(DEFAULT_RUNNER_LABELS.join(", "));
+        setLabels(first ? CI_POOL_LABEL : DEFAULT_RUNNER_LABELS.join(", "));
         setMaxConcurrent("1");
         setTouchedConcurrency(false);
         setIsolation("container");
@@ -272,8 +284,8 @@ export function PoolDialog({ local }: { local: LocalServer }) {
             }}
         >
             <DialogTrigger asChild>
-                <Button size="sm" variant="secondary">
-                    <Plus className="size-4" /> {t("dialog.add")}
+                <Button size="sm" variant={first ? "primary" : "secondary"}>
+                    <Plus className="size-4" /> {first ? t("pools.makeFirst") : t("dialog.add")}
                 </Button>
             </DialogTrigger>
             <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto overscroll-contain">

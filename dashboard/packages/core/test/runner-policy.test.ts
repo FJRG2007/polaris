@@ -273,3 +273,17 @@ describe("reading a job record", () => {
         expect(parseJobFacts("[]")).toBeNull();
     });
 });
+
+describe.skipIf(!hasShell)("'Everything else' and pull requests", () => {
+    const fork = {
+        pull_request: { head: { repo: { full_name: "stranger/website" } }, base: { repo: { full_name: "acme/website" } } }
+    };
+
+    it("never lets a pull request through the catch-all once pull requests are off", () => {
+        const policy = { ...DEFAULT_RUNNER_REPO_POLICY, events: ["other"] as const };
+        for (const event of ["pull_request", "pull_request_target"]) {
+            expect(runGuard(policy, { GITHUB_EVENT_NAME: event }, { payload: fork }).code, event).not.toBe(0);
+        }
+        expect(runGuard(policy, { GITHUB_EVENT_NAME: "release" }).code).toBe(0);
+    });
+});

@@ -114,7 +114,11 @@ const waves = planWaves(packages);
 // As many builds at once as the widest wave, which is what the old wave-by-wave
 // loop peaked at: scheduling per package must not raise the process count (and so
 // peak memory, BUG-0308) on the runner.
-const limit = Math.max(...waves.map((w) => w.length));
+// A smaller machine can ask for fewer (BUILD_PACKAGES_LIMIT): an 8 GB CI box runs
+// out of memory building sixteen packages' type declarations at once.
+const widest = Math.max(...waves.map((w) => w.length));
+const asked = Number.parseInt(process.env.BUILD_PACKAGES_LIMIT ?? "", 10);
+const limit = Number.isInteger(asked) && asked > 0 ? Math.min(asked, widest) : widest;
 log(`${packages.length} packages, at most ${limit} at once`);
 
 // Each package starts the moment its own dependencies are built, not when the
