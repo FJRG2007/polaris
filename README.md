@@ -459,7 +459,7 @@ Each app is switched on per account and per role.
 | --- | --- |
 | **Talk** | [Chat](docs/features/chat.md) with spaces and channels, [calls and meetings](docs/features/calls.md) with screen sharing and recording, and an Inbox for Telegram, WhatsApp, Discord and Slack |
 | **AI** | [Polar](docs/features/polar.md), an assistant on your own model keys or plans, and [coding agents](docs/features/agents.md) that open pull requests and answer reviews |
-| **Ship** | [Deploy](docs/features/deploy.md) from Git or an image, databases, backups, domains, CI runners, servers over SSH, virtual machines, cloud servers |
+| **Ship** | [Deploy](docs/features/deploy.md) from Git or an image, databases, backups, domains, CI runners, servers over SSH, virtual machines, cloud servers, a free onpolaris.app address with HTTPS and no router setup |
 | **Protect** | Firewall, domain security checks, security scans, cookieless analytics, telemetry, [Watch](docs/features/watch.md) alerts and status pages |
 | **Home** | [Places](docs/features/places.md) for cameras, lights, locks and appliances, [automations](docs/features/automations.md), Router with built-in ad blocking, VPN, remote desktops |
 | **Play** | [Game servers](docs/features/game-servers.md) for Minecraft, ARK and FiveM, and games to play together or on the TV |
@@ -481,7 +481,7 @@ The interface is in English and Spanish ([en español](docs/README.es.md)), and 
 | MCP server for Claude, ChatGPT, Cursor, VS Code and other AI clients          | Available ([setup](docs/connecting-ai-assistants.md))                                                                                                       |
 | Developer CLI (`plr`): deploy, logs, restarts                                 | Available ([releases](https://github.com/FJRG2007/polaris/releases?q=cli))                                                                                  |
 | Stream Deck plugin (Stream Deck app, OpenDeck) and Bitfocus Companion module  | Available ([Stream Deck](https://github.com/FJRG2007/polaris/releases?q=streamdeck), [Companion](https://github.com/FJRG2007/polaris/releases?q=companion)) |
-| Desktop app for Windows, macOS and Linux                                      | Available ([releases](https://github.com/FJRG2007/polaris/releases?q=desktop))                                                                              |
+| Desktop app for Windows, macOS and Linux, with the Comet search launcher | Available ([releases](https://github.com/FJRG2007/polaris/releases?q=desktop))                                                                              |
 | Android app, iPhone app (sideloaded) and Polaris TV                           | Available ([phones](docs/features/mobile-install.md), [TV](docs/features/polaris-tv-install.md))                                                            |
 
 ## Everything connects

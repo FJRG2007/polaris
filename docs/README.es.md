@@ -436,7 +436,7 @@ La interfaz está en español e inglés, y cada cuenta elige la suya.
 | Servidor MCP para Claude, ChatGPT, Cursor, VS Code y otros clientes de IA               | Disponible ([configuración](connecting-ai-assistants.md))                                                                                                    |
 | CLI para desarrolladores (`plr`): despliegues, logs, reinicios                          | Disponible ([versiones](https://github.com/FJRG2007/polaris/releases?q=cli))                                                                                 |
 | Plugin de Stream Deck (app de Stream Deck, OpenDeck) y módulo de Bitfocus Companion     | Disponible ([Stream Deck](https://github.com/FJRG2007/polaris/releases?q=streamdeck), [Companion](https://github.com/FJRG2007/polaris/releases?q=companion)) |
-| App de escritorio para Windows, macOS y Linux | Disponible ([versiones](https://github.com/FJRG2007/polaris/releases?q=desktop)) |
+| App de escritorio para Windows, macOS y Linux, con el lanzador de búsqueda Comet | Disponible ([versiones](https://github.com/FJRG2007/polaris/releases?q=desktop)) |
 | App de Android, app de iPhone (sideload) y Polaris TV | Disponible ([móviles](features/mobile-install.md), [TV](features/polaris-tv-install.es.md)) |
 
 ## Todo se conecta
