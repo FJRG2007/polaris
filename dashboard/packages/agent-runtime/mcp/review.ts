@@ -618,7 +618,13 @@ query ($owner: String!, $name: String!, $prNumber: Int!, $cursor: String) {
     pullRequest(number: $prNumber) {
       reviewThreads(first: 100, after: $cursor) {
         pageInfo { hasNextPage endCursor }
-        nodes { isResolved path comments(first: 1) { nodes { body author { login } } } }
+        nodes {
+          isResolved
+          path
+          comments(first: 1) {
+            nodes { body author { login } reactions(content: THUMBS_DOWN) { totalCount } }
+          }
+        }
       }
     }
   }
@@ -633,14 +639,21 @@ type OpenFindingsResponse = {
         nodes?: Array<{
           isResolved: boolean;
           path: string;
-          comments?: { nodes?: Array<{ body?: string; author?: { login: string } | null }> };
+          comments?: {
+            nodes?: Array<{
+              body?: string;
+              author?: { login: string } | null;
+              reactions?: { totalCount: number };
+            }>;
+          };
         }>;
       };
     } | null;
   } | null;
 };
 
-/** The findings still open on the pull request, as `path` and mark. A failure
+/** The findings not to say again on this pull request, as `path` and mark: the
+ *  ones still open, and the ones somebody gave a thumbs down. A failure
  *  answers none: saying one twice is better than saying nothing. */
 export async function openFindingMarks(
   ctx: ToolContext,
@@ -659,7 +672,9 @@ export async function openFindingMarks(
       const threads = response.repository?.pullRequest?.reviewThreads;
       for (const thread of threads?.nodes ?? []) {
         const root = thread.comments?.nodes?.[0];
-        if (thread.isResolved || !root || !isPolaris(root.author?.login)) continue;
+        if (!root || !isPolaris(root.author?.login)) continue;
+        // Resolved because it was fixed may come back; thumbed down may not.
+        if (thread.isResolved && !root.reactions?.totalCount) continue;
         const mark = markOf(root.body ?? "");
         if (mark) marks.add(`${thread.path}\n${mark}`);
       }
