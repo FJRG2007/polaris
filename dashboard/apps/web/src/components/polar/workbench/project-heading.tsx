@@ -104,7 +104,7 @@ export function ProjectHeading({
                 className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-start text-[0.8125rem] font-medium text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             >
                 {group.kind === "project" ? (
-                    <RepoMark repo={group.repo} folder={project !== null && group.repo === ""} />
+                    <RepoMark repo={group.repo} name={name} folder={project !== null && group.repo === ""} />
                 ) : null}
                 <span className="min-w-0 truncate" title={name}>{name}</span>
                 {project?.shared ? (
