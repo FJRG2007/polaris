@@ -488,8 +488,7 @@
             "gone": "That monitor no longer exists.",
             "advanced": "Custom methods, headers and bodies need permission to manage monitors.",
             "tooMany": "Too many tests. Wait a minute.",
-            "invalid": "Check the fields and try again.",
-            "serverGone": "One of these servers is not yours to use."
+            "invalid": "Check the fields and try again."
         },
         "list": {
             "title": "Monitors",
@@ -631,12 +630,7 @@
             "cron": "Cron schedule",
             "cronHint": "Five fields, like 0 3 * * *",
             "cronNext": "Next: {at}",
-            "timeZone": "Time zone",
-            "fromServers": "Also check from",
-            "fromServersHint": "It counts as down when most places, this Polaris included, cannot reach it. Public addresses only.",
-            "fromServersNone": "Only this Polaris",
-            "searchServers": "Search servers",
-            "noServers": "No servers found"
+            "timeZone": "Time zone"
         },
         "detail": {
             "checkNow": "Check now",
@@ -694,10 +688,7 @@
                 "sleeping": "Asleep",
                 "crashed": "Not running",
                 "failed": "Deploy failed"
-            },
-            "places": "Where it answers",
-            "here": "This Polaris",
-            "placeUnknown": "Could not check"
+            }
         },
         "notify": {
             "downTitle": "{name} is down",

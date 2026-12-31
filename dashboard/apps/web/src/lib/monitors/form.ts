@@ -59,7 +59,6 @@ export interface MonitorValues {
     cron: string;
     timeZone: string;
     failAfter: string;
-    fromServers: readonly string[];
     enabled: boolean;
 }
 
@@ -102,7 +101,6 @@ export function monitorValues(
         timeZone: check?.cron ? check.timeZone : "",
         // A job that did not report is told at once.
         failAfter: (check?.failAfter ?? (held === "push" ? 1 : DEFAULT_FAIL_AFTER)).toString(),
-        fromServers: check?.fromServers.map((server) => server.id) ?? [],
         enabled: check?.enabled ?? true
     };
 }
@@ -142,7 +140,6 @@ export function monitorPayload(
     const target = values.target.trim();
     const maxLatencyMs = optional(values.maxLatencyMs);
     const certWarnDays = optional(values.certWarnDays);
-    const { fromServers } = values;
     switch (values.kind) {
         case "http":
             return {
@@ -158,29 +155,16 @@ export function monitorPayload(
                 requestBody: values.requestBody,
                 followRedirects: values.followRedirects,
                 maxLatencyMs,
-                certWarnDays,
-                fromServers
+                certWarnDays
             };
         case "tcp":
-            return { ...base, target, port: values.port.trim(), maxLatencyMs, fromServers };
+            return { ...base, target, port: values.port.trim(), maxLatencyMs };
         case "ping":
-            return {
-                ...base,
-                target,
-                port: values.port.trim() || 443,
-                maxLatencyMs,
-                fromServers
-            };
+            return { ...base, target, port: values.port.trim() || 443, maxLatencyMs };
         case "icmp":
             return { ...base, target, maxLatencyMs };
         case "tls":
-            return {
-                ...base,
-                target,
-                port: values.port.trim() || 443,
-                certWarnDays,
-                fromServers
-            };
+            return { ...base, target, port: values.port.trim() || 443, certWarnDays };
         case "dns":
             return { ...base, target, dnsType: values.dnsType, dnsExpect: values.dnsExpect };
         case "push":

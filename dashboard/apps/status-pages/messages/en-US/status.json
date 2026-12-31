@@ -24,12 +24,7 @@
         "hostname": "Enter a full public hostname, like status.example.com. No wildcards or IP addresses.",
         "edgeWrite": "The domain was saved, but its route could not be written. Polaris retries within the hour.",
         "pageNotDeleted": "{title} could not be deleted",
-        "monitorGone": "This monitor no longer exists.",
-        "headers": "One header per line, as Name: value.",
-        "hookLimit": "This page already has as many webhooks as it can. Remove one first.",
-        "tooMany": "Too many tries. Wait a few minutes.",
-        "hookUnreachable": "That address cannot be reached. Use a public http or https address.",
-        "hookGone": "This webhook no longer exists."
+        "monitorGone": "This monitor no longer exists."
     },
     "list": {
         "title": "Status pages",
@@ -86,24 +81,7 @@
         "uptime": "{percent}% uptime",
         "today": "Today",
         "pastIncidents": "Past incidents",
-        "noPastIncidents": "No incidents in the last 14 days.",
-        "subscribeTitle": "Get updates by email",
-        "email": "Email",
-        "subscribe": "Subscribe",
-        "noticeCheck": "Check your inbox to confirm.",
-        "noticeEmail": "That is not an email address.",
-        "noticeLimited": "Too many tries. Wait a few minutes.",
-        "noticeConfirmed": "Subscribed. You will hear about incidents and maintenance.",
-        "noticeUnsubscribed": "Unsubscribed. No more messages will arrive.",
-        "noticeGone": "That link no longer works.",
-        "noticeWrong": "Wrong password.",
-        "confirmAsk": "Send updates to your address?",
-        "confirm": "Confirm subscription",
-        "unsubscribeAsk": "Stop getting updates from this page?",
-        "unsubscribe": "Unsubscribe",
-        "lockedTitle": "This page is private",
-        "password": "Password",
-        "unlock": "Open page"
+        "noPastIncidents": "No incidents in the last 14 days."
     },
     "state": {
         "operational": "Operational",
@@ -166,9 +144,8 @@
         "slow": "answered too slowly",
         "redirects": "too many redirects",
         "pingUnavailable": "ping not available here; use a port check",
-        "noBeat": "missed run",
-        "reportedDown": "the job reported a failure",
-        "noFinish": "a run started and never finished"
+        "noBeat": "no report in time",
+        "reportedDown": "the job reported a failure"
     },
     "incident": {
         "heading": "Incidents",
@@ -204,8 +181,7 @@
         "component": "service",
         "check": "check",
         "incident": "incident",
-        "maintenance": "maintenance",
-        "hook": "webhook"
+        "maintenance": "maintenance"
     },
     "domain": {
         "heading": "Custom domain",
@@ -259,71 +235,5 @@
     },
     "detail": {
         "up": "Up"
-    },
-    "mail": {
-        "confirmSubject": "Confirm your subscription to {page}",
-        "confirmBody": "Somebody, hopefully you, asked to get updates from {page} at this address.",
-        "confirmLink": "Confirm here:",
-        "ignore": "If it was not you, ignore this message.",
-        "incidentSubject": "{page}: {state} - {title}",
-        "maintenanceSubject": "{page}: maintenance - {title}",
-        "viewPage": "See the page:",
-        "unsubscribe": "Stop these messages:"
-    },
-    "outreach": {
-        "password": "Page password",
-        "passwordOn": "Visitors type a password to read the page.",
-        "passwordOff": "Anyone with the address can read the page.",
-        "passwordSet": "Set password",
-        "passwordChange": "Change password",
-        "passwordRemove": "Remove",
-        "passwordRemoveBody": "Anyone with the address will be able to read the page.",
-        "passwordHint": "At least {min} characters. Existing subscribers keep getting email.",
-        "subscribers": "Email subscribers",
-        "subscriberCount": "{count} confirmed. Told about incidents and maintenance.",
-        "subscriberList": "Manage",
-        "noEmail": "Polaris cannot send email yet, so the page offers no subscription.",
-        "emailSettings": "Set up email",
-        "search": "Search addresses",
-        "noMatch": "No subscriber matches.",
-        "more": "Show more",
-        "remove": "Remove",
-        "hooks": "Webhooks",
-        "hooksHint": "Signed requests for incidents, maintenance and services going down or up.",
-        "hookAdd": "Add webhook",
-        "hookUrl": "URL",
-        "hookName": "Name",
-        "hookOff": "Switched off after repeated failures.",
-        "hookResume": "Switch on",
-        "hookLog": "Deliveries",
-        "hookTest": "Send a test",
-        "testSent": "Test delivered",
-        "testFailed": "The test was not accepted",
-        "secretTitle": "Signing secret",
-        "secretHint": "Copy it now; it is not shown again. X-Polaris-Signature is HMAC-SHA256 of the timestamp, a dot and the body.",
-        "logTitle": "Deliveries to {name}",
-        "logEmpty": "Nothing has been sent yet.",
-        "delivery": {
-            "sent": "Delivered",
-            "failed": "Failed",
-            "pending": "Retrying"
-        },
-        "export": "Export",
-        "exportHint": "Incidents and daily uptime, as files.",
-        "format": {
-            "incidents": "Incidents CSV",
-            "uptime": "Uptime CSV",
-            "json": "JSON"
-        },
-        "event": {
-            "test": "Test",
-            "opened": "Incident opened",
-            "updated": "Incident update",
-            "resolved": "Incident resolved",
-            "maintenance": "Maintenance scheduled",
-            "down": "Service down",
-            "up": "Service back up",
-            "other": "Event"
-        }
     }
 }

@@ -12,10 +12,9 @@ import { checkInput } from "@/lib/monitors/schemas";
 import { MonitorForm, Field } from "./monitor-fields";
 import type { MonitorView } from "@/lib/monitors/views";
 import { expectation } from "@/lib/monitors/checkins";
-import { MAX_VANTAGES, asksElsewhere } from "@/lib/monitors/vantage";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import type { DeployedTarget } from "@/lib/monitors/service";
-import { monitorServersAction, monitorTargetsAction, saveMonitorAction } from "./actions";
+import { monitorTargetsAction, saveMonitorAction } from "./actions";
 import {
     Activity,
     AppWindow,
@@ -43,7 +42,6 @@ import {
     type Subject
 } from "@/lib/monitors/form";
 import {
-    AsyncMultiSelect,
     Button,
     DateInput,
     Dialog,
@@ -66,12 +64,6 @@ const SUBJECT_ICON: Record<Subject, typeof Globe> = {
     certificate: ShieldCheck,
     job: CalendarClock
 };
-
-async function loadServers(input: { query: string; cursor: string | null }) {
-    const answer = await monitorServersAction(input);
-    if ("error" in answer) throw new Error(answer.error);
-    return answer;
-}
 
 /** Under the schedule field: when it would next expect a report. */
 function nextRunHint(values: MonitorValues, t: ReturnType<typeof useTranslations<"watch">>, locale: string): string {
@@ -525,33 +517,6 @@ export function MonitorDialog({
                                 max: 2
                             })}
                         </div>
-                        {manager && asksElsewhere(kind) ? (
-                            <Field
-                                label={t("monitors.monitor.fromServers")}
-                                hint={t("monitors.monitor.fromServersHint")}
-                                error={errors.fromServers}
-                            >
-                                {(fieldId) => (
-                                    <AsyncMultiSelect<{ id: string; name: string }>
-                                        id={fieldId}
-                                        values={[...values.fromServers]}
-                                        onValuesChange={(next) =>
-                                            set({ fromServers: next.slice(0, MAX_VANTAGES) })
-                                        }
-                                        selectedLabels={Object.fromEntries(
-                                            (check?.fromServers ?? []).map((one) => [one.id, one.name])
-                                        )}
-                                        load={loadServers}
-                                        cacheKey="watch:monitor-servers"
-                                        itemValue={(server) => server.id}
-                                        itemLabel={(server) => server.name}
-                                        placeholder={t("monitors.monitor.fromServersNone")}
-                                        searchPlaceholder={t("monitors.monitor.searchServers")}
-                                        emptyText={t("monitors.monitor.noServers")}
-                                    />
-                                )}
-                            </Field>
-                        ) : null}
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             {(["maintenanceStartsAt", "maintenanceEndsAt"] as const).map((key) => (
                                 <Field

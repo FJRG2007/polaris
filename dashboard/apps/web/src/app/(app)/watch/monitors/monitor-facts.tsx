@@ -1,58 +1,13 @@
 "use client";
 
-/** What a monitor's screen adds to its figures: where it answers from, the
- *  service deployed behind it, and the runs a watched job reported. */
+/** What a monitor's screen adds to its figures: the service
+ *  deployed behind it, and the runs a watched job reported. */
 
 import { monitorState } from "./monitor-state";
 import type { MonitorView } from "@/lib/monitors/views";
-import type { PlaceResult } from "@/lib/monitors/vantage";
 import type { CheckinRun } from "@/lib/monitors/checkin-runs";
 import type { DeployedState } from "@/lib/monitors/deployed-state";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-
-/** What each place it is checked from said on the last run. */
-export function Places({ places }: { places: readonly PlaceResult[] }) {
-    const t = useTranslations("watch");
-    return (
-        <div className="rounded-lg border border-border bg-card">
-            <p className="border-b border-border px-4 py-2.5 text-sm font-medium">
-                {t("monitors.detail.places")}
-            </p>
-            <ul className="divide-y divide-border">
-                {places.map((place) => {
-                    const name = place.id ? place.name : t("monitors.detail.here");
-                    return (
-                        <li key={place.id} className="flex items-center gap-3 px-4 py-2 text-xs">
-                            <span className="min-w-0 flex-1 truncate" title={name}>
-                                {name}
-                            </span>
-                            {place.latencyMs === null ? null : (
-                                <span className="tabular-nums text-muted-foreground">
-                                    {place.latencyMs} ms
-                                </span>
-                            )}
-                            <span
-                                className={
-                                    place.ok === null
-                                        ? "text-muted-foreground"
-                                        : place.ok
-                                          ? "text-success"
-                                          : "text-danger"
-                                }
-                            >
-                                {place.ok === null
-                                    ? t("monitors.detail.placeUnknown")
-                                    : place.ok
-                                      ? t("monitors.detail.answering")
-                                      : t(`monitors.checkError.${(place.error ?? "network") as "network"}`)}
-                            </span>
-                        </li>
-                    );
-                })}
-            </ul>
-        </div>
-    );
-}
 
 /** Two separate facts for a service deployed here: it runs, and its address answers. */
 export function DeployedFacts({

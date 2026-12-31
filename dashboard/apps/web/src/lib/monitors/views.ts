@@ -2,7 +2,6 @@
  * A monitor as the screens read it. Types only, safe for the browser.
  */
 
-import type { PlaceResult } from "./vantage";
 import type { DeployedState } from "./deployed-state";
 
 export interface MonitorView {
@@ -48,12 +47,8 @@ export interface MonitorView {
     readonly maintenanceStartsAt: string | null;
     readonly maintenanceEndsAt: string | null;
     readonly canEdit: boolean;
-    /** The three below are read for one monitor's own screen, by whoever runs
-     *  monitors: the other servers it is checked from, what each place said last
-     *  (this Polaris first, with no id), and the service deployed here behind
-     *  its address. */
-    readonly fromServers: readonly { readonly id: string; readonly name: string }[];
-    readonly places: readonly PlaceResult[];
+    /** The service deployed here behind its address. Read for one monitor's own
+     *  screen, by whoever runs monitors. */
     readonly deployed: DeployedState | null;
 }
 

@@ -7,11 +7,9 @@
  */
 
 import { probe } from "./probe";
-import { readPlaces } from "./vantage";
 import { expectation } from "./checkins";
 import { byHostnames } from "./deployed-state";
 import { checkinState, runCheckNow } from "./runner";
-import { readServerOptions } from "@/lib/server-options";
 import { randomBytes } from "node:crypto";
 import { monitorCondition } from "./alerts";
 import type { CheckInput } from "./schemas";
@@ -90,8 +88,6 @@ function view(row: Stored, canEdit: boolean): MonitorView {
         maintenanceStartsAt: row.maintenanceStartsAt?.toISOString() ?? null,
         maintenanceEndsAt: row.maintenanceEndsAt?.toISOString() ?? null,
         canEdit,
-        fromServers: [],
-        places: [],
         deployed: null
     };
 }
@@ -225,35 +221,18 @@ export async function getMonitor(access: MonitorAccess, id: string): Promise<Mon
         where: { AND: [{ id }, readableWhere(access)] }
     });
     if (!row) throw new MonitorRefusal("gone");
-    const [monitor, facts] = await Promise.all([
+    const [monitor, deployed] = await Promise.all([
         figures([row], access).then((rows) => rows[0]!),
-        // What Deploy and the servers know stays with whoever runs monitors.
-        access.manager ? managerFacts(row) : null
+        // What Deploy knows stays with whoever runs monitors.
+        access.manager ? deployedBehind(row) : null
     ]);
-    return facts ? { ...monitor, ...facts } : monitor;
+    return { ...monitor, deployed };
 }
 
-async function managerFacts(
-    row: Stored
-): Promise<Pick<MonitorView, "fromServers" | "places" | "deployed">> {
-    const hostname =
-        row.kind === "http" && URL.canParse(row.target) ? new URL(row.target).hostname : null;
-    const [deployed, fromServers] = await Promise.all([
-        hostname ? byHostnames([hostname]) : null,
-        // One that is gone is left out, so the next save forgets it.
-        row.vantageIds.length > 0
-            ? prisma.host.findMany({
-                  where: { id: { in: row.vantageIds } },
-                  select: { id: true, name: true },
-                  orderBy: [{ name: "asc" }, { id: "asc" }]
-              })
-            : []
-    ]);
-    return {
-        fromServers,
-        places: readPlaces(row.vantageResults),
-        deployed: (hostname && deployed?.[hostname]) || null
-    };
+async function deployedBehind(row: Stored): Promise<MonitorView["deployed"]> {
+    if (row.kind !== "http" || !URL.canParse(row.target)) return null;
+    const { hostname } = new URL(row.target);
+    return (await byHostnames([hostname]))[hostname] ?? null;
 }
 
 /** The stored row for a monitor, every field the kind does not use cleared. */
@@ -285,8 +264,7 @@ export function checkRow(input: CheckInput) {
         dnsExpect: "",
         graceSec: 60,
         cron: "",
-        timeZone: "UTC",
-        vantageIds: "fromServers" in input ? input.fromServers : []
+        timeZone: "UTC"
     };
     switch (input.kind) {
         case "http":
@@ -351,44 +329,6 @@ async function editableService(access: MonitorAccess, componentId: string): Prom
 }
 
 /**
- * The servers a monitor is saved with. Whoever runs monitors chooses among their
- * own servers and the ones it already had; anybody else keeps what it had.
- */
-async function serversFor(
-    access: MonitorAccess,
-    asked: readonly string[],
-    stored: readonly string[]
-): Promise<string[]> {
-    if (!access.manager) return [...stored];
-    const chosen = [...new Set(asked)];
-    const added = chosen.filter((one) => !stored.includes(one));
-    if (added.length === 0) return chosen;
-    const { items } = await readServerOptions(access.userId, {
-        query: "",
-        cursor: null,
-        limit: added.length,
-        ids: added,
-        filter: {}
-    });
-    if (items.length !== added.length) throw new MonitorRefusal("serverGone");
-    return chosen;
-}
-
-/** The person's servers a monitor can also be checked from, a page at a time. */
-export async function monitorServers(
-    access: MonitorAccess,
-    request: { query: string; cursor: string | null }
-): Promise<{ items: { id: string; name: string }[]; next: string | null }> {
-    if (!access.manager) throw new MonitorRefusal("notAllowed");
-    const page = await readServerOptions(access.userId, {
-        ...request,
-        limit: 50,
-        filter: { active: true }
-    });
-    return { items: page.items.map(({ id, name }) => ({ id, name })), next: page.next };
-}
-
-/**
  * Creates or changes a monitor. The caller runs it (`runCheckNow`) after
  * answering, so its first result arrives without anybody waiting on it.
  */
@@ -412,10 +352,8 @@ export async function saveMonitor(
     const now = new Date();
     const pushToken =
         input.kind === "push" ? (stored?.pushToken ?? randomBytes(32).toString("base64url")) : null;
-    const vantageIds = await serversFor(access, row.vantageIds, stored?.vantageIds ?? []);
     const data = {
         ...row,
-        vantageIds,
         pushToken,
         nextRunAt: now,
         failStreak: 0,

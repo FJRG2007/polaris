@@ -4980,7 +4980,7 @@ model OutboundWebhook {
     id                  String    @id @default(uuid(7)) @db.Uuid
     // Null for a hook that belongs to a thing rather than a person (`subject`).
     userId              String?   @db.Uuid
-    // "status.page:<id>": a page's own hook. Null for a person's.
+    // "deploy.project:<id>": a project's own hook. Null for a person's.
     subject             String?
     name                String
     urlHint             String
@@ -17845,6 +17845,7 @@ model MailServer {
     reports MailDmarcReport[]
     appSenders      MailAppSender[]
     appMessages     MailAppMessage[]
+    appReceived MailAppReceived[]
     appSuppressions MailAppSuppression[]
 
     @@index([ownerId])
@@ -17862,11 +17863,18 @@ model MailAppSender {
     trackOpens  Boolean   @default(false)
     trackClicks Boolean   @default(false)
     lastSentAt  DateTime?
+    // Addresses whose mail is the project's, and the sealed password of the mailbox
+    // on the engine that holds it.
+    receives         String[] @default([])
+    inboxSecret      Bytes?
+    inboxSecretNonce Bytes?
+    inboxSecretKeyId String?
     createdAt   DateTime  @default(now())
 
     server   MailServer       @relation(fields: [serverId], references: [id], onDelete: Cascade)
     project  Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
     messages MailAppMessage[]
+    received MailAppReceived[]
 
     @@index([serverId])
 }
@@ -17906,6 +17914,33 @@ model MailAppMessage {
     @@index([serverId, id])
     @@index([senderId, id])
     @@index([nextAttemptAt])
+}
+
+// An email that arrived for a project. What it says stays in the mailbox on the
+// engine; this is what lists it and gives it an id of its own.
+model MailAppReceived {
+    id          String   @id @default(uuid(7)) @db.Uuid
+    serverId    String   @db.Uuid
+    senderId    String   @db.Uuid
+    // Its id in the mailbox.
+    engineId    String
+    toAddress   String
+    fromAddress String
+    fromName    String   @default("")
+    subject     String   @default("")
+    size        Int      @default(0)
+    attachments Boolean  @default(false)
+    spam        Boolean  @default(false)
+    receivedAt  DateTime
+    createdAt   DateTime @default(now())
+
+    server MailServer    @relation(fields: [serverId], references: [id], onDelete: Cascade)
+    sender MailAppSender @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+    @@unique([senderId, engineId])
+    @@index([serverId, id])
+    @@index([senderId, id])
+    @@index([createdAt])
 }
 
 model MailAppRecipient {
@@ -19353,8 +19388,6 @@ model StatusPage {
     published   Boolean  @default(false)
     // A hostname of the operator's own that serves this page at its root.
     customDomain String? @unique
-    // Set: the public page asks for it first. A scrypt hash, never the password.
-    passwordHash String?
     createdById String?  @db.Uuid
     createdAt   DateTime @default(now())
     updatedAt   DateTime @updatedAt
@@ -19362,7 +19395,6 @@ model StatusPage {
     components  StatusComponent[]
     incidents   StatusIncident[]
     maintenance StatusMaintenance[]
-    subscribers StatusSubscriber[]
 
     @@index([createdAt])
 }
@@ -19440,10 +19472,6 @@ model StatusCheck {
     runStartedAt    DateTime?
     // push: the last expected time written down as missed.
     missedFor       DateTime?
-    // Servers of this Polaris (Host ids) that are asked too, and what each said on
-    // the last run, as JSON. Empty checks from this Polaris only.
-    vantageIds      String[]  @default([])
-    vantageResults  String?
     // Failed runs in a row before the down notification.
     failAfter       Int       @default(2)
     failStreak      Int       @default(0)
@@ -19589,46 +19617,6 @@ model StatusMaintenance {
     page StatusPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
 
     @@index([pageId, endsAt])
-}
-
-// Somebody who asked a public page to email them about its incidents. Nothing
-// is sent until confirmedAt is set; the token is what confirm and unsubscribe
-// links carry.
-model StatusSubscriber {
-    id          String    @id @default(uuid(7)) @db.Uuid
-    pageId      String    @db.Uuid
-    email       String
-    token       String    @unique
-    // The language they read the page in, which their messages are written in.
-    locale      String    @default("en-US")
-    confirmedAt DateTime?
-    createdAt   DateTime  @default(now())
-
-    page  StatusPage   @relation(fields: [pageId], references: [id], onDelete: Cascade)
-    mails StatusMail[]
-
-    @@unique([pageId, email])
-    @@index([pageId, confirmedAt])
-    @@index([confirmedAt, createdAt])
-}
-
-// One message owed to one subscriber: once per person and event.
-model StatusMail {
-    id            String    @id @default(uuid(7)) @db.Uuid
-    subscriberId  String    @db.Uuid
-    // confirm:<time>, update:<incident update id>, maintenance:<id>
-    eventKey      String
-    attempts      Int       @default(0)
-    // When to try next; null once sent or given up on.
-    nextAttemptAt DateTime?
-    sentAt        DateTime?
-    createdAt     DateTime  @default(now())
-
-    subscriber StatusSubscriber @relation(fields: [subscriberId], references: [id], onDelete: Cascade)
-
-    @@unique([subscriberId, eventKey])
-    @@index([nextAttemptAt])
-    @@index([createdAt])
 }
 
 // Security scans (apps/security-scans): malware, file changes, the host's

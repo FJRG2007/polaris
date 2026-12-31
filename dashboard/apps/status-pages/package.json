@@ -1,12 +1,11 @@
 {
     "name": "@polaris-app/status-pages",
-    "version": "0.4.0",
+    "version": "0.3.0",
     "private": true,
     "type": "module",
     "description": "Status pages: public pages that show whether a set of services is up, from checks Polaris runs, with incidents and maintenance. An installable Polaris app.",
     "polaris": {
         "id": "status-pages",
-        "hostApi": "1.36",
         "extension": "src/lib/status-extension.ts#statusExtension",
         "integrations": {
             "screenKinds": [
@@ -103,9 +102,7 @@
             "auditTypes": [],
             "settingsAt": null,
             "userSettingsAt": null,
-            "apiRoutes": [
-                "/api/status-page"
-            ],
+            "apiRoutes": [],
             "provides": {
                 "overviewCards": [],
                 "deckActions": [],

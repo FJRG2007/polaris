@@ -488,8 +488,7 @@
             "gone": "Ese monitor ya no existe.",
             "advanced": "Métodos, cabeceras y cuerpos propios requieren gestionar monitores.",
             "tooMany": "Demasiadas pruebas. Espera un minuto.",
-            "invalid": "Revisa los campos y repite.",
-            "serverGone": "Uno de estos servidores no es tuyo."
+            "invalid": "Revisa los campos y repite."
         },
         "list": {
             "title": "Monitores",
@@ -631,12 +630,7 @@
             "cron": "Horario cron",
             "cronHint": "Cinco campos, como 0 3 * * *",
             "cronNext": "Sigue: {at}",
-            "timeZone": "Zona horaria",
-            "fromServers": "Comprobar desde",
-            "fromServersHint": "Cuenta como caído cuando no se llega desde la mayoría de sitios, incluido este Polaris. Solo direcciones públicas.",
-            "fromServersNone": "Solo este Polaris",
-            "searchServers": "Buscar servidores",
-            "noServers": "No hay servidores"
+            "timeZone": "Zona horaria"
         },
         "detail": {
             "checkNow": "Probar ya",
@@ -694,10 +688,7 @@
                 "sleeping": "Dormido",
                 "crashed": "Caído",
                 "failed": "Falló"
-            },
-            "places": "Desde dónde responde",
-            "here": "Este Polaris",
-            "placeUnknown": "Sin comprobar"
+            }
         },
         "notify": {
             "downTitle": "{name} ha caído",

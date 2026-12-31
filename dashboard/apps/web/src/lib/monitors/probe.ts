@@ -58,13 +58,6 @@ async function vetted(hostname: string): Promise<{ address: string; family: numb
     return found.map((entry) => ({ address: entry.address, family: entry.family }));
 }
 
-/** The address another server is asked to reach for a target, IPv4 first since
- *  not every server has IPv6. Null for a name that does not resolve here. */
-export async function addressOf(hostname: string): Promise<string | null> {
-    const found = await vetted(hostname).catch(() => []);
-    return (found.find((entry) => entry.family === 4) ?? found[0])?.address ?? null;
-}
-
 /** A `lookup` for sockets that answers only with vetted addresses. */
 const guardedLookup: net.LookupFunction = (hostname, options, callback) => {
     vetted(hostname).then(

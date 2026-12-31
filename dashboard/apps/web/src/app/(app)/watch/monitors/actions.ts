@@ -132,17 +132,3 @@ export async function monitorTargetsAction(
         return service.deployedTargets(data);
     });
 }
-
-const serversInput = z
-    .object({
-        query: z.string().trim().max(120).default(""),
-        cursor: z.string().max(2048).nullable().default(null)
-    })
-    .strict();
-
-/** The reader's servers a monitor can also be checked from. */
-export async function monitorServersAction(
-    input: unknown
-): Promise<Answer<{ items: { id: string; name: string }[]; next: string | null }>> {
-    return answer(serversInput, input, (access, data) => service.monitorServers(access, data));
-}

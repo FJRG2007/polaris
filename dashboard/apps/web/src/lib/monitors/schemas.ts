@@ -4,7 +4,6 @@
  */
 
 import { z } from "zod";
-import { MAX_VANTAGES } from "./vantage";
 import { AUTOMATIC_TIME_ZONE, cronExpression, isTimeZone } from "@polaris/core";
 import {
     DEFAULT_CERT_WARN_DAYS,
@@ -84,9 +83,6 @@ const checkBase = {
 
 const port = z.coerce.number().int().min(1).max(65_535);
 
-/** The other servers it is also checked from. */
-const fromServers = z.array(id).max(MAX_VANTAGES).default([]);
-
 /** A response slower than this counts as down; null accepts any. */
 const maxLatencyMs = z.coerce.number().int().min(1).max(MAX_TIMEOUT_MS).nullable().default(null);
 
@@ -125,24 +121,15 @@ const byKind = z.discriminatedUnion("kind", [
         requestBody: z.string().max(8000).default(""),
         followRedirects: z.boolean().default(true),
         maxLatencyMs,
-        certWarnDays,
-        fromServers
+        certWarnDays
     }),
-    z.object({
-        ...checkBase,
-        kind: z.literal("tcp"),
-        target: host,
-        port,
-        maxLatencyMs,
-        fromServers
-    }),
+    z.object({ ...checkBase, kind: z.literal("tcp"), target: host, port, maxLatencyMs }),
     z.object({
         ...checkBase,
         kind: z.literal("ping"),
         target: host,
         port: port.default(443),
-        maxLatencyMs,
-        fromServers
+        maxLatencyMs
     }),
     z.object({ ...checkBase, kind: z.literal("icmp"), target: host, maxLatencyMs }),
     z.object({
@@ -150,8 +137,7 @@ const byKind = z.discriminatedUnion("kind", [
         kind: z.literal("tls"),
         target: host,
         port: port.default(443),
-        certWarnDays,
-        fromServers
+        certWarnDays
     }),
     z.object({
         ...checkBase,

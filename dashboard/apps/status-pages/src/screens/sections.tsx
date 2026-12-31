@@ -5,7 +5,6 @@
 import Link from "next/link";
 import type { PageDetail } from "../lib/manage";
 import { DomainSection } from "./domain-section";
-import { OutreachSection } from "./outreach-section";
 import { Button, EmptyState } from "@polaris/ui";
 import { useStatusLocale, useStatusT } from "./i18n";
 import { Plus, Pencil, Share2, Trash2 } from "lucide-react";
@@ -264,7 +263,6 @@ export function SettingsSection({
                     </Button>
                 ) : null}
             </div>
-            <OutreachSection key={page.id} pageId={page.id} manager={manager} />
             {manager ? (
                 <>
                     <DomainSection

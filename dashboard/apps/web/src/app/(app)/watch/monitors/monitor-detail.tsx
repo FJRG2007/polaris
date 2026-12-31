@@ -19,7 +19,7 @@ import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ArrowLeft, Pause, Pencil, Play, RefreshCw, Trash2 } from "lucide-react";
 import { FAST_POLL_MS, POLL_MS, awaitingFirstRun } from "./monitors-view";
-import { DeployedFacts, JobRuns, Places } from "./monitor-facts";
+import { DeployedFacts, JobRuns } from "./monitor-facts";
 import { HeartbeatBar, MonitorDot, expectedLine, monitorState, monitorTitle } from "./monitor-state";
 import {
     checkMonitorNowAction,
@@ -236,8 +236,6 @@ export function MonitorDetail({ id }: { id: string }) {
                     </div>
                 </div>
             ) : null}
-
-            {monitor.places.length > 0 ? <Places places={monitor.places} /> : null}
 
             {expires ? (
                 <p className="rounded-md border border-border bg-card px-3 py-2 text-xs">
