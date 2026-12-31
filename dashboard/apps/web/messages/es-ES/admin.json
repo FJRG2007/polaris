@@ -1,4 +1,46 @@
 {
+    "iphone": {
+        "title": "App en iPhone",
+        "description": "Firma la app para iPhone con tu cuenta de Apple Developer para que la gente la instale desde este Polaris, sin ordenador ni App Store.",
+        "off": "Desactivado hasta que añadas una clave de API. Requiere una suscripción de pago al Apple Developer Program (99 USD al año).",
+        "insecure": "Este Polaris no tiene una dirección HTTPS con un certificado de confianza, y iOS la exige. Configura una en Dominios o usa Polaris Cloud.",
+        "check": "Comprobar con Apple",
+        "checking": "Comprobando con Apple...",
+        "replace": "Cambiar clave",
+        "cancel": "Cancelar",
+        "status": {
+            "team": "Equipo",
+            "keyId": "Key ID",
+            "appId": "ID de la app",
+            "certificate": "Certificado válido hasta",
+            "profile": "Perfil de instalación válido hasta",
+            "iphones": "iPhone registrados en Apple",
+            "ipads": "iPad registrados en Apple",
+            "memberDevices": "Registrados aquí",
+            "notYet": "Todavía no",
+            "used": "{count} de {limit} este año"
+        },
+        "form": {
+            "intro": "En App Store Connect, en Usuarios y acceso > Integraciones, crea una clave de equipo con el rol Admin y descarga su archivo.",
+            "open": "Abrir esa página",
+            "file": "Clave (.p8)",
+            "chooseFile": "Elegir archivo",
+            "issuerId": "Issuer ID",
+            "save": "Guardar"
+        },
+        "remove": {
+            "action": "Quitar cuenta",
+            "title": "¿Quitar la cuenta de Apple?",
+            "body": "Nadie podrá instalar ni actualizar la app desde aquí hasta que se añada otra clave. Las apps ya instaladas siguen funcionando.",
+            "confirm": "Quitar"
+        },
+        "errors": {
+            "invalid": "Revisa el Key ID, el Issuer ID y que el archivo sea el .p8 que te dio Apple.",
+            "refused": "Apple lo rechazó: {detail}",
+            "unreachable": "No se pudo conectar con Apple. Inténtalo de nuevo.",
+            "failed": "El último intento no terminó. Vuelve a comprobar con Apple."
+        }
+    },
     "activity": {
         "page": {
             "title": "Actividad",
@@ -2890,6 +2932,10 @@
         "title": "Gestión",
         "description": "Administra Polaris: usuarios y acceso, políticas, dominios, integraciones y actualizaciones.",
         "sections": {
+            "iphone": {
+                "title": "App en iPhone",
+                "description": "Firma la app para iPhone con tu cuenta de Apple Developer para que la gente la instale desde este Polaris, sin ordenador ni App Store."
+            },
             "cloud": {
                 "title": "Polaris Cloud",
                 "description": "La dirección gratuita de tu servidor en onpolaris.app, con HTTPS para cada app."

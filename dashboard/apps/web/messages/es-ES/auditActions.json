@@ -1,4 +1,7 @@
 {
+    "account.ios-device.enroll": "Registró un iPhone para instalar la app",
+    "settings.ios-install.update": "Configuró la cuenta de Apple para instalar en iPhone",
+    "settings.ios-install.remove": "Quitó la cuenta de Apple para instalar en iPhone",
     "*.ai-key.*": "Cambió una clave de proveedor de IA ({what})",
     "*.ai-key.added": "Añadió una clave de proveedor de IA",
     "*.ai-key.audience": "Cambió quién puede usar una clave de proveedor de IA",

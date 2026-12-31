@@ -1,4 +1,46 @@
 {
+    "iphone": {
+        "title": "iPhone install",
+        "description": "Sign the iPhone app with your Apple Developer account, so people install it from this Polaris with no computer and no App Store.",
+        "off": "Switched off until you add an API key. It needs a paid Apple Developer Program membership (99 USD a year).",
+        "insecure": "This Polaris has no HTTPS address with a trusted certificate, which iOS requires. Set one up in Domains, or use Polaris Cloud.",
+        "check": "Check with Apple",
+        "checking": "Checking with Apple...",
+        "replace": "Replace key",
+        "cancel": "Cancel",
+        "status": {
+            "team": "Team",
+            "keyId": "Key ID",
+            "appId": "App identifier",
+            "certificate": "Certificate valid until",
+            "profile": "Install profile valid until",
+            "iphones": "iPhones registered at Apple",
+            "ipads": "iPads registered at Apple",
+            "memberDevices": "Devices enrolled here",
+            "notYet": "Not yet",
+            "used": "{count} of {limit} this year"
+        },
+        "form": {
+            "intro": "In App Store Connect, under Users and Access > Integrations, create a team key with the Admin role and download its file.",
+            "open": "Open that page",
+            "file": "Key file (.p8)",
+            "chooseFile": "Choose file",
+            "issuerId": "Issuer ID",
+            "save": "Save"
+        },
+        "remove": {
+            "action": "Remove account",
+            "title": "Remove the Apple account?",
+            "body": "Nobody can install or update the app from here until a key is added again. Apps already installed keep working.",
+            "confirm": "Remove"
+        },
+        "errors": {
+            "invalid": "Check the Key ID, the Issuer ID and that the file is the .p8 Apple gave you.",
+            "refused": "Apple refused: {detail}",
+            "unreachable": "Apple could not be reached. Try again.",
+            "failed": "The last attempt did not finish. Check with Apple again."
+        }
+    },
     "activity": {
         "page": {
             "title": "Activity",
@@ -2890,6 +2932,10 @@
         "title": "Management",
         "description": "Administer Polaris: users and access, policies, domains, integrations, and updates.",
         "sections": {
+            "iphone": {
+                "title": "iPhone install",
+                "description": "Sign the iPhone app with your Apple Developer account, so people install it from this Polaris with no computer and no App Store."
+            },
             "cloud": {
                 "title": "Polaris Cloud",
                 "description": "Your server's free address at onpolaris.app, with HTTPS for every app."
