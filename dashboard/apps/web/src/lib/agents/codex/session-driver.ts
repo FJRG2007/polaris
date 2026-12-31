@@ -20,7 +20,7 @@
 
 import type * as core from "@polaris/core";
 import { CodexNormalizer } from "./normalize";
-import { MAX_DRAFT_CHARS } from "../draft-frames";
+import { MAX_DRAFT_CHARS, ThoughtDraft } from "../draft-frames";
 import { NO_DRAFTS, type DraftSink } from "../session-drafts";
 import type { HistoryRow } from "../transcript-decoders";
 import type { PermissionStatus } from "../session-permissions";
@@ -153,6 +153,7 @@ export class CodexSessionDriver {
     /** A mode picked mid-session, for the next turn. */
     private mode: core.SessionPermissionMode | null = null;
     private readonly draft: DraftSink;
+    private readonly thought = new ThoughtDraft();
     /** The agent message its deltas are adding up to, until the item completes. */
     private drafting: { itemId: string; text: string } | null = null;
 
@@ -480,6 +481,11 @@ export class CodexSessionDriver {
             case "item/completed": {
                 const event = protocol.itemEventSchema.safeParse(params);
                 if (!event.success) return;
+                const { type } = event.data.item as { type?: unknown };
+                if (this.thought.draft() && type !== "reasoning") {
+                    this.thought.clear();
+                    this.draft.end();
+                }
                 const rows =
                     method === "item/started"
                         ? connection.normalizer.started(event.data.item)
@@ -489,12 +495,22 @@ export class CodexSessionDriver {
                 this.deps.touch(this.sessionId);
                 return;
             }
+            case "item/reasoning/summaryTextDelta": {
+                const delta = protocol.itemDeltaSchema.safeParse(params);
+                if (!delta.success || this.drafting) return;
+                const { itemId, summaryIndex } = delta.data;
+                this.thought.add(delta.data.delta, `${itemId}:${summaryIndex ?? 0}`);
+                const thought = this.thought.draft();
+                if (thought) this.draft.set(thought.id, thought.text);
+                return;
+            }
             case "item/agentMessage/delta": {
                 // Nothing is stored until the item completes: the draft is
                 // what the page sees of it meanwhile.
                 const delta = protocol.itemDeltaSchema.safeParse(params);
                 if (!delta.success) return;
                 const { itemId } = delta.data;
+                this.thought.clear();
                 const before = this.drafting?.itemId === itemId ? this.drafting.text : "";
                 const text = before.length < MAX_DRAFT_CHARS ? `${before}${delta.data.delta}` : before;
                 this.drafting = { itemId, text };
@@ -538,6 +554,7 @@ export class CodexSessionDriver {
 
     private endDraft(): void {
         this.drafting = null;
+        this.thought.clear();
         this.draft.end();
     }
 

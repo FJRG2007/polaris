@@ -10,6 +10,7 @@ import {
     draftFrameSchema,
     draftLanded,
     MAX_DRAFT_CHARS,
+    ThoughtDraft,
     type Draft
 } from "@/lib/agents/draft-frames";
 import { MAX_TEXT_CHARS } from "@/lib/agents/transcript-decoders";
@@ -59,6 +60,17 @@ describe("draftFrameSchema", () => {
         expect(draftFrameSchema.safeParse({ id: "m", from: 0, text: "x".repeat(MAX_DRAFT_CHARS + 1) }).success).toBe(false);
         expect(draftFrameSchema.safeParse({ id: "m", from: 0, text: "", end: false }).success).toBe(false);
         expect(draftFrameSchema.safeParse({ id: "m", from: 0, text: "", end: true }).success).toBe(true);
+    });
+});
+
+describe("a thought", () => {
+    it("is gone at its end, and goes on as a new one when it gets long", () => {
+        const thought = applyDraftFrame(null, { id: "thought:1", from: 0, text: "Hm" });
+        expect(applyDraftFrame(thought, { id: "thought:1", from: 0, text: "", end: true })).toBeNull();
+        const long = new ThoughtDraft();
+        for (let i = 0; i < 40; i++) long.add("x".repeat(400));
+        expect(long.draft()!.id).not.toBe("thought:1");
+        expect(long.draft()!.text.length).toBeLessThan(MAX_DRAFT_CHARS);
     });
 });
 

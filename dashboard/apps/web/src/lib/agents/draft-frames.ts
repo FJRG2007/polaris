@@ -10,6 +10,9 @@
  * step applies a frame on the server (`session-drafts.ts`) and on the page,
  * so both read a frame alike. Shared with the browser: nothing here touches
  * Node.
+ *
+ * What the agent is thinking travels the same way under an id of its own
+ * (`isThought`). It never becomes a row, so its end is the end of it.
  */
 
 import { z } from "zod";
@@ -32,6 +35,40 @@ export const draftFrameSchema = z.object({
 });
 export type DraftFrame = z.infer<typeof draftFrameSchema>;
 
+const THOUGHT_ID = "thought:";
+/** A thought this long goes on as a new one: a draft keeps its start, and a
+ *  reader wants the end. */
+const THOUGHT_CHARS = 6_000;
+
+export const isThought = (draft: { readonly id: string }): boolean => draft.id.startsWith(THOUGHT_ID);
+
+/** The agent's thinking as it comes, as the draft that shows it. */
+export class ThoughtDraft {
+    private text = "";
+    private part: string | null = null;
+    private turn = 0;
+
+    /** `part` tells one titled part of a summary from the next. */
+    add(text: string, part: string | null = null): void {
+        if (this.text.length + text.length > THOUGHT_CHARS) this.clear();
+        if (!this.text) this.turn += 1;
+        else if (part !== this.part) this.text += "\n\n";
+        this.part = part;
+        this.text += text.slice(0, THOUGHT_CHARS);
+    }
+
+    /** It moved on to something else. */
+    clear(): void {
+        this.text = "";
+        this.part = null;
+    }
+
+    draft(): { id: string; text: string } | null {
+        const text = this.text.trimStart();
+        return text ? { id: `${THOUGHT_ID}${this.turn}`, text } : null;
+    }
+}
+
 export interface Draft {
     readonly id: string;
     readonly text: string;
@@ -53,6 +90,7 @@ export interface Draft {
 export function applyDraftFrame(current: Draft | null, frame: DraftFrame): Draft | null {
     if (frame.end) {
         if (!current || current.id !== frame.id) return current;
+        if (isThought(current)) return null;
         return current.ended ? current : { ...current, ended: true };
     }
     const base = current && current.id === frame.id && !current.ended ? current.text : "";

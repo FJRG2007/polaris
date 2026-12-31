@@ -20,6 +20,7 @@ import {
     type HistoryRow,
     type HistoryRole
 } from "../transcript-decoders";
+import { ThoughtDraft } from "../draft-frames";
 
 const MAX_SUBJECT_CHARS = 200;
 const MAX_ID_CHARS = 128;
@@ -63,6 +64,7 @@ interface Pending {
 export class AcpNormalizer {
     private pending: Pending | null = null;
     private segment = 0;
+    private readonly thought = new ThoughtDraft();
     private readonly calls = new Map<
         string,
         { title: string; body: string; announced: boolean; done: boolean }
@@ -87,12 +89,16 @@ export class AcpNormalizer {
                     this.segment += 1;
                     this.pending = { role, id: id ?? `${this.sessionId}:${this.segment}`, text: "" };
                 }
+                this.thought.clear();
                 if (this.pending.text.length < MAX_TEXT_CHARS) this.pending.text += blockText(update.content);
                 return rows;
             }
             case "agent_thought_chunk":
+                // A message being written stays on screen until it is whole.
+                if (!this.pending) this.thought.add(blockText(update.content));
                 return rows;
             case "tool_call": {
+                this.thought.clear();
                 rows.push(...this.flush());
                 const ref = clip(update.toolCallId, MAX_ID_CHARS);
                 const known = this.calls.get(ref);
@@ -121,11 +127,13 @@ export class AcpNormalizer {
     }
 
     /** The agent's message being gathered, as far as it has come, under the id
-     *  its row will have; null while there is none or it is only whitespace.
+     *  its row will have; what it is thinking when it writes none; null while
+     *  there is neither or it is only whitespace.
      *  Never stored: the session page draws it until the row lands. */
     draft(): { id: string; text: string } | null {
         const pending = this.pending;
-        if (!pending || pending.role !== "agent") return null;
+        if (!pending) return this.thought.draft();
+        if (pending.role !== "agent") return null;
         const text = pending.text.trimStart();
         return text ? { id: `${pending.id}:0`, text } : null;
     }
@@ -133,6 +141,7 @@ export class AcpNormalizer {
     /** The end of a turn: the message being gathered is whole, and a canceled
      *  turn reads as one the person interrupted. */
     finish(stopReason?: acp.StopReason): HistoryRow[] {
+        this.thought.clear();
         const rows = this.flush();
         if (stopReason === "cancelled") {
             this.segment += 1;
