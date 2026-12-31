@@ -20,7 +20,9 @@ import type { TabTarget } from "@/lib/polar/workbench/layout";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { PolarCodeHistory } from "@/components/polar/polar-code";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { SessionActivity } from "@/lib/polar/code-activity-shape";
 import { sessionTabState, StateMark } from "@/components/polar/workbench/tab-state";
+import { SessionActivityLines, useSessionsActivity } from "@/components/polar/workbench/activity";
 import {
     ArrowDownWideNarrow,
     ChevronRight,
@@ -102,6 +104,15 @@ export function ProjectTree({
     const groups = useMemo(
         () => projects.projectGroups(rows ?? [], sort, unread),
         [rows, sort, unread]
+    );
+    const activity = useSessionsActivity(
+        useMemo(
+            () =>
+                (rows ?? [])
+                    .filter((row) => ["starting", "working", "waiting"].includes(row.state))
+                    .map((row) => row.id),
+            [rows]
+        )
     );
     const fold = (repo: string) =>
         setFolded((now) => {
@@ -220,6 +231,7 @@ export function ProjectTree({
                                       <SessionCard
                                           key={row.id}
                                           row={row}
+                                          activity={activity.get(row.id)}
                                           unread={unread.has(row.id)}
                                           current={row.id === current}
                                           hasTab={openTabs.has(row.id)}
@@ -314,6 +326,7 @@ function RepoMark({ repo }: { repo: string }) {
 
 function SessionCard({
     row,
+    activity,
     unread,
     current,
     hasTab,
@@ -326,6 +339,8 @@ function SessionCard({
     onDelete
 }: {
     row: PolarCodeRow;
+    /** What it is doing, while it runs. */
+    activity: SessionActivity | undefined;
     unread: boolean;
     current: boolean;
     hasTab: boolean;
@@ -452,6 +467,7 @@ function SessionCard({
                             <span className="min-w-0 truncate" title={row.stateLabel}>{row.stateLabel}</span>
                         )}
                     </div>
+                    {activity ? <SessionActivityLines activity={activity} /> : null}
                 </div>
             </ui.ContextMenuTrigger>
             <ui.ContextMenuContent onCloseAutoFocus={afterMenu}>
