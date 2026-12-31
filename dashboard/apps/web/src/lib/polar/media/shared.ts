@@ -20,6 +20,7 @@ export const MEDIA_ERRORS = [
     "invalid",
     "too_large",
     "rejected",
+    "rule",
     "key",
     "busy",
     "failed",
