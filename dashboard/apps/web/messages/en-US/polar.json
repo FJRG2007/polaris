@@ -5135,7 +5135,8 @@
                 "findings": "Findings",
                 "anyFindings": "Any findings",
                 "openFindings": "With open findings",
-                "author": "Author"
+                "author": "Author",
+                "label": "Filters"
             }
         },
         "findings": {
@@ -5254,6 +5255,52 @@
                 "noBase": "Run a full scan first.",
                 "unchanged": "Nothing changed since the last scan.",
                 "unreachable": "GitHub did not answer. Try again."
+            }
+        },
+        "memory": {
+            "title": "What reviews remember",
+            "intro": "Confirmed guidance and dismissed findings are followed by the next reviews.",
+            "empty": "Nothing yet. A thumbs down on a finding, or a reply to one, shows up here.",
+            "suggestions": "Suggested from replies",
+            "saved": "Guidance",
+            "dismissed": "Dismissed findings",
+            "guidanceLabel": "Guidance",
+            "reasonLabel": "Why it was dismissed",
+            "where": "{path} in #{number}",
+            "replied": "{author} replied. Edit it, then confirm to use it.",
+            "confirm": "Use as guidance",
+            "ignore": "Ignore",
+            "save": "Save",
+            "remove": "Remove",
+            "restore": "Report again",
+            "retry": "Try again",
+            "previous": "Previous",
+            "next": "Next",
+            "pageOf": "{page} of {pages}",
+            "open": "Review memory",
+            "errors": {
+                "failed": "Could not do that. Try again."
+            }
+        },
+        "analytics": {
+            "period": "Period",
+            "days": "{days} days",
+            "reviews": "Reviews",
+            "firstReview": "Time to first review",
+            "accepted": "Findings fixed",
+            "acceptedOf": "{fixed} fixed, {dismissed} dismissed",
+            "open": "Still open",
+            "bySeverity": "Findings by severity",
+            "noFindings": "No findings in this period.",
+            "seconds": "{count} s",
+            "minutes": "{count} min",
+            "hours": "{count} h",
+            "severity": {
+                "critical": "Critical",
+                "major": "Major",
+                "minor": "Minor",
+                "nit": "Nit",
+                "other": "Other"
             }
         }
     },

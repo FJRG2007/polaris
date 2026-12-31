@@ -1,10 +1,12 @@
 /** Reviews and tokens per repository over the last thirty days, and the limits
  *  an administrator sets on them. */
 
+import { AnalyticsPanel } from "./analytics-panel";
+import { periodOf, reviewAnalytics } from "@/lib/code-review/analytics";
 import { agentText } from "@/lib/agents/words";
 import { requireCodeReviewAccess } from "../access";
 import { polarShelfOrg } from "@/lib/polar/shelf";
-import { getTranslations } from "@/lib/i18n/request";
+import { getLocale, getTranslations } from "@/lib/i18n/request";
 import { reviewUsage, USAGE_DAYS } from "@/lib/code-review/usage";
 import { checkUsageLimits, listUsageLimits } from "@/lib/agents/agent-usage-limits";
 import { Card, CardBody, EmptyState, ScrollRow, cn, settingType } from "@polaris/ui";
@@ -12,10 +14,22 @@ import { UsageLimitsCard } from "@/app/(app)/admin/apps/[appId]/settings/_polar/
 
 export const dynamic = "force-dynamic";
 
-export default async function Page() {
-    const { user } = await requireCodeReviewAccess();
-    const [t, rows, limits] = await Promise.all([
+export default async function Page({
+    searchParams
+}: {
+    searchParams: Promise<{ days?: string | string[] }>;
+}) {
+    const [{ user }, { days: asked }] = await Promise.all([
+        requireCodeReviewAccess(),
+        searchParams
+    ]);
+    const days = periodOf(asked);
+    const [t, analytics, rows, limits] = await Promise.all([
         getTranslations("polar"),
+        // Numbers that cannot be read leave the table and the limits standing.
+        polarShelfOrg(user)
+            .then((org) => reviewAnalytics(user.id, org, days))
+            .catch(() => null),
         polarShelfOrg(user).then((org) => reviewUsage(user.id, org)),
         user.isAdmin && !user.viewingAs ? listUsageLimits() : Promise.resolve(null)
     ]);
@@ -34,9 +48,11 @@ export default async function Page() {
             })
         )
     ).filter((entry) => entry !== null);
+    const number = new Intl.NumberFormat(await getLocale());
     const columns = ["repository", "runs", "posted", "failed", "tokens"] as const;
     return (
         <div className="flex min-w-0 flex-col gap-4">
+            {analytics ? <AnalyticsPanel t={t} days={days} data={analytics} /> : null}
             <p className={settingType.hint}>{t("codeReview.usage.intro", { days: USAGE_DAYS })}</p>
             {held.map((entry) => (
                 <p key={entry.name} role="status" className={settingType.error}>
@@ -56,7 +72,12 @@ export default async function Page() {
                                             <th
                                                 key={column}
                                                 scope="col"
-                                                className="px-2 py-1 text-start font-medium"
+                                                className={cn(
+                                                    "px-2 py-1 text-start font-medium",
+                                                    // The repository takes what the numbers leave.
+                                                    column === "repository" && "w-full",
+                                                    column === "posted" && "hidden sm:table-cell"
+                                                )}
                                             >
                                                 {t(`codeReview.usage.${column}`)}
                                             </th>
@@ -66,11 +87,17 @@ export default async function Page() {
                                 <tbody className="divide-y divide-border">
                                     {rows.map((row) => (
                                         <tr key={row.repoId}>
-                                            <td className="px-2 py-1">{row.repoFullName}</td>
+                                            <td className="w-full max-w-0 px-2 py-1">
+                                                <span className="block truncate" title={row.repoFullName}>
+                                                    {row.repoFullName}
+                                                </span>
+                                            </td>
                                             <td className="px-2 py-1 tabular-nums">{row.runs}</td>
-                                            <td className="px-2 py-1 tabular-nums">{row.posted}</td>
+                                            <td className="hidden px-2 py-1 tabular-nums sm:table-cell">
+                                                {row.posted}
+                                            </td>
                                             <td className="px-2 py-1 tabular-nums">{row.failed}</td>
-                                            <td className="px-2 py-1 tabular-nums">{row.tokens}</td>
+                                            <td className="px-2 py-1 tabular-nums">{number.format(row.tokens)}</td>
                                         </tr>
                                     ))}
                                 </tbody>

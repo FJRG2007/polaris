@@ -5,6 +5,7 @@
  * it runs, and what it is told about the repository.
  */
 
+import { ReviewMemory } from "../../review-memory";
 import { useState } from "react";
 import { CodeEditor } from "@/components/json-view";
 import { REPO_CUES_MAX } from "@/lib/agents/session-cues";
@@ -89,6 +90,15 @@ export function ReviewPartSection({
 
 /** What the agent is told and what it has learned about this repository. */
 export function KnowledgeSection({ repo, canManage }: SectionProps) {
+    return (
+        <div className="flex min-w-0 flex-col gap-8">
+            <KnowledgeForm repo={repo} canManage={canManage} />
+            <ReviewMemory target={{ repoId: repo.id }} canManage={canManage} />
+        </div>
+    );
+}
+
+function KnowledgeForm({ repo, canManage }: SectionProps) {
     const t = useTranslations("agents");
     const advice = useRepoAdvice(repo);
     const [review, setReview] = useState<ReviewSettings>(repo.review);
