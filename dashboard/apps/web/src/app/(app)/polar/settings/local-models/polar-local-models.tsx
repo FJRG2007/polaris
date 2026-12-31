@@ -44,6 +44,7 @@ import {
     useToast
 } from "@polaris/ui";
 import {
+    Users,
     Cpu,
     Download,
     HardDrive,
@@ -77,6 +78,7 @@ import {
 } from "@/lib/polar/local-models/params";
 import { SERVER_MODELS_PROVIDER, serverModelId } from "@/lib/polar/server-models/rows";
 import { ServerModels } from "./server-models";
+import { ModelAccessDialog } from "./access-dialog";
 import { InferenceFields, LoadFields } from "./local-model-fields";
 
 type Say = ReturnType<typeof useTranslations<"polar">>;
@@ -399,6 +401,7 @@ function ModelsTab({
 }) {
     const [editing, setEditing] = useState<ModelRow | null>(null);
     const [removing, setRemoving] = useState<ModelRow | null>(null);
+    const [sharing, setSharing] = useState<string | null>(null);
     const view = screen.view;
     if (!view) return <Skeleton className="h-24 w-full" />;
     if (!view.running)
@@ -496,12 +499,20 @@ function ModelsTab({
                             }
                             onUnload={() => void act({ kind: "unload", tag: model.tag })}
                             onEdit={() => setEditing(model)}
+                            onShare={() => setSharing(model.tag)}
                             onRemove={() => setRemoving(model)}
                             onPicked={onChanged}
                         />
                     ))}
                 </ul>
             )}
+            {sharing && screen.serverId ? (
+                <ModelAccessDialog
+                    serverId={screen.serverId}
+                    tag={sharing}
+                    onClose={() => setSharing(null)}
+                />
+            ) : null}
             {editing ? (
                 <ModelSettingsDialog
                     t={t}
@@ -553,6 +564,7 @@ function ModelLine({
     onLoad,
     onUnload,
     onEdit,
+    onShare,
     onRemove,
     onPicked
 }: {
@@ -564,6 +576,7 @@ function ModelLine({
     onLoad: () => void;
     onUnload: () => void;
     onEdit: () => void;
+    onShare: () => void;
     onRemove: () => void;
     onPicked: () => void;
 }) {
@@ -627,6 +640,11 @@ function ModelLine({
                     settingType.small
                 )}
             >
+                <span>
+                    {t(
+                        `localEngine.serverWhy.${model.engine === "llamacpp" ? "llamacpp" : "ollama"}`
+                    )}
+                </span>
                 {model.runner ? <RunnerLine t={t} runner={model.runner} /> : null}
                 {model.loaded && !model.runner ? (
                     <>
@@ -708,6 +726,10 @@ function ModelLine({
                                 {t("localModels.studio.load")}
                             </Button>
                         )}
+                        <Button type="button" size="sm" variant="ghost" onClick={onShare}>
+                            <Users className="size-3.5" aria-hidden />
+                            {t("localEngine.access.button")}
+                        </Button>
                         <Button type="button" size="sm" variant="ghost" onClick={onEdit}>
                             <Settings2 className="size-3.5" aria-hidden />
                             {t("localModels.studio.settings")}

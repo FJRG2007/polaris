@@ -3282,6 +3282,37 @@
             "step": "That could not be done. Try again.",
             "check": "The list of releases could not be reached. Try again later.",
             "measure": "The model did not answer the measurement. Check that it is loaded."
+        },
+        "access": {
+            "button": "Who can use it",
+            "title": "Who can use this model",
+            "default": "Server model users",
+            "defaultHint": "Whoever your roles let use server models.",
+            "everyone": "Everyone on Polar",
+            "everyoneHint": "Anyone who can use Polar.",
+            "chosen": "Chosen people and groups",
+            "chosenHint": "Only those you pick. Administrators always can.",
+            "search": "Search people and groups",
+            "nobody": "Nobody matches.",
+            "kind": {
+                "user": "Person",
+                "team": "Team",
+                "role": "Role"
+            },
+            "cancel": "Cancel",
+            "save": "Save",
+            "failed": "That could not be saved. Try again."
+        },
+        "serverWhy": {
+            "ollama": "Runs on Ollama, the default.",
+            "llamacpp": "Runs on llama.cpp, set in its settings."
+        },
+        "memory": "{size} in memory",
+        "ollama": {
+            "inUse": "Version {version}",
+            "undone": "The newer version did not work here and was undone.",
+            "updates": "Ollama updates",
+            "restarts": "Updating restarts the model server. By itself only while no model is loaded."
         }
     },
     "compareMore": {
@@ -4994,6 +5025,56 @@
                 }
             },
             "findEmpty": "Nothing is installed here yet. Find a model in the Model marketplace and install it."
+        },
+        "engine": {
+            "title": "Running on this computer",
+            "update": "Update Polaris Desktop to load and unload models here. It updates itself.",
+            "stop": "Stop engine",
+            "stopped": "Stopped. Loading a model or sending a message starts it again.",
+            "load": "Load",
+            "unload": "Unload",
+            "settings": "Load settings",
+            "settingsFor": "Load settings for {model}",
+            "engine": "Engine",
+            "contextLength": "Context (tokens)",
+            "gpuLayers": "Layers on the graphics card",
+            "keepAlive": "Keep loaded after the last answer",
+            "forever": "Until unloaded",
+            "minutes": "{count} min",
+            "automatic": "Automatic",
+            "range": "Between {min} and {max}.",
+            "cancel": "Cancel",
+            "saveAndLoad": "Save and load",
+            "failed": "This model did not load. Try a shorter context or fewer layers.",
+            "inMemory": "{size} in memory",
+            "context": "{tokens} tokens of context",
+            "speed": "{engine}: {speed} tokens/s",
+            "names": {
+                "auto": "Best for this model",
+                "ollama": "Ollama",
+                "llamacpp": "llama.cpp"
+            },
+            "why": {
+                "chosen": "Your choice.",
+                "faster": "Measured faster here.",
+                "default": "Ollama unless llama.cpp measures faster.",
+                "unreadable": "llama.cpp cannot read this model.",
+                "failed": "llama.cpp did not start, so Ollama runs it."
+            },
+            "steps": {
+                "download": "Downloading llama.cpp...",
+                "load": "Loading the model..."
+            },
+            "build": "llama.cpp {build}",
+            "noBuild": "llama.cpp is added the first time a model uses it.",
+            "takeUpdate": "Update to {build}",
+            "updates": "llama.cpp updates",
+            "policy": {
+                "auto": "Automatic",
+                "ask": "Ask first",
+                "pin": "Keep this version"
+            },
+            "undone": "A newer version did not work here and was undone."
         }
     },
     "codeReview": {

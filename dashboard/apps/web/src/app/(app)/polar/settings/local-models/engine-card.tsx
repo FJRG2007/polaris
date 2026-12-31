@@ -5,6 +5,7 @@
  * last changed, how it updates, and a one-press measurement of each loaded model.
  */
 
+import { formatBytes } from "@polaris/core";
 import { Gauge, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { EngineStatusView, EngineStep } from "./engine-actions";
@@ -100,6 +101,7 @@ export function EngineCard({ serverId }: { serverId: string }) {
             </div>
             <SegmentedControl
                 size="sm"
+                className="max-w-full"
                 aria-label={t("localEngine.policy.label")}
                 value={view.policy}
                 onValueChange={(policy) => void run({ kind: "policy", policy }, "policy")}
@@ -110,6 +112,49 @@ export function EngineCard({ serverId }: { serverId: string }) {
                 }))}
             />
             <p className={settingType.hint}>{t(`localEngine.hint.${view.policy}`)}</p>
+            {view.ollama ? (
+                <div className="flex min-w-0 flex-col gap-2 border-t border-border pt-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <div className="min-w-0 flex-[1_1_14rem]">
+                            <h3 className="text-sm font-medium">Ollama</h3>
+                            <p className={cn(settingType.hint, "break-words")}>
+                                {t("localEngine.ollama.inUse", { version: view.ollama.current })}
+                                {" · "}
+                                {view.ollama.newest
+                                    ? t("localEngine.newer", { build: view.ollama.newest })
+                                    : t("localEngine.latest")}
+                            </p>
+                            {view.ollama.change === "rolled_back" ? (
+                                <p className={settingType.hint}>{t("localEngine.ollama.undone")}</p>
+                            ) : null}
+                        </div>
+                        {view.ollama.newest ? (
+                            <Button
+                                size="sm"
+                                disabled={busy !== null}
+                                onClick={() => void run({ kind: "ollama-update" }, "ollama")}
+                            >
+                                {t("localEngine.update")}
+                            </Button>
+                        ) : null}
+                    </div>
+                    <SegmentedControl
+                        size="sm"
+                        className="max-w-full"
+                        aria-label={t("localEngine.ollama.updates")}
+                        value={view.ollama.policy}
+                        onValueChange={(policy) =>
+                            void run({ kind: "ollama-policy", policy }, "policy")
+                        }
+                        options={(["auto", "ask", "pin"] as const).map((value) => ({
+                            value,
+                            label: t(`localEngine.policy.${value}`),
+                            disabled: busy !== null
+                        }))}
+                    />
+                    <p className={settingType.hint}>{t("localEngine.ollama.restarts")}</p>
+                </div>
+            ) : null}
             {view.loaded.length > 0 ? (
                 <ul className="flex min-w-0 flex-col divide-y divide-border">
                     {view.loaded.map((tag) => {
@@ -132,6 +177,9 @@ export function EngineCard({ serverId }: { serverId: string }) {
                                               build: last.build
                                           })
                                         : t("localEngine.unmeasured")}
+                                    {last?.memoryBytes
+                                        ? ` - ${t("localEngine.memory", { size: formatBytes(last.memoryBytes) })}`
+                                        : ""}
                                 </span>
                                 <Button
                                     size="sm"

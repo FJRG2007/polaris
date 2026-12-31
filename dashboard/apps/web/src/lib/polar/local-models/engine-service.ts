@@ -64,6 +64,8 @@ const db = () => prisma as unknown as EngineDb;
 
 export async function knownReleases(): Promise<releases.EngineRelease[]> {
     const rows = await db().polarEngineRelease.findMany({
+        // llama.cpp builds only: Ollama's releases share the table.
+        where: { build: { startsWith: "b" } },
         orderBy: { publishedAt: "desc" },
         take: KEPT
     });
@@ -146,10 +148,18 @@ export async function checkEngineReleases(
     return { found: null };
 }
 
-const keyOf = (engineId: string) => ({ engineId_runtime: { engineId, runtime: "llamacpp" } });
+/** A server has one channel per engine; a computer's llama.cpp is under its own id. */
+const keyOf = (engineId: string, runtime: string) => ({
+    engineId_runtime: { engineId, runtime }
+});
 
-export async function channelOf(engineId: string): Promise<releases.EngineChannel> {
-    const row = await db().polarEngineChannel.findUnique({ where: keyOf(engineId) });
+export async function channelOf(
+    engineId: string,
+    runtime = "llamacpp"
+): Promise<releases.EngineChannel> {
+    const row = await db().polarEngineChannel.findUnique({
+        where: keyOf(engineId, runtime)
+    });
     if (!row) return releases.DEFAULT_CHANNEL;
     const policy = releases.ENGINE_POLICIES.find((entry) => entry === row.policy) ?? "auto";
     return { ...row, policy };
@@ -157,12 +167,13 @@ export async function channelOf(engineId: string): Promise<releases.EngineChanne
 
 export async function saveChannel(
     engineId: string,
-    data: Partial<releases.EngineChannel>
+    data: Partial<releases.EngineChannel>,
+    runtime = "llamacpp"
 ): Promise<void> {
     const write = { ...data, ...(data.badBuilds ? { badBuilds: [...data.badBuilds] } : {}) };
     await db().polarEngineChannel.upsert({
-        where: keyOf(engineId),
-        create: { engineId, ...write },
+        where: keyOf(engineId, runtime),
+        create: { engineId, runtime, ...write },
         update: write
     });
 }

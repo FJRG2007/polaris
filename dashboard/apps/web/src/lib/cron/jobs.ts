@@ -803,12 +803,17 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
     },
     {
         key: "polar-engine-updates",
-        // Daily: asks llama.cpp's releases for a newer build. Nothing restarts;
-        // a server takes it the next time it loads a model.
+        // Daily: asks llama.cpp's and Ollama's releases for newer builds. A
+        // server takes llama.cpp the next time it loads a model, and Ollama
+        // only while nothing is loaded.
         everyMs: 24 * HOUR,
         leaseMs: 10 * MINUTE,
-        run: async () =>
-            (await import("@/lib/polar/local-models/engine-service")).checkEngineReleases()
+        run: async () => {
+            const llama = await import("@/lib/polar/local-models/engine-service");
+            const found = await llama.checkEngineReleases();
+            await (await import("@/lib/polar/local-models/ollama-updates")).autoUpdateOllama();
+            return found;
+        }
     },
     {
         key: "polar-unsent-files",

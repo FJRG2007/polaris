@@ -12,6 +12,7 @@ import { requirePermission } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import * as llama from "@/lib/polar/local-models/llama";
 import * as service from "@/lib/polar/server-models/service";
+import * as ollama from "@/lib/polar/local-models/ollama-updates";
 import * as engines from "@/lib/polar/local-models/engine-service";
 import * as releases from "@/lib/polar/local-models/engine-releases";
 
@@ -22,6 +23,13 @@ export interface EngineStatusView {
     readonly change: "updated" | "rolled_back" | null;
     readonly changedAt: string | null;
     readonly previous: string | null;
+    /** The server's Ollama on the same channel; null when its image is its owner's own. */
+    readonly ollama: {
+        readonly policy: releases.EnginePolicy;
+        readonly current: string;
+        readonly newest: string | null;
+        readonly change: "updated" | "rolled_back" | null;
+    } | null;
     readonly loaded: readonly string[];
     readonly measured: readonly {
         tag: string;
@@ -53,6 +61,7 @@ export async function engineStatusAction(serverId: unknown): Promise<EngineStatu
         engines.benchmarksOf(engine.id),
         llama.runnersOn(engine.id)
     ]);
+    const own = await ollama.ollamaStatus(engine).catch(() => null);
     const change =
         channel.change === "updated" || channel.change === "rolled_back" ? channel.change : null;
     return {
@@ -62,6 +71,15 @@ export async function engineStatusAction(serverId: unknown): Promise<EngineStatu
         change,
         changedAt: channel.changedAt?.toISOString() ?? null,
         previous: channel.previousBuild,
+        ollama: own
+            ? {
+                  policy: own.policy,
+                  current: own.current,
+                  newest: own.newest,
+                  change:
+                      own.change === "updated" || own.change === "rolled_back" ? own.change : null
+              }
+            : null,
         loaded: runners.filter((runner) => runner.status === "ready").map((runner) => runner.tag),
         measured: measured.map(({ tag, build, tokensPerSecond, ttftMs, memoryBytes }) => ({
             tag,
@@ -77,6 +95,8 @@ const stepSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("policy"), policy: z.enum(releases.ENGINE_POLICIES) }).strict(),
     z.object({ kind: z.literal("update") }).strict(),
     z.object({ kind: z.literal("check") }).strict(),
+    z.object({ kind: z.literal("ollama-policy"), policy: z.enum(releases.ENGINE_POLICIES) }).strict(),
+    z.object({ kind: z.literal("ollama-update") }).strict(),
     z.object({ kind: z.literal("measure"), tag: z.string().min(1).max(240) }).strict()
 ]);
 export type EngineStep = z.infer<typeof stepSchema>;
@@ -98,6 +118,13 @@ export async function engineStepAction(
             await engines.checkEngineReleases();
             checkedAt = Date.now();
         }
+        if (wanted.kind === "ollama-policy")
+            await ollama.setOllamaPolicy(engine.id, wanted.policy);
+        // Redeploys and checks, which takes minutes: the card reads how it ended.
+        if (wanted.kind === "ollama-update")
+            void ollama
+                .updateOllama(engine, engine.ownerId)
+                .catch((error) => console.warn("polar: could not update Ollama", error));
         if (wanted.kind === "measure" && !(await llama.benchmarkRunner(engine, wanted.tag)))
             return { error: t("localEngine.failed.measure") };
         return {};
