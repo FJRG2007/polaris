@@ -42,6 +42,7 @@ import notices from "./notices.json";
 import announcements from "./announcements.json";
 import runners from "./runners.json";
 import runnerBackends from "./runnerBackends.json";
+import runnerForges from "./runnerForges.json";
 import tunnels from "./tunnels.json";
 import servers from "./servers.json";
 import agentRollouts from "./agentRollouts.json";
@@ -157,6 +158,7 @@ export default {
     reference,
     runners,
     runnerBackends,
+    runnerForges,
     servers,
     agentRollouts,
     shortcuts,

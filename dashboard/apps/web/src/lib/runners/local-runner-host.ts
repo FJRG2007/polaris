@@ -146,7 +146,7 @@ export class LocalRunnerHost implements RunnerMachine {
             `chmod 700 ${guardPath}`,
             "unset POLARIS_JOB_GUARD",
             `export ACTIONS_RUNNER_HOOK_JOB_STARTED=${guardPath}`,
-            "exec ./run.sh"
+            input.job ? `exec sh ${guardPath}` : "exec ./run.sh"
         ].join("; ");
 
         await this.ports.composeUp(

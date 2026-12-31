@@ -87,7 +87,7 @@ page for this ledger. Check the linked page before building from one.
 | Any number of CircleCI, Buildkite and GitHub accounts | now | No default cap; an operator's own setting still applies. |
 | Artifacts, matrix, concurrency groups, schedules, environments and approvals, OIDC, secrets, pipeline graph | n/a | GitHub Actions provides them to workflows on any runner. |
 | GPU | later | No GPU on the providers' free plans; own machines need container GPU access. |
-| Forgejo, Gitea and GitLab repositories | later | A second forge protocol, not a runner feature. |
+| Forgejo, Gitea, GitLab and Bitbucket repositories | now | Pipelines that run their Actions workflows; see [CircleCI parity](runners-circleci-parity.md). |
 | Local runs (act, Dagger) | n/a | They run on the developer's computer, which Polaris does not own. |
 | Kubernetes autoscaling (ARC) | n/a | Polaris does not run Kubernetes. |
 

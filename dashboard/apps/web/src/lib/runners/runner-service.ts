@@ -213,7 +213,12 @@ export async function liveRunnerNames(hostId: string | null, exceptPoolId?: stri
         },
         select: { name: true }
     });
-    return jobs.map((job) => job.name);
+    // Forge runs share the machine and its label, so a sweep must spare them.
+    const runs = await prisma.forgeRun.findMany({
+        where: { state: "running", pipeline: { pool: { hostId } } },
+        select: { name: true }
+    });
+    return [...jobs, ...runs].flatMap((job) => (job.name ? [job.name] : []));
 }
 
 /** What a machine can be asked to do, read off the machine itself. The pool form

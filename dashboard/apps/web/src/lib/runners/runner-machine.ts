@@ -53,6 +53,9 @@ export interface RunnerStart {
      *  value is a single line, which is what both ways of carrying them can
      *  actually represent. */
     readonly secrets: Readonly<Record<string, string>>;
+    /** Run `guard` as the container's whole job instead of starting GitHub's
+     *  runner with it: what a forge other than GitHub is served with. */
+    readonly job?: boolean;
 }
 
 /** What was left of a runner once it was taken off the machine. */
