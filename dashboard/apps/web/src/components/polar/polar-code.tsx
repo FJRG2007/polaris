@@ -133,6 +133,9 @@ import { CodeVoiceCall, type VoiceWatch } from "@/components/polar/code-voice-ca
 import type { RealtimeLink } from "@/lib/polar/realtime-link";
 import { parseVoiceDelegation } from "@/lib/polar/voice-handoff";
 import { useCodeSlash } from "@/components/polar/polar-code-slash";
+import type { Mention } from "@/lib/polar/menu/mentions";
+import type { MenuGroupId } from "@/lib/polar/menu/rows";
+import { useDraftMentions } from "@/components/polar/menu/menu-store";
 import { useCodeSuggestion } from "@/components/polar/code-suggestion";
 import * as codeCommands from "@/lib/polar/code-commands";
 import * as goals from "@/lib/polar/goals";
@@ -282,6 +285,7 @@ export interface PolarTask {
     text: string;
     choice: ModelChoice;
     code: PolarCodeTask | null;
+    mentions?: Mention[];
 }
 
 const MODE_KEY = "polar.mode";
@@ -297,6 +301,17 @@ const LIST_MS = 10_000;
 const THREAD_MS = 3000;
 /** The most a prompt may say; the start schema has the final word. */
 const PROMPT_MAX = 20_000;
+
+/** The server groups a Code composer's menus list. */
+const START_SLASH_GROUPS: readonly MenuGroupId[] = ["prompts", "servers"];
+const MENTION_GROUPS: readonly MenuGroupId[] = [
+    "files",
+    "chats",
+    "projects",
+    "agents",
+    "resources",
+    "people"
+];
 
 /** A change sent to one of the `/api/polar/code` routes; rejects when it was
  *  not answered, the way `runAction` expects. */
@@ -788,6 +803,9 @@ function useCodeChoices(canStart: boolean) {
 export interface PolarSharedDraft {
     readonly value: string;
     readonly set: Dispatch<SetStateAction<string>>;
+    /** The references in those words, which travel with them. */
+    readonly mentions?: readonly Mention[];
+    readonly setMentions?: (mentions: Mention[]) => void;
 }
 
 export function PolarCodeView({
@@ -1215,37 +1233,6 @@ function CodeStart({
     const issue = issuePick?.repoId === repoId ? issuePick.issue : null;
     const [skill, setSkill] = useState<string | null>(null);
     const { commands: own, enigma } = usePolarCommands();
-    const slash = useCodeSlash({
-        value: prompt,
-        onValueChange: setPrompt,
-        skills: choices?.skills ?? [],
-        own,
-        onSkill: setSkill,
-        place: "start",
-        commands: START_COMMANDS,
-        enigma: enigma.code,
-        onCommand: (command, rest) => {
-            setPrompt("");
-            if (command === "goal") return startGoal(rest);
-            if (command === "help") return setPrompt("/");
-            if (command === "resume") return onHistory();
-            if (command === "model") return setModelOpen(true);
-            if (command === "hooks")
-                return settingsPath.openFromChat((href) => router.push(href), "hooks");
-            if (command === "config") {
-                return void runConfigCommand(rest, t as never).then((done) =>
-                    done.kind === "open"
-                        ? settingsPath.openFromChat((href) => router.push(href), "agents")
-                        : configToast.show({ title: done.text })
-                );
-            }
-            if (command === "clear") {
-                setIssue(null);
-                setSkill(null);
-                parts.uploads.clear();
-            }
-        }
-    });
     // What was just sent, shown at once as the first message of the session
     // while the machine for it comes up, rather than a composer that only
     // grays out for the minute that can take.
@@ -1340,6 +1327,54 @@ function CodeStart({
         : null;
     const fetchedName = useRepoName(repoId, choices?.repos ?? []);
     const repoName = choices?.repos.find((repo) => repo.id === repoId)?.name ?? fetchedName;
+    // Shared words carry Chat's references; a box of its own keeps its own.
+    const [keptMentions, setKeptMentions] = useDraftMentions(
+        draft ? null : "code-new",
+        prompt,
+        setPrompt
+    );
+    const slash = useCodeSlash({
+        menu: {
+            slashGroups: START_SLASH_GROUPS,
+            atGroups: MENTION_GROUPS,
+            mentions: draft?.mentions ?? keptMentions,
+            onMentions: draft?.setMentions ?? setKeptMentions,
+            scope: {
+                repository: workspace || localFolder ? "" : (repoName ?? ""),
+                branch: baseRef.trim()
+            },
+            surface: polar ? "chat" : "session"
+        },
+        value: prompt,
+        onValueChange: setPrompt,
+        skills: choices?.skills ?? [],
+        own,
+        onSkill: setSkill,
+        place: "start",
+        commands: START_COMMANDS,
+        enigma: enigma.code,
+        onCommand: (command, rest) => {
+            setPrompt("");
+            if (command === "goal") return startGoal(rest);
+            if (command === "help") return setPrompt("/");
+            if (command === "resume") return onHistory();
+            if (command === "model") return setModelOpen(true);
+            if (command === "hooks")
+                return settingsPath.openFromChat((href) => router.push(href), "hooks");
+            if (command === "config") {
+                return void runConfigCommand(rest, t as never).then((done) =>
+                    done.kind === "open"
+                        ? settingsPath.openFromChat((href) => router.push(href), "agents")
+                        : configToast.show({ title: done.text })
+                );
+            }
+            if (command === "clear") {
+                setIssue(null);
+                setSkill(null);
+                parts.uploads.clear();
+            }
+        }
+    });
     const noModel = choices !== null && providers !== null && resolved === null;
     const ready =
         canStart &&
@@ -1375,6 +1410,7 @@ function CodeStart({
             setPrompt("");
             onPolarTask({
                 text,
+                ...(slash.mentions.length > 0 ? { mentions: slash.mentions } : {}),
                 choice: model,
                 // "No repository" is a Code task too, said as one: as no task at
                 // all it read as a plain chat, and the model chose a repository.
@@ -1433,6 +1469,7 @@ function CodeStart({
                             sharedHome: false,
                             baseRef: workspace || localFolder ? "" : baseRef.trim(),
                             prompt: text,
+                            mentions: slash.mentions,
                             taskId: null,
                             unattended: null,
                             permissionMode: asksMode ? mode : null,
@@ -1525,6 +1562,8 @@ function CodeStart({
                 {slash.list}
                 <PolarComposer
                     textareaProps={slash.textareaProps}
+                    marks={slash.marks}
+                    header={slash.fields}
                     kit={voiceKit}
                     notice={parts.notice}
                     onNotice={parts.setNotice}
@@ -1822,7 +1861,21 @@ function CodeThread({
     const commands = useMemo(() => codeCommands.codeCommandsFor("thread", cli), [cli]);
     // A running session has its skill already; Code's commands and the
     // person's own apply.
+    const [mentions, setMentions] = useDraftMentions(`code:${sessionId}`, reply, setReply);
     const slash = useCodeSlash({
+        menu: {
+            // Claude Code and Polaris's own agent read commands from the
+            // checkout; the others have none to offer.
+            slashGroups:
+                cli === "claude" || cli === "polar"
+                    ? ["agentCommands", ...START_SLASH_GROUPS]
+                    : START_SLASH_GROUPS,
+            atGroups: MENTION_GROUPS,
+            mentions,
+            onMentions: setMentions,
+            scope: { sessionId },
+            surface: "session"
+        },
         value: reply,
         onValueChange: setReply,
         skills: [],
@@ -1972,7 +2025,8 @@ function CodeThread({
                               {
                                   sessionId,
                                   text: prompt,
-                                  attachments
+                                  attachments,
+                                  ...(goal ? {} : { mentions: slash.mentions })
                               }
                           ),
                 setError
@@ -2612,6 +2666,8 @@ function CodeThread({
             <div className="relative">
                 {slash.list}
                 <PolarComposer
+                    marks={slash.marks}
+                    header={slash.fields}
                     textareaProps={{
                         ...slash.textareaProps,
                         onKeyDown: suggestion.onKeyDown(slash.textareaProps.onKeyDown),
