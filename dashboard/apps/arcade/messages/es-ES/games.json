@@ -293,7 +293,7 @@
         "newQuiz": "Crear quiz",
         "noQuizzes": "Aún no hay cuestionarios. Crea uno para empezar a jugar.",
         "readyMade": {
-            "title": "Cuestionarios listos para jugar",
+            "title": "Cuestionarios listos",
             "everything": "Un poco de todo",
             "categories": "Categorías",
             "count": "Preguntas",
@@ -1301,13 +1301,13 @@
                 "pairs": "Parejas: {count}",
                 "moveLimit": "Límite de jugadas: {count}",
                 "timeLimit": "Límite de tiempo: {seconds} s",
-                "shuffles": "Las cartas se mueven",
+                "shuffles": "Se mueven",
                 "movesLeft": "Jugadas restantes: {count}",
                 "timeLeft": "Tiempo restante {time}",
                 "shuffled": "Las cartas boca abajo han cambiado de sitio.",
                 "failed": "Nivel no superado",
-                "next": "Siguiente nivel",
-                "map": "Todos los niveles"
+                "next": "Siguiente",
+                "map": "Niveles"
             }
         },
         "mines": {

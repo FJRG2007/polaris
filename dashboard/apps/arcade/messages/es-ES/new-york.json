@@ -291,7 +291,7 @@
             "menu": "Menú",
             "weapon": "Arma {number}"
         },
-        "lobby": "Cambiar de partida"
+        "lobby": "Otra partida"
     },
     "start": {
         "title": "¿Cómo quieres jugar?",
@@ -347,7 +347,7 @@
         "victory": "Victoria",
         "defeat": "Eliminado · #{place}",
         "eliminated": "Estás fuera",
-        "supplyDrop": "Se acerca un paquete de suministros",
+        "supplyDrop": "Llegan suministros",
         "shieldPicked": "Escudo recuperado",
         "ammo": {
             "light": "+{rounds} balas ligeras",
@@ -365,26 +365,26 @@
             "common": "Abrir cofre",
             "rare": "Abrir cofre raro",
             "drop": "Abrir suministros",
-            "light": "Abrir caja de balas ligeras",
-            "medium": "Abrir caja de balas medianas",
-            "shells": "Abrir caja de cartuchos"
+            "light": "Abrir balas ligeras",
+            "medium": "Abrir balas medianas",
+            "shells": "Abrir cartuchos"
         }
     },
     "lobby": {
         "title": "Elige la partida",
         "modes": {
-            "solo": "Solitario",
+            "solo": "Solo",
             "duos": "Dúos",
             "trios": "Tríos",
-            "squads": "Escuadrones de cuatro",
+            "squads": "Grupos de cuatro",
             "teams": "Equipo contra equipo",
             "free": "Paseo libre"
         },
         "difficulty": "Bots: {level}",
         "levels": {
-            "easy": "Fáciles",
-            "normal": "Normales",
-            "hard": "Difíciles"
+            "easy": "Fácil",
+            "normal": "Normal",
+            "hard": "Difícil"
         },
         "start": "Jugar",
         "won": "Victoria. Tu equipo ha sido el último en pie.",
