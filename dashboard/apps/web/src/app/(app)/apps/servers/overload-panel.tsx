@@ -16,7 +16,7 @@ import { useLiveRead } from "@/components/use-live-resource";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     setOverloadAction,
-    setReserveAction,
+    setUpkeepAction,
     type OverloadEvent,
     type OverloadView
 } from "./overload-actions";
@@ -82,11 +82,11 @@ export function OverloadPanel({ server }: { server: string }) {
         }
     }
 
-    async function keepReserve(wanted: boolean) {
+    async function keep(kind: "reserve" | "watchdog", wanted: boolean) {
         if (!view) return;
         setError("");
-        replace({ view: { ...view, reserve: { wanted, found: null } } });
-        const result = await setReserveAction(server, wanted).catch(() => ({
+        replace({ view: { ...view, [kind]: { wanted, found: null } } });
+        const result = await setUpkeepAction(server, { kind, wanted }).catch(() => ({
             error: t("overload.saveFailed")
         }));
         if (result.error) {
@@ -161,8 +161,24 @@ export function OverloadPanel({ server }: { server: string }) {
                     </div>
                     <Switch
                         checked={view.reserve.wanted}
-                        onChange={(wanted) => void keepReserve(wanted)}
+                        onChange={(wanted) => void keep("reserve", wanted)}
                         aria-label={t("overload.reserve.title")}
+                    />
+                </div>
+            ) : null}
+
+            {usable && view ? (
+                <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 flex-col gap-1">
+                        <span className="text-sm">{t("overload.watchdog.title")}</span>
+                        <span className="text-xs text-muted-foreground">
+                            {t(`overload.watchdog.${view.watchdog.found ?? "hint"}`)}
+                        </span>
+                    </div>
+                    <Switch
+                        checked={view.watchdog.wanted}
+                        onChange={(wanted) => void keep("watchdog", wanted)}
+                        aria-label={t("overload.watchdog.title")}
                     />
                 </div>
             ) : null}

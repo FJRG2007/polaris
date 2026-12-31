@@ -111,6 +111,14 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             ChatKeyStore(origin: origin), contentWorld: .page, name: "polarisKeyStore"
         )
 
+        // Passkeys, which this web view cannot run on its own for a self-hosted domain (AppPasskey).
+        config.userContentController.addScriptMessageHandler(
+            AppPasskey(origin: origin, presenter: self), contentWorld: .page, name: "polarisPasskey"
+        )
+        config.userContentController.addUserScript(
+            WKUserScript(source: AppPasskey.shim, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        )
+
         web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         web.uiDelegate = self

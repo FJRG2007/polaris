@@ -87,6 +87,7 @@ import * as startDeadline from "./session-start-deadline";
 import * as snapshots from "./session-snapshots";
 import * as computer from "@/lib/computers/computer-sessions";
 import { withCues } from "@/lib/agents/session-cues";
+import { asksToSignIn, SignInNeeded } from "@/lib/agents/signin-prompts";
 import { polarPreferences } from "@/lib/polar/preferences";
 import { hookSourcesFor } from "@/lib/polar/user-hooks/store";
 import { EnvironmentRefusal, environmentForBoot } from "@/lib/agents/environments/store";
@@ -101,6 +102,7 @@ import { getCapabilities } from "@polaris/config";
 import { computerSessionRunner, runComputerSnapshot } from "@/lib/computers/computer-workspace";
 import {
     addSessionMessage,
+    recordSessionEvents,
     finishSession,
     forkSource,
     sessionVendorId,
@@ -1703,7 +1705,12 @@ async function paneScreen(sessionId: string, target: string): Promise<string> {
  * let settle, and a paste that changes nothing on it is pasted again. A screen
  * that cannot be read is pasted to once, unchecked.
  */
-async function pasteUntilShown(sessionId: string, text: string, target: string): Promise<void> {
+async function pasteUntilShown(
+    sessionId: string,
+    cli: string,
+    text: string,
+    target: string
+): Promise<void> {
     let seen = await paneScreen(sessionId, target);
     for (let poll = 0; seen && poll < SETTLE_POLLS; poll++) {
         await pause(AGENT_READY_POLL_MS);
@@ -1714,6 +1721,8 @@ async function pasteUntilShown(sessionId: string, text: string, target: string):
     }
     for (let attempt = 1; ; attempt++) {
         const before = await paneScreen(sessionId, target);
+        // Pasting at a sign-in menu picks an option of it instead of asking anything.
+        if (asksToSignIn(cli, before)) throw new SignInNeeded(cli);
         await steer(
             sessionId,
             commands.pastePromptCommand(text, target),
@@ -1872,7 +1881,7 @@ export async function promptSession(
         target === commands.TMUX_SESSION
     )
         throw new Error("The agent's machine did not take the prompt");
-    if (options.confirmPaste) await pasteUntilShown(sessionId, sent, target);
+    if (options.confirmPaste) await pasteUntilShown(sessionId, placement.cli, sent, target);
     else
         await steer(
             sessionId,
@@ -1971,6 +1980,7 @@ export async function deliverFirstPrompt(
         );
     } catch (error) {
         logDeliveryFailure(sessionId, "first prompt not delivered", error);
+        if (error instanceof SignInNeeded) return sayNeedsSignIn(sessionId, error.cli);
         await addSessionMessage(
             sessionId,
             "system",
@@ -1978,6 +1988,26 @@ export async function deliverFirstPrompt(
         ).catch((writeError: unknown) =>
             logDeliveryFailure(sessionId, "could not say so on the session", writeError)
         );
+    }
+}
+
+/** Put a session whose tool is asking to sign in on "Needs you", saying what
+ *  to connect. */
+async function sayNeedsSignIn(sessionId: string, cli: string): Promise<void> {
+    const agent = core.agentCliById(cli);
+    const label = agent?.label ?? cli;
+    const ways = agent?.credentials.map((credential) => credential.label).join(" or ");
+    try {
+        await recordSessionEvents(sessionId, [
+            { kind: "signin.needed", detail: `${label} is asking to sign in`, subject: "" }
+        ]);
+        await addSessionMessage(
+            sessionId,
+            "system",
+            `${label} is asking to sign in, so the prompt was not sent. Connect ${ways ? `your ${ways}` : "its account"} under AI providers, then start a new session.`
+        );
+    } catch (error) {
+        logDeliveryFailure(sessionId, "could not say it needs signing in", error);
     }
 }
 
@@ -2033,6 +2063,7 @@ export async function deliverHandoff(
         );
     } catch (error) {
         logDeliveryFailure(session.id, "earlier conversation not delivered", error);
+        if (error instanceof SignInNeeded) return sayNeedsSignIn(session.id, error.cli);
         await addSessionMessage(
             session.id,
             "system",

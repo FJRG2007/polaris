@@ -1,12 +1,15 @@
 "use client";
 
 /**
- * What Games draws inside core screens, by slot kind. `call-activity` is a game
+ * What Games draws inside core screens, by slot kind. `game-cover` is a game's
+ * cover where a core screen lists games. `call-activity` is a game
  * inside a call: the call screen draws it and drives the session over the
  * frame's messages (README, "Embed contract").
  */
 
 import { GameFrame } from "./game-frame";
+import { GameCover } from "./game-cover";
+import { CallMatch } from "./party/call-match";
 import { findGame } from "../games/registry";
 import type { AppHostTypes } from "@polaris/app-host";
 
@@ -17,7 +20,14 @@ export function ArcadeSlot({ slot, host }: { slot: AppSlot; host?: CallActivityH
     switch (slot.kind) {
         case "call-activity": {
             const game = findGame((slot.props as { gameId: string }).gameId);
-            return game ? <GameFrame game={game} call={host} /> : null;
+            if (!game) return null;
+            // A party game is the call's one match of it, not a page in a frame
+            if (game.party) return <CallMatch kind={game.party} host={host} />;
+            return <GameFrame game={game} call={host} />;
+        }
+        case "game-cover": {
+            const game = findGame((slot.props as { gameId: string }).gameId);
+            return game ? <GameCover game={game} /> : null;
         }
         default:
             return null;

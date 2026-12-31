@@ -86,7 +86,9 @@ export const poseSchema = z
         mode: z.enum(VEHICLES),
         // Missing is every lamp off. Only sent while one is lit, so a pose
         // with nothing lit stays the shape a browser from before reads.
-        lamps: lampsSchema.optional()
+        lamps: lampsSchema.optional(),
+        // A weapon raised; missing is not. Left out as lamps are.
+        aim: z.literal(true).optional()
     })
     .strict();
 
@@ -179,7 +181,8 @@ export function activitySession(
  *  stand still for it while braking. An unknown kind it simply ignores. */
 export const activityMessageSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("pose"), game: gameId, pose: poseSchema }).strict(),
-    z.object({ kind: z.literal("lamps"), game: gameId, lamps: lampsSchema }).strict()
+    z.object({ kind: z.literal("lamps"), game: gameId, lamps: lampsSchema }).strict(),
+    z.object({ kind: z.literal("aim"), game: gameId, aiming: z.boolean() }).strict()
 ]);
 
 export type ActivityMessage = z.infer<typeof activityMessageSchema>;
@@ -201,13 +204,15 @@ const LAMPS_OFF: Lamps = { brake: 0, reverse: false, signal: 0 };
 export function wireMessages(
     game: string,
     pose: Pose,
-    wasLit: boolean
-): { messages: ActivityMessage[]; lit: boolean } {
-    const { lamps, ...position } = pose;
+    wasLit: boolean,
+    wasAiming = false
+): { messages: ActivityMessage[]; lit: boolean; aiming?: true } {
+    const { lamps, aim, ...position } = pose;
     const messages: ActivityMessage[] = [{ kind: "pose", game, pose: position }];
     if (lamps) messages.push({ kind: "lamps", game, lamps });
     else if (wasLit) messages.push({ kind: "lamps", game, lamps: LAMPS_OFF });
-    return { messages, lit: lamps !== undefined };
+    if (aim || wasAiming) messages.push({ kind: "aim", game, aiming: aim === true });
+    return { messages, lit: lamps !== undefined, ...(aim && { aiming: aim }) };
 }
 
 /** How long lit lamps last with nothing heard about them. Lit lamps go out
@@ -241,14 +246,15 @@ export function reportPoseFailure(cause: unknown): void {
  *  lamps that are all off are left out. */
 export function readFramePose(payload: unknown): Pose | null {
     if (!payload || typeof payload !== "object") return null;
-    const { x, y, z, heading, mode, lamps } = payload as Record<string, unknown>;
+    const { x, y, z, heading, mode, lamps, aim } = payload as Record<string, unknown>;
     const pose = poseSchema.safeParse({
         x,
         y,
         z,
         heading: typeof heading === "number" ? wrapHeading(heading) : heading,
         mode,
-        ...(lamps === undefined ? {} : { lamps })
+        ...(lamps === undefined ? {} : { lamps }),
+        ...(aim === true ? { aim } : {})
     });
     if (!pose.success) return null;
     const { lamps: lit, ...rest } = pose.data;

@@ -4,7 +4,7 @@
 // the file and its size in `<meta name="geo">`. Every module that imports `GEO`
 // waits on it.
 import { decodeGeo } from './geo-codec.js';
-import { reportFailure, reportProgress } from './embed.js';
+import { reportFailure, reportProgress } from '../../../engine/shooter/embed.js';
 
 async function loadGeo() {
   const meta = document.querySelector('meta[name="geo"]');

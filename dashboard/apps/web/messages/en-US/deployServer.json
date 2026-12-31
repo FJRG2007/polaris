@@ -40,6 +40,7 @@
         "serverNotFound": "The selected server was not found",
         "createFailed": "Could not create the application",
         "settingsFailed": "Could not save settings",
+        "tagPattern": "Enter the tags to follow, such as v*",
         "gone": "That service is not there any more",
         "setupFailed": "Could not run the setup",
         "changeFailed": "Could not change that",
@@ -49,6 +50,21 @@
         "serverFailed": "Could not change the server",
         "deleteFailed": "Could not delete the service",
         "duplicateFailed": "Could not duplicate the service"
+    },
+    "files": {
+        "gone": "That file no longer exists",
+        "taken": "There is already a file at that path",
+        "volume": "A volume is already mounted at that path",
+        "count": "This service has as many files as it can",
+        "empty": "Add the file's contents first",
+        "invalid": "Check the path and the contents",
+        "failed": "That did not work. Try again in a moment."
+    },
+    "maintenance": {
+        "readFailed": "Could not read the maintenance page",
+        "invalid": "Those settings are not valid",
+        "past": "Choose a time that has not passed",
+        "saveFailed": "Could not save the maintenance page"
     },
     "variables": {
         "gone": "That variable no longer exists",
@@ -329,6 +345,16 @@
         "portFixed": "This domain is reached on the service's own port. Change the service's port instead.",
         "failed": "That did not go through. Try again in a moment."
     },
+    "logDrains": {
+        "loadFailed": "Could not read where logs are sent",
+        "saveFailed": "Could not save it",
+        "removeFailed": "Could not remove it",
+        "checkDetails": "Check what you typed",
+        "notFound": "That is not in this project anymore, or you cannot change it.",
+        "limit": "A project can send its logs to at most {limit} places.",
+        "token": "Type the key: this place needs one, or its address changed.",
+        "environment": "One of the environments is no longer in this project."
+    },
     "automations": {
         "loadFailed": "Could not read the automations",
         "saveFailed": "Could not save the automation",
@@ -392,5 +418,29 @@
         "nothingChosen": "Choose at least one environment",
         "failed": "Could not close those environments. Try again in a moment.",
         "alreadyDone": "This was already answered, so nothing changed. Reload the page to see where things stand."
+    },
+    "stack": {
+        "readFailed": "The file could not be read.",
+        "createFailed": "The services could not be created.",
+        "none": "Choose at least one service.",
+        "noFile": "There is no Compose file on that branch.",
+        "changed": "The file changed. Check the services again.",
+        "broken": "{name} cannot be created as it is.",
+        "taken": "{name} already exists in this environment.",
+        "loginNotSaved": "The login could not be saved, so nothing was created.",
+        "file": {
+            "yaml": "This is not a readable Compose file.",
+            "empty": "The file has no services.",
+            "large": "The file is too large.",
+            "many": "Up to {max} services at a time.",
+            "other": "The file has no services section."
+        },
+        "unknownHost": "Pick a repository from the list, or paste the file."
+    },
+    "password": {
+        "linkFailed": "Could not create the link. Try again.",
+        "loadFailed": "Could not read the password settings",
+        "saveFailed": "Could not save it. Try again.",
+        "invalid": "Check the password and the paths"
     }
 }

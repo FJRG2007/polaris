@@ -6,6 +6,7 @@
  * the implementations and the deploy pipeline that calls them come in P3/P5.
  */
 
+import type { ServiceFile } from "../service-files.js";
 import type { AppEdgeConfig } from "@polaris/core";
 import type { BuildInput } from "../builders/types.js";
 import type { BuildContext } from "../build-context.js";
@@ -192,6 +193,8 @@ export interface AppDeployPlan {
         readonly source: string;
         readonly kind: "volume" | "bind" | "nas";
     }[];
+    /** Files the container finds at a path of their own, read-only. */
+    readonly files?: readonly ServiceFile[];
     /** JSON healthcheck spec (or null for none). */
     readonly healthcheck?: HealthcheckSpec;
     /** The most CPU (cores) and memory (MB) the container may use. Absent is no
@@ -203,6 +206,8 @@ export interface AppDeployPlan {
     /** Arguments that replace the image's own command, handed over as they are
      *  rather than through a shell. Absent runs what the image says. */
     readonly command?: readonly string[];
+    /** Replaces the image's own entrypoint, for a service that says which. */
+    readonly entrypoint?: readonly string[];
 }
 
 /** Railway's restart policy: never start an exited container again, start it

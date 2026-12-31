@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { offlineHintKeys } from "../../src/app/(app)/account/terminals/offline-hint";
+import {
+    offlineHintKeys,
+    terminalDownloadHref
+} from "../../src/app/(app)/account/terminals/offline-hint";
 
 const terminal = {
     controlWithheld: false,
     reachable: true,
     lastSeenAt: null,
     outdated: false,
+    manualUpdate: false,
     os: "windows"
 };
 
@@ -15,6 +19,12 @@ describe("offlineHintKeys", () => {
             "outdatedHint",
             "startAtLoginHint"
         ]);
+    });
+
+    it("says to download when the old version cannot update itself", () => {
+        expect(
+            offlineHintKeys({ ...terminal, outdated: true, manualUpdate: true, os: "linux" })
+        ).toEqual(["manualUpdateHint"]);
     });
 
     it("tells one that was here before to open it and start it at login", () => {
@@ -32,5 +42,19 @@ describe("offlineHintKeys", () => {
             "controlWithheldHint"
         ]);
         expect(offlineHintKeys({ ...terminal, reachable: false })).toEqual(["unreachableHint"]);
+    });
+});
+
+describe("terminalDownloadHref", () => {
+    it("asks for the installer of the terminal's system", () => {
+        expect(terminalDownloadHref("windows")).toBe("/api/polaris/terminal-release?os=windows");
+        expect(terminalDownloadHref("macOS")).toBe("/api/polaris/terminal-release?os=macos");
+        expect(terminalDownloadHref("darwin")).toBe("/api/polaris/terminal-release?os=macos");
+        expect(terminalDownloadHref("linux")).toBe("/api/polaris/terminal-release?os=linux");
+    });
+
+    it("names no system it does not know", () => {
+        expect(terminalDownloadHref("Unknown OS")).toBe("/api/polaris/terminal-release");
+        expect(terminalDownloadHref(null)).toBe("/api/polaris/terminal-release");
     });
 });

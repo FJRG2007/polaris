@@ -1208,6 +1208,25 @@ dialog.pdfSlick-dialog .dialogButton {
     border-radius: 9999px;
     animation: new-year-spark 1.6s cubic-bezier(0.1, 0.7, 0.3, 1) both;
 }
+.new-year-rocket {
+    position: absolute;
+    width: 0.25rem;
+    height: 1.1rem;
+    margin-left: -0.125rem;
+    border-radius: 9999px;
+    pointer-events: none;
+    animation: new-year-rocket var(--climb, 0.35s) cubic-bezier(0.2, 0.6, 0.4, 1) both;
+}
+@keyframes new-year-rocket {
+    from {
+        transform: translateY(40vh);
+        opacity: 0.4;
+    }
+    to {
+        transform: translateY(0);
+        opacity: 1;
+    }
+}
 @keyframes new-year-spark {
     from {
         transform: translate(0, 0) scale(1.4);
@@ -1256,6 +1275,7 @@ dialog.pdfSlick-dialog .dialogButton {
         animation: none;
     }
     .new-year-confetti,
+    .new-year-rocket,
     .new-year-firework {
         display: none;
     }

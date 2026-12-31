@@ -2401,7 +2401,7 @@
     "callGames": {
         "button": "Actividades",
         "title": "Jugar juntos",
-        "synced": "Todos en la llamada pueden unirse. Los jugadores ven dónde está cada uno y qué conduce; cada navegador ejecuta su propia ciudad.",
+        "synced": "Todos los de la llamada pueden unirse al juego que empieces.",
         "checking": "Comprobando...",
         "start": "Empezar",
         "join": "Unirse",
@@ -2418,7 +2418,12 @@
         "unfocus": "Volver a ver la llamada",
         "fullscreen": "Pantalla total",
         "exitFullscreen": "Volver al tamaño",
-        "invite": "Invitar amigos"
+        "invite": "Invitar amigos",
+        "search": "Buscar juegos",
+        "recent": "Jugados hace poco",
+        "all": "Juegos",
+        "noMatch": "Ningún juego coincide.",
+        "running": "Jugando ahora"
     },
     "deleteMessage": {
         "title": "Borrar mensaje",

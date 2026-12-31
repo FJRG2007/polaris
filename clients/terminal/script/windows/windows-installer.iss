@@ -104,6 +104,9 @@ SetupMutex={#AppMutexName}Setup
 MinVersion=10.0.18362
 ; Tell Windows Explorer to reload the environment so that path changes take effect.
 ChangesEnvironment=true
+; Tells Explorer to drop its cached icons: icon.ico keeps one path across
+; versions, so an update could go on showing the previous one.
+ChangesAssociations=yes
 RedirectionGuard=no
 ; Sign the setup engine and uninstaller so that the temporary bootstrapper
 ; extracted to %TEMP% is Authenticode-signed.  This prevents Microsoft Defender
@@ -185,7 +188,7 @@ Name: "{autodesktop}\{#MyAppDisplayName}"; Filename: "{app}\{#MyAppExeName}"; Ic
 ; the show command it was started with would reopen after an update with no window.
 ; postinstall runs it as the original, unelevated user even when Setup was
 ; elevated for a per-machine install, and it also runs in the silent update.
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppDisplayName, '&', '&&')}}"; Flags: postinstall nowait
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppDisplayName, '&', '&&')}}"; Flags: postinstall nowait; Check: ShouldLaunch
 
 [Code]
 var
@@ -211,6 +214,13 @@ end;
 function IsBackgroundUpdate(): Boolean;
 begin
   Result := ExpandConstant('{param:update|false}') <> 'false';
+end;
+
+{ False for an update installed as the person quit (/norelaunch=1): the app they
+  closed must stay closed. }
+function ShouldLaunch(): Boolean;
+begin
+  Result := ExpandConstant('{param:norelaunch|false}') = 'false';
 end;
 
 { For background updates, return an empty mutex name so that Inno Setup skips its
@@ -356,7 +366,7 @@ procedure DeinitializeSetup();
 var
   ResultCode: Integer;
 begin
-  if IsBackgroundUpdate() and UpdateInstallStarted and not UpdateInstallFinished
+  if IsBackgroundUpdate() and ShouldLaunch() and UpdateInstallStarted and not UpdateInstallFinished
     and FileExists(InstalledExePath) then
   begin
     Log('Background update did not finish; reopening ' + InstalledExePath);

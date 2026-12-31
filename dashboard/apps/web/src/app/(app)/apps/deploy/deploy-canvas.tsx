@@ -45,6 +45,7 @@ import {
     Maximize2,
     Plus,
     ScrollText,
+    Server,
     Settings2,
     Trash2,
     ZoomIn,
@@ -272,7 +273,7 @@ export function DeployCanvas({
      *  the board - they are still running - but read as pending, so nobody
      *  believes a delete already happened or that one still needs doing. */
     stagedIds?: ReadonlySet<string>;
-    onOpenService?: (app: ProjectApp) => void;
+    onOpenService?: (app: ProjectApp, at?: "server") => void;
 }) {
     const t = useTranslations("deploy");
     const nodes = useMemo(() => nodesFromEnvironment(environment, t), [environment, t]);
@@ -303,9 +304,12 @@ export function DeployCanvas({
         hostedCount?: number;
     } | null>(null);
     const [deleteError, setDeleteError] = useState<string | null>(null);
-    const [managing, setManaging] = useState<{ id: string; name: string; engine: string } | null>(
-        null
-    );
+    const [managing, setManaging] = useState<{
+        id: string;
+        name: string;
+        engine: string;
+        at?: "server";
+    } | null>(null);
     const [acting, setActing] = useState(false);
     const can = useProjectCan();
     const [newService, setNewService] = useState<{ open: boolean; view: ServiceView }>({
@@ -582,6 +586,14 @@ export function DeployCanvas({
         if (app && onOpenService) onOpenService(app);
         const database = environment.databases.find((item) => item.id === id);
         if (database) setManaging(database);
+    }
+
+    /** The settings of a node, at the server it runs on. */
+    function openServer(id: string) {
+        const app = environment.applications.find((item) => item.id === id);
+        if (app) return onOpenService?.(app, "server");
+        const database = environment.databases.find((item) => item.id === id);
+        if (database) setManaging({ ...database, at: "server" });
     }
 
     function onNodePointerDown(event: React.PointerEvent, id: string) {
@@ -1229,6 +1241,18 @@ export function DeployCanvas({
                                                                 <MenuShortcut keys="Enter" />
                                                             </ContextMenuItem>
                                                         )}
+                                                        {can(
+                                                            app
+                                                                ? "service.configure"
+                                                                : "databases.manage"
+                                                        ) ? (
+                                                            <ContextMenuItem
+                                                                onSelect={() => openServer(node.id)}
+                                                            >
+                                                                <Server className="size-4" />{" "}
+                                                                {t("canvas.moveServer")}
+                                                            </ContextMenuItem>
+                                                        ) : null}
                                                         <ContextMenuSeparator />
                                                         <ContextMenuItem
                                                             variant="danger"
@@ -1474,6 +1498,7 @@ export function DeployCanvas({
             {managing ? (
                 <DatabaseManageDialog
                     database={managing}
+                    at={managing.at}
                     open
                     deployManage={canManage}
                     onOpenChange={(open) => {

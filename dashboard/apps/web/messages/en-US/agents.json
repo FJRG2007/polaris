@@ -335,6 +335,7 @@
             "compact": "Compacting its context",
             "turnEnd": "Finished a turn",
             "turnFailed": "Stopped on an error",
+            "signinNeeded": "Needs sign-in",
             "onAccount": "{detail} - on {account}",
             "sessionClear": "Started over",
             "sessionEnd": "Ended",

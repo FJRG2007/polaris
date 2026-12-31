@@ -64,6 +64,7 @@ export const SUBJECT_TABLES = {
     "terminal.instance": "TerminalInstance",
     "agents.artifact": "AgentSessionArtifact",
     "polar.project": "PolarProject",
+    "polar.board": "ReviewBoard",
     "task.task": "Task",
     "place.place": "Place",
     "mail.mailbox": "MailAccount",

@@ -12,8 +12,24 @@
  * - bomb (1): every cell of a 3x3 area. Locked until two ships are sunk.
  */
 
+import { choice, toggle, type HouseRules, type RuleOptions } from "./options";
+
 export const SEA_SIZE = 10;
 export const FLEET: readonly number[] = [5, 4, 3, 3, 2];
+/** Ten small ships, as played on paper across much of Europe. */
+export const PAPER_FLEET: readonly number[] = [4, 3, 3, 2, 2, 2, 1, 1, 1, 1];
+export const MAX_SHIPS = PAPER_FLEET.length;
+
+export const SEA_OPTIONS: RuleOptions = {
+    hitAgain: toggle(false),
+    weapons: toggle(true),
+    fleet: choice("classic", "paper"),
+    touching: toggle(false)
+};
+
+export const fleetFor = (rules: HouseRules = {}): readonly number[] =>
+    rules.fleet === "paper" ? PAPER_FLEET : FLEET;
+export const mayTouch = (rules: HouseRules = {}): boolean => rules.touching === true;
 
 export const WEAPONS = ["shot", "sonar", "torpedo", "cluster", "bomb"] as const;
 export type Weapon = (typeof WEAPONS)[number];
@@ -21,6 +37,7 @@ export type Special = Exclude<Weapon, "shot">;
 export type Arsenal = Readonly<Record<Special, number>>;
 
 export const ARSENAL: Arsenal = { sonar: 2, torpedo: 1, cluster: 1, bomb: 1 };
+export const NO_ARSENAL: Arsenal = { sonar: 0, torpedo: 0, cluster: 0, bomb: 0 };
 export const BOMB_AFTER_SINKS = 2;
 export const CLUSTER_SHOTS = 4;
 
@@ -98,41 +115,44 @@ export function volley(
     return picked;
 }
 
-/** Whether these ships are all inside the sea and no two cover or touch. */
-export function fits(ships: readonly Ship[]): boolean {
+/** Whether these ships are all inside the sea and no two cover each other, or
+ *  touch where they may not. */
+export function fits(ships: readonly Ship[], touching = false): boolean {
     // Every cell a later ship may not use: the earlier ones and all around them
     const taken = new Set<number>();
     for (const ship of ships) {
         const cells = shipCells(ship);
         if (!cells || cells.some((cell) => taken.has(cell))) return false;
-        for (const cell of cells) for (const near of area(cell, 1)) taken.add(near);
+        for (const cell of cells)
+            for (const near of area(cell, touching ? 0 : 1)) taken.add(near);
     }
     return true;
 }
 
-/** A whole fleet: exactly the ships of `FLEET`, placed so they fit. */
-export function validFleet(ships: readonly Ship[]): boolean {
+/** A whole fleet: exactly the ships the rules ask for, placed so they fit. */
+export function validFleet(ships: readonly Ship[], rules: HouseRules = {}): boolean {
     const lengths = ships.map((ship) => ship.length).sort((a, b) => b - a);
-    return lengths.join() === FLEET.join() && fits(ships);
+    return lengths.join() === fleetFor(rules).join() && fits(ships, mayTouch(rules));
 }
 
-export function randomFleet(random: () => number = Math.random): Ship[] {
+export function randomFleet(random: () => number = Math.random, rules: HouseRules = {}): Ship[] {
+    const fleet = fleetFor(rules);
     for (;;) {
         const ships: Ship[] = [];
-        for (const length of FLEET) {
+        for (const length of fleet) {
             for (let tries = 0; tries < 100; tries++) {
                 const ship: Ship = {
                     cell: Math.floor(random() * SEA_SIZE * SEA_SIZE),
                     length,
                     horizontal: random() < 0.5
                 };
-                if (fits([...ships, ship])) {
+                if (fits([...ships, ship], mayTouch(rules))) {
                     ships.push(ship);
                     break;
                 }
             }
         }
-        if (ships.length === FLEET.length) return ships;
+        if (ships.length === fleet.length) return ships;
     }
 }
 

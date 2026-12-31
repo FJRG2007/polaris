@@ -31,6 +31,16 @@
   <hr />
 </div>
 
+**Install with one command**, then open the link it prints:
+
+```bash
+# macOS / Linux
+curl -fsSL https://raw.githubusercontent.com/FJRG2007/polaris/main/dashboard/scripts/install.sh | sh
+
+# Windows (PowerShell)
+irm https://raw.githubusercontent.com/FJRG2007/polaris/main/dashboard/scripts/install.ps1 | iex
+```
+
 ## Install
 
 Three steps. You never open or edit a file, and you never type a token:
@@ -98,10 +108,17 @@ To update, use the Update button in Settings.
 
 Real screens with sample data.
 
-### Talk
-
 <table>
   <tr>
+    <td width="50%" valign="top">
+      <a href="docs/features/places.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="docs/assets/media/places-light-en-desktop.webp">
+          <img src="docs/assets/media/places-dark-en-desktop.webp" alt="Home">
+        </picture>
+      </a>
+      <br><sub><a href="docs/features/places.md"><b>Home</b></a>: cameras, lights, locks and climate on one screen</sub>
+    </td>
     <td width="50%" valign="top">
       <a href="docs/features/calls.md">
         <picture>
@@ -111,6 +128,53 @@ Real screens with sample data.
       </a>
       <br><sub><a href="docs/features/calls.md"><b>Meetings</b></a>: faces, hands up and a guest link, with no time limit</sub>
     </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/features/deploy.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="docs/assets/media/deploy-project-light-en-desktop.webp">
+          <img src="docs/assets/media/deploy-project-dark-en-desktop.webp" alt="Deploy">
+        </picture>
+      </a>
+      <br><sub><a href="docs/features/deploy.md"><b>Deploy</b></a>: push a repository, get a domain with HTTPS</sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/features/polar.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="docs/assets/media/polar-light-en-desktop.webp">
+          <img src="docs/assets/media/polar-dark-en-desktop.webp" alt="Polar">
+        </picture>
+      </a>
+      <br><sub><a href="docs/features/polar.md"><b>Polar</b></a>: ask, and it gets done in your apps</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/features/office.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="docs/assets/media/office-light-en-desktop.webp">
+          <img src="docs/assets/media/office-dark-en-desktop.webp" alt="Office">
+        </picture>
+      </a>
+      <br><sub><a href="docs/features/office.md"><b>Office</b></a>: documents, sheets, slides and diagrams</sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/features/game-servers.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="docs/assets/media/games-light-en-desktop.webp">
+          <img src="docs/assets/media/games-dark-en-desktop.webp" alt="Game servers">
+        </picture>
+      </a>
+      <br><sub><a href="docs/features/game-servers.md"><b>Game servers</b></a>: Minecraft, ARK and FiveM on your own machines</sub>
+    </td>
+  </tr>
+</table>
+
+### Talk
+
+<table>
+  <tr>
     <td width="50%" valign="top">
       <a href="docs/features/calls.md">
         <picture>
@@ -120,8 +184,6 @@ Real screens with sample data.
       </a>
       <br><sub><a href="docs/features/calls.md"><b>Screen sharing</b></a>: watch a screen and record the call</sub>
     </td>
-  </tr>
-  <tr>
     <td width="50%" valign="top">
       <a href="docs/features/chat.md">
         <picture>
@@ -131,6 +193,8 @@ Real screens with sample data.
       </a>
       <br><sub><a href="docs/features/chat.md"><b>Chat</b></a>: spaces, channels, threads and direct messages</sub>
     </td>
+  </tr>
+  <tr>
     <td width="50%" valign="top">
       <a href="docs/features/calls.md">
         <picture>
@@ -140,8 +204,6 @@ Real screens with sample data.
       </a>
       <br><sub><a href="docs/features/calls.md"><b>Voice rooms</b></a>: drop in and talk, no invite needed</sub>
     </td>
-  </tr>
-  <tr>
     <td width="50%" valign="top">
       <a href="docs/features/calls.md">
         <picture>
@@ -161,15 +223,6 @@ Real screens with sample data.
     <td width="50%" valign="top">
       <a href="docs/features/polar.md">
         <picture>
-          <source media="(prefers-color-scheme: light)" srcset="docs/assets/media/polar-light-en-desktop.webp">
-          <img src="docs/assets/media/polar-dark-en-desktop.webp" alt="Polar">
-        </picture>
-      </a>
-      <br><sub><a href="docs/features/polar.md"><b>Polar</b></a>: ask, and it gets done in your apps</sub>
-    </td>
-    <td width="50%" valign="top">
-      <a href="docs/features/polar.md">
-        <picture>
           <source media="(prefers-color-scheme: light)" srcset="docs/assets/media/polar-side-panel-light-en-desktop.webp">
           <img src="docs/assets/media/polar-side-panel-dark-en-desktop.webp" alt="Polar side panel">
         </picture>
@@ -184,15 +237,6 @@ Real screens with sample data.
 <table>
   <tr>
     <td width="50%" valign="top">
-      <a href="docs/features/deploy.md">
-        <picture>
-          <source media="(prefers-color-scheme: light)" srcset="docs/assets/media/deploy-project-light-en-desktop.webp">
-          <img src="docs/assets/media/deploy-project-dark-en-desktop.webp" alt="Deploy">
-        </picture>
-      </a>
-      <br><sub><a href="docs/features/deploy.md"><b>Deploy</b></a>: push a repository, get a domain with HTTPS</sub>
-    </td>
-    <td width="50%" valign="top">
       <a href="docs/features/marketplace.md">
         <picture>
           <source media="(prefers-color-scheme: light)" srcset="docs/assets/media/marketplace-light-en-desktop.webp">
@@ -201,8 +245,6 @@ Real screens with sample data.
       </a>
       <br><sub><a href="docs/features/marketplace.md"><b>Marketplace</b></a>: new apps with one press</sub>
     </td>
-  </tr>
-  <tr>
     <td width="50%" valign="top">
       <a href="docs/features/watch.md">
         <picture>
@@ -212,6 +254,8 @@ Real screens with sample data.
       </a>
       <br><sub><a href="docs/features/watch.md"><b>Watch</b></a>: know it is down before anyone tells you</sub>
     </td>
+  </tr>
+  <tr>
     <td width="50%" valign="top">
       <a href="docs/features/watch.md">
         <picture>
@@ -229,23 +273,12 @@ Real screens with sample data.
 <table>
   <tr>
     <td width="50%" valign="top">
-      <a href="docs/features/places.md">
-        <picture>
-          <source media="(prefers-color-scheme: light)" srcset="docs/assets/media/places-light-en-desktop.webp">
-          <img src="docs/assets/media/places-dark-en-desktop.webp" alt="Home">
-        </picture>
-      </a>
-      <br><sub><a href="docs/features/places.md"><b>Home</b></a>: cameras, lights, locks and climate on one screen</sub>
-    </td>
-    <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: light)" srcset="docs/assets/media/router-light-en-desktop.webp">
         <img src="docs/assets/media/router-dark-en-desktop.webp" alt="Router">
       </picture>
       <br><sub><b>Router</b>: failover between lines and separate networks</sub>
     </td>
-  </tr>
-  <tr>
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: light)" srcset="docs/assets/media/router-filter-light-en-desktop.webp">
@@ -253,6 +286,8 @@ Real screens with sample data.
       </picture>
       <br><sub><b>Ad blocking</b>: Router stops ads and trackers for every device</sub>
     </td>
+  </tr>
+  <tr>
     <td width="50%" valign="top">
       <a href="docs/features/automations.md">
         <picture>
@@ -269,15 +304,6 @@ Real screens with sample data.
 
 <table>
   <tr>
-    <td width="50%" valign="top">
-      <a href="docs/features/game-servers.md">
-        <picture>
-          <source media="(prefers-color-scheme: light)" srcset="docs/assets/media/games-light-en-desktop.webp">
-          <img src="docs/assets/media/games-dark-en-desktop.webp" alt="Game servers">
-        </picture>
-      </a>
-      <br><sub><a href="docs/features/game-servers.md"><b>Game servers</b></a>: Minecraft, ARK and FiveM on your own machines</sub>
-    </td>
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: light)" srcset="docs/assets/media/arcade-light-en-desktop.webp">
@@ -313,15 +339,6 @@ Real screens with sample data.
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <a href="docs/features/office.md">
-        <picture>
-          <source media="(prefers-color-scheme: light)" srcset="docs/assets/media/office-light-en-desktop.webp">
-          <img src="docs/assets/media/office-dark-en-desktop.webp" alt="Office">
-        </picture>
-      </a>
-      <br><sub><a href="docs/features/office.md"><b>Office</b></a>: documents, sheets, slides and diagrams</sub>
-    </td>
-    <td width="50%" valign="top">
       <a href="docs/features/calendar.md">
         <picture>
           <source media="(prefers-color-scheme: light)" srcset="docs/assets/media/calendar-light-en-desktop.webp">
@@ -330,8 +347,6 @@ Real screens with sample data.
       </a>
       <br><sub><a href="docs/features/calendar.md"><b>Calendar</b></a>: every calendar, synced both ways</sub>
     </td>
-  </tr>
-  <tr>
     <td width="50%" valign="top">
       <a href="docs/features/notes.md">
         <picture>
@@ -341,6 +356,8 @@ Real screens with sample data.
       </a>
       <br><sub><a href="docs/features/notes.md"><b>Notes</b></a>: notes for you, notebooks for your team</sub>
     </td>
+  </tr>
+  <tr>
     <td width="50%" valign="top">
       <a href="docs/features/crm.md">
         <picture>
@@ -350,8 +367,6 @@ Real screens with sample data.
       </a>
       <br><sub><a href="docs/features/crm.md"><b>CRM</b></a>: companies, people and deals</sub>
     </td>
-  </tr>
-  <tr>
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: light)" srcset="docs/assets/media/finance-light-en-desktop.webp">
@@ -359,6 +374,8 @@ Real screens with sample data.
       </picture>
       <br><sub><b>Finance</b>: accounts, invoices, subscriptions and budgets</sub>
     </td>
+  </tr>
+  <tr>
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: light)" srcset="docs/assets/media/hospitality-light-en-desktop.webp">
@@ -420,26 +437,23 @@ Without an app store: [install the Android and iPhone apps](docs/features/mobile
 
 What Polaris replaces, on your own hardware and with one account:
 
-| What you use today                 | What Polaris runs instead                                                                                                                                                               |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Railway, Render, Fly               | Deploy from a repository or an image - onto their servers or onto your own machines                                                                                                     |
-| Discord, Slack, WhatsApp, Telegram | One chat: channels and servers, direct messages, calls, meetings, voice notes, screen clips                                                                                             |
-| GitHub Actions                     | The same workflows on your own runners, so a private repository costs no minutes                                                                                                        |
-| n8n                                | Automations on a canvas: triggers from Polaris, Places and webhooks, logic, loops, HTTP calls, code and test runs                                                                       |
-| CodeRabbit                         | Reviews and coding agents that run here, on your own model keys                                                                                                                         |
-| Pterodactyl and a pile of scripts  | Game servers - Minecraft, ARK and FiveM - with worlds, mods, resources, players and schedules                                                                                           |
-| ClickUp, Jira, Linear              | Spaces, lists, boards, sprints, goals, docs and time tracking - or connect your existing Linear or Jira and keep its issues mirrored in, with status pushed back                        |
-| Google Calendar, Proton Calendar   | Day to year views, sharing and public links, two-way sync with Google, Microsoft and any CalDAV server, reminders, invitations and booking pages other people can reserve a slot on     |
-| Home Assistant, a camera app       | Places: cameras with live views, detections, clips and alerts, plus switches, plugs, lights, locks, air conditioners, purifiers and LG appliances from a dozen brands, with automations |
-| Your NAS vendor's web UI           | One file browser across every NAS you own, with sharing and drop points                                                                                                                 |
-| Bitwarden, 1Password               | A vault your existing Bitwarden apps can point at, encrypted in the browser                                                                                                             |
-| Cloudflare's dashboard             | A firewall of your own: rules, country and network blocks, bot defences, bans                                                                                                           |
-| A backup tool and a database GUI   | Scheduled backups with restore, and Postgres, MySQL, MariaDB, MongoDB and Redis                                                                                                         |
-| Google Analytics, Plausible        | Cookieless analytics for the sites you host                                                                                                                                             |
-| HubSpot                            | CRM: companies, people and the deals you are working                                                                                                                                    |
-| Pi-hole, AdGuard Home              | Ad and tracker blocking for the whole network, inside Router                                                                                                                            |
-| Statuspage, Instatus, Uptime Kuma  | Uptime alerts and public status pages                                                                                                                                                   |
-| ChatGPT                            | Polar: an assistant that works inside your apps, on your own keys or plan                                                                                                               |
+| What you pay for today                  | What Polaris runs instead                                                        |
+| --------------------------------------- | -------------------------------------------------------------------------------- |
+| App hosting platforms                   | Deploy from a repository or an image, onto your own machines or an outside host  |
+| Team chat, messengers and meeting tools | One chat: channels, direct messages, calls, meetings, voice notes, screen clips  |
+| CI minutes                              | The same workflows on your own runners, so a private repository costs no minutes |
+| Automation services                     | Automations on a canvas: triggers, logic, loops, HTTP calls and code             |
+| AI code review                          | Reviews and coding agents that run here, on your own model keys                  |
+| Game server hosting                     | Minecraft, ARK and FiveM servers with worlds, mods, players and schedules        |
+| Project trackers                        | Lists, boards, sprints, goals, docs and time tracking                            |
+| Hosted calendars and booking pages      | Two-way sync, invitations, sharing and booking pages                             |
+| Smart home and camera apps              | Cameras, lights, locks, climate and appliances on one screen                     |
+| Cloud storage and NAS web panels        | One file browser across every storage you own, with sharing                      |
+| Password manager subscriptions          | A vault encrypted in the browser, usable from Bitwarden apps                     |
+| Edge firewalls and DNS blockers         | A firewall for every route, and ad blocking for the whole network                |
+| Web analytics, uptime and status pages  | Cookieless analytics, outage alerts and public status pages                      |
+| A CRM                                   | Companies, people and the deals you are working                                  |
+| AI chat subscriptions                   | Polar: an assistant inside your apps, on your own keys or plan                   |
 
 ## What's in it
 
@@ -495,7 +509,7 @@ The services Polaris already talks to. Each one is switched on from the interfac
 | <img src="docs/assets/logos/steam.svg" width="28" height="28" alt="Steam" title="Steam"> <img src="docs/assets/logos/epic-games.svg" width="28" height="28" alt="Epic Games" title="Epic Games"> <img src="docs/assets/logos/minecraft.svg" width="28" height="28" alt="Minecraft" title="Minecraft"> <img src="docs/assets/logos/discord.svg" width="28" height="28" alt="Discord" title="Discord">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | **Game servers**: players link their game accounts so servers recognize them                                                                             |
 | <img src="docs/assets/logos/spotify.svg" width="28" height="28" alt="Spotify" title="Spotify"> <img src="docs/assets/logos/tenor.svg" width="28" height="28" alt="Tenor" title="Tenor"> <img src="docs/assets/logos/giphy.svg" width="28" height="28" alt="GIPHY" title="GIPHY">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | **Chat**: listen along on Spotify, GIFs from Tenor and GIPHY, Krisp noise filtering in calls                                                             |
 | <img src="docs/assets/logos/virustotal.svg" width="28" height="28" alt="VirusTotal" title="VirusTotal"> <img src="docs/assets/logos/criminal-ip.svg" width="28" height="28" alt="Criminal IP" title="Criminal IP">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | **Security**: uploads scanned by VirusTotal, known-bad addresses blocked with Criminal IP or Dymo                                                        |
-| <img src="docs/assets/logos/bitwarden.svg" width="28" height="28" alt="Bitwarden" title="Bitwarden"> <img src="docs/assets/logos/keepassxc.svg" width="28" height="28" alt="KeePassXC" title="KeePassXC"> <img src="docs/assets/logos/vaultwarden.svg" width="28" height="28" alt="Vaultwarden" title="Vaultwarden">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | **Vault**: Bitwarden apps and extensions point at it, as they would at Vaultwarden; imports from Bitwarden, KeePass or any CSV                           |
+| <img src="docs/assets/logos/bitwarden.svg" width="28" height="28" alt="Bitwarden" title="Bitwarden"> <img src="docs/assets/logos/keepassxc.svg" width="28" height="28" alt="KeePassXC" title="KeePassXC"> <img src="docs/assets/logos/vaultwarden.svg" width="28" height="28" alt="Vaultwarden" title="Vaultwarden">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | **Vault**: Bitwarden apps and extensions point at it; imports from Bitwarden, KeePass or any CSV                           |
 | <img src="docs/assets/logos/obsidian.svg" width="28" height="28" alt="Obsidian" title="Obsidian">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | **Notes**: an Obsidian vault, or any folder of Markdown, imported with its links                                                                         |
 | <img src="docs/assets/logos/postgresql.svg" width="28" height="28" alt="PostgreSQL" title="PostgreSQL"> <img src="docs/assets/logos/mysql.svg" width="28" height="28" alt="MySQL" title="MySQL"> <img src="docs/assets/logos/mariadb.svg" width="28" height="28" alt="MariaDB" title="MariaDB"> <img src="docs/assets/logos/mongodb.svg" width="28" height="28" alt="MongoDB" title="MongoDB"> <img src="docs/assets/logos/redis.svg" width="28" height="28" alt="Redis" title="Redis">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | **Databases**: deployed or external, browsed, queried and backed up                                                                                      |
 
@@ -529,18 +543,18 @@ flowchart LR
 
 ## Built in for every app you deploy
 
-These work for any service Polaris deploys, with no SDK, agent or change to the app's code: they run at the edge or on the host.
+These work for any service Polaris deploys, with no SDK, agent or change to the app's code.
 
-|                                                                                                                                                                                                                                                                                                                                             | Instead of                               | Polaris                                                                                                                               |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| <img src="docs/assets/logos/google-analytics.svg" width="28" height="28" alt="Google Analytics" title="Google Analytics"> <img src="docs/assets/logos/plausible.svg" width="28" height="28" alt="Plausible Analytics" title="Plausible Analytics"> <img src="docs/assets/logos/umami.svg" width="28" height="28" alt="Umami" title="Umami"> | Google Analytics, Plausible, Umami       | **Analytics** read from the edge's access log, with no script tag                                                                     |
-| <img src="docs/assets/logos/cloudflare.svg" width="28" height="28" alt="Cloudflare" title="Cloudflare">                                                                                                                                                                                                                                     | Cloudflare WAF and Access                | **Firewall** in front of every route: country and network rules, bot defences, injection scanning, bans, and an optional sign-in wall |
-| <img src="docs/assets/logos/beekeeper-studio.svg" width="28" height="28" alt="Beekeeper Studio" title="Beekeeper Studio">                                                                                                                                                                                                                   | Beekeeper Studio and other database GUIs | **Databases**: browse and query Postgres, MySQL, MariaDB, MongoDB and Redis                                                           |
-| <img src="docs/assets/logos/uptime-kuma.svg" width="28" height="28" alt="Uptime Kuma" title="Uptime Kuma">                                                                                                                                                                                                                                  | Uptime Kuma and other uptime checkers    | **Watch**: every domain probed, a sustained outage alerted                                                                            |
-| <img src="docs/assets/logos/datadog.svg" width="28" height="28" alt="Datadog" title="Datadog">                                                                                                                                                                                                                                              | Datadog and other metrics agents         | **Metrics** for every container and server, read over SSH and Docker                                                                  |
-| <img src="docs/assets/logos/lets-encrypt.svg" width="28" height="28" alt="Let's Encrypt" title="Let's Encrypt">                                                                                                                                                                                                                             | Certbot                                  | **HTTPS**: Let's Encrypt certificates issued and renewed for each public domain                                                       |
+| You get | What it does |
+| --- | --- |
+| **Analytics** | Visits read from the edge's access log, with no script tag |
+| **Firewall** | Country and network rules, bot defences, injection scanning, bans and an optional sign-in wall |
+| **Databases** | Browse and query Postgres, MySQL, MariaDB, MongoDB and Redis |
+| **Watch** | Every domain probed, a sustained outage alerted |
+| **Metrics** | CPU, memory and more for every container and server |
+| **HTTPS** | Let's Encrypt certificates issued and renewed for each public domain |
 
-<img src="docs/assets/logos/sentry.svg" width="20" height="20" alt="Sentry" title="Sentry"> Error tracking is the exception: **Telemetry** takes events from the Sentry SDK your app already uses, so the one change is the DSN.
+Error tracking is the exception: **Telemetry** takes events from the Sentry SDK your app already uses, so the one change is the DSN.
 
 ## How it works
 

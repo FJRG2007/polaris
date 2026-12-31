@@ -30,6 +30,8 @@ export interface BuildRequest {
     readonly buildArgs?: Readonly<Record<string, string>>;
     /** The Dockerfile stage to stop at (`docker build --target`). */
     readonly target?: string;
+    /** Build every step again and fetch the base images anew. */
+    readonly noCache?: boolean;
     /** Build strategy: "docker" uses the Dockerfile, "nixpacks" auto-detects the
      *  framework and builds without one. Defaults to "docker". */
     readonly builder?: "docker" | "nixpacks";
@@ -175,8 +177,13 @@ export interface RuntimePorts {
     /** Inspect a container/service (parsed JSON) - reads `.State.Health` etc. */
     inspect(ref: string): Promise<unknown>;
     /** Lifecycle action on an existing container: restart it, or stop/start it to
-     *  disable/enable a deployment without removing it. */
-    container(ref: string, action: "restart" | "stop" | "start"): Promise<void>;
+     *  disable/enable a deployment without removing it. `graceSeconds` is how long a
+     *  stop lets it finish writing before it is killed; without it, the engine's ten. */
+    container(
+        ref: string,
+        action: "restart" | "stop" | "start",
+        graceSeconds?: number
+    ): Promise<void>;
     /** Ensure a NAS filesystem is mounted at `<mount_root>/<id>` on the target, so a
      *  bind volume under it resolves onto the NAS. Idempotent. Called before bringing
      *  a service with nas volumes up. Resolves `true` when it created a new mount and
@@ -192,6 +199,9 @@ export interface RuntimePorts {
      * is missing, or answers nothing, the service's own container name is used.
      */
     listContainers?(project: string): Promise<string[]>;
+    /** Whether a container is running, exists but is stopped, or is not there. A
+     *  server that does not answer throws, so it is never taken for "gone". */
+    containerState?(ref: string): Promise<"running" | "stopped" | "gone">;
     /**
      * Every container on the machine, running or stopped, whose compose project or
      * swarm stack is the shape of a service release (`release-containers.ts`) - read

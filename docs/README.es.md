@@ -22,6 +22,16 @@
   <hr />
 </div>
 
+**Instálalo con una orden** y abre el enlace que imprime:
+
+```bash
+# macOS / Linux
+curl -fsSL https://raw.githubusercontent.com/FJRG2007/polaris/main/dashboard/scripts/install.sh | sh
+
+# Windows (PowerShell)
+irm https://raw.githubusercontent.com/FJRG2007/polaris/main/dashboard/scripts/install.ps1 | iex
+```
+
 ## Instalar
 
 Tres pasos. No abres ni editas ningún archivo y no escribes ningún token:
@@ -65,10 +75,17 @@ Para actualizar, usa el botón Actualizar de Ajustes.
 
 Pantallas reales con datos de ejemplo.
 
-### Hablar
-
 <table>
   <tr>
+    <td width="50%" valign="top">
+      <a href="features/places.es.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="assets/media/places-light-es-desktop.webp">
+          <img src="assets/media/places-dark-es-desktop.webp" alt="Casa">
+        </picture>
+      </a>
+      <br><sub><a href="features/places.es.md"><b>Casa</b></a>: cámaras, luces, cerraduras y clima en una pantalla</sub>
+    </td>
     <td width="50%" valign="top">
       <a href="features/calls.es.md">
         <picture>
@@ -78,6 +95,53 @@ Pantallas reales con datos de ejemplo.
       </a>
       <br><sub><a href="features/calls.es.md"><b>Reuniones</b></a>: caras, manos levantadas y enlace de invitado, sin límite</sub>
     </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="features/deploy.es.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="assets/media/deploy-project-light-es-desktop.webp">
+          <img src="assets/media/deploy-project-dark-es-desktop.webp" alt="Deploy">
+        </picture>
+      </a>
+      <br><sub><a href="features/deploy.es.md"><b>Deploy</b></a>: sube un repo y sale con dominio y HTTPS</sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="features/polar.es.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="assets/media/polar-light-es-desktop.webp">
+          <img src="assets/media/polar-dark-es-desktop.webp" alt="Polar">
+        </picture>
+      </a>
+      <br><sub><a href="features/polar.es.md"><b>Polar</b></a>: pídelo y lo hace en tus apps</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="features/office.es.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="assets/media/office-light-es-desktop.webp">
+          <img src="assets/media/office-dark-es-desktop.webp" alt="Office">
+        </picture>
+      </a>
+      <br><sub><a href="features/office.es.md"><b>Office</b></a>: documentos, hojas, presentaciones y diagramas</sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="features/game-servers.es.md">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="assets/media/games-light-es-desktop.webp">
+          <img src="assets/media/games-dark-es-desktop.webp" alt="Servidores de juegos">
+        </picture>
+      </a>
+      <br><sub><a href="features/game-servers.es.md"><b>Servidores de juegos</b></a>: Minecraft, ARK y FiveM en tus máquinas</sub>
+    </td>
+  </tr>
+</table>
+
+### Hablar
+
+<table>
+  <tr>
     <td width="50%" valign="top">
       <a href="features/calls.es.md">
         <picture>
@@ -87,8 +151,6 @@ Pantallas reales con datos de ejemplo.
       </a>
       <br><sub><a href="features/calls.es.md"><b>Pantalla compartida</b></a>: mira una pantalla y graba la llamada</sub>
     </td>
-  </tr>
-  <tr>
     <td width="50%" valign="top">
       <a href="features/chat.es.md">
         <picture>
@@ -98,6 +160,8 @@ Pantallas reales con datos de ejemplo.
       </a>
       <br><sub><a href="features/chat.es.md"><b>Chat</b></a>: espacios, canales, hilos y mensajes directos</sub>
     </td>
+  </tr>
+  <tr>
     <td width="50%" valign="top">
       <a href="features/calls.es.md">
         <picture>
@@ -107,8 +171,6 @@ Pantallas reales con datos de ejemplo.
       </a>
       <br><sub><a href="features/calls.es.md"><b>Salas de voz</b></a>: entra y habla, sin invitación</sub>
     </td>
-  </tr>
-  <tr>
     <td width="50%" valign="top">
       <a href="features/calls.es.md">
         <picture>
@@ -128,15 +190,6 @@ Pantallas reales con datos de ejemplo.
     <td width="50%" valign="top">
       <a href="features/polar.es.md">
         <picture>
-          <source media="(prefers-color-scheme: light)" srcset="assets/media/polar-light-es-desktop.webp">
-          <img src="assets/media/polar-dark-es-desktop.webp" alt="Polar">
-        </picture>
-      </a>
-      <br><sub><a href="features/polar.es.md"><b>Polar</b></a>: pídelo y lo hace en tus apps</sub>
-    </td>
-    <td width="50%" valign="top">
-      <a href="features/polar.es.md">
-        <picture>
           <source media="(prefers-color-scheme: light)" srcset="assets/media/polar-side-panel-light-es-desktop.webp">
           <img src="assets/media/polar-side-panel-dark-es-desktop.webp" alt="Panel de Polar">
         </picture>
@@ -151,15 +204,6 @@ Pantallas reales con datos de ejemplo.
 <table>
   <tr>
     <td width="50%" valign="top">
-      <a href="features/deploy.es.md">
-        <picture>
-          <source media="(prefers-color-scheme: light)" srcset="assets/media/deploy-project-light-es-desktop.webp">
-          <img src="assets/media/deploy-project-dark-es-desktop.webp" alt="Deploy">
-        </picture>
-      </a>
-      <br><sub><a href="features/deploy.es.md"><b>Deploy</b></a>: sube un repo y sale con dominio y HTTPS</sub>
-    </td>
-    <td width="50%" valign="top">
       <a href="features/marketplace.es.md">
         <picture>
           <source media="(prefers-color-scheme: light)" srcset="assets/media/marketplace-light-es-desktop.webp">
@@ -168,8 +212,6 @@ Pantallas reales con datos de ejemplo.
       </a>
       <br><sub><a href="features/marketplace.es.md"><b>Marketplace</b></a>: apps nuevas con un toque</sub>
     </td>
-  </tr>
-  <tr>
     <td width="50%" valign="top">
       <a href="features/watch.es.md">
         <picture>
@@ -179,6 +221,8 @@ Pantallas reales con datos de ejemplo.
       </a>
       <br><sub><a href="features/watch.es.md"><b>Watch</b></a>: entérate de una caída antes que nadie</sub>
     </td>
+  </tr>
+  <tr>
     <td width="50%" valign="top">
       <a href="features/watch.es.md">
         <picture>
@@ -196,23 +240,12 @@ Pantallas reales con datos de ejemplo.
 <table>
   <tr>
     <td width="50%" valign="top">
-      <a href="features/places.es.md">
-        <picture>
-          <source media="(prefers-color-scheme: light)" srcset="assets/media/places-light-es-desktop.webp">
-          <img src="assets/media/places-dark-es-desktop.webp" alt="Casa">
-        </picture>
-      </a>
-      <br><sub><a href="features/places.es.md"><b>Casa</b></a>: cámaras, luces, cerraduras y clima en una pantalla</sub>
-    </td>
-    <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: light)" srcset="assets/media/router-light-es-desktop.webp">
         <img src="assets/media/router-dark-es-desktop.webp" alt="Router">
       </picture>
       <br><sub><b>Router</b>: respaldo entre líneas y redes separadas</sub>
     </td>
-  </tr>
-  <tr>
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: light)" srcset="assets/media/router-filter-light-es-desktop.webp">
@@ -220,6 +253,8 @@ Pantallas reales con datos de ejemplo.
       </picture>
       <br><sub><b>Sin anuncios</b>: Router bloquea anuncios y rastreadores para todos</sub>
     </td>
+  </tr>
+  <tr>
     <td width="50%" valign="top">
       <a href="features/automations.es.md">
         <picture>
@@ -236,15 +271,6 @@ Pantallas reales con datos de ejemplo.
 
 <table>
   <tr>
-    <td width="50%" valign="top">
-      <a href="features/game-servers.es.md">
-        <picture>
-          <source media="(prefers-color-scheme: light)" srcset="assets/media/games-light-es-desktop.webp">
-          <img src="assets/media/games-dark-es-desktop.webp" alt="Servidores de juegos">
-        </picture>
-      </a>
-      <br><sub><a href="features/game-servers.es.md"><b>Servidores de juegos</b></a>: Minecraft, ARK y FiveM en tus máquinas</sub>
-    </td>
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: light)" srcset="assets/media/arcade-light-es-desktop.webp">
@@ -280,15 +306,6 @@ Pantallas reales con datos de ejemplo.
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <a href="features/office.es.md">
-        <picture>
-          <source media="(prefers-color-scheme: light)" srcset="assets/media/office-light-es-desktop.webp">
-          <img src="assets/media/office-dark-es-desktop.webp" alt="Office">
-        </picture>
-      </a>
-      <br><sub><a href="features/office.es.md"><b>Office</b></a>: documentos, hojas, presentaciones y diagramas</sub>
-    </td>
-    <td width="50%" valign="top">
       <a href="features/calendar.es.md">
         <picture>
           <source media="(prefers-color-scheme: light)" srcset="assets/media/calendar-light-es-desktop.webp">
@@ -297,8 +314,6 @@ Pantallas reales con datos de ejemplo.
       </a>
       <br><sub><a href="features/calendar.es.md"><b>Calendario</b></a>: todos, sincronizados en ambos sentidos</sub>
     </td>
-  </tr>
-  <tr>
     <td width="50%" valign="top">
       <a href="features/notes.es.md">
         <picture>
@@ -308,6 +323,8 @@ Pantallas reales con datos de ejemplo.
       </a>
       <br><sub><a href="features/notes.es.md"><b>Notas</b></a>: tuyas y cuadernos de equipo</sub>
     </td>
+  </tr>
+  <tr>
     <td width="50%" valign="top">
       <a href="features/crm.es.md">
         <picture>
@@ -317,8 +334,6 @@ Pantallas reales con datos de ejemplo.
       </a>
       <br><sub><a href="features/crm.es.md"><b>CRM</b></a>: empresas, personas y ventas</sub>
     </td>
-  </tr>
-  <tr>
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: light)" srcset="assets/media/finance-light-es-desktop.webp">
@@ -326,6 +341,8 @@ Pantallas reales con datos de ejemplo.
       </picture>
       <br><sub><b>Finanzas</b>: cuentas, facturas, suscripciones y presupuestos</sub>
     </td>
+  </tr>
+  <tr>
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: light)" srcset="assets/media/hospitality-light-es-desktop.webp">
@@ -390,26 +407,23 @@ La guía completa (cada app, requisitos, uso y desarrollo) está en el
 
 Lo que Polaris sustituye, en tu propio hardware y con una sola cuenta:
 
-| Lo que usas hoy                                           | Lo que Polaris ejecuta en su lugar                                                                                                                                                                                                 |
-| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Railway, Render, Fly                                      | Despliegues desde un repositorio o una imagen, en sus servidores o en tus propias máquinas                                                                                                                                         |
-| Discord, Slack, WhatsApp, Telegram                        | Un solo chat: canales y servidores, mensajes directos, llamadas, reuniones, notas de voz, clips de pantalla                                                                                                                        |
-| GitHub Actions                                            | Los mismos workflows en tus propios runners, así un repositorio privado no gasta minutos                                                                                                                                           |
-| n8n                                                       | Automatizaciones en un lienzo: disparadores de Polaris, Lugares y webhooks, lógica, bucles, llamadas HTTP, código y pruebas                                                                                                        |
-| CodeRabbit                                                | Revisiones y agentes de código que se ejecutan aquí, con tus propias claves de modelo                                                                                                                                              |
-| Pterodactyl y un montón de scripts                        | Servidores de juegos (Minecraft, ARK y FiveM) con mundos, mods, recursos, jugadores y horarios                                                                                                                                     |
-| ClickUp, Jira, Linear                                     | Espacios, listas, tableros, sprints, objetivos, documentos y control de tiempo, o conecta tu Linear o Jira y mantén sus issues reflejadas, con el estado de vuelta                                                                 |
-| Google Calendar, Proton Calendar                          | Vistas de día a año, compartir y enlaces públicos, sincronización bidireccional con Google, Microsoft y cualquier servidor CalDAV, recordatorios, invitaciones y páginas de reserva donde otros eligen hueco                       |
-| Home Assistant, una app de cámaras                        | Lugares: cámaras con vista en directo, detecciones, clips y avisos, además de interruptores, enchufes, luces, cerraduras, aires acondicionados, purificadores y electrodomésticos LG de una docena de marcas, con automatizaciones |
-| La web de tu fabricante de NAS                            | Un explorador de archivos para todos tus NAS, con compartir y puntos de entrega                                                                                                                                                    |
-| Bitwarden, 1Password                                      | Una bóveda a la que pueden apuntar tus apps de Bitwarden, cifrada en el navegador                                                                                                                                                  |
-| El panel de Cloudflare                                    | Un firewall propio: reglas, bloqueos por país y red, defensas contra bots, baneos                                                                                                                                                  |
-| Una herramienta de backups y un cliente de bases de datos | Copias programadas con restauración, y Postgres, MySQL, MariaDB, MongoDB y Redis                                                                                                                                                   |
-| Google Analytics, Plausible                               | Analítica sin cookies para los sitios que alojas                                                                                                                                                                                   |
-| HubSpot                                                   | CRM: empresas, personas y ventas en curso                                                                                                                                                                                          |
-| Pi-hole, AdGuard Home                                     | Bloqueo de anuncios y rastreadores en toda la red, en Router                                                                                                                                                                       |
-| Statuspage, Instatus, Uptime Kuma                         | Avisos de caída y páginas de estado públicas                                                                                                                                                                                       |
-| ChatGPT                                                   | Polar: un asistente dentro de tus apps, con tus claves o tu plan                                                                                                                                                                   |
+| Lo que pagas hoy                           | Lo que Polaris ejecuta en su lugar                                                       |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| Plataformas de alojamiento de apps         | Despliegues desde un repositorio o una imagen, en tus máquinas o en un proveedor externo |
+| Chat de equipo, mensajería y reuniones     | Un solo chat: canales, mensajes directos, llamadas, reuniones, notas de voz y clips      |
+| Minutos de CI                              | Los mismos workflows en tus propios runners: un repositorio privado no gasta minutos     |
+| Servicios de automatización                | Automatizaciones en un lienzo: disparadores, lógica, bucles, llamadas HTTP y código      |
+| Revisión de código con IA                  | Revisiones y agentes de código que se ejecutan aquí, con tus claves de modelo            |
+| Hosting de servidores de juegos            | Servidores de Minecraft, ARK y FiveM con mundos, mods, jugadores y horarios              |
+| Gestores de proyectos                      | Listas, tableros, sprints, objetivos, documentos y control de tiempo                     |
+| Calendarios y reservas en la nube          | Sincronización en los dos sentidos, invitaciones, compartir y páginas de reserva         |
+| Apps de domótica y cámaras                 | Cámaras, luces, cerraduras, climatización y electrodomésticos en una pantalla            |
+| Almacenamiento en la nube y paneles de NAS | Un explorador para todo tu almacenamiento, con compartir                                 |
+| Suscripciones a gestores de claves         | Una bóveda cifrada en el navegador, que usan las apps de Bitwarden                       |
+| Firewall en el edge y bloqueadores DNS     | Un firewall para cada ruta y bloqueo de anuncios en toda la red                          |
+| Analítica web, disponibilidad y estado     | Analítica sin cookies, avisos de caída y páginas de estado públicas                      |
+| Un CRM                                     | Empresas, personas y ventas en curso                                                     |
+| Suscripciones a chats de IA                | Polar: un asistente dentro de tus apps, con tus claves o tu plan                         |
 
 ## Dónde funciona
 
@@ -426,8 +440,8 @@ La interfaz está en español e inglés, y cada cuenta elige la suya.
 | Servidor MCP para Claude, ChatGPT, Cursor, VS Code y otros clientes de IA               | Disponible ([configuración](connecting-ai-assistants.md))                                                                                                    |
 | CLI para desarrolladores (`plr`): despliegues, logs, reinicios                          | Disponible ([versiones](https://github.com/FJRG2007/polaris/releases?q=cli))                                                                                 |
 | Plugin de Stream Deck (app de Stream Deck, OpenDeck) y módulo de Bitfocus Companion     | Disponible ([Stream Deck](https://github.com/FJRG2007/polaris/releases?q=streamdeck), [Companion](https://github.com/FJRG2007/polaris/releases?q=companion)) |
-| App de escritorio para Windows, macOS y Linux                                           | Próximamente: en el repositorio, sin versión publicada                                                                                                       |
-| Apps para iOS y Android                                                                 | Próximamente                                                                                                                                                 |
+| App de escritorio para Windows, macOS y Linux | Disponible ([versiones](https://github.com/FJRG2007/polaris/releases?q=desktop)) |
+| App de Android, app de iPhone (sideload) y Polaris TV | Disponible ([móviles](features/mobile-install.md), [TV](features/polaris-tv-install.es.md)) |
 
 ## Todo se conecta
 
@@ -450,7 +464,7 @@ Los servicios con los que Polaris ya habla. Cada uno se activa desde la interfaz
 | <img src="assets/logos/steam.svg" width="28" height="28" alt="Steam" title="Steam"> <img src="assets/logos/epic-games.svg" width="28" height="28" alt="Epic Games" title="Epic Games"> <img src="assets/logos/minecraft.svg" width="28" height="28" alt="Minecraft" title="Minecraft"> <img src="assets/logos/discord.svg" width="28" height="28" alt="Discord" title="Discord">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | **Servidores de juegos**: los jugadores vinculan sus cuentas para que el servidor los reconozca                                                                                       |
 | <img src="assets/logos/spotify.svg" width="28" height="28" alt="Spotify" title="Spotify"> <img src="assets/logos/tenor.svg" width="28" height="28" alt="Tenor" title="Tenor"> <img src="assets/logos/giphy.svg" width="28" height="28" alt="GIPHY" title="GIPHY">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | **Chat**: escuchar juntos en Spotify, GIFs de Tenor y GIPHY, filtro de ruido de Krisp en llamadas                                                                                     |
 | <img src="assets/logos/virustotal.svg" width="28" height="28" alt="VirusTotal" title="VirusTotal"> <img src="assets/logos/criminal-ip.svg" width="28" height="28" alt="Criminal IP" title="Criminal IP">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | **Seguridad**: archivos subidos analizados por VirusTotal, direcciones maliciosas bloqueadas con Criminal IP o Dymo                                                                   |
-| <img src="assets/logos/bitwarden.svg" width="28" height="28" alt="Bitwarden" title="Bitwarden"> <img src="assets/logos/keepassxc.svg" width="28" height="28" alt="KeePassXC" title="KeePassXC"> <img src="assets/logos/vaultwarden.svg" width="28" height="28" alt="Vaultwarden" title="Vaultwarden">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | **Vault**: las apps y extensiones de Bitwarden apuntan a él, como lo harían a Vaultwarden; importa de Bitwarden, KeePass o cualquier CSV                                              |
+| <img src="assets/logos/bitwarden.svg" width="28" height="28" alt="Bitwarden" title="Bitwarden"> <img src="assets/logos/keepassxc.svg" width="28" height="28" alt="KeePassXC" title="KeePassXC"> <img src="assets/logos/vaultwarden.svg" width="28" height="28" alt="Vaultwarden" title="Vaultwarden">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | **Vault**: las apps y extensiones de Bitwarden apuntan a él; importa de Bitwarden, KeePass o cualquier CSV                                              |
 | <img src="assets/logos/obsidian.svg" width="28" height="28" alt="Obsidian" title="Obsidian">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | **Notas**: un vault de Obsidian, o cualquier carpeta de Markdown, importado con sus enlaces                                                                                           |
 | <img src="assets/logos/postgresql.svg" width="28" height="28" alt="PostgreSQL" title="PostgreSQL"> <img src="assets/logos/mysql.svg" width="28" height="28" alt="MySQL" title="MySQL"> <img src="assets/logos/mariadb.svg" width="28" height="28" alt="MariaDB" title="MariaDB"> <img src="assets/logos/mongodb.svg" width="28" height="28" alt="MongoDB" title="MongoDB"> <img src="assets/logos/redis.svg" width="28" height="28" alt="Redis" title="Redis">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | **Bases de datos**: desplegadas o externas, para explorar, consultar y respaldar                                                                                                      |
 
@@ -482,18 +496,18 @@ flowchart LR
 
 ## Incluido en cada app que despliegas
 
-Funciona con cualquier servicio que Polaris despliegue, sin SDK, agente ni cambios en el código de la app: se ejecuta en el edge o en el host.
+Funciona con cualquier servicio que Polaris despliegue, sin SDK, agente ni cambios en el código de la app.
 
-|                                                                                                                                                                                                                                                                                                                              | En lugar de                                         | Polaris                                                                                                                                                |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| <img src="assets/logos/google-analytics.svg" width="28" height="28" alt="Google Analytics" title="Google Analytics"> <img src="assets/logos/plausible.svg" width="28" height="28" alt="Plausible Analytics" title="Plausible Analytics"> <img src="assets/logos/umami.svg" width="28" height="28" alt="Umami" title="Umami"> | Google Analytics, Plausible, Umami                  | **Analytics** leída del log de accesos del edge, sin etiqueta script                                                                                   |
-| <img src="assets/logos/cloudflare.svg" width="28" height="28" alt="Cloudflare" title="Cloudflare">                                                                                                                                                                                                                           | Cloudflare WAF y Access                             | **Firewall** delante de cada ruta: reglas por país y red, defensa contra bots, detección de inyecciones, baneos y un muro de inicio de sesión opcional |
-| <img src="assets/logos/beekeeper-studio.svg" width="28" height="28" alt="Beekeeper Studio" title="Beekeeper Studio">                                                                                                                                                                                                         | Beekeeper Studio y otros clientes de bases de datos | **Bases de datos**: explorar y consultar Postgres, MySQL, MariaDB, MongoDB y Redis                                                                     |
-| <img src="assets/logos/uptime-kuma.svg" width="28" height="28" alt="Uptime Kuma" title="Uptime Kuma">                                                                                                                                                                                                                        | Uptime Kuma y otros monitores de disponibilidad     | **Watch**: cada dominio comprobado, y aviso si una caída se mantiene                                                                                   |
-| <img src="assets/logos/datadog.svg" width="28" height="28" alt="Datadog" title="Datadog">                                                                                                                                                                                                                                    | Datadog y otros agentes de métricas                 | **Métricas** de cada contenedor y servidor, leídas por SSH y Docker                                                                                    |
-| <img src="assets/logos/lets-encrypt.svg" width="28" height="28" alt="Let's Encrypt" title="Let's Encrypt">                                                                                                                                                                                                                   | Certbot                                             | **HTTPS**: certificados de Let's Encrypt emitidos y renovados para cada dominio público                                                                |
+| Tienes | Qué hace |
+| --- | --- |
+| **Analytics** | Visitas leídas del log de accesos del edge, sin etiqueta script |
+| **Firewall** | Reglas por país y red, defensa contra bots, detección de inyecciones, baneos y un muro de inicio de sesión opcional |
+| **Bases de datos** | Explorar y consultar Postgres, MySQL, MariaDB, MongoDB y Redis |
+| **Watch** | Cada dominio comprobado, y aviso si una caída se mantiene |
+| **Métricas** | CPU, memoria y más de cada contenedor y servidor |
+| **HTTPS** | Certificados de Let's Encrypt emitidos y renovados para cada dominio público |
 
-<img src="assets/logos/sentry.svg" width="20" height="20" alt="Sentry" title="Sentry"> El seguimiento de errores es la excepción: **Telemetry** recibe eventos del SDK de Sentry que tu app ya usa, así que el único cambio es el DSN.
+El seguimiento de errores es la excepción: **Telemetry** recibe eventos del SDK de Sentry que tu app ya usa, así que el único cambio es el DSN.
 
 ## Cómo funciona
 

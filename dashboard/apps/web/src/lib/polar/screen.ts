@@ -133,6 +133,7 @@ export const SCREEN_RECORDS: readonly ScreenRecord[] = [
     { route: "/office/p/[id]", kind: "office presentation", id: "id" },
     { route: "/office/s/[id]", kind: "office sheet", id: "id" },
     { route: "/polar/artifacts/[id]", kind: "polar code deliverable", id: "id" },
+    { route: "/polar/reviews/[id]", kind: "polar review board", id: "id" },
     { route: "/polar/shared/[id]", kind: "shared polar chat", id: "id" },
     { route: "/tasks/l/[listId]", kind: "task list", id: "listId" },
     { route: "/tasks/s/[spaceId]", kind: "task space", id: "spaceId" },

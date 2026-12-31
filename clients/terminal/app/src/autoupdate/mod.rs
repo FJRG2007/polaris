@@ -5,6 +5,8 @@ pub(crate) mod github;
 pub mod linux;
 #[cfg(target_os = "macos")]
 mod mac;
+#[cfg_attr(not(all(windows, feature = "release_bundle")), allow(dead_code))]
+mod pending;
 #[cfg(windows)]
 mod windows;
 
@@ -1057,7 +1059,12 @@ where
 pub fn cancel_relaunch(app: &mut AppContext) {
     let previous_status = RelaunchModel::handle(app).update(app, RelaunchModel::cancel_relaunch);
 
-    if previous_status == RelaunchStatus::Requested {
+    // A cancelled quit also leaves `Updating` behind, with no relaunch asked for.
+    let is_updating = matches!(
+        AutoupdateState::as_ref(app).stage,
+        AutoupdateStage::Updating { .. }
+    );
+    if previous_status == RelaunchStatus::Requested || is_updating {
         AutoupdateState::handle(app).update(app, |autoupdate_state, ctx| {
             autoupdate_state.set_unable_to_launch_state(
                 |new_version: VersionInfo, update_id: String| AutoupdateStage::UpdateReady {
@@ -1068,6 +1075,22 @@ pub fn cancel_relaunch(app: &mut AppContext) {
             );
         });
     }
+}
+
+/// Installs an update an earlier run downloaded and nobody applied. `true` when
+/// the installer is running and this process has to exit to let it.
+#[cfg(all(windows, feature = "release_bundle"))]
+pub(crate) fn apply_pending_on_launch() -> bool {
+    let Some(current) = ChannelState::app_version() else {
+        return false;
+    };
+    let Some(pending) = pending::take_for_launch(&pterm_core::paths::state_dir(), current) else {
+        return false;
+    };
+    log::info!("Installing the downloaded update to {}", pending.version);
+    windows::run_installer(&pending.installer)
+        .inspect_err(|e| log::warn!("Could not install the downloaded update: {e:#}"))
+        .is_ok()
 }
 
 pub fn spawn_child_if_necessary(app: &mut AppContext) {
@@ -1101,6 +1124,25 @@ pub fn spawn_child_if_necessary(app: &mut AppContext) {
                 });
             }
         }
+    }
+
+    #[cfg(all(windows, feature = "release_bundle"))]
+    if status == RelaunchStatus::None {
+        install_pending_on_quit(app);
+    }
+}
+
+/// `Updating` without a relaunch is a quit the person asked for, with an update
+/// downloaded: a logout or shutdown never gets that far.
+#[cfg(all(windows, feature = "release_bundle"))]
+fn install_pending_on_quit(app: &AppContext) {
+    if matches!(
+        AutoupdateState::as_ref(app).stage,
+        AutoupdateStage::Updating { .. }
+    ) && let Some(current) = ChannelState::app_version()
+        && let Err(e) = windows::install_after_quit(current)
+    {
+        log::warn!("Could not install the update on quit: {e:#}");
     }
 }
 

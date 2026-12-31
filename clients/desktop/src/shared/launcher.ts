@@ -16,6 +16,7 @@ export const LAUNCHER_CHANNELS = {
     hide: "launcher:hide",
     opened: "launcher:opened",
     hidden: "launcher:hidden",
+    refreshed: "launcher:refreshed",
     clearClipboard: "launcher:clear-clipboard",
     open: "launcher:open",
     plugins: "launcher:plugins",
@@ -84,6 +85,8 @@ export interface PolarisLauncher {
     onOpened(listener: (query: string) => void): void;
     /** The window was put away by main (it lost focus), not by the page. */
     onHidden(listener: () => void): void;
+    /** Something the last answer did not wait for has arrived (desktop 0.1.217): ask again for the same text. */
+    onRefreshed?(listener: () => void): void;
     /** The device plugins on this computer, as the main window's bridge answers them (the dashboard's palette only). */
     plugins(): Promise<unknown>;
     /** @deprecated `plugins` by its name before the rename, for hosts that predate it. */
@@ -145,8 +148,24 @@ export interface Searchable {
 const SCORE = { exact: 100, start: 80, word: 60, inside: 40, letters: 20, context: 10 } as const;
 
 /** Text as the launcher compares it: no accents, lowercase, one space between words. */
+/** The most names kept folded: every program and every index entry, with room to spare. */
+const NAMES_KEPT = 20_000;
+const foldedNames = new Map<string, string>();
+const nameWords = new Map<string, readonly string[]>();
+
+/** A derived form of a name, worked out once: the same few thousand names are scored on every keystroke. */
+function once<T>(memo: Map<string, T>, value: string, derive: (value: string) => T): T {
+    let found = memo.get(value);
+    if (found === undefined) {
+        if (memo.size >= NAMES_KEPT) memo.clear();
+        found = derive(value);
+        memo.set(value, found);
+    }
+    return found;
+}
+
 function folded(value: string): string {
-    return normalizeSearchText(value);
+    return once(foldedNames, value, normalizeSearchText);
 }
 
 /**
@@ -154,7 +173,11 @@ function folded(value: string): string {
  * them: after a space or a mark, a capital after a small letter
  * ("PowerShell"), and a run of digits ("Windows 11", "GTA5").
  */
-function wordStarts(name: string): string[] {
+function wordStarts(name: string): readonly string[] {
+    return once(nameWords, name, splitWords);
+}
+
+function splitWords(name: string): string[] {
     const spaced = name
         .replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2")
         .replace(/(\p{L})(\p{N})/gu, "$1 $2")
