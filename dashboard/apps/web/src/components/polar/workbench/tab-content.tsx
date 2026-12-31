@@ -3,13 +3,14 @@
 /** What one tab shows: a conversation, or a session's checkout seen some way. */
 
 import * as ui from "@polaris/ui";
+import { FileEditor } from "./file-editor";
 import { useSessionFeed } from "./session-feed";
 import { pickForSession, usePolarPane } from "./pane";
 import { PolarChat } from "@/components/polar/polar-panel";
 import type { TabTarget } from "@/lib/polar/workbench/layout";
 import { useCodeTheme } from "@/components/polar/polar-display";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { FileView, SessionPane } from "@/components/polar/polar-code-workspace";
+import { SessionPane } from "@/components/polar/polar-code-workspace";
 
 export function TabContent({ target, userName }: { target: TabTarget; userName: string | null }) {
     if (target.kind === "view" || target.kind === "file") return <SessionTab target={target} />;
@@ -40,7 +41,12 @@ function SessionTab({ target }: { target: Extract<TabTarget, { kind: "view" | "f
     return (
         <div data-code-theme={theme} className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
             {target.kind === "file" ? (
-                <FileView sessionId={sessionId} path={target.path} />
+                <FileEditor
+                    sessionId={sessionId}
+                    path={target.path}
+                    live={thread.session.live}
+                    stamp={JSON.stringify(thread.lastEdit ?? null)}
+                />
             ) : (
                 <div className="min-h-0 flex-1 overflow-hidden p-3">
                     <SessionPane

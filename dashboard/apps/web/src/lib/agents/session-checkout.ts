@@ -17,6 +17,7 @@ import { runInSession } from "./session-runtime";
 import { constants, gunzipSync } from "node:zlib";
 import type { SessionView } from "./session-service";
 import { parseStatus, type CheckoutStatus } from "./checkout-status";
+import { parseSearch, pathspecs, type FoundFile, type SearchInput } from "./checkout-search";
 
 /** Why nothing was done. The screen has a sentence for each. */
 export const CHECKOUT_PROBLEMS = [
@@ -39,6 +40,7 @@ export const CHECKOUT_PROBLEMS = [
     "dirty",
     "untracked",
     "protected",
+    "pattern",
     "denied",
     "failed"
 ] as const;
@@ -154,6 +156,28 @@ export async function deleteSessionPaths(session: SessionView, rawPaths: readonl
     return paths ? step(session, (workdir) => scripts.deleteScript(workdir, paths)) : no("path");
 }
 
+/** What a script packed after its marked line. Cut at the end when it is very
+ *  long: what came through is read. */
+function unpacked(after: string): Buffer {
+    return gunzipSync(Buffer.from(after, "base64"), { finishFlush: constants.Z_SYNC_FLUSH });
+}
+
+export async function searchSession(
+    session: SessionView,
+    input: SearchInput
+): Promise<CheckoutAnswer<{ files: FoundFile[]; cut: boolean }>> {
+    const specs = pathspecs(input.where);
+    const ran = await run(session, (workdir) => scripts.searchScript(workdir, { ...input, specs }), false);
+    if ("problem" in ran) return no(ran.problem);
+    const { word, rest, after } = ran.said;
+    if (word !== "found") return no(problemOf(word));
+    try {
+        return { ok: true, files: parseSearch(unpacked(after), input), cut: rest === "yes" };
+    } catch {
+        return no("unreachable");
+    }
+}
+
 export async function sessionGitStatus(
     session: SessionView
 ): Promise<CheckoutAnswer<{ status: CheckoutStatus }>> {
@@ -164,10 +188,7 @@ export async function sessionGitStatus(
     const [doing = "none", remote, total = "0"] = rest.split(" ");
     let text: string;
     try {
-        // Cut at the end when the list is very long: what came through is read.
-        text = gunzipSync(Buffer.from(after, "base64"), {
-            finishFlush: constants.Z_SYNC_FLUSH
-        }).toString("utf8");
+        text = unpacked(after).toString("utf8");
     } catch {
         return no("unreachable");
     }

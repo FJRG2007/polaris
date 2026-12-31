@@ -18,20 +18,24 @@ interface Folder {
 
 const byName = new Intl.Collator("en", { numeric: true, sensitivity: "base" }).compare;
 
-export function treeOf(paths: readonly string[]): Folder {
+/** `empty` names folders with no file in them, which a list of files cannot. */
+export function treeOf(paths: readonly string[], empty: readonly string[] = []): Folder {
     const root: Folder = { folders: new Map(), files: [] };
-    for (const path of paths) {
-        const parts = path.split("/").filter(Boolean);
-        const name = parts.pop();
-        if (!name) continue;
+    const folderAt = (parts: readonly string[]): Folder => {
         let at = root;
         for (const part of parts) {
             let next = at.folders.get(part);
             if (!next) at.folders.set(part, (next = { folders: new Map(), files: [] }));
             at = next;
         }
-        at.files.push(name);
+        return at;
+    };
+    for (const path of paths) {
+        const parts = path.split("/").filter(Boolean);
+        const name = parts.pop();
+        if (name) folderAt(parts).files.push(name);
     }
+    for (const path of empty) folderAt(path.split("/").filter(Boolean));
     return root;
 }
 
