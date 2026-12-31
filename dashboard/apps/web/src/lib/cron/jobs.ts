@@ -998,12 +998,15 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
     },
     {
         key: "registry-logins",
-        // Hourly, for logins last tried over a day ago and tokens about to expire.
+        // Hourly, for logins last tried over a day ago and tokens about to expire, and
+        // for servers that do not have the Docker Hub mirror yet.
         everyMs: 60 * MINUTE,
         // Leased, so nobody is told twice about the same login.
         leaseMs: 60 * MINUTE,
-        run: async () =>
-            (await import("@/lib/registries/registry-health")).sweepRegistryLogins()
+        run: async () => ({
+            ...(await (await import("@/lib/registries/registry-health")).sweepRegistryLogins()),
+            mirrors: await (await import("@/lib/registries/mirror")).sweepMirror()
+        })
     },
     {
         key: "app-updates",

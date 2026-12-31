@@ -466,6 +466,7 @@
     "deploy.project.visibility": "Changed a project's visibility",
     "deploy.project.webhook.add": "Added a project webhook",
     "deploy.registry.delete": "Removed a registry",
+    "deploy.registry.mirror": "Changed the Docker Hub mirror",
     "deploy.registry.save": "Saved a registry",
     "deploy.share.open": "Opened a share link to an app",
     "deploy.share.stop": "Closed a share link to an app",

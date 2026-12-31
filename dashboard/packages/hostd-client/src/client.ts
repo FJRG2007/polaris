@@ -308,8 +308,15 @@ export class HostdClient {
             | "reserve-off"
             | "watchdog-on"
             | "watchdog-off"
-            | "disk-repair",
-        target: { package?: string; version?: string; apply?: string; ports?: string[] } = {}
+            | "disk-repair"
+            | "mirror-set",
+        target: {
+            package?: string;
+            version?: string;
+            apply?: string;
+            ports?: string[];
+            mirror?: string;
+        } = {}
     ): Promise<{ exitCode: number; output: string } | "busy" | "timeout" | null> {
         const response = await this.call(
             "POST",
@@ -323,7 +330,8 @@ export class HostdClient {
                 action.startsWith("package") ||
                 action.startsWith("firewall-") ||
                 action.startsWith("ssh-") ||
-                action.startsWith("reserve-"))
+                action.startsWith("reserve-") ||
+                action.startsWith("mirror-"))
         )
             return null;
         if (response.status === 409) return "busy";
