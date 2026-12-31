@@ -170,6 +170,7 @@ import {
     estimateTokens,
     contextWindowOf,
     compactBeforeSending,
+    outgrownSend,
     sendableMessages,
     summaryOf
 } from "@/lib/polar/compaction";
@@ -1983,6 +1984,7 @@ export function PolarChat({
             draft: estimateTokens(message && "text" in message ? (message.text ?? "") : ""),
             window: windowOf(providers, live.current.choice),
             enabled: display.autoCompact,
+            outgrown: outgrownSend(chat.messages),
             compact: () => compact(null, true),
             send: () => chat.sendMessage(withScreen(message))
         });
