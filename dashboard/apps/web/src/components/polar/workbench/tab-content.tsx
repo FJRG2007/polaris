@@ -5,6 +5,7 @@
 import * as ui from "@polaris/ui";
 import { FileEditor } from "./file-editor";
 import { useSessionFeed } from "./session-feed";
+import { AgentPage } from "@/components/polar/agents-bench/agent-page";
 import { pickForSession, usePolarPane } from "./pane";
 import { PolarChat } from "@/components/polar/polar-panel";
 import type { TabTarget } from "@/lib/polar/workbench/layout";
@@ -14,6 +15,7 @@ import { SessionPane } from "@/components/polar/polar-code-workspace";
 
 export function TabContent({ target, userName }: { target: TabTarget; userName: string | null }) {
     if (target.kind === "view" || target.kind === "file") return <SessionTab target={target} />;
+    if (target.kind === "agent") return <AgentPage agentId={target.agentId} />;
     return <PolarChat fullPage userName={userName} />;
 }
 
