@@ -211,7 +211,8 @@ function TrustDialog({
     const parsed = ciRuleSchema.safeParse({ projectId, provider, ...draft });
     const typed = draft.repository.trim();
     // Said once a whole name is there: half of one is unfinished, not wrong.
-    const wrong = typed.includes("/") && !typed.endsWith("/") && !parsed.success;
+    const path = typed.replace(/^https?:\/{0,2}[^/]*\/?|^(?:www\.)?git(?:hub|lab)\.com\/?/i, "");
+    const wrong = /\/[^/]/.test(path) && !parsed.success;
     const found = ciRepository(provider, typed, draft.address);
 
     function submit() {

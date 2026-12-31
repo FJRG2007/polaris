@@ -9,12 +9,13 @@
 import { z } from "zod";
 import { CliError } from "./errors.js";
 import { call, type Fetch } from "./api.js";
+import type { Host } from "./paths.js";
 
 const issuedSchema = z.object({ token: z.string().min(1) });
 const githubSchema = z.object({ value: z.string().min(1) });
 const TIMEOUT_MS = 20_000;
 
-async function identityOf(project: string, env: NodeJS.ProcessEnv, doFetch: Fetch): Promise<string> {
+async function identityOf(project: string, env: Host["env"], doFetch: Fetch): Promise<string> {
     if (env.POLARIS_ID_TOKEN) return env.POLARIS_ID_TOKEN;
     const address = env.ACTIONS_ID_TOKEN_REQUEST_URL;
     const bearer = env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
@@ -41,7 +42,7 @@ async function identityOf(project: string, env: NodeJS.ProcessEnv, doFetch: Fetc
 export async function ciToken(
     url: string,
     project: string,
-    env: NodeJS.ProcessEnv,
+    env: Host["env"],
     doFetch: Fetch
 ): Promise<string> {
     const token = await identityOf(project, env, doFetch);

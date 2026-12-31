@@ -66,7 +66,7 @@
         "@polaris/messaging": "0.1.0",
         "@polaris/pptx": "*",
         "@polaris/pptx-render": "*",
-        "@polaris/sdk": "0.1.0",
+        "@polaris/sdk": "0.2.0",
         "@polaris/ssh": "0.1.0",
         "@polaris/storage": "0.1.0",
         "@polaris/ui": "0.1.0",
