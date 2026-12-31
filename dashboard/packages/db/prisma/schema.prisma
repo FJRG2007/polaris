@@ -349,6 +349,7 @@ model User {
     vpnProfiles         VpnProfile[]
     vpnProxyUsage       VpnProxyUsage[]
     apiKeys             ApiKey[]
+    ciRules DeployCiRule[]
     blockedDevices      BlockedDevice[]
     oauthGrants         OAuthGrant[]
     twoFactors          TwoFactor[]
@@ -1989,8 +1990,12 @@ model ApiKey {
     clientHost        String?
     signedInIp        String?
     pinToAddress      Boolean?
+    // Set on the short-lived key a pipeline was given for its signed identity.
+    // Listed nowhere: the rule is what is shown, and removing it ends them.
+    ciRuleId          String?   @db.Uuid
     createdAt         DateTime  @default(now())
 
+    ciRule  DeployCiRule?       @relation(fields: [ciRuleId], references: [id], onDelete: Cascade)
     user    User                @relation(fields: [userId], references: [id], onDelete: Cascade)
     project Project?            @relation(fields: [projectId], references: [id], onDelete: Cascade)
     groups  ApiKeyAccessGroup[]
@@ -2007,6 +2012,41 @@ model ApiKey {
     @@index([userId])
     @@index([userId, kind])
     @@index([projectId])
+    @@index([ciRuleId, expiresAt])
+}
+
+/// A repository whose pipelines may deploy a project without a stored key: the job
+/// shows the identity its CI signed for it and gets a key that lasts minutes
+/// (lib/deploy/ci). The key acts as whoever made the rule, in this project only.
+model DeployCiRule {
+    id           String    @id @default(uuid(7)) @db.Uuid
+    projectId    String    @db.Uuid
+    userId       String    @db.Uuid
+    /// github | gitlab
+    provider     String
+    /// Who signs the identities, as they name themselves.
+    issuer       String
+    /// The server's address, `https://github.com`.
+    base         String
+    /// `owner/name`, lower-cased.
+    repository   String
+    /// The repository's own id, learned the first time it is used: a deleted
+    /// repository's name can be taken by somebody else, its id cannot.
+    repositoryId String?
+    /// Empty: any branch or tag.
+    branch       String    @default("")
+    /// The CI's own environment the job has to run in. Empty: any or none.
+    environment  String    @default("")
+    lastUsedAt   DateTime?
+    lastRef      String?
+    createdAt    DateTime  @default(now())
+
+    project Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+    user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+    keys    ApiKey[]
+
+    @@unique([projectId, base, repository, branch, environment])
+    @@index([userId])
 }
 
 /// A change asked for with an `Idempotency-Key`, and what it was answered, so the
@@ -5965,6 +6005,7 @@ model Project {
     members      ProjectMember[]
     webhooks     ProjectWebhook[]
     tokens       ApiKey[]
+    ciRules DeployCiRule[]
     telemetry    TelemetryProject[]
     promotions   EnvironmentPromotion[]
     automations  DeployAutomation[]

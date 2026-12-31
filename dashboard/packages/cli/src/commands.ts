@@ -443,7 +443,8 @@ function helpLines(group: Group): string[] {
 const FOOTER = `SERVICE is project/service, project/environment/service, or its id.
 --json prints read commands as JSON. --profile (or POLARIS_PROFILE) picks a
 profile for one command. POLARIS_TOKEN with POLARIS_URL uses an API key instead
-of a sign-in, for CI.
+of a sign-in, for CI. POLARIS_PROJECT with POLARIS_URL needs no key at all: a
+job of a repository the project trusts signs in as itself.
 `;
 
 /** The help, grouped by noun; one group's alone when `group` is given. */

@@ -507,5 +507,12 @@
         "missing": "That template is no longer there.",
         "notYours": "Only who saved it or the project's owner can delete it.",
         "failed": "That did not work. Try again."
+    },
+    "ci": {
+        "loadFailed": "Could not read the trusted repositories",
+        "saveFailed": "Could not add the repository",
+        "removeFailed": "Could not remove the repository",
+        "checkDetails": "Check what you typed",
+        "exists": "That repository is already trusted with the same branch and environment."
     }
 }

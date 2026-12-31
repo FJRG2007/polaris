@@ -525,7 +525,7 @@ export interface ProjectTokenView {
 
 export async function listProjectTokens(projectId: string): Promise<ProjectTokenView[]> {
     const rows = await prisma.apiKey.findMany({
-        where: { projectId },
+        where: { projectId, ciRuleId: null },
         orderBy: { createdAt: "desc" },
         select: {
             id: true,

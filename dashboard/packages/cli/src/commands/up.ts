@@ -16,7 +16,7 @@ import { fancy, spinning } from "../ui.js";
 import { answer, send } from "../api.js";
 import { folderFiles, zipFolder } from "../folder.js";
 import { requireSession, type Context } from "../context.js";
-import { followBuild, refOf, resolveService } from "./deploy.js";
+import { followToEnd, refOf, resolveService } from "./deploy.js";
 
 const TRIES = 3;
 const PAUSE_MS = 2_000;
@@ -86,7 +86,7 @@ export async function up(
         : await upload();
     if (flags.json) return printJson(context.io, { deploymentId, files });
     if (!ui) line(context.io, `Deploying ${files} files to ${refOf(found)}: deployment ${deploymentId}.`);
-    if (flags.follow) return followBuild(context, session, deploymentId);
+    if (flags.follow) return followToEnd(context, session, deploymentId);
     const watch = `Watch it with plr deployment logs ${deploymentId} --follow`;
     if (ui) ui.outro(watch);
     else line(context.io, watch);

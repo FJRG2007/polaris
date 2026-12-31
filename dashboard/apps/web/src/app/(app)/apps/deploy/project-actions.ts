@@ -37,6 +37,7 @@ import {
 } from "@/lib/deploy-volume-service";
 import {
     accessCan,
+    accessCanChangeByApi,
     accessInEnvironment,
     requireApplicationAccess,
     requireEnvironmentAccess,
@@ -69,13 +70,6 @@ import {
 } from "@polaris/core";
 
 const DEPLOY_PATH = "/apps/deploy";
-
-/** What a token that may change things can do through the Deploy API. */
-const TOKEN_CHANGE_CAPABILITIES: readonly ProjectCapability[] = [
-    "deploy.run",
-    "variables.write",
-    "domains.manage"
-];
 
 /** The one shape every action here answers with, so a caller never has to guess
  *  whether a missing `error` means success or a field it forgot to read. */
@@ -395,14 +389,8 @@ export async function createProjectTokenAction(
         );
         // A token acts with its minter's access and never more, so one that may
         // change things is only minted by somebody who can change something here.
-        if (
-            parsed.data.canManage &&
-            !TOKEN_CHANGE_CAPABILITIES.some((can) => accessCan(access, can))
-        ) {
-            return {
-                error: await reply("tokens.beyondYourAccess")
-            };
-        }
+        if (parsed.data.canManage && !accessCanChangeByApi(access))
+            return { error: await reply("tokens.beyondYourAccess") };
         const created = await projectService.createProjectToken({
             ...parsed.data,
             minterId: user.id

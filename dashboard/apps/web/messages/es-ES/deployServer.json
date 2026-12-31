@@ -507,5 +507,12 @@
         "missing": "Esa plantilla ya no está.",
         "notYours": "Solo puede borrarla quien la guardó o el dueño del proyecto.",
         "failed": "No ha funcionado. Inténtalo de nuevo."
+    },
+    "ci": {
+        "loadFailed": "No se han podido leer los repositorios",
+        "saveFailed": "No se pudo añadir el repositorio",
+        "removeFailed": "No se pudo quitar el repositorio",
+        "checkDetails": "Revisa lo que has escrito",
+        "exists": "Ya confías en ese repositorio con la misma rama y el mismo entorno."
     }
 }

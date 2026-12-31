@@ -282,7 +282,7 @@ export async function followBuild(
     context: Context,
     session: Session,
     deploymentId: string
-): Promise<void> {
+): Promise<string | null> {
     const response = await send(
         session.connection,
         "GET",
@@ -306,10 +306,37 @@ export async function followBuild(
             `Polaris sent no log for ${deploymentId}. Read it with plr deployment logs ${deploymentId}.`
         );
     const decoder = new TextDecoder();
+    let end = "";
+    const show = (text: string) => {
+        context.io.out(text);
+        end = `${end}${text}`.slice(-200);
+    };
     for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
-        context.io.out(decoder.decode(chunk, { stream: true }));
+        show(decoder.decode(chunk, { stream: true }));
     }
-    context.io.out(decoder.decode());
+    show(decoder.decode());
+    return /\[polaris\] deployment (\w+)\s*$/.exec(end)?.[1] ?? null;
+}
+
+/** The states a deployment ends in without having been put in service. */
+const NOT_DEPLOYED = new Set(["failed", "cancelled", "rolled_back", "gone"]);
+
+/**
+ * Follow a deployment this command started, and fail when it does: in a CI job the
+ * exit code is all anybody looks at.
+ */
+export async function followToEnd(
+    context: Context,
+    session: Session,
+    deploymentId: string
+): Promise<void> {
+    const status = await followBuild(context, session, deploymentId);
+    if (status === null)
+        throw new CliError(
+            `The log of ${deploymentId} ended before the deployment did. Read it with plr deployment logs ${deploymentId}.`
+        );
+    if (NOT_DEPLOYED.has(status))
+        throw new CliError(`Deployment ${deploymentId} was not put in service: ${status.replace("_", " ")}.`);
 }
 
 export async function buildLog(
@@ -320,7 +347,10 @@ export async function buildLog(
     if (!deploymentId)
         throw usage("Name a deployment id; plr deployment list <service> lists them.");
     const session = await requireSession(context, flags);
-    if (flags.follow) return followBuild(context, session, deploymentId);
+    if (flags.follow) {
+        await followBuild(context, session, deploymentId);
+        return;
+    }
     const found = await call(
         session.connection,
         "GET",
@@ -361,7 +391,7 @@ export async function deploy(
         );
         if (flags.follow) {
             ui.info("Build log:");
-            return followBuild(context, session, deploymentId);
+            return followToEnd(context, session, deploymentId);
         }
         ui.outro(`Watch it with plr deployment logs ${deploymentId} --follow`);
         return;
@@ -370,7 +400,7 @@ export async function deploy(
     const { deploymentId } = await startDeploy(context, session, found);
     if (flags.json) return printJson(context.io, { deploymentId });
     line(context.io, `Deploying ${refOf(found)}: deployment ${deploymentId}.`);
-    if (flags.follow) return followBuild(context, session, deploymentId);
+    if (flags.follow) return followToEnd(context, session, deploymentId);
     line(context.io, `Watch it with plr deployment logs ${deploymentId} --follow`);
 }
 

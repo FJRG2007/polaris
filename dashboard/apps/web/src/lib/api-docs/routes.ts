@@ -48,6 +48,8 @@ export interface DocumentedRoute {
     tag: "Account" | "Deploy" | "MCP" | "Polar" | "Alerts" | "Analytics" | "Email";
     /** Authenticated by an alert address's secret rather than an API key. */
     topicSecret?: true;
+    /** Takes no key: what is sent proves who is calling. */
+    ownIdentity?: true;
     summary: string;
     description?: string;
     /** Changes something, and counts against the stricter rate limit. */
@@ -628,6 +630,24 @@ export const DOCUMENTED_ROUTES: readonly DocumentedRoute[] = [
             }
         },
         responses: { 202: accepted(z.object({ deploymentId: z.string() }).passthrough()) }
+    },
+    {
+        method: "POST",
+        path: "/api/v1/deploy/ci-token",
+        file: "api/v1/deploy/ci-token/route.ts",
+        tag: "Deploy",
+        ownIdentity: true,
+        summary: "Exchange a pipeline's identity for a key",
+        description:
+            "The identity GitHub Actions or GitLab CI signed for the job, addressed to polaris-deploy: and the project's id. The repository has to be trusted in the project's tokens. The key deploys that project for half an hour. No API key is needed.",
+        changes: true,
+        body: schemas.ciTokenSchema,
+        responses: {
+            201: {
+                description: "Created",
+                schema: z.object({ token: z.string(), expiresAt: z.string(), projectId: z.string() })
+            }
+        }
     },
     {
         method: "POST",

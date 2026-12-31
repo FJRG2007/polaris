@@ -102,6 +102,14 @@ export function accessCan(access: ProjectAccess, capability: ProjectCapability):
     return access.capabilities.includes(capability);
 }
 
+/** What a key can change through the Deploy API. */
+const API_CHANGES: readonly ProjectCapability[] = ["deploy.run", "variables.write", "domains.manage"];
+
+/** Whether a key made by this person could change anything here. */
+export function accessCanChangeByApi(access: ProjectAccess): boolean {
+    return API_CHANGES.some((capability) => accessCan(access, capability));
+}
+
 /** True when the access reaches this environment at all. */
 export function accessInEnvironment(access: ProjectAccess, environmentId: string): boolean {
     return access.environmentIds === null || access.environmentIds.includes(environmentId);

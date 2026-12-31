@@ -1096,6 +1096,10 @@
                     "params": {
                         "id": "The id the webhook or the list gave"
                     }
+                },
+                "postDeployCiToken": {
+                    "summary": "Exchange a pipeline's identity for a key",
+                    "description": "The identity GitHub Actions or GitLab CI signed for the job, addressed to polaris-deploy: and the project's id. The repository has to be trusted in the project's tokens. The key deploys that project for half an hour. No API key is needed."
                 }
             }
         },

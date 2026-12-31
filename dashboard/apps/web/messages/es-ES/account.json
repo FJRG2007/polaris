@@ -1096,6 +1096,10 @@
                     "params": {
                         "id": "El id que dio el webhook o la lista"
                     }
+                },
+                "postDeployCiToken": {
+                    "summary": "Cambiar la identidad de un pipeline por una clave",
+                    "description": "La identidad que GitHub Actions o GitLab CI firmó para el trabajo, dirigida a polaris-deploy: y el id del proyecto. El repositorio tiene que ser de confianza en los tokens del proyecto. La clave despliega ese proyecto durante media hora. No hace falta clave de API."
                 }
             }
         },

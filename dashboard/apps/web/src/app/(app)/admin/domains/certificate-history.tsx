@@ -48,7 +48,7 @@ export function CertificateHistory() {
                 getKey={(order) => order.id}
                 noMatch={t("domains.certHistory.noMatch")}
                 empty={
-                    <p className="rounded-lg border border-border px-3 py-8 text-center text-[0.8125rem] text-muted-foreground">
+                    <p className={ui.cn(ui.settingType.body, "rounded-lg border border-border px-3 py-8 text-center text-muted-foreground")}>
                         {t("domains.certHistory.empty")}
                     </p>
                 }
@@ -66,12 +66,12 @@ export function CertificateHistory() {
                                 >
                                     *.{order.domain}
                                 </span>
-                                <span className="block truncate text-xs text-muted-foreground sm:hidden">
+                                <span className={ui.cn(ui.settingType.hint, "block truncate sm:hidden")}>
                                     {format.dateTime(order.startedAt)}
                                 </span>
                                 {order.detail ? (
                                     <span
-                                        className="block truncate text-xs text-muted-foreground"
+                                        className={ui.cn(ui.settingType.hint, "block truncate")}
                                         title={order.detail}
                                     >
                                         {order.detail}
@@ -83,7 +83,8 @@ export function CertificateHistory() {
                         <td
                             className={ui.cn(
                                 paged.CELL,
-                                "hidden whitespace-nowrap text-xs text-muted-foreground sm:table-cell"
+                                ui.settingType.small,
+                                "hidden whitespace-nowrap text-muted-foreground sm:table-cell"
                             )}
                         >
                             {format.dateTime(order.startedAt)}
@@ -101,19 +102,19 @@ export function CertificateHistory() {
                             <ui.DialogHeader>
                                 <ui.DialogTitle className="break-words">*.{open.domain}</ui.DialogTitle>
                             </ui.DialogHeader>
-                            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                            <div className={ui.cn(ui.settingType.hint, "flex flex-wrap items-center gap-2")}>
                                 {status(open)}
                                 {open.expiresAt
                                     ? t("domains.certHistory.validUntil", { when: format.date(open.expiresAt) })
                                     : null}
                             </div>
-                            <ol className="flex flex-col gap-2 text-[0.8125rem]">
+                            <ol className={ui.cn(ui.settingType.body, "flex flex-col gap-2")}>
                                 {open.steps.map((entry, index) => (
                                     <li key={index} className="flex min-w-0 flex-wrap justify-between gap-x-4">
                                         <span className="min-w-0 flex-[1_1_14rem] text-foreground [overflow-wrap:anywhere]">
                                             {t(`domains.certHistory.steps.${entry.step}`, { name: entry.name ?? "" })}
                                         </span>
-                                        <span className="text-xs text-muted-foreground tabular-nums">
+                                        <span className={ui.cn(ui.settingType.hint, "tabular-nums")}>
                                             {format.dateTime(entry.at)}
                                         </span>
                                     </li>
@@ -123,14 +124,14 @@ export function CertificateHistory() {
                                         <span className="min-w-0 flex-[1_1_14rem] text-foreground [overflow-wrap:anywhere]">
                                             {open.detail ?? t("domains.certHistory.done")}
                                         </span>
-                                        <span className="text-xs text-muted-foreground tabular-nums">
+                                        <span className={ui.cn(ui.settingType.hint, "tabular-nums")}>
                                             {format.dateTime(open.finishedAt)}
                                         </span>
                                     </li>
                                 ) : null}
                             </ol>
                             {open.status === "cut" ? (
-                                <p className="text-[0.8125rem] text-muted-foreground">
+                                <p className={ui.cn(ui.settingType.body, "text-muted-foreground")}>
                                     {t("domains.certHistory.cutHint")}
                                 </p>
                             ) : null}
