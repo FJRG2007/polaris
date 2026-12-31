@@ -131,6 +131,8 @@ import { polarWeatherTools } from "@/lib/polar/weather";
 import { polarRepoTools } from "@/lib/polar/code-host-tools";
 import { BROWSER_TOOL, isBrowserTool } from "@/lib/polar/browser-steps";
 import { browserApprovalFor, polarBrowserTools } from "@/lib/polar/browser-tools";
+import { signInOffered } from "@/lib/polar/sign-in-switch";
+import { CHAT_ASKER, polarSignInTools, SIGN_IN_TOOL } from "@/lib/polar/sign-in-tool";
 import { aboutRepository } from "@/lib/polar/code-host";
 import { codeTaskPrompt, polarCodeTaskSchema } from "@/lib/polar/code-task";
 import {
@@ -483,6 +485,7 @@ export async function POST(request: Request): Promise<Response> {
             ...weatherTools,
             ...repoTools,
             ...browserTools,
+            ...polarSignInTools(user.id, { asker: CHAT_ASKER, blocked: [] }),
             ...askTools,
             ...serverTools,
             ...NATIVE_SEARCH_STAND_INS,
@@ -767,6 +770,17 @@ export async function POST(request: Request): Promise<Response> {
     const permissions = await permissionState(user.id);
     const gateRules: DomainRule[] = [...permissions.rules];
     const gate = { ...permissions, rules: gateRules };
+    // Signing in with the vault, unless switched off for this mode. The
+    // extension asks the person in its own window whatever the mode says.
+    const signInOn = browserOffered && (await signInOffered(user.id, permissions.mode));
+    const signInTools = signInOn
+        ? polarSignInTools(user.id, {
+              asker: agent ? { kind: "agent", id: agent.id, name: agent.name } : CHAT_ASKER,
+              blocked: gateRules
+                  .filter((rule) => rule.effect === "deny")
+                  .map((rule) => rule.pattern)
+          })
+        : {};
     const tools = withAgentRules(
         {
             ...screenTools,
@@ -787,6 +801,7 @@ export async function POST(request: Request): Promise<Response> {
                           agentAllows(BROWSER_TOOL, input, agentRules)
                   )
                 : {}),
+            ...signInTools,
             ...Object.fromEntries(
                 offeredConnectors.map((name) => [name, connectorSet.tools[name]!])
             ),
@@ -858,7 +873,8 @@ export async function POST(request: Request): Promise<Response> {
             ...Object.keys(webTools),
             ...Object.keys(weatherTools),
             ...Object.keys(repoTools),
-            ...Object.keys(browserTools)
+            ...Object.keys(browserTools),
+            SIGN_IN_TOOL
         ]),
         active: (found) => activeFor(found),
         resolve: async (type) => {
@@ -919,6 +935,7 @@ export async function POST(request: Request): Promise<Response> {
         ...Object.keys(web && !automationChat ? weatherTools : {}),
         ...(repoOffered ? Object.keys(repoTools) : []),
         ...(browserOffered ? [BROWSER_TOOL] : []),
+        ...(SIGN_IN_TOOL in tools ? [SIGN_IN_TOOL] : []),
         // Skills are listed in the system prompt, so the tool that reads them goes with it.
         ...(USE_SKILL in skillTools ? [USE_SKILL] : []),
         ...(TASK_TOOL in taskTools ? [TASK_TOOL] : []),

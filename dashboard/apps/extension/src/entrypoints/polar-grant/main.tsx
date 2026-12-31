@@ -54,7 +54,7 @@ function Unlock({ id, site }: { id: string; site: string }): React.JSX.Element {
     return (
         <form
             className="stack"
-            style={{ padding: 16, gap: 12 }}
+            style={{ padding: 16, gap: 12, display: "flex", flexDirection: "column" }}
             onSubmit={(event) => {
                 event.preventDefault();
                 if (password && !busy) void unlock();
@@ -63,7 +63,7 @@ function Unlock({ id, site }: { id: string; site: string }): React.JSX.Element {
             <h1 className="strong" style={{ fontSize: 15, margin: 0, overflowWrap: "anywhere" }}>
                 {t("polar.signInUnlock", { site })}
             </h1>
-            <label className="stack small" style={{ gap: 4 }}>
+            <label className="small" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                 {t("polar.signInPassword")}
                 <input
                     type="password"

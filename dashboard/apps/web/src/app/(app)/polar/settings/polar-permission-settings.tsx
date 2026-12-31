@@ -49,6 +49,8 @@ interface View {
     cap: perm.PermissionMode;
     categories: perm.AutoCategory[];
     rules: Rule[];
+    /** Modes in which Polar may not sign in with the vault. */
+    signInOff?: perm.PermissionMode[];
 }
 
 export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boolean }) {
@@ -75,7 +77,7 @@ export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boole
         };
     }, [attempt]);
 
-    async function patch(change: Partial<Pick<View, "mode" | "categories">>) {
+    async function patch(change: Partial<Pick<View, "mode" | "categories" | "signInOff">>) {
         if (!view) return;
         const before = view;
         setFailed(null);
@@ -250,6 +252,46 @@ export function PolarPermissionSettings({ readOnly = false }: { readOnly?: boole
                                                 />
                                                 <span className="min-w-0 break-words">
                                                     {t(`permissionMode.categories.${category}`)}
+                                                </span>
+                                            </label>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        </div>
+                        <div className="flex flex-col gap-2">
+                            <div className="min-w-0">
+                                <p className={cn(settingType.body, "font-medium")}>
+                                    {t("permissionMode.signInTitle")}
+                                </p>
+                                <p className={settingType.hint}>{t("permissionMode.signInHint")}</p>
+                            </div>
+                            <ul className="flex flex-wrap gap-x-6 gap-y-2">
+                                {perm.PERMISSION_MODES.map((mode) => {
+                                    const off = view.signInOff ?? [];
+                                    return (
+                                        <li key={mode} className="min-w-0">
+                                            <label
+                                                className={cn(
+                                                    settingType.body,
+                                                    "flex min-w-0 items-center gap-2"
+                                                )}
+                                            >
+                                                <Checkbox
+                                                    checked={!off.includes(mode)}
+                                                    disabled={readOnly}
+                                                    onChange={(event) =>
+                                                        void patch({
+                                                            signInOff: event.target.checked
+                                                                ? off.filter(
+                                                                      (entry) => entry !== mode
+                                                                  )
+                                                                : [...off, mode]
+                                                        })
+                                                    }
+                                                />
+                                                <span className="min-w-0 break-words">
+                                                    {t(`permissionMode.modes.${mode}`)}
                                                 </span>
                                             </label>
                                         </li>

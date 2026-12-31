@@ -20846,6 +20846,8 @@ model PolarPreference {
     // The kinds of step that run without a card in any mode: read_web,
     // open_browser, file_read, file_write, run_commands, send_messages.
     autoApprove    String[] @default([])
+    // Permission modes in which Polar may not sign in with the vault.
+    signInOff      String[] @default([])
     updatedAt      DateTime @updatedAt
 }
 

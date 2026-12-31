@@ -457,6 +457,8 @@
         "batchDeny": "Deny all"
     },
     "permissionMode": {
+        "signInTitle": "Sign in with your vault",
+        "signInHint": "Modes where Polar may sign in. Your browser still asks you first.",
         "label": "Permission mode",
         "switch": "Change permission mode (Shift+Tab)",
         "modes": {
@@ -1001,6 +1003,7 @@
             "hooks": "Hooks"
         },
         "browserSites": {
+            "signsIn": "Signs in",
             "title": "Your browser",
             "intro": "Sites Polar may use in your browser without asking. It asks before any other site.",
             "empty": "No site yet. Polar asks the first time it needs one.",
@@ -1865,6 +1868,8 @@
         "snowballing": "Snowballing"
     },
     "web": {
+        "signingInStep": "Signing in",
+        "signedInStep": "Sign-in step",
         "toggle": "Search the web",
         "searched": "Searched the web",
         "reading": "Reading {site}",
@@ -6252,6 +6257,8 @@
         }
     },
     "alwaysOn": {
+        "signIn": "Sign in with your vault",
+        "signInHint": "Your browser asks before it does.",
         "title": "Agents",
         "none": "Make an agent that works while you are away",
         "loadFailed": "Could not load. Try again",

@@ -577,6 +577,10 @@ export class PolarBrowser {
         // out: narrowing inside the page would answer guesses about them.
         const narrow = op?.op === "snapshot" && this.hidden.active ? op.query : undefined;
         const sent: AgentOp | null = narrow !== undefined ? { op: "snapshot" } : op;
+        // A selector on any attribute or position could answer the same guesses,
+        // where a page copied a filled value into one.
+        if (sent?.op === "read" && this.hidden.active && /[[\\:]/.test(sent.selector ?? ""))
+            return { ok: false, refusal: "failed", detail: "use a tag, class or id selector here" };
         const reply = sent ? await this.ask(tab, sent) : banner;
         if (!reply) return { ok: false, refusal: "failed" };
         if (!reply.ok)

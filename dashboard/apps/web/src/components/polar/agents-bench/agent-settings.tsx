@@ -13,7 +13,9 @@ import type { Send } from "./agent-page";
 import { AgentSharing } from "./agent-sharing";
 import { ALWAYS_ON_URL, request } from "./api";
 import { useEffect, useState, type ReactNode } from "react";
+import { SIGN_IN_TOOL } from "@/lib/polar/browser-steps";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { toolDisabled, type PermissionRule } from "@/lib/polar/agents/permissions";
 import type { AgentDetail, AgentPatch } from "@/lib/polar/always-on/shared";
 import { browserTimeZone, CronScheduleField } from "@/components/cron-schedule-field";
 import { PermissionRulesEditor } from "@/app/(app)/polar/settings/permission-rules-editor";
@@ -26,6 +28,12 @@ interface Choices {
 }
 
 const NO_REPO = "none";
+
+/** The agent's rules with signing in allowed or not: a rule naming the tool. */
+function withSignIn(rules: PermissionRule[], on: boolean): PermissionRule[] {
+    const rest = rules.filter((rule) => rule.action !== SIGN_IN_TOOL);
+    return on ? rest : [...rest, { action: SIGN_IN_TOOL, resource: "*", effect: "deny" }];
+}
 
 function formOf(agent: AgentDetail) {
     return {
@@ -227,7 +235,17 @@ export function AgentSettings({
                                     </Field>
                                 </>
                             ) : (
+                                <>
                                 <Toggle label={t("alwaysOn.web")} checked={form.web} onChange={(value) => set("web", value)} />
+                                <Toggle
+                                    label={t("alwaysOn.signIn")}
+                                    hint={t("alwaysOn.signInHint")}
+                                    checked={!toolDisabled(SIGN_IN_TOOL, form.permission)}
+                                    onChange={(value) =>
+                                        set("permission", withSignIn(form.permission, value))
+                                    }
+                                />
+                                </>
                             )}
                         </Group>
 

@@ -132,7 +132,7 @@ export function refusalSentence(refusal: BrowserRefusal, detail?: string): strin
         case "wrong-site":
             return "The tab is not on the site that action was for, so it was not done. Check the page with find, or ask the person which site it is.";
         case "password-field":
-            return "That is a password box. Polar never reads or types passwords: ask the person to type it themselves.";
+            return "That is a password box. Polar never reads or types passwords: use sign_in, which fills the saved login from their vault, or ask the person to type it themselves.";
         case "action-denied":
             return "The person did not allow that action in their browser, so it was not done. Do not try it again unless they ask.";
         case "stopped":
@@ -208,6 +208,8 @@ export async function runBrowserTool(
     if (!parsed.success) return { ok: false, text: refusalSentence("failed") };
     const result = parsed.data;
     if (!result.ok) return { ok: false, text: refusalSentence(result.refusal, result.detail) };
+    // A sign-in's report is read by `sign_in` alone.
+    if ("signIn" in result) return { ok: false, text: refusalSentence("failed") };
     let host = "";
     try {
         host = new URL(result.url).host;

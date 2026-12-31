@@ -8,7 +8,7 @@
  */
 
 /** The uses worth recording, and the only words the log accepts. */
-export const ITEM_USES = ["reveal", "copy", "totp", "share"] as const;
+export const ITEM_USES = ["reveal", "copy", "totp", "share", "polar"] as const;
 
 export type ItemUse = (typeof ITEM_USES)[number];
 
@@ -18,7 +18,8 @@ export const ITEM_USE_LABELS: Record<ItemUse, string> = {
     reveal: "Showed the password",
     copy: "Copied the password",
     totp: "Took the six digits",
-    share: "Made a share link"
+    share: "Made a share link",
+    polar: "Had Polar sign in"
 };
 
 /** One line of an item's history, ready to render. */
@@ -31,4 +32,6 @@ export interface ItemUseEntry {
     actor: string;
     /** Whether it was this account, so the screen can say "you". */
     isSelf: boolean;
+    /** For a sign-in by Polar: the site, and the agent that asked if one did. */
+    polar?: { site: string; by: string };
 }

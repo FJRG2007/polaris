@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { PolarBrowser, SITES_KEY, type BrowserApi } from "../src/lib/polar-browser";
 import {
     maskUser,
+    probeSignIn,
     loginsFor,
     isLocalHost,
     signInOrigin,
@@ -221,7 +222,13 @@ describe("nothing secret leaves the extension", () => {
             selector: 'input[value^="SENT"]',
             approved: true
         });
-        left.push(read, find, guess, probe);
+        const attribute = await env.browser.run({
+            kind: "read",
+            selector: 'div:has([data-x^="SENT"])',
+            approved: true
+        });
+        expect(attribute.ok).toBe(false);
+        left.push(read, find, guess, probe, attribute);
 
         expect(probe.ok).toBe(false);
         expect((guess as { elements?: unknown[] }).elements).toEqual([]);
@@ -420,6 +427,20 @@ describe("several steps", () => {
 });
 
 describe("the parts", () => {
+    it("reads what a sign-in page asks for, as booleans", () => {
+        vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+            width: 200,
+            height: 40
+        } as DOMRect);
+        document.body.innerHTML = `<form><input type="email" name="email"><input type="password"></form>`;
+        expect(probeSignIn()).toEqual({ ...EMPTY, user: true, password: true });
+        document.body.innerHTML = `<p>We texted a code to your phone.</p><input autocomplete="one-time-code">`;
+        expect(probeSignIn()).toMatchObject({ code: true, codeSent: true, password: false });
+        document.body.innerHTML = `<div class="g-recaptcha">x</div><button>Use a passkey</button>`;
+        expect(probeSignIn()).toMatchObject({ captcha: true, passkey: true });
+        vi.restoreAllMocks();
+    });
+
     it("offers no pattern, and no prefix that runs into another host", () => {
         const items = [
             login({ uris: [{ uri: ".*", match: 4 }] }),

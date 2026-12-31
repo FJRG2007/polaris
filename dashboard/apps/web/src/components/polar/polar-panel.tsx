@@ -205,6 +205,7 @@ import { chatOnOpen } from "@/lib/polar/open-chat";
 import {
     noBrowserIn,
     browserStepOf,
+    SIGN_IN_TOOL,
     isBrowserTool,
     ALWAYS_SITE_REASON,
     ALWAYS_SUBDOMAINS_REASON
@@ -3836,6 +3837,7 @@ function MessageView({
                 ? t(`${group}.search`, { repo: repo.repo, query: repo.detail })
                 : t(`${group}.${repo.kind}`, { repo: repo.repo, path: repo.detail });
         }
+        if (name === SIGN_IN_TOOL) return t(done ? "web.signedInStep" : "web.signingInStep");
         const browser = browserStepOf(name, input);
         if (browser) {
             // The element it acted on, else the site it was on (`step-words.ts`).

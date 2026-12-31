@@ -10,6 +10,11 @@ vi.mock("@/lib/polar/access", () => ({
 }));
 vi.mock("@/lib/rate-limit-service", () => ({ rateLimit: vi.fn(async () => ({ ok: true })) }));
 vi.mock("@/lib/polar/permission-store", () => store);
+const signIn = vi.hoisted(() => ({
+    signInOffModes: vi.fn(async (): Promise<string[]> => []),
+    setSignInOffModes: vi.fn(async () => undefined)
+}));
+vi.mock("@/lib/polar/sign-in-switch", () => signIn);
 
 import { PATCH } from "@/app/api/polar/permissions/route";
 
@@ -50,10 +55,25 @@ describe("PATCH /api/polar/permissions", () => {
         const response = await patch({ mode: "auto", categories: ["read_web"] });
         expect(response.status).toBe(200);
         await expect(response.json()).resolves.toEqual({
+            signInOff: [],
             mode: "auto",
             cap: "auto",
             categories: ["read_web"],
             rules: []
         });
+    });
+});
+
+describe("the sign-in switch", () => {
+    it("is saved per mode and answered back", async () => {
+        signIn.signInOffModes.mockResolvedValueOnce(["bypass"]);
+        const response = await PATCH(
+            new Request("http://x/api/polar/permissions", {
+                method: "PATCH",
+                body: JSON.stringify({ signInOff: ["bypass"] })
+            })
+        );
+        expect(signIn.setSignInOffModes).toHaveBeenCalledWith(expect.any(String), ["bypass"]);
+        expect(((await response.json()) as { signInOff: string[] }).signInOff).toEqual(["bypass"]);
     });
 });
