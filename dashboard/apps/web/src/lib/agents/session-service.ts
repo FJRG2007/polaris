@@ -665,6 +665,7 @@ export interface SessionAgentChange {
     readonly accountId: string | null;
     readonly useMachineLogin: boolean;
     readonly modelChoice: core.SessionModelChoice | null;
+    readonly surface: "terminal" | "chat";
 }
 
 /** Everything on the record that belongs to the agent it has rather than to the
@@ -740,7 +741,7 @@ export async function changeSessionAgent(
             // The last agent's own words for how it asks and how hard it thinks.
             permissionMode: null,
             effort: null,
-            surface: "terminal",
+            surface: change.surface,
             state: "starting",
             detail: "",
             tokenHash: hashToken(token),

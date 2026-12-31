@@ -1621,6 +1621,10 @@ const AGENT_READY_TIMEOUT_MS = 10 * 60 * 1000;
 /** How often the first prompt asks whether the agent is up. Each ask is one
  *  short command; at 5 s the prompt sat for up to 5 s after the agent was ready. */
 const AGENT_READY_POLL_MS = 1000;
+/** How long one ask waits on the machine for the answer to become yes, so the
+ *  prompt goes the moment the agent is up. Short enough that a session ended
+ *  meanwhile is noticed. */
+const AGENT_READY_HOLD_S = 8;
 
 /**
  * Wait until there is a terminal to type into.
@@ -1654,7 +1658,10 @@ async function waitForAgent(
         const ready = await within(
             runInSession(
                 sessionId,
-                `${commands.runnerReadyCommand(stateDirFor(placement))} || { ${commands.agentReadyCommand()}; }`
+                commands.untilReady(
+                    `${commands.runnerReadyCommand(stateDirFor(placement))} || { ${commands.agentReadyCommand()}; }`,
+                    AGENT_READY_HOLD_S
+                )
             ),
             PROBE_TIMEOUT_MS,
             "the agent's machine"
@@ -2690,6 +2697,21 @@ export async function promptMovedAgent(sessionId: string, text: string): Promise
     return true;
 }
 
+/**
+ * Where a session answers once it changes agent: in Chat when it was there and
+ * the new agent can be, in the terminal when the person moved it there, and
+ * otherwise wherever a session of the new agent starts.
+ */
+export function surfaceAfterSwitch(
+    session: { cli: string; place: core.AgentSessionPlace; surface: acpProviders.SessionSurface },
+    cli: string
+): acpProviders.SessionSurface {
+    if (!acpProviders.chatAvailable(cli, session.place)) return "terminal";
+    if (session.surface === "chat") return "chat";
+    const moved = handoff.handsOff(session.cli, session.place);
+    return !moved && handoff.handsOff(cli, session.place) ? "chat" : "terminal";
+}
+
 /** How long the container is given to close one agent and open the next one's
  *  terminal. What the next one then installs is watched, not waited for. */
 const SWAP_TIMEOUT_MS = 60_000;
@@ -2708,7 +2730,7 @@ const SWAP_TIMEOUT_MS = 60_000;
  */
 export async function swapSessionAgent(
     sessionId: string,
-    change: SessionAgentChange
+    target: Omit<SessionAgentChange, "surface">
 ): Promise<SessionView | null> {
     const placement = await sessionPlacement(sessionId);
     const containerId = placement?.containerId;
@@ -2720,7 +2742,10 @@ export async function swapSessionAgent(
     if (able?.code !== 0) return null;
     // Read while the last agent's transcript is still the session's.
     await syncFinalSessionHistory(sessionId);
-    const changed = await changeSessionAgent(sessionId, change);
+    const changed = await changeSessionAgent(sessionId, {
+        ...target,
+        surface: surfaceAfterSwitch(placement, target.cli)
+    });
     if (!changed) throw new SessionRefusal("This session changed while its agent was being switched.");
     const { session, token, before } = changed;
     let touched = false;

@@ -251,8 +251,29 @@ export async function takeSpare(
  * Written next to its final name and then moved, so the spare never reads half
  * of it.
  */
-export async function claimSpare(
+export function claimSpare(
     target: { id: string; hostId: string | null },
+    env: Record<string, string>
+): Promise<boolean> {
+    return handToSpare(target, commands.CLAIM_FILE, env);
+}
+
+/** This person's spare, while it waits for a session. */
+export async function waitingSpare(
+    userId: string,
+    now = Date.now()
+): Promise<{ id: string; hostId: string | null } | null> {
+    const spare = await prisma.agentSpare.findUnique({ where: { userId }, select: SPARE_FIELDS });
+    return spare && spare.expiresAt.getTime() > now
+        ? { id: spare.sessionId, hostId: spare.hostId }
+        : null;
+}
+
+/** Write one environment into a running spare, as the file it is waiting on.
+ *  Only root reads it: it carries tokens. */
+export async function handToSpare(
+    target: { id: string; hostId: string | null },
+    file: string,
     env: Record<string, string>
 ): Promise<boolean> {
     const name = commands.sessionContainerName(target.id);
@@ -260,17 +281,17 @@ export async function claimSpare(
     try {
         return await withContainerPorts(target.hostId, async (ports) => {
             if ((await containerState(ports, name)) !== "running" || !ports.writeFile) return false;
-            const part = `${commands.CLAIM_FILE}.part`;
+            const part = `${file}.part`;
             await ports.writeFile(name, part, Readable.from([bytes]), bytes.length);
             const moved = await ports.runIn(name, [
                 "sh",
                 "-c",
-                `chmod 0600 ${part} && mv ${part} ${commands.CLAIM_FILE}`
+                `chmod 0600 ${part} && mv ${part} ${file}`
             ]);
             return moved.code === 0;
         });
     } catch (error) {
-        console.error(`[agent-spare] ${target.id}: the spare could not be claimed:`, error);
+        console.error(`[agent-spare] ${target.id}: the spare could not be handed ${file}:`, error);
         return false;
     }
 }
