@@ -162,7 +162,7 @@ export interface LgHold {
 const KEEPALIVE_MS = 30_000;
 
 /**
- * Open a connection and keep it (`temescal.listen`): `heard` takes every
+ * Open a connection and keep it: `heard` takes every
  * message, `closed` is told once when the connection is gone.
  */
 export function holdLg(

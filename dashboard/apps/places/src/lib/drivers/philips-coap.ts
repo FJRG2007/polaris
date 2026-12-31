@@ -783,9 +783,8 @@ async function philipsCoapSend(
 export const philipsCoapDriver: DeviceDriver = {
     connection: PHILIPS_COAP,
     /**
-     * Observe each unit's status (CoAP observe, `observe_status` in
-     * philips-airctrl), asking again as often as it lets an observation stand
-     * and opening a new link when one falls silent.
+     * Observe each unit's status (CoAP observe), asking again as often as it
+     * lets an observation stand and opening a new link when one falls silent.
      */
     async listen(credentials, changed, signal, live) {
         const units = unitsOf(credentials);

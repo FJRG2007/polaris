@@ -270,8 +270,8 @@ function movedRow(params: Record<string, unknown>): boolean {
 }
 
 /** The `auth` a second-generation unit asks for over a WebSocket: digest with
- *  SHA-256 over a fixed method and address, as its documentation and aioshelly
- *  (`rpc_device/wsrpc.py`) have it. Null where the challenge cannot be read. */
+ *  SHA-256 over a fixed method and address, as its documentation
+ *  has it. Null where the challenge cannot be read. */
 export function socketAuth(
     challenge: string,
     password: string,

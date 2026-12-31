@@ -178,7 +178,7 @@ async function readIot(link: tplink.TplinkLink): Promise<DeviceSnapshot[]> {
     return [row(id, "outlet", name, model, firmware, info.relay_state === 1)];
 }
 
-/** One request at a time to a device, as python-kasa asks it (`_query_lock`):
+/** One request at a time to a device:
  *  a read's handshake must not land in the middle of a command. */
 function turn<T>(credentials: Credentials, work: () => Promise<T>): Promise<T> {
     return inTurnFor(`tplink:${credentials.host?.trim()}`, work);

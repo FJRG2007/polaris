@@ -121,7 +121,7 @@ function areaOf(externalId: string): number {
 export const philipsDynaliteDriver: DeviceDriver = {
     connection: PHILIPS_DYNALITE,
     /** Hear the network over one held link: a panel's preset is broadcast on
-     *  it (python-dynalite-devices). Reads and commands go over the same one. */
+     *  it. Reads and commands go over the same one. */
     async listen(credentials, changed, signal, live) {
         const gateway = gatewayOf(credentials);
         const key = keyOf(gateway);

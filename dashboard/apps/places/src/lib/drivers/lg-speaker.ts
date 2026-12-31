@@ -277,8 +277,7 @@ export function powerTook(answers: LgAnswers, wanted: boolean): boolean {
 export const lgSpeakerDriver: DeviceDriver = {
     connection: LG_SPEAKER,
     /** Hear the speaker over one held connection, which it writes to when its
-     *  own controls are used (google/python-temescal, as Home Assistant's
-     *  `lg_soundbar` takes it). One that only answers Cast refuses it and is
+     *  own controls are used. One that only answers Cast refuses it and is
      *  polled. */
     async listen(credentials, changed, signal, live) {
         const address = addressOf(credentials);

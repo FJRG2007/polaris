@@ -1,9 +1,7 @@
 /**
  * LG ThinQ Connect's events: what an appliance reports, the moment it does.
  *
- * As LG's SDK does it (github.com/thinq-connect/pythinqconnect,
- * `mqtt_client.py` and `thinq_api.py`, the library Home Assistant's `lg_thinq`
- * integration uses): ask `GET route` for the broker, register the client
+ * As LG's SDK does it: ask `GET route` for the broker, register the client
  * (`POST client`), have LG sign a certificate for a key made here
  * (`POST client/certificate`), ask for each appliance's events
  * (`POST event/<device>/subscribe`) and listen on the topic the certificate

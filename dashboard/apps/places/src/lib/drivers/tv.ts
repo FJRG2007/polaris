@@ -292,9 +292,8 @@ export const androidTvDriver: DeviceDriver = driver(ANDROID_TV, { listen: listen
     }
 });
 
-/** ECP, Roku's local API, answers questions and announces nothing; Home
- *  Assistant's Roku integration polls it for the same reason. */
+/** ECP, Roku's local API, answers questions and announces nothing. */
 export const rokuDriver: DeviceDriver = driver(ROKU_TV, {
     polledBecause:
-        "Roku's local API (ECP) only answers when asked: Home Assistant's integration declares it local_polling."
+        "Roku's local API (ECP) only answers when asked, so it cannot announce a change."
 });

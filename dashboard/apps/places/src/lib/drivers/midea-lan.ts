@@ -516,8 +516,7 @@ async function withUnit<T>(
     unit: Dehumidifier,
     use: (session: UnitSession, address: string) => Promise<T>
 ): Promise<T> {
-    // One conversation with a unit at a time, as midea-local holds it
-    // (`_query_lock`).
+    // One conversation with a unit at a time.
     return inTurnFor(`midea:${unit.appliance.id}`, async () => {
         const address = addresses.get(unit.appliance.id);
         if (!address) throw notFound(unit.appliance.name);

@@ -14,8 +14,7 @@
  * a condition can check.
  *
  * A change is heard over one request held open to the bridge (`listen`), which
- * reads the Matter server's subscription, as Home Assistant's Matter integration
- * does; commands are sent to the same server.
+ * reads the Matter server's subscription; commands are sent to the same server.
  *
  * Paired again (a reconnect), the device is a new node on the fabric; its
  * devices are carried onto the new node's ids so they keep everything.

@@ -429,8 +429,8 @@ export function hueChanged(line: string): string[] | null {
 
 /**
  * Hear the bridge's event stream (`/eventstream/clip/v2`, server-sent events),
- * which carries every change, a wall switch or the Hue app included - as
- * aiohue reads it (`aiohue/v2/controllers/events.py`). Resolves when the
+ * which carries every change, a wall switch or the Hue app included.
+ * Resolves when the
  * stream ends or `signal` aborts.
  */
 export async function listenBridge(

@@ -64,6 +64,6 @@ describe("a listened-to Android TV", () => {
 
     it("leaves a Roku to be polled, and says why", () => {
         expect(rokuDriver.listen).toBeUndefined();
-        expect(rokuDriver.polledBecause).toContain("local_polling");
+        expect(rokuDriver.polledBecause).toContain("only answers when asked");
     });
 });
