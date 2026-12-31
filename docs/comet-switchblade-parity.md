@@ -54,6 +54,11 @@ Vibrancy stays a gap: Comet's window is larger than its panel and clear around
 it, and a system material fills the whole window. It needs a window that
 resizes to the panel first.
 
+Applied to the launcher window (not the dashboard's palette): 750 x 460 fixed
+box, 22 px radius, 56 px field with 18.5 px type, 36 px one-line rows with the
+context at the right, 22 px icons, inset 12 px-radius highlight, 44 px footer
+(`main/launcher-placement.ts` `PANEL_DESIGN`). Colors stay the theme's.
+
 ## Features
 
 | Feature | Switchblade | Comet today | Gap |

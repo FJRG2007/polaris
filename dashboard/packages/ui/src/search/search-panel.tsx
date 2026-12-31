@@ -87,7 +87,7 @@ export function SearchPanel({
 }: SearchPanelProps) {
     return (
         <>
-            <div className="flex items-center gap-2 border-b border-border px-3">
+            <div data-search-field="" className="flex items-center gap-2 border-b border-border px-3">
                 <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                 {lead}
                 <div className="relative flex min-w-0 flex-1 items-center">
@@ -124,10 +124,11 @@ export function SearchPanel({
                 {closeButton}
             </div>
             {toolbar}
-            <div className={cn(aside ? "flex min-h-0 max-sm:flex-1" : "contents")}>
+            <div data-search-body="" className={cn(aside ? "flex min-h-0 max-sm:flex-1" : "contents")}>
                 <div
                     ref={listRef}
                     id={listId}
+                    data-search-list=""
                     role="listbox"
                     aria-label={listLabel}
                     className={cn(
@@ -138,13 +139,13 @@ export function SearchPanel({
                     {children}
                 </div>
                 {aside ? (
-                    <div className="hidden max-h-[min(60vh,26rem)] min-w-0 flex-1 border-s border-border sm:flex sm:basis-[55%] sm:flex-col">
+                    <div data-search-aside="" className="hidden max-h-[min(60vh,26rem)] min-w-0 flex-1 border-s border-border sm:flex sm:basis-[55%] sm:flex-col">
                         {aside}
                     </div>
                 ) : null}
             </div>
             {footer ? (
-                <div className="flex items-center justify-between gap-3 border-t border-border px-3 py-2 text-xs text-muted-foreground">
+                <div data-search-footer="" className="flex items-center justify-between gap-3 border-t border-border px-3 py-2 text-xs text-muted-foreground">
                     {footer}
                 </div>
             ) : null}
@@ -250,6 +251,7 @@ export function SearchOption({
         <div
             id={id}
             role="option"
+            data-search-option=""
             aria-selected={selected}
             aria-label={label}
             data-active={selected}
@@ -299,7 +301,7 @@ export function SearchItem({
     return (
         <>
             {icon}
-            <span className="min-w-0 flex-1">
+            <span data-search-text="" className="min-w-0 flex-1">
                 <span className="block truncate text-sm" title={label}>
                     <SearchHighlight text={label} terms={terms} />
                 </span>

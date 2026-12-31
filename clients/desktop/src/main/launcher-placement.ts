@@ -18,6 +18,35 @@ export const PANEL_WINDOW_WIDTH = 800;
 /** Room for the field, the longest list and the hints. */
 export const PANEL_WINDOW_HEIGHT = 720;
 
+/** The panel every search is drawn in, wherever it comes from. */
+const PANEL = `[role="dialog"]:has([data-search-list])`;
+
+/**
+ * The launcher's own proportions (see `docs/comet-switchblade-parity.md`): one
+ * fixed box with the footer always in the same place, a tall field, one-line
+ * rows with their context at the right, and inset rounded highlights. Sizes
+ * only; every color stays the dashboard's theme. A page from a host before the
+ * `data-search-*` marks keeps its own look.
+ */
+const PANEL_DESIGN = `    ${PANEL} {
+        display: flex !important;
+        flex-direction: column;
+        max-width: 750px !important;
+        height: 460px !important;
+        border-radius: 22px !important;
+    }
+    ${PANEL} [data-search-field] { flex: none; min-height: 56px; padding-inline: 19px; }
+    ${PANEL} [data-search-field] input { height: 56px; font-size: 18.5px; }
+    ${PANEL} [data-search-body] { flex: 1 1 0; min-height: 0; }
+    ${PANEL} [data-search-list] { flex: 1 1 0; min-height: 0; max-height: none !important; padding: 8px 12px; }
+    ${PANEL} [data-search-aside] { max-height: none !important; }
+    ${PANEL} [data-search-option] { min-height: 36px; padding: 0 7px; gap: 10px; border-radius: 12px; }
+    ${PANEL} [data-search-option] > :is(svg, img):first-child { width: 22px; height: 22px; border-radius: 5px; }
+    ${PANEL} [data-search-text] { display: flex; align-items: baseline; gap: 12px; }
+    ${PANEL} [data-search-text] > :first-child { min-width: 0; flex: 0 1 auto; }
+    ${PANEL} [data-search-text] > :nth-child(2) { min-width: 0; flex: 0 1 auto; margin-inline-start: auto; }
+    ${PANEL} [data-search-footer] { flex: none; min-height: 44px; margin-top: auto; padding-inline: 19px; }`;
+
 /**
  * Put into the page (`insertCSS`, so the instance's own `/launcher` page gets it
  * whatever its version). The panel appears at once, with no entrance animation:
@@ -38,6 +67,7 @@ export const LAUNCHER_PANEL_CSS = `[data-search-backdrop], [data-search-backdrop
         --tw-translate-y: -50% !important;
         max-height: calc(100vh - 32px) !important;
     }
+${PANEL_DESIGN}
 }`;
 
 export interface Rect {

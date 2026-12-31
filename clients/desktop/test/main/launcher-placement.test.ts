@@ -92,3 +92,17 @@ describe("viewportOff", () => {
     });
 });
 
+
+describe("the launcher panel's design", () => {
+    it("is one fixed box with one-line rows, only around a search", () => {
+        expect(LAUNCHER_PANEL_CSS).toContain('[role="dialog"]:has([data-search-list])');
+        expect(LAUNCHER_PANEL_CSS).toContain("height: 460px !important");
+        expect(LAUNCHER_PANEL_CSS).toContain("[data-search-option] { min-height: 36px");
+    });
+
+    it("styles marks the shared panel really draws", async () => {
+        const { readFile } = await import("node:fs/promises");
+        const panel = await readFile(new URL("../../../../dashboard/packages/ui/src/search/search-panel.tsx", import.meta.url), "utf8");
+        for (const mark of new Set(LAUNCHER_PANEL_CSS.match(/data-search-[a-z]+/g))) expect(panel).toContain(`${mark}=""`);
+    });
+});
