@@ -6,6 +6,8 @@
  * in that language, and the page speaks it with the browser's own voice.
  */
 
+import { ruleStopOf } from "@/lib/polar/rules/errors";
+import { guardTexts } from "@/lib/polar/rules/guard";
 import { NextResponse } from "next/server";
 import { experimental_generateSpeech as generateSpeech } from "ai";
 import { polarCaller } from "@/lib/polar/access";
@@ -46,9 +48,20 @@ export async function POST(request: Request): Promise<Response> {
     const speaker = await polarSpeaker(user.id, body.data.payer, body.data.lang);
     if (!speaker) return refuse("no_voice_provider", 409);
     try {
+        const named = typeof speaker.model === "string" ? null : speaker.model;
+        const [text] = await guardTexts(
+            {
+                userId: user.id,
+                provider: named?.provider?.split(".")[0] ?? "",
+                model: named?.modelId ?? "",
+                surface: "voice",
+                phase: "answer"
+            },
+            [body.data.text]
+        );
         const result = await generateSpeech({
             model: speaker.model,
-            text: body.data.text,
+            text: text!,
             voice: speaker.voice,
             outputFormat: speaker.format,
             abortSignal: request.signal
@@ -61,6 +74,7 @@ export async function POST(request: Request): Promise<Response> {
             }
         });
     } catch (error) {
+        if (ruleStopOf(error)) return refuse("rule_blocked", 403);
         console.error("polar: speech failed", error);
         return refuse("speak_failed", 502);
     }

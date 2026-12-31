@@ -20,6 +20,7 @@
  */
 
 import type { LanguageModelMiddleware } from "ai";
+import { ruleStopOf } from "@/lib/polar/rules/errors";
 import { classifyProviderFailure, type FailureKind } from "@/lib/polar/provider-failure";
 
 type CallParams = Parameters<NonNullable<LanguageModelMiddleware["wrapStream"]>>[0]["params"];
@@ -55,6 +56,7 @@ const BROKEN = /terminated|socket|ECONNRESET|EPIPE|network|premature|other side 
 
 /** Whether a failure in the middle of a stream is one worth carrying on from. */
 export function continuable(error: unknown): boolean {
+    if (ruleStopOf(error)) return false;
     if (CONTINUABLE.has(classifyProviderFailure(error).kind)) return true;
     const message = error instanceof Error ? `${error.message} ${String(error.cause ?? "")}` : String(error);
     return BROKEN.test(message);

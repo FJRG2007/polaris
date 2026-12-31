@@ -14,6 +14,7 @@ import type { UIMessageChunk } from "ai";
 import {
     FAILURE_PART,
     decodeLocalFailure,
+    decodeRuleFailure,
     decodePolarFailure,
     decodeSubscriptionFailure,
     type StoredFailure
@@ -111,7 +112,8 @@ export function failureIntoAnswer(): TransformStream<UIMessageChunk, UIMessageCh
                 const failure =
                     decodePolarFailure(chunk.errorText) ??
                     decodeSubscriptionFailure(chunk.errorText) ??
-                    decodeLocalFailure(chunk.errorText);
+                    decodeLocalFailure(chunk.errorText) ??
+                    decodeRuleFailure(chunk.errorText);
                 controller.enqueue({
                     type: FAILURE_PART,
                     data: failure ?? { code: "no_answer", reason: "error" }

@@ -607,8 +607,8 @@ const routeRefusalSchema = z.object({ error: z.enum(ROUTE_REFUSALS) });
  *  answering, or null for anything else. */
 export function decodeLooseFailure(
     text: string | undefined
-): PolarFailure | RunningRefusal | RouteRefusal | null {
-    const failure = decodePolarFailure(text);
+): PolarFailure | RunningRefusal | RouteRefusal | RuleFailure | null {
+    const failure = decodePolarFailure(text) ?? decodeRuleFailure(text);
     if (failure || !text) return failure;
     try {
         const json: unknown = JSON.parse(text);
@@ -661,7 +661,31 @@ export function decodeLocalFailure(text: string | undefined): LocalFailureRecord
     }
 }
 
+/** A turn one of the AI rules stopped (`rules/guard.ts`): refused, put to the
+ *  person first, or refused because the rules could not be read. */
+export const ruleFailureSchema = z.object({
+    code: z.literal("rule"),
+    reason: z.enum(["blocked", "ask", "unavailable"]),
+    rule: z.string().max(80),
+    /** The rule's own words to the person, when it has any. */
+    message: z.string().max(500),
+    /** What "send anyway" confirms. */
+    ask: z.string().max(64).optional()
+});
+export type RuleFailure = z.infer<typeof ruleFailureSchema>;
+
+export function decodeRuleFailure(text: string | undefined): RuleFailure | null {
+    if (!text) return null;
+    try {
+        const parsed = ruleFailureSchema.safeParse(JSON.parse(text));
+        return parsed.success ? parsed.data : null;
+    } catch {
+        return null;
+    }
+}
+
 export const storedFailureSchema = z.discriminatedUnion("code", [
+    ruleFailureSchema,
     polarFailureSchema,
     z.object({
         code: z.literal("usage_limit"),

@@ -16,6 +16,7 @@
  * Pure.
  */
 
+import { ruleStopOf } from "@/lib/polar/rules/errors";
 import { isContextOverflow } from "@/lib/polar/native/model-wire";
 import { classifyProviderFailure, PLAN_LIMIT_MESSAGE, usageLimitOf } from "@/lib/polar/provider-failure";
 
@@ -101,6 +102,8 @@ export function errorResponse(error: CompatError, wire: "anthropic" | "openai"):
  */
 export function providerError(error: unknown, who?: FailedModel): CompatError {
     const plain = providerErrorOf(error);
+    // A rule refused it, not a model.
+    if (ruleStopOf(error)) return plain;
     // Which model refused, so a Polar Code transcript never reads as another
     // model's failure. The provider's own words stay out: this API answers
     // clients outside Polaris, and the body can name the account.
@@ -114,6 +117,12 @@ export interface FailedModel {
 }
 
 function providerErrorOf(error: unknown): CompatError {
+    // A rule's stop says its own sentence, which is written for the caller.
+    const stop = ruleStopOf(error);
+    if (stop) {
+        const type = stop.code === "rules_unavailable" ? "api_error" : "permission_error";
+        return { ...compatError(type, stop.message), code: stop.code };
+    }
     const limit = usageLimitOf(error);
     if (limit) {
         const what = limit.plan ? PLAN_LIMIT_MESSAGE : "The model provider's limit is reached";
