@@ -111,7 +111,7 @@ export function Pick({
                             {t("rules.editor.add")}
                         </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start" className="max-h-72 w-64 overflow-y-auto">
+                    <DropdownMenuContent align="start" className="max-h-[min(18rem,var(--radix-dropdown-menu-content-available-height))] w-64 overflow-y-auto overscroll-contain">
                         <div className="p-1">
                             <Input
                                 value={query}

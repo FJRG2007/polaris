@@ -145,7 +145,7 @@ export function AgentSettings({
                                 ) : choices.events.length === 0 ? (
                                     <p className="text-xs text-muted-foreground">{t("alwaysOn.noEvents")}</p>
                                 ) : (
-                                    <ul className="max-h-48 overflow-y-auto rounded-md border border-border p-2">
+                                    <ul className="max-h-48 overflow-y-auto overscroll-contain rounded-md border border-border p-2">
                                         {choices.events.map((event) => (
                                             <li key={event.name}>
                                                 <label className="flex min-w-0 items-center gap-2 py-1 text-sm">

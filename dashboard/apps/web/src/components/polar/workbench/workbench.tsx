@@ -763,10 +763,11 @@ export function PolarWorkbench({
             {drag ? (
                 // Over everything while a tab is dragged, or a preview's frame
                 // would take the pointer and the drag would stop there.
-                <div className="fixed inset-0 z-50 cursor-grabbing">
+                <>
+                    <div className="fixed inset-x-0 bottom-0 top-[var(--window-controls-height)] z-50 cursor-grabbing" />
                     <span
                         aria-hidden
-                        className="absolute max-w-[220px] truncate rounded-lg border border-border bg-elevated px-2 py-1 text-[0.8125rem] text-foreground shadow-lg"
+                        className="pointer-events-none fixed z-50 max-w-[220px] truncate rounded-lg border border-border bg-elevated px-2 py-1 text-[0.8125rem] text-foreground shadow-lg"
                         style={{ left: drag.x + 10, top: drag.y + 10 }}
                     >
                         {(() => {
@@ -774,7 +775,7 @@ export function PolarWorkbench({
                             return tab ? tab.name || faceOf(tab).title : null;
                         })()}
                     </span>
-                </div>
+                </>
             ) : null}
         </div>
     );

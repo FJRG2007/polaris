@@ -60,6 +60,7 @@ describe("a shared Polar project", () => {
             id: PROJECT,
             name: "Theirs",
             instructions: "Be brief.",
+            repo: "",
             shared: true
         });
     });

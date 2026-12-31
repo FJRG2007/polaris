@@ -109,7 +109,7 @@ export function UnsavedDialog({
                     <ui.DialogTitle>{t("bench.unsaved.title", { count: files.length })}</ui.DialogTitle>
                     <ui.DialogDescription>{t("bench.unsaved.body")}</ui.DialogDescription>
                 </ui.DialogHeader>
-                <ul className="max-h-48 space-y-1 overflow-y-auto font-mono text-xs">
+                <ul className="max-h-48 space-y-1 overflow-y-auto overscroll-contain font-mono text-xs">
                     {files.map((file) => (
                         <li key={`${file.sessionId}:${file.path}`} className="truncate" title={file.path}>
                             {file.path}

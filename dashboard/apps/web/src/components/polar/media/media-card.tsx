@@ -12,6 +12,9 @@ import * as shared from "@/lib/polar/media/shared";
 import { Copy, Download, Pencil } from "lucide-react";
 import type { MediaItem } from "@/lib/polar/media/shared";
 import * as api from "@/components/polar/media/media-api";
+import { copyImage } from "@/components/image-actions";
+import { MediaPlayer } from "@/components/media-player";
+import { saveFile } from "@/components/transfers/move-file";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Button, ProgressBar, Skeleton, useToast } from "@polaris/ui";
 
@@ -72,7 +75,7 @@ export function MediaActions({ item, onEdit }: { item: MediaItem; onEdit?: () =>
     const t = useTranslations("polar");
     const toast = useToast();
     if (!item.url) return null;
-    const href = item.kind === "video" ? `${item.url}?download=1` : item.url;
+    const { url } = item;
     return (
         <div className="flex flex-wrap items-center gap-1">
             {onEdit && item.kind === "image" ? (
@@ -88,18 +91,30 @@ export function MediaActions({ item, onEdit }: { item: MediaItem; onEdit?: () =>
                     aria-label={t("media.copy")}
                     title={t("media.copy")}
                     onClick={async () => {
-                        const done = await api.copyImage(item.url!);
+                        const done = (await copyImage(url)) === "copied";
                         toast.show({ title: t(done ? "media.copied" : "media.copyFailed") });
                     }}
                 >
                     <Copy />
                 </Button>
             ) : null}
-            <Button asChild variant="ghost" size="icon-sm">
-                <a href={href} download aria-label={t("media.download")} title={t("media.download")}>
+            {item.kind === "video" ? (
+                <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t("media.download")}
+                    title={t("media.download")}
+                    onClick={() => saveFile(url, item.prompt, { asFile: true })}
+                >
                     <Download />
-                </a>
-            </Button>
+                </Button>
+            ) : (
+                <Button asChild variant="ghost" size="icon-sm">
+                    <a href={url} download aria-label={t("media.download")} title={t("media.download")}>
+                        <Download />
+                    </a>
+                </Button>
+            )}
         </div>
     );
 }
@@ -140,14 +155,13 @@ export function MediaCard({ mediaId }: { mediaId: string }) {
     return (
         <figure className="w-full max-w-md space-y-1">
             {shown.kind === "video" ? (
-                <video
-                    controls
-                    playsInline
-                    preload="metadata"
+                <MediaPlayer
+                    kind="video"
                     src={shown.url}
-                    aria-label={shown.prompt}
-                    className="w-full rounded-lg border border-border bg-muted"
-                    style={{ aspectRatio: shared.aspectRatio(shown.aspect, "video") }}
+                    name={shown.prompt}
+                    download={`${shown.url}?download=1`}
+                    maxVideoHeight="60dvh"
+                    className="overflow-hidden rounded-lg border border-border bg-muted"
                 />
             ) : (
                 <button

@@ -54,12 +54,12 @@ export function HeldCall({
         };
     }, [title, tool, detail]);
     return (
-        <div className="rounded-lg border border-warning/50 p-3">
+        <div className="rounded-lg border border-warning-edge p-3">
             <p className="break-words text-sm font-medium">{summary ?? title}</p>
             {writtenTexts(detail).map((text, index) => (
                 <p
                     key={index}
-                    className="mt-1 max-h-40 overflow-y-auto whitespace-pre-wrap break-words border-s-2 border-border ps-2 text-sm text-muted-foreground"
+                    className="mt-1 max-h-40 overflow-y-auto overscroll-contain whitespace-pre-wrap break-words border-s-2 border-border ps-2 text-sm text-muted-foreground"
                 >
                     {text}
                 </p>

@@ -53,7 +53,7 @@ export function StateMark({ state, className }: { state: TabState; className?: s
             className={cn("flex size-3 shrink-0 items-center justify-center", className)}
         >
             {state === "working" ? (
-                <span className="size-2 rounded-full border-[1.5px] border-warning/30 border-t-warning motion-safe:animate-spin motion-reduce:border-warning" />
+                <span className="size-2 rounded-full border-[1.5px] border-warning-edge border-t-warning motion-safe:animate-spin motion-reduce:border-warning" />
             ) : state === "asking" ? (
                 <MessageCircleQuestion className="size-3 text-warning-ink" aria-hidden />
             ) : (

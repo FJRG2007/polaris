@@ -52,7 +52,7 @@ export function NewAgentDialog({
     };
     return (
         <ui.Dialog open={open} onOpenChange={onOpenChange}>
-            <ui.DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto">
+            <ui.DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto overscroll-contain">
                 <ui.DialogHeader>
                     <ui.DialogTitle>{t("alwaysOn.new.title")}</ui.DialogTitle>
                     <ui.DialogDescription>{t("alwaysOn.new.hint")}</ui.DialogDescription>
@@ -82,7 +82,7 @@ export function NewAgentDialog({
                 {switchable.length > 0 ? (
                     <div className="flex flex-col gap-1">
                         <p className="text-sm font-medium">{t("alwaysOn.new.existing")}</p>
-                        <ul className="max-h-32 overflow-y-auto rounded-md border border-border p-1">
+                        <ul className="max-h-32 overflow-y-auto overscroll-contain rounded-md border border-border p-1">
                             {switchable.map((each) => (
                                 <li key={each.id}>
                                     <button
