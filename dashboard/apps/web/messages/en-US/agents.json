@@ -449,7 +449,8 @@
             },
             "draftTitle": "Changes from an agent session",
             "draftAsked": "What the agent was asked:",
-            "draftFrom": "Opened from the agent session in Polaris: {url}"
+            "draftFrom": "Opened from the agent session in Polaris: {url}",
+            "draftUnfinished": "The agent stopped before finishing."
         },
         "history": {
             "loadOlder": "Load earlier messages",

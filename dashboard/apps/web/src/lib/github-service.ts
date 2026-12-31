@@ -2305,6 +2305,29 @@ export async function mergePullRequest(
     }
 }
 
+/** Bring a pull request's branch up to date with its base, only while its head
+ *  is still `sha`. PUT /repos/{o}/{r}/pulls/{n}/update-branch
+ *  (docs.github.com/en/rest/pulls/pulls#update-a-pull-request-branch). */
+export async function updatePullRequestBranch(
+    owner: string,
+    repo: string,
+    number: number,
+    sha: string,
+    token: string
+): Promise<boolean> {
+    try {
+        const res = await fetch(`${repoPath(owner, repo)}/pulls/${number}/update-branch`, {
+            method: "PUT",
+            headers: { ...apiHeaders(token), "Content-Type": "application/json" },
+            body: JSON.stringify({ expected_head_sha: sha }),
+            cache: "no-store"
+        });
+        return res.ok;
+    } catch {
+        return false;
+    }
+}
+
 // --- Deployments -----------------------------------------------------------
 //
 // The deployment box GitHub renders on a commit and on a pull request, with a

@@ -2635,6 +2635,49 @@
             "entries": "{count, plural, one {# elemento} other {# elementos}}",
             "sources": "{count, plural, one {# fuente} other {# fuentes}}",
             "none": "Sin resultado"
+        },
+        "finish": {
+            "label": "Al terminar",
+            "title": "Termina por su cuenta",
+            "wait": {
+                "name": "Esperarme",
+                "hint": "Se para si tiene una duda o ha acabado."
+            },
+            "branch": {
+                "name": "Guardar en su rama",
+                "hint": "Trabaja hasta acabar y sube la rama.",
+                "toward": "Subirá su rama al terminar."
+            },
+            "pull": {
+                "name": "Abrir pull request",
+                "hint": "Trabaja hasta acabar, abre el pull request y arregla los checks que fallen.",
+                "toward": "Abrirá un pull request al terminar."
+            },
+            "merge": {
+                "name": "Fusionar",
+                "hint": "Abre el pull request y lo fusiona con tu cuenta cuando pasen sus checks.",
+                "toward": "Fusionará su pull request al terminar, si pasan los checks."
+            },
+            "opened": "Hecho. El pull request #{number} está abierto.",
+            "merging": "Hecho. El pull request #{number} se fusiona cuando pasen los checks.",
+            "merged": "Hecho. Pull request #{number} fusionado.",
+            "closed": "El pull request #{number} se cerró sin fusionar.",
+            "saved": "Hecho. El trabajo está en su rama.",
+            "stops": "Con estos permisos seguirá esperando tu OK. Elige Acceso total para evitarlo.",
+            "progress": "{turns, plural, one {# turno} other {# turnos}}, {hours} h {minutes} min",
+            "handBack": "Que deje de ir por su cuenta",
+            "needsRepo": "Elige antes un repositorio: ahí va el trabajo al terminar.",
+            "reason": {
+                "limit": "Parado tras un día de trabajo sin terminar.",
+                "impossible": "Parado: no se puede hacer tal como se pidió.",
+                "idle": "Parado: no estaba avanzando.",
+                "push": "Terminado, pero no se pudo subir la rama.",
+                "noChanges": "Terminado sin cambiar ningún archivo.",
+                "github": "Terminado, pero GitHub no abrió el pull request.",
+                "protected": "El pull request #{number} necesita que alguien lo apruebe.",
+                "refused": "Tu cuenta de GitHub no puede fusionar el pull request #{number}.",
+                "late": "Pull request #{number} sin fusionar: no estaba listo tras un día."
+            }
         }
     },
     "compare": {

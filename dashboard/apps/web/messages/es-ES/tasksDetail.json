@@ -22,7 +22,26 @@
         "briefPlaceholder": "Contexto para todos los agentes",
         "follows": "El estado de cada tarea sigue a su agente hasta que alguien lo cambie a mano.",
         "tooMany": "Una ejecución admite hasta {count} tareas. Elige menos.",
-        "noAgents": "Tu cuenta no tiene acceso a Agentes. Pídeselo a un admin."
+        "noAgents": "Tu cuenta no tiene acceso a Agentes. Pídeselo a un admin.",
+        "finish": {
+            "label": "Al terminar",
+            "wait": {
+                "name": "Esperarme",
+                "hint": "Se para si tiene una duda o ha acabado."
+            },
+            "branch": {
+                "name": "Guardar en su rama",
+                "hint": "Trabaja hasta acabar y sube la rama."
+            },
+            "pull": {
+                "name": "Abrir pull request",
+                "hint": "Trabaja hasta acabar, abre el pull request y arregla los checks que fallen."
+            },
+            "merge": {
+                "name": "Fusionar",
+                "hint": "Abre el pull request y lo fusiona con tu cuenta cuando pasen sus checks."
+            }
+        }
     },
     "files": {
         "uploadFailed": "No se pudo subir ese archivo",

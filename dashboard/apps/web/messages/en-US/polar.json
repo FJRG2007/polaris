@@ -2635,6 +2635,49 @@
             "entries": "{count, plural, one {# item} other {# items}}",
             "sources": "{count, plural, one {# source} other {# sources}}",
             "none": "No matches"
+        },
+        "finish": {
+            "label": "When it's done",
+            "title": "Finishing on its own",
+            "wait": {
+                "name": "Wait for me",
+                "hint": "Stops when it has a question or is done."
+            },
+            "branch": {
+                "name": "Save to its branch",
+                "hint": "Works until it's done, then pushes the branch.",
+                "toward": "Pushes its branch when it's done."
+            },
+            "pull": {
+                "name": "Open a pull request",
+                "hint": "Works until it's done, opens the pull request and fixes failing checks.",
+                "toward": "Opens a pull request when it's done."
+            },
+            "merge": {
+                "name": "Merge it",
+                "hint": "Opens the pull request and merges it with your account once its checks pass.",
+                "toward": "Merges its pull request when it's done and the checks pass."
+            },
+            "opened": "Done. Pull request #{number} is open.",
+            "merging": "Done. Pull request #{number} merges once its checks pass.",
+            "merged": "Done. Pull request #{number} is merged.",
+            "closed": "Pull request #{number} was closed without merging.",
+            "saved": "Done. The work is on its branch.",
+            "stops": "With these permissions it still stops for your OK. Pick Full access so it doesn't.",
+            "progress": "{turns, plural, one {# turn} other {# turns}}, {hours} h {minutes} min",
+            "handBack": "Stop finishing on its own",
+            "needsRepo": "Pick a repository first: that is where the work goes when it's done.",
+            "reason": {
+                "limit": "Stopped after a day of work without finishing.",
+                "impossible": "Stopped: it can't be done as asked.",
+                "idle": "Stopped: it wasn't making progress.",
+                "push": "Finished, but the branch couldn't be pushed.",
+                "noChanges": "Finished without changing any file.",
+                "github": "Finished, but GitHub didn't open the pull request.",
+                "protected": "Pull request #{number} needs somebody's approval to merge.",
+                "refused": "Your GitHub account can't merge pull request #{number}.",
+                "late": "Pull request #{number} isn't merged: it wasn't ready after a day."
+            }
         }
     },
     "compare": {

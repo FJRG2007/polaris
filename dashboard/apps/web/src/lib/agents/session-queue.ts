@@ -246,6 +246,8 @@ function retirable(userId: string, cutoff: Date) {
     return {
         startedById: userId,
         state: "idle",
+        // Not one waiting for a usage limit to reset: its turn is sent again then.
+        limitWaitUntil: null,
         updatedAt: { lt: cutoff },
         messages: { none: { role: "user", createdAt: { gte: cutoff } } }
     } as const;

@@ -297,7 +297,8 @@ export interface ShipDeps {
     record: (sessionId: string, pull: github.BranchPullRequest) => Promise<void>;
 }
 
-const defaultDeps: ShipDeps = {
+/** How a session ships by default: the push from its machine, GitHub through the App. */
+export const shipDeps: ShipDeps = {
     token: (owner) => github.githubAppInstallationToken(owner).catch(() => null),
     push: async (session) => {
         // A checkout that is gone pushed what it had when it ended.
@@ -357,7 +358,7 @@ export async function openSessionPullRequest(
     session: ShipSession,
     push: string | null,
     draft: { title: string; body: string },
-    deps: ShipDeps = defaultDeps
+    deps: ShipDeps = shipDeps
 ): Promise<ShipResult> {
     const blocked = shipBlocked(session, push);
     if (blocked) return { kind: "refused", reason: blocked };
