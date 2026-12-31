@@ -13,6 +13,8 @@ import { deployFreshness, type DeployFreshness } from "@/lib/deploy/freshness";
 import { imageUpdateOf } from "@/lib/deploy/update-scan";
 import { crashOf, type CrashView } from "@/lib/service-crashes/service";
 import { readerProjectGlance, type EnvironmentGlance } from "@/lib/deploy/project-glance";
+import { attentionOverview, type AttentionOverview } from "@/lib/deploy/attention-overview";
+import { scopeOrgIdFor } from "@/lib/workspace-scope";
 
 const idSchema = z.string().trim().min(1).max(100);
 
@@ -63,6 +65,12 @@ export async function crashAction(kind: string, id: string): Promise<CrashView |
     } catch {
         return null;
     }
+}
+
+/** What needs a look in any project on the open shelf. */
+export async function attentionOverviewAction(): Promise<AttentionOverview> {
+    const user = await requirePermission("deploy.read");
+    return attentionOverview(user.id, await scopeOrgIdFor(user.id));
 }
 
 /** The project frame's glance, re-read after something in it changed. */

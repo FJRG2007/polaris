@@ -265,7 +265,8 @@ export function DeployCanvas({
     environment,
     canManage,
     stagedIds,
-    onOpenService
+    onOpenService,
+    openDatabase
 }: {
     environment: ProjectSummary["environments"][number];
     canManage: boolean;
@@ -274,6 +275,8 @@ export function DeployCanvas({
      *  believes a delete already happened or that one still needs doing. */
     stagedIds?: ReadonlySet<string>;
     onOpenService?: (app: ProjectApp, at?: "server") => void;
+    /** The id a link named, opened when it is one of the databases here. */
+    openDatabase?: string | null;
 }) {
     const t = useTranslations("deploy");
     const nodes = useMemo(() => nodesFromEnvironment(environment, t), [environment, t]);
@@ -310,6 +313,12 @@ export function DeployCanvas({
         engine: string;
         at?: "server";
     } | null>(null);
+    useEffect(() => {
+        const linked = environment.databases.find((item) => item.id === openDatabase);
+        if (linked) setManaging(linked);
+        // Once per link: the board refreshing must not open it again.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [openDatabase, environment.id]);
     const [acting, setActing] = useState(false);
     const can = useProjectCan();
     const [newService, setNewService] = useState<{ open: boolean; view: ServiceView }>({

@@ -11,6 +11,7 @@ import { searchItems, type SearchField } from "@polaris/core/search-text";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ServiceIcon, type ServiceKind } from "./deploy-view";
+import { AttentionPanel } from "./attention-panel";
 import { RecycleBinButton } from "./recycle-bin";
 import { ImportSiteButton } from "./import-site";
 import { VariableGroupsButton } from "./variable-groups";
@@ -257,6 +258,8 @@ export function ProjectsGrid({
                     })}
                 </div>
             )}
+
+            {projects.length > 0 && <AttentionPanel />}
 
             <div data-tour="deploy.search" className="flex items-center justify-between gap-2">
                 <div className="relative max-w-xs flex-1">
