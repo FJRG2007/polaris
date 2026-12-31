@@ -53,9 +53,6 @@
     <string name="door_widget_label">Door</string>
     <string name="door_widget_description">Open a door from your home screen</string>
     <string name="door_tap">Tap to open</string>
-    <string name="door_opening">Opening...</string>
-    <string name="door_opened">Opened</string>
-    <string name="door_failed">It did not open. Try again.</string>
     <string name="door_pick_title">Which door?</string>
     <string name="door_none">There are no doors you can open on this Polaris.</string>
     <string name="door_list_failed">Your doors could not be read. Check your connection and try again.</string>
@@ -192,4 +189,26 @@
     <string name="domain_offer_switch">Switch</string>
     <string name="domain_offer_later">Not now</string>
     <string name="domain_offer_not_ready">%1$s isn\'t answering as this Polaris yet. The address stays as it is.</string>
+    <string name="controls_widget_label">Controls</string>
+    <string name="controls_widget_description">Lights, locks, scenes and routines of your Polaris</string>
+    <string name="controls_empty">Sign in to Polaris, then star devices in Places.</string>
+    <string name="controls_failed">That did not work. Try again.</string>
+    <string name="controls_gone">That control is no longer available to you.</string>
+    <string name="controls_confirm">Open %1$s?</string>
+    <string name="controls_open">Open</string>
+    <string name="controls_prove">Confirm it is you</string>
+    <string name="controls_not_recognized">Not opened: you were not recognized.</string>
+    <string name="controls_pick_title">Choose controls</string>
+    <string name="controls_pick_hint">Up to 6. Pick none to show your starred devices.</string>
+    <string name="controls_add">Add widget</string>
+    <string name="tile_first">Polaris favorite 1</string>
+    <string name="tile_second">Polaris favorite 2</string>
+    <string name="tile_third">Polaris favorite 3</string>
+    <string name="tile_empty">No favorite</string>
+    <string name="tags_title">Door tags</string>
+    <string name="tags_write">Write a tag: %1$s</string>
+    <string name="tags_hold">Hold a tag to the back of the phone to write %1$s on it.</string>
+    <string name="tags_done">Tag written.</string>
+    <string name="tags_failed">The tag could not be written.</string>
+    <string name="tags_no_nfc">Turn on NFC to write a tag.</string>
 </resources>

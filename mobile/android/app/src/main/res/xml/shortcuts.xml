@@ -23,4 +23,15 @@
             android:targetClass="app.polaris.mobile.VaultActivity"
             android:targetPackage="app.polaris.mobile" />
     </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="door_tags"
+        android:shortcutShortLabel="@string/tags_title"
+        android:shortcutLongLabel="@string/tags_title">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="app.polaris.mobile.DoorTagsActivity"
+            android:targetPackage="app.polaris.mobile" />
+    </shortcut>
 </shortcuts>

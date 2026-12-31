@@ -1,0 +1,15 @@
+"controls.signedOut" = "Abre Polaris e inicia sesión.";
+"controls.empty" = "Marca favoritos en Places para verlos aquí.";
+"controls.failed" = "No ha funcionado. Vuelve a probar.";
+"controls.gone" = "Ya no tienes ese control.";
+"controls.needsApp" = "Para puertas, usa la acción de desbloquear.";
+"Control" = "Control";
+"Door" = "Puerta";
+"Controls" = "Controles";
+"Toggle a control" = "Cambiar un control";
+"Unlock a door" = "Desbloquear una puerta";
+"Choose controls" = "Elegir controles";
+"Pick what this widget shows." = "Elige qué muestra este widget.";
+"Lights, locks, scenes and routines of your Polaris." = "Luces, cerraduras, escenas y rutinas de tu Polaris.";
+"Switches a light or switch, locks a lock, or runs a scene or routine." = "Enciende o apaga, cierra una cerradura o ejecuta una escena o rutina.";
+"Unlocks or opens a door after Face ID." = "Desbloquea o abre una puerta tras Face ID.";

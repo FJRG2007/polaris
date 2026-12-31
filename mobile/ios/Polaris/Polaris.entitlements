@@ -5,5 +5,16 @@
     <!-- Push, for calls that ring with the app closed. Xcode sets production for an archive. -->
     <key>aps-environment</key>
     <string>development</string>
+    <!-- Shared with the widgets (the signed-in session, the last list of controls). -->
+    <key>com.apple.security.application-groups</key>
+    <array>
+        <string>group.app.polaris.mobile</string>
+    </array>
+    <!-- Writing a tag for a door. A paid account only, like push above. -->
+    <key>com.apple.developer.nfc.readersession.formats</key>
+    <array>
+        <string>NDEF</string>
+        <string>TAG</string>
+    </array>
 </dict>
 </plist>

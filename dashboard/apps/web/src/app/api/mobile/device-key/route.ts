@@ -7,7 +7,8 @@
  * upsert, and it is how a phone that changed accounts moves its key along.
  */
 
-import { apiPermission } from "@/lib/api-session";
+import { apiUser } from "@/lib/api-session";
+import { sessionCan } from "@/lib/session";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { readerWords } from "@/lib/i18n/reader-words";
 import { deviceKeySchema, registerDeviceKey } from "@/lib/mobile/device-proof";
@@ -16,8 +17,12 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request): Promise<Response> {
-    const user = await apiPermission("chat.use");
+    const user = await apiUser();
     if (user instanceof Response) return user;
+    // The key serves chat (view-once) and the house (doors from the phone).
+    if (!(await sessionCan(user, "chat.use")) && !(await sessionCan(user, "home.control"))) {
+        return Response.json({ error: (await readerWords("api"))("refusals.session.noAccess") }, { status: 403 });
+    }
     const allowed = await rateLimit(`mobile-device-key:${user.id}`, 30, 60_000);
     if (!allowed.ok) {
         return Response.json({ error: (await readerWords("chat"))("viewOnce.tooMany") }, { status: 429 });

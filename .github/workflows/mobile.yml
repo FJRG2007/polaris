@@ -129,11 +129,17 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build)
           app="$RUNNER_TEMP/derived/Build/Products/Release-iphoneos/Polaris.app"
           test -d "$app"
+          # Ad-hoc signed with the App Group alone: a re-signer reads what to provision from the signature, and
+          # without it the widgets cannot see the app's session. Push and NFC are left out on purpose - a free
+          # Apple ID cannot provision them, and asking would fail the install.
+          groups="$GITHUB_WORKSPACE/mobile/ios/PolarisWidgets/PolarisWidgets.entitlements"
+          codesign --force --sign - --entitlements "$groups" "$app/PlugIns/PolarisWidgets.appex"
+          codesign --force --sign - --entitlements "$groups" "$app"
           mkdir -p out "$RUNNER_TEMP/ipa/Payload"
           cp -R "$app" "$RUNNER_TEMP/ipa/Payload/"
           (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/out/polaris-ios.ipa" Payload)
           # The AltStore and SideStore source, read from the built app so it cannot
-          # disagree with it. An unsigned build carries no entitlements.
+          # disagree with it. The build carries the App Group entitlement alone.
           python3 - "$app/Info.plist" <<'PY'
           import datetime, hashlib, json, os, plistlib, sys
           info = plistlib.load(open(sys.argv[1], "rb"))
@@ -151,7 +157,7 @@ jobs:
                   "localizedDescription": "Chat, calls and everything else from your own Polaris server.",
                   "iconURL": icon,
                   "appPermissions": {
-                      "entitlements": [],
+                      "entitlements": ["com.apple.security.application-groups"],
                       "privacy": {k: v for k, v in info.items() if k.endswith("UsageDescription")},
                   },
                   "versions": [{

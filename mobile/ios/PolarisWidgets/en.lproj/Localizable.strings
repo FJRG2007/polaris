@@ -1,0 +1,5 @@
+"controls.signedOut" = "Open Polaris and sign in.";
+"controls.empty" = "Star devices in Places to see them here.";
+"controls.failed" = "That did not work. Try again.";
+"controls.gone" = "That control is no longer available to you.";
+"controls.needsApp" = "Use the unlock action for doors.";

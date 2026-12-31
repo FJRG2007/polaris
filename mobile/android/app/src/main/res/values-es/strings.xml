@@ -51,9 +51,6 @@
     <string name="door_widget_label">Puerta</string>
     <string name="door_widget_description">Abre una puerta desde la pantalla de inicio</string>
     <string name="door_tap">Toca para abrir</string>
-    <string name="door_opening">Abriendo...</string>
-    <string name="door_opened">Abierta</string>
-    <string name="door_failed">No se ha abierto. Vuelve a probar.</string>
     <string name="door_pick_title">¿Qué puerta?</string>
     <string name="door_none">No hay puertas que puedas abrir en este Polaris.</string>
     <string name="door_list_failed">No se han podido leer tus puertas. Revisa la conexión y vuelve a probar.</string>
@@ -190,4 +187,26 @@
     <string name="domain_offer_switch">Cambiar</string>
     <string name="domain_offer_later">Ahora no</string>
     <string name="domain_offer_not_ready">%1$s aún no responde como este Polaris. La dirección se queda igual.</string>
+    <string name="controls_widget_label">Controles</string>
+    <string name="controls_widget_description">Luces, cerraduras, escenas y rutinas de tu Polaris</string>
+    <string name="controls_empty">Inicia sesión y marca favoritos en Places.</string>
+    <string name="controls_failed">No ha funcionado. Vuelve a probar.</string>
+    <string name="controls_gone">Ya no tienes ese control.</string>
+    <string name="controls_confirm">¿Abrir %1$s?</string>
+    <string name="controls_open">Abrir</string>
+    <string name="controls_prove">Confirma que eres tú</string>
+    <string name="controls_not_recognized">No se ha abierto: no se te ha reconocido.</string>
+    <string name="controls_pick_title">Elegir controles</string>
+    <string name="controls_pick_hint">Hasta 6. Sin elegir, salen tus favoritos.</string>
+    <string name="controls_add">Añadir widget</string>
+    <string name="tile_first">Favorito 1 de Polaris</string>
+    <string name="tile_second">Favorito 2 de Polaris</string>
+    <string name="tile_third">Favorito 3 de Polaris</string>
+    <string name="tile_empty">Sin favorito</string>
+    <string name="tags_title">Etiquetas de puerta</string>
+    <string name="tags_write">Grabar etiqueta: %1$s</string>
+    <string name="tags_hold">Acerca una etiqueta a la parte trasera del móvil para grabar %1$s.</string>
+    <string name="tags_done">Etiqueta grabada.</string>
+    <string name="tags_failed">No se ha podido grabar la etiqueta.</string>
+    <string name="tags_no_nfc">Activa el NFC para grabar una etiqueta.</string>
 </resources>

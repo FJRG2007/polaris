@@ -167,3 +167,12 @@ it switches, to settle it.
 An AI assistant you connect can read device states, operate devices and run
 routines when you approve those permissions. Cameras and footage are never
 offered to it. See [Connecting AI assistants](../connecting-ai-assistants.md).
+
+## From your phone
+
+Star a device in Places and it shows up in the Polaris app's widgets. Nothing else to set up beyond signing in.
+
+- **Widgets**: lights, switches, locks, scenes and routines, one press each (iPhone on iOS 17 or later, and Android).
+- **Doors**: opening or unlocking always asks for Face ID, a fingerprint or the phone's lock.
+- **iPhone, Siri and Shortcuts**: "Unlock a door" and "Toggle a control". For an NFC tag, add an NFC automation in Shortcuts and pick "Unlock a door".
+- **Android**: three Quick Settings tiles for your first starred controls, and "Door tags" (hold the app icon) writes a tag that opens a door after your fingerprint.

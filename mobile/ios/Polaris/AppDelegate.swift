@@ -8,6 +8,11 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     ) -> Bool {
         // First thing: a call that woke the app is handed over as soon as this registers.
         IncomingCalls.shared.start()
+        // Held on the app icon: the doors, and writing a tag for one.
+        application.shortcutItems = [UIApplicationShortcutItem(
+            type: SceneDelegate.tagsShortcut, localizedTitle: String(localized: "tags.title"),
+            localizedSubtitle: nil, icon: UIApplicationShortcutIcon(systemImageName: "wave.3.right")
+        )]
         return true
     }
 
@@ -23,7 +28,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 /// The one window: the Polaris the phone opens now, the address screen when it has none, and the list of them when
 /// asked for. `polaris://` links land here too, from the camera reading a desktop app's QR or a link followed in Safari.
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+    static let tagsShortcut = "app.polaris.mobile.tags"
     var window: UIWindow?
+    private var pendingWatch: NSObjectProtocol?
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
@@ -34,6 +41,33 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         showStart()
         window.makeKeyAndVisible()
         if let url = options.urlContexts.first?.url { open(url) }
+        // A door asked for by a widget, Siri or a shortcut while the app is already on screen.
+        pendingWatch = NotificationCenter.default.addObserver(
+            forName: SharedStore.pendingPosted, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.finishPending() }
+        }
+        if options.shortcutItem?.type == Self.tagsShortcut { DispatchQueue.main.async { self.showTags() } }
+    }
+
+    func windowScene(
+        _ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem,
+        completionHandler: @escaping (Bool) -> Void
+    ) {
+        let known = shortcutItem.type == Self.tagsShortcut
+        if known { showTags() }
+        completionHandler(known)
+    }
+
+    private func showTags() {
+        present(UINavigationController(rootViewController: DoorTagsViewController(style: .insetGrouped)))
+    }
+
+    /// Face ID only works with the app on screen, so a press made elsewhere waits for that.
+    private func finishPending() {
+        guard window?.windowScene?.activationState == .foregroundActive,
+              let pending = SharedStore.takePending() else { return }
+        DoorOpening.open(pending) { [weak self] said in self?.tell(said) }
     }
 
     func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
@@ -41,6 +75,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {
+        finishPending()
         UpdateCheck.run { [weak self] note in self?.present(note) }
     }
 
@@ -74,12 +109,35 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     private func open(_ url: URL) {
         let link = url.absoluteString
-        if link.lowercased().hasPrefix(HostList.link) {
+        if let door = DoorLink.read(link) {
+            askDoor(door)
+        } else if link.lowercased().hasPrefix(HostList.link) {
             takeHosts(link)
         } else if let page = DeepLink.read(link) {
             openPage(page)
         } else {
             tell(String(localized: "link.invalid"))
+        }
+    }
+
+    /// Any app, page or tag can hold this link, so it is confirmed by name before Face ID is asked.
+    private func askDoor(_ door: DoorLink) {
+        Task { @MainActor in
+            let controls = (try? await ControlsApi.refresh()) ?? SharedStore.controls()
+            guard let control = controls.first(where: { $0.id == door.device && $0.actions.contains(door.action) })
+            else { return tell(String(localized: "controls.gone")) }
+            let ask = UIAlertController(
+                title: String(format: String(localized: "controls.confirm"), control.name),
+                message: nil, preferredStyle: .alert
+            )
+            ask.addAction(UIAlertAction(title: String(localized: "dialog.cancel"), style: .cancel))
+            ask.addAction(UIAlertAction(title: String(localized: "controls.open"), style: .default) { [weak self] _ in
+                let pending = SharedStore.Pending(
+                    id: control.id, kind: "device", action: door.action, name: control.name
+                )
+                DoorOpening.open(pending) { [weak self] said in self?.tell(said) }
+            })
+            present(ask)
         }
     }
 

@@ -1,0 +1,1 @@
+Home screen widgets and Quick Settings tiles for lights, locks and scenes, and NFC tags that open a door after your fingerprint or lock.

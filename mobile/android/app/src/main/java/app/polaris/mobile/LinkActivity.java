@@ -33,6 +33,13 @@ public final class LinkActivity extends Activity {
             takeHosts(link);
             return;
         }
+        String[] door = Controls.readDoorLink(link);
+        if (door != null) {
+            // Any app, page or tag can hold this link: the door is named and confirmed before anything else.
+            startActivity(ControlActionActivity.intent(this, door[0], door[1], true));
+            finish();
+            return;
+        }
         DeepLink page = DeepLink.read(link);
         if (page == null) {
             Toast.makeText(this, R.string.link_invalid, Toast.LENGTH_LONG).show();

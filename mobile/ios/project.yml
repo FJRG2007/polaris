@@ -6,8 +6,8 @@ options:
   developmentLanguage: en
 settings:
   base:
-    MARKETING_VERSION: "0.1.6"
-    CURRENT_PROJECT_VERSION: "7"
+    MARKETING_VERSION: "0.1.8"
+    CURRENT_PROJECT_VERSION: "9"
     SWIFT_VERSION: "5.0"
 targets:
   Polaris:
@@ -15,6 +15,9 @@ targets:
     platform: iOS
     sources:
       - path: Polaris
+      - path: Shared
+    dependencies:
+      - target: PolarisWidgets
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.polaris.mobile
@@ -61,6 +64,8 @@ targets:
           - IBMPlexSans-SemiBold.ttf
         NSCameraUsageDescription: Polaris uses the camera in calls you join and to scan the QR code that adds your server.
         NSMicrophoneUsageDescription: Polaris uses the microphone in calls you join.
+        NSFaceIDUsageDescription: Polaris checks it is you before it opens a door.
+        NFCReaderUsageDescription: Polaris writes NFC tags that open your doors.
         NSLocationWhenInUseUsageDescription: Polaris shares your location in a chat only when you send it.
         NSPhotoLibraryAddUsageDescription: Polaris saves the pictures you download to your library.
         NSPhotoLibraryUsageDescription: Polaris shows your recent photos and videos so you can send them in chat.
@@ -77,6 +82,33 @@ targets:
           - CFBundleURLName: app.polaris.mobile
             CFBundleURLSchemes:
               - polaris
+  # Home and lock screen widgets. iOS 17: their buttons work without opening the app.
+  PolarisWidgets:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: PolarisWidgets
+        excludes: ["Info.plist", "*.entitlements"]
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.polaris.mobile.widgets
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: PolarisWidgets/PolarisWidgets.entitlements
+        SKIP_INSTALL: YES
+    info:
+      path: PolarisWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Polaris
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          NSAllowsArbitraryLoads: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
   # The native key store on a simulator (mobile.yml, "iOS key store on a simulator").
   PolarisTests:
     type: bundle.unit-test

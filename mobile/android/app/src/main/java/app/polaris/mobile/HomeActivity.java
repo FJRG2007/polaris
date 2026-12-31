@@ -777,6 +777,7 @@ public final class HomeActivity extends Activity {
         // Signed in since the last time it ran, or stopped while signed out: it reconnects with the session now held.
         NoticeService.start(this);
         DoorWidget.redrawAll(this);
+        ControlsWidget.refreshAll(this);
         if (web != null) hostChanged();
         // Back from the app's own screens (its servers, notifications, language): Settings > This app reads again.
         if (web != null) web.evaluateJavascript("window.dispatchEvent(new Event(\"polaris-mobile-app-settings\"))", null);
