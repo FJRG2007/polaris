@@ -50,6 +50,9 @@ vi.mock("@polaris/db", () => ({
             )
         },
         gitlabReviewRun: {
+            updateMany: vi.fn(async () => ({ count: 0 })),
+            deleteMany: vi.fn(async () => ({ count: 0 })),
+            findFirst: vi.fn(async () => null),
             count: vi.fn(
                 async ({ where }: { where: { repoId: string; mrIid: number; trigger: string } }) =>
                     db.runs.filter(

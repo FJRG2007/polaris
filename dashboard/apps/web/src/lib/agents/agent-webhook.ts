@@ -167,9 +167,16 @@ function classify(event: string, payload: Payload, appHandle: string): Incident 
     // `closed` or `synchronize` would re-run the same mention indefinitely. It is
     // only read on the events that create the item.
     const authored = payload.action === "opened" || payload.action === "reopened";
+    // A comment or review is asked about once, when it is written: deleting it
+    // is not asking again, and an edit only is when it is what added the name.
+    const written =
+        payload.action === "created" ||
+        payload.action === "submitted" ||
+        (payload.action === "edited" &&
+            payload.changes?.body?.from !== undefined &&
+            !mentions(payload.changes.body.from, appHandle));
     const mentionText = [
-        payload.comment?.body,
-        payload.review?.body,
+        ...(written ? [payload.comment?.body, payload.review?.body] : []),
         ...(authored ? [payload.issue?.body, payload.pull_request?.body] : [])
     ]
         .filter((text): text is string => typeof text === "string")
@@ -182,7 +189,10 @@ function classify(event: string, payload: Payload, appHandle: string): Incident 
     if (
         event === "pull_request_review_comment" &&
         payload.action === "created" &&
-        typeof replyTo === "number"
+        typeof replyTo === "number" &&
+        // Another bot replying in a thread is not somebody asking: two bots
+        // that answer replies would keep each other going, paid by the run.
+        payload.sender?.type !== "Bot"
     )
         return { ...base, trigger: ALWAYS_ON_TRIGGER, body: payload.comment?.body ?? "", replyTo };
 
@@ -257,7 +267,11 @@ function classify(event: string, payload: Payload, appHandle: string): Incident 
  */
 export function mentions(text: string, appHandle: string): boolean {
     if (!appHandle) return false;
-    const prose = text.replace(/```[\s\S]*?(?:```|$)/g, " ").replace(/`[^`\n]*`/g, " ");
+    const prose = text
+        .replace(/```[\s\S]*?(?:```|$)/g, " ")
+        .replace(/`[^`\n]*`/g, " ")
+        // Quoting what somebody said is not addressing the app.
+        .replace(/^[ \t]*>.*$/gm, " ");
     const escaped = appHandle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     return new RegExp(`@${escaped}(?![A-Za-z0-9/-])`, "i").test(prose);
 }
@@ -356,6 +370,9 @@ function parseCondition(raw: string): { labels: string[]; branches: string[]; au
         return empty;
     }
 }
+
+// i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
+const SUPERSEDED = "Replaced by the review of a newer commit.";
 
 /**
  * Handle one webhook.
@@ -523,7 +540,13 @@ export async function handleAgentWebhook(params: {
             // The commit reviewed, so the run reports on it and a newer push is told apart.
             headSha: payload.pull_request?.head?.sha ?? null
         });
-        if (review.runId) started.push(review.runId);
+        if (review.runId) {
+            started.push(review.runId);
+            await supersedeQueuedReviews(repo.id, incident.prNumber, review.runId).catch(
+                (error: unknown) =>
+                    console.error("polaris: could not drop the older queued reviews:", error)
+            );
+        }
     }
 
     // A rule from when reviewing was one asks for what was just started.
@@ -563,6 +586,32 @@ export async function handleAgentWebhook(params: {
         if (result.runId) started.push(result.runId);
     }
     return started;
+}
+
+/**
+ * A review still waiting to start would read the same head the newer one does,
+ * so it is dropped. One already running is left to finish.
+ */
+async function supersedeQueuedReviews(
+    repoId: string,
+    prNumber: number,
+    keep: string
+): Promise<void> {
+    const waiting = await prisma.agentRun.findMany({
+        where: {
+            repoId,
+            prNumber,
+            id: { not: keep },
+            execution: "server",
+            state: "queued",
+            startedAt: null,
+            trigger: { in: ["pr.opened", "pr.updated"] }
+        },
+        select: { id: true },
+        take: 20
+    });
+    for (const run of waiting)
+        await finishAgentRun(run.id, { state: "cancelled", error: SUPERSEDED });
 }
 
 /**

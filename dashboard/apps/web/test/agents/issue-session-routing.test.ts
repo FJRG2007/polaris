@@ -256,3 +256,57 @@ describe("comments on a pull request's conversation", () => {
         expect(new Set(asked.map((input) => input.prompt)).size).toBe(1);
     });
 });
+
+describe("what counts as asking", () => {
+    beforeEach(() => mocks.agentRepoByFullName.mockResolvedValue(repoWith([])));
+
+    const comment = (
+        action: string,
+        body: string,
+        extra: Record<string, unknown> = {},
+        sender = { login: "dana", type: "User" }
+    ) =>
+        handleAgentWebhook({
+            event: "issue_comment",
+            appHandle: "polaris",
+            payload: {
+                action,
+                repository: { full_name: "acme/app" },
+                sender,
+                issue: { number: 7, pull_request: {} },
+                comment: { id: 1, body, user: sender },
+                ...extra
+            }
+        });
+
+    it("is a comment being written, not edited or deleted afterwards", async () => {
+        await comment("deleted", "@polaris review");
+        await comment("edited", "@polaris review please", {
+            changes: { body: { from: "@polaris review" } }
+        });
+        expect(mocks.dispatchRun).not.toHaveBeenCalled();
+        await comment("edited", "@polaris review", { changes: { body: { from: "review" } } });
+        await comment("created", "@polaris review");
+        expect(mocks.dispatchRun).toHaveBeenCalledTimes(2);
+    });
+
+    it("is not quoting somebody who asked", async () => {
+        await comment("created", "> @polaris review\n\nI would not.");
+        expect(mocks.dispatchRun).not.toHaveBeenCalled();
+    });
+
+    it("is not another bot replying in a review thread", async () => {
+        await handleAgentWebhook({
+            event: "pull_request_review_comment",
+            appHandle: "polaris",
+            payload: {
+                action: "created",
+                repository: { full_name: "acme/app" },
+                sender: { login: "otherbot[bot]", type: "Bot" },
+                pull_request: { number: 7, head: { repo: { full_name: "acme/app" } } },
+                comment: { id: 2, body: "Thanks!", in_reply_to_id: 1 }
+            }
+        });
+        expect(mocks.dispatchRun).not.toHaveBeenCalled();
+    });
+});

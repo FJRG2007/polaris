@@ -67,6 +67,8 @@ export interface RunContextPayload {
         /** The repositories linked to this one, as read access. A Polaris
          *  field the vendored runtime gained; null keeps the run single-repo. */
         xrepo: LinkedRepoAccess | null;
+        /** A Polaris field: findings are proven before they are posted. */
+        verifyFindings: boolean;
     };
     apiToken: string;
     /** Always false. The upstream shape carries a funded-model program Polaris
@@ -123,6 +125,8 @@ export interface BuildRunContextInput {
      *  it - whatever did would be saved as a note and doubled on the next run. */
     learnings?: string | null;
     xrepo?: LinkedRepoAccess | null;
+    /** The review setting; absent is on. */
+    verifyFindings?: boolean;
     /** Set when `model` is one only this instance can reach: the run calls the
      *  instance's model API with a key made for it (`run-model-key.ts`), and
      *  starts on the endpoint's slug instead of `model`. */
@@ -205,7 +209,8 @@ export async function buildRunContext(input: BuildRunContextInput): Promise<RunC
             xrepoBrief: null,
             xrepoLearnings: null,
             xrepoLearningsHeadings: [],
-            xrepo: input.xrepo ?? null
+            xrepo: input.xrepo ?? null,
+            verifyFindings: input.verifyFindings ?? true
         },
         apiToken: input.runToken,
         oss: false,

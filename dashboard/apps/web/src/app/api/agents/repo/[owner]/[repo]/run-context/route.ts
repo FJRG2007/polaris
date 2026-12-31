@@ -160,7 +160,8 @@ export async function GET(
         reviewGuide: [reviewInstructions(review), rules].filter(Boolean).join("\n\n"),
         recipes: recipeInstructions(review),
         learnings: row.learnings,
-        xrepo: linkedRepoAccess(row.repoFullName, review.linkedRepos)
+        xrepo: linkedRepoAccess(row.repoFullName, review.linkedRepos),
+        verifyFindings: review.verifyFindings
     });
 
     return Response.json(context, { headers: { "cache-control": "no-store" } });
