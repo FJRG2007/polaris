@@ -127,7 +127,7 @@ export function createGuardServer(config: () => GuardConfig): Server {
             acceptEncoding: header(req, "accept-encoding"),
             cookie: header(req, "cookie"),
             referer: header(req, "referer"),
-            headerOf: (name) => header(req, name)
+            headerOf: (name: string) => header(req, name)
         };
         const answer = (decision: Exclude<GuardDecision, { status: 401 }>): void => {
             if (decision.status === 302) {
