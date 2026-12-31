@@ -212,6 +212,70 @@ export async function actOnChild(
     }
 }
 
+const WAIT_EACH_MS = 2_000;
+/** How much of an agent's last answer a wait hands back. */
+const WAIT_ANSWER = 4_000;
+
+export interface WaitedSession {
+    readonly id: string;
+    readonly title: string;
+    readonly state: core.AgentSessionState;
+    /** Still on a turn, or not started. */
+    readonly working: boolean;
+    readonly failed: boolean;
+    /** The agent's last words, once it stopped. */
+    readonly answer: string | null;
+}
+
+/**
+ * Hold until the person's sessions named stop working - all of them, or the
+ * first - or until `ms` pass. Null when one of them is not theirs.
+ */
+export async function waitForSessions(
+    userId: string,
+    ids: readonly string[],
+    until: "all" | "any",
+    ms: number
+): Promise<WaitedSession[] | null> {
+    const wanted = [...new Set(ids)];
+    const end = Date.now() + ms;
+    for (;;) {
+        const rows = await prisma.agentSession.findMany({
+            where: { id: { in: wanted }, startedById: userId },
+            select: { id: true, title: true, state: true, turnFailedAt: true }
+        });
+        if (rows.length !== wanted.length) return null;
+        const seen = rows
+            .map((row) => {
+                const status = statusOf({ state: row.state, turnFailed: Boolean(row.turnFailedAt) });
+                return {
+                    id: row.id,
+                    title: row.title,
+                    state: row.state as core.AgentSessionState,
+                    working: status === "working",
+                    failed: status === "failed"
+                };
+            })
+            .sort((a, b) => wanted.indexOf(a.id) - wanted.indexOf(b.id));
+        const working = seen.filter((row) => row.working).length;
+        const met = until === "all" ? working === 0 : working < seen.length;
+        if (met || Date.now() + WAIT_EACH_MS > end)
+            return Promise.all(
+                seen.map(async (row) => {
+                    const last = row.working
+                        ? null
+                        : await prisma.agentSessionMessage.findFirst({
+                              where: { sessionId: row.id, role: "assistant", kind: "text" },
+                              orderBy: { createdAt: "desc" },
+                              select: { body: true }
+                          });
+                    return { ...row, answer: last?.body.slice(0, WAIT_ANSWER) ?? null };
+                })
+            );
+        await new Promise((resolve) => setTimeout(resolve, WAIT_EACH_MS));
+    }
+}
+
 export type SendRefusal = "notFound" | "self";
 
 export type Addressee =

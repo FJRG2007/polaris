@@ -278,7 +278,7 @@ function Activity({ agent, send }: { agent: AgentDetail; send: Send }) {
     );
 }
 
-const FAILURES = ["no_access", "no_model", "limit", "no_repo", "interrupted", "session", "timeout"] as const;
+const FAILURES = ["no_access", "no_model", "limit", "no_repo", "interrupted", "session", "unfinished", "timeout"] as const;
 
 /** Why a run failed, in words; a session's own sentence is shown as it is. */
 function failure(error: string | null, t: ReturnType<typeof useTranslations<"polar">>): string {

@@ -25,6 +25,8 @@ import Link from "next/link";
 import { runAction } from "@/lib/run-action";
 import { splitHunks, type Hunk } from "@/lib/polar/hunks";
 import { rewindCommand } from "@/lib/polar/code-rewind";
+import { sessionViewSubject } from "@/lib/notifications/view-subject";
+import { readSessionMessage } from "@/lib/agents/session-lifecycle-shared";
 import { CONTINUE_PROMPT } from "@/lib/polar/turn-stops";
 import { useConfirm } from "@/components/confirm-dialog";
 import { fromWire } from "@/lib/app-bundles/wire";
@@ -201,6 +203,7 @@ import type { SessionView } from "@/lib/agents/session-service";
 import type { WorkspacePane } from "@/components/polar/polar-code-workspace";
 import type { PlusMenuView } from "@/components/polar/composer-plus-menu";
 import {
+    Bot,
     BookmarkPlus,
     History,
     Code2,
@@ -3460,14 +3463,17 @@ export function CodeMessage({
             </p>
         );
     const from = entry.role === "user" ? "user" : "assistant";
+    const sent = from === "user" ? readSessionMessage(entry.text) : null;
+    // The words alone: said in a voice call or by another agent, not in their
+    // envelope.
+    const words =
+        from === "user" ? (sent?.text ?? parseVoiceDelegation(entry.text) ?? entry.text) : entry.text;
     return (
         <Message from={from}>
+            {sent ? <SentBy id={sent.id} title={sent.title} /> : null}
             <MessageContent from={from}>
                 {from === "user" ? (
-                    // Words said in a voice call show as said, not in their envelope.
-                    <p className="whitespace-pre-wrap">
-                        {parseVoiceDelegation(entry.text) ?? entry.text}
-                    </p>
+                    <p className="whitespace-pre-wrap">{words}</p>
                 ) : (
                     <MessageResponse>{entry.text}</MessageResponse>
                 )}
@@ -3476,7 +3482,7 @@ export function CodeMessage({
                 {from === "user" ? (
                     <MessageAction
                         label={t("actions.edit")}
-                        onClick={() => onCompose(parseVoiceDelegation(entry.text) ?? entry.text)}
+                        onClick={() => onCompose(words)}
                     >
                         <Pencil />
                     </MessageAction>
@@ -3498,13 +3504,13 @@ export function CodeMessage({
                 ) : null}
                 <MessageAction
                     label={t("actions.reply")}
-                    onClick={() => onCompose(quoteOf(entry.text))}
+                    onClick={() => onCompose(quoteOf(words))}
                 >
                     <Reply />
                 </MessageAction>
                 <MessageAction
                     label={copied ? t("actions.copied") : t("actions.copy")}
-                    onClick={() => void copy(entry.text)}
+                    onClick={() => void copy(words)}
                 >
                     <CopyIcon copied={copied} />
                 </MessageAction>
@@ -3543,6 +3549,35 @@ export function CodeMessage({
                 ) : null}
             </MessageActions>
         </Message>
+    );
+}
+
+/** Which of the person's agents a message came from; it opens that session. */
+function SentBy({ id, title }: { id: string; title: string }) {
+    const t = useTranslations("polar");
+    const pane = usePolarPane();
+    const label = t("code.sentBy", { title });
+    const className =
+        "flex min-w-0 max-w-full items-center gap-1.5 self-end text-xs text-muted-foreground hover:text-foreground";
+    const content = (
+        <>
+            <Bot className="size-3.5 shrink-0" aria-hidden />
+            <span className="min-w-0 truncate">{label}</span>
+        </>
+    );
+    return pane ? (
+        <button
+            type="button"
+            title={label}
+            className={className}
+            onClick={() => pane.open({ kind: "session", sessionId: id }, { title })}
+        >
+            {content}
+        </button>
+    ) : (
+        <Link href={sessionViewSubject(id)} title={label} className={className}>
+            {content}
+        </Link>
     );
 }
 

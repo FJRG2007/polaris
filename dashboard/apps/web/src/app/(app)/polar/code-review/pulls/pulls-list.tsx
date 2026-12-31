@@ -8,7 +8,16 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ExternalLink, GitPullRequest } from "lucide-react";
+import {
+    CheckCheck,
+    Ellipsis,
+    ExternalLink,
+    GitPullRequest,
+    ListTree,
+    Pause,
+    Play,
+    RotateCcw
+} from "lucide-react";
 import type { VirtualRowProps } from "@/components/paged-list/virtual-table-body";
 import { ListFilters } from "@/components/paged-list/list-filters";
 import type { PullStateFilter, ReviewPull } from "@/lib/code-review/pull-requests";
@@ -31,6 +40,10 @@ import {
 import {
     Badge,
     Button,
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
     EmptyState,
     Input,
     Select,
@@ -400,7 +413,7 @@ function PullRow({
         <tr {...rowProps} className="border-t border-border">
             <td className="w-full max-w-0 px-3 py-2">
                 <div className="flex min-w-0 flex-wrap items-center gap-3">
-                    <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
+                    <div className="flex min-w-0 flex-1 basis-full flex-col gap-1 sm:basis-64">
                         <a
                             href={url}
                             target="_blank"
@@ -423,7 +436,7 @@ function PullRow({
                             <p className={cn(settingType.error, "break-words")}>{row.run.reason}</p>
                         ) : null}
                     </div>
-                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">
                         {row.draft ? (
                             <Badge variant="neutral">{t("codeReview.pulls.draft")}</Badge>
                         ) : null}
@@ -438,65 +451,78 @@ function PullRow({
                                     : t("codeReview.pulls.findings", { count: row.openFindings })}
                             </Badge>
                         ) : null}
-                        {row.run ? (
-                            <Link
-                                href={`/polar/code-review/runs?run=${row.run.id}`}
-                                prefetch={false}
-                                className={cn(settingType.small, "text-primary hover:underline")}
-                            >
-                                {t("codeReview.pulls.openRun")}
-                            </Link>
-                        ) : null}
+                    </div>
+                    <div className="ms-auto flex shrink-0 items-center gap-1">
                         {canManage ? (
-                            <>
-                                <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    disabled={pausing}
-                                    onClick={onPause}
-                                >
-                                    {t(
-                                        row.paused
-                                            ? "codeReview.pulls.resume"
-                                            : "codeReview.pulls.pause"
-                                    )}
-                                </Button>
-                                <Button
-                                    size="sm"
-                                    variant="outline"
-                                    disabled={busy || open || row.fromFork}
-                                    title={
-                                        row.fromFork ? t("codeReview.pulls.errors.fork") : undefined
-                                    }
-                                    onClick={() => onReview(!row.reviewedSha)}
-                                >
-                                    {t(
-                                        row.reviewedSha
-                                            ? "codeReview.pulls.reviewAgain"
-                                            : "codeReview.pulls.reviewNow"
-                                    )}
-                                </Button>
-                                {row.reviewedSha ? (
-                                    <>
-                                        <Button
-                                            size="sm"
-                                            variant="ghost"
-                                            disabled={busy || open || row.fromFork}
-                                            onClick={() => onReview(true)}
-                                        >
-                                            {t("codeReview.pulls.fullReview")}
-                                        </Button>
-                                        <Button
-                                            size="sm"
-                                            variant="ghost"
-                                            disabled={busy || row.openFindings === 0}
-                                            onClick={onResolve}
-                                        >
-                                            {t("codeReview.pulls.resolve")}
-                                        </Button>
-                                    </>
-                                ) : null}
-                            </>
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                className="sm:min-w-28"
+                                disabled={busy || open || row.fromFork}
+                                title={row.fromFork ? t("codeReview.pulls.errors.fork") : undefined}
+                                onClick={() => onReview(!row.reviewedSha)}
+                            >
+                                {t(
+                                    row.reviewedSha
+                                        ? "codeReview.pulls.reviewAgain"
+                                        : "codeReview.pulls.reviewNow"
+                                )}
+                            </Button>
+                        ) : null}
+                        {canManage || row.run ? (
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        aria-label={t("codeReview.pulls.more", { title: row.title })}
+                                        title={t("codeReview.pulls.moreActions")}
+                                    >
+                                        <Ellipsis className="size-4" />
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                    {row.run ? (
+                                        <DropdownMenuItem asChild>
+                                            <Link
+                                                href={`/polar/code-review/runs?run=${row.run.id}`}
+                                                prefetch={false}
+                                            >
+                                                <ListTree />
+                                                {t("codeReview.pulls.openRun")}
+                                            </Link>
+                                        </DropdownMenuItem>
+                                    ) : null}
+                                    {canManage && row.reviewedSha ? (
+                                        <>
+                                            <DropdownMenuItem
+                                                disabled={busy || open || row.fromFork}
+                                                onSelect={() => onReview(true)}
+                                            >
+                                                <RotateCcw />
+                                                {t("codeReview.pulls.fullReview")}
+                                            </DropdownMenuItem>
+                                            <DropdownMenuItem
+                                                disabled={busy || row.openFindings === 0}
+                                                onSelect={onResolve}
+                                            >
+                                                <CheckCheck />
+                                                {t("codeReview.pulls.resolve")}
+                                            </DropdownMenuItem>
+                                        </>
+                                    ) : null}
+                                    {canManage ? (
+                                        <DropdownMenuItem disabled={pausing} onSelect={onPause}>
+                                            {row.paused ? <Play /> : <Pause />}
+                                            {t(
+                                                row.paused
+                                                    ? "codeReview.pulls.resume"
+                                                    : "codeReview.pulls.pause"
+                                            )}
+                                        </DropdownMenuItem>
+                                    ) : null}
+                                </DropdownMenuContent>
+                            </DropdownMenu>
                         ) : null}
                     </div>
                 </div>
