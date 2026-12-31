@@ -1129,6 +1129,7 @@ const ADMIN_AREAS: AppSubapp[] = [
         label: "Integrations", // i18n-ignore
         icon: Blocks,
         base: "/admin/integrations",
+        match: ["/admin/outbound"],
         parent: { label: "Management", href: "/admin" }, // i18n-ignore
         parentAppId: "admin",
         sections: [
@@ -1175,6 +1176,13 @@ const ADMIN_AREAS: AppSubapp[] = [
                     "twilio",
                     "360dialog"
                 ]
+            },
+            {
+                label: "Outbound connections", // i18n-ignore
+                href: "/admin/outbound",
+                adminOnly: true,
+                icon: Globe,
+                keywords: ["outgoing", "external", "third party", "air gap", "phone home", "block", "egress"]
             }
         ]
     },
@@ -2631,13 +2639,6 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
                 "export",
                 "certification"
             ]
-        },
-        {
-            label: "Outbound connections", // i18n-ignore
-            href: "/admin/outbound",
-            adminOnly: true,
-            icon: Globe,
-            keywords: ["outgoing", "external", "third party", "air gap", "phone home", "block", "egress"]
         },
         ...ADMIN_AREAS.map(areaEntry)
     ],

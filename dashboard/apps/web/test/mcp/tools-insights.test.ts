@@ -73,7 +73,7 @@ vi.mock("@/lib/telemetry/metric-store", () => ({
 }));
 vi.mock("@/app/(app)/analytics/site-options", () => ({ siteOptionsFor: mocks.siteOptionsFor }));
 vi.mock("@/app/(app)/analytics/site-access", () => ({ siteAccess: mocks.siteAccess }));
-vi.mock("@/app/(app)/analytics/reader", () => ({
+vi.mock("@/app/(app)/analytics/own-site", () => ({
     seesPolarisSite: async (_user: string, operator: boolean) => operator
 }));
 vi.mock("@/lib/analytics-service", () => ({ readAnalytics: mocks.readAnalytics }));

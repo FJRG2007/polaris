@@ -51,8 +51,7 @@ const GROUPS = [
         key: "audit",
         sections: [
             { key: "activity", href: "/admin/activity", icon: Activity },
-            { key: "evidence", href: "/admin/evidence", icon: ClipboardCheck },
-            { key: "outbound", href: "/admin/outbound", icon: Globe }
+            { key: "evidence", href: "/admin/evidence", icon: ClipboardCheck }
         ]
     },
     {
@@ -94,7 +93,8 @@ const GROUPS = [
         sections: [
             { key: "integrations", href: "/admin/integrations", icon: Blocks },
             { key: "email", href: "/admin/integrations/email", icon: Mail },
-            { key: "messaging", href: "/admin/integrations/messaging", icon: MessageCircle }
+            { key: "messaging", href: "/admin/integrations/messaging", icon: MessageCircle },
+            { key: "outbound", href: "/admin/outbound", icon: Globe }
         ]
     },
     {
