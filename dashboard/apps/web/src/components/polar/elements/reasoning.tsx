@@ -14,7 +14,7 @@
 
 import { cn } from "@polaris/ui";
 import { ChevronRight, Lightbulb } from "lucide-react";
-import { thoughtLine } from "@/lib/polar/thoughts";
+import { thoughtLine, withoutHeadings } from "@/lib/polar/thoughts";
 import { RichText } from "@/components/rich-text/rich-text";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Shimmer } from "@/components/polar/elements/shimmer";
@@ -39,7 +39,8 @@ export function Reasoning({
 }: {
     isStreaming: boolean;
     text: string;
-    /** All the work there was: its words show without another line to open. */
+    /** All the work there is: the line above says what it is on, so its words
+     *  show without another to open. */
     alone?: boolean;
     className?: string;
 }) {
@@ -57,37 +58,43 @@ export function Reasoning({
     if (alone && !isStreaming) return <Words text={text} />;
     return (
         <div className={cn("w-full min-w-0 text-xs text-muted-foreground", className)}>
-            <button
-                type="button"
-                aria-expanded={open}
-                aria-controls={id}
-                onClick={() => setOpen(!open)}
-                className="flex max-w-full items-center gap-1.5 rounded py-0.5 text-start hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-9"
-            >
-                <Lightbulb className="size-3.5 shrink-0" aria-hidden />
-                {isStreaming ? (
-                    <Shimmer className="min-w-0 truncate">{line ?? <BusyVerb />}</Shimmer>
-                ) : (
-                    <span className="min-w-0 truncate" title={line ?? undefined}>
-                        {line ?? t("reasoning")}
-                    </span>
-                )}
-                <ChevronRight
-                    className={cn("size-3.5 shrink-0 transition-transform duration-fast", open && "rotate-90")}
-                    aria-hidden
-                />
-            </button>
+            {alone ? null : (
+                <button
+                    type="button"
+                    aria-expanded={open}
+                    aria-controls={id}
+                    onClick={() => setOpen(!open)}
+                    className="flex max-w-full items-center gap-1.5 rounded px-1 py-0.5 text-start hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-9"
+                >
+                    <Lightbulb className="size-3.5 shrink-0" aria-hidden />
+                    {isStreaming ? (
+                        <Shimmer className="min-w-0 truncate">{line ?? <BusyVerb />}</Shimmer>
+                    ) : (
+                        <span className="min-w-0 truncate" title={line ?? undefined}>
+                            {line ?? t("reasoning")}
+                        </span>
+                    )}
+                    <ChevronRight
+                        className={cn("size-3.5 shrink-0 transition-transform duration-fast", open && "rotate-90")}
+                        aria-hidden
+                    />
+                </button>
+            )}
             {passing ? (
                 <div
                     id={id}
                     ref={box}
                     data-passing
-                    className="mt-1 max-h-24 overflow-hidden ps-5 [mask-image:linear-gradient(to_bottom,transparent,black_2rem)]"
+                    className={cn(
+                        "mt-1 max-h-24 overflow-hidden [mask-image:linear-gradient(to_bottom,transparent,black_2rem)]",
+                        !alone && "ps-6"
+                    )}
                 >
-                    <Words text={text} />
+                    {/* Its titles are the line above. */}
+                    <Words text={withoutHeadings(text)} />
                 </div>
             ) : open ? (
-                <div id={id} className="mt-1 ps-5">
+                <div id={id} className="mt-1 ps-6">
                     <Words text={text} />
                 </div>
             ) : null}

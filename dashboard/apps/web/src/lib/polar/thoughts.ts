@@ -27,12 +27,16 @@ function fit(text: string): string | null {
     return `${cut.slice(0, space > LINE_MOST / 2 ? space : undefined).trimEnd()}...`;
 }
 
+const HEADINGS = /^[ \t]*(?:#{1,6}[ \t].+|\*\*[^*\n]+\*\*:?)[ \t]*$/gm;
+
+export const withoutHeadings = (text: string): string => text.replace(HEADINGS, "").trim();
+
 /** Null until something whole was written: a line that grew letter by letter
  *  would only flicker. */
 export function thoughtLine(text: string): string | null {
     const paragraphs = text
         // A heading stands alone even with its text on the very next line.
-        .replace(/^[ \t]*(?:#{1,6}[ \t].+|\*\*[^*\n]+\*\*:?)[ \t]*$/gm, "\n$&\n")
+        .replace(HEADINGS, "\n$&\n")
         .split(/\n\s*\n/)
         .map((each) => each.trim())
         .filter(Boolean);
