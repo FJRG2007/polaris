@@ -5935,5 +5935,207 @@
             "send": "Enviar ya",
             "live": "La voz en directo está desactivada mientras se te apliquen reglas de IA."
         }
+    },
+    "alwaysOn": {
+        "title": "Agentes",
+        "none": "Crea un agente que trabaje mientras no estás",
+        "loadFailed": "No se pudo cargar. Reintentar",
+        "retry": "Reintentar",
+        "gone": "Este agente no está disponible",
+        "unread": "Resultados nuevos",
+        "openChat": "Abrir el último chat con {agent}",
+        "cancel": "Cancelar",
+        "save": "Guardar",
+        "state": {
+            "working": "Trabajando",
+            "waiting": "Te espera",
+            "paused": "En pausa",
+            "off": "Apagado",
+            "idle": "Activo"
+        },
+        "new": {
+            "title": "Nuevo agente",
+            "hint": "Empieza en blanco o con un ejemplo y elige cuándo trabaja.",
+            "existing": "O activa uno que ya tienes",
+            "create": "Crear"
+        },
+        "fields": {
+            "name": "Nombre",
+            "description": "Para qué sirve",
+            "instructions": "Instrucciones",
+            "avatar": "Icono"
+        },
+        "avatars": {
+            "bot": "Robot",
+            "sales": "Gráfica",
+            "support": "Auriculares",
+            "research": "Libro",
+            "code": "Código",
+            "inbox": "Bandeja",
+            "star": "Estrella",
+            "bolt": "Rayo"
+        },
+        "starts": {
+            "sales": {
+                "name": "Ventas",
+                "description": "Sigue a tus contactos",
+                "instructions": "Cuida de nuestros contactos y clientes. Revisa lo nuevo, redacta seguimientos, mantén los datos al día y dime a quién hay que llamar."
+            },
+            "support": {
+                "name": "Soporte",
+                "description": "Ordena y responde peticiones",
+                "instructions": "Revisa las peticiones nuevas de soporte. Ordénalas por urgencia, redacta respuestas, crea tareas para los fallos y dime lo que solo yo puedo decidir."
+            },
+            "research": {
+                "name": "Investigación",
+                "description": "Profundiza en un tema",
+                "instructions": "Investiga los temas que te dé. Cita tus fuentes, apunta lo que ya has cubierto y cuenta solo lo que ha cambiado."
+            },
+            "code": {
+                "name": "Mantenimiento de código",
+                "description": "Mantiene sano un proyecto",
+                "instructions": "Mantén sano el proyecto. Arregla las comprobaciones que fallen, actualiza dependencias con cuidado y propón mejoras pequeñas."
+            },
+            "inbox": {
+                "name": "Correo",
+                "description": "Ordena tu correo",
+                "instructions": "Revisa el correo nuevo. Resume lo importante, redacta respuestas para que las revise y convierte las peticiones en tareas. No envíes nada sin preguntar."
+            }
+        },
+        "errors": {
+            "invalid": "Revisa los campos y prueba otra vez.",
+            "duplicate": "Ya tienes un agente con ese nombre.",
+            "limit": "Has llegado al límite.",
+            "forbidden": "Solo quien lo creó puede hacerlo.",
+            "not_found": "Eso ya no está disponible.",
+            "repo": "Elige uno de tus repositorios.",
+            "event": "No tienes acceso a uno de esos eventos.",
+            "schedule": "Ese horario no es válido.",
+            "paused": "Reanuda antes el agente.",
+            "full": "Su cola o su memoria está llena.",
+            "secret": "Las contraseñas y claves no se guardan.",
+            "offline": "Sin conexión. Prueba otra vez.",
+            "gone": "Eso ya se había respondido.",
+            "failed": "No ha funcionado. Prueba otra vez."
+        },
+        "runNow": "Ejecutar ya",
+        "resume": "Reanudar",
+        "pause": "Pausar",
+        "more": "Más acciones",
+        "reset": "Reiniciar",
+        "delete": "Eliminar",
+        "deleteTitle": "¿Eliminar {agent}?",
+        "deleteBody": "Se borran su memoria, historial y disparadores. No se puede deshacer.",
+        "resetTitle": "¿Reiniciar {agent}?",
+        "resetBody": "Se borran tu memoria, historial y chats con él. Sus ajustes se mantienen.",
+        "stoppedEdited": "Otra persona cambió sus instrucciones. Revísalas y reanúdalo.",
+        "stoppedFailures": "Se detuvo tras tres fallos seguidos. Mira el historial y reanúdalo.",
+        "tabs": {
+            "activity": "Actividad",
+            "memory": "Memoria",
+            "settings": "Ajustes"
+        },
+        "message": "Pide algo a {agent}...",
+        "send": "Enviar",
+        "approvals": "Te esperan",
+        "approve": "Aprobar",
+        "deny": "Denegar",
+        "now": "Haciendo ahora",
+        "history": "Historial",
+        "noHistory": "Aún no hay ejecuciones.",
+        "next": "Próxima ejecución",
+        "trigger": {
+            "schedule": "Horario",
+            "message": "Mensaje",
+            "event": "Evento",
+            "webhook": "Webhook",
+            "check": "Seguimiento",
+            "manual": "A mano"
+        },
+        "run": {
+            "queued": "Por empezar",
+            "running": "Trabajando",
+            "done": "Hecho",
+            "failed": "Falló",
+            "skipped": "Omitida"
+        },
+        "failures": {
+            "no_access": "Sin acceso a Polar.",
+            "no_model": "No hay ningún modelo. Añade un proveedor en los ajustes de Polar.",
+            "limit": "Se alcanzó el límite de uso.",
+            "no_repo": "El repositorio no está disponible.",
+            "interrupted": "Un reinicio la interrumpió.",
+            "session": "La sesión de código falló.",
+            "timeout": "Tardó demasiado.",
+            "failed": "No pudo terminar."
+        },
+        "memoryHint": "Lo que recuerda de su trabajo para ti.",
+        "noNotes": "Nada todavía.",
+        "addNote": "Añadir nota",
+        "note": "Nota",
+        "editNote": "Editar {name}",
+        "forgetNote": "Olvidar {name}",
+        "alwaysOn": "Siempre activo",
+        "alwaysOnHint": "Trabaja solo cuando salta un disparador.",
+        "sections": {
+            "triggers": "Cuándo trabaja",
+            "work": "Cómo trabaja",
+            "permissions": "Permisos",
+            "limits": "Límites",
+            "sharing": "Compartir"
+        },
+        "schedule": "Con un horario",
+        "until": "Hasta (opcional)",
+        "task": "Qué hacer en cada ejecución",
+        "taskHint": "Vacío: sigue sus instrucciones",
+        "events": "Cuando ocurra algo",
+        "noEvents": "Aún no hay eventos de apps.",
+        "webhook": "Desde un webhook",
+        "webhookHint": "Otro sistema puede despertarlo.",
+        "showSecret": "Ver secreto de firma",
+        "engine": "Trabaja con",
+        "repo": "Repositorio",
+        "noRepo": "Sin repositorio",
+        "codeMode": "Al programar",
+        "delivery": "Al terminar",
+        "web": "Usar la web",
+        "codeModes": {
+            "ask": "Preguntar antes de actuar",
+            "edits": "Editar archivos sin preguntar",
+            "auto": "Decidir qué es seguro",
+            "full": "No preguntar nunca"
+        },
+        "deliveries": {
+            "pr": "Abrir un pull request",
+            "merge": "Abrirlo y fusionarlo"
+        },
+        "permissionsHint": "Permitido se hace solo, Preguntar te espera, Denegado nunca se hace.",
+        "interval": "Minutos entre ejecuciones",
+        "runsPerDay": "Ejecuciones al día",
+        "spend": "Gasto al día (USD)",
+        "parallel": "Permitir ejecuciones a la vez",
+        "shareHint": "Usan sus propias cuentas y datos, nunca los tuyos.",
+        "sharePick": "Añadir persona, equipo o rol",
+        "level": "Acceso de {name}",
+        "unshare": "Quitar a {name}",
+        "levels": {
+            "chat": "Puede chatear",
+            "edit": "Puede editar"
+        },
+        "principal": {
+            "user": "Persona",
+            "team": "Equipo",
+            "role": "Rol"
+        },
+        "notices": {
+            "waitingTitle": "{agent} necesita tu aprobación",
+            "waitingBody": "{detail}",
+            "doneTitle": "{agent} terminó una ejecución",
+            "doneBody": "Ábrelo para ver lo que hizo.",
+            "failedTitle": "{agent} no pudo terminar",
+            "failedBody": "Mira su historial para saber por qué.",
+            "stoppedTitle": "{agent} se ha detenido",
+            "stoppedBody": "Falló tres veces seguidas."
+        }
     }
 }

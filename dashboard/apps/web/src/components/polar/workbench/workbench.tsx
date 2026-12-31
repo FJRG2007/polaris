@@ -25,6 +25,7 @@ import { PolarContext } from "@/components/polar/polar-state";
 import { REPLY_PARAM } from "@/lib/notifications/view-subject";
 import { PolarThreads } from "@/components/polar/polar-threads";
 import { ProjectTree, type OpenFromList } from "./project-tree";
+import { BenchAgents } from "@/components/polar/agents-bench/bench-agents";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { DOCK_VIEWS, WorkbenchDock, type DockView } from "./dock";
 import { handTo, PolarPaneProvider, type PolarPane } from "./pane";
@@ -38,6 +39,7 @@ import { trialFromAddress } from "@/components/polar/polar-skill-trial";
 import { CHAT_MODEL_PARAM, modelFromAddress } from "@/lib/polar/chat-link";
 import { readStored, REPLY_TO_KEY, SIDEBAR_KEY, writeStored } from "@/lib/polar/stored";
 import {
+    Bot,
     Code2,
     FileBox,
     FileCode2,
@@ -258,8 +260,9 @@ export function PolarWorkbench({
         const thread = params.get("thread");
         const fresh = params.get("new");
         const session = params.get("session");
+        const agentPage = params.get("agentPage");
         const tried = tryProviderOf(window.location.search) !== null;
-        if (!thread && !fresh && !session) {
+        if (!thread && !fresh && !session && !agentPage) {
             change((now) =>
                 now.groups.some((group) => group.tabs.length > 0) && !tried
                     ? now
@@ -273,6 +276,7 @@ export function PolarWorkbench({
             return open({ kind: "session", sessionId: session });
         }
         if (thread) return open({ kind: "chat", threadId: thread });
+        if (agentPage) return open({ kind: "agent", agentId: agentPage });
         const target: bench.TabTarget = {
             kind: "new",
             mode: session ? "code" : "chat",
@@ -329,6 +333,10 @@ export function PolarWorkbench({
                 full: title,
                 state: chatTabState(runs[target.threadId])
             };
+        }
+        if (target.kind === "agent") {
+            const title = tab.title || t("alwaysOn.title");
+            return { icon: <Bot />, title, full: title, state: null };
         }
         const row = byRow.get(target.sessionId);
         const session = row?.title || tab.title || t("board.untitled");
@@ -400,16 +408,24 @@ export function PolarWorkbench({
             searchesCode={code.access !== null && code.access !== "none"}
             bench={{
                 steps: <StepButtons {...steps} />,
-                projects: code.access === null || code.access === "none" ? null : (
-                    <ProjectTree
-                        history={shared}
-                        canManage={codeOpen}
-                        unread={unread}
-                        current={session}
-                        openTabs={openSessions}
-                        onOpen={fromList}
-                        onNew={() => startNew("code")}
-                    />
+                projects: (
+                    <>
+                        {code.access === null || code.access === "none" ? null : (
+                            <ProjectTree
+                                history={shared}
+                                canManage={codeOpen}
+                                unread={unread}
+                                current={session}
+                                openTabs={openSessions}
+                                onOpen={fromList}
+                                onNew={() => startNew("code")}
+                            />
+                        )}
+                        <BenchAgents
+                            current={focusedTab?.target.kind === "agent" ? focusedTab.target.agentId : null}
+                            onOpen={fromList}
+                        />
+                    </>
                 )
             }}
         />

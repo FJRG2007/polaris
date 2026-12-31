@@ -8,6 +8,7 @@ import { prisma } from "@polaris/db";
 import { listNotes } from "./memory";
 import * as core from "@polaris/core";
 import { loadEnv } from "@polaris/config";
+import { rateLimit } from "@/lib/rate-limit-service";
 import { encryptSecret } from "@polaris/storage";
 import { rulesOf } from "@/lib/polar/agents/permissions";
 import { isAgentEngine } from "@/lib/polar/agents/store";
@@ -40,6 +41,8 @@ export async function listAlwaysOn(userId: string): Promise<shared.AgentRow[]> {
         where: {
             OR: [
                 { ownerId: userId, alwaysOn: true },
+                // One made or switched on here stays listed while it is off.
+                { ownerId: userId, avatar: { not: "" } },
                 { id: { in: [...granted.keys()] } }
             ]
         },
@@ -190,6 +193,17 @@ export async function markSeen(userId: string, agentId: string): Promise<void> {
     });
 }
 
+/** The person's saved agents that are not on the list yet, to switch one on. */
+export async function switchableAgents(userId: string): Promise<{ id: string; name: string }[]> {
+    const rows = await alwaysOnDb().polarAgent.findMany({
+        where: { ownerId: userId, alwaysOn: false, avatar: "" },
+        orderBy: { createdAt: "asc" },
+        take: AGENT_LIMIT,
+        select: { id: true, name: true }
+    });
+    return rows.map(({ id, name }) => ({ id, name }));
+}
+
 export async function createAlwaysOn(userId: string, raw: unknown, orgId: string | null): Promise<{ id: string } | Refusal> {
     const input = shared.createSchema.safeParse(raw);
     if (!input.success) return "invalid";
@@ -206,14 +220,21 @@ export async function createAlwaysOn(userId: string, raw: unknown, orgId: string
     }
 }
 
-/** The events the person may have an agent wake on, by name. */
-async function allowedEvents(userId: string): Promise<Set<string>> {
+/** The events the person may have an agent wake on. */
+async function eventsOf(userId: string) {
     const [{ actingUser }, { appEventViews }] = await Promise.all([
         import("@/lib/mcp/acting-user"),
         import("@/lib/automations/app-events")
     ]);
     const user = await actingUser(userId);
-    return new Set(user ? (await appEventViews(user)).map((view) => view.name) : []);
+    return user ? appEventViews(user) : [];
+}
+
+/** What the owner's settings offer: the events and their repositories. */
+export async function ownerChoices(userId: string) {
+    const { firstRepoPage } = await import("@/lib/agents/repo-options");
+    const [events, repos] = await Promise.all([eventsOf(userId), firstRepoPage(userId)]);
+    return { events: events.map(({ name, label, appName }) => ({ name, label, appName })), repos: repos.items };
 }
 
 async function ownerChanges(userId: string, agent: AgentRecord, patch: shared.AgentPatch): Promise<Record<string, unknown> | Refusal> {
@@ -237,7 +258,7 @@ async function ownerChanges(userId: string, agent: AgentRecord, patch: shared.Ag
         const before = new Set(agent.eventNames);
         const added = events.filter((name) => !before.has(name));
         if (added.length > 0) {
-            const allowed = await allowedEvents(userId);
+            const allowed = new Set((await eventsOf(userId)).map((view) => view.name));
             if (added.some((name) => !allowed.has(name))) return "event";
         }
         data.eventNames = events;
@@ -254,6 +275,7 @@ async function ownerChanges(userId: string, agent: AgentRecord, patch: shared.Ag
         if (!patch.triggers.webhook) Object.assign(data, { hookPublicId: null, hookSecret: null, hookNonce: null, hookKeyId: null });
     }
     const alwaysOn = patch.alwaysOn ?? agent.alwaysOn;
+    if (patch.alwaysOn && !agent.avatar && !patch.avatar) data.avatar = "bot";
     if (patch.triggers !== undefined || patch.alwaysOn !== undefined) {
         data.nextRunAt = alwaysOn ? nextScheduled(patch.triggers ?? agent.triggers, new Date()) : null;
     }
@@ -317,8 +339,9 @@ export async function askAgent(
         const mine = await prisma.polarThread.findFirst({ where: { id: threadId, userId, agentId }, select: { id: true } });
         if (!mine) return { refused: "not_found" };
     }
-    // A person's own run of a shared agent is paid by them, so the owner's
-    // pause holds only the owner's.
+    // A run is the asker's and paid by them; a paused agent takes nothing.
+    const allowed = await rateLimit(`polar-agent-ask:${userId}`, 30, 60_000);
+    if (!allowed.ok) return { refused: "full" };
     const result = await wake({
         agentId,
         userId,
