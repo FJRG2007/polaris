@@ -157,6 +157,7 @@ export function PolarAssist({
                 rows={2}
                 value={words}
                 label={question}
+                sendLabel={t("polarAssist.send")}
                 sending={sending}
                 disabled={disabled}
                 maxLength={ASSIST_WORDS_MAX}
