@@ -18,6 +18,8 @@
  * Server-only apart from the pure helpers.
  */
 
+import { ruleStopOf } from "@/lib/polar/rules/errors";
+import { guardTexts } from "@/lib/polar/rules/guard";
 import { embedMany, type EmbeddingModel } from "ai";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createGoogle } from "@ai-sdk/google";
@@ -204,6 +206,8 @@ export interface EmbeddingDeps {
         signal: AbortSignal
     ) => Promise<{ embeddings: number[][]; tokens: number }>;
     modelFor: (member: EmbeddingMember, credential: ChatCredential) => EmbeddingModel | null;
+    /** The AI rules over what is embedded: what may be sent, in order. */
+    check?: typeof guardTexts;
 }
 
 export const EMBEDDING_DEPS: EmbeddingDeps = {
@@ -214,7 +218,8 @@ export const EMBEDDING_DEPS: EmbeddingDeps = {
         const result = await embedMany({ model, values, dimensions, maxRetries: 0, abortSignal: signal });
         return { embeddings: result.embeddings, tokens: result.usage.tokens };
     },
-    modelFor: embeddingModelFor
+    modelFor: embeddingModelFor,
+    check: guardTexts
 };
 
 /**
@@ -254,10 +259,14 @@ export async function embedWithFailover(
             if (!model) continue;
             anyKey = true;
             try {
-                const result = await deps.embed(model, values, dimensions, signal);
+                const sent = await (deps.check ?? guardTexts)(
+                    { userId, provider: member.provider, model: member.model, surface: "embeddings" },
+                    values
+                );
+                const result = await deps.embed(model, sent, dimensions, signal);
                 return { family, member, credential, embeddings: result.embeddings, tokens: result.tokens };
             } catch (error) {
-                if (signal.aborted) return { kind: "failed", error };
+                if (signal.aborted || ruleStopOf(error)) return { kind: "failed", error };
                 lastError = error;
                 const failure = classifyProviderFailure(error);
                 console.warn(`polar gateway: embedding refused (${member.provider}, ${failure.kind})`);

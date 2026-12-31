@@ -9,6 +9,7 @@
  * recording is held in memory for the call to the provider and never stored.
  */
 
+import { guardTexts } from "@/lib/polar/rules/guard";
 import { experimental_generateSpeech as generateSpeech, experimental_transcribe as transcribe } from "ai";
 import { compatCaller } from "@/lib/polar/compat/auth";
 import { compatError, errorResponse, isCompatError, providerError } from "@/lib/polar/compat/errors";
@@ -47,9 +48,13 @@ export async function createSpeech(request: Request): Promise<Response> {
         return errorResponse(sharedLimit(), "openai");
     }
     try {
+        const [input] = await guardTexts(
+            { userId: caller.userId, provider: speaker.provider, model: speaker.modelId, surface: "api" },
+            [body.input]
+        );
         const result = await generateSpeech({
             model: speaker.model,
-            text: body.input,
+            text: input!,
             voice: speaker.voice,
             outputFormat: body.response_format,
             speed: body.speed,
@@ -207,9 +212,11 @@ export async function createTranscription(request: Request): Promise<Response> {
         }).catch((error: unknown) => {
             console.error("polar api: usage not recorded", error instanceof Error ? error.message : error);
         });
+        const spoken = { userId: caller.userId, provider: transcriber.option.provider, model: transcriber.option.model, surface: "api" };
+        const [heard, ...lines] = await guardTexts(spoken, [result.text, ...result.segments.map((segment) => segment.text)]);
         const answer = transcriptionBody(format, {
-            text: result.text,
-            segments: result.segments,
+            text: heard!,
+            segments: result.segments.map((segment, index) => ({ ...segment, text: lines[index]! })),
             language: result.language,
             durationInSeconds: result.durationInSeconds
         });
