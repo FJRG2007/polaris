@@ -206,6 +206,24 @@ describe("create_pull_request_review", () => {
   });
 });
 
+describe("a finding somebody thumbed down", () => {
+  it("is not raised again once resolved, while a fixed one may be", async () => {
+    const first = harness();
+    await first.review(post([finding(), finding({ line: 6, title: "Fixed one" })]));
+    const [dismissed, fixed] = inline(first.sent);
+    const thread = (body: string, down: number) => ({
+      isResolved: true,
+      path: "cart.js",
+      comments: {
+        nodes: [{ body, author: { login: "polaris[bot]" }, reactions: { totalCount: down } }],
+      },
+    });
+    const again = harness({ threads: [thread(dismissed!.body, 1), thread(fixed!.body, 0)] });
+    await again.review(post([finding(), finding({ line: 6, title: "Fixed one" })]));
+    expect(inline(again.sent).map((c) => c.body.includes("Fixed one"))).toEqual([true]);
+  });
+});
+
 describe("a dashboard run that read a pull request", () => {
   it("is not done until it has reviewed it", () => {
     const h = harness();
