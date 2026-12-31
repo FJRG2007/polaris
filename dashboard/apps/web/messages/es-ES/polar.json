@@ -3527,9 +3527,7 @@
         "perDay": "Tokens por día (UTC)",
         "chartLabel": "Tokens por día: {input} de entrada, {output} de salida",
         "dayTip": "{day}: {answers} respuestas, {input} entrada, {output} salida, {cost}",
-        "byModel": "Por modelo",
         "model": "Modelo",
-        "byChat": "Chats con más uso",
         "chat": "Chat",
         "openChat": "Abrir {title}",
         "deletedChat": "Chat eliminado",
@@ -3545,7 +3543,21 @@
         "answerP95": "Respuesta p95",
         "ms": "{ms} ms",
         "seconds": "{seconds} s",
-        "untimed": "{count, plural, one {# respuesta sin medir} other {# respuestas sin medir}}: anteriores o no de chat."
+        "untimed": "{count, plural, one {# respuesta sin medir} other {# respuestas sin medir}}: anteriores o no de chat.",
+        "change": "{change} vs anterior",
+        "breakdown": "Desglose",
+        "export": "Exportar CSV",
+        "noProject": "Sin proyecto",
+        "noRepository": "Sin repositorio",
+        "showAll": "Ver los {count}",
+        "showFewer": "Ver menos",
+        "dimensions": {
+            "model": "Modelo",
+            "provider": "Proveedor",
+            "day": "Día",
+            "place": "Proyecto",
+            "conversation": "Chat"
+        }
     },
     "btw": {
         "title": "Pregunta aparte",
@@ -5237,6 +5249,83 @@
             "send": "Crear tarea",
             "sent": "Guardado como tarea.",
             "noList": "Crea primero una lista de tareas y vuelve a informarlo aqui."
+        }
+    },
+    "planUsage": {
+        "title": "Uso del plan",
+        "intro": "Lo que queda en tus cuentas de IA.",
+        "note": "Tus propias cuentas",
+        "details": "Detalle e historial de uso",
+        "manage": "Gestionar cuentas",
+        "connect": "Conectar una cuenta",
+        "empty": "Conecta una cuenta para ver lo que le queda.",
+        "refresh": "Actualizar",
+        "options": "Opciones de vista",
+        "showUsed": "Mostrar lo usado",
+        "showLeft": "Mostrar lo disponible",
+        "history": "Dos semanas atrás",
+        "used": "{percent}% usado",
+        "left": "{percent}% libre",
+        "resetsIn": "Se renueva en {time}",
+        "balance": "Saldo",
+        "balanceParts": "{toppedUp} recargado, {granted} de regalo",
+        "unlimited": "Ilimitado",
+        "credits": "{count, plural, one {# crédito} other {# créditos}}",
+        "extra": "Uso adicional",
+        "spentOf": "{spent} de {limit}",
+        "useHere": "Usar en esta sesión",
+        "inSession": "En esta sesión",
+        "switchFailed": "No se pudo cambiar la cuenta.",
+        "duration": {
+            "days": "{days} d {hours} h",
+            "hours": "{hours} h {minutes} min",
+            "minutes": "{minutes} min"
+        },
+        "window": {
+            "session": "Límite de 5 h",
+            "weekly": "Límite semanal",
+            "monthly": "Límite mensual",
+            "modelWeekly": "Semanal - {model}"
+        },
+        "short": {
+            "session": "5h",
+            "weekly": "sem",
+            "monthly": "mes"
+        },
+        "allowance": {
+            "premium": "peticiones premium",
+            "chat": "chat",
+            "completions": "autocompletado"
+        },
+        "status": {
+            "signedOut": "Vuelve a iniciar sesión en esta cuenta para ver su uso.",
+            "noAccess": "Esta cuenta no comparte su uso.",
+            "claudeWaits": "Las cifras aparecen cuando Claude responde con esta cuenta.",
+            "failed": "No se pudo leer el uso. Inténtalo de nuevo.",
+            "stale": "No se pudo actualizar. Se muestran las últimas cifras.",
+            "pending": "Leyendo el uso",
+            "nothing": "Esta cuenta no indica límites.",
+            "old": "Actualizado hace {time}",
+            "staleMark": "Cifras antiguas"
+        },
+        "promo": {
+            "line": "Uso x{times} hasta el {date}",
+            "paidPlans": "Uso x{times} hasta el {date} en Pro, Max y Team",
+            "ends": "Termina el {at}"
+        },
+        "reset": {
+            "available": "{count, plural, one {# reinicio disponible} other {# reinicios disponibles}}",
+            "expiresIn": "el próximo caduca en {time}",
+            "expiresAt": "Caduca el {at}",
+            "use": "Reiniciar",
+            "title": "¿Usar un reinicio del límite?",
+            "intro": "{count, plural, one {Tu último reinicio limpia tus límites ahora. No se puede deshacer.} other {Uno de tus # reinicios limpia tus límites ahora. No se puede deshacer.}}",
+            "cancel": "Cancelar",
+            "close": "Cerrar",
+            "done": "Tus límites se han reiniciado.",
+            "nothing": "No había nada que reiniciar. No se ha gastado ninguno.",
+            "none": "No te quedan reinicios.",
+            "failed": "No ha funcionado. Reintentar no gastará un segundo reinicio."
         }
     }
 }

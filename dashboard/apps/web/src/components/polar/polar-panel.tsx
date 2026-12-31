@@ -144,6 +144,7 @@ import { BusyTip } from "@/components/polar/elements/busy-tip";
 import { Work } from "@/components/polar/elements/work";
 import { Reasoning } from "@/components/polar/elements/reasoning";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { PlanUsagePopover } from "@/components/polar/plan-usage/plan-usage-popover";
 import { UsageDialog } from "@/components/polar/polar-usage";
 import { useConfirm } from "@/components/confirm-dialog";
 import {
@@ -2993,6 +2994,7 @@ export function PolarChat({
                                 <Share2 />
                             </MessageAction>
                         )}
+                        <PlanUsagePopover sessionId={code.mode === "code" ? (code.selected ?? null) : null} />
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                                 <MessageAction label={t("actions.more")}>

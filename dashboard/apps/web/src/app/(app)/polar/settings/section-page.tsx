@@ -14,6 +14,7 @@ import { redirect } from "next/navigation";
 import { homePathForUser, requireUser, sessionCan } from "@/lib/session";
 import { polarShelfOrg, type PolarOrg } from "@/lib/polar/shelf";
 import { mcpTools } from "@/lib/mcp/catalog";
+import { PlanUsageCards } from "@/components/polar/plan-usage/plan-usage-card";
 import { PolarUsageSettings } from "./polar-usage";
 import { AccountProvidersPanel } from "./providers/account-panel";
 import { AccountMarket } from "./marketplace/account-market";
@@ -527,6 +528,7 @@ async function ProvidersSection({ user }: { user: SessionUser }) {
                 <h2 className="text-sm font-medium text-foreground">{t("aiKeys.page.title")}</h2>
                 <p className={settingType.hint}>{t("aiKeys.page.intro")}</p>
             </div>
+            <PlanUsageCards linkToUsage />
             <Suspense fallback={<ListSkeleton />}>
                 <AccountProvidersPanel userId={user.id} narrow />
             </Suspense>
