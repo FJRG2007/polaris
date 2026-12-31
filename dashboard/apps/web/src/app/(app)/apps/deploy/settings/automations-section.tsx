@@ -16,6 +16,7 @@
 import * as core from "@polaris/core";
 import { SettingsCard } from "../project-settings";
 import type { NamespaceKey } from "@/lib/i18n/types";
+import { useCronWords } from "@/components/use-cron-words";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -263,10 +264,11 @@ export function inputFrom(draft: AutomationDraft, projectId: string): unknown {
 function triggerSummary(
     rule: DeployAutomationView,
     t: T,
-    services: readonly AutomationServiceOption[]
+    services: readonly AutomationServiceOption[],
+    words: (expression: string) => string
 ): string {
     if (rule.trigger === "schedule") {
-        const when = rule.scheduleText ?? rule.schedule ?? "";
+        const when = rule.schedule ? words(rule.schedule) : "";
         return rule.timezone === "UTC" ? when : `${when} (${rule.timezone})`;
     }
     if (rule.trigger === "webhook") return t("automations.summary.webhook");
@@ -278,6 +280,7 @@ function triggerSummary(
 export function AutomationsSection({ projectId }: { projectId: string }) {
     const t = useTranslations("deploySettings");
     const display = useDisplayFormat();
+    const words = useCronWords();
     const [data, setData] = useState<AutomationsLoad | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -445,7 +448,7 @@ export function AutomationsSection({ projectId }: { projectId: string }) {
                             summary={
                                 <>
                                     {t(TRIGGER_LABELS[rule.trigger])}:{" "}
-                                    {triggerSummary(rule, t, services)}
+                                    {triggerSummary(rule, t, services, words)}
                                     {" / "}
                                     {t("automations.actionCount", { count: rule.actions.length })}
                                 </>
@@ -769,6 +772,7 @@ export function AutomationEditor({
 }) {
     const t = useTranslations("deploySettings");
     const display = useDisplayFormat();
+    const words = useCronWords();
     const [draft, setDraft] = useState(initial);
     // An edit that ends where it started saves nothing.
     const unchanged = initial.id !== undefined && !isDirty(initial, draft);
@@ -956,7 +960,7 @@ export function AutomationEditor({
                                                 )}
                                             >
                                                 <Clock className="size-3.5 shrink-0" />
-                                                {core.describeCron(draft.schedule)}
+                                                {words(draft.schedule)}
                                                 {" / "}
                                                 {t("automations.nextRun", {
                                                     date: display.dateTime(next.toISOString())
