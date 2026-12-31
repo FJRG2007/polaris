@@ -22,6 +22,7 @@
 import { z } from "zod";
 import { readUiTree, RENDER_UI_TOOL, uiTreeMarkdown } from "@/lib/polar/ui-tree";
 import { closeTo, convertUnit } from "@/lib/polar/units";
+import * as extras from "@/lib/polar/visual-extras";
 import { instantOf, isTimeZone, isWallTime, zoneOffsetMinutes } from "@/lib/polar/zones";
 
 /** The tool's name, as its parts are typed: `tool-polar_show`. */
@@ -43,7 +44,8 @@ const tableView = z.object({
 
 const chartView = z.object({
     kind: z.literal("chart"),
-    type: z.enum(["bar", "line"]),
+    /** `stacked` is bars of parts; `pie` is the first series as shares. */
+    type: z.enum(["bar", "line", "area", "stacked", "pie"]),
     /** The x axis: names for a bar chart, or dates (YYYY-MM-DD) for a line over time. */
     categories: z.array(z.string().min(1).max(60)).min(1).max(60),
     series: z
@@ -242,6 +244,9 @@ const viewSchema = z.discriminatedUnion("kind", [
     conversionView
 ]);
 
+/** Everything a stored part may hold, whichever tool drew it. */
+const storedViewSchema = z.discriminatedUnion("kind", [...viewSchema.options, extras.canvasView, ...extras.cardViews]);
+
 /**
  * The tool's input. An object at the top with the union inside it: several
  * providers take only an object as a tool's parameters.
@@ -257,7 +262,12 @@ export const polarVisualSchema = z
             context.addIssue({ code: z.ZodIssueCode.custom, path: ["view"], message: problem });
     });
 
-export type PolarVisual = z.infer<typeof polarVisualSchema>;
+const storedVisualSchema = z.object({
+    title: z.string().max(120).optional(),
+    view: storedViewSchema
+});
+
+export type PolarVisual = z.infer<typeof storedVisualSchema>;
 export type PolarView = PolarVisual["view"];
 export type CalculatorView = z.infer<typeof calculatorView>;
 export type ChartView = z.infer<typeof chartView>;
@@ -350,6 +360,10 @@ function viewProblem(view: PolarView): string | null {
                 ? "A row has more cells than there are columns."
                 : null;
         case "chart":
+            if (view.type === "pie" || view.type === "stacked") {
+                if (view.series.some((line) => line.values.some((value) => value !== null && value < 0)))
+                    return "Parts of a whole cannot be below zero.";
+            }
             return view.series.some((line) => line.values.length !== view.categories.length)
                 ? "Every series needs one value per category."
                 : null;
@@ -437,13 +451,22 @@ function viewProblem(view: PolarView): string | null {
 /** A stored part's view, or null when it is not one, is unfinished, or no
  *  longer passes the schema (the chat then leaves it out). */
 export function visualOf(input: unknown): PolarVisual | null {
-    const parsed = polarVisualSchema.safeParse(input);
-    return parsed.success ? parsed.data : null;
+    const parsed = storedVisualSchema.safeParse(extras.canvasOf(input) ?? input);
+    return parsed.success && !viewProblem(parsed.data.view) ? parsed.data : null;
 }
+
+/** The drawing `polar_draw` is being called with, as far as it is written. */
+export function visualBeingWritten(input: unknown): PolarVisual | null {
+    return extras.canvasOf(input, true) as PolarVisual | null;
+}
+
+const VISUAL_PARTS: ReadonlySet<unknown> = new Set(
+    [POLAR_VISUAL_TOOL, extras.POLAR_DRAW_TOOL, extras.POLAR_CARD_TOOL].map((name) => `tool-${name}`)
+);
 
 /** Whether a message part is one of these views, whatever state it is in. */
 export function isVisualPart(part: { type?: unknown } | null | undefined): boolean {
-    return part?.type === `tool-${POLAR_VISUAL_TOOL}`;
+    return VISUAL_PARTS.has(part?.type);
 }
 
 /** Whether a stored part is a layout drawn with `render_ui` (`ui-tree.ts`). */
@@ -751,6 +774,13 @@ export function visualMarkdown(visual: PolarVisual): string {
             });
             return title + [...fields, ...outputs].join("\n");
         }
+        case "canvas":
+        case "places":
+        case "recipe":
+        case "match":
+        case "quote":
+        case "timeline":
+            return title + extras.extraMarkdown(view);
         case "translation":
             return title + translationMarkdown(view);
         case "weather":

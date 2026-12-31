@@ -10,13 +10,12 @@
  */
 
 import { useMemo, useState } from "react";
-import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { MessageAction } from "@/components/polar/elements/message";
-import { VisualChart } from "@/components/polar/visuals/visual-chart";
+import { Pie, VisualChart } from "@/components/polar/visuals/visual-chart";
 import { VisualViewBody } from "@/components/polar/visuals/visual-view";
 import { actionMessage, readUiTree, uiTreeMarkdown, type UiAction, type UiNode } from "@/lib/polar/ui-tree";
-import { Badge, Button, CopyIcon, Input, ProgressBar, Select, SERIES_COLORS, cn, useCopied } from "@polaris/ui";
+import { Badge, Button, CopyIcon, Input, ProgressBar, Select, cn, useCopied } from "@polaris/ui";
 
 type Send = ((text: string) => void) | undefined;
 
@@ -271,58 +270,5 @@ function Form({
                 </span>
             ) : null}
         </form>
-    );
-}
-
-/** A share of a whole: a ring with a legend beside it. */
-function Pie({ labels, values, unit }: { labels: readonly string[]; values: readonly (number | null)[]; unit?: string }) {
-    const { numberLocale } = useDisplayFormat();
-    const shares = labels.map((label, index) => ({ label, value: Math.max(0, values[index] ?? 0) }));
-    const total = shares.reduce((sum, share) => sum + share.value, 0);
-    const radius = 15.915;
-    let offset = 0;
-    return (
-        <div className="flex min-w-0 flex-wrap items-center gap-4">
-            <svg viewBox="0 0 42 42" className="size-32 shrink-0 -rotate-90" role="img" aria-label={labels.join(", ")}>
-                {total > 0
-                    ? shares.map((share, index) => {
-                          const length = (share.value / total) * 100;
-                          const ring = (
-                              <circle
-                                  key={index}
-                                  cx="21"
-                                  cy="21"
-                                  r={radius}
-                                  fill="none"
-                                  strokeWidth="6"
-                                  stroke={SERIES_COLORS[index % SERIES_COLORS.length]}
-                                  strokeDasharray={`${length} ${100 - length}`}
-                                  strokeDashoffset={-offset}
-                              />
-                          );
-                          offset += length;
-                          return ring;
-                      })
-                    : null}
-            </svg>
-            <ul className="flex min-w-0 flex-1 basis-40 flex-col gap-1 text-sm">
-                {shares.map((share, index) => (
-                    <li key={index} className="flex min-w-0 items-center gap-2">
-                        <span
-                            className="size-2.5 shrink-0 rounded-full"
-                            style={{ background: SERIES_COLORS[index % SERIES_COLORS.length] }}
-                            aria-hidden
-                        />
-                        <span className={cn("min-w-0 flex-1 truncate text-foreground")} title={share.label}>
-                            {share.label}
-                        </span>
-                        <span className="shrink-0 tabular-nums text-muted-foreground">
-                            {new Intl.NumberFormat(numberLocale).format(share.value)}
-                            {unit ? ` ${unit}` : ""}
-                        </span>
-                    </li>
-                ))}
-            </ul>
-        </div>
     );
 }

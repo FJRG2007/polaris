@@ -16,7 +16,9 @@
  * the ODbL and the imagery license require it on the map.
  *
  * With `controls`, the map is a full one: zoom with the buttons, the mouse
- * wheel or a pinch, and drag (or swipe) to move around.
+ * wheel or a pinch, and drag (or swipe) to move around. `inline` is that map in
+ * the middle of a page that scrolls: the wheel and a vertical swipe stay the
+ * page's, and Ctrl (or Cmd) with the wheel zooms.
  */
 
 import { cn } from "@polaris/ui";
@@ -91,6 +93,7 @@ export function TileMap({
     zoom: startZoom,
     controls = false,
     zoomButtons = controls,
+    inline = false,
     style = "map",
     creditClassName,
     className
@@ -103,6 +106,8 @@ export function TileMap({
     controls?: boolean;
     /** The +/- buttons; a phone pinches instead. */
     zoomButtons?: boolean;
+    /** Leaves the wheel and a vertical swipe to the page around it. */
+    inline?: boolean;
     style?: MapStyle;
     /** Where the "Legal" credit sits, when the bottom-left corner is taken. */
     creditClassName?: string;
@@ -174,6 +179,7 @@ export function TileMap({
         if (!element || !controls) return;
         let gathered = 0;
         const wheel = (event: WheelEvent) => {
+            if (inline && !event.ctrlKey && !event.metaKey) return;
             event.preventDefault();
             // A mouse notch is about 100; a trackpad sends many small ones.
             gathered += event.deltaMode === 1 ? event.deltaY * 33 : event.deltaY;
@@ -183,7 +189,7 @@ export function TileMap({
         };
         element.addEventListener("wheel", wheel, { passive: false });
         return () => element.removeEventListener("wheel", wheel);
-    }, [controls]);
+    }, [controls, inline]);
 
     // Drag to move, two fingers to pinch.
     const pointers = useRef(new Map<number, { x: number; y: number }>());
@@ -275,7 +281,8 @@ export function TileMap({
             dir="ltr"
             className={cn(
                 "relative isolate w-full select-none overflow-hidden bg-muted",
-                controls && "cursor-grab touch-none active:cursor-grabbing",
+                controls && "cursor-grab active:cursor-grabbing",
+                controls && (inline ? "touch-pan-y" : "touch-none"),
                 className
             )}
             style={{ height }}

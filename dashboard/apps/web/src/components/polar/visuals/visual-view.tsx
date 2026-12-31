@@ -12,10 +12,13 @@
 
 import { useDisplayFormat } from "@/components/display-format";
 import { downloadBytes } from "@/lib/download";
-import { Input, cn, CopyIcon, useCopied } from "@polaris/ui";
-import { useTranslations } from "@/components/i18n/i18n-provider";
+import { framePage } from "@/lib/polar/visual-frame";
+import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
+import { cn, CopyIcon, Dialog, DialogContent, DialogTitle, Input, useCopied } from "@polaris/ui";
+import { readTheme, VisualCanvas } from "@/components/polar/visuals/visual-canvas";
+import { MatchCard, PlacesCard, QuoteCard, RecipeCard, TimelineCard } from "@/components/polar/visuals/visual-more";
 import { VisualChart } from "@/components/polar/visuals/visual-chart";
-import { Check, ChevronDown, ChevronUp, Download, MessageCircleQuestion } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Download, Maximize2, MessageCircleQuestion } from "lucide-react";
 import { VisualDiagram } from "@/components/polar/visuals/visual-diagram";
 import {
     ConversionCard,
@@ -52,8 +55,19 @@ const KIND_KEYS = {
     translation: "visual.kinds.translation",
     weather: "visual.kinds.weather",
     time: "visual.kinds.time",
-    conversion: "visual.kinds.conversion"
+    conversion: "visual.kinds.conversion",
+    canvas: "visual.kinds.canvas",
+    places: "visual.kinds.places",
+    recipe: "visual.kinds.recipe",
+    match: "visual.kinds.match",
+    quote: "visual.kinds.quote",
+    timeline: "visual.kinds.timeline"
 } as const satisfies Record<Kind, string>;
+
+/** The tallest a drawing of its own is before it folds. */
+const CANVAS_FOLD_PX = 720;
+/** Views worth more room than the message column gives them. */
+const ROOMY: ReadonlySet<Kind> = new Set(["canvas", "table", "comparison", "chart", "diagram", "places"]);
 
 /** Shown while the model is still writing the view: its shape, not its half. */
 export function VisualDrawing() {
@@ -69,11 +83,17 @@ export function VisualDrawing() {
 
 export function PolarVisualView({
     visual,
-    onAsk
+    writing = false,
+    onAsk,
+    live = !!onAsk
 }: {
     visual: PolarVisual;
+    /** The model is still writing it: only a drawing of its own shows before it is whole. */
+    writing?: boolean;
     /** Sends a question about this view as the next message; left out where nothing can be sent. */
     onAsk?: (text: string) => void;
+    /** In an open chat, where a view may fetch (a map), even while a turn runs. */
+    live?: boolean;
 }) {
     const t = useTranslations("polar");
     const markdown = useMemo(() => visualMarkdown(visual), [visual]);
@@ -83,18 +103,30 @@ export function PolarVisualView({
     const body = useRef<HTMLDivElement>(null);
     const [tall, setTall] = useState(false);
     const [open, setOpen] = useState(false);
+    const [full, setFull] = useState(false);
+    const locale = useLocale();
+    const { view } = visual;
+    const fold = view.kind === "canvas" ? CANVAS_FOLD_PX : VISUAL_FOLD_PX;
     const regionId = useId();
 
     useEffect(() => {
         const element = body.current;
         if (!element) return;
-        const measure = () => setTall(element.scrollHeight > VISUAL_FOLD_PX + 1);
+        const measure = () => setTall(element.scrollHeight > fold + 1);
         measure();
         if (typeof ResizeObserver === "undefined") return;
         const observer = new ResizeObserver(measure);
         observer.observe(element);
         return () => observer.disconnect();
-    }, []);
+    }, [fold]);
+
+    const drawing = (
+        <VisualBoundary fallback={<MessageResponse>{markdown}</MessageResponse>}>
+            <VisualInteractive.Provider value={live}>
+                <ViewBody view={view} label={name} writing={writing} onAsk={onAsk} />
+            </VisualInteractive.Provider>
+        </VisualBoundary>
+    );
 
     return (
         <figure className="flex w-full min-w-0 max-w-full flex-col overflow-hidden rounded-lg border border-border bg-card">
@@ -120,6 +152,26 @@ export function PolarVisualView({
                         <Download />
                     </MessageAction>
                 ) : null}
+                {view.kind === "canvas" && !writing ? (
+                    <MessageAction
+                        label={t("visual.downloadPage")}
+                        onClick={() =>
+                            downloadBytes(
+                                new Blob([framePage(view.html, name, readTheme(), locale)], {
+                                    type: "text/html;charset=utf-8"
+                                }),
+                                `${fileName(name)}.html`
+                            )
+                        }
+                    >
+                        <Download />
+                    </MessageAction>
+                ) : null}
+                {ROOMY.has(view.kind) && !writing ? (
+                    <MessageAction label={t("visual.full")} onClick={() => setFull(true)}>
+                        <Maximize2 />
+                    </MessageAction>
+                ) : null}
                 {onAsk ? (
                     <MessageAction
                         label={t("visual.ask")}
@@ -139,13 +191,9 @@ export function PolarVisualView({
                 id={regionId}
                 ref={body}
                 className={cn("relative min-w-0 p-3", tall && !open && "overflow-hidden")}
-                style={tall && !open ? { maxHeight: VISUAL_FOLD_PX } : undefined}
+                style={tall && !open ? { maxHeight: fold } : undefined}
             >
-                <VisualBoundary fallback={<MessageResponse>{markdown}</MessageResponse>}>
-                    <VisualInteractive.Provider value={!!onAsk}>
-                        <ViewBody view={visual.view} label={name} />
-                    </VisualInteractive.Provider>
-                </VisualBoundary>
+                {drawing}
                 {tall && !open ? (
                     <div
                         className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-card to-transparent"
@@ -169,6 +217,12 @@ export function PolarVisualView({
                     {open ? t("visual.collapse") : t("visual.expand")}
                 </button>
             ) : null}
+            <Dialog open={full} onOpenChange={setFull}>
+                <DialogContent className="flex max-h-[90dvh] max-w-5xl flex-col">
+                    <DialogTitle className="truncate pe-8">{name}</DialogTitle>
+                    <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-3">{full ? drawing : null}</div>
+                </DialogContent>
+            </Dialog>
         </figure>
     );
 }
@@ -206,8 +260,30 @@ export function VisualViewBody({ view, label }: { view: PolarView; label: string
     return <ViewBody view={view} label={label} />;
 }
 
-function ViewBody({ view, label }: { view: PolarView; label: string }) {
+function ViewBody({
+    view,
+    label,
+    writing,
+    onAsk
+}: {
+    view: PolarView;
+    label: string;
+    writing?: boolean;
+    onAsk?: (text: string) => void;
+}) {
     switch (view.kind) {
+        case "canvas":
+            return <VisualCanvas view={view} label={label} writing={writing} onAsk={onAsk} />;
+        case "places":
+            return <PlacesCard view={view} />;
+        case "recipe":
+            return <RecipeCard view={view} />;
+        case "match":
+            return <MatchCard view={view} />;
+        case "quote":
+            return <QuoteCard view={view} />;
+        case "timeline":
+            return <TimelineCard view={view} />;
         case "table":
             return (
                 <Grid

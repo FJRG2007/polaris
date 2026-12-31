@@ -265,7 +265,7 @@ import {
 import { screenFor } from "@/lib/polar/screen";
 import { choiceAfterAnswer } from "@/lib/polar/turn-fallback";
 import { titleWithBadge } from "@/lib/favicon-style";
-import { isUiPart, isVisualPart, visualOf, visualPartMarkdown } from "@/lib/polar/visuals";
+import { isUiPart, isVisualPart, visualBeingWritten, visualOf, visualPartMarkdown } from "@/lib/polar/visuals";
 import { UiTreeView } from "@/components/polar/visuals/ui-tree-view";
 import {
     drewWeather,
@@ -3777,7 +3777,7 @@ function MessageView({
                 ? t("memoryNotes.tools.recall")
                 : name === "polar_update_memory"
                   ? t("memoryNotes.tools.update")
-                  : name === "polar_show"
+                  : name === "polar_show" || name === "polar_draw" || name === "polar_card"
                     ? t("visual.tool")
                     : name === "polar_weather"
                       ? t("visual.weather.tool")
@@ -4229,12 +4229,15 @@ function MessageView({
                             tree
                         );
                     }
-                    if (tool.state === "input-streaming") return <VisualDrawing key={index} />;
-                    const visual = visualOf(tool.input);
+                    const writing = tool.state === "input-streaming";
+                    const visual = writing ? visualBeingWritten(tool.input) : visualOf(tool.input);
+                    if (writing && !visual) return <VisualDrawing key={index} />;
                     return visual ? (
                         <PolarVisualView
                             key={index}
                             visual={visual}
+                            writing={writing}
+                            live={!!onAsk}
                             onAsk={busy ? undefined : onAsk}
                         />
                     ) : null;

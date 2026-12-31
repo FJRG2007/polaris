@@ -1876,7 +1876,13 @@
             "translation": "Translation",
             "weather": "Weather",
             "time": "Time",
-            "conversion": "Conversion"
+            "conversion": "Conversion",
+            "canvas": "Drawing",
+            "places": "Places",
+            "recipe": "Recipe",
+            "match": "Matches",
+            "quote": "Price",
+            "timeline": "Timeline"
         },
         "translation": {
             "detected": "Detected language",
@@ -1945,6 +1951,21 @@
         "conversion": {
             "source": "Source: {source}",
             "asOf": "as of {date}"
+        },
+        "full": "Full screen",
+        "downloadPage": "Download page",
+        "places": {
+            "map": "Open on the map",
+            "site": "Open its website"
+        },
+        "recipe": {
+            "servings": "{count, plural, one {# serving} other {# servings}}",
+            "fewer": "Fewer servings",
+            "more": "More servings",
+            "minutes": "{count} min",
+            "ingredients": "Ingredients",
+            "stop": "Stop the timer",
+            "ready": "Time is up"
         }
     },
     "code": {
