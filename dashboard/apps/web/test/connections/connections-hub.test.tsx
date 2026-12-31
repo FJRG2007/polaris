@@ -71,6 +71,7 @@ describe("arranging the list", () => {
             "vercel",
             "github",
             "gitlab",
+            "gitea",
             "railway",
             "aws"
         ]);

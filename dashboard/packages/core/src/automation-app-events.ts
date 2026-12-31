@@ -204,6 +204,23 @@ const claimedPrefixes = ((globalThis as Record<symbol, unknown>)[Symbol.for("pol
     new Map()) as Map<string, string>;
 
 const EVENT_NAME = /^[a-z][a-z0-9-]{1,47}\.[a-z][a-z0-9.-]{0,63}$/;
+/**
+ * How a signed webhook's list of events names an app's own event, apart from the
+ * alerts beside it: both may be called `deploy.failed`, and they carry different
+ * things. The prefix never leaves Polaris; the endpoint is sent the plain name.
+ */
+const HOOK_EVENT_PREFIX = "app:";
+
+export function hookEventId(name: string): string {
+    return `${HOOK_EVENT_PREFIX}${name}`;
+}
+
+/** The app event an id of that list names, or null when it is an alert's. */
+export function hookAppEvent(id: string): string | null {
+    const name = id.startsWith(HOOK_EVENT_PREFIX) ? id.slice(HOOK_EVENT_PREFIX.length) : null;
+    return name !== null && EVENT_NAME.test(name) ? name : null;
+}
+
 const NAMESPACE = /^[a-z][a-z0-9-]{1,47}$/;
 const FIELD_NAME = /^[a-z][a-zA-Z0-9]{0,39}$/;
 const PERMISSION_NAME = /^[a-z][a-z0-9-]{1,47}\.[a-z][a-z0-9.-]{0,63}$/;

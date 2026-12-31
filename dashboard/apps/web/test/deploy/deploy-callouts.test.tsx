@@ -135,9 +135,14 @@ describe("the project summary line", () => {
 
 describe("the attention dots", () => {
     it("names the tab each problem belongs to", () => {
-        expect(tabAttention({ deployFailed: true, domainDown: true, cronFailing: false }, serviceT)).toEqual({
+        const fine = { deployFailed: false, domainDown: false, cronFailing: false, crashing: false };
+        expect(tabAttention({ ...fine, deployFailed: true, domainDown: true }, serviceT)).toEqual({
             Deployments: "The last deploy failed",
             Settings: "An address is down"
+        });
+        // Going down matters more than a deploy that never replaced it.
+        expect(tabAttention({ ...fine, deployFailed: true, crashing: true }, serviceT)).toEqual({
+            Deployments: "It keeps stopping"
         });
         expect(tabAttention(undefined, serviceT)).toEqual({});
     });

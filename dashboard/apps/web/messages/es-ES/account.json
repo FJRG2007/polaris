@@ -1202,7 +1202,10 @@
             "accessToken": "Token de acceso",
             "title": "Conectar {provider} con un token",
             "description": "Polaris comprueba el token con {provider} y conecta la cuenta a la que pertenezca.",
-            "createOne": "Crear uno"
+            "createOne": "Crear uno",
+            "server": "Dirección",
+            "serverOptional": "Déjala vacía para gitlab.com.",
+            "serverHint": "La dirección con la que lo abres en el navegador."
         },
         "errors": {
             "noToken": "Ese servicio no se puede conectar con un token",
@@ -1221,7 +1224,12 @@
             "lastfmNameShape": "Letras, números, guiones o guiones bajos, entre 2 y 64.",
             "lastfmUnknown": "Last.fm no tiene ninguna cuenta con ese usuario. Compáralo con la dirección de tu perfil.",
             "lastfmUnavailable": "Last.fm aún no está configurado en este Polaris. Pide a un administrador que añada una clave de API de Last.fm en Integraciones.",
-            "lastfmUnreachable": "No se pudo contactar con Last.fm. Inténtalo de nuevo en un momento."
+            "lastfmUnreachable": "No se pudo contactar con Last.fm. Inténtalo de nuevo en un momento.",
+            "serverAddress": "Escribe una dirección https://. http:// solo vale en tu propia red.",
+            "privateServer": "Ese servidor está en una red privada. Solo un administrador puede conectarlo.",
+            "serverRefusedToken": "{host} no ha aceptado ese token.",
+            "serverUnreachable": "No se ha podido conectar con {host}.",
+            "notThatServer": "{host} no ha respondido lo esperado. Revisa la dirección."
         },
         "enterUsername": "Escribe tu usuario",
         "ownApp": {
@@ -2832,6 +2840,9 @@
             "notFound": "Ya no puedes acceder a este terminal.",
             "closed": "La conexión se cerró. Cierra esto y vuelve a abrir el terminal.",
             "failed": "No se pudo acceder al terminal. Prueba de nuevo.",
+            "timeout": "Esa terminal no respondió a tiempo. Comprueba que está abierta en ese equipo y reintenta.",
+            "notReady": "Polaris Terminal aún arranca en ese equipo o no tiene ventana. Ábrela y reintenta.",
+            "refused": "Esa terminal se negó: {reason}",
             "linkIntro": "Compartido contigo con un enlace. Puedes mirarlo, no escribir.",
             "retry": "Reintentar"
         },

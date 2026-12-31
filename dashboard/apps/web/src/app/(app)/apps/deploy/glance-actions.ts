@@ -8,9 +8,10 @@
 
 import { z } from "zod";
 import { requirePermission } from "@/lib/session";
-import { requireApplicationAccess } from "@/lib/deploy-project-access";
+import { requireApplicationAccess, requireDatabaseAccess } from "@/lib/deploy-project-access";
 import { deployFreshness, type DeployFreshness } from "@/lib/deploy/freshness";
 import { imageUpdateOf } from "@/lib/deploy/update-scan";
+import { crashOf, type CrashView } from "@/lib/service-crashes/service";
 import { readerProjectGlance, type EnvironmentGlance } from "@/lib/deploy/project-glance";
 
 const idSchema = z.string().trim().min(1).max(100);
@@ -38,6 +39,27 @@ export async function imageUpdateAction(
     try {
         await requireApplicationAccess(parsed.data, user.id, "project.read");
         return await imageUpdateOf(parsed.data);
+    } catch {
+        return null;
+    }
+}
+
+/** The spell of going down a service or database is in, or null while it is fine. The
+ *  line it printed only goes to somebody who may read its logs. */
+export async function crashAction(kind: string, id: string): Promise<CrashView | null> {
+    const user = await requirePermission("deploy.read");
+    const parsed = z
+        .object({ kind: z.enum(["application", "database"]), id: z.string().uuid() })
+        .safeParse({ kind, id });
+    if (!parsed.success) return null;
+    const reaches = parsed.data.kind === "database" ? requireDatabaseAccess : requireApplicationAccess;
+    try {
+        await reaches(parsed.data.id, user.id, "project.read");
+        const readsLogs = await reaches(parsed.data.id, user.id, "logs.read").then(
+            () => true,
+            () => false
+        );
+        return await crashOf(parsed.data.kind, parsed.data.id, readsLogs);
     } catch {
         return null;
     }

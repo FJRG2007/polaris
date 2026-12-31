@@ -19,25 +19,22 @@ export interface ReplacedProduct {
     readonly name: string;
     /** The tile's file name, without `.svg`. */
     readonly logo: string;
-    /** The app's own screen that does the product's job, by its `href`, where
-     *  that is one screen rather than the app itself (Analytics, which Apps
-     *  claims and which opens as an app of its own). */
-    readonly section?: string;
 }
 
-const product = (name: string, logo: string, section?: string): ReplacedProduct =>
-    section ? { name, logo, section } : { name, logo };
+const product = (name: string, logo: string): ReplacedProduct => ({ name, logo });
 
 const CORE_REPLACES: Readonly<Record<string, readonly ReplacedProduct[]>> = {
-    // Built in: Deploy, Analytics and the rest of Apps.
+    // Built in: Deploy and the rest of Apps.
     apps: [
         product("Railway", "railway"),
         product("Render", "render"),
         product("Fly.io", "fly-io"),
-        product("Vercel", "vercel"),
-        product("Google Analytics", "google-analytics", "/analytics"),
-        product("Plausible", "plausible", "/analytics"),
-        product("Umami", "umami", "/analytics")
+        product("Vercel", "vercel")
+    ],
+    analytics: [
+        product("Google Analytics", "google-analytics"),
+        product("Plausible", "plausible"),
+        product("Umami", "umami")
     ],
     chat: [
         product("Discord", "discord"),

@@ -78,6 +78,8 @@ vi.mock("@polaris/db", () => {
         },
         update: async ({ data }: { data: Row }) => Object.assign(world.move as Row, data),
         updateMany: async ({ where, data }: { where: Row; data: Row }) => {
+            // Prisma sends no update that sets nothing, and says it changed none.
+            if (Object.keys(data).length === 0) return { count: 0 };
             if (!matches(world.move, where)) return { count: 0 };
             Object.assign(world.move as Row, data);
             return { count: 1 };
@@ -196,7 +198,14 @@ vi.mock("@/lib/server-moves/copy", async (load) => ({
     }
 }));
 vi.mock("@/lib/server-moves/names", () => ({
-    planNames: async () => [],
+    planNames: async (_input: unknown, onlyLook?: boolean) => {
+        if (!onlyLook) return [];
+        return [
+            { hostname: "shop.example.com", how: "manual", to: "192.0.2.7", ttl: 60 },
+            { hostname: "old.sslip.io", how: "replaced", to: null, ttl: 0 },
+            { hostname: "here.example.com", how: "cloudflare", to: "192.0.2.7", ttl: 60 }
+        ];
+    },
     lowerWaitMs: () => 0,
     moveNames: async () => {
         world.led = true;
@@ -292,7 +301,7 @@ const reaches = (state: string) =>
 beforeEach(() => {
     world.beside = [];
     world.noPath = "";
-    world.noFront = true;
+    world.noFront = false;
     world.frontBroke = false;
     world.unreached = [];
     world.domains = [];
@@ -329,6 +338,7 @@ describe("moving a running service", () => {
         await reaches("settling");
         expect(world.log).toEqual([
             "copy while running",
+            "visitors to new",
             "stop shop on old",
             "last copy while stopped",
             "start on new"
@@ -384,9 +394,12 @@ describe("moving a running service", () => {
         await reaches("failed");
         expect(world.log).toEqual([
             "copy while running",
+            "visitors to new",
             "stop shop on old",
             "last copy while stopped",
             "start shop on old",
+            "visitors back to old",
+            "way closed",
             "remove from new"
         ]);
         expect(running.get("shop")).toBe(true);
@@ -419,10 +432,6 @@ describe("moving a running service", () => {
 });
 
 describe("visitors of a service with files", () => {
-    beforeEach(() => {
-        world.noFront = false;
-    });
-
     it("are handed to the new server before the old copy stops", async () => {
         await start();
         await reaches("settling");
@@ -478,13 +487,40 @@ describe("visitors of a service with files", () => {
         expect(world.edges).toEqual(["old", "local"]);
     }, 30_000);
 
-    it("find it stopped for a moment where the servers cannot reach each other", async () => {
+    it("are never turned away: a service whose servers cannot reach each other stays", async () => {
         world.noFront = true;
         await start();
-        await reaches("settling");
-        expect(world.log).not.toContain("visitors to new");
-        expect(await hooks.leavingCopies()).toEqual([]);
-        expect((await service.serverMoveView(APP, "owner"))?.holds).toBe(false);
+        await reaches("failed");
+        expect(world.log).not.toContain("stop shop on old");
+        expect(running.get("shop")).toBe(true);
+        expect((await service.serverMoveView(APP, "owner"))?.problem).toMatchObject({
+            code: "no-wait",
+            detail: "new"
+        });
+    });
+});
+
+describe("what a move would be like", () => {
+    const ahead = () =>
+        service.serverMoveForecast({ applicationId: APP, ownerId: "owner", serverId: "new-host" });
+
+    it("tells a wait from nothing to notice, and which records are left to somebody", async () => {
+        expect(await ahead()).toEqual({
+            cut: "waits",
+            manual: [{ hostname: "shop.example.com", to: "192.0.2.7" }],
+            replaced: ["old.sslip.io"]
+        });
+        world.app.volumes = [];
+        expect(await ahead()).toMatchObject({ cut: "none" });
+        world.app.desiredState = "stopped";
+        expect(await ahead()).toMatchObject({ cut: "stopped" });
+    });
+
+    it("says what would refuse it, and starts nothing", async () => {
+        world.beside = ["cache"];
+        expect(await ahead()).toEqual({ refused: "neighbors", detail: "cache" });
+        expect(world.move).toBeNull();
+        expect(world.log).toEqual([]);
     });
 });
 

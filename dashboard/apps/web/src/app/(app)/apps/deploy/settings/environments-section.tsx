@@ -195,9 +195,9 @@ export function EnvironmentsSection({
                                                 </span>
                                             )}
                                             {environment.pullRequest !== null &&
-                                                environment.previewRepo && (
+                                                environment.previewUrl && (
                                                     <a
-                                                        href={`https://github.com/${environment.previewRepo}/pull/${environment.pullRequest}`}
+                                                        href={environment.previewUrl}
                                                         target="_blank"
                                                         rel="noreferrer"
                                                         title={t("environments.openPullRequest")}
