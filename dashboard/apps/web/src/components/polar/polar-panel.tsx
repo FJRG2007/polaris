@@ -146,6 +146,7 @@ import { BusyVerb } from "@/components/polar/elements/busy-verb";
 import { BusyTip } from "@/components/polar/elements/busy-tip";
 import { Work } from "@/components/polar/elements/work";
 import { Reasoning } from "@/components/polar/elements/reasoning";
+import { joinThoughts, thoughtLine } from "@/lib/polar/thoughts";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { PlanUsagePopover } from "@/components/polar/plan-usage/plan-usage-popover";
 import { UsageDialog } from "@/components/polar/polar-usage";
@@ -3868,7 +3869,8 @@ function MessageView({
     const isTask = (part: UIMessage["parts"][number]) =>
         part.type === `tool-${subagentShared.TASK_TOOL}`;
     const folded = (part: UIMessage["parts"][number]) => {
-        if (part.type === "reasoning") return true;
+        // Thinking that came with no words counts only while it lasts.
+        if (part.type === "reasoning") return streaming || part.text.trim() !== "";
         if (isTask(part) || isAskPart(part) || isFormPart(part)) return false;
         if (isMediaPart(part)) return false;
         if (isVisualPart(part) || isUiPart(part)) return !drawn(part);
@@ -3891,11 +3893,15 @@ function MessageView({
     // The model is thinking right now: its words are drawn as they arrive, and
     // fold away once the answer starts.
     const thinkingLive = streaming && !answering && lastWork?.type === "reasoning";
+    const worked = joinThoughts(work, (part) => (part.type === "reasoning" ? part.text : null));
+    const thinking = thinkingLive ? worked.at(-1) : undefined;
     const current =
         lastTool &&
         (lastTool.tool.state === "input-streaming" || lastTool.tool.state === "input-available")
             ? stepTitle(lastTool.name, lastTool.tool.input, lastTool.tool.state)
-            : null;
+            : thinking?.text && thinking.parts.includes(lastWork!)
+              ? thoughtLine(thinking.text)
+              : null;
     const workIndex = message.parts.findIndex(folded);
     // Two or more page reads waiting at once: one question for all of them.
     const siteBatch = mine ? null : siteBatchOf(message.parts as never);
@@ -4073,7 +4079,7 @@ function MessageView({
                             }
                         >
                             {codeSteps
-                                .groupRuns(work, (entry) => {
+                                .groupRuns(worked, ({ part: entry }) => {
                                     const found = toolOf(entry);
                                     return found && found.tool.state === "output-available"
                                         ? chatStepGroup(
@@ -4085,7 +4091,7 @@ function MessageView({
                                 })
                                 .map((run) => {
                                     if (run.kind === "group") {
-                                        const members = run.entries.flatMap((entry) => {
+                                        const members = run.entries.flatMap(({ part: entry }) => {
                                             const step = actionOfPart(
                                                 entry,
                                                 message.parts.indexOf(entry)
@@ -4095,7 +4101,7 @@ function MessageView({
                                         if (members.length === 0) return null;
                                         return (
                                             <ActionGroupView
-                                                key={message.parts.indexOf(run.entries[0]!)}
+                                                key={message.parts.indexOf(run.entries[0]!.part)}
                                                 group={{
                                                     id: members[0]!.id,
                                                     family: members[0]!.family,
@@ -4105,14 +4111,14 @@ function MessageView({
                                             />
                                         );
                                     }
-                                    const entry = run.entry;
-                                    return entry.type === "reasoning" ? (
+                                    const { part: entry, text, parts } = run.entry;
+                                    return text !== null ? (
                                         <Reasoning
                                             key={message.parts.indexOf(entry)}
-                                            isStreaming={thinkingLive && entry === lastWork}
-                                        >
-                                            {entry.text}
-                                        </Reasoning>
+                                            isStreaming={thinkingLive && parts.includes(lastWork!)}
+                                            text={text}
+                                            alone={worked.length === 1}
+                                        />
                                     ) : (
                                         renderTool(entry, message.parts.indexOf(entry))
                                     );
