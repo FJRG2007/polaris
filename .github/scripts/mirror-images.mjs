@@ -13,7 +13,7 @@
  * Reads the registries with skopeo, which finds its logins in
  * REGISTRY_AUTH_FILE. MIRROR_PACKAGES narrows the run to some packages, and a
  * registry on localhost is spoken to without TLS; both are for the test in
- * mirror.yml.
+ * mirror-test.yml.
  */
 
 import { resolve } from "node:path";
