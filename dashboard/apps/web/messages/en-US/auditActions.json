@@ -1131,5 +1131,7 @@
     "router.equipment.client.timeoutEnd": "Ended a device's time-out",
     "router.portal.invited": "Invited a person to a guest network",
     "router.portal.invite-revoked": "Revoked a guest network invitation",
-    "router.portal.invite-granted": "Got onto a guest network with an invitation"
+    "router.portal.invite-granted": "Got onto a guest network with an invitation",
+    "runner.ci.adopt": "Opened a pull request moving workflows to Polaris runners",
+    "runner.ci.mode": "Changed where a repository's CI runs"
 }

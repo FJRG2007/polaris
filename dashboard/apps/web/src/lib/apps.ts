@@ -3115,7 +3115,7 @@ export const APP_SUBAPPS: AppSubapp[] = [
         parent: { label: "Apps", href: "/apps/deploy" }, // i18n-ignore
         sections: [
             {
-                label: "Pools", // i18n-ignore
+                label: "Overview", // i18n-ignore
                 href: "/apps/runners",
                 icon: Workflow,
                 keywords: ["runners", "github actions", "ci", "machines", "self-hosted"]
@@ -3132,7 +3132,10 @@ export const APP_SUBAPPS: AppSubapp[] = [
                     "pull requests",
                     "public",
                     "private",
-                    "events"
+                    "events",
+                    "secrets",
+                    "env",
+                    "tokens"
                 ]
             },
             {
@@ -3141,20 +3144,6 @@ export const APP_SUBAPPS: AppSubapp[] = [
                 needs: "system.manage",
                 icon: History,
                 keywords: ["history", "jobs", "workflow runs", "builds", "logs", "failed"]
-            },
-            {
-                label: "Secrets", // i18n-ignore
-                href: "/apps/runners/secrets",
-                needs: "system.manage",
-                icon: KeyRound,
-                keywords: ["variables", "env", "credentials", "tokens", "passwords"]
-            },
-            {
-                label: "How it works", // i18n-ignore
-                href: "/apps/runners/guide",
-                needs: "system.manage",
-                icon: BookOpen,
-                keywords: ["help", "setup", "runs-on", "getting started", "guide", "docs"]
             }
         ]
     },

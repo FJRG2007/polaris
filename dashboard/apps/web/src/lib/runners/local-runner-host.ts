@@ -18,7 +18,7 @@ import type { OutputSink } from "@polaris/deploy";
 import { HostdClient } from "@polaris/hostd-client";
 import { HostdPorts } from "@/lib/deploy/ports-hostd";
 import type { RunnerRelease } from "./runner-release";
-import { factsFromLog, type MachineResources, type RunnerIsolation } from "@polaris/core";
+import { factsFromLog, RUNNER_FENCE_WAIT, type MachineResources, type RunnerIsolation } from "@polaris/core";
 import {
     CONTAINER_RUNNER_ROOT,
     type RunnerHandle,
@@ -140,6 +140,8 @@ export class LocalRunnerHost implements RunnerMachine {
     ): Promise<void> {
         const guardPath = `${CONTAINER_RUNNER_ROOT}/polaris-guard.sh`;
         const boot = [
+            // Nothing of the job's can start until the fence is up.
+            RUNNER_FENCE_WAIT,
             `printf '%s' "$POLARIS_JOB_GUARD" | base64 -d > ${guardPath}`,
             `chmod 700 ${guardPath}`,
             "unset POLARIS_JOB_GUARD",
@@ -164,6 +166,13 @@ export class LocalRunnerHost implements RunnerMachine {
                         labels: { [RUNNER_LABEL_KEY]: "1" },
                         command: ["sh", "-c", boot],
                         networks: [],
+                        cpus: input.limits.cpus,
+                        memoryMb: input.limits.memoryMb,
+                        // The daemon adds the sidecar that cuts it off from the
+                        // private network.
+                        fenced: true,
+                        fenceAllow: input.callback.allow,
+                        extraHosts: input.callback.hosts,
                         // Never restarted: this runner exists to take one job and go.
                         // A restart policy would bring back a runner whose registration
                         // is already spent, to sit there failing to connect.
@@ -187,6 +196,19 @@ export class LocalRunnerHost implements RunnerMachine {
             return state?.Running === true;
         } catch {
             return false;
+        }
+    }
+
+    public async diskBytes(runner: RunnerHandle): Promise<number | null> {
+        const response = await this.client
+            .dockerRequest("GET", `/containers/${encodeURIComponent(runner.handle)}/json?size=1`)
+            .catch(() => null);
+        if (!response || response.status !== 200) return null;
+        try {
+            const size = (JSON.parse(response.body) as { SizeRw?: unknown }).SizeRw;
+            return typeof size === "number" ? size : null;
+        } catch {
+            return null;
         }
     }
 

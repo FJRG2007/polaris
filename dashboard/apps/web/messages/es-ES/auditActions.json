@@ -1131,5 +1131,7 @@
     "router.equipment.client.timeoutEnd": "Terminó un aislamiento",
     "router.portal.invited": "Invitó a una persona a una red de invitados",
     "router.portal.invite-revoked": "Revocó una invitación a una red de invitados",
-    "router.portal.invite-granted": "Entró en una red de invitados con una invitación"
+    "router.portal.invite-granted": "Entró en una red de invitados con una invitación",
+    "runner.ci.adopt": "Abrió un pull request para pasar workflows a Polaris",
+    "runner.ci.mode": "Cambió dónde se ejecuta la CI de un repositorio"
 }
