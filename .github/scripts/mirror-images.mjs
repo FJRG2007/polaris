@@ -7,8 +7,9 @@
  *
  * Copied by digest and byte for byte (`--all --preserve-digests`), so a digest
  * means the same thing on both sides. A tag that already names the right digest
- * is left alone, which is nearly all of them on any run. Nothing is deleted from
- * the mirror: a tag dropped from GHCR stays until somebody removes it there.
+ * is left alone, which is nearly all of them on any run. A tag dropped from GHCR
+ * stays on the mirror until somebody removes it there; only the signature of a
+ * build that no tag on the mirror names any more is deleted.
  *
  * What is not an image - an app bundle, a game world, a signature - goes to a
  * generic package named after the image, versioned by the tag: GitLab's registry
@@ -85,8 +86,35 @@ export async function storeArtifact({ gitlab, name, tag, digest, dir }) {
     for (const file of [...files, "manifest.json"]) await gitlab.uploadFile(name, tag, file, join(dir, file));
     const landed = sha256((await gitlab.text(name, tag, "manifest.json")) ?? "");
     if (landed !== digest) throw new Error(`stored as ${landed}, not ${digest}`);
-    const entry = (await gitlab.packages(name)).find((item) => item.version === tag);
+    const [entry] = await gitlab.packages(name, tag);
     if (entry) await gitlab.tidyPackage(entry.id, new Set([...files, "manifest.json"]));
+}
+
+/** Delete the stored signatures of builds nothing on the mirror names any more.
+ *  `digests` are the ones the `resolved` tags name; `keptDigests` reads those of
+ *  the image tags only the mirror still has. */
+export async function pruneSignatures({ gitlab, name, digests, resolved, keptDigests, log = console.log }) {
+    const packages = await gitlab.packages(name);
+    const stale = (live) => packages.filter((entry) => selectTags([entry.version], live).length === 0);
+    if (stale(digests).length === 0) return [];
+
+    const live = [...digests, ...(await keptDigests())];
+    for (const { version } of packages) {
+        if (version.startsWith("sha256-") || resolved.has(version)) continue;
+        const text = await gitlab.text(name, version, "manifest.json");
+        if (text !== null) live.push(...signedDigests(sha256(text), JSON.parse(text)));
+    }
+    const gone = stale(live);
+    for (const entry of gone) {
+        await gitlab.deletePackage(entry.id);
+        log(`deleted ${name}:${entry.version}`);
+    }
+    return gone.map((entry) => entry.version);
+}
+
+/** Whether a registry's refusal says the tag or the image does not exist. */
+export function isMissing(message) {
+    return /manifest unknown|name unknown|status(?: ?code)?:? 404\b/i.test(message);
 }
 
 const isLocal = (registry) => /^localhost[:/]/.test(registry);
@@ -103,7 +131,7 @@ async function manifestOf(reference, registry) {
         const raw = await skopeo("inspect", "--raw", "--retry-times", "2", `--tls-verify=${!isLocal(registry)}`, `docker://${reference}`);
         return { digest: sha256(raw), manifest: JSON.parse(raw.toString()) };
     } catch (error) {
-        if (/manifest unknown|name unknown|not found|404/i.test(String(error.stderr ?? error.message))) return null;
+        if (isMissing(String(error.stderr ?? error.message))) return null;
         throw error;
     }
 }
@@ -125,6 +153,7 @@ export async function mirrorPackage(name, registry, gitlab, log = console.log) {
     const { Tags: tags } = JSON.parse(await skopeo("list-tags", "--retry-times", "3", `docker://${from}`));
     const result = { copied: 0, current: 0, failed: [] };
     const digests = [];
+    const resolved = new Set();
 
     const copy = async (tag) => {
         try {
@@ -133,6 +162,7 @@ export async function mirrorPackage(name, registry, gitlab, log = console.log) {
             if (!source) return;
             const { digest, manifest } = source;
             digests.push(...signedDigests(digest, manifest));
+            resolved.add(tag);
             if (gitlab && isArtifact(manifest)) {
                 const stored = await gitlab.text(name, tag, "manifest.json");
                 if (stored !== null && sha256(stored) === digest) {
@@ -169,6 +199,17 @@ export async function mirrorPackage(name, registry, gitlab, log = console.log) {
     const named = tags.filter((tag) => !tag.startsWith("sha256-"));
     await each(named, copy);
     await each(selectTags(tags, digests).filter((tag) => !named.includes(tag)), copy);
+
+    const keptDigests = async () => {
+        const { Tags: kept } = JSON.parse(await skopeo("list-tags", "--retry-times", "3", `--tls-verify=${!isLocal(registry)}`, `docker://${to}`));
+        const found = [];
+        await each(kept.filter((tag) => !tag.startsWith("sha256-") && !resolved.has(tag)), async (tag) => {
+            const image = await manifestOf(`${to}:${tag}`, registry);
+            if (image) found.push(...signedDigests(image.digest, image.manifest));
+        });
+        return found;
+    };
+    if (gitlab && result.failed.length === 0) await pruneSignatures({ gitlab, name, digests, resolved, keptDigests, log });
     return result;
 }
 

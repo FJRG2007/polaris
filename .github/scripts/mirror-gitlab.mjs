@@ -102,16 +102,12 @@ export class GitLab {
         return response.status === 404 ? null : text;
     }
 
-    /** What anybody gets for that file, with no account: how an install reads it. */
-    async publicText(name, version, file) {
-        const response = await request(this.fileUrl(name, version, file), undefined, { wait: this.wait });
-        return response.text();
-    }
-
-    /** The versions stored under a package name, as `{ id, version }`. */
-    async packages(name) {
-        const found = await this.list(`/packages?package_type=generic&package_name=${encodeURIComponent(name)}`);
-        return found.filter((entry) => entry.name === name);
+    /** The versions stored under a package name, or only the one asked for, as
+     *  `{ id, version }`. */
+    async packages(name, version) {
+        const only = version === undefined ? "" : `&package_version=${encodeURIComponent(version)}`;
+        const found = await this.list(`/packages?package_type=generic&package_name=${encodeURIComponent(name)}${only}`);
+        return found.filter((entry) => entry.name === name && (version === undefined || entry.version === version));
     }
 
     deletePackage(id) {

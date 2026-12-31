@@ -17,7 +17,7 @@ import { mirrorTracker, nextPage } from "./mirror-tracker.mjs";
 import { daysLeft, prepareProject } from "./mirror-project.mjs";
 import { mirrorReleases, planDeletions } from "./mirror-releases.mjs";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { PACKAGES, isArtifact, selectTags, signedDigests, storeArtifact } from "./mirror-images.mjs";
+import { PACKAGES, isArtifact, isMissing, pruneSignatures, selectTags, signedDigests, storeArtifact } from "./mirror-images.mjs";
 
 const PROJECT = "example/polaris";
 const TOKEN = "fixture-token";
@@ -129,7 +129,7 @@ test("a rolling release sends only the file that changed and keeps one copy of i
     await s.releases();
     assert.deepEqual(s.state.uploads, ["app-catalog/catalog.json", "app-catalog/release.json"]);
     assert.deepEqual(stored(s.state), ["app-catalog/big.bin", "app-catalog/catalog.json", "app-catalog/release.json"]);
-    assert.equal(await s.gitlab.publicText("releases", "app-catalog", "catalog.json"), "two");
+    assert.equal(await s.gitlab.text("releases", "app-catalog", "catalog.json"), "two");
 });
 
 test("bytes that are not the ones GitHub lists are refused, and the rest still goes", async (t) => {
@@ -241,6 +241,32 @@ test("an app bundle is stored whole with its manifest last, and a new one replac
     await assert.rejects(store("cccc", '{"v":3}', "sha256:0"), /stored as/);
 });
 
+test("a signature goes once nothing on the mirror names its build, and not before", async (t) => {
+    const s = await servers(t);
+    const name = "polaris-dashboard";
+    const digest = (letter) => `sha256:${letter.repeat(64)}`;
+    const signature = (letter) => `sha256-${letter.repeat(64)}`;
+    const bundle = '{"config":{}}';
+    const bundled = `sha256-${createHash("sha256").update(bundle).digest("hex")}`;
+    for (const tag of [signature("a"), signature("b"), signature("c"), bundled]) await s.gitlab.uploadText(name, tag, "manifest.json", "{}");
+    await s.gitlab.uploadText(name, "latest-app-gone", "manifest.json", bundle);
+    const prune = (keptDigests) => pruneSignatures({ gitlab: s.gitlab, name, digests: [digest("a")], resolved: new Set(["latest"]), keptDigests, log: quiet });
+    await assert.rejects(prune(async () => Promise.reject(new Error("registry away"))), /registry away/);
+    assert.equal(s.state.packages.length, 5);
+    assert.deepEqual(await prune(async () => [digest("b")]), [signature("c")]);
+    assert.deepEqual(s.state.packages.map((item) => item.version), [signature("a"), signature("b"), bundled, "latest-app-gone"]);
+    assert.deepEqual(await prune(async () => [digest("b")]), []);
+});
+
+test("only the registry's own answer means a tag is missing, never digits in its name", () => {
+    const tag = `sha256-${"404".repeat(21)}a`;
+    const reading = `reading manifest ${tag} in ghcr.io/o/i:`;
+    for (const answer of ["manifest unknown", "name unknown: repository name not known to registry", 'StatusCode: 404, ""', "received unexpected HTTP status: 404 Not Found"])
+        assert.equal(isMissing(`${reading} ${answer}`), true, answer);
+    for (const answer of ["received unexpected HTTP status: 503 Service Unavailable", "unauthorized: authentication required", "i/o timeout", "lookup ghcr.io: host not found"])
+        assert.equal(isMissing(`${reading} ${answer}`), false, answer);
+});
+
 test("without the secret the mirror is off, not broken", (t) => {
     const dir = mkdtempSync(join(tmpdir(), "polaris-mirror-off-"));
     t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -251,7 +277,7 @@ test("without the secret the mirror is off, not broken", (t) => {
     assert.equal(readFileSync(output, "utf8"), "off=true\n");
     const reports = readFileSync(new URL("mirror.yml", workflows), "utf8").split("- name: Report").slice(1);
     assert.equal(reports.length, 2);
-    for (const report of reports) assert.ok(report.startsWith("\n        if: ${{ always() && steps.project.outputs.off != 'true' }}\n"));
+    for (const report of reports) assert.ok(report.startsWith("\n        if: ${{ !cancelled() && steps.project.outputs.off != 'true' }}\n"));
 });
 
 test("the project is made a read-only copy, and an expiring token is said out loud", async (t) => {

@@ -98,7 +98,7 @@ jobs:
         timeout-minutes: 30
         run: node .github/scripts/mirror-tracker.mjs
       - name: Report
-        if: ${{ always() && steps.project.outputs.off != 'true' }}
+        if: ${{ !cancelled() && steps.project.outputs.off != 'true' }}
         continue-on-error: true
         timeout-minutes: 5
         env:
@@ -151,7 +151,7 @@ jobs:
           printf '%s' "$MIRROR_TOKEN" | skopeo login registry.gitlab.com --username "$MIRROR_USER" --password-stdin
           node .github/scripts/mirror-images.mjs
       - name: Report
-        if: ${{ always() && steps.project.outputs.off != 'true' }}
+        if: ${{ !cancelled() && steps.project.outputs.off != 'true' }}
         continue-on-error: true
         timeout-minutes: 5
         env:

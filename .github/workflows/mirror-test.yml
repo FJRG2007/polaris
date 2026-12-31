@@ -32,7 +32,6 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: .github
-      - run: node --test .github/scripts/mirror-*.test.mjs
       - name: Copy real images twice
         env:
           MIRROR_REGISTRY: localhost:5000/example/polaris

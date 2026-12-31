@@ -52,7 +52,8 @@ A plain `git push --mirror` copies a disaster as faithfully as a release. So:
   hand with "Delete from the mirror even if...".
 - Releases are not deleted when GitHub lists none, or when more than half went
   at once. An export of the tracker that shrank by half replaces nothing.
-- Images are only ever added.
+- Images are only ever added. A signature is deleted once no tag on the mirror
+  names the build it signs, and only after a run that copied everything.
 
 It does not protect against somebody who controls the GitHub repository and its
 secrets: the token can write to the mirror. A clone kept offline does.
