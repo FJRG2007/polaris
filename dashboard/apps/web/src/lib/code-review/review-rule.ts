@@ -19,7 +19,7 @@ export const REVIEW_TRIGGERS = [
     "pr.updated"
 ] as const satisfies readonly AgentTrigger[];
 
-const REVIEW_MODES: readonly string[] = [REVIEW_MODE, "IncrementalReview"];
+export const REVIEW_MODES: readonly string[] = [REVIEW_MODE, "IncrementalReview"];
 
 export function isReviewTrigger(trigger: string): trigger is (typeof REVIEW_TRIGGERS)[number] {
     return (REVIEW_TRIGGERS as readonly string[]).includes(trigger);

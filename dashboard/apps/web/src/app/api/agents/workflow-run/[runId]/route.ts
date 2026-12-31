@@ -93,7 +93,15 @@ export async function PATCH(
     // the caller's own row, which would let a job report another's numbers.
     const row = await prisma.agentRun.findUnique({
         where: { id: caller.runId },
-        select: { githubRunId: true, error: true, report: true, mode: true, prNumber: true, model: true }
+        select: {
+            githubRunId: true,
+            error: true,
+            report: true,
+            mode: true,
+            prNumber: true,
+            model: true,
+            headSha: true
+        }
     });
     // i18n-ignore read by a machine, not shown to a person
     if (!row) return Response.json({ error: "not that run" }, { status: 404 });
@@ -139,6 +147,12 @@ export async function PATCH(
     // GitHub's id, which is not what this table is keyed on.
     if (Object.keys(data).length > 0) {
         await prisma.agentRun.updateMany({ where: { id: caller.runId }, data });
+    }
+    const movedFrom = data.headSha && row.headSha !== data.headSha ? row.headSha : null;
+    if (movedFrom) {
+        void import("@/lib/agents/run-check")
+            .then((check) => check.moveRunCheck(caller.runId, movedFrom))
+            .catch(() => undefined);
     }
     if (report) {
         // Not awaited: the run does not wait on GitHub for its own report.
