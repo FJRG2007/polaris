@@ -13,7 +13,7 @@ Security findings are not kept here; they live in
 To file a report, add one file and nothing else:
 
 1. Pick the folder it belongs to: `accounts-and-security`, `calls`, `cameras`, `chat`, `ci-and-releases`, `dashboard`, `desktop-and-clients`, `device-plugins`, `game-servers`, `hospitality`, `infrastructure`, `mail`, `polar`, `terminal-and-remote-desktops`. A report goes where its subject is, not where it was seen; with two areas, the first is the subject.
-2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0529** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
+2. Name it `docs/bugs/<folder>/BUG-NNNN-<slug>.md` with the next free number, which is **BUG-0531** on main. A pull request open at the same time may have taken it: look at the open ones first, and take the next if it did. A number is used once: a second report with the same one gets no row until it is renumbered.
 3. Start it with the header the row is written from: `# BUG-NNNN: <title>`, then `- Area:`, `- Status:`, `- Reported:` and `- Where:` lines. A field left out is shown as `-`.
 
 The row is written once, on main. When a report's status changes, change its row by hand too.
@@ -499,4 +499,4 @@ A new folder is for a subject with several reports, never for one. A report left
 | [BUG-0482](infrastructure/BUG-0482-lg-speakers-found-but-never-added.md) | LG speakers found on the network were never added to Places | infrastructure | Places | Fixed, not verified end to end | dashboard/apps/places/src/lib/speaker-adopt.ts | 2026-12-26 |
 | [BUG-0525](terminal-and-remote-desktops/BUG-0525-terminal-update-pill-overlaps-title-bar.md) | The terminal's update pill was drawn over the title bar icons | terminal-and-remote-desktops | Terminal | Fixed, watching | clients/terminal/app/src/workspace/view.rs | 2026-12-31 |
 | [BUG-0526](terminal-and-remote-desktops/BUG-0526-terminal-update-needed-a-click.md) | The terminal downloaded an update and waited for a click | terminal-and-remote-desktops | Terminal | Fixed, watching | clients/terminal/app/src/autoupdate/mod.rs | 2026-12-31 |
-| [BUG-0528](terminal-and-remote-desktops/BUG-0528-terminal-viewer-gives-up-after-an-update.md) | After an update the web terminal says it is offline and closed, and stays that way | terminal-and-remote-desktops | Terminal | Fixed, not verified end to end | dashboard/apps/web/terminal-relay.mjs | 2026-12-31 |
+| [BUG-0530](terminal-and-remote-desktops/BUG-0530-terminal-viewer-gives-up-after-an-update.md) | After an update the web terminal says it is offline and closed, and stays that way | terminal-and-remote-desktops | Terminal | Fixed, not verified end to end | dashboard/apps/web/terminal-relay.mjs | 2026-12-31 |

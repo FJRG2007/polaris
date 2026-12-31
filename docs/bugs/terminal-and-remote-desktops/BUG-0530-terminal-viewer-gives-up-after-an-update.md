@@ -1,4 +1,4 @@
-# BUG-0528: After an update the web terminal says it is offline and closed, and stays that way
+# BUG-0530: After an update the web terminal says it is offline and closed, and stays that way
 
 - Area: Terminal
 - Status: Fixed, not verified end to end
