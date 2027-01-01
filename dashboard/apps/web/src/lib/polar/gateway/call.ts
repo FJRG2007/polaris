@@ -19,10 +19,11 @@ import { capReached, isCapped, profileSpend, type GatewayProfile } from "@/lib/p
 /** Calls one key or URL token may make a minute, beside the per-account limit
  *  `prepareCall` holds: a key handed to one client cannot spend the account's
  *  whole allowance by itself. */
-export const CALLS_PER_KEY_MINUTE = 120;
-/** Calls one account may make a minute on the routes that do not go through
- *  `prepareCall` (embeddings, images, audio). The same as a chat call's. */
-export const CALLS_PER_USER_MINUTE = 120;
+export const CALLS_PER_KEY_MINUTE = 1_200;
+/** Calls one account may make a minute, on every wire together. It stops a
+ *  runaway loop and nothing less: an app with many users of its own calls
+ *  through one account, and a lower ceiling is set per app. */
+export const CALLS_PER_USER_MINUTE = 3_000;
 
 /** The model a call runs on: the profile's, when it pins one. Pure. */
 export function profileModel(caller: Pick<CompatCaller, "profile">, asked: string): string {
