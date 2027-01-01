@@ -4621,6 +4621,25 @@
                 "archive": "Archive",
                 "restore": "Restore",
                 "more": "Show more"
+            },
+            "templates": {
+                "menu": "Templates",
+                "audit": {
+                    "name": "Repository audit",
+                    "prompt": "Audit this repository: security problems, outdated or vulnerable dependencies, failing or missing tests, and dead code. Report findings ordered by severity with the file of each. Change nothing."
+                },
+                "release": {
+                    "name": "Release readiness",
+                    "prompt": "Check whether the default branch is ready to release: the latest CI result, open pull requests that should go in, migrations and breaking changes since the last release. Answer ready or not, with the reasons. Change nothing."
+                },
+                "daily": {
+                    "name": "Daily review",
+                    "prompt": "Summarize what changed in this repository in the last day: commits, pull requests opened and merged, failing checks. Say what needs a person today. Change nothing."
+                },
+                "queue": {
+                    "name": "Queue check",
+                    "prompt": "Go through the open issues and pull requests: which are new, which wait on a reply, which have gone quiet, and what to do next with each. Change nothing."
+                }
             }
         },
         "notices": {

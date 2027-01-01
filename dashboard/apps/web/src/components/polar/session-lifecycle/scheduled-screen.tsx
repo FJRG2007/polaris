@@ -10,6 +10,7 @@
 
 import { AgentLogo } from "@/components/logos";
 import Link from "next/link";
+import { SCHEDULE_TEMPLATES } from "@/lib/polar/schedule-templates";
 import * as ui from "@polaris/ui";
 import { AGENT_CLIS } from "@polaris/core";
 import {
@@ -258,6 +259,36 @@ export function ScheduledScreen() {
                         {t("history.openBoard")}
                     </Link>
                 </ui.Button>
+                <ui.DropdownMenu>
+                    <ui.DropdownMenuTrigger asChild>
+                        <ui.Button
+                            variant="outline"
+                            size="sm"
+                            className="[@media(pointer:coarse)]:h-11"
+                            disabled={rows === null}
+                        >
+                            {t("sessionLifecycle.scheduled.templates.menu")}
+                        </ui.Button>
+                    </ui.DropdownMenuTrigger>
+                    <ui.DropdownMenuContent align="end">
+                        {SCHEDULE_TEMPLATES.map((template) => (
+                            <ui.DropdownMenuItem
+                                key={template.id}
+                                onSelect={() =>
+                                    setDraft({
+                                        ...blankDraft(agents[0]?.id ?? "claude"),
+                                        kind: "recurring",
+                                        schedule: template.schedule,
+                                        name: t(`sessionLifecycle.scheduled.templates.${template.id}.name`),
+                                        prompt: t(`sessionLifecycle.scheduled.templates.${template.id}.prompt`)
+                                    })
+                                }
+                            >
+                                {t(`sessionLifecycle.scheduled.templates.${template.id}.name`)}
+                            </ui.DropdownMenuItem>
+                        ))}
+                    </ui.DropdownMenuContent>
+                </ui.DropdownMenu>
                 <ui.Button
                     size="sm"
                     className="[@media(pointer:coarse)]:h-11"

@@ -4621,6 +4621,25 @@
                 "archive": "Archivar",
                 "restore": "Recuperar",
                 "more": "Ver más"
+            },
+            "templates": {
+                "menu": "Plantillas",
+                "audit": {
+                    "name": "Auditoría del repositorio",
+                    "prompt": "Audita este repositorio: problemas de seguridad, dependencias antiguas o vulnerables, pruebas que fallan o faltan y código muerto. Informa de lo hallado por gravedad, con el archivo de cada caso. No cambies nada."
+                },
+                "release": {
+                    "name": "Listo para publicar",
+                    "prompt": "Comprueba si la rama principal está lista para publicarse: el último resultado de CI, las pull requests abiertas que deberían entrar, las migraciones y los cambios incompatibles desde la última versión. Responde sí o no, con los motivos. No cambies nada."
+                },
+                "daily": {
+                    "name": "Revisión diaria",
+                    "prompt": "Resume lo que ha cambiado en este repositorio en el último día: commits, pull requests abiertas y fusionadas y comprobaciones que fallan. Di qué necesita hoy a una persona. No cambies nada."
+                },
+                "queue": {
+                    "name": "Revisión de la cola",
+                    "prompt": "Repasa las incidencias y pull requests abiertas: cuáles son nuevas, cuáles esperan respuesta, cuáles se han quedado paradas y qué hacer con cada una. No cambies nada."
+                }
             }
         },
         "notices": {
