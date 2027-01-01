@@ -21,7 +21,20 @@ const FINE = 200;
 const FRAMES_PER_SECOND = STEPS_PER_SECOND / FRAME;
 const SOUNDS = { ball: "clack", rail: "cushion", pocket: "pocket" } as const;
 
-type Drag = "aim" | "place" | { readonly from: number };
+/** A press on the table: setting the cue ball down, turning the aim, or drawing
+ *  the cue back. `toward` is the pointer's last bearing, for fine aim. */
+type Drag =
+    | { readonly kind: "place" }
+    | { readonly kind: "aim"; toward: number }
+    | { readonly kind: "stick"; readonly from: number; readonly before: number; power: number }
+    | { readonly kind: "pull"; toward: number; readonly before: number; power: number };
+
+/** Fine aim turns the cue this many times slower. */
+const SLOWED = 10;
+/** Pulled back less than this from the cue ball, letting go does not strike. */
+const SLACK = table.RADIUS * 3;
+/** Table units of pull for each percent of power. */
+const PER_PERCENT = 5;
 
 const turned = (angle: number) => ((angle % table.TURN) + table.TURN) % table.TURN;
 
@@ -138,7 +151,9 @@ export function PoolView(props: MatchProps) {
     const portrait = usePortrait();
     const canvas = useRef<HTMLCanvasElement>(null);
     const surface = useRef<HTMLButtonElement>(null);
-    const shooter = view.turn as Seat;
+    // With two against two the seats alternate sides
+    const side = (view.turn % 2) as Seat;
+    const practice = view.rules.practice === true;
 
     // A shot not yet watched rolls first; one already on the table does not replay
     const watched = useRef(pool.last?.seq ?? 0);
@@ -148,25 +163,36 @@ export function PoolView(props: MatchProps) {
     const mayPlay =
         !rolling && view.phase === "playing" && (shared === true || view.you.seat === view.turn);
 
-    const [angle, setAngle] = useState(() => firstAim(pool, shooter, view.rules));
+    const [angle, setAngle] = useState(() => firstAim(pool, side, view.rules));
     const [power, setPower] = useState(50);
     const [spin, setSpin] = useState({ side: 0, follow: 0 });
     const [placed, setPlaced] = useState<table.Point | null>(null);
     const [charging, setCharging] = useState(false);
     const [sent, setSent] = useState(false);
     const drag = useRef<Drag | null>(null);
+    const [fine, setFine] = useState(false);
+    const shift = useRef(false);
+    useEffect(() => {
+        const read = (event: KeyboardEvent) => (shift.current = event.shiftKey);
+        window.addEventListener("keydown", read, true);
+        window.addEventListener("keyup", read, true);
+        return () => {
+            window.removeEventListener("keydown", read, true);
+            window.removeEventListener("keyup", read, true);
+        };
+    }, []);
 
     // Each shot played leaves the next one to be set up afresh
     const fresh = useRef(pool.shots);
     useEffect(() => {
         if (fresh.current === pool.shots) return;
         fresh.current = pool.shots;
-        setAngle(firstAim(pool, shooter, view.rules));
+        setAngle(firstAim(pool, side, view.rules));
         setSpin({ side: 0, follow: 0 });
         setPlaced(null);
         setCharging(false);
         setSent(false);
-    }, [pool, shooter, view.rules]);
+    }, [pool, side, view.rules]);
 
     const balls =
         placed && pool.hand
@@ -278,17 +304,20 @@ export function PoolView(props: MatchProps) {
             const action = (event as CustomEvent<string>).detail;
             event.preventDefault();
             if (action === "confirm") confirm();
-            else if (action === "left") setAngle((held) => turned(held - COARSE));
-            else if (action === "right") setAngle((held) => turned(held + COARSE));
-            else if (action === "up") setAngle((held) => turned(held - FINE));
-            else if (action === "down") setAngle((held) => turned(held + FINE));
+            else if (action === "left" || action === "right") {
+                const step = fine || shift.current ? COARSE / SLOWED : COARSE;
+                setAngle((held) => turned(held + (action === "left" ? -step : step)));
+            } else if (action === "up" || action === "down") {
+                const step = fine || shift.current ? FINE / 4 : FINE;
+                setAngle((held) => turned(held + (action === "up" ? -step : step)));
+            }
             else if (charging) setCharging(false);
             // Back steps off the cue first, onto the buttons beside it
             else element.parentElement?.closest("section")?.querySelector("input")?.focus();
         };
         element.addEventListener("arcade:steer", steer);
         return () => element.removeEventListener("arcade:steer", steer);
-    }, [confirm, charging]);
+    }, [confirm, charging, fine]);
 
     /** The table point under the pointer. */
     const pointed = (event: React.PointerEvent): table.Point => {
@@ -299,10 +328,17 @@ export function PoolView(props: MatchProps) {
             ? { x: y * VIEW_WIDTH - RAIL, y: (1 - x) * VIEW_HEIGHT - RAIL }
             : { x: x * VIEW_WIDTH - RAIL, y: y * VIEW_HEIGHT - RAIL };
     };
-    const move = (point: table.Point) => {
+    /** Turns the cue toward `to`: at once, or a fraction of the pointer's own turn. */
+    const steerTo = (held: { toward: number }, to: number, slowed: boolean) => {
+        const swept = turned(to - held.toward + table.TURN / 2) - table.TURN / 2;
+        held.toward = to;
+        if (slowed) setAngle((was) => turned(was + Math.round(swept / SLOWED)));
+        else setAngle(to);
+    };
+    const move = (point: table.Point, shifted: boolean) => {
         const held = drag.current;
         if (!held || !cue) return;
-        if (held === "place") {
+        if (held.kind === "place") {
             const limit = pool.opening ? table.HEAD.x : table.WIDTH - table.RADIUS;
             const at = {
                 x: Math.round(Math.max(table.RADIUS, Math.min(limit, point.x))),
@@ -311,11 +347,22 @@ export function PoolView(props: MatchProps) {
                 )
             };
             if (table.isFree(pool.balls, at)) setPlaced(at);
-        } else if (held === "aim") setAngle(table.angleTo(cue, point));
-        else {
+        } else if (held.kind === "aim")
+            steerTo(held, table.angleTo(cue, point), fine || shifted);
+        else if (held.kind === "stick") {
             const dir = table.heading(angle);
             const along = (point.x - cue.x) * dir.x + (point.y - cue.y) * dir.y;
-            setPower(Math.round(Math.max(1, Math.min(100, (held.from - along) / 4))));
+            held.power = Math.round(Math.max(1, Math.min(100, (held.from - along) / 4)));
+            setPower(held.power);
+        } else {
+            const pulled = table.distance(point, cue) - SLACK;
+            if (pulled <= 0) held.power = 0;
+            else {
+                // The shot goes from the pointer through the cue ball
+                steerTo(held, table.angleTo(point, cue), fine || shifted);
+                held.power = Math.max(1, Math.min(100, Math.round(pulled / PER_PERCENT)));
+            }
+            setPower(Math.max(1, held.power));
         }
     };
     const press = (event: React.PointerEvent) => {
@@ -328,34 +375,49 @@ export function PoolView(props: MatchProps) {
         const dy = point.y - cue.y;
         const along = dx * dir.x + dy * dir.y;
         const across = Math.abs(dx * dir.y - dy * dir.x);
-        if (pool.hand && table.distance(point, cue) < table.RADIUS * 3) drag.current = "place";
-        // A press on the cue itself pulls it back, and letting go strikes
-        else if (along < -table.RADIUS * 3 && across < table.RADIUS * 2) {
-            drag.current = { from: along };
+        const near = table.distance(point, cue);
+        if (pool.hand && near < table.RADIUS * 2) drag.current = { kind: "place" };
+        // Pulled back from the cue ball, and letting go strikes
+        else if (near < table.RADIUS * 4)
+            drag.current = { kind: "pull", toward: angle, before: power, power: 0 };
+        // The same from anywhere on the stick, which keeps the aim
+        else if (along < 0 && across < table.RADIUS * 2) {
+            drag.current = { kind: "stick", from: along, before: power, power: 0 };
             setPower(1);
         } else {
-            drag.current = "aim";
-            move(point);
+            const toward = table.angleTo(cue, point);
+            drag.current = { kind: "aim", toward };
+            if (!fine && !event.shiftKey) setAngle(toward);
         }
     };
     const release = () => {
         const held = drag.current;
         drag.current = null;
-        if (held && typeof held === "object" && power > 5) void shoot(power);
+        if (held?.kind !== "pull" && held?.kind !== "stick") return;
+        if (held.power > 5) void shoot(held.power);
+        else setPower(held.before);
     };
 
     const group = (seat: number) => {
-        const owned = pool.groups[seat];
-        return owned ? t(`party.pool.${owned}`) : "";
+        const owned = pool.groups[seat % 2];
+        const name = owned ? t(`party.pool.${owned}`) : "";
+        if (view.players.length < 3) return name;
+        const team = t("party.pool.team", { team: (seat % 2) + 1 });
+        return name ? `${team} - ${name}` : team;
     };
     const nine = view.rules.game === "nine";
+    const winner = rolling ? null : view.winner;
+    const teams = view.players.length > 2;
+    // A teammate's win is the reader's own
+    const own = shared ? null : view.you.seat;
+    const mine = own !== null && typeof winner === "number" && own % 2 === winner ? winner : own;
     const told = pool.foul
         ? t(`party.pool.fouls.${pool.foul}`)
         : pool.opening
           ? t("party.pool.break")
           : nine
-            ? t("party.pool.lowest", { ball: targets(pool, shooter, view.rules)[0] ?? 9 })
-            : pool.groups[0]
+            ? t("party.pool.lowest", { ball: targets(pool, side, view.rules)[0] ?? 9 })
+            : pool.groups[0] || practice
               ? ""
               : t("party.pool.open");
     const ratio = portrait ? VIEW_HEIGHT / VIEW_WIDTH : VIEW_WIDTH / VIEW_HEIGHT;
@@ -368,12 +430,19 @@ export function PoolView(props: MatchProps) {
                 view={rolling ? { ...view, phase: "playing", winner: null } : view}
                 seats={{
                     turn: view.turn,
-                    winner: rolling ? null : view.winner,
-                    mine: shared ? null : view.you.seat,
+                    winner,
+                    mine,
                     seated: view.you.seat !== null,
                     colors: SEAT_COLORS.pool,
-                    note: nine ? undefined : group,
-                    line: rolling ? "" : undefined
+                    note: nine && !teams ? undefined : group,
+                    around: practice,
+                    line: rolling
+                        ? ""
+                        : practice
+                          ? t("party.pool.practiceTitle")
+                          : teams && typeof winner === "number"
+                            ? t("party.pool.teamWins", { team: winner + 1 })
+                            : undefined
                 }}
             />
             {!rolling && view.phase === "playing" && (
@@ -395,7 +464,7 @@ export function PoolView(props: MatchProps) {
                     title={t("party.pool.keys")}
                     className="block h-full w-full touch-none overflow-hidden rounded-xl shadow-2xl"
                     onPointerDown={press}
-                    onPointerMove={(event) => move(pointed(event))}
+                    onPointerMove={(event) => move(pointed(event), event.shiftKey)}
                     onPointerUp={release}
                     onPointerCancel={() => (drag.current = null)}
                     onClick={(event) => {
@@ -428,6 +497,14 @@ export function PoolView(props: MatchProps) {
                             }}
                         />
                     </label>
+                    <Button
+                        size="sm"
+                        variant={fine ? "primary" : "outline"}
+                        aria-pressed={fine}
+                        onClick={() => setFine(!fine)}
+                    >
+                        {t("party.pool.fine")}
+                    </Button>
                     <Button
                         size="lg"
                         data-action="shoot"
