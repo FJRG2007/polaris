@@ -831,6 +831,24 @@
         "raiseLimit": "Raise the limit",
         "dismissNotice": "Dismiss"
     },
+    "directBulk": {
+        "start": "Select",
+        "select": "Select the chat with {name}",
+        "picked": "{count} selected",
+        "all": "Select all",
+        "clear": "Clear the selection",
+        "mute": "Mute",
+        "unmute": "Unmute",
+        "delete": "Delete",
+        "cancel": "Cancel",
+        "nobodyToBlock": "Select a one-to-one chat to block that person",
+        "blockTitle": "{count, plural, one {Block # person?} other {Block # people?}}",
+        "deleteTitle": "{count, plural, one {Delete # chat?} other {Delete # chats?}}",
+        "deleteBody": "Only for you: the others keep their messages. A chat comes back empty if somebody writes again.",
+        "leaveGroups": "{count, plural, one {Leave the group too} other {Leave the # groups too}}",
+        "failed": "{count, plural, one {# chat could not be changed} other {# chats could not be changed}}",
+        "invalid": "Those chats could not be changed"
+    },
     "sidebar": {
         "listLoadFailed": "Your conversations could not be loaded. Trying again.",
         "listRetry": "Try again",

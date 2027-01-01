@@ -831,6 +831,24 @@
         "raiseLimit": "Subir límite",
         "dismissNotice": "Cerrar"
     },
+    "directBulk": {
+        "start": "Elegir",
+        "select": "Elegir el chat con {name}",
+        "picked": "{count, plural, one {# elegido} other {# elegidos}}",
+        "all": "Elegir todo",
+        "clear": "Borrar la selección",
+        "mute": "Callar",
+        "unmute": "Activar",
+        "delete": "Borrar",
+        "cancel": "Cancelar",
+        "nobodyToBlock": "Elige un chat individual para bloquear a alguien",
+        "blockTitle": "{count, plural, one {¿Bloquear a # persona?} other {¿Bloquear a # personas?}}",
+        "deleteTitle": "{count, plural, one {¿Borrar # chat?} other {¿Borrar # chats?}}",
+        "deleteBody": "Solo para ti: los demás conservan sus mensajes. Un chat vuelve vacío si alguien escribe de nuevo.",
+        "leaveGroups": "{count, plural, one {Salir también del grupo} other {Salir de los # grupos}}",
+        "failed": "{count, plural, one {No se pudo cambiar # chat} other {No se pudieron cambiar # chats}}",
+        "invalid": "No se pudieron cambiar esos chats"
+    },
     "sidebar": {
         "listLoadFailed": "No se pudieron cargar tus conversaciones. Reintentando.",
         "listRetry": "Reintentar",
