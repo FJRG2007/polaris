@@ -1194,5 +1194,8 @@
     "runner.workflow.dispatch": "Ran a workflow by hand",
     "runner.workflow.enable": "Turned a workflow on",
     "runner.workflow.disable": "Turned a workflow off",
-    "runner.cache.delete": "Deleted an Actions cache"
+    "runner.cache.delete": "Deleted an Actions cache",
+    "runner.run.approve": "Approved a fork's workflow run",
+    "runner.deployment.approve": "Approved a waiting deployment",
+    "runner.deployment.reject": "Rejected a waiting deployment"
 }

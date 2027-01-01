@@ -15,7 +15,9 @@ import { mapLimit } from "@/lib/runners/map-limit";
 import { BULK_ACTIONS, MAX_BULK } from "@/lib/runners/run-actions-list";
 import { listCiRepos } from "@/lib/runners/ci-repos";
 import { getTranslations } from "@/lib/i18n/request";
-import { write, type WriteResult } from "@/lib/runners/run-extras";
+import { machinesRefuseForks } from "@/lib/runners/fork-safety";
+import { forgetReads, getRun } from "@/lib/runners/actions-api";
+import { forkAwaitingApproval, write, type WriteResult } from "@/lib/runners/run-extras";
 import { canWrite, canWriteActions, findServedRepo } from "@/lib/runners/served-repos";
 
 const repoName = z.string().max(140).regex(/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/);
@@ -182,4 +184,45 @@ export async function deleteCachesAction(input: unknown): Promise<Answer> {
     );
     const failed = results.filter((result) => result !== "done").length;
     return failed ? { error: to.t("view.caches.failed", { count: failed }) } : {};
+}
+
+const runSchema = z.object({ repo: repoName, run: id });
+
+/** Let a first-time contributor's run start. The run is read again, and refused
+ *  here when a machine of the operator's would accept the fork's jobs. */
+export async function approveForkRunAction(input: unknown): Promise<Answer> {
+    const parsed = runSchema.safeParse(input);
+    if (!parsed.success) return badChoice();
+    const { repo: key, run } = parsed.data;
+    const to = await writable(key);
+    if ("error" in to) return { error: to.error };
+    forgetReads(to.repo);
+    const found = (await getRun(to.repo, run)).data;
+    if (!found || !forkAwaitingApproval(to.repo, found)) return { error: to.t("view.manage.refused") };
+    if (!(await machinesRefuseForks(to.repo.owner, to.repo.repo))) {
+        return { error: to.t("view.approvals.forksAllowed") };
+    }
+    const call = { method: "POST" as const, path: `/actions/runs/${run}/approve` };
+    return answered(await write(to.user.id, to.repo, call, { action: "runner.run.approve", metadata: { run } }), to.t);
+}
+
+const reviewSchema = runSchema.extend({
+    environments: z.array(id).min(1).max(50),
+    approve: z.boolean(),
+    comment: z.string().trim().max(1000)
+});
+
+export async function reviewDeploymentAction(input: unknown): Promise<Answer> {
+    const parsed = reviewSchema.safeParse(input);
+    if (!parsed.success) return badChoice();
+    const { repo: key, run, environments, approve, comment } = parsed.data;
+    const to = await writable(key, "deployments");
+    if ("error" in to) return { error: to.error };
+    const call = {
+        method: "POST" as const,
+        path: `/actions/runs/${run}/pending_deployments`,
+        body: { environment_ids: environments, state: approve ? "approved" : "rejected", comment }
+    };
+    const audit = { action: `runner.deployment.${approve ? "approve" : "reject"}`, metadata: { run } };
+    return answered(await write(to.user.id, to.repo, call, audit), to.t);
 }

@@ -7,6 +7,7 @@
 
 import Link from "next/link";
 import { JobPanel } from "./job-panel";
+import { Approvals } from "./approvals";
 import { Artifacts } from "./run-extras";
 import { readPoll } from "@/lib/poll-fetch";
 import { useState, useTransition } from "react";
@@ -149,6 +150,7 @@ export function RunView({ repo, runId }: { repo: string; runId: number }) {
                     <RunButtons repo={repo} runId={runId} detail={live.data} locked={locked} refresh={live.refresh} />
                 )}
             </div>
+            <Approvals repo={repo} runId={runId} detail={live.data} refresh={live.refresh} />
             {waitingFor ? (
                 <p role="status" className="rounded-md border border-border px-3 py-2 text-xs">
                     {t("view.run.waitingFor", { number: waitingFor })}

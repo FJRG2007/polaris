@@ -1194,5 +1194,8 @@
     "runner.workflow.dispatch": "Ejecutó un flujo a mano",
     "runner.workflow.enable": "Activó un flujo",
     "runner.workflow.disable": "Desactivó un flujo",
-    "runner.cache.delete": "Eliminó una caché de Actions"
+    "runner.cache.delete": "Eliminó una caché de Actions",
+    "runner.run.approve": "Aprobó una ejecución de un fork",
+    "runner.deployment.approve": "Aprobó un despliegue en espera",
+    "runner.deployment.reject": "Rechazó un despliegue en espera"
 }

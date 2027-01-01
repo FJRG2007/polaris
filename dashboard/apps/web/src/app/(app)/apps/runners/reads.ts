@@ -10,13 +10,14 @@ import { liveTarget } from "@/lib/runners/live-log-target";
 import { readLiveChunk, type Chunk } from "@/lib/runners/live-log";
 import { runningFacts, type RunningFacts } from "@/lib/runners/running-facts";
 import { requirePermission } from "@/lib/session";
-import { CACHE_SORTS, listCaches, type CacheList, listAnnotations, listArtifacts, waitingFor, type Annotation, type Artifact } from "@/lib/runners/run-extras";
+import { machinesRefuseForks } from "@/lib/runners/fork-safety";
+import { forkAwaitingApproval, listPendingDeployments, type PendingDeployment, CACHE_SORTS, listCaches, type CacheList, listAnnotations, listArtifacts, waitingFor, type Annotation, type Artifact } from "@/lib/runners/run-extras";
 import type { DispatchInput } from "@/lib/runners/dispatch-inputs";
 import { dispatchForm } from "@/lib/runners/dispatch-form";
 import { readPins } from "@/lib/runners/workflow-pins";
 import { mapLimit } from "@/lib/runners/map-limit";
 import { listCiRepos } from "@/lib/runners/ci-repos";
-import { canWriteActions, findServedRepo, listServedRepos } from "@/lib/runners/served-repos";
+import { canWrite, canWriteActions, findServedRepo, listServedRepos } from "@/lib/runners/served-repos";
 import { fileGraph, type WorkflowGraph } from "@/lib/runners/workflow-graph";
 
 export const repoKey = z.string().max(140).regex(/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/);
@@ -102,6 +103,11 @@ export interface RunDetail {
     latestAttempt: number;
     /** The run number holding this one's concurrency slot, when it can be known. */
     waitingFor: number | null;
+    /** A fork's run waiting to be approved. */
+    fork: { from: string; machinesWouldRun: boolean } | null;
+    /** Deployments waiting for a review. */
+    deployments: PendingDeployment[];
+    deploymentsLocked: Locked | "deployments";
 }
 
 export async function readRun(input: z.infer<typeof runQuery>): Promise<api.Read<RunDetail>> {
@@ -122,8 +128,25 @@ export async function readRun(input: z.infer<typeof runQuery>): Promise<api.Read
     ]);
     const latestAttempt = latest.data.attempt;
     const waiting = run.data.status === "pending" ? await heldBy(repo, run.data) : null;
+    const from = earlier ? null : forkAwaitingApproval(repo, run.data);
+    const fork = from ? { from, machinesWouldRun: !(await machinesRefuseForks(repo.owner, repo.repo)) } : null;
+    const pending =
+        !earlier && run.data.status === "waiting" ? await listPendingDeployments(repo, input.run) : { data: [] };
+    const deployments = pending.data ?? [];
+    const deploymentsLocked =
+        locked ?? (deployments.length && !(await canWrite(repo.owner, "deployments")) ? "deployments" : null);
     return {
-        data: { run: run.data, jobs: jobs.data, graph, locked, latestAttempt, waitingFor: waiting },
+        data: {
+            run: run.data,
+            jobs: jobs.data,
+            graph,
+            locked,
+            latestAttempt,
+            waitingFor: waiting,
+            fork,
+            deployments,
+            deploymentsLocked
+        },
         problem: run.problem ?? jobs.problem
     };
 }

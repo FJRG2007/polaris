@@ -623,6 +623,19 @@
             "confirmOne": "Delete the cache {key}? The next job that needs it builds it again.",
             "confirm": "Delete {count} caches? The next jobs that need them build them again.",
             "failed": "{count, plural, one {# cache was} other {# caches were}} not deleted."
+        },
+        "approvals": {
+            "outside": "This code comes from outside the repository, from {fork}. Approving lets its workflows run. Your machines still refuse its jobs.",
+            "forksAllowed": "A pool here accepts forks, so approving could run outside code on your machines. Turn off fork pull requests in Settings first.",
+            "approveRun": "Approve run",
+            "confirmFork": "Run code from {fork}, which is outside this repository?",
+            "deployment": "Waiting for a review to deploy to {names}.",
+            "notReviewer": "GitHub takes this answer only from a listed reviewer. Answer it on GitHub.",
+            "comment": "Comment",
+            "approve": "Approve",
+            "reject": "Reject",
+            "confirmApprove": "Approve the deployment to {names}?",
+            "confirmReject": "Reject the deployment to {names}? Its jobs do not run."
         }
     }
 }

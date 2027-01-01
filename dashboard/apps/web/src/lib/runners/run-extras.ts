@@ -242,3 +242,10 @@ export async function write(
     });
     return "done";
 }
+
+/** "owner/repo" of the fork a run is waiting to be approved from, or null. */
+export function forkAwaitingApproval(repo: Repo, run: RunView): string | null {
+    if (run.conclusion !== "action_required" && run.status !== "action_required") return null;
+    const own = `${repo.owner}/${repo.repo}`.toLowerCase();
+    return run.headRepo && run.headRepo.toLowerCase() !== own ? run.headRepo : null;
+}

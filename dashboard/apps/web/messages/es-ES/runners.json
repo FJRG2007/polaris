@@ -623,6 +623,19 @@
             "confirmOne": "¿Eliminar la caché {key}? El siguiente trabajo que la necesite la creará de nuevo.",
             "confirm": "¿Eliminar {count} cachés? Los siguientes trabajos que las necesiten las crearán de nuevo.",
             "failed": "{count, plural, one {No se eliminó # caché.} other {No se eliminaron # cachés.}}"
+        },
+        "approvals": {
+            "outside": "Este código viene de fuera del repositorio, de {fork}. Al aprobar se ejecutan sus flujos. Tus máquinas siguen rechazando sus trabajos.",
+            "forksAllowed": "Un grupo acepta forks, así que aprobar podría ejecutar código ajeno en tus máquinas. Desactiva antes las pull requests de forks en Ajustes.",
+            "approveRun": "Aprobar",
+            "confirmFork": "¿Ejecutar código de {fork}, que es ajeno a este repositorio?",
+            "deployment": "Esperando una revisión para desplegar en {names}.",
+            "notReviewer": "GitHub solo acepta esta respuesta de un revisor de la lista. Respóndela en GitHub.",
+            "comment": "Comentario",
+            "approve": "Aprobar",
+            "reject": "Rechazar",
+            "confirmApprove": "¿Aprobar el despliegue en {names}?",
+            "confirmReject": "¿Rechazar el despliegue en {names}? Sus trabajos no se ejecutan."
         }
     }
 }
