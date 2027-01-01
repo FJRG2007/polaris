@@ -2768,6 +2768,38 @@
             "discard": "Discard",
             "unreadable": "It could not be sent.",
             "unsure": "It may already have been sent. Check the conversation before sending it again."
+        },
+        "cliHistory": {
+            "menu": "Conversations on this machine",
+            "title": "Conversations on this machine",
+            "search": "Search what was said",
+            "find": "Search",
+            "back": "Back",
+            "copy": "Copy resume command",
+            "copied": "Copied",
+            "continue": "Continue here",
+            "current": "Current",
+            "user": "You",
+            "agent": "Agent",
+            "more": "Read more",
+            "newer": "Newer",
+            "older": "Older",
+            "empty": "No conversations are kept on this machine yet.",
+            "noMatch": "No conversation matches.",
+            "errors": {
+                "invalid": "That request was not understood.",
+                "notYours": "That session is not yours to use.",
+                "unsupported": "This session keeps no conversations Polaris can read. Claude Code and Codex sessions on a Polaris machine or a server do.",
+                "ended": "This session has ended.",
+                "gone": "That conversation is no longer on the machine.",
+                "unreadable": "The machine could not be read. Try again.",
+                "failed": "The conversation was not continued. Try again.",
+                "already": "This session is already on that conversation.",
+                "chat": "Switch the session to Terminal first, then continue it.",
+                "working": "Wait for this turn to end, or stop it first.",
+                "held": "Something else is using that conversation. Close it there and try again in a minute.",
+                "folder": "Claude Code only reopens this from {folder}. Copy the command and run it there."
+            }
         }
     },
     "compare": {

@@ -2768,6 +2768,38 @@
             "discard": "Descartar",
             "unreadable": "No se pudo enviar.",
             "unsure": "Quizá ya se envió. Mira la conversación antes de repetirlo."
+        },
+        "cliHistory": {
+            "menu": "Conversaciones en esta máquina",
+            "title": "Conversaciones en esta máquina",
+            "search": "Buscar en lo que se dijo",
+            "find": "Buscar",
+            "back": "Volver",
+            "copy": "Copiar comando",
+            "copied": "Copiado",
+            "continue": "Continuar aquí",
+            "current": "Actual",
+            "user": "Tú",
+            "agent": "Agente",
+            "more": "Leer más",
+            "newer": "Más nuevas",
+            "older": "Más antiguas",
+            "empty": "Aún no hay conversaciones en esta máquina.",
+            "noMatch": "Ninguna conversación coincide.",
+            "errors": {
+                "invalid": "No se entendió la petición.",
+                "notYours": "Esa sesión no es tuya.",
+                "unsupported": "Esta sesión no guarda conversaciones que Polaris pueda leer. Las de Claude Code y Codex en una máquina de Polaris o un servidor sí.",
+                "ended": "Esta sesión ha terminado.",
+                "gone": "Esa conversación ya no está en la máquina.",
+                "unreadable": "No se pudo leer la máquina. Inténtalo de nuevo.",
+                "failed": "No se continuó la conversación. Inténtalo de nuevo.",
+                "already": "Esta sesión ya está en esa conversación.",
+                "chat": "Pasa la sesión a Terminal y vuelve a continuarla.",
+                "working": "Espera a que acabe este turno o detenlo antes.",
+                "held": "Otra cosa está usando esa conversación. Ciérrala allí y prueba en un minuto.",
+                "folder": "Claude Code solo la reabre desde {folder}. Copia el comando y ejecútalo allí."
+            }
         }
     },
     "compare": {

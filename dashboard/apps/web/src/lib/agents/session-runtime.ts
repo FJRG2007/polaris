@@ -2781,6 +2781,29 @@ export async function moveAgentToAccount(sessionId: string): Promise<AgentMove> 
     return "relaunched";
 }
 
+/**
+ * Put the session's terminal on another conversation its CLI kept, restarting
+ * the agent on it. The caller has checked the session, its state and that
+ * nothing else holds the conversation.
+ */
+export async function continueConversation(sessionId: string, vendorSessionId: string): Promise<void> {
+    const placement = await sessionPlacement(sessionId);
+    if (!placement) throw new Error("That session no longer exists.");
+    const refused = "The session's terminal did not take the conversation";
+    if (await agentHasExited(sessionId)) {
+        await steer(sessionId, commands.clearReadyCommand(), refused);
+        await steer(sessionId, commands.resumeCommand(vendorSessionId), refused);
+        await steer(sessionId, commands.submitCommand(), refused);
+        return;
+    }
+    const stateDir = stateDirFor(placement);
+    const result = await runInSession(sessionId, commands.relaunchAgentCommand(stateDir, vendorSessionId));
+    // A session that starts every turn afresh takes it from the file instead.
+    if (result.code === commands.NOT_RELAUNCHED.nextTurn)
+        return steer(sessionId, acpPipe.conversationHandBackCommand(stateDir, vendorSessionId), refused);
+    if (result.code !== 0) throw new Error(refused);
+}
+
 /** How long a restarted agent is given to hold its terminal again before a
  *  turn is typed into it: a resume reads the whole conversation back. */
 const RELAUNCH_READY_TIMEOUT_MS = 2 * 60 * 1000;
