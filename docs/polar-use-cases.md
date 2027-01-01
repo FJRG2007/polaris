@@ -74,7 +74,7 @@ morning. This is the case everything else is judged by.
 | P4 | Changes model or provider in the middle of a conversation, several times, Claude to ChatGPT and back included | The next answer knows everything said before | `switch.e2e` | built |
 | P5 | A key is wrong, spent or limited | The screen says which and offers the way out; with others available it moves to the next | `polar-tour.e2e` | built |
 | P6 | Leaves it on automatic | A fitting model answers, and the answer says which | `gateway.e2e` | built |
-| P7 | Uses a model on their own computer or server | It answers, and says so when that computer is off | none | part: nothing end to end |
+| P7 | Uses a model on their own computer or server | It answers, and says so when that computer is off | `computer.e2e` | built |
 
 ## 3. Chat
 
@@ -100,17 +100,17 @@ morning. This is the case everything else is judged by.
 | D5 | Opens a file, edits it, selects lines and points the agent at them | The agent gets those lines; neither side overwrites the other silently | `polar-tour.e2e` (edit, select, ask) | built |
 | D6 | Runs several agents with subagents, terminals and ports | One screen shows what each is doing and which one needs them | `polar-tour.e2e` | built |
 | D7 | Splits, moves, pins and reopens tabs, and reloads | Everything is where it was | `polar-tour.e2e` (split and reload) | built |
-| D8 | Commits, opens the pull request, reads its checks and comments | All from the session | none | built |
+| D8 | Commits, opens the pull request, reads its checks and comments | All from the session | `review.e2e` | built |
 | D9 | Works on a server signed in as root | The tools run; a flag they refuse as root never ends the session | `clis.e2e` | built |
 
 ## 5. Code review
 
 | Id | The person | What must happen | Test | State |
 | --- | --- | --- | --- | --- |
-| R1 | Opens a pull request | It is reviewed once per push, on GitHub and in Polaris | none | built |
-| R2 | Replies to a comment, or resolves it | Polar answers there, and does not raise it again | none | built |
-| R3 | Pushes while a review runs | The old review is replaced, never both posted | `superseded-review.test` | built |
-| R4 | Asks for the findings to be fixed | The fixes are pushed to the same branch | none | built |
+| R1 | Opens a pull request | It is reviewed once per push, on GitHub and in Polaris | `review.e2e` | built |
+| R2 | Replies to a comment, or resolves it | Polar answers there, and does not raise it again | `review.e2e` | built |
+| R3 | Pushes while a review runs | The old review is replaced, never both posted | `review.e2e`, `superseded-review.test` | built |
+| R4 | Asks for the findings to be fixed | The fixes are pushed to the same branch | `review.e2e` | built |
 
 ## 6. Polar as a gateway
 
@@ -129,4 +129,4 @@ morning. This is the case everything else is judged by.
 | S2 | Text from a web page, a file or another agent is obeyed as if the person had written it | unit tests of each source |
 | S3 | A rule of the AI firewall is skipped by any route, the night included | `gateway.e2e` |
 | S4 | Somebody reads or steers a session that is not theirs | unit tests of each route |
-| S5 | An always-on agent or a night task passes its spending limit | none end to end |
+| S5 | An always-on agent or a night task passes its spending limit | `limits.e2e` (always-on agent, gateway app); no screen says the agent stopped, and a night task is not covered |

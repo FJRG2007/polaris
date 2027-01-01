@@ -323,6 +323,37 @@ describe("a finding somebody thumbed down", () => {
     });
 });
 
+describe("a finding whose thread was resolved", () => {
+    const raisedAgain = async (resolver: string) => {
+        const first = harness();
+        await first.review(post([finding()]));
+        const thread = {
+            isResolved: true,
+            resolvedBy: { login: resolver },
+            path: "cart.js",
+            comments: {
+                nodes: [
+                    {
+                        body: inline(first.sent)[0]!.body,
+                        author: { login: "polaris-acme", __typename: "Bot" }
+                    }
+                ]
+            }
+        };
+        const again = harness({ threads: [thread] });
+        await again.review(post([finding()]));
+        return inline(again.sent).length === 1;
+    };
+
+    it("is not raised again when a person resolved it", async () => {
+        expect(await raisedAgain("dana")).toBe(false);
+    });
+
+    it("may come back when the app resolved it as fixed", async () => {
+        expect(await raisedAgain("polaris-acme[bot]")).toBe(true);
+    });
+});
+
 describe("a dashboard run that read a pull request", () => {
     it("is not done until it has reviewed it", () => {
         const h = harness();

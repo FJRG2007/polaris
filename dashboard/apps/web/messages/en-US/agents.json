@@ -662,6 +662,8 @@
             "bot": "bot",
             "commits": "{count} commits",
             "reply": "Add a reply",
+            "sendToAgent": "Send to the agent",
+            "sentToAgent": "Sent to the agent",
             "replyPlaceholder": "Write a reply",
             "commentPlaceholder": "Comment on the pull request",
             "comment": "Comment",

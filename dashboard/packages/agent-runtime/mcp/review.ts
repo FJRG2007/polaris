@@ -623,6 +623,7 @@ query ($owner: String!, $name: String!, $prNumber: Int!, $cursor: String) {
         pageInfo { hasNextPage endCursor }
         nodes {
           isResolved
+          resolvedBy { login }
           path
           comments(first: 1) {
             nodes {
@@ -645,6 +646,7 @@ type OpenFindingsResponse = {
                 pageInfo: { hasNextPage: boolean; endCursor: string | null };
                 nodes?: Array<{
                     isResolved: boolean;
+                    resolvedBy?: { login: string } | null;
                     path: string;
                     comments?: {
                         nodes?: Array<{
@@ -728,6 +730,16 @@ async function reportFindings(
         });
 }
 
+/** Whether somebody other than the app that opened the thread resolved it. */
+function resolvedByPerson(
+    thread: { resolvedBy?: { login: string } | null },
+    raisedBy: string
+): boolean {
+    const plain = (login: string) => login.toLowerCase().replace("[bot]", "");
+    const by = thread.resolvedBy?.login;
+    return Boolean(by) && plain(by!) !== plain(raisedBy);
+}
+
 /** The findings not to say again on this pull request, as `path` and mark: the
  *  ones still open, and the ones somebody who can write here gave a thumbs down. A failure
  *  answers none: saying one twice is better than saying nothing. */
@@ -771,8 +783,10 @@ export async function openFindingMarks(
                 });
                 // Allowed again by a person: the thumbs down no longer counts.
                 if (down && allowed.has(key)) continue;
-                // Resolved because it was fixed may come back; thumbed down may not.
-                if (thread.isResolved && !down) continue;
+                // Resolved by whoever raised it, because it was fixed, may come back.
+                // Resolved by a person is their answer; thumbed down may not come back.
+                if (thread.isResolved && !down && !resolvedByPerson(thread, root.author.login))
+                    continue;
                 marks.add(key);
             }
             if (!threads?.pageInfo.hasNextPage) break;
