@@ -29,6 +29,12 @@ export function addressKey(address: data.DataAddress): string | null {
 }
 
 export async function openDriver(address: data.DataAddress): Promise<data.DataDriver> {
+    if (!address.borrowed) return engineDriver(address);
+    const { borrowed } = await import("./borrowed");
+    return borrowed(address, await engineDriver({ ...address, readOnly: true }));
+}
+
+async function engineDriver(address: data.DataAddress): Promise<data.DataDriver> {
     switch (address.engine) {
         case "postgres": {
             const { PostgresDriver } = await import("./drivers/postgres");

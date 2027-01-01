@@ -132,6 +132,7 @@
             "analytics.site": "las visitas de un sitio",
             "telemetry.project": "los fallos de un proyecto",
             "backup.plan": "un plan de copias",
+            "data.connection": "una base de datos",
             "note.note": "una nota",
             "dns.filter": "las estadísticas del filtro de red",
             "agents.session": "una sesión de agente",

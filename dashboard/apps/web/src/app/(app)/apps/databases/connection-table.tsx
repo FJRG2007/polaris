@@ -34,6 +34,7 @@ import {
     Pencil,
     Plug,
     Plus,
+    Share2,
     Trash2
 } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -50,6 +51,8 @@ export interface ConnectionTableProps {
     onOpen: (connection: DataConnectionView) => void;
     onTest: (connection: DataConnectionView) => void;
     onEdit: (connection: DataConnectionView) => void;
+    /** Let other people read it. */
+    onShare: (connection: DataConnectionView) => void;
     /** Save a database Polaris runs as a connection of one's own. */
     onSave: (connection: DataConnectionView) => void;
     onRemove: (connection: DataConnectionView) => void;
@@ -135,6 +138,7 @@ function ConnectionRow({
     onOpen,
     onTest,
     onEdit,
+    onShare,
     onSave,
     onRemove,
     onBackUp,
@@ -173,7 +177,8 @@ function ConnectionRow({
             onSelect: () => onTest(connection)
         }
     ];
-    if (onBackUp)
+    const mine = connection.origin !== "shared";
+    if (onBackUp && mine)
         actions.push({
             key: "backup",
             label: t("backups.now"),
@@ -181,7 +186,7 @@ function ConnectionRow({
             manage: true,
             onSelect: () => onBackUp(connection)
         });
-    if (onBackups)
+    if (onBackups && mine)
         actions.push({
             key: "backups",
             label: t("backups.open"),
@@ -189,7 +194,7 @@ function ConnectionRow({
             manage: true,
             onSelect: () => onBackups(connection)
         });
-    if (onMove && connection.origin !== "polaris")
+    if (onMove && mine && connection.origin !== "polaris")
         actions.push({
             key: "move",
             label: t("transfer.open"),
@@ -213,6 +218,13 @@ function ConnectionRow({
                 icon: <Pencil className={icon} />,
                 manage: true,
                 onSelect: () => onEdit(connection)
+            },
+            {
+                key: "share",
+                label: t("list.share"),
+                icon: <Share2 className={icon} />,
+                manage: true,
+                onSelect: () => onShare(connection)
             },
             {
                 key: "remove",
@@ -265,7 +277,7 @@ function ConnectionRow({
                 </td>
                 <td className="px-3 py-2">
                     <span className="flex flex-col items-start gap-0.5">
-                        <Badge variant={home === "external" ? "neutral" : "primary"}>
+                        <Badge variant={home === "external" || home === "shared" ? "neutral" : "primary"}>
                             {t(`list.homes.${home}`)}
                         </Badge>
                         <span

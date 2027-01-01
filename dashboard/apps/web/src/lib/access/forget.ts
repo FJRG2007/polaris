@@ -58,6 +58,7 @@ export const SUBJECT_TABLES = {
     "analytics.site": ["Application", "AnalyticsSite"],
     "telemetry.project": "TelemetryProject",
     "backup.plan": "BackupPlan",
+    "data.connection": "DataConnection",
     "note.note": "Note",
     "dns.filter": null,
     "agents.session": "AgentSession",
