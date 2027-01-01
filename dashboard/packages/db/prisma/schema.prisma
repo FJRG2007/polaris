@@ -83,6 +83,7 @@ model User {
     polarAgentApprovals PolarAgentApproval[]
     polarPreference   PolarPreference?
     polarWorkbench    PolarWorkbench?
+    polarItemMarks    PolarItemMark[]
     polarSharesIn     PolarShareRecipient[]
     polarFeedback     PolarAnswerFeedback[]
     automations       Automation[]       @relation("AutomationShelf")
@@ -20827,6 +20828,21 @@ model PolarWorkbench {
     user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
     layout    Json
     updatedAt DateTime @updatedAt
+}
+
+/// Unread, snoozed or set aside: a person's own marks on a chat or session.
+model PolarItemMark {
+    userId       String    @db.Uuid
+    user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+    kind         String
+    itemId       String
+    unread       Boolean   @default(false)
+    snoozedUntil DateTime?
+    asideAt      DateTime?
+    updatedAt    DateTime  @default(now()) @updatedAt
+
+    @@id([userId, kind, itemId])
+    @@index([userId, updatedAt])
 }
 
 // Polar's per-person settings. No row reads as the defaults, so nobody needs
