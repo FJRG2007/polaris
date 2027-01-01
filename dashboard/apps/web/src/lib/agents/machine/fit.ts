@@ -10,9 +10,11 @@ import { sessionLimits } from "../session-capacity";
 import { sessionContainerName } from "../session-commands";
 
 export async function machineStarted(sessionId: string): Promise<void> {
-    await machineDb().agentMachine?.updateMany({
+    const fresh = { pausedAt: null, pausedBy: null, runFrom: new Date(), limitWarnedAt: null };
+    await machineDb().agentMachine?.upsert({
         where: { sessionId },
-        data: { pausedAt: null, pausedBy: null }
+        create: { sessionId, ...fresh },
+        update: fresh
     });
 }
 

@@ -6684,6 +6684,7 @@
             "title": "Máquina de {name}",
             "hint": "La usan las sesiones de este entorno. Cada sesión puede elegir la suya.",
             "idle": "Pausar tras minutos sin uso (0 nunca)",
+            "hours": "Cerrar tras horas en marcha (0 nunca)",
             "cancel": "Cancelar",
             "save": "Guardar"
         },

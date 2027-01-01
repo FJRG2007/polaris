@@ -11,6 +11,9 @@ export const SAVED_PER_PERSON_KEY = "agents.machines.savedPerPerson";
 /** Off until somebody chooses a time: a machine may be serving something its
  *  session shows no sign of. */
 export const DEFAULT_IDLE_PAUSE_MINUTES = 0;
+export const MOST_HOURS_KEY = "agents.machines.mostHours";
+/** A month. */
+export const MOST_HOURS_MOST = 31 * 24;
 export const DEFAULT_SAVED_PER_PERSON = 5;
 export const IDLE_PAUSE_MOST = 7 * 24 * 60;
 export const SAVED_PER_PERSON_MOST = 50;
@@ -26,6 +29,12 @@ export function storedCount(stored: string | null, fallback: number, most: numbe
 export async function idlePauseMinutes(): Promise<number> {
     const stored = await getSetting(IDLE_PAUSE_KEY).catch(() => null);
     return storedCount(stored, DEFAULT_IDLE_PAUSE_MINUTES, IDLE_PAUSE_MOST);
+}
+
+/** Hours one session's machine may run; 0 is no limit. */
+export async function mostHours(): Promise<number> {
+    const stored = await getSetting(MOST_HOURS_KEY).catch(() => null);
+    return storedCount(stored, 0, MOST_HOURS_MOST);
 }
 
 export async function savedPerPerson(): Promise<number> {

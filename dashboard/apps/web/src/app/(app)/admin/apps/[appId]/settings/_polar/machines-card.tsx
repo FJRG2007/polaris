@@ -12,6 +12,7 @@ export interface MachineSettings {
     readonly cpus: string;
     readonly memoryGb: string;
     readonly idlePauseMinutes: string;
+    readonly mostHours: string;
 }
 
 const numberOrNull = (text: string): number | null => (text.trim() === "" ? null : Number(text));
@@ -33,7 +34,8 @@ export function MachinesCard({ values }: { values: MachineSettings }) {
                 setMachinesAction({
                     cpus: numberOrNull(draft.cpus),
                     memoryGb: numberOrNull(draft.memoryGb),
-                    idlePauseMinutes: numberOrNull(draft.idlePauseMinutes)
+                    idlePauseMinutes: numberOrNull(draft.idlePauseMinutes),
+                    mostHours: numberOrNull(draft.mostHours)
                 }),
             setError
         );
@@ -66,10 +68,11 @@ export function MachinesCard({ values }: { values: MachineSettings }) {
                     <p className={ui.cn(ui.settingType.body, "font-medium")}>{t("agents.machines.title")}</p>
                     <p className={ui.settingType.hint}>{t("agents.machines.hint")}</p>
                 </div>
-                <div className="grid gap-2 sm:grid-cols-3">
+                <div className="grid gap-2 sm:grid-cols-2">
                     {field("cpus", "2", 0.25)}
                     {field("memoryGb", "4", 0.5)}
                     {field("idlePauseMinutes", "0", 1)}
+                    {field("mostHours", "0", 1)}
                 </div>
                 {error ? <p className={ui.settingType.error}>{error}</p> : null}
                 {changed ? (

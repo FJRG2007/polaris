@@ -15,6 +15,9 @@ export interface MachineRow {
     pausedSeconds: number;
     usedAt: Date | null;
     startedFromId: string | null;
+    /** When it came up, moved on by every pause: its running time starts here. */
+    runFrom: Date | null;
+    limitWarnedAt: Date | null;
 }
 
 export interface EnvironmentMachineRow {
@@ -23,6 +26,7 @@ export interface EnvironmentMachineRow {
     cpus: number | null;
     memoryMb: number | null;
     idlePauseMinutes: number | null;
+    mostHours: number | null;
 }
 
 export interface SavedMachineRow {

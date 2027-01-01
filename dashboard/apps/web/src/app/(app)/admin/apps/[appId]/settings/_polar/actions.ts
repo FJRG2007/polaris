@@ -10,7 +10,7 @@ import { requireAdmin } from "@/lib/session";
 import { appSettingsPath } from "@/lib/apps/app-settings";
 import { getTranslations } from "@/lib/i18n/request";
 import { recordAudit } from "@/lib/audit-service";
-import { IDLE_PAUSE_KEY, IDLE_PAUSE_MOST } from "@/lib/agents/machine/settings";
+import { IDLE_PAUSE_KEY, MOST_HOURS_KEY, IDLE_PAUSE_MOST, MOST_HOURS_MOST } from "@/lib/agents/machine/settings";
 import { setSetting } from "@/lib/setting-store";
 import { CPUS_KEY, INSTANCE_KEY, MEMORY_KEY, SHARED_WORKSPACE_KEY } from "@/lib/agents/session-capacity";
 import { instanceRouteKeys } from "@/lib/polar/routing-screen";
@@ -191,7 +191,8 @@ export async function setSharedWorkspaceAction(input: unknown): Promise<{ error?
 const machinesSchema = z.object({
     cpus: z.number().min(0.25).max(256).nullable(),
     memoryGb: z.number().min(0.5).max(1024).nullable(),
-    idlePauseMinutes: z.number().int().min(0).max(IDLE_PAUSE_MOST).nullable()
+    idlePauseMinutes: z.number().int().min(0).max(IDLE_PAUSE_MOST).nullable(),
+    mostHours: z.number().int().min(0).max(MOST_HOURS_MOST).nullable()
 });
 
 /** The most one Code machine takes, and when an unused one pauses. */
@@ -199,10 +200,11 @@ export async function setMachinesAction(input: unknown): Promise<{ error?: strin
     const admin = await requireAdmin();
     const parsed = machinesSchema.safeParse(input);
     if (!parsed.success) return { error: (await getTranslations("admin"))("agents.errors.pickSetting") };
-    const { cpus, memoryGb, idlePauseMinutes } = parsed.data;
+    const { cpus, memoryGb, idlePauseMinutes, mostHours } = parsed.data;
     await setSetting(CPUS_KEY, cpus === null ? "" : String(cpus));
     await setSetting(MEMORY_KEY, memoryGb === null ? "" : String(Math.round(memoryGb * 1024)));
     await setSetting(IDLE_PAUSE_KEY, idlePauseMinutes === null ? "" : String(idlePauseMinutes));
+    await setSetting(MOST_HOURS_KEY, mostHours === null ? "" : String(mostHours));
     await recordAudit({ actorId: admin.id, action: "agents.machines.settings", metadata: parsed.data });
     revalidatePath(appSettingsPath("polar"));
     return {};

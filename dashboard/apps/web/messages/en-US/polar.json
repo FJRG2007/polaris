@@ -6684,6 +6684,7 @@
             "title": "Machine for {name}",
             "hint": "Used by sessions that run in this environment. A session can choose its own.",
             "idle": "Pause after minutes unused (0 never)",
+            "hours": "End after hours running (0 never)",
             "cancel": "Cancel",
             "save": "Save"
         },

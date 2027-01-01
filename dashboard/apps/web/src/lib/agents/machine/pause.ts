@@ -76,9 +76,16 @@ async function wake(sessionId: string): Promise<boolean> {
  *  same pause, so two writers count it once. */
 export async function clearPause(sessionId: string, pausedAt: Date, now = new Date()): Promise<void> {
     const slept = Math.max(0, Math.round((now.getTime() - pausedAt.getTime()) / 1000));
+    const row = await machineDb().agentMachine.findUnique({ where: { sessionId } });
     await machineDb().agentMachine.updateMany({
         where: { sessionId, pausedAt },
-        data: { pausedAt: null, pausedBy: null, usedAt: now, pausedSeconds: { increment: slept } }
+        data: {
+            pausedAt: null,
+            pausedBy: null,
+            usedAt: now,
+            pausedSeconds: { increment: slept },
+            ...(row?.runFrom ? { runFrom: new Date(row.runFrom.getTime() + slept * 1000) } : {})
+        }
     });
 }
 

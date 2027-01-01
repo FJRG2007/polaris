@@ -194,6 +194,7 @@
             "cpus": "CPU cores",
             "memoryGb": "Memory (GB)",
             "idlePauseMinutes": "Pause after (minutes, 0 never)",
+            "mostHours": "End after (hours, 0 never)",
             "save": "Save",
             "saved": "Machine settings saved"
         }

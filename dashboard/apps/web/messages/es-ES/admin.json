@@ -194,6 +194,7 @@
             "cpus": "Núcleos",
             "memoryGb": "Memoria (GB)",
             "idlePauseMinutes": "Pausar tras (minutos, 0 nunca)",
+            "mostHours": "Cerrar tras (horas, 0 nunca)",
             "save": "Guardar",
             "saved": "Ajustes guardados"
         }

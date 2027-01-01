@@ -357,6 +357,43 @@ export async function noticeWorkKept(sessionId: string, branch: string): Promise
     }
 }
 
+/** One notice about a session's machine and its time limit. */
+async function noticeMachineTime(
+    sessionId: string,
+    words: (t: Awaited<ReturnType<typeof wordsFor>>, session: string) => { title: string; body: string }
+): Promise<void> {
+    try {
+        const subject = await sessionSubject(sessionId);
+        if (!subject?.ownerId) return;
+        const t = await wordsFor(subject.ownerId, "notices");
+        await notify({
+            userId: subject.ownerId,
+            event: "agent.work",
+            ...words(t, subject.title),
+            href: polarSessionHref(subject.id),
+            metadata: { sessionId: subject.id }
+        });
+    } catch (error) {
+        quietly(`session ${sessionId} time limit`, error);
+    }
+}
+
+/** Its machine reaches the longest it may run in a few minutes. */
+export function noticeMachineEnding(sessionId: string): Promise<void> {
+    return noticeMachineTime(sessionId, (t, session) => ({
+        title: t("agents.machineEndingTitle", { session }),
+        body: t("agents.machineEndingBody")
+    }));
+}
+
+/** Its machine ended at the longest it may run, its work saved first. */
+export function noticeMachineEnded(sessionId: string, hours: number): Promise<void> {
+    return noticeMachineTime(sessionId, (t, session) => ({
+        title: t("agents.machineEndedTitle", { session }),
+        body: t("agents.machineEndedBody", { hours })
+    }));
+}
+
 /** The kept work was pushed or discarded: nothing is waiting on anybody now. */
 export async function clearWorkKept(sessionId: string): Promise<void> {
     try {

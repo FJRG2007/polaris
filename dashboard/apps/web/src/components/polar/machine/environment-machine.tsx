@@ -15,6 +15,7 @@ interface Draft {
     cpus: string;
     memory: string;
     idle: string;
+    hours: string;
 }
 
 export function EnvironmentMachineButton({ environmentId, name }: { environmentId: string; name: string }) {
@@ -34,12 +35,13 @@ export function EnvironmentMachineButton({ environmentId, name }: { environmentI
             .readEnvironmentMachine(environmentId)
             .catch(() => ({ ok: false as const, error: t("machine.errors.unreadable") }));
         if (!result.ok) return setError(result.error);
-        const { size, cpus, memoryMb, idlePauseMinutes } = result.value;
+        const { size, cpus, memoryMb, idlePauseMinutes, mostHours } = result.value;
         setDraft({
             choice: size,
             cpus: cpus === null ? "" : String(cpus),
             memory: memoryMb === null ? "" : String(memoryMb / 1024),
-            idle: idlePauseMinutes === null ? "" : String(idlePauseMinutes)
+            idle: idlePauseMinutes === null ? "" : String(idlePauseMinutes),
+            hours: mostHours === null ? "" : String(mostHours)
         });
     };
 
@@ -50,7 +52,8 @@ export function EnvironmentMachineButton({ environmentId, name }: { environmentI
         const result = await actions
             .saveEnvironmentMachine(environmentId, {
                 ...typed,
-                idlePauseMinutes: draft.idle.trim() === "" ? null : Number(draft.idle)
+                idlePauseMinutes: draft.idle.trim() === "" ? null : Number(draft.idle),
+                mostHours: draft.hours.trim() === "" ? null : Number(draft.hours)
             })
             .catch(() => ({ ok: false as const, error: t("machine.errors.failed") }));
         setBusy(false);
@@ -97,6 +100,17 @@ export function EnvironmentMachineButton({ environmentId, name }: { environmentI
                                     value={draft.idle}
                                     placeholder={t("machine.size.default")}
                                     onChange={(event) => setDraft({ ...draft, idle: event.target.value })}
+                                />
+                            </label>
+                            <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
+                                {t("machine.environment.hours")}
+                                <ui.Input
+                                    type="number"
+                                    inputMode="numeric"
+                                    min={0}
+                                    value={draft.hours}
+                                    placeholder={t("machine.size.default")}
+                                    onChange={(event) => setDraft({ ...draft, hours: event.target.value })}
                                 />
                             </label>
                         </div>

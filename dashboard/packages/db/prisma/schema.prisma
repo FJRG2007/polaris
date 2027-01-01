@@ -25823,9 +25823,12 @@ model AgentMachine {
     pausedSeconds Int          @default(0)
     usedAt        DateTime?
     startedFromId String?      @db.Uuid
+    runFrom       DateTime?
+    limitWarnedAt DateTime?
 
     @@index([pausedAt])
     @@index([startedFromId])
+    @@index([runFrom])
 }
 
 /// The machine an environment's sessions start on, and their limits.
@@ -25836,6 +25839,7 @@ model AgentEnvironmentMachine {
     cpus               Float?
     memoryMb           Int?
     idlePauseMinutes   Int?
+    mostHours          Int?
 }
 
 /// A machine a person saved from a session, kept on the server it was made on.

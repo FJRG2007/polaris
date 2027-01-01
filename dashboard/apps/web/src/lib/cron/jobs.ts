@@ -15,6 +15,7 @@
  */
 
 import { sweepSavedMachines } from "@/lib/agents/machine/saved";
+import { sweepMachineLimits } from "@/lib/agents/machine/limit";
 import { sweepIdleMachines } from "@/lib/agents/machine/pause";
 import { purgeRecycleBin } from "@/lib/deploy/recycle-bin";
 import { pruneOldRestorePoints } from "@/lib/restore-points/service";
@@ -1676,6 +1677,7 @@ async function sweepAgentLeftovers(): Promise<void> {
     await sweepStalledStarts().catch(() => 0);
     // Machines nobody has used for a while sleep, keeping their memory.
     await sweepIdleMachines().catch(() => 0);
+    await sweepMachineLimits().catch(() => 0);
     await sweepSavedMachines().catch(() => undefined);
     await sweepExpiredSignins().catch(() => 0);
     // Server runs whose container stopped, closed with what their log says,
