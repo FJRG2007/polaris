@@ -1074,6 +1074,7 @@ export function PolarWorkbench({
                           sessionId={entry.sessionId}
                           shown={wide && floating === entry.sessionId}
                           run={entry.run}
+                          onOpen={open}
                           onHide={() => setFloating(null)}
                           onClose={() => {
                               setFloating(null);

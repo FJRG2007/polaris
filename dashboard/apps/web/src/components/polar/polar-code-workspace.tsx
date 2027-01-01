@@ -60,7 +60,10 @@ import {
     Tablet,
     X
 } from "lucide-react";
+import { useAskedPort } from "@/lib/polar/preview-port";
+import { usePolarPane } from "@/components/polar/workbench/pane";
 import * as shellTabs from "@/components/polar/shell-tabs";
+import { useSessionTerminalLinks } from "@/components/polar/session-terminal-links";
 import { previewStartBlock } from "@/lib/agents/session-preview-command";
 
 export type WorkspacePane = Pane;
@@ -429,6 +432,7 @@ function PreviewStart({ sessionId, command }: { sessionId: string; command: stri
 function SessionTerminal({ session }: { session: SessionView }) {
     const t = useTranslations("polar");
     const [tabs, setTabs] = useState<shellTabs.ShellTabs>(shellTabs.NO_SHELL_TABS);
+    const links = useSessionTerminalLinks(session.id, usePolarPane()?.open);
     const canOpen = session.place === "local" && tabs.shells.length < shellTabs.SHELL_TABS_MAX;
     const tabClass = (on: boolean) =>
         ui.cn(
@@ -501,6 +505,7 @@ function SessionTerminal({ session }: { session: SessionView }) {
                 )}
             >
                 <TerminalPanel
+                    links={links}
                     target={{ kind: "agent", sessionId: session.id }}
                     label={session.title}
                     height="h-full min-h-80"
@@ -515,6 +520,7 @@ function SessionTerminal({ session }: { session: SessionView }) {
                     )}
                 >
                     <TerminalPanel
+                        links={links}
                         target={{ kind: "agent", sessionId: session.id, shell }}
                         label={t("code.shells.shell", { number: shell })}
                         height="h-full min-h-80"
@@ -742,6 +748,10 @@ function PreviewPane({
     const [version, setVersion] = useState(0);
     const [device, setDevice] = useState<PreviewDevice>("full");
     const [follow, setFollow] = useState(true);
+    // Where on a port a link in the terminal led.
+    const asked = useAskedPort(sessionId);
+    const taken = useRef(0);
+    const [sub, setSub] = useState({ port: 0, path: "" });
     const { frame, picking, setPicking } = usePreviewPicker(onPick);
 
     // The agent's writes reload the page, once a burst of them settles. The
@@ -787,6 +797,12 @@ function PreviewPane({
     }, [read, live, contained, active]);
 
     const open = useMemo(() => (answer?.kind === "ports" ? answer.open : []), [answer]);
+    useEffect(() => {
+        if (!asked || asked.turn === taken.current || !open.includes(asked.port)) return;
+        taken.current = asked.turn;
+        setPort(asked.port);
+        setSub({ port: asked.port, path: asked.path });
+    }, [asked, open]);
     // The first server, until the one picked stops answering.
     useEffect(() => {
         if (open.length === 0) return;
@@ -842,7 +858,7 @@ function PreviewPane({
         );
     }
 
-    const path = `${answer.base}/${port}/`;
+    const path = `${answer.base}/${port}/${sub.port === port ? sub.path : ""}`;
     const address = `${appUrl}${path}`;
     return (
         <div className="flex h-full min-h-0 flex-col gap-2">
@@ -858,7 +874,10 @@ function PreviewPane({
                             size="sm"
                             variant={one === port ? "secondary" : "ghost"}
                             aria-pressed={one === port}
-                            onClick={() => setPort(one)}
+                            onClick={() => {
+                                setPort(one);
+                                setSub({ port: 0, path: "" });
+                            }}
                             className={`shrink-0 ${TOUCH_TARGET}`}
                         >
                             {t("code.preview.port", { port: one })}
@@ -935,7 +954,7 @@ function PreviewPane({
             <div className="flex min-h-0 min-w-0 flex-1 justify-center overflow-auto overscroll-contain">
                 <iframe
                     ref={frame}
-                    key={`${port}:${version}`}
+                    key={`${path}:${version}`}
                     src={path}
                     title={t("code.preview.frame", { port })}
                     sandbox={PREVIEW_FRAME_SANDBOX}

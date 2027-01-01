@@ -6,7 +6,9 @@
  */
 
 import * as ui from "@polaris/ui";
+import type { PolarPane } from "./pane";
 import { SIDE_ACTION } from "./side";
+import { useSessionTerminalLinks } from "@/components/polar/session-terminal-links";
 import { useSessionFeed } from "./session-feed";
 import * as float from "@/lib/polar/workbench/float-box";
 import { readStored, writeStored } from "@/lib/polar/stored";
@@ -27,7 +29,8 @@ export function FloatingTerminal({
     shown,
     run,
     onHide,
-    onClose
+    onClose,
+    onOpen
 }: {
     sessionId: string;
     /** Hidden keeps the shell; closing ends it. */
@@ -36,9 +39,12 @@ export function FloatingTerminal({
     run?: { readonly command: string; readonly id: number };
     onHide: () => void;
     onClose: () => void;
+    /** Where a link in its output opens. */
+    onOpen: PolarPane["open"];
 }) {
     const t = useTranslations("polar");
     const theme = useCodeTheme();
+    const links = useSessionTerminalLinks(sessionId, onOpen);
     const { thread, failed } = useSessionFeed(sessionId, shown);
     const [box, setBox] = useState(() => float.keptBox(readStored(BOX_KEY), viewNow()));
     const [full, setFull] = useState(false);
@@ -173,6 +179,7 @@ export function FloatingTerminal({
                         label={title}
                         height="h-full min-h-0"
                         run={run}
+                        links={links}
                     />
                 ) : failed || thread === null ? (
                     <p role="alert" className="p-2 text-sm text-muted-foreground">

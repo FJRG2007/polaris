@@ -17,7 +17,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Loader2, RotateCw, Search, ShieldAlert } from "lucide-react";
 import type { LocalPath } from "@/lib/server-local-path";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { TerminalView, type TerminalTransport } from "./terminal-view";
+import { TerminalView, type TerminalLinks, type TerminalTransport } from "./terminal-view";
 
 /** Bytes received and not yet drawn, past which the far end is asked to stop
  *  sending and below which it is asked to go on. Wide apart, so a busy stream
@@ -209,7 +209,8 @@ export function TerminalPanel({
     run,
     fill = false,
     menuContainer,
-    height = "h-80"
+    height = "h-80",
+    links
 }: {
     target: TerminalTarget;
     label: string;
@@ -236,6 +237,8 @@ export function TerminalPanel({
      *  when there is one, or nothing would be seen of it. */
     menuContainer?: HTMLElement | null;
     height?: string;
+    /** Where the links in its output lead. */
+    links?: TerminalLinks;
     /** For a server shell: look for the server on the network after nothing
      *  answered at its recorded address, and move it there when found. */
     findServer?: () => Promise<FindServerResult>;
@@ -402,6 +405,7 @@ export function TerminalPanel({
             fill={fill}
             menuContainer={menuContainer}
             height={height}
+            links={links}
         >
             {failure ? (
                 <FailureNote

@@ -47,7 +47,7 @@ import { copyText, readClipboard } from "@/lib/context-menu/editing";
 import { usePolarOptional, type PolarServerBinding } from "@/components/polar/polar-state";
 import { FIND_HIGHLIGHT_LIMIT, TerminalFindBar, type TerminalSearch } from "./terminal-find-bar";
 import * as keys from "@/lib/terminal-keys";
-import { linksIn } from "@/lib/terminal-links";
+import { fileRefsIn, linksIn, localAddress } from "@/lib/terminal-links";
 import { usePhone } from "@/components/use-phone";
 import * as phoneTerm from "@/lib/polar/phone/terminal";
 import { PhoneTerminalBar } from "@/components/terminal/phone-terminal-bar";
@@ -143,14 +143,25 @@ function useCoarsePointer(): boolean {
     return coarse;
 }
 
+/** Where this terminal's output leads, when it is not the reader's browser. */
+export interface TerminalLinks {
+    /** A server on the terminal's own machine. */
+    readonly local?: (port: number, path: string) => void;
+    /** A file of the terminal's checkout, at a line. */
+    readonly file?: (path: string, line: number) => void;
+}
+
 /** In a tab of its own that cannot reach back into this one. */
-function openLink(url: string): void {
-    for (const link of linksIn(url).slice(0, 1))
-        window.open(link.url, "_blank", "noopener,noreferrer");
+function openLink(url: string, links?: TerminalLinks): void {
+    for (const link of linksIn(url).slice(0, 1)) {
+        const local = links?.local ? localAddress(link.url) : null;
+        if (local) links!.local!(local.port, local.path);
+        else window.open(link.url, "_blank", "noopener,noreferrer");
+    }
 }
 
 /** The links touching one row of the screen, an address that wrapped included. */
-function linksOn(term: Terminal, row: number) {
+function linksOn(term: Terminal, row: number, links: { current: TerminalLinks | undefined }) {
     const buffer = term.buffer.active;
     let first = row - 1;
     while (first > 0 && buffer.getLine(first)?.isWrapped) first -= 1;
@@ -164,11 +175,18 @@ function linksOn(term: Terminal, row: number) {
         x: (offset % term.cols) + 1,
         y: first + Math.floor(offset / term.cols) + 1
     });
-    return linksIn(text).map(({ start, end, url }) => ({
+    const addresses = linksIn(text).map(({ start, end, url }) => ({
         text: url,
         range: { start: cell(start), end: cell(end - 1) },
-        activate: () => openLink(url)
+        activate: () => openLink(url, links.current)
     }));
+    if (!links.current?.file) return addresses;
+    const files = fileRefsIn(text).map(({ start, end, path, line }) => ({
+        text: text.slice(start, end),
+        range: { start: cell(start), end: cell(end - 1) },
+        activate: () => links.current?.file?.(path, line)
+    }));
+    return [...addresses, ...files];
 }
 
 export function TerminalView({
@@ -183,6 +201,7 @@ export function TerminalView({
     fill = false,
     menuContainer,
     height = "h-80",
+    links: linkTargets,
     children
 }: {
     transport: TerminalTransport;
@@ -207,6 +226,7 @@ export function TerminalView({
      *  when there is one, or nothing would be seen of it. */
     menuContainer?: HTMLElement | null;
     height?: string;
+    links?: TerminalLinks;
     /** Shown under the terminal: a failure note, a line to send. */
     children?: ReactNode;
 }) {
@@ -238,6 +258,8 @@ export function TerminalView({
     const mountRef = useRef<HTMLDivElement>(null);
     const transportRef = useRef(transport);
     transportRef.current = transport;
+    const linksRef = useRef(linkTargets);
+    linksRef.current = linkTargets;
     // The key bar's and the menu's way into the live session, and the bar's
     // Ctrl and Alt held for the next key.
     const live = useRef<LiveTerminal | null>(null);
@@ -290,13 +312,13 @@ export function TerminalView({
                 allowProposedApi: true,
                 // Links a program marks itself. Without this xterm asks with
                 // the browser's own confirm box.
-                linkHandler: { activate: (_event, url) => openLink(url) }
+                linkHandler: { activate: (_event, url) => openLink(url, linksRef.current) }
             });
             undo.push(() => term.dispose());
-            const links = term.registerLinkProvider({
-                provideLinks: (row, done) => done(linksOn(term, row))
+            const provider = term.registerLinkProvider({
+                provideLinks: (row, done) => done(linksOn(term, row, linksRef))
             });
-            undo.push(() => links.dispose());
+            undo.push(() => provider.dispose());
             const fit = new FitAddon();
             term.loadAddon(fit);
             const finder = new SearchAddon({ highlightLimit: FIND_HIGHLIGHT_LIMIT });
