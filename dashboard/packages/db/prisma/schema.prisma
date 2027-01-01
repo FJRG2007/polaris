@@ -547,6 +547,7 @@ model User {
 
     // The people directory reads accounts a page at a time, oldest first, and
     // resumes after the last one it showed - see `pagination/cursor`.
+    polarSites PolarSite[] @relation("polarSites")
     @@index([createdAt, id])
 
     // The @ picker in a large room walks people in name order up to its limit.
@@ -26086,6 +26087,7 @@ model PolarKnowledgeLink {
 model PolarSite {
     id               String    @id @default(uuid(7)) @db.Uuid
     ownerId          String    @db.Uuid
+    owner            User      @relation("polarSites", fields: [ownerId], references: [id], onDelete: Cascade)
     // The address: /sites/<slug>.
     slug             String    @unique
     title            String

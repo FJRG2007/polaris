@@ -55,3 +55,7 @@ DO $$ BEGIN
     ALTER TABLE "PolarSiteDay" ADD CONSTRAINT "PolarSiteDay_siteId_fkey"
         FOREIGN KEY ("siteId") REFERENCES "PolarSite"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+    ALTER TABLE "PolarSite" ADD CONSTRAINT "PolarSite_ownerId_fkey"
+        FOREIGN KEY ("ownerId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
