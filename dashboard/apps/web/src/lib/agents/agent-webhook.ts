@@ -14,8 +14,8 @@
  * has secrets filtered out of it by default.
  */
 
-import { repoNewsOf } from "./repo-news";
 import { prisma } from "@polaris/db";
+import { repoNewsOf } from "./repo-news";
 import { dispatchRun } from "@/lib/agents/agent-dispatch";
 import { considerFallback } from "@/lib/agents/agent-fallback";
 import { githubAppInstallationToken } from "@/lib/github-service";
