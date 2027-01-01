@@ -8,7 +8,9 @@ import { getSetting } from "@/lib/setting-store";
 export const IDLE_PAUSE_KEY = "agents.machines.idlePauseMinutes";
 export const SAVED_PER_PERSON_KEY = "agents.machines.savedPerPerson";
 
-export const DEFAULT_IDLE_PAUSE_MINUTES = 30;
+/** Off until somebody chooses a time: a machine may be serving something its
+ *  session shows no sign of. */
+export const DEFAULT_IDLE_PAUSE_MINUTES = 0;
 export const DEFAULT_SAVED_PER_PERSON = 5;
 export const IDLE_PAUSE_MOST = 7 * 24 * 60;
 export const SAVED_PER_PERSON_MOST = 50;

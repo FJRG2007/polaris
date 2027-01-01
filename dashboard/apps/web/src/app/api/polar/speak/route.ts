@@ -27,7 +27,7 @@ function refuse(code: string, status: number): NextResponse {
 }
 
 export async function POST(request: Request): Promise<Response> {
-    const user = await polarCaller();
+    const user = await polarCaller("voice");
     if (user instanceof NextResponse) return user;
     if (user.viewingAs) return refuse("view_as", 403);
     // A sentence a request: a long answer is a few dozen of them.

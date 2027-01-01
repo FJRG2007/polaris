@@ -1092,7 +1092,9 @@ export function VaultApp() {
                         className="flex items-center justify-between gap-2 px-3 py-2 text-sm"
                     >
                         <span className="min-w-0 truncate">
-                            {t.rich<ReactNode>("app.use", {
+                            {t.rich<ReactNode>(entry.polar ? "app.usePolar" : "app.use", {
+                                site: entry.polar?.site ?? "",
+                                agent: entry.polar?.by || "Polar",
                                 self: entry.isSelf ? "yes" : "no",
                                 actor: entry.actor,
                                 use: entry.use,

@@ -1,5 +1,6 @@
 {
     "app": {
+        "usePolar": "<who>{self, select, yes {Tú} other {{actor}}}</who><what>: {agent} inició sesión en {site}</what>",
         "anotherVault": "Otra bóveda",
         "confirmDelete": {
             "title": "¿Eliminar «{name}» para siempre?",

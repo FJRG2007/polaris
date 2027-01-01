@@ -16,7 +16,10 @@ vi.mock("@/lib/polar/models", () => ({
     withStandIn: (helper: unknown) => helper
 }));
 vi.mock("@/lib/polar/automatic", () => ({ PLAIN_TURN: {} }));
-vi.mock("@/lib/polar/shared", () => ({ automaticChoice: (intelligence: string) => ({ kind: "language", intelligence }) }));
+vi.mock("@/lib/polar/shared", async (actual) => ({
+    ...(await actual<Record<string, unknown>>()),
+    automaticChoice: (intelligence: string) => ({ kind: "language", intelligence })
+}));
 
 const { polarHelperModel } = await import("@/lib/polar/helper-model");
 

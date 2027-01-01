@@ -381,14 +381,14 @@ export async function configuredRequest(
  * its own (`fetch` on an AI SDK provider): every request it makes is checked
  * like any other configured address, at request time, so a name that later
  * resolves somewhere private is refused rather than reached. Public addresses
- * only. `timeoutMs` bounds the whole exchange, body included, so a streamed
+ * only, unless an administrator chose the address (`allowPrivate`). `timeoutMs` bounds the whole exchange, body included, so a streamed
  * answer needs a long one.
  */
-export function configuredFetch(timeoutMs: number): typeof fetch {
+export function configuredFetch(timeoutMs: number, allowPrivate = false): typeof fetch {
     return (input, init) => {
         const address =
             typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-        return configuredRequest(address, { ...init, timeoutMs }, { allowPrivate: false });
+        return configuredRequest(address, { ...init, timeoutMs }, { allowPrivate });
     };
 }
 

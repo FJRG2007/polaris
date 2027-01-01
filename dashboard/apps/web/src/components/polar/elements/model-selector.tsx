@@ -18,6 +18,7 @@
  * "Automatic" sits above every provider: Polar picks the model per message.
  */
 
+import { LimitsLeft } from "@/components/polar/access/limits-left";
 import * as core from "@polaris/core";
 import Fuse, { type FuseResult } from "fuse.js";
 import { modelFacts } from "@/lib/polar/model-facts";
@@ -527,6 +528,7 @@ export function ModelSelector({
     };
     return (
         <ModelPickerMenu
+            note={<LimitsLeft />}
             title={t("code.model")}
             open={open}
             onOpenChange={onOpenChange}

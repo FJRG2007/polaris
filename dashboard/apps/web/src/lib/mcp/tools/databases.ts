@@ -1,9 +1,9 @@
 /**
  * The Databases app, as tools an assistant can call.
  *
- * Every database is opened through the app's own resolver (`addressOf`), the
+ * Every database is opened through the app's own resolver (`openAddress`), the
  * one place that decides whether this account may open a connection at all -
- * one it saved, one Polaris runs in a project it owns, or Polaris' own for
+ * one it saved, one shared with it to read, one Polaris runs in a project it owns, or Polaris' own for
  * whoever runs the instance - and the one place a password is decrypted. These
  * tools never see a connection id as a permission, and never hand back an
  * address, a login or a password: the model is told a database's name, its
@@ -306,7 +306,7 @@ const schemaTool: McpTool<z.infer<typeof schemaInput>> = {
         requireReach(caller, input.databaseId);
         const userId = await actorFor(caller);
         const { connections, browser, open, driver } = await services();
-        const address = await attempt(() => connections.addressOf(userId, input.databaseId));
+        const address = await attempt(() => connections.openAddress(userId, input.databaseId));
         // Reading the structure writes nothing, and the session says so.
         const reading = { ...address, readOnly: true };
         if (input.relation) {
@@ -382,7 +382,7 @@ const queryTool: McpTool<z.infer<typeof queryInput>> = {
         requireReach(caller, input.databaseId);
         const userId = await actorFor(caller);
         const { connections, browser } = await services();
-        const address = await attempt(() => connections.addressOf(userId, input.databaseId));
+        const address = await attempt(() => connections.openAddress(userId, input.databaseId));
         const results = await attempt(
             () => browser.runAt({ ...address, readOnly: true }, input.statement),
             "databases_query only reads, and that statement would change the database. databases_execute runs it, with the databases.write scope."
@@ -425,7 +425,7 @@ const executeTool: McpTool<z.infer<typeof executeInput>> = {
         requireReach(caller, input.databaseId);
         const userId = await actorFor(caller);
         const { connections, browser } = await services();
-        const address = await attempt(() => connections.addressOf(userId, input.databaseId));
+        const address = await attempt(() => connections.openAddress(userId, input.databaseId));
         const results = await attempt(() => browser.runAt(address, input.statement));
         // Which database and how many statements; never the statement, which
         // can carry values nobody meant for the audit trail.

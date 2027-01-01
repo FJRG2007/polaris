@@ -9,6 +9,8 @@
  */
 
 export const BROWSER_TOOL = "browser";
+/** Signing in with the vault (`sign-in-tool.ts`). */
+export const SIGN_IN_TOOL = "sign_in";
 
 /** The tools before `browser`: never offered, still read from old threads. */
 export const BROWSER_TOOLS = {
@@ -86,7 +88,8 @@ export function noBrowserIn(
     return parts.some((part) => {
         const name = part.type === "dynamic-tool" ? (part.toolName ?? "") : part.type.slice(5);
         if (!part.type.startsWith("tool-") && part.type !== "dynamic-tool") return false;
-        if (!isBrowserTool(name) || part.state !== "output-available") return false;
+        if (!(isBrowserTool(name) || name === SIGN_IN_TOOL) || part.state !== "output-available")
+            return false;
         return (part.output as { noBrowser?: unknown } | null)?.noBrowser === true;
     });
 }

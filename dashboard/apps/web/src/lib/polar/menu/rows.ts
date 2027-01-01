@@ -15,6 +15,7 @@ export const MENU_GROUPS = [
     "chats",
     "projects",
     "agents",
+    "knowledge",
     "resources",
     "people"
 ] as const;
@@ -44,6 +45,7 @@ export interface MenuRow {
         | "code"
         | "project"
         | "agent"
+        | "knowledge"
         | "resource"
         | "person";
     /** A pick that becomes a chip. */

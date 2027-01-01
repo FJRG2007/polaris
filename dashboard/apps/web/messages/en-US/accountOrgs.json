@@ -592,6 +592,8 @@
             "hint": "Tried for members working from this organization after their own keys and before the deployment's. Each key can be limited to some teams or roles.",
             "empty": "No keys yet. Members use their own keys or the deployment's.",
             "adding": "The provider account {org}'s members bill to."
-        }
+        },
+        "access": "Access and limits",
+        "accessHint": "Choose which models, features and agents each team or role can use, and how much it can spend."
     }
 }

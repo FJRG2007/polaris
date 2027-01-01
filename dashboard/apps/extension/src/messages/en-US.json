@@ -460,6 +460,15 @@
         "stop": "Stop",
         "browserSitesTitle": "Sites Polar may always use",
         "browserSitesHint": "Polar asks before using any other site.",
+        "signInAsk": "Let Polar sign in to {site} as {item}?",
+        "signInBody": "Polar never sees the password or the code.",
+        "signInBy": "Asked by the agent {by}.",
+        "signInUnlock": "Unlock your vault so Polar can sign in to {site}",
+        "signInPassword": "Master password",
+        "signInUnlockAction": "Unlock",
+        "signInGrantsTitle": "Sites Polar may sign in to",
+        "signInGrantsHint": "Polar asks before signing in anywhere else.",
+        "signInForget": "Stop letting Polar sign in to {site} ({item})",
         "browserForgetSite": "Stop letting Polar use {site}"
     },
     "settings": {

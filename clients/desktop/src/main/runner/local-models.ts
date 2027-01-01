@@ -390,6 +390,16 @@ export function turnRequest(
     };
 }
 
+/** The person's load settings on an Ollama turn, so answering does not undo them. */
+export function applyLoadSettings(body: Record<string, unknown>, settings: protocol.ComputerLoadSettings): void {
+    if (settings.keepAliveMinutes !== undefined) body.keep_alive = settings.keepAliveMinutes === 0 ? -1 : `${settings.keepAliveMinutes}m`;
+    const options = {
+        ...(settings.contextLength ? { num_ctx: settings.contextLength } : {}),
+        ...(settings.gpuLayers !== undefined ? { num_gpu: settings.gpuLayers } : {})
+    };
+    if (Object.keys(options).length > 0) body.options = { ...(body.options as object | undefined), ...options };
+}
+
 /** Why a server refused a turn, from its status and body. A 400 that names
  *  tools is the server or the model not taking them. Pure. */
 export function readRefusal(status: number, body: string): "tools" | "model-missing" | "rate-limited" | "failed" {
@@ -403,6 +413,11 @@ export interface LocalChatDeps {
     readonly send: (frame: RunnerFrame) => boolean;
     readonly lanHosts: () => readonly string[];
     readonly fetch?: typeof fetch;
+    /** This computer's own engines, for a model on its own Ollama (`computer-engine.ts`). */
+    readonly engines?: {
+        route(tag: string, context?: number): Promise<{ url: string; key: string; } | null>;
+        settingsFor(tag: string): Promise<protocol.ComputerLoadSettings>;
+    };
 }
 
 /** Polar Chat turns on a model server here, the same `chat.event` stream a
@@ -445,15 +460,21 @@ export class LocalChat {
             const fetcher = this.deps.fetch ?? fetch;
             const key = `${local.server}\n${local.host}\n${local.model}`;
             const offered = local.tools ?? [];
-            const native = local.server === "ollama" ? ("ollama" as const) : undefined;
+            // A model on this computer's Ollama may be set to run on llama.cpp instead.
+            const own = local.server === "ollama" && local.host === LOOPBACK ? this.deps.engines : undefined;
+            const settings = own ? await own.settingsFor(local.model) : null;
+            const routed = own ? await own.route(local.model, params.readLocalTurnOptions(local.options).contextLength) : null;
+            const target = routed ? { ...local, server: "llamacpp" as const } : local;
+            const native = target.server === "ollama" ? ("ollama" as const) : undefined;
             const wantsContext = native !== undefined && params.readLocalTurnOptions(local.options).contextLength !== undefined;
             const trained = wantsContext ? await this.#trainedContext(key, local, fetcher) : null;
             const ask = (fallback: boolean) => {
                 const messages = chatMessages(turn, { ...(native ? { native } : {}), fallback });
-                const request = turnRequest(local, messages, !fallback, trained);
-                return fetcher(`${serverUrl(local.server, local.host)}${request.path}`, {
+                const request = turnRequest(target, messages, !fallback, trained);
+                if (settings && !routed) applyLoadSettings(request.body, settings);
+                return fetcher(`${routed ? routed.url : serverUrl(local.server, local.host)}${request.path}`, {
                     method: "POST",
-                    headers: { "Content-Type": "application/json" },
+                    headers: { "Content-Type": "application/json", ...(routed ? { Authorization: `Bearer ${routed.key}` } : {}) },
                     body: JSON.stringify(request.body),
                     signal: abort.signal,
                     redirect: "error"

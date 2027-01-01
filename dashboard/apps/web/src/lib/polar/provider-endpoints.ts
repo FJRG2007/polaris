@@ -19,7 +19,8 @@
  */
 
 export interface ProviderEndpoint {
-    api: "openai" | "anthropic" | "mistral";
+    /** `responses` is the OpenAI Responses API. */
+    api: "openai" | "anthropic" | "mistral" | "responses";
     baseUrl: string;
 }
 
@@ -107,6 +108,9 @@ export const PROVIDER_ENDPOINTS: Readonly<Record<string, ProviderEndpoint>> = {
     aihubmix: { api: "openai", baseUrl: "https://aihubmix.com/v1" },
     meta: { api: "openai", baseUrl: "https://api.meta.ai/v1" },
     infer: { api: "openai", baseUrl: "https://infer.flow7.org/v1" },
+    // Perplexity's Agent API, which serves its own and other labs' models with
+    // tools; its older chat API takes none (docs.perplexity.ai, 2026-12-31).
+    "perplexity-agent": { api: "responses", baseUrl: "https://api.perplexity.ai/v1" },
     // The account is filled in from the key (`endpointForKey`); the template
     // is kept here so the table names every provider Polar can call.
     "cloudflare-workers-ai": {

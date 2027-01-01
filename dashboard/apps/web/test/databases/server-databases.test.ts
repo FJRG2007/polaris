@@ -96,7 +96,7 @@ vi.mock("@/lib/data/tunnel", () => ({
 
 // `browser.ts` resolves connection ids through this; the tests here hand it
 // addresses directly, so nothing behind it is reached.
-vi.mock("@/lib/data/connections", () => ({ addressOf: vi.fn() }));
+vi.mock("@/lib/data/connections", () => ({ openAddress: vi.fn() }));
 
 const { PostgresDriver } = await import("@/lib/data/drivers/postgres");
 const { withDriverOn } = await import("@/lib/data/open");

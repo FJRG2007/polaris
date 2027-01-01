@@ -14,11 +14,14 @@
  * Server-only.
  */
 
+import { companyPayer, limitStates, reached } from "@/lib/polar/company/limits";
+import { UNRESTRICTED, allowsModel, capEffort, capRouteReasoning, type Policy } from "@/lib/polar/company/rules";
 import * as core from "@polaris/core";
 import { withPicks } from "@/lib/marketplace/picks-read";
 import { keptKeyListedModels, keyListedModels, type KeyListedModel } from "@/lib/polar/key-models";
 import { copilotModel, gitlabModel, loginListsModel } from "@/lib/polar/login-models";
 import { copilotModelsFor, type CopilotModel } from "@/lib/polar/copilot-models";
+import { statelessResponses } from "@/lib/polar/cloud-gateways";
 import { cloudLanguageModel, cloudListsModel } from "@/lib/polar/cloud-models";
 import { bedrockListFor } from "@/lib/polar/bedrock-list";
 import {
@@ -193,6 +196,8 @@ export interface PolarModelOption {
     name: string;
     reasoning: boolean;
     attachment: boolean;
+    /** The most thinking the company rules let this person ask of it. */
+    maxEffort?: Intelligence;
     contextTokens: number;
     /** The longest answer the catalog says the model writes; 0 or absent
      *  when unknown. */
@@ -281,15 +286,15 @@ export async function withSubscription(
         plan?: string;
         planNote?: string;
     },
-    access?: Pick<PolarAccess, "servers">
+    access?: Pick<PolarAccess, "use" | "servers" | "company">
 ): Promise<PolarProviderOption[]> {
     const [route, local, servers, plan, claude] = await Promise.all([
         subscriptionRouteFor(userId).catch(() => ({ kind: "none" }) as const),
         localModels.localModelRunners(userId).catch(() => []),
-        // The models on the deployment's own servers, for whoever `polar.servers` lets in.
-        access?.servers
-            ? import("@/lib/polar/local-models/runtime")
-                  .then((runtime) => runtime.pickerEntries())
+        // The models on the deployment's own servers this person may use.
+        access
+            ? import("@/lib/polar/server-models/model-access")
+                  .then((gate) => gate.serverEntriesFor(userId, access))
                   .catch(() => [])
             : Promise.resolve([]),
         // The ChatGPT plan's models, read from the plan itself. A plan that
@@ -309,8 +314,7 @@ export async function withSubscription(
     }
     const served = localModels.localModelsProvider(local, words?.local ?? "Your computers");
     const onServers = serverModels.serverModelsProvider(servers, words?.servers ?? "Your servers");
-    return [
-        ...options,
+    const added = [
         // One group per Claude account; with none to spend on the server, the
         // computer's own sign-in is the one Claude group.
         ...claudeUsable.map((account) => subscriptionProvider(words?.name, words?.note, account)),
@@ -322,6 +326,7 @@ export async function withSubscription(
         ...(served ? [served] : []),
         ...(onServers ? [onServers] : [])
     ];
+    return [...options, ...companyOptions(added, access?.company)];
 }
 
 /** Every model this person can use in Polar, whatever pays for it: their
@@ -339,25 +344,23 @@ export async function polarCatalogue(
 }
 
 /**
- * `options` and the models on the deployment's model servers, for whoever
- * `polar.servers` lets in: what the gateway (`/v1`) lists and routes to, so a
+ * `options` and the models on the deployment's model servers this person may
+ * use (`server-models/model-access.ts`): what the gateway (`/v1`) lists and routes to, so a
  * server model is named there like any other (`server-models/<id>`).
  */
 export async function withServerModels(
+    userId: string,
     options: PolarProviderOption[],
-    access: Pick<PolarAccess, "servers">,
+    access: Pick<PolarAccess, "use" | "servers" | "company">,
     name = "Your servers"
 ): Promise<PolarProviderOption[]> {
-    if (
-        !access.servers ||
-        options.some((entry) => entry.provider === serverModels.SERVER_MODELS_PROVIDER)
-    )
+    if (options.some((entry) => entry.provider === serverModels.SERVER_MODELS_PROVIDER))
         return options;
-    const entries = await import("@/lib/polar/local-models/runtime")
-        .then((runtime) => runtime.pickerEntries())
+    const entries = await import("@/lib/polar/server-models/model-access")
+        .then((gate) => gate.serverEntriesFor(userId, access))
         .catch(() => []);
     const provider = serverModels.serverModelsProvider(entries, name);
-    return provider ? [...options, provider] : options;
+    return provider ? [...options, ...companyOptions([provider], access.company)] : options;
 }
 
 /**
@@ -412,15 +415,72 @@ export async function polarModelOptions(
     const keyed = await keyedModelOptions(userId, granted, waitForWindows);
     // The marketplace models added for this person, their organizations or the
     // whole deployment, on the providers they have a key for.
-    const options = await withPicks(userId, keyed, (provider, pick) => ({
+    const picked = await withPicks(userId, keyed, (provider, pick) => ({
         ...gatewayOption(provider.provider, provider.name, pick.model),
         name: pick.name
     }));
+    const options = companyOptions(picked, granted.company);
     // Nobody with a key of their own is sent to the free tier unasked: it may
     // keep prompts, so it is the default only when nothing else would answer.
     if (options.length > 0 || !(await zenFreeAllowed(granted))) return options;
     const free = await zenFreeModels();
-    return free.length > 0 ? [zenProviderOption(free)] : [];
+    return free.length > 0 ? companyOptions([zenProviderOption(free)], granted.company) : [];
+}
+
+/**
+ * What the company rules leave of a list: only the models allowed, each
+ * carrying the most thinking it may be asked for. A model named by a rule that
+ * the list does not carry (one the company trained, behind its own endpoint)
+ * is added where the provider takes an id as typed.
+ */
+export function companyOptions(
+    options: PolarProviderOption[],
+    policy: Policy | undefined
+): PolarProviderOption[] {
+    if (!policy || (policy.providers === null && policy.maxEffort === null)) return options;
+    return options.flatMap((provider) => {
+        const named = policy.providers?.find((rule) => rule.provider === provider.provider)?.models ?? [];
+        const missing = provider.typedModels
+            ? named.filter((id) => !provider.models.some((model) => model.model === id))
+            : [];
+        const added = missing.map((id) => gatewayOption(provider.provider, provider.name, id));
+        const models = [...provider.models, ...added]
+            .filter((model) => allowsModel(policy, provider.provider, model.model))
+            .map((model) => (policy.maxEffort ? { ...model, maxEffort: policy.maxEffort } : model));
+        return models.length > 0 ? [{ ...provider, models }] : [];
+    });
+}
+
+/**
+ * The last word before a plan is made: every step the company rules do not
+ * allow is dropped, and every company key whose spending limit is reached.
+ * Whatever built the step (a pick, a fallback list, a stand-in, the free
+ * models), it passes through here.
+ */
+async function companyEntries(
+    userId: string,
+    entries: PlanEntry[],
+    access: PolarAccess
+): Promise<PlanEntry[] | "spend_limit" | "model_not_allowed"> {
+    const policy = access.company ?? UNRESTRICTED;
+    const allowed = entries.filter((entry) => allowsModel(policy, entry.option.provider, entry.option.model));
+    if (allowed.length === 0) return entries.length > 0 ? "model_not_allowed" : entries;
+    const states = await limitStates(userId);
+    const open = allowed.flatMap((entry) => {
+        const credentials = entry.credentials.filter(
+            (key) => !reached(states, entry.option.provider, entry.option.model, companyPayer(key))
+        );
+        if (credentials.length === entry.credentials.length) return [entry];
+        return credentials.length > 0 ? [{ ...entry, credentials }] : [];
+    });
+    if (open.length === 0) return "spend_limit";
+    const max = policy.maxEffort;
+    if (!max) return open;
+    return open.map((entry) => ({
+        ...entry,
+        option: { ...entry.option, maxEffort: max },
+        reasoning: capRouteReasoning(entry.reasoning, max)
+    }));
 }
 
 /** The providers and models this person's keys reach. */
@@ -830,9 +890,9 @@ const REASONING: Readonly<Record<Intelligence, "low" | "medium" | "high" | "xhig
  *  sending one to such a model is an error on some providers. */
 export function reasoningFor(
     intelligence: Intelligence,
-    option: Pick<PolarModelOption, "reasoning">
+    option: Pick<PolarModelOption, "reasoning" | "maxEffort">
 ): (typeof REASONING)[Intelligence] | undefined {
-    return option.reasoning ? REASONING[intelligence] : undefined;
+    return option.reasoning ? REASONING[capEffort(intelligence, option.maxEffort)] : undefined;
 }
 
 /** Why a choice cannot be served, as a code the screen has words for. */
@@ -845,7 +905,11 @@ export type ModelRefusal =
     /** The call sends tools and no model it may land on calls them. */
     | "no_tool_model"
     /** The call sends images and no model it may land on reads them. */
-    | "no_vision_model";
+    | "no_vision_model"
+    /** The company rules do not let this person use the model. */
+    | "model_not_allowed"
+    /** A company spending limit is reached and nothing else may answer. */
+    | "spend_limit";
 
 export interface ResolvedModel {
     model: LanguageModel;
@@ -1127,6 +1191,7 @@ export async function resolvePolarModel(
             options.fusion
         );
     }
+    if (!allowsModel(granted.company ?? UNRESTRICTED, choice.provider, choice.model)) return "model_not_allowed";
     const listed = await polarModelOptions(userId, granted);
     // The subscription is planned like any model, as the first step or a
     // fallback, only while a computer that runs it is online.
@@ -1197,7 +1262,9 @@ export async function resolvePolarModel(
         );
         await endOnZen(entries, userId, granted, signals, catalogue);
     }
-    const steps = await planSteps(entries, async () => !(await polarLimitReached(userId)));
+    const kept = await companyEntries(userId, entries, granted);
+    if (typeof kept === "string") return kept;
+    const steps = await planSteps(kept, async () => !(await polarLimitReached(userId)));
     return resolvedOf(
         steps,
         (kind, slug, model) => rememberRefusal(userId, slug, kind, model),
@@ -1322,6 +1389,10 @@ function serverLanguageModel(userId: string, id: string): LanguageModel {
         // The answer names the model's profile and carries the person's preset
         // (`local-models/runtime.ts`), and is timed on its way back.
         fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+            // Checked again where the model is called, not only where it was listed.
+            const gate = await import("@/lib/polar/server-models/model-access");
+            const allowed = await gate.modelGate(userId, await polarAccessFor(userId));
+            if (!allowed(ref.engineId, ref.tag)) throw new Error("polar: model not shared with you");
             const [runtime, presets] = await Promise.all([
                 import("@/lib/polar/local-models/runtime"),
                 import("@/lib/polar/local-models/presets")
@@ -1408,6 +1479,7 @@ export function languageModel(
     onNoCredit?: () => void
 ): LanguageModel {
     const apiKey = credential.secret;
+    if (isCloudProvider(credential.provider)) return cloudLanguageModel(apiKey, model);
     switch (credential.provider) {
         case "anthropic":
             // A key not tied to one workspace names its workspace on every call.
@@ -1423,12 +1495,6 @@ export function languageModel(
             return copilotModel(credential, model);
         case "gitlab":
             return gitlabModel(credential, model);
-        case "amazon-bedrock":
-        case "azure":
-        case "google-vertex":
-        case "snowflake-cortex":
-        case "digitalocean":
-            return cloudLanguageModel(apiKey, model);
         case ZEN_FREE_SLUG:
             return createOpenAICompatible({
                 name: "opencode",
@@ -1471,10 +1537,15 @@ export function languageModel(
             // Shaped for the provider's family on the way out (`quality/provider-request.ts`).
             const fetch = providerRequestFetch(
                 credential.provider,
-                catalogAddressed(credential.provider) ? endpointFetch() : undefined
+                catalogAddressed(credential.provider)
+                    ? endpointFetch(catalogProvider(credential.provider)?.source === "custom")
+                    : undefined
             );
             if (endpoint?.api === "anthropic") {
                 return createAnthropic({ apiKey, baseURL: endpoint.baseUrl, fetch })(model);
+            }
+            if (endpoint?.api === "responses") {
+                return statelessResponses(createOpenAI({ apiKey, baseURL: endpoint.baseUrl, fetch }).responses(model));
             }
             if (endpoint?.api === "mistral") {
                 return createMistral({ apiKey, baseURL: endpoint.baseUrl, fetch })(model);
@@ -1510,10 +1581,15 @@ export function catalogAddressed(provider: string): boolean {
     return Boolean(row?.baseUrl) && row?.source !== "seed";
 }
 
-let guarded: typeof fetch | null = null;
-function endpointFetch(): typeof fetch {
-    guarded ??= configuredFetch(ENDPOINT_TIMEOUT_MS);
-    return guarded;
+const guarded = new Map<boolean, typeof fetch>();
+/** The fetch a stored endpoint is called with: one an administrator added
+ *  (`local`) may be on the local network, any other is public only. */
+function endpointFetch(local: boolean): typeof fetch {
+    const known = guarded.get(local);
+    if (known) return known;
+    const made = configuredFetch(ENDPOINT_TIMEOUT_MS, local);
+    guarded.set(local, made);
+    return made;
 }
 
 /** Providers that serve other providers' models under their own ids, so a
@@ -1588,7 +1664,9 @@ export async function sameModelElsewhere(
         credentialCache(userId, access)
     );
     if (entries.length === 0) return null;
-    const steps = await planSteps(entries, async () => !(await polarLimitReached(userId)));
+    const kept = await companyEntries(userId, entries, access);
+    if (typeof kept === "string") return null;
+    const steps = await planSteps(kept, async () => !(await polarLimitReached(userId)));
     return steps.length > 0
         ? resolvedOf(
               steps,
@@ -1648,6 +1726,7 @@ async function resolveAutomatic(
         pool: "automatic"
     });
     const route = autoRoute(signals);
+    let refused: ModelRefusal = "no_key";
     for (const [index, option] of candidates.entries()) {
         const credentials = await keysOf(option.provider);
         if (credentials.length === 0) continue;
@@ -1689,7 +1768,13 @@ async function resolveAutomatic(
             for (const other of free) entries.push(entryOf(userId, other, keys, options));
         }
         await endOnZen(entries, userId, access, signals, options);
-        const steps = await planSteps(entries, async () => !(await polarLimitReached(userId)));
+        const kept = await companyEntries(userId, entries, access);
+        // Every step behind this pick is over a limit: the next candidate.
+        if (typeof kept === "string") {
+            refused = kept;
+            continue;
+        }
+        const steps = await planSteps(kept, async () => !(await polarLimitReached(userId)));
         return {
             ...resolvedOf(
                 steps,
@@ -1701,7 +1786,7 @@ async function resolveAutomatic(
             onRefused: (kind) => rememberRefusal(userId, option.provider, kind)
         };
     }
-    return "no_key";
+    return refused;
 }
 
 /**
@@ -1744,8 +1829,10 @@ async function resolveChain(
     const entries = await fallbackEntries(userId, targets, options, keysOf, request.needs);
     if (entries.length === 0) return "no_key";
     await endOnZen(entries, userId, access, signals, options);
-    const steps = await planSteps(entries, async () => !(await polarLimitReached(userId)));
-    const lead = entries[0]!.option.provider;
+    const kept = await companyEntries(userId, entries, access);
+    if (typeof kept === "string") return kept;
+    const steps = await planSteps(kept, async () => !(await polarLimitReached(userId)));
+    const lead = kept[0]!.option.provider;
     return {
         ...resolvedOf(
             steps,

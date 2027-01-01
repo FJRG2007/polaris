@@ -1642,6 +1642,7 @@
         "workspaceId": "ID de workspace",
         "workspaceHint": "Solo para una clave sin workspace propio. El ID está en la página Workspaces de la Claude Console.",
         "workspaceShape": "Un ID de workspace empieza por wrkspc_ seguido de letras y números.",
+        "codingPlan": "El proveedor vende este plan solo para herramientas de programación. Úsalo en Code: en Chat, puede suspenderlo.",
         "apiKey": "Clave API",
         "keepStored": "Déjalo vacío para conservar la clave guardada",
         "gatewayNoKey": "Déjalo vacío si tu endpoint no necesita ninguna",
@@ -3044,7 +3045,7 @@
             "looking": "Buscando...",
             "byHand": "Rellenar a mano",
             "errors": {
-                "invalid": "Usa una dirección https:// pública.",
+                "invalid": "Usa una dirección https:// o una de tu red.",
                 "limited": "Demasiadas búsquedas en un minuto. Espera un momento.",
                 "failed": "No se pudo mirar. Reinténtalo o rellénalo a mano."
             }
@@ -3054,7 +3055,7 @@
             "manualTitle": "Rellénalo a mano",
             "unknown": "Respondió, pero en un formato que Polaris no reconoce.",
             "unreachable": "Nada respondió en esta dirección.",
-            "refused": "Esta dirección está en una red privada y Polaris no puede llegar.",
+            "refused": "Polaris no pudo llegar a esta dirección.",
             "models": "{count, plural, =0 {Sin modelos listados} one {# modelo listado} other {# modelos listados}}",
             "keyAccepted": "Tu clave fue aceptada.",
             "keyRefused": "Tu clave fue rechazada. Revísala antes de guardarla.",
@@ -3079,6 +3080,7 @@
             "invalid": "Revisa este valor.",
             "name": "Usa de 2 a 60 caracteres.",
             "slug": "Minúsculas, dígitos y -, de 2 a 48 caracteres.",
+            "address": "Usa una dirección https:// o una de tu red.",
             "publicHttps": "Usa una dirección https:// pública.",
             "envVar": "Mayúsculas, dígitos y _, empezando por letra.",
             "envVarReserved": "Polaris reserva esta variable.",

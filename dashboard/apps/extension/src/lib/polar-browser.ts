@@ -25,6 +25,9 @@
  * - Stop ends it: what is waiting is refused, the once-grants are forgotten,
  *   and commands are refused for a minute so the turn that was running ends.
  *
+ * Signing in with the person's vault is one more command (`lib/polar-sign-in`):
+ * the vault fills, and what it filled is taken out of every page read after.
+ *
  * Long poll rather than a push: an extension cannot be reached from a server.
  * Each poll is held 20 seconds by the server and the loop calls a browser API
  * between polls, which is what keeps a manifest v3 worker from being recycled
@@ -35,10 +38,23 @@
 import {
     browserEnvelope,
     browserSiteOf,
+    SIGN_IN_FEATURE,
+    BROWSER_TEXT_MOST,
+    SIGN_IN_SITES_HEADER,
+    BROWSER_FEATURES_HEADER,
     type BrowserCommand,
     type BrowserResult
 } from "@polaris/core/browser-agent";
+import { Hidden } from "@/lib/polar-hidden";
 import type { AgentOp, AgentReply, WriteOp } from "@/lib/polar-browser-ops";
+import {
+    signIn,
+    LoginIds,
+    readGrants,
+    SIGN_IN_SITES_KEY,
+    type SignInGrant,
+    type SignInVault
+} from "@/lib/polar-sign-in";
 
 export const POLAR_BROWSER_ALARM = "polar-browser";
 /** The switch this used to have. Read once, to carry an install over. */
@@ -53,6 +69,8 @@ const POLL_TIMEOUT_MS = 28_000;
 /** How long the person has to answer the site question. */
 const GRANT_WAIT_MS = 90_000;
 const LOAD_WAIT_MS = 30_000;
+/** How long a submit is given to start before the page is looked at. */
+const SUBMIT_SETTLE_MS = 1_500;
 /** How long Stop refuses commands for. */
 export const STOP_MS = 60_000;
 /** How long the bar stays on a tab after Polar's last command there. A turn
@@ -110,6 +128,8 @@ export interface PolarBrowserDeps {
     /** Words in the account's language. */
     readonly say: (key: "bar" | "stop") => Promise<string>;
     readonly fetch?: typeof fetch;
+    /** The person's vault, for signing in. Without it, sign-in is not offered. */
+    readonly vault?: SignInVault;
 }
 
 type Grant = "once" | "always" | "deny";
@@ -172,6 +192,11 @@ export class PolarBrowser {
     private stoppedUntil = 0;
     /** Per tab, the timer that takes its bar down once Polar has gone quiet. */
     private readonly barTimers = new Map<number, ReturnType<typeof setTimeout>>();
+    /** Values the vault typed into pages, kept out of everything read back. */
+    private readonly hidden = new Hidden();
+    private readonly loginIds = new LoginIds();
+    /** Tabs a sign-in is typing into. */
+    private readonly signingIn = new Set<number>();
 
     constructor(private readonly deps: PolarBrowserDeps) {}
 
@@ -201,12 +226,26 @@ export class PolarBrowser {
             : [];
     }
 
-    async status(): Promise<{ sites: string[] }> {
-        return { sites: await this.sites() };
+    async signInGrants(): Promise<SignInGrant[]> {
+        const stored = await this.deps.api.storage.local.get(SIGN_IN_SITES_KEY);
+        return readGrants(stored[SIGN_IN_SITES_KEY]);
+    }
+
+    /** Withdraws "always sign in": what `match` names, or all of them. */
+    async forgetSignIns(match?: (grant: SignInGrant) => boolean): Promise<void> {
+        const left = match ? (await this.signInGrants()).filter((grant) => !match(grant)) : [];
+        await this.deps.api.storage.local.set({ [SIGN_IN_SITES_KEY]: left });
+    }
+
+    async status(): Promise<{ sites: string[]; signIns: SignInGrant[] }> {
+        return { sites: await this.sites(), signIns: await this.signInGrants() };
     }
 
     /** Withdraws "always" from one site, or from all of them. */
     async forgetSites(site?: string): Promise<void> {
+        await this.forgetSignIns(
+            site ? (grant) => new URL(grant.origin).host === site : undefined
+        );
         const left = site ? (await this.sites()).filter((entry) => entry !== site) : [];
         await this.deps.api.storage.local.set({ [SITES_KEY]: left });
         for (const allowed of this.tabs.values()) {
@@ -275,15 +314,20 @@ export class PolarBrowser {
     }
 
     /** Asks the person in the grant window, and waits for the answer. */
-    private async question(params: Record<string, string>): Promise<Grant> {
+    private async question(
+        params: Record<string, string>,
+        waitMs = GRANT_WAIT_MS,
+        unanswered?: () => void
+    ): Promise<Grant> {
         const windows = this.deps.api.windows;
         if (!windows) return "deny";
         const id = crypto.randomUUID();
         return new Promise<Grant>((resolve) => {
             const timer = setTimeout(() => {
                 this.asking.delete(id);
+                unanswered?.();
                 resolve("deny");
-            }, GRANT_WAIT_MS);
+            }, waitMs);
             this.asking.set(id, (answer) => {
                 clearTimeout(timer);
                 resolve(answer);
@@ -363,6 +407,80 @@ export class PolarBrowser {
         return typeof id === "number" ? id : null;
     }
 
+    /** Sign in on a tab with a login from the vault. */
+    private async signIn(
+        command: Extract<BrowserCommand, { kind: "signin" }>
+    ): Promise<BrowserResult> {
+        const { vault, api } = this.deps;
+        if (!vault) return { ok: false, refusal: "failed" };
+        const tab = command.tab ?? (await this.front());
+        if (tab === null || (command.tab !== undefined && !this.tabs.has(tab)))
+            return { ok: false, refusal: "unknown-tab" };
+        if (this.signingIn.has(tab))
+            return { ok: false, refusal: "failed", detail: "a sign-in is already running there" };
+        this.signingIn.add(tab);
+        try {
+            // The bar with Stop, on the page being signed in to.
+            if (await this.inject(tab)) {
+                const [text, stop] = await Promise.all([
+                    this.deps.say("bar"),
+                    this.deps.say("stop")
+                ]);
+                await this.ask(tab, { op: "banner", text, stop });
+            }
+            const report = await signIn(
+                { ...command, tab },
+                {
+                    vault,
+                    hidden: this.hidden,
+                    ids: this.loginIds,
+                    grants: {
+                        list: () => this.signInGrants(),
+                        add: async (grant) => {
+                            const rest = (await this.signInGrants()).filter(
+                                (held) =>
+                                    held.asker !== grant.asker ||
+                                    held.origin !== grant.origin ||
+                                    held.item !== grant.item
+                            );
+                            await api.storage.local.set({
+                                [SIGN_IN_SITES_KEY]: readGrants([...rest, grant])
+                            });
+                        }
+                    },
+                    unlock: async (site, waitMs) =>
+                        (await this.question({ site, unlock: "1" }, waitMs)) !== "deny",
+                    ask: async (asked, waitMs) => {
+                        let timedOut = false;
+                        const grant = await this.question(
+                            { ...asked, signin: "1" },
+                            waitMs,
+                            () => (timedOut = true)
+                        );
+                        return timedOut ? "unanswered" : grant;
+                    },
+                    tabUrl: async (id) => (await api.tabs.get(id).catch(() => null))?.url ?? null,
+                    settle: async (id) => {
+                        await new Promise((resolve) => setTimeout(resolve, SUBMIT_SETTLE_MS));
+                        await this.waitLoaded(id);
+                        await new Promise((resolve) => setTimeout(resolve, 500));
+                    },
+                    stopped: () => this.isStopped(),
+                    now: () => Date.now()
+                }
+            );
+            this.unbarLater(tab);
+            return { ok: true, tab, signIn: report };
+        } finally {
+            this.signingIn.delete(tab);
+        }
+    }
+
+    /** `text` with what the vault filled taken out. */
+    private scrub(text: string): string {
+        return this.hidden.scrub(text);
+    }
+
     /** Run one command. Never throws: every way it can end is an answer. */
     async run(command: BrowserCommand): Promise<BrowserResult> {
         if (command.kind === "forget") {
@@ -371,6 +489,7 @@ export class PolarBrowser {
         }
         if (this.isStopped()) return { ok: false, refusal: "stopped" };
         const { api } = this.deps;
+        if (command.kind === "signin") return this.signIn(command);
         if (command.kind === "wait") {
             await new Promise((resolve) => setTimeout(resolve, command.seconds * 1000));
             return { ok: true, tab: 0, url: "", title: "" };
@@ -454,23 +573,50 @@ export class PolarBrowser {
                 return { ok: false, refusal: "action-denied" };
             if (this.isStopped()) return { ok: false, refusal: "stopped" };
         }
-        const reply = op ? await this.ask(tab, op) : banner;
+        // A search of the page is narrowed here, after the filled values are
+        // out: narrowing inside the page would answer guesses about them.
+        const narrow = op?.op === "snapshot" && this.hidden.active ? op.query : undefined;
+        const sent: AgentOp | null = narrow !== undefined ? { op: "snapshot" } : op;
+        // A selector on any attribute or position could answer the same guesses,
+        // where a page copied a filled value into one.
+        if (sent?.op === "read" && this.hidden.active && /[[\\:]/.test(sent.selector ?? ""))
+            return { ok: false, refusal: "failed", detail: "use a tag, class or id selector here" };
+        const reply = sent ? await this.ask(tab, sent) : banner;
         if (!reply) return { ok: false, refusal: "failed" };
         if (!reply.ok)
             return {
                 ok: false,
                 refusal: reply.refusal,
-                ...(reply.detail ? { detail: reply.detail } : {})
+                ...(reply.detail ? { detail: this.scrub(reply.detail) } : {})
             };
         const settled = await this.deps.api.tabs.get(tab).catch(() => null);
+        const wanted = narrow?.trim().toLowerCase() ?? "";
+        const elements = reply.elements
+            ?.map((element) => ({
+                ...element,
+                name: this.scrub(element.name).slice(0, 200),
+                ...(element.value !== undefined
+                    ? { value: this.scrub(element.value).slice(0, 200) }
+                    : {}),
+                ...(element.href !== undefined
+                    ? { href: this.scrub(element.href).slice(0, 2048) }
+                    : {})
+            }))
+            .filter(
+                (element) =>
+                    !wanted ||
+                    `${element.name} ${element.href ?? ""}`.toLowerCase().includes(wanted)
+            );
         return {
             ok: true,
             tab,
-            url: (settled?.url ?? reply.url ?? "").slice(0, 4096),
-            title: (settled?.title ?? reply.title ?? "").slice(0, 500),
-            ...(op && reply.text !== undefined ? { text: reply.text } : {}),
+            url: this.scrub(settled?.url ?? reply.url ?? "").slice(0, 4096),
+            title: this.scrub(settled?.title ?? reply.title ?? "").slice(0, 500),
+            ...(op && reply.text !== undefined
+                ? { text: this.scrub(reply.text).slice(0, BROWSER_TEXT_MOST) }
+                : {}),
             ...(op && reply.truncated ? { truncated: true } : {}),
-            ...(op?.op === "snapshot" && reply.elements ? { elements: [...reply.elements] } : {})
+            ...(op?.op === "snapshot" && elements ? { elements } : {})
         };
     }
 
@@ -490,8 +636,26 @@ export class PolarBrowser {
                 // The sites allowed always, so the chat does not ask again for
                 // them. It decides nothing: every command is checked here.
                 const sites = (await this.sites()).join(",").slice(0, 8_000);
+                const signIns = this.deps.vault
+                    ? [
+                          ...new Set(
+                              (await this.signInGrants()).map((grant) => new URL(grant.origin).host)
+                          )
+                      ]
+                          .join(",")
+                          .slice(0, 8_000)
+                    : "";
                 const reply = await send(`${origin}/api/extension/browser/next`, {
-                    headers: { ...headers, "x-polar-sites": sites },
+                    headers: {
+                        ...headers,
+                        "x-polar-sites": sites,
+                        ...(this.deps.vault
+                            ? {
+                                  [BROWSER_FEATURES_HEADER]: SIGN_IN_FEATURE,
+                                  [SIGN_IN_SITES_HEADER]: signIns
+                              }
+                            : {})
+                    },
                     credentials: "omit",
                     signal: AbortSignal.timeout(POLL_TIMEOUT_MS)
                 }).catch(() => null);

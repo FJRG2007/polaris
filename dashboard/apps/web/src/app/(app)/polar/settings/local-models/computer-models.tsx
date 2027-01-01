@@ -18,6 +18,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { LocalModelServer } from "@polaris/core";
 import type { ComputerView } from "@/lib/computers/computer-service";
 import { LAN_HOSTS_MAX, lanHostSchema, normalizeLanHost } from "@/lib/computers/lan-hosts";
+import { ComputerEngine } from "@/components/polar/computers/computer-engine";
 import { LocalModelsInstall } from "@/components/polar/computers/local-models-install";
 import { ComputersEmpty } from "@/components/polar/computers/computers-dialog";
 import {
@@ -54,6 +55,7 @@ export function ComputerModels() {
     const open = items?.find((item) => item.id === openId) ?? null;
     const busy =
         waiting ||
+        ["download", "load"].includes(open?.localModels?.install?.engine?.loading?.step ?? "") ||
         Boolean(
             open?.localModels?.install?.jobs.some(
                 (job) => job.step !== "done" && job.step !== "failed" && job.step !== "paused"
@@ -221,6 +223,13 @@ function LocalModelsDialog({
                             {t("computers.local.offline")}
                         </p>
                     ) : local.install ? (
+                        <>
+                        <ComputerEngine
+                            id={computer.id}
+                            install={local.install}
+                            onAction={(action) => localInstallAction(computer.id, action)}
+                            onChanged={onChanged}
+                        />
                         <LocalModelsInstall
                             id={computer.id}
                             place="computer"
@@ -241,6 +250,7 @@ function LocalModelsDialog({
                                 </p>
                             }
                         />
+                        </>
                     ) : (
                         <p className={settingType.hint}>{t("computers.install.update")}</p>
                     )}

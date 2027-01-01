@@ -69,7 +69,7 @@ export function MachinesCard({ values }: { values: MachineSettings }) {
                 <div className="grid gap-2 sm:grid-cols-3">
                     {field("cpus", "2", 0.25)}
                     {field("memoryGb", "4", 0.5)}
-                    {field("idlePauseMinutes", "30", 1)}
+                    {field("idlePauseMinutes", "0", 1)}
                 </div>
                 {error ? <p className={ui.settingType.error}>{error}</p> : null}
                 {changed ? (

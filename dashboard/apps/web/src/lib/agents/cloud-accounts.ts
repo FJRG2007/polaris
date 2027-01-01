@@ -27,7 +27,13 @@ const KEY_NAME: Record<CloudProvider, string> = {
     azure: "Azure OpenAI", // i18n-ignore: product name
     "google-vertex": "Google Vertex AI", // i18n-ignore: product name
     "snowflake-cortex": "Snowflake Cortex", // i18n-ignore: product name
-    digitalocean: "DigitalOcean" // i18n-ignore: product name
+    digitalocean: "DigitalOcean", // i18n-ignore: product name
+    databricks: "Databricks", // i18n-ignore: product name
+    watsonx: "IBM watsonx.ai", // i18n-ignore: product name
+    "cloudflare-ai-gateway": "Cloudflare AI Gateway", // i18n-ignore: product name
+    "sap-ai-core": "SAP AI Core", // i18n-ignore: product name
+    neon: "Neon AI Gateway", // i18n-ignore: product name
+    infomaniak: "Infomaniak" // i18n-ignore: product name
 };
 
 export type CloudAdd = { ok: true; keyId: string } | Extract<CloudCheck, { ok: false }>;

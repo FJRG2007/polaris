@@ -223,6 +223,39 @@ export function createAccountCommand(
     };
 }
 
+/**
+ * An account that reads every table of one PostgreSQL database and nothing else,
+ * made if it is missing and put right if it is there. One batch, so it either
+ * all holds or none of it does.
+ */
+export function readerAccountCommand(
+    target: AccountTarget,
+    reader: { readonly username: string; readonly password: string; readonly database: string }
+): AccountCommand {
+    checkUsername(reader.username);
+    checkDatabase(reader.database);
+    if (target.engine !== "postgres") throw new Error("databases.issues.engineAccount");
+    if (!GENERATED_PASSWORD.test(reader.password)) throw new Error("databases.issues.generatedPassword");
+    const user = quoteIdent(reader.username);
+    return {
+        argv: psql(
+            target,
+            reader.database,
+            [
+                `DO $do$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = ${quoteLiteral(reader.username)}) THEN CREATE ROLE ${user}; END IF; END $do$;`,
+                `ALTER ROLE ${user} WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD ${quoteLiteral(reader.password)};`,
+                `GRANT CONNECT ON DATABASE ${quoteIdent(reader.database)} TO ${user};`,
+                "DO $do$ DECLARE s text; BEGIN",
+                "FOR s IN SELECT nspname FROM pg_namespace WHERE nspname <> 'information_schema' AND nspname NOT LIKE 'pg\\_%' LOOP",
+                `EXECUTE format('GRANT USAGE ON SCHEMA %I TO ${user}', s);`,
+                `EXECUTE format('GRANT SELECT ON ALL TABLES IN SCHEMA %I TO ${user}', s);`,
+                "END LOOP; END $do$;"
+            ].join(" ")
+        ),
+        describe: `Preparing the reading account ${reader.username}`
+    };
+}
+
 /** Drop an account. PostgreSQL refuses while it still owns something, and says so. */
 export function dropAccountCommand(target: AccountTarget, username: string): AccountCommand {
     checkUsername(username);

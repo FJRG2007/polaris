@@ -493,9 +493,19 @@ export async function polarThreadInstructions(
 ): Promise<string | null> {
     const thread = await prisma.polarThread.findFirst({
         where: { id: threadId, userId },
-        select: { project: { select: { instructions: true } } }
+        select: { projectId: true, project: { select: { instructions: true } } }
     });
-    const text = thread?.project?.instructions.trim();
+    if (!thread) return null;
+    // The project's collections are said with its instructions. A read that
+    // fails leaves the instructions standing.
+    const note = thread.projectId
+        ? await import("@/lib/polar/knowledge/service")
+              .then(async (knowledge) =>
+                  knowledge.attachedNote(await knowledge.attachedKnowledge(userId, [{ projectId: thread.projectId! }]))
+              )
+              .catch(() => "")
+        : "";
+    const text = [thread.project?.instructions.trim(), note].filter(Boolean).join("\n\n");
     return text ? text : null;
 }
 

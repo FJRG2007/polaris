@@ -60,7 +60,8 @@ export function TabStrip({
     onCloseOthers: (id: string) => void;
     onCloseAll: () => void;
     onNewQuery: () => void;
-    onStats: () => void;
+    /** Absent where the server's activity is not this reader's to see. */
+    onStats?: () => void;
 }) {
     const t = useTranslations("databases");
     const words = { activity: t("tabs.activity"), command: t("tabs.command") };
@@ -140,10 +141,12 @@ export function TabStrip({
                     <Plus className="size-4 shrink-0" />
                     {shape === "sql" ? "SQL" : words.command}{/* i18n-ignore the language's name */}
                 </Button>
-                <Button size="icon-sm" variant="ghost" onClick={onStats} title={words.activity}>
-                    <Activity className="size-4 shrink-0" />
-                    <span className="sr-only">{words.activity}</span>
-                </Button>
+                {onStats && (
+                    <Button size="icon-sm" variant="ghost" onClick={onStats} title={words.activity}>
+                        <Activity className="size-4 shrink-0" />
+                        <span className="sr-only">{words.activity}</span>
+                    </Button>
+                )}
             </div>
         </div>
     );

@@ -25,6 +25,7 @@
  * hash of it: the row says who, which item, which kind of use, and when.
  */
 
+import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { recordAudit } from "@/lib/audit-service";
 import { reachableCipherFilter } from "@/lib/vault/ciphers";
@@ -36,7 +37,8 @@ const AUDIT_ACTION: Record<ItemUse, string> = {
     reveal: "vault.item.reveal",
     copy: "vault.item.copy",
     totp: "vault.item.totp",
-    share: "vault.item.share"
+    share: "vault.item.share",
+    polar: "vault.item.polar_sign_in"
 };
 
 /** The log's own name for what a row is about. */
@@ -58,14 +60,33 @@ async function mayReach(userId: string, cipherId: string): Promise<boolean> {
 
 /** Record one use of an item. Silent about an item this account cannot reach:
  *  answering would tell a stranger which ids exist. */
-export async function recordItemUse(userId: string, cipherId: string, use: ItemUse): Promise<void> {
+export async function recordItemUse(
+    userId: string,
+    cipherId: string,
+    use: ItemUse,
+    /** For a sign-in by Polar: who asked and on which site. Never a value. */
+    detail?: { asker: string; by: string; site: string }
+): Promise<void> {
     if (!(await mayReach(userId, cipherId))) return;
     await recordAudit({
         actorId: userId,
         action: AUDIT_ACTION[use],
         targetType: TARGET,
-        targetId: cipherId
+        targetId: cipherId,
+        ...(detail ? { metadata: detail } : {})
     });
+}
+
+const polarDetail = z.object({ site: z.string().max(260), by: z.string().max(80) });
+
+/** What a sign-in row says about itself, or nothing for one that cannot be read. */
+function polarOf(metadata: string | null): ItemUseEntry["polar"] {
+    try {
+        const parsed = polarDetail.safeParse(JSON.parse(metadata ?? ""));
+        return parsed.success ? parsed.data : undefined;
+    } catch {
+        return undefined;
+    }
 }
 
 /** The reverse of AUDIT_ACTION, for reading rows back. */
@@ -93,7 +114,7 @@ export async function listItemUses(
         },
         orderBy: { at: "desc" },
         take: limit,
-        select: { id: true, actorId: true, action: true, at: true }
+        select: { id: true, actorId: true, action: true, at: true, metadata: true }
     });
     if (rows.length === 0) return [];
 
@@ -116,6 +137,7 @@ export async function listItemUses(
         at: row.at.toISOString(),
         use: USE_BY_ACTION.get(row.action) ?? "reveal",
         actor: row.actorId ? (names.get(row.actorId) ?? "Somebody who has left") : "Polaris",
-        isSelf: row.actorId === userId
+        isSelf: row.actorId === userId,
+        ...(USE_BY_ACTION.get(row.action) === "polar" ? { polar: polarOf(row.metadata) } : {})
     }));
 }

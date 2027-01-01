@@ -15,24 +15,8 @@ import { polarCatalogue } from "@/lib/polar/models";
 import { grantRuleAsk } from "@/lib/polar/rules/guard";
 import { ruleInputSchema, type Rule } from "@/lib/polar/rules/schema";
 import { trySchema, tryRules, type TryResult } from "@/lib/polar/rules/try";
-import { rulesScope, scopeChoices, RulesAccessError, type ScopeChoice } from "@/lib/polar/rules/access";
-
-export type RulesResult<T> = { ok: true; value: T } | { ok: false; error: "refused" | "invalid" | "stale" | "full" | "failed" };
-
-type Refusal = Extract<RulesResult<never>, { ok: false }>["error"];
-const fail = (error: Refusal): { ok: false; error: Refusal } => ({ ok: false, error });
-const done = <T>(value: T): RulesResult<T> => ({ ok: true, value });
-
-async function guarded<T>(run: () => Promise<RulesResult<T>>): Promise<RulesResult<T>> {
-    try {
-        return await run();
-    } catch (error) {
-        if (error instanceof RulesAccessError) return fail("refused");
-        if (error instanceof z.ZodError) return fail("invalid");
-        console.error("polar rules: action failed", error instanceof Error ? error.message : error);
-        return fail("failed");
-    }
-}
+import { rulesScope, scopeChoices, type ScopeChoice } from "@/lib/polar/rules/access";
+import { done, fail, guarded, type RulesResult } from "@/lib/polar/rules/result";
 
 const id = z.string().uuid();
 

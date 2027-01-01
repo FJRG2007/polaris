@@ -31,6 +31,7 @@ import { DISCOVERY_TOOLS } from "./discovery";
 import { WATCH_SEARCH, WATCH_TOOLS } from "./watch";
 import { AUTOMATION_TOOLS } from "./automations";
 import { GATEWAY_TOOLS } from "./gateway";
+import { KNOWLEDGE_TOOLS } from "./knowledge";
 import { REVIEW_BOARD_TOOLS } from "./review-boards";
 import type { McpSearchProvider } from "../search";
 
@@ -93,6 +94,7 @@ export const MCP_TOOLS: readonly McpTool<never>[] = [
     ...MAIL_TOOLS,
     ...DATABASE_TOOLS,
     ...GATEWAY_TOOLS,
+    ...KNOWLEDGE_TOOLS,
     ...REVIEW_BOARD_TOOLS
 ];
 

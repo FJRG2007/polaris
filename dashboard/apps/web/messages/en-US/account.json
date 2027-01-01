@@ -1907,14 +1907,22 @@
                 "entra": "Entra ID app",
                 "service-account": "Service account",
                 "pat": "Access token",
-                "oauth": "Sign in"
+                "oauth": "Sign in",
+                "service-principal": "Service principal",
+                "service-key": "Service key"
             },
             "about": {
                 "amazon-bedrock": "An IAM access key, or a Bedrock API key, and the region your models are enabled in.",
                 "azure": "Your Azure OpenAI or AI Foundry resource, with its key or an Entra ID app registration.",
                 "google-vertex": "A service account key file with access to Vertex AI, and where to run.",
                 "snowflake-cortex": "Your account identifier and a programmatic access token.",
-                "digitalocean": "Sign in to DigitalOcean, or paste a model access key."
+                "digitalocean": "Sign in to DigitalOcean, or paste a model access key.",
+                "databricks": "Your workspace address, with an access token or a service principal.",
+                "watsonx": "An IBM Cloud API key, and the project and region your models run in.",
+                "cloudflare-ai-gateway": "Your account and gateway, and an API token allowed to run AI Gateway.",
+                "sap-ai-core": "A service key of your AI Core instance, with an orchestration deployment running.",
+                "neon": "The AI Gateway address and token from Connect in the Neon console.",
+                "infomaniak": "The ID of your AI Tools product, and an API token with access to it."
             },
             "docs": "How to get these",
             "fields": {
@@ -1932,7 +1940,16 @@
                 "project": "Project ID",
                 "location": "Location",
                 "account": "Account identifier",
-                "token": "Token"
+                "token": "Token",
+                "host": "Workspace address",
+                "ibmRegion": "Region",
+                "projectId": "Project ID",
+                "accountId": "Account ID",
+                "gatewayId": "Gateway ID",
+                "serviceKey": "Service key (JSON)",
+                "resourceGroup": "Resource group",
+                "gatewayHost": "Gateway address",
+                "productId": "Product ID"
             },
             "fieldInvalid": {
                 "accessKeyId": "Starts with AKIA or ASIA.",
@@ -1949,7 +1966,16 @@
                 "project": "A project ID like my-project.",
                 "location": "global, us, eu or a region.",
                 "account": "Like myorg-myaccount.",
-                "token": "Check the token."
+                "token": "Check the token.",
+                "host": "A Databricks workspace address.",
+                "ibmRegion": "us-south, eu-de, eu-gb, jp-tok, au-syd or ca-tor.",
+                "projectId": "A project ID (GUID).",
+                "accountId": "32 letters and digits.",
+                "gatewayId": "Letters, digits, dashes.",
+                "serviceKey": "Paste the whole service key.",
+                "resourceGroup": "Letters, digits, dots, dashes.",
+                "gatewayHost": "The address Neon shows, ending in neon.tech.",
+                "productId": "Digits only."
             },
             "optional": "optional",
             "deploymentsHint": "Separate with commas. Listed from the resource when it allows it.",
@@ -1970,7 +1996,8 @@
             "denied": "The sign-in was canceled.",
             "gone": "That sign-in has expired. Start again.",
             "invalid": "Some details are missing or not valid.",
-            "keepStored": "Leave blank to keep"
+            "keepStored": "Leave blank to keep",
+            "noOrchestration": "No orchestration deployment is running in that resource group."
         }
     },
     "dns": {

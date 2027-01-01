@@ -89,7 +89,8 @@ export function NewYearMomentLayer({
     const due =
         moment !== null &&
         !inCall &&
-        (moment.phase === "greeting" ? moment.year > seen : moment.year !== skipped);
+        moment.year > seen &&
+        (moment.phase === "greeting" || moment.year !== skipped);
 
     const year = moment?.year ?? 0;
     const phase = moment?.phase;

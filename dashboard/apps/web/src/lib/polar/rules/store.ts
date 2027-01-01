@@ -81,8 +81,18 @@ export async function subjectOfCall(
     apiKeyId: string | null,
     agentId: string | null
 ): Promise<Subject> {
-    const none: Subject = { userId, apiKeyId, agentId, orgIds: [], teamIds: [] };
     const needs = rules.some((rule) => rule.level === "org" || rule.definition.who.teams.length > 0);
+    return subjectWith(needs, userId, apiKeyId, agentId);
+}
+
+/** The same, for a caller that knows itself whether the groups matter. */
+export async function subjectWith(
+    needs: boolean,
+    userId: string | null,
+    apiKeyId: string | null,
+    agentId: string | null
+): Promise<Subject> {
+    const none: Subject = { userId, apiKeyId, agentId, orgIds: [], teamIds: [] };
     if (!userId || !needs) return none;
     try {
         const [memberships, owned, teams] = await Promise.all([

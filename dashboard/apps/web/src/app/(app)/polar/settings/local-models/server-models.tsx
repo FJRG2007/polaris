@@ -7,6 +7,7 @@
  * otherwise; the reading stays on screen while the next one is taken.
  */
 
+import { EngineCard } from "./engine-card";
 import { Skeleton, settingType } from "@polaris/ui";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -77,6 +78,7 @@ export function ServerModels({
         >
             <h2 className="text-sm font-medium">{t("localModels.studio.install.heading")}</h2>
             <p className={settingType.hint}>{t("localModels.studio.install.hint")}</p>
+            {show === "available" ? null : <EngineCard serverId={serverId} />}
             {view ? (
                 <LocalModelsInstall
                     id={`server-${serverId}`}

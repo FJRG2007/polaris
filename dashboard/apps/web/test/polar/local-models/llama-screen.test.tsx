@@ -16,6 +16,10 @@ import type { LocalModelsScreen } from "@/lib/polar/local-models/screen";
 import type { ModelRow, RunnerView, ServerRuntimeView } from "@/lib/polar/local-models/runtime";
 import * as fit from "@/lib/polar/local-models/fit";
 
+vi.mock("@/app/(app)/polar/settings/local-models/access-actions", () => ({
+    modelAccessAction: async () => null,
+    setModelAccessAction: async () => ({})
+}));
 vi.mock("@/app/(app)/polar/settings/local-models/server-models", () => ({
     ServerModels: () => <div>staff picks list</div>
 }));

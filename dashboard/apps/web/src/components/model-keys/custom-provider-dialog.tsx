@@ -209,7 +209,7 @@ export function CustomProviderDialog({
                             />
                             {addressTouched && address.trim() !== "" && !addressOk ? (
                                 <span className={settingType.error}>
-                                    {t("customProvider.errors.publicHttps")}
+                                    {t("customProvider.errors.address")}
                                 </span>
                             ) : null}
                         </label>

@@ -7,9 +7,13 @@
  *     `integrations/aws-sign.ts` from the access key.
  *   - Azure OpenAI / AI Foundry: the resource's v1 API, OpenAI's own shape,
  *     with an `api-key` header or an Entra token; the model is a deployment.
+ *     Claude deployments answer the Messages API on the same resource.
  *   - Google Vertex AI: Gemini on the `publishers/google` path, the same API
- *     Google AI speaks, with a service account's token as a bearer.
+ *     Google AI speaks, with a service account's token as a bearer; the
+ *     partners' models by `cloud-gateways.ts`.
  *   - Snowflake Cortex and DigitalOcean: OpenAI-compatible endpoints, bearer.
+ *   - Databricks, watsonx.ai, Cloudflare AI Gateway, Neon and Infomaniak
+ *     (`cloud-gateways.ts`), and SAP AI Core (`cloud-sap.ts`).
  *
  * Server-only.
  */
@@ -18,14 +22,26 @@ import { z } from "zod";
 import { wrapLanguageModel, type LanguageModel } from "ai";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createGoogle } from "@ai-sdk/google";
+import { createAnthropic } from "@ai-sdk/anthropic";
 import { createAmazonBedrock } from "@ai-sdk/amazon-bedrock";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { bedrockStreamFallback } from "@/lib/polar/bedrock-stream";
 import { awsEncode, signAwsRequest } from "@/lib/integrations/aws-sign";
-import { CloudTokenError, entraToken, googleServiceToken, type TokenFetch } from "@/lib/agents/cloud-tokens";
+import * as gateways from "@/lib/polar/cloud-gateways";
+import { SapDeploymentError, sapDeployment, sapModel } from "@/lib/polar/cloud-sap";
+import {
+    CloudTokenError,
+    databricksToken,
+    entraToken,
+    googleServiceToken,
+    watsonxToken,
+    type TokenFetch
+} from "@/lib/agents/cloud-tokens";
 import {
     DIGITALOCEAN_BASE,
     bedrockRuntimeHost,
+    foundryAnthropicBase,
+    infomaniakBase,
     readCloudSecret,
     snowflakeBase,
     vertexHost,
@@ -119,6 +135,7 @@ function azureFetch(credential: Azure): typeof fetch {
     return (async (input: RequestInfo | URL, init?: RequestInit) => {
         const headers = new Headers(init?.headers);
         headers.delete("authorization");
+        headers.delete("x-api-key");
         const [name, value] = await azureAuth(credential);
         headers.set(name, value);
         return fetch(input, { ...init, headers });
@@ -126,6 +143,13 @@ function azureFetch(credential: Azure): typeof fetch {
 }
 
 function azureModel(credential: Azure, deployment: string): LanguageModel {
+    // A deployment is named by whoever made it; the portal names it after the model.
+    if (/claude/i.test(deployment))
+        return createAnthropic({
+            baseURL: foundryAnthropicBase(credential.endpoint),
+            apiKey: "azure",
+            fetch: azureFetch(credential)
+        })(deployment);
     return createOpenAI({
         name: "azure",
         baseURL: `${credential.endpoint}/openai/v1`,
@@ -139,6 +163,8 @@ export function vertexBase(credential: Vertex): string {
 }
 
 function vertexModel(credential: Vertex, model: string): LanguageModel {
+    const publisher = gateways.vertexPublisher(model);
+    if (publisher !== "google") return gateways.vertexPartnerModel(credential, publisher, model);
     const fetchWithToken = (async (input: RequestInfo | URL, init?: RequestInit) => {
         const headers = new Headers(init?.headers);
         headers.delete("x-goog-api-key");
@@ -194,17 +220,29 @@ export function cloudLanguageModel(secret: string, model: string): LanguageModel
             return createOpenAICompatible({ name: "digitalocean", baseURL: DIGITALOCEAN_BASE, apiKey: credential.token })(
                 model
             );
+        case "databricks":
+            return gateways.databricksModel(credential, model);
+        case "watsonx":
+            return gateways.watsonxModel(credential, model);
+        case "cloudflare-ai-gateway":
+            return gateways.cloudflareGatewayModel(credential, model);
+        case "sap-ai-core":
+            return sapModel(credential, model);
+        case "neon":
+            return gateways.neonModel(credential, model);
+        case "infomaniak":
+            return gateways.infomaniakModel(credential, model);
     }
 }
 
 /**
  * Whether a catalog model can be asked through this cloud account's client.
- * Vertex is reached on Google's own publisher path, so the partner models the
- * catalog files under Vertex (Claude, Llama: `name@version`) are left out;
+ * Vertex's own list also holds speech and embedding models, which are left out;
  * Azure lists its deployments instead of the catalog. Pure.
  */
 export function cloudListsModel(provider: string, model: string): boolean {
-    if (provider === "google-vertex") return /^(gemini|gemma)/.test(model) && !model.includes("@");
+    if (provider === "google-vertex")
+        return gateways.vertexPublisher(model) !== "google" || (/^(gemini|gemma)/.test(model) && !model.includes("@"));
     if (provider === "azure") return false;
     return true;
 }
@@ -215,7 +253,7 @@ const deploymentsSchema = z.object({
 
 export type CloudCheck =
     | { ok: true; credential: CloudCredential }
-    | { ok: false; reason: "refused" | "unreachable" | "no-deployments" };
+    | { ok: false; reason: "refused" | "unreachable" | "no-deployments" | "no-orchestration" };
 
 const CHECK_TIMEOUT_MS = 15_000;
 
@@ -231,9 +269,10 @@ async function asked(request: TokenFetch, url: string, headers: Record<string, s
  * Put a new cloud credential to its vendor before it is stored, where a
  * request that cannot change anything exists: Entra and Google sign-ins are
  * exchanged for a token, Azure's deployments are listed (and kept, since they
- * are the models), and a DigitalOcean token lists the models it may call.
- * Bedrock and Snowflake have no such request that a key without extra
- * permissions may make, so they are stored as typed.
+ * are the models), SAP's orchestration deployment is looked up, and a
+ * DigitalOcean, Infomaniak or Databricks token lists the models it may call.
+ * The rest have no such request that a key without extra permissions may make,
+ * so they are stored as typed.
  */
 export async function checkCloudCredential(
     credential: CloudCredential,
@@ -267,9 +306,30 @@ export async function checkCloudCredential(
             if (deployments.length === 0) return { ok: false, reason: "no-deployments" };
             return { ok: true, credential: { ...credential, deployments } };
         }
+        if (credential.provider === "watsonx") {
+            await watsonxToken(credential.apiKey, request);
+            return { ok: true, credential };
+        }
+        if (credential.provider === "sap-ai-core") {
+            await sapDeployment(credential, request);
+            return { ok: true, credential };
+        }
+        if (credential.provider === "databricks" || credential.provider === "infomaniak") {
+            const token = credential.provider === "databricks" ? await databricksToken(credential, request) : credential.token;
+            const url =
+                credential.provider === "databricks"
+                    ? `https://${credential.host}/api/2.0/serving-endpoints`
+                    : `${infomaniakBase(credential.productId)}/models`;
+            const response = await asked(request, url, { authorization: `Bearer ${token}` });
+            if (!response) return { ok: false, reason: "unreachable" };
+            // A 403 is a token that may ask models without being allowed to list them.
+            if (response.status === 401) return { ok: false, reason: "refused" };
+            return { ok: true, credential };
+        }
         return { ok: true, credential };
     } catch (caught) {
         if (caught instanceof CloudTokenError) return { ok: false, reason: caught.reason };
+        if (caught instanceof SapDeploymentError) return { ok: false, reason: "no-orchestration" };
         throw caught;
     }
 }
