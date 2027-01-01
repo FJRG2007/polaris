@@ -5779,7 +5779,9 @@
             "takeTheirs": "Drop my changes",
             "keepMine": "Save mine anyway",
             "revert": "Undo this change",
-            "addToChat": "Add to chat"
+            "addToChat": "Add to chat",
+            "previousChange": "Previous change",
+            "nextChange": "Next change"
         },
         "unsaved": {
             "title": "{count, plural, one {Save this file?} other {Save # files?}}",

@@ -16,7 +16,7 @@ import * as view from "@codemirror/view";
 import * as search from "@codemirror/search";
 import * as commands from "@codemirror/commands";
 import * as language from "@codemirror/language";
-import { unifiedMergeView } from "@codemirror/merge";
+import { goToNextChunk, goToPreviousChunk, unifiedMergeView } from "@codemirror/merge";
 import { languages } from "@codemirror/language-data";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
@@ -160,6 +160,8 @@ export interface CodeEditorProps {
     revertLabel?: string;
     /** A line to show, asked again with a new `turn`. */
     goTo?: { readonly line: number; readonly turn: number } | null;
+    /** The next or previous change of the comparison, asked again with a new `turn`. */
+    chunk?: { readonly step: 1 | -1; readonly turn: number } | null;
     /** The words the find panel uses, in the reader's language. */
     phrases?: Record<string, string>;
     className?: string;
@@ -193,6 +195,7 @@ export default function CodeEditor(props: CodeEditorProps) {
         original,
         revertLabel,
         goTo,
+        chunk,
         phrases,
         className
     } = props;
@@ -225,6 +228,8 @@ export default function CodeEditor(props: CodeEditorProps) {
                         return true;
                     }
                 },
+                // The changes of a comparison; without one these do nothing.
+                { key: "F7", run: goToNextChunk, shift: goToPreviousChunk },
                 ...closeBracketsKeymap,
                 ...search.searchKeymap,
                 ...commands.historyKeymap,
@@ -347,6 +352,13 @@ export default function CodeEditor(props: CodeEditorProps) {
         });
         made.focus();
     }, [goTo]);
+
+    useEffect(() => {
+        const made = editor.current;
+        if (!made || !chunk) return;
+        (chunk.step === 1 ? goToNextChunk : goToPreviousChunk)(made);
+        made.focus();
+    }, [chunk]);
 
     return <div ref={host} dir="ltr" className={cn("min-h-0 flex-1 overflow-hidden", className)} />;
 }

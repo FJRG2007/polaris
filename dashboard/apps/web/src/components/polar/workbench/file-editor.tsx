@@ -19,7 +19,15 @@ import { PaneActions, pickForSession, usePolarPane } from "./pane";
 import * as polls from "@/components/agents/sessions/sessions-polls";
 import * as checkout from "@/components/agents/sessions/checkout-client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FileCode2, GitCompare, MessageSquarePlus, Save, WrapText } from "lucide-react";
+import {
+    ArrowDown,
+    ArrowUp,
+    FileCode2,
+    GitCompare,
+    MessageSquarePlus,
+    Save,
+    WrapText
+} from "lucide-react";
 
 const Lines = () => (
     <div className="space-y-2 p-3" aria-busy>
@@ -89,6 +97,8 @@ export function FileEditor({
     const [problem, setProblem] = useState<checkout.StepProblem | null>(null);
     const [selection, setSelection] = useState<CodeSelection | null>(null);
     const [wrap, setWrap] = useState(false);
+    const [chunk, setChunk] = useState<{ step: 1 | -1; turn: number } | null>(null);
+    const step = (to: 1 | -1) => setChunk((now) => ({ step: to, turn: (now?.turn ?? 0) + 1 }));
     /** The agent's version, beside what was typed, when both changed. */
     const [comparingDisk, setComparingDisk] = useState(false);
     const reading = useRef(0);
@@ -254,6 +264,26 @@ export function FileEditor({
                 >
                     <GitCompare />
                 </button>
+                {original !== null
+                    ? (
+                          [
+                              ["bench.editor.previousChange", ArrowUp, -1, "Shift+F7"],
+                              ["bench.editor.nextChange", ArrowDown, 1, "F7"]
+                          ] as const
+                      ).map(([label, Icon, to, keys]) => (
+                          <button
+                              key={label}
+                              type="button"
+                              className={BUTTON}
+                              aria-label={t(label)}
+                              aria-keyshortcuts={keys}
+                              title={`${t(label)} (${keys})`}
+                              onClick={() => step(to)}
+                          >
+                              <Icon />
+                          </button>
+                      ))
+                    : null}
                 <button
                     type="button"
                     className={BUTTON}
@@ -328,6 +358,7 @@ export function FileEditor({
                 readOnly={!editable}
                 wrap={wrap}
                 goTo={goTo}
+                chunk={chunk}
                 phrases={phrases}
             />
             {selection ? (
