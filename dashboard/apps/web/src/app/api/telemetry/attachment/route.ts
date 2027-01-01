@@ -1,6 +1,7 @@
 // Telemetry: one attachment, downloaded. It is a stranger's file, so it is only
 // ever saved, never shown as anything a browser would run.
 import { z } from "zod";
+import { downloadTicketHeaders } from "@/lib/download-ticket";
 import { readAttachment } from "@/lib/telemetry/attachments";
 import { requireTelemetryReader } from "@/lib/telemetry/reader";
 import { requireProject } from "@/lib/telemetry/project-service";
@@ -25,7 +26,8 @@ export async function GET(request: Request): Promise<Response> {
             "content-type": "application/octet-stream",
             "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`,
             "x-content-type-options": "nosniff",
-            "cache-control": "private, no-store"
+            "cache-control": "private, no-store",
+            ...downloadTicketHeaders(request)
         }
     });
 }
