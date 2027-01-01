@@ -6,6 +6,7 @@
 
 import { z } from "zod";
 import * as shapes from "./shapes";
+import * as trackers from "./tracker-source";
 import { prisma } from "@polaris/db";
 import { read, type Forge } from "@/lib/forges/request";
 import { githubTokenForUser } from "@/lib/github-access";
@@ -101,6 +102,7 @@ export async function issueSources(
         forgeRepoList(userId)
     ]);
     return [
+        ...(await trackers.trackerSources(userId)),
         ...connected
             .filter((repo) => /^[\w.-]+\/[\w.-]+$/.test(repo.repoFullName))
             .map((repo) => ({
@@ -120,6 +122,8 @@ export async function listIssues(
     userId: string,
     input: { source: string; state: shapes.IssueState; q: string; page: number }
 ): Promise<{ source: shapes.IssueSource; items: shapes.Issue[]; more: boolean } | null> {
+    if (input.source.startsWith(trackers.TRACKER_SCHEME))
+        return trackers.listTrackerIssues(userId, input);
     const repo = await repoFor(userId, input.source);
     if (!repo) return null;
     const { host, name } = repo.source;
@@ -165,6 +169,8 @@ export async function readIssueDetail(
     url: string,
     number: number
 ): Promise<{ source: shapes.IssueSource; issue: shapes.IssueDetail } | null> {
+    if (url.startsWith(trackers.TRACKER_SCHEME))
+        return trackers.readTrackerIssue(userId, url, number);
     const repo = await repoFor(userId, url);
     if (!repo) return null;
     const gitlab = repo.source.host === "gitlab";
@@ -191,6 +197,8 @@ export async function changeIssue(
     userId: string,
     change: shapes.IssueChange
 ): Promise<{ number: number } | null> {
+    if (change.source.startsWith(trackers.TRACKER_SCHEME))
+        return trackers.changeTrackerIssue(userId, change);
     const repo = await repoFor(userId, change.source);
     if (!repo) return null;
     const { host } = repo.source;

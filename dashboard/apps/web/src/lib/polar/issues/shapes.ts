@@ -4,8 +4,12 @@
  */
 
 import { z } from "zod";
+import type * as core from "@polaris/core";
 
-export type IssueHost = "github" | "gitlab" | "gitea";
+export type IssueHost = "github" | "gitlab" | "gitea" | "linear" | "jira";
+
+/** A task tracker: read and commented here, the rest done on its own screen. */
+export const isTracker = (host: IssueHost): boolean => host === "linear" || host === "jira";
 
 export interface IssueSource {
     /** The repository's address, which is what a request names it by. */
@@ -19,6 +23,8 @@ export interface IssueSource {
 
 export interface Issue {
     readonly number: number;
+    /** What a tracker calls it ("ENG-12"), where a number is not its name. */
+    readonly ref?: string;
     readonly title: string;
     readonly open: boolean;
     readonly author: string;
@@ -139,6 +145,29 @@ export function commentsFrom(raw: readonly RawComment[]): IssueComment[] {
             body: each.body!.slice(0, BODY_MAX),
             at: each.created_at ?? ""
         }));
+}
+
+/** A tracker's key as the number a request names it by. Stable, and checked
+ *  for a second issue with the same one before anything is done with it. */
+export function refNumber(ref: string): number {
+    let hash = 2_166_136_261;
+    for (const char of ref) hash = Math.imul(hash ^ char.charCodeAt(0), 16_777_619);
+    return ((hash >>> 0) % 2_000_000_000) + 1;
+}
+
+export function issueFromTracker(issue: core.TrackerIssue): Issue {
+    return {
+        number: refNumber(issue.key),
+        ref: issue.key,
+        title: issue.title,
+        open: issue.statusType !== "done" && issue.statusType !== "closed",
+        author: "",
+        labels: issue.status ? [issue.status] : [],
+        assignees: issue.assignee ? [issue.assignee] : [],
+        comments: 0,
+        updatedAt: issue.updatedAt,
+        url: linked(issue.url)
+    };
 }
 
 /** Words only: a qualifier typed here (`repo:`, `OR`) would widen a search past

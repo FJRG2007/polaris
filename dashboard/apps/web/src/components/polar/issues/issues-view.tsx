@@ -24,7 +24,9 @@ const draftKey = (url: string, number: number) => `polar.issues.draft:${url}#${n
 const HOSTS: Record<shapes.IssueHost, string> = {
     github: "GitHub",
     gitlab: "GitLab",
-    gitea: "Gitea"
+    gitea: "Gitea",
+    linear: "Linear",
+    jira: "Jira"
 };
 
 type Failure = "denied" | "missing" | "busy" | "unreachable" | "notConnected" | "offline";
@@ -134,7 +136,7 @@ export function IssuesView() {
                 </div>
                 <ui.Button
                     size="sm"
-                    disabled={!listed?.source.login}
+                    disabled={!listed?.source.login || shapes.isTracker(listed.source.host)}
                     onClick={() => setWriting(true)}
                     className="[@media(pointer:coarse)]:h-11"
                 >
@@ -206,7 +208,7 @@ export function IssuesView() {
                                                         {issue.title}
                                                     </span>
                                                     <span className="block truncate text-xs text-muted-foreground">
-                                                        #{issue.number} {issue.author}
+                                                        {issue.ref ?? `#${issue.number}`} {issue.author}
                                                         {issue.labels.length
                                                             ? ` - ${issue.labels.join(", ")}`
                                                             : ""}
@@ -382,7 +384,11 @@ function Detail({
     };
     const start = new URLSearchParams({
         session: "new",
-        prompt: t("issues.taskPrompt", { number, title: issue.title, url: issue.url })
+        prompt: t("issues.taskPrompt", {
+                number: issue.ref ?? number,
+                title: issue.title,
+                url: issue.url
+            })
     });
     if (host === "github") start.set("repo", name);
 
@@ -396,7 +402,7 @@ function Detail({
                 <h2 className="flex items-start gap-2 text-sm font-semibold">
                     <StateIcon open={issue.open} />
                     <span className="min-w-0 break-words">
-                        {issue.title} <span className="text-muted-foreground">#{number}</span>
+                        {issue.title} <span className="text-muted-foreground">{issue.ref ?? `#${number}`}</span>
                     </span>
                 </h2>
                 <p className="break-words text-xs text-muted-foreground">
@@ -408,7 +414,7 @@ function Detail({
                             {t("issues.startTask")}
                         </Link>
                     </ui.Button>
-                    {login ? (
+                    {login && !shapes.isTracker(host) ? (
                         <ui.Button size="sm" variant="outline" disabled={busy} onClick={toggle}>
                             {t(issue.open ? "issues.close" : "issues.reopen")}
                         </ui.Button>
@@ -423,7 +429,7 @@ function Detail({
                     ) : null}
                 </div>
             </header>
-            {host !== "gitea" && login ? (
+            {host !== "gitea" && !shapes.isTracker(host) && login ? (
                 <form
                     className="flex min-w-0 flex-wrap gap-2"
                     onSubmit={(event) => {

@@ -49,6 +49,14 @@ export interface TrackerClient {
     /** Move an issue to the state that reads as `statusName`, or say why not. */
     setStatus(issue: { id: string; key: string }, statusName: string): Promise<void>;
     comment(issue: { id: string; key: string }, body: string): Promise<void>;
+    /** The first hundred comments, oldest first. */
+    comments(issue: { id: string; key: string }): Promise<TrackerComment[]>;
+}
+
+export interface TrackerComment {
+    readonly author: string;
+    readonly body: string;
+    readonly at: string;
 }
 
 export function trackerClient(credential: TrackerCredential): TrackerClient {
@@ -199,6 +207,26 @@ function linearClient(credential: TrackerCredential): TrackerClient {
             );
         },
 
+        async comments(issue) {
+            const data = (await graphql(
+                "query($id: String!) { issue(id: $id) { comments(first: 100) { nodes { body createdAt user { name } } } } }",
+                { id: issue.id }
+            )) as {
+                issue?: {
+                    comments?: {
+                        nodes?: { body?: unknown; createdAt?: unknown; user?: { name?: unknown } }[];
+                    };
+                };
+            };
+            return (data.issue?.comments?.nodes ?? [])
+                .map((node) => ({
+                    author: str(node.user?.name),
+                    body: str(node.body),
+                    at: str(node.createdAt)
+                }))
+                .sort((a, b) => a.at.localeCompare(b.at));
+        },
+
         async comment(issue, body) {
             await graphql(
                 "mutation($issueId: String!, $body: String!) { commentCreate(input: { issueId: $issueId, body: $body }) { success } }",
@@ -345,6 +373,23 @@ function jiraClient(credential: TrackerCredential): TrackerClient {
             await post(`/issue/${encodeURIComponent(issue.key)}/transitions`, {
                 transition: { id: transition.id }
             });
+        },
+
+        async comments(issue) {
+            const data = (await get(
+                `/issue/${encodeURIComponent(issue.key)}/comment?maxResults=100`
+            )) as {
+                comments?: {
+                    body?: unknown;
+                    created?: unknown;
+                    author?: { displayName?: unknown };
+                }[];
+            };
+            return (data.comments ?? []).map((each) => ({
+                author: str(each.author?.displayName),
+                body: core.flattenRichText(each.body).trim(),
+                at: str(each.created)
+            }));
         },
 
         async comment(issue, body) {
