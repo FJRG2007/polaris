@@ -47,6 +47,8 @@ export function Pawn({
             <g transform={`scale(${size / 50})`}>
                 {glow && <circle className="kit-bob" r="32" fill="#ffffff" opacity="0.65" />}
                 <ellipse cx="2" cy="19" rx="22" ry="9" fill="#000000" opacity="0.3" />
+                {/* A white halo lifts it off any square, however busy the art under it */}
+                <circle r="27" fill="#ffffff" stroke={INK} strokeWidth="2.5" />
                 <circle r="22" fill={PAWN_COLORS[color]} stroke={INK} strokeWidth="3" />
                 {/* The shaded rim and the light on top make it a dome */}
                 <path d="M-20 4 A20.5 20.5 0 0 0 20 4 A24 24 0 0 1 -20 4 Z" fill="#000000" opacity="0.25" />
