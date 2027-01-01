@@ -205,6 +205,51 @@ jobs:
       - run: npm ci
       - run: npm run test:electron:key-store
 
+  # Polar's use of the computer on a real system: the helpers compile and answer,
+  # and on Windows and Linux a test window is clicked and typed into. Real input,
+  # which only a runner may receive (test/native).
+  computer:
+    name: Computer use (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: clients/desktop
+        shell: bash
+    env:
+      POLARIS_NATIVE_PROBE: "1"
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: clients/desktop/package-lock.json
+      - run: npm ci
+
+      - name: macOS helper
+        if: runner.os == 'macOS'
+        run: bash computer-helper/build.sh
+
+      - name: A display, an accessibility bus and a window to use
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth openbox at-spi2-core dbus-x11 libglib2.0-bin python3-gi gir1.2-gtk-3.0
+
+      - name: Use the computer
+        if: runner.os != 'Linux'
+        run: npx vitest run test/native
+
+      - name: Use the computer under X11
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1280x800x24" dbus-run-session -- bash -c 'openbox & sleep 2; npx vitest run test/native'
+
   build:
     if: startsWith(github.ref, 'refs/tags/desktop-v') || github.event_name == 'workflow_dispatch'
     needs: check
@@ -276,6 +321,14 @@ jobs:
         run: |
           [ "$RUNNER_OS" != Linux ] || sudo apt-get install -y musl-tools
           bash vpn-helper/build.sh --test
+
+      # Polar's helper for using a Mac, staged into the app's resources and signed
+      # with the app, so the system's permissions are the app's.
+      - name: macOS computer-use helper
+        if: runner.os == 'macOS'
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: bash computer-helper/build.sh
 
       # The browser extension's native messaging host, staged into the app's
       # resources and signed with the app (forge signs every binary it packs).
