@@ -6762,7 +6762,10 @@
             "secret": "Las contraseñas y claves no se guardan.",
             "offline": "Sin conexión. Prueba otra vez.",
             "gone": "Eso ya se había respondido.",
-            "failed": "No ha funcionado. Prueba otra vez."
+            "failed": "No ha funcionado. Prueba otra vez.",
+            "task": "No puedes cambiar esa tarea, o quien posee el agente no la ve.",
+            "engine": "Ese agente trabaja en un repositorio. Usa Dar a un agente en la tarea.",
+            "given": "Ya está trabajando en esa tarea."
         },
         "runNow": "Ejecutar",
         "resume": "Reanudar",
@@ -6796,7 +6799,8 @@
             "event": "Evento",
             "webhook": "Webhook",
             "check": "Seguimiento",
-            "manual": "A mano"
+            "manual": "A mano",
+            "task": "Tarea"
         },
         "run": {
             "queued": "Por empezar",
@@ -6886,7 +6890,25 @@
             "stoppedBody": "Falló tres veces seguidas."
         },
         "signIn": "Entrar con tu bóveda",
-        "signInHint": "Tu navegador pregunta antes."
+        "signInHint": "Tu navegador pregunta antes.",
+        "give": {
+            "open": "Dar una tarea",
+            "title": "Dar a un agente de Polar",
+            "polar": "Agente Polar",
+            "hint": "Trabaja como tú y responde en la tarea.",
+            "confirm": "Dar tarea",
+            "openTask": "Abrir tarea",
+            "task": "Elige una tarea",
+            "taskSearch": "Buscar tareas",
+            "taskNone": "Ninguna tarea abierta que puedas cambiar.",
+            "agent": "Elige un agente",
+            "agentSearch": "Buscar agentes",
+            "agentNone": "Aún no hay agentes de Polar. Crea uno en Polar."
+        },
+        "taskNotes": {
+            "failed": "No pude terminar esta tarea. Abre el agente para ver qué pasó.",
+            "waiting": "Hay cambios esperando tu aprobación en la página del agente."
+        }
     },
     "machine": {
         "title": "Máquina",

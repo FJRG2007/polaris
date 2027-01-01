@@ -102,6 +102,7 @@ const runView = (run: RunRecord): shared.RunView => ({
     error: run.error,
     threadId: run.threadId,
     sessionId: run.sessionId,
+    taskId: run.taskId,
     createdAt: run.createdAt.toISOString(),
     finishedAt: run.finishedAt?.toISOString() ?? null,
     unread: run.seenAt === null && (run.status === "done" || run.status === "failed")

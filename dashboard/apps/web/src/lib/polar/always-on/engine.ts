@@ -38,7 +38,7 @@ const PROCESS_RUNS = 5;
 const KEPT_RUNS = 200;
 const DAY = 86_400_000;
 
-const BY_HAND = ["message", "manual"];
+const BY_HAND = ["message", "manual", "task"];
 
 export interface Wake {
     agentId: string;
@@ -48,6 +48,8 @@ export interface Wake {
     input?: string;
     /** A thread to carry on in, for a message sent from a chat. */
     threadId?: string | null;
+    /** The task this run was given. */
+    taskId?: string | null;
     dedupeKey?: string | null;
 }
 
@@ -147,6 +149,7 @@ export async function wake(request: Wake, now = new Date()): Promise<WakeResult>
                 status: "queued",
                 notBefore: verdict.notBefore,
                 threadId: request.threadId ?? null,
+                taskId: request.taskId ?? null,
                 dedupeKey: request.dedupeKey ? `${agent.id}:${request.dedupeKey}` : null
             }
         });

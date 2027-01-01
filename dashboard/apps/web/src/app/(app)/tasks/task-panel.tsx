@@ -31,6 +31,7 @@ import { TaskNameField } from "./task-name-field";
 import { usePolarContext } from "@/components/polar/polar-state";
 import { CopyButton } from "@/components/copy-button";
 import { HandToAgent } from "./hand-to-agent";
+import { GiveToPolar } from "./give-to-polar";
 import { TaskReminderButton } from "./task-reminders";
 import type { TaskDetail } from "@/lib/tasks/task-service";
 import type { SpaceContext, TaskRow } from "@/lib/tasks/facts";
@@ -562,6 +563,7 @@ export function TaskPanel({
                                     handing it to a person: a task already says what
                                     needs doing, and retyping it into an agent is
                                     transcription. */}
+                                <GiveToPolar taskId={task.id} />
                                 <HandToAgent
                                     taskId={task.id}
                                     reference={task.reference}

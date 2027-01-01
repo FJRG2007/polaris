@@ -6762,7 +6762,10 @@
             "secret": "Passwords and keys are not kept in memory.",
             "offline": "No connection. Try again.",
             "gone": "That was already answered.",
-            "failed": "That did not work. Try again."
+            "failed": "That did not work. Try again.",
+            "task": "You cannot change that task, or the agent's owner cannot see it.",
+            "engine": "That agent works in a repository. Use Give to agent on the task.",
+            "given": "It is already working on that task."
         },
         "runNow": "Run now",
         "resume": "Resume",
@@ -6796,7 +6799,8 @@
             "event": "Event",
             "webhook": "Webhook",
             "check": "Check back",
-            "manual": "Run now"
+            "manual": "Run now",
+            "task": "Task"
         },
         "run": {
             "queued": "Waiting to start",
@@ -6886,7 +6890,25 @@
             "stoppedBody": "It failed three times in a row."
         },
         "signIn": "Sign in with your vault",
-        "signInHint": "Your browser asks before it does."
+        "signInHint": "Your browser asks before it does.",
+        "give": {
+            "open": "Give a task",
+            "title": "Give to a Polar agent",
+            "polar": "Polar agent",
+            "hint": "It works as you and answers on the task.",
+            "confirm": "Give task",
+            "openTask": "Open task",
+            "task": "Choose a task",
+            "taskSearch": "Search tasks",
+            "taskNone": "No open task you can change.",
+            "agent": "Choose an agent",
+            "agentSearch": "Search agents",
+            "agentNone": "No Polar agent yet. Create one in Polar."
+        },
+        "taskNotes": {
+            "failed": "I could not finish this task. Open the agent to see what happened.",
+            "waiting": "Some changes are waiting for your approval on the agent's page."
+        }
     },
     "machine": {
         "title": "Machine",

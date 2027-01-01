@@ -13,7 +13,7 @@ import {
     normalizeAgentName
 } from "@/lib/polar/agents/shared";
 
-export const RUN_TRIGGERS = ["schedule", "message", "event", "webhook", "check", "manual"] as const;
+export const RUN_TRIGGERS = ["schedule", "message", "event", "webhook", "check", "manual", "task"] as const;
 export type RunTrigger = (typeof RUN_TRIGGERS)[number];
 export const RUN_STATUSES = ["queued", "running", "done", "failed", "skipped"] as const;
 export type RunStatus = (typeof RUN_STATUSES)[number];
@@ -53,6 +53,10 @@ export const EVENTS_MAX = 20;
 export const GRANTS_MAX = 50;
 /** Queued wakes one agent holds; further ones are dropped. */
 export const QUEUE_MAX = 20;
+/** A comment an agent leaves on a task. */
+export const TASK_NOTE_MAX = 4_000;
+/** `Comment.agent` of one: this, then the agent's name. */
+export const AGENT_COMMENT_PREFIX = "agent:";
 
 export const limitsSchema = z.object({
     minIntervalMinutes: z.number().int().min(MIN_INTERVAL_FLOOR).max(1440).default(15),
@@ -170,7 +174,7 @@ export function agentState(agent: {
 /** Triggers a person starts by hand; the pause and the day's limits are about
  *  the others. */
 export function byHand(trigger: string): boolean {
-    return trigger === "message" || trigger === "manual";
+    return trigger === "message" || trigger === "manual" || trigger === "task";
 }
 
 export type Admission =
@@ -236,6 +240,8 @@ export interface RunView {
     error: string | null;
     threadId: string | null;
     sessionId: string | null;
+    /** The task it was given, when it was one. */
+    taskId: string | null;
     createdAt: string;
     finishedAt: string | null;
     unread: boolean;

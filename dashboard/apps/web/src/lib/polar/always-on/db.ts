@@ -55,6 +55,7 @@ export interface RunRecord {
     leaseUntil: Date | null;
     threadId: string | null;
     sessionId: string | null;
+    taskId: string | null;
     summary: string;
     error: string | null;
     costUsd: number;

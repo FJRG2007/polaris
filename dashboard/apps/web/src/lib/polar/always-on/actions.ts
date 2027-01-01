@@ -8,6 +8,7 @@ import { saveNote, deleteNote } from "./memory";
 import { agentForUser } from "./access";
 import { answerApproval } from "./approvals";
 import { INPUT_MAX } from "./shared";
+import { givableTasks, giveTask } from "./tasks";
 
 const actionSchema = z.discriminatedUnion("action", [
     z.object({ action: z.literal("pause") }),
@@ -31,11 +32,13 @@ const actionSchema = z.discriminatedUnion("action", [
     z.object({ action: z.literal("unshare"), principalId: z.string().uuid() }),
     z.object({ action: z.literal("groups") }),
     z.object({ action: z.literal("secret") }),
-    z.object({ action: z.literal("choices") })
+    z.object({ action: z.literal("choices") }),
+    z.object({ action: z.literal("give"), taskId: z.string().uuid() }),
+    z.object({ action: z.literal("tasks"), query: z.string().max(100) })
 ]);
 
 /** The ones that only list what the page offers to pick from. */
-const LOOKS: ReadonlySet<string> = new Set(["groups", "choices"]);
+const LOOKS: ReadonlySet<string> = new Set(["groups", "choices", "tasks"]);
 
 export type ActionResult = { error: string } | Record<string, unknown>;
 
@@ -66,6 +69,13 @@ export async function runAgentAction(
             );
             return "refused" in result ? { error: result.refused } : result;
         }
+        case "give": {
+            const result = await giveTask(userId, agentId, request.taskId);
+            return "refused" in result ? { error: result.refused } : result;
+        }
+        case "tasks":
+            if (!(await agentForUser(userId, agentId))) return { error: "not_found" };
+            return { tasks: await givableTasks(userId, request.query) };
         case "reset":
             return done(await service.resetAgent(userId, agentId));
         case "seen":

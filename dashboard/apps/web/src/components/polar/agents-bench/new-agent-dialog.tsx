@@ -207,6 +207,9 @@ export const ERRORS = [
     "secret",
     "offline",
     "gone",
+    "task",
+    "engine",
+    "given",
     "failed"
 ] as const;
 

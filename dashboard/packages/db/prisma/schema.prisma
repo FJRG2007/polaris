@@ -21536,6 +21536,8 @@ model PolarAgentRun {
     leaseUntil DateTime?
     threadId   String?              @db.Uuid
     sessionId  String?              @db.Uuid
+    // The task it was given (lib/polar/always-on/tasks.ts); Tasks holds the work.
+    taskId     String?              @db.Uuid
     summary    String               @default("")
     error      String?
     costUsd    Float                @default(0)
@@ -21551,6 +21553,7 @@ model PolarAgentRun {
     @@index([agentId, status])
     @@index([status, notBefore])
     @@index([userId, seenAt])
+    @@index([taskId])
 }
 
 // What an agent remembers, apart from the person's own memory. Per person, so

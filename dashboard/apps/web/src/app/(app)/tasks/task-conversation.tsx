@@ -27,7 +27,9 @@
 
 import { FileDropOverlay, FileDropSinkProvider, useFileDropArea } from "@/components/file-drop";
 import * as actions from "./actions";
+import { Bot } from "lucide-react";
 import * as core from "@polaris/core";
+import { AGENT_COMMENT_PREFIX } from "@/lib/polar/always-on/shared";
 import { formatBytes } from "@polaris/core";
 import { Avatar } from "@/components/avatar";
 import { runAction } from "@/lib/run-action";
@@ -235,6 +237,10 @@ export function ActivityStream({
         <div key={comment.id} className={cn("flex gap-2", nested && "ms-8")}>
             {comment.author ? (
                 <Avatar person={comment.author} size={28} />
+            ) : comment.agent?.startsWith(AGENT_COMMENT_PREFIX) ? (
+                <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary ring-1 ring-border">
+                    <Bot className="size-4" aria-hidden />
+                </span>
             ) : comment.agent === "polar" ? (
                 <PolarBotCard>
                     <button
@@ -254,10 +260,16 @@ export function ActivityStream({
                 <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-medium">
                         {comment.author?.name ??
-                            (comment.agent === "polar" ? POLAR_NAME : t("conversation.automation"))}
+                            (comment.agent === "polar"
+                                ? POLAR_NAME
+                                : comment.agent?.startsWith(AGENT_COMMENT_PREFIX)
+                                  ? comment.agent.slice(AGENT_COMMENT_PREFIX.length)
+                                  : t("conversation.automation"))}
                     </span>
                     {/* Not a person: Polar, answering a mention, tagged as a bot is. */}
-                    {!comment.author && comment.agent === "polar" && <PolarBadge />}
+                    {!comment.author &&
+                        (comment.agent === "polar" ||
+                            comment.agent?.startsWith(AGENT_COMMENT_PREFIX)) && <PolarBadge />}
                     <span className="text-xs text-muted-foreground">
                         <RelativeTime iso={comment.createdAt} />
                     </span>

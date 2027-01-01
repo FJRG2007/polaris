@@ -10,7 +10,9 @@ import * as ui from "@polaris/ui";
 import { AgentAvatar } from "./avatar";
 import { STATE_DOT } from "./bench-agents";
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { errorKey } from "./new-agent-dialog";
+import { GiveTaskDialog } from "./give-task-dialog";
 import { AgentSettings } from "./agent-settings";
 import { RelativeTime } from "@/components/relative-time";
 import { usePolarPane } from "@/components/polar/workbench/pane";
@@ -18,7 +20,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ALWAYS_ON_URL, announceChange, request, useLive } from "./api";
 import { NOTE_BODY_MAX, NOTE_NAME_MAX } from "@/lib/polar/always-on/shared";
 import type { AgentDetail, NoteView, RunView } from "@/lib/polar/always-on/shared";
-import { Ellipsis, Pause, Pencil, Play, RotateCcw, Trash2, Zap } from "lucide-react";
+import { Ellipsis, ListChecks, Pause, Pencil, Play, RotateCcw, Trash2, Zap } from "lucide-react";
 
 export type Send = (body: Record<string, unknown>) => Promise<boolean>;
 
@@ -47,6 +49,7 @@ export function AgentPage({ agentId }: { agentId: string }) {
     };
     const [problem, setProblem] = useState<string | null>(null);
     const [confirm, setConfirm] = useState<"reset" | "delete" | null>(null);
+    const [giving, setGiving] = useState(false);
 
     const act = async (method: "POST" | "PATCH" | "DELETE", body?: unknown) => {
         const result = await request(url, method, body);
@@ -117,6 +120,17 @@ export function AgentPage({ agentId }: { agentId: string }) {
                             <Zap className="size-3.5" />
                             {t("alwaysOn.runNow")}
                         </ui.Button>
+                        {agent.engine === "polar" ? (
+                            <ui.Button
+                                size="sm"
+                                variant="outline"
+                                disabled={owner && agent.paused}
+                                onClick={() => setGiving(true)}
+                            >
+                                <ListChecks className="size-3.5" />
+                                {t("alwaysOn.give.open")}
+                            </ui.Button>
+                        ) : null}
                         {owner ? (
                             <ui.Button
                                 size="sm"
@@ -206,6 +220,7 @@ export function AgentPage({ agentId }: { agentId: string }) {
                     </div>
                 ) : null}
             </div>
+            <GiveTaskDialog agentId={agentId} open={giving} onOpenChange={setGiving} />
             <ui.ConfirmDeleteDialog
                 open={confirm !== null}
                 onOpenChange={(open: boolean) => !open && setConfirm(null)}
@@ -299,6 +314,14 @@ function Activity({ agent, send }: { agent: AgentDetail; send: Send }) {
                         className="shrink-0 text-xs text-muted-foreground"
                     />
                 </button>
+                {run.taskId ? (
+                    <Link
+                        href={`/tasks/t/${run.taskId}`}
+                        className="ms-6 inline-flex min-h-6 items-center rounded-sm text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring pointer-coarse:min-h-9"
+                    >
+                        {t("alwaysOn.give.openTask")}
+                    </Link>
+                ) : null}
             </li>
         );
     };
