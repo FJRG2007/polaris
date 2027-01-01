@@ -25,6 +25,10 @@ import { TerminalView, type TerminalTransport } from "./terminal-view";
 const FLOW_HIGH = 512 * 1024;
 const FLOW_LOW = 64 * 1024;
 
+/** Saved commands already typed, so a panel put back on screen does not type one
+ *  again. */
+const ranCommands = new Set<number>();
+
 /** What to attach to: a container on a deploy target, a container on a
  *  Containers connection, a registered server - as the Polaris login, or as root
  *  where that server granted it - or the terminal a coding-agent session is
@@ -250,11 +254,10 @@ export function TerminalPanel({
     // A Retry returns to the session this panel was on, not a fresh one.
     const sessionRef = useRef(resumeId);
     const sendRef = useRef<((data: string) => void) | null>(null);
-    const ran = useRef<number | null>(null);
     useEffect(() => {
-        if (!run || ran.current === run.id || status.kind !== "connected") return;
+        if (!run || ranCommands.has(run.id) || status.kind !== "connected") return;
         if (!sendRef.current) return;
-        ran.current = run.id;
+        ranCommands.add(run.id);
         sendRef.current(`${run.command}\r`);
     }, [run, status.kind]);
     const callbacks = useRef({ onSession, onClosed });
