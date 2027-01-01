@@ -244,7 +244,13 @@
         "exit": "Subir o bajar",
         "padUse": "Subir o bajar"
     },
+    "hudEditor": {
+        "help": "Arrastra cualquier parte del HUD para moverla",
+        "reset": "Restablecer",
+        "done": "Listo"
+    },
     "menu": {
+        "hud": "Mover el HUD",
         "toolbar": "Usar la barra",
         "title": "En pausa",
         "resume": "Seguir",

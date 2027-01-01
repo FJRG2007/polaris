@@ -230,7 +230,7 @@ class Shooter {
         <span style="position:absolute;left:-1px;top:-13px;width:2px;height:7px;background:currentColor;transform-origin:1px 13px;transform:rotate(225deg)"></span>
         <span style="position:absolute;left:-1px;top:-13px;width:2px;height:7px;background:currentColor;transform-origin:1px 13px;transform:rotate(315deg)"></span>
       </div>
-      <div style="position:absolute;right:24px;top:84px;text-align:right;min-width:0;max-width:40vw">
+      <div style="position:absolute;left:24px;top:84px;min-width:0;max-width:40vw">
         <div data-x="stars" style="font-size:22px;letter-spacing:2px"></div>
         <div data-x="standing" style="font-size:16px"></div>
       </div>

@@ -43,6 +43,7 @@ import { buildRoadPaint } from "./road-paint.js";
 import { ThirdPersonControllerManager } from "./controllers.js";
 import { MELEE } from "../../../engine/shooter/combat/melee.js";
 import { createLooseProps } from "./loose-props.js";
+import { createHudLayout } from "../../../engine/shooter/ui/hud-layout.js";
 import { TouchControls } from "../../../engine/shooter/input/touch-controls.js";
 import { GamepadControls } from "../../../engine/shooter/input/gamepad-controls.js";
 import { buttonLabel } from "../../../src/lib/controllers/profiles.ts";
@@ -981,6 +982,7 @@ async function initApp() {
             setInverted: (value) => cameraSystem.setInvertY(value)
         }
     });
+    gameMenu.hudLayout = createHudLayout();
     gamepadControls.callbacks.menu = gameMenu;
     // The menu and the start screen both hold the city still while they are open
     function setPaused(open) {

@@ -1,4 +1,4 @@
-// The combat HUD: health and shield bars at the bottom center, the weapon slots at the bottom right and the damage
+// The combat HUD: health and shield bars at the bottom right, the weapon slots at the bottom center and the damage
 // numbers over what was hit. It draws what hud-state.js and damage-numbers.js say and writes only what changed.
 
 import { SLOTS } from './hud-state.js';
@@ -7,11 +7,11 @@ import { bindings, keyLabel } from '../input/keybindings.js';
 import { RARITIES } from '../combat/loot.js';
 
 const CSS = `
-.shooter-bars{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);width:min(320px,86vw);display:grid;gap:6px}
+.shooter-bars{position:absolute;right:16px;bottom:16px;width:min(280px,86vw);display:grid;gap:6px}
 .shooter-bar{position:relative;height:22px;background:rgba(10,14,20,.6);border-radius:4px;overflow:hidden}
 .shooter-bar>i{position:absolute;inset:0;transform-origin:left;transition:transform .12s linear}
 .shooter-bar>b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
-.shooter-slots{position:absolute;right:16px;bottom:16px;display:flex;gap:6px}
+.shooter-slots{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:6px}
 .shooter-slot{position:relative;width:64px;height:60px;box-sizing:border-box;padding:4px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px;background:rgba(10,14,20,.55);border:2px solid rgba(255,255,255,.18);border-radius:6px;font-size:11px}
 .shooter-slot.on{border-color:#fff;background:rgba(40,60,90,.75);transform:translateY(-4px)}
 .shooter-slot>kbd{position:absolute;left:4px;top:2px;font:inherit;opacity:.7}
@@ -19,20 +19,19 @@ const CSS = `
 .shooter-slot>b{font-variant-numeric:tabular-nums;white-space:nowrap}
 .shooter-number{position:absolute;left:0;top:0;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
 .shooter-reload{position:absolute;left:50%;top:62%;transform:translateX(-50%);white-space:nowrap}
-.shooter-hud [data-x="hint"]{bottom:150px}
-/* Narrower windows: over the slots, and between a game's bottom corner panels (up to 308px a side, then 232px) */
-@media (max-width:1100px){.shooter-bars{bottom:88px;width:min(320px,calc(100vw - 648px))}}
-@media (max-width:820px){.shooter-bars{width:min(320px,calc(100vw - 496px))}}
+.shooter-hud [data-x="hint"]{left:16px!important;transform:none!important;bottom:130px;max-width:min(420px,40vw)!important;text-align:left!important}
+/* Narrower windows: the bars over the slots */
+@media (max-width:900px){.shooter-bars{bottom:88px}}
 @media (max-width:620px){
-  .shooter-bars{bottom:142px;width:min(320px,86vw)}
+  .shooter-bars{right:8px;bottom:142px}
   .shooter-hud [data-x="hint"]{bottom:206px}
-  .shooter-slots{right:8px;gap:4px}
+  .shooter-slots{gap:4px}
   .shooter-slot{width:54px}
 }
 /* Touch: the bars and the slot in hand side by side, under the panels at the top right */
 body.touch-enabled .shooter-hud{--bars:min(220px,48vw);--top:calc(max(var(--edge,16px),env(safe-area-inset-top)) + 146px)}
-body.touch-enabled .shooter-bars{left:calc(50% - 35px);top:var(--top);bottom:auto;width:var(--bars)}
-body.touch-enabled .shooter-slots{left:calc(50% - 29px + var(--bars) / 2);right:auto;top:var(--top);bottom:auto}
+body.touch-enabled .shooter-bars{left:calc(50% - 35px);right:auto;top:var(--top);bottom:auto;width:var(--bars);transform:translateX(-50%)}
+body.touch-enabled .shooter-slots{left:calc(50% - 29px + var(--bars) / 2);right:auto;top:var(--top);bottom:auto;transform:none}
 body.touch-enabled .shooter-slot{width:64px}
 body.touch-enabled .shooter-slot:not(.on){display:none}
 @media (max-width:360px){body.touch-enabled .shooter-hud{--top:calc(max(var(--edge,16px),env(safe-area-inset-top)) + 198px)}}

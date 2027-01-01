@@ -244,7 +244,13 @@
         "exit": "Get in or out",
         "padUse": "Get in or out"
     },
+    "hudEditor": {
+        "help": "Drag any part of the HUD to move it",
+        "reset": "Reset",
+        "done": "Done"
+    },
     "menu": {
+        "hud": "Move HUD",
         "toolbar": "Use the toolbar",
         "title": "Paused",
         "resume": "Resume",

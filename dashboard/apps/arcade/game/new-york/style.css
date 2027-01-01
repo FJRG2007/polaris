@@ -350,6 +350,10 @@ body::after {
 .hud-top-right {
   top: var(--edge);
   right: var(--edge);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
 }
 
 .hud-bottom-left {
@@ -361,27 +365,17 @@ body::after {
   gap: 10px;
 }
 
-.hud-bottom-center {
-  left: 50%;
-  bottom: var(--edge);
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-}
-
 .hud-bottom-right {
   right: var(--edge);
   bottom: var(--edge);
 }
 
-/* Armed, the panels step up over the combat HUD's bars and weapon slots (engine/shooter/ui/combat-hud.js) */
-body.shooter-armed .hud-bottom-center { bottom: calc(var(--edge) + 68px); }
+/* Armed, the speed panel steps up over the health bars at the bottom right (engine/shooter/ui/combat-hud.js) */
 body.shooter-armed:not(.touch-enabled) .hud-bottom-right { bottom: calc(var(--edge) + 72px); }
 
-@media (max-width: 1100px) {
-  body.shooter-armed:not(.touch-enabled) .hud-bottom-center { bottom: calc(var(--edge) + 140px); }
+@media (max-width: 900px) {
+  /* The bars move up over the weapon slots, and the speed panel over both */
+  body.shooter-armed:not(.touch-enabled) .hud-bottom-right { bottom: calc(var(--edge) + 142px); }
 }
 
 /* Clean view [H]: everything but the toggle itself steps out of the way */
@@ -390,10 +384,12 @@ body.hud-minimized::after {
   opacity: 0;
 }
 
-body.hud-minimized .hud:not(.hud-top-right) {
+body.hud-minimized .hud:not(.hud-top-right),
+body.hud-minimized .radar {
   opacity: 0;
 }
 
+body.hud-minimized .radar,
 body.hud-minimized .hud:not(.hud-top-right),
 body.hud-minimized .hud:not(.hud-top-right) > * {
   pointer-events: none;
@@ -402,7 +398,6 @@ body.hud-minimized .hud:not(.hud-top-right) > * {
 body.hud-minimized .hud-top-left { transform: translateY(-10px); }
 body.hud-minimized .hud-bottom-left,
 body.hud-minimized .hud-bottom-right { transform: translateY(12px); }
-body.hud-minimized .hud-bottom-center { transform: translate(-50%, 12px); }
 
 body.hud-minimized .toolbar > :not(#btn-toggle-hud) {
   display: none;
@@ -809,9 +804,10 @@ body.hud-minimized .icon-show {
 .controls-hint {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 6px 16px;
-  max-width: 600px;
+  /* Stops short of the weapon slots at the bottom center */
+  max-width: min(600px, calc(50vw - 200px));
   font-size: 12px;
   font-weight: 500;
   color: rgba(255, 255, 255, 0.88);
@@ -1403,7 +1399,6 @@ body.touch-enabled .time-btn,
 body.touch-enabled .time-btn.active { height: 44px; min-width: 44px; padding: 0 8px; gap: 0; }
 body.touch-enabled .tool-btn { min-width: 44px; min-height: 44px; }
 body.touch-enabled .tool-label { display: none; }
-body.touch-enabled .hud-bottom-center { bottom: max(var(--edge), env(safe-area-inset-bottom)); }
 body.touch-enabled .hud-bottom-right { top: calc(max(var(--edge), env(safe-area-inset-top)) + 62px); right: max(var(--edge), env(safe-area-inset-right)); bottom: auto; }
 body.touch-enabled .cluster { width: 230px; }
 body.touch-enabled .camera-switch { border: 0; }
