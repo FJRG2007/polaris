@@ -82,7 +82,6 @@ export async function policiesForPool(poolId: string): Promise<Map<string, Runne
     return new Map(rows.map((row) => [row.key, policyOf(row)]));
 }
 
-/** The policy for one repository of one pool. */
 /** The runners waiting for a job that were started before their repository's rules
  *  last changed. A runner is given the rules when it starts, so it holds the old ones. */
 export function onOldRules<T extends { state: string; startedAt: Date; targetOwner: string; targetRepo: string | null }>(
@@ -96,6 +95,7 @@ export function onOldRules<T extends { state: string; startedAt: Date; targetOwn
     });
 }
 
+/** The policy for one repository of one pool. */
 export async function policyFor(poolId: string, key: string): Promise<RunnerRepoPolicy> {
     const row = await prisma.runnerRepoConfig.findUnique({ where: { poolId_key: { poolId, key } } });
     return policyOf(row);

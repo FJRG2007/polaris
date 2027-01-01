@@ -19,6 +19,7 @@ const machine = vi.hoisted(() => ({
 const db = vi.hoisted(() => ({
     runnerPool: { findMany: vi.fn(), update: vi.fn(async () => ({})) },
     runnerPoolTarget: { findMany: vi.fn(async () => []), update: vi.fn() },
+    runnerRepoConfig: { findMany: vi.fn(async () => []) },
     runnerJob: { update: vi.fn(), findMany: vi.fn(async () => []), create: vi.fn(async () => ({ id: "new" })) }
 }));
 const github = vi.hoisted(() => ({
@@ -48,6 +49,7 @@ vi.mock("@/lib/runners/runner-usage", () => ({ poolUsage: async () => [], usageF
 vi.mock("@/lib/runners/runner-release", () => ({ resolveRunnerRelease: vi.fn(), runnerPlatform: () => "linux-x64" }));
 vi.mock("@/lib/runners/runner-demand", () => ({ describeDropped: () => null, markServed: vi.fn(), refreshDemand: vi.fn() }));
 vi.mock("@/lib/runners/runner-repo-config", () => ({
+    onOldRules: () => [],
     policiesForPool: async () => new Map(),
     policyFor: async () => ({}),
     refreshRepoSafety: async () => undefined,
