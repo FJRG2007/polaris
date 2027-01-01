@@ -18,6 +18,7 @@ import {
 } from "@/lib/polar/notice-choice";
 
 const PATH = "/api/polar/preferences";
+const UNSET = "unset";
 
 export function PolarNoticesCard() {
     const t = useTranslations("accountNotifications");
@@ -60,12 +61,20 @@ export function PolarNoticesCard() {
                         <span className="min-w-0 flex-1 text-sm">{t(`polarNotices.kinds.${kind}`)}</span>
                         <div className="w-full sm:w-64">
                             <Select
-                                value={notices[kind] ?? "background"}
-                                onValueChange={(choice) => void choose(kind, choice as PolarNoticeChoice)}
-                                options={POLAR_NOTICE_CHOICES.map((choice) => ({
-                                    value: choice,
-                                    label: t(`polarNotices.choices.${choice}`)
-                                }))}
+                                value={notices[kind] ?? UNSET}
+                                onValueChange={(choice) =>
+                                    choice !== UNSET && void choose(kind, choice as PolarNoticeChoice)
+                                }
+                                options={[
+                                    // Never chosen: quiet only for the page the alert opens.
+                                    ...(notices[kind]
+                                        ? []
+                                        : [{ value: UNSET, label: t("polarNotices.choices.unset") }]),
+                                    ...POLAR_NOTICE_CHOICES.map((choice) => ({
+                                        value: choice,
+                                        label: t(`polarNotices.choices.${choice}`)
+                                    }))
+                                ]}
                                 aria-label={t(`polarNotices.kinds.${kind}`)}
                             />
                         </div>

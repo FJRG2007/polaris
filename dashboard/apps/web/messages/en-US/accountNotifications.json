@@ -949,7 +949,8 @@
         "choices": {
             "never": "Never",
             "background": "When Polar is not in front",
-            "always": "Always"
+            "always": "Always",
+            "unset": "When that page is not open"
         }
     }
 }
