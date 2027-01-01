@@ -14,6 +14,7 @@
  * screens that sweep them lazily.
  */
 
+import { sweepShares } from "@/lib/agents/machine/share";
 import { sweepSavedMachines } from "@/lib/agents/machine/saved";
 import { sweepMachineLimits } from "@/lib/agents/machine/limit";
 import { sweepIdleMachines } from "@/lib/agents/machine/pause";
@@ -1679,6 +1680,7 @@ async function sweepAgentLeftovers(): Promise<void> {
     await sweepIdleMachines().catch(() => 0);
     await sweepMachineLimits().catch(() => 0);
     await sweepSavedMachines().catch(() => undefined);
+    await sweepShares().catch(() => undefined);
     await sweepExpiredSignins().catch(() => 0);
     // Server runs whose container stopped, closed with what their log says,
     // then the waiting ones started into the slots that freed - also when no

@@ -42,6 +42,17 @@ export interface SavedMachineRow {
     createdAt: Date;
 }
 
+export interface PreviewShareRow {
+    id: string;
+    sessionId: string;
+    ownerId: string;
+    port: number;
+    tokenHash: string;
+    passwordHash: string | null;
+    expiresAt: Date | null;
+    createdAt: Date;
+}
+
 // The arguments are Prisma's own; only the rows are stated.
 type Args = Record<string, unknown>;
 export interface Table<Row> {
@@ -60,6 +71,7 @@ export interface MachineDb {
     agentMachine: Table<MachineRow>;
     agentEnvironmentMachine: Table<EnvironmentMachineRow>;
     agentSavedMachine: Table<SavedMachineRow>;
+    agentPreviewShare: Table<PreviewShareRow>;
 }
 
 export const machineDb = (): MachineDb => prisma as unknown as MachineDb;

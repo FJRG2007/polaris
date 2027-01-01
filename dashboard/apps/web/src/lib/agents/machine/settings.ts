@@ -8,6 +8,13 @@ import { getSetting } from "@/lib/setting-store";
 export const IDLE_PAUSE_KEY = "agents.machines.idlePauseMinutes";
 export const SAVED_PER_PERSON_KEY = "agents.machines.savedPerPerson";
 
+export const SHARED_PREVIEWS_KEY = "agents.machines.sharedPreviews";
+
+/** On until an administrator says "off". */
+export async function sharedPreviewsOn(): Promise<boolean> {
+    return (await getSetting(SHARED_PREVIEWS_KEY).catch(() => null)) !== "off";
+}
+
 /** Off until somebody chooses a time: a machine may be serving something its
  *  session shows no sign of. */
 export const DEFAULT_IDLE_PAUSE_MINUTES = 0;

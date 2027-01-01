@@ -6677,7 +6677,11 @@
             "duplicate": "You already have one with that name.",
             "noSaved": "That saved machine is not there anymore.",
             "elsewhere": "It was saved on another server.",
-            "noRepo": "Only a session on a repository can be copied."
+            "noRepo": "Only a session on a repository can be copied.",
+            "shareOff": "Sharing previews is turned off.",
+            "sharePort": "Nothing is listening on that port.",
+            "shareFull": "This session has as many links as allowed. Stop one first.",
+            "noShare": "That link is not there anymore."
         },
         "banner": "This machine is paused. Everything is kept.",
         "environment": {
@@ -6724,6 +6728,42 @@
             "title": "Machine console",
             "hint": "What the machine printed while starting and running its setup script.",
             "empty": "Nothing printed yet."
+        },
+        "share": {
+            "open": "Share a port",
+            "title": "Share a port",
+            "hint": "Anyone with the link can use that port while the session runs. Nothing else in Polaris.",
+            "choosePort": "Port",
+            "port": "Port {port}",
+            "duration": "How long",
+            "hours": {
+                "h1": "1 hour",
+                "h24": "1 day",
+                "h168": "7 days",
+                "h0": "Until I stop it"
+            },
+            "password": "Password",
+            "passwordOptional": "Password (optional)",
+            "short": "At least {count} characters.",
+            "make": "Create link",
+            "link": "Link",
+            "once": "Copy it now: it is not shown again.",
+            "until": "Until {date}",
+            "untilStopped": "Until stopped",
+            "stop": "Stop",
+            "visitor": {
+                "title": "Shared preview",
+                "open": "Open",
+                "wrong": "That is not the password.",
+                "tooMany": "Too many tries. Wait a few minutes.",
+                "unavailable": "This link is not available.",
+                "paused": "This preview is paused for now.",
+                "down": "Nothing is answering right now. Try again."
+            }
+        },
+        "pick": {
+            "label": "Starting machine",
+            "standard": "Standard setup"
         }
     },
     "localEngine": {

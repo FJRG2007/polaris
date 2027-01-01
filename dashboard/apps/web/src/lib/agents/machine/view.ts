@@ -11,6 +11,8 @@ import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { SIZE_CHOICES } from "./size";
 import { sessionShape } from "./shape";
+import { sharedPreviewsOn } from "./settings";
+import { listShares, type ShareView } from "./share";
 import type { Shape, SizeChoice } from "./size";
 import { containerPorts } from "../session-ports";
 import { sessionLimits } from "../session-capacity";
@@ -37,6 +39,8 @@ export interface MachineView {
     readonly diskBytes: number | null;
     readonly runningSeconds: number | null;
     readonly ports: readonly MachinePort[];
+    /** Links handed to other people, and whether a new one may be made. */
+    readonly sharing: { readonly allowed: boolean; readonly links: readonly ShareView[] };
     readonly can: { readonly pause: boolean; readonly resize: boolean; readonly save: boolean };
 }
 
@@ -122,6 +126,7 @@ export async function machineView(sessionId: string, now = new Date()): Promise<
     ]);
     const size = (SIZE_CHOICES as readonly string[]).includes(own?.size ?? "") ? (own?.size as SizeChoice) : "";
     const base = previewBase(sessionId);
+    const [allowed, links] = await Promise.all([sharedPreviewsOn(), listShares(sessionId, now)]);
     return {
         kind: "machine",
         machine: {
@@ -141,6 +146,7 @@ export async function machineView(sessionId: string, now = new Date()): Promise<
                 preview?.kind === "ports"
                     ? preview.open.slice(0, 50).map((port) => ({ port, href: `${base}/${port}/` }))
                     : [],
+            sharing: { allowed, links },
             can: {
                 pause: supported && !over && seen.state !== "stopped",
                 resize: supported && !over && seen.state !== "stopped",
