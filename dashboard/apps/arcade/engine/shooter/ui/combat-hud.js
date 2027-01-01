@@ -58,7 +58,7 @@ function write(el, text) {
 class CombatHud {
   /** @param {HTMLElement} root the shooter's HUD layer @param {{ health: string }} colors */
   constructor(root, colors) {
-    make('style', '', root).textContent = CSS;
+    make('style', '', root).textContent = `${CSS}\n.shooter-bar[hidden] { display: none; }`;
     const bars = make('div', 'shooter-bars', root);
     this.bars = Object.fromEntries([['shield', '#38bdf8'], ['health', colors.health]].map(([name, color]) => {
       const el = make('div', 'shooter-bar', bars);
@@ -75,6 +75,16 @@ class CombatHud {
       const el = make('div', 'shooter-slot', slots);
       return { el, key: make('kbd', '', el), name: make('span', '', el), ammo: make('b', '', el) };
     });
+    const car = make('div', 'shooter-bar', bars);
+    car.dataset.bar = 'vehicle';
+    car.setAttribute('role', 'meter');
+    car.setAttribute('aria-valuemin', '0');
+    car.setAttribute('aria-valuemax', '100');
+    car.hidden = true;
+    const fill = make('i', '', car);
+    this.vehicle = { el: car, fill, label: make('b', '', car) };
+    this.vehicleBars = make('div', '', root);
+    this.vehicleBars.setAttribute('aria-hidden', 'true');
     this.reload = make('div', 'shooter-reload', root);
     this.numbers = make('div', '', root);
     this.numbers.setAttribute('aria-hidden', 'true');
@@ -103,6 +113,35 @@ class CombatHud {
       write(view.ammo, !slot.id ? '' : slot.reloading ? '...' : ammo);
     });
     write(this.reload, state.slots.some((slot) => slot.selected && slot.reloading) ? t('shooter.reloading') : '');
+  }
+
+  /** The health of the vehicle being driven, 0..1, or null on foot. */
+  renderVehicle(ratio) {
+    const { el, fill, label } = this.vehicle;
+    el.hidden = ratio === null;
+    if (ratio === null) return;
+    const value = Math.ceil(ratio * 100);
+    fill.style.transform = `scaleX(${ratio})`;
+    fill.style.background = ratio < 0.35 ? '#ef4444' : '#f59e0b';
+    el.setAttribute('aria-label', t('shooter.vehicle'));
+    el.setAttribute('aria-valuenow', String(value));
+    write(label, `${t('shooter.vehicle')} ${formatNumber(value)}%`);
+  }
+
+  /** A small bar over each damaged vehicle nearby: { x, y, z, ratio }. */
+  renderVehicleBars(list, project) {
+    while (this.vehicleBars.children.length < list.length) {
+      const bar = make('div', '', this.vehicleBars);
+      bar.style.cssText = 'position:fixed;left:0;top:0;width:52px;height:5px;background:#0009;border-radius:3px;pointer-events:none';
+      make('i', '', bar).style.cssText = 'display:block;height:100%;background:#f59e0b;border-radius:3px;transform-origin:left';
+    }
+    [...this.vehicleBars.children].forEach((bar, i) => {
+      const at = list[i] && project(list[i]);
+      bar.hidden = !at;
+      if (!at) return;
+      bar.style.transform = `translate(${at.x - 26}px, ${at.y}px)`;
+      bar.firstChild.style.transform = `scaleX(${list[i].ratio})`;
+    });
   }
 
   /**

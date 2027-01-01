@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { hurtVehicle, impactDamage } from '../vehicles/damage.js';
 import { CHARACTERS } from '../combat/define-weapons.js';
 import { isTypingInField } from '../dom.js';
 import { PersonCrowd, PersonRig } from '../characters/pedestrians.js';
@@ -730,7 +731,11 @@ class PlayerController {
       if (!buildingContact(c, pos.x, pos.y, pos.z, body, contact)) continue;
       pos.x += contact.nx * contact.depth;
       pos.z += contact.nz * contact.depth;
-      if (carEntity) carEntity.speed *= 0.6;
+      if (carEntity) {
+        const into = -((sinH * carEntity.speed + (carEntity.vx || 0)) * contact.nx + (cosH * carEntity.speed + (carEntity.vz || 0)) * contact.nz);
+        hurtVehicle(carEntity, impactDamage(into));
+        carEntity.speed *= 0.6;
+      }
     }
     let gx = pos.x;
     let gz = pos.z;
@@ -756,6 +761,7 @@ class PlayerController {
           const totalVz = cosH * carEntity.speed + (carEntity.vz || 0);
           const vn = -(totalVx * nx + totalVz * nz);
           if (vn > 0.5) {
+            hurtVehicle(carEntity, impactDamage(vn));
             const headOn = Math.abs(sinH * nx + cosH * nz);
             const sideDot = cosH * nx - sinH * nz;
             carEntity.vx = (carEntity.vx || 0) + nx * vn * 0.42;

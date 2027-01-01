@@ -26,6 +26,8 @@ import { CombatFeedback } from './combat-feedback.js';
 import { MELEE, knockPose, meleeTarget } from './melee.js';
 import { WeaponAudio } from '../audio/weapon-audio.js';
 import { ramHit } from '../vehicles/ramming.js';
+import { VEHICLE_HEALTH, burn, conditionOf, hurtVehicle, stageOf } from '../vehicles/damage.js';
+import { createDamageFx } from '../vehicles/damage-fx.js';
 import { PersonCrowd, PersonRig } from '../characters/pedestrians.js';
 
 // js/shooter.js
@@ -245,6 +247,7 @@ class Shooter {
     this.hudRoot = hud;
     this.hud.stars.style.color = this.theme.hud.stars;
     this.combatHud = new CombatHud(hud, this.theme.hud);
+    this.damageFx = createDamageFx(this.scene);
     this.hud.hint.textContent = t('shooter.hint');
     this.hud.look.textContent = t('shooter.lookHint');
     this.hintUntil = 12;
@@ -271,6 +274,8 @@ class Shooter {
     this.combatHud.render(hudState({
       vitals: this.vitals, order: this.order, inventory: this.inventory, current: this.unarmed ? null : this.current, time: this.time
     }));
+    const driven = this.controllerManager.activeMode === 'car' ? this.controllerManager.entities?.car : null;
+    this.combatHud.renderVehicle(driven ? conditionOf(driven) / VEHICLE_HEALTH : null);
     this.renderDamageNumbers();
     this.hud.cross.style.display = this.unarmed ? 'none' : '';
     this.renderCrosshair(state);
@@ -296,6 +301,42 @@ class Shooter {
     const camera = this.cameraSystem.camera;
     this.combatHud.renderNumbers(liveDamageNumbers(this.damageNumbers, this.time),
       (n) => screenPoint(n, camera, window.innerWidth, window.innerHeight, _screen));
+  }
+
+  /** Damaged vehicles around smoke, burn and blow up, each with its health over it. */
+  updateVehicles(dt, player) {
+    const controller = this.controllerManager;
+    const driven = controller.activeMode === 'car' ? controller.entities?.car : null;
+    const around = this.vehiclesAround();
+    if (driven) {
+      const { x, y, z } = driven.position;
+      around.push({
+        x, y, z, ref: driven,
+        wreck: () => {
+          controller.setMode('person', { follow: true });
+          controller.fleet?.respawn('car');
+        }
+      });
+    }
+    const bars = [];
+    for (const vehicle of around) {
+      const { ref, x, y, z } = vehicle;
+      if (!ref || conditionOf(ref) >= VEHICLE_HEALTH) continue;
+      if (burn(ref, dt)) {
+        vehicle.wreck?.();
+        this.damageFx.blast(x, y, z);
+        const distance = Math.hypot(player.x - x, player.z - z);
+        if (ref === driven || distance < 6) this.hurtPlayer(ref === driven ? 60 : Math.round(60 * (1 - distance / 6)), { x, z });
+        for (const target of this.civilians?.targets({ x, z }, 5) ?? []) this.civilians.hurt(target.person, 100, { x, z });
+        continue;
+      }
+      const stage = stageOf(ref);
+      if (stage !== 'ok') this.damageFx.smoulder(x, y, z, stage);
+      if (ref !== driven && Math.hypot(player.x - x, player.z - z) < 30) bars.push({ x, y: y + 2, z, ratio: conditionOf(ref) / VEHICLE_HEALTH });
+    }
+    this.damageFx.update(dt);
+    const camera = this.cameraSystem.camera;
+    this.combatHud.renderVehicleBars(bars, (n) => screenPoint(n, camera, window.innerWidth, window.innerHeight, _screen));
   }
 
   /** The player's health, the shield not counted. */
@@ -869,6 +910,7 @@ class Shooter {
       const hit = resolveShot(_start, _dir, weapon.range, this.near, targets, vehicles);
       _end.set(hit.point.x, hit.point.y, hit.point.z);
       const mark = hit.kind === 'target' ? undefined : this.worldImpact(hit, _start, _dir, _end, player.y);
+      if (hit.vehicle?.ref) hurtVehicle(hit.vehicle.ref, Math.max(1, Math.round(damageAt(weapon, hit.distance, 'body') / 5)));
       // What the round struck, for a game or a later effect to react to
       if (hit.kind !== 'target') this.onImpact?.(_end, mark?.surface ?? this.controllerManager.world?.surfaceAt?.(_end.x, _end.z));
       this.emitRound(weapon, _muzzle, _end, { own: true, ...mark });
@@ -1349,6 +1391,7 @@ class Shooter {
     }
     this.updateCrew(dt, player, this.controllerManager.activeMode === 'car');
     this.keepApart(player);
+    this.updateVehicles(dt, player);
     this.poseCrew(dt, player);
 
     camera.getWorldDirection(_forward);

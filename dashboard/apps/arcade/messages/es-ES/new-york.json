@@ -324,6 +324,7 @@
         "tvRemote": "Mando TV"
     },
     "shooter": {
+        "vehicle": "Vehículo",
         "hint": "Clic derecho para apuntar, izquierdo para disparar, R recarga, rueda o 1-4 cambia de arma (otra vez para usar los puños)",
         "health": "Salud",
         "shield": "Escudo",

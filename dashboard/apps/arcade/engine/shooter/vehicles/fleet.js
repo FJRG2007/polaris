@@ -137,7 +137,8 @@ class VehicleFleet {
     const source = target.spot ?? target.traffic;
     if (controller.world.vehicles[mode].createParked) {
       this.dropped.push(this._add({
-        mode, x: entity.position.x, y: entity.position.y, z: entity.position.z, heading: entity.heading, look: entity.look
+        mode, x: entity.position.x, y: entity.position.y, z: entity.position.z, heading: entity.heading, look: entity.look,
+        condition: entity.condition
       }));
       // Bounded: the one left furthest away goes first
       if (this.dropped.length > MAX_DROPPED) {
@@ -145,6 +146,7 @@ class VehicleFleet {
         this._remove(this.dropped.reduce((a, b) => (away(b) > away(a) ? b : a)));
       }
     }
+    entity.condition = (target.spot ?? target.traffic?.ref)?.condition;
     if (target.spot) this._remove(target.spot);
     else this.traffic.take(target.traffic.ref);
     controller.moveBody(mode, source.x, source.z, source.heading);
@@ -221,16 +223,25 @@ class VehicleFleet {
    */
   targets(x, z, reach) {
     const out = [];
-    const add = ({ mode, x: bx, y, z: bz, heading, look }) => {
+    // `ref` carries the vehicle's condition, `wreck` takes it off the map
+    const add = ({ mode, x: bx, y, z: bz, heading, look }, ref, wreck) => {
       const vehicle = this.controller.world.vehicles[mode];
       if (!vehicle || vehicle.kind === 'bike' || Math.hypot(bx - x, bz - z) > reach) return;
       const hull = vehicle.hull?.(look) ?? (vehicle.kind === 'heli' ? HELI_HULL : undefined);
-      out.push({ x: bx, y: y ?? this.controller.getGroundHeight(bx, bz), z: bz, heading, hull });
+      out.push({ x: bx, y: y ?? this.controller.getGroundHeight(bx, bz), z: bz, heading, hull, ref, wreck });
     };
-    for (const spot of this.visible) add(spot);
-    for (const parked of this.parkedBodies()) add({ ...parked, look: parked.body.look });
-    for (const car of this.traffic?.around?.(x, z, reach) ?? []) add({ mode: 'car', y: 0, ...car });
+    for (const spot of this.visible) add(spot, spot, () => this._remove(spot));
+    for (const parked of this.parkedBodies()) add({ ...parked, look: parked.body.look }, parked.body, () => this.respawn(parked.mode));
+    for (const car of this.traffic?.around?.(x, z, reach) ?? []) add({ mode: 'car', y: 0, ...car }, car.ref, () => this.traffic.take(car.ref));
     return out;
+  }
+
+  /** The player's own body of a kind that was wrecked, whole again where it first stood. */
+  respawn(mode) {
+    const body = this.controller.entities[mode];
+    body.condition = undefined;
+    const spawn = body._spawn;
+    if (spawn) this.controller.moveBody(mode, spawn.x, spawn.z, spawn.heading ?? 0);
   }
 
   /** The vehicles the player has left on the ground, for traffic to stop for: { x, z, heading, halfL, halfW }. */
