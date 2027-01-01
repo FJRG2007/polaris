@@ -8,6 +8,7 @@
 
 import { GameLobby } from "@/app/(app)/chat/game-lobby";
 import { Messages } from "@/components/i18n/messages";
+import { requirePermission } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,7 @@ export default async function GamesLobbyPage({
 }: {
     params: Promise<{ sessionId: string }>;
 }) {
+    await requirePermission("arcade.open");
     const { sessionId } = await params;
     return (
         <Messages namespaces={["chat", "components"]}>

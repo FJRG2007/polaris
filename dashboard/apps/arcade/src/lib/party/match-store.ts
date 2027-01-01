@@ -101,6 +101,9 @@ interface Listener {
 
 interface Entry {
     readonly code: string;
+    /** Whether somebody may join: false for one person's own match against the
+     *  computer, opened by someone who may not play with others. */
+    readonly shared: boolean;
     readonly ownerId: string;
     readonly hostToken: string;
     /** The host's place for a screen that only shows the match (a TV): it runs
@@ -533,6 +536,8 @@ export function openMatch(options: {
     color?: ColorWish;
     /** The computer takes every other seat at once: one person's own match. */
     computer?: { level: Level; name: string };
+    /** Whether a person who arrives may take the computer's seat. */
+    shared?: boolean;
     /** A level of the Twin cards path, which the opener plays alone. */
     level?: number;
     record?: MatchRecorder;
@@ -551,6 +556,8 @@ export function openMatch(options: {
         hostToken: token(),
         screenToken: token(),
         guests: options.guests,
+        // Only a match opened against the computer is anybody's own
+        shared: options.computer === undefined || (options.shared ?? false),
         // A drawing game's lines pass through here, where the word is kept out of them
         rooms:
             options.guests || engine.isAsking(options.kind) || options.kind === "draw"
@@ -667,7 +674,8 @@ export function joinByCode(
     const entry = matches.get(code);
     if (!entry) return "missing";
     const id = token();
-    const next = engine.joinMatch(entry.match, { id, name });
+    // One person's own match against the computer stays theirs
+    const next = entry.shared ? engine.joinMatch(entry.match, { id, name }) : null;
     if (!next) {
         const lower = name.toLocaleLowerCase();
         return entry.match.players.some((each) => each.name.toLocaleLowerCase() === lower)

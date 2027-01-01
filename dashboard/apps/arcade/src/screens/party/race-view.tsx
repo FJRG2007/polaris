@@ -73,7 +73,7 @@ function Race({ view, send, shared, race }: MatchProps & { race: RaceState }) {
     useEffect(() => {
         const onKey = (event: KeyboardEvent) => {
             if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-            const target = event.target as HTMLElement | null;
+            const target = event.target instanceof Element ? event.target : null;
             if (target?.closest("input, textarea, select, [contenteditable='true'], button, [role='dialog']"))
                 return;
             if (canRoll && (event.key === " " || event.key === "Enter")) {

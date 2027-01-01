@@ -110,6 +110,9 @@ export async function POST(request: Request): Promise<Response> {
         playAs: body.play || alone ? (name.success ? name.data : "1") : null,
         rooms: alone ? undefined : matchRooms,
         computer: alone ? body.computer : undefined,
+        // Somebody who arrives may take the computer's seat only where the
+        // opener may play with others at all
+        shared: alone && !level && (await host.session.sessionCan(user, "arcade.calls")),
         level,
         rules
     });
