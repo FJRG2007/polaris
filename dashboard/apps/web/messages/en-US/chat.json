@@ -2411,7 +2411,6 @@
         "start": "Start",
         "join": "Join",
         "leave": "Leave",
-        "oneAtATime": "Another game is running in this call.",
         "started": "{name} started {game}",
         "someone": "Someone",
         "someGame": "a game",

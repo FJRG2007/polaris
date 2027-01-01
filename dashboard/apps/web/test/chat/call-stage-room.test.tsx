@@ -137,6 +137,7 @@ function activity(game: string | null, playing: boolean): CallActivity {
     });
     return {
         session: game ? { game, startedBy: "p-alan", players: ["p-alan"] } : null,
+        sessions: game ? [{ game, startedBy: "p-alan", players: ["p-alan"] }] : [],
         mine: null,
         playing,
         answer: {
@@ -223,6 +224,16 @@ describe("the call stage", () => {
         room([]);
         fireEvent.click(screen.getByRole("button", { name: "Join" }));
         expect(offered.play).toHaveBeenCalledWith("checkers");
+    });
+
+    it("gives each game running a tile, and keeps the one played on the stage", () => {
+        const running = activity("checkers", true);
+        const other = { game: "gomoku", startedBy: "p-grace", players: ["p-grace"] };
+        held.activity = { ...running, sessions: [...running.sessions, other] };
+        room([]);
+        expect(screen.getAllByRole("button", { name: "Join" })).toHaveLength(1);
+        fireEvent.click(screen.getByRole("button", { name: "Join" }));
+        expect(running.play).toHaveBeenCalledWith("gomoku");
     });
 
     it.each([

@@ -623,10 +623,11 @@ export function CallRoom({
         main
     } = stagingOf(stages, live, gameOn, picked);
     /** A game joined takes the big place, whatever was chosen before. */
-    const [wasPlaying, setWasPlaying] = useState(gameOn);
-    if (wasPlaying !== gameOn) {
-        setWasPlaying(gameOn);
-        if (gameOn) {
+    const playedId = gameOn ? (activity.session?.game ?? null) : null;
+    const [wasPlayed, setWasPlayed] = useState(playedId);
+    if (wasPlayed !== playedId) {
+        setWasPlayed(playedId);
+        if (playedId) {
             setPicked(null);
             setFocused(null);
         }
@@ -637,9 +638,11 @@ export function CallRoom({
     };
     /** The picture with the big place, when it is a stream or the game. */
     const watchingMain = showing.length > 0 || gameShown;
-    /** A game somebody in the call started and this reader is not in: a tile of
-     *  its own, with the way in. */
-    const offered = Boolean(viewerId) && activity.session !== null && !gameOn;
+    /** The games running that this reader is not in: a tile each, with the way
+     *  in. */
+    const offered = viewerId
+        ? activity.sessions.filter((each) => !gameOn || each.game !== activity.session?.game)
+        : [];
     const gameName = activity.session
         ? (activity.gameName(activity.session.game) ?? t("callGames.someGame"))
         : "";
@@ -694,7 +697,7 @@ export function CallRoom({
         1 +
         (admitted ?? []).filter((person) => person.id !== call.participantId).length +
         (offersInline ? putAway.length : 0) +
-        (offered ? 1 : 0);
+        offered.length;
     /** Gap between tiles, in pixels: `gap-2`. */
     const tiles = useTileFit<HTMLDivElement>(tileCount, 8);
     /** A stream asked for by name is all there is: pressing it again puts the
@@ -1329,11 +1332,11 @@ export function CallRoom({
                                         {offer(stage, "h-24 w-40")}
                                     </li>
                                 ))}
-                            {offered && (
-                                <li key={ACTIVITY_KEY} className="h-24 w-40 shrink-0">
-                                    <ActivityTile activity={activity} name={gameName} />
+                            {offered.map((session) => (
+                                <li key={session.game} className="h-24 w-40 shrink-0">
+                                    <ActivityTile activity={activity} session={session} />
                                 </li>
-                            )}
+                            ))}
                             {faces()}
                         </ul>
                     )}
@@ -1398,7 +1401,13 @@ export function CallRoom({
                                         />
                                     </MaybeStreamMenu>
                                 ))}
-                            {offered && <ActivityTile activity={activity} name={gameName} />}
+                            {offered.map((session) => (
+                                <ActivityTile
+                                    key={session.game}
+                                    activity={activity}
+                                    session={session}
+                                />
+                            ))}
                             {offersInline &&
                                 putAway.map((stage) =>
                                     offer(

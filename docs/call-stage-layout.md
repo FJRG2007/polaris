@@ -21,7 +21,7 @@ The support pages are community posts: no official article with exact tile sizes
 - Everything else waits in a strip under the stage (9rem tiles, scrolled sideways): the other streams and the game as thumbnails, then the people. Pressing a thumbnail gives it the stage. The strip can be hidden.
 - Pressing the picture on the stage gives it the panel alone; pressing again brings the strip back.
 - A stream keeps its sound, pop out (picture-in-picture where the browser has it) and full screen buttons.
-- A game somebody else started is a tile with a Join button.
+- Several games run at once. Each one the reader is not in is a tile with a Join button; a person plays one at a time, and joining another leaves the first.
 - The conversation stays under the call (or beside it in a voice room). A staged call takes 78% of the column, a set height rather than a ceiling: a game has no height of its own and would be drawn at none.
 - A game that something else has displaced keeps running out of sight, so it does not load again.
 

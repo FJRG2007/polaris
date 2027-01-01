@@ -2411,7 +2411,6 @@
         "start": "Empezar",
         "join": "Unirse",
         "leave": "Salir",
-        "oneAtATime": "Ya hay otro juego en esta llamada.",
         "started": "{name} empezó {game}",
         "someone": "Alguien",
         "someGame": "un juego",

@@ -10,6 +10,7 @@
 import { Button, cn } from "@polaris/ui";
 import { useLayerRequest } from "./call-layer";
 import { useTileFit, type TileFit } from "./call-grid";
+import type { ActivitySession } from "@/lib/chat/call-activity";
 import type { CallActivity } from "./call-activity-panel";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ChevronDown, ChevronUp, Joystick, Monitor } from "lucide-react";
@@ -115,11 +116,17 @@ export const StageThumb = forwardRef<HTMLButtonElement, StageThumbProps>(functio
     );
 });
 
-/** The running game as a tile, for whoever is not in it. */
-export function ActivityTile({ activity, name }: { activity: CallActivity; name: string }) {
+/** A running game as a tile, for whoever is not in it. */
+export function ActivityTile({
+    activity,
+    session
+}: {
+    activity: CallActivity;
+    session: ActivitySession;
+}) {
     const t = useTranslations("chat");
-    const { session, answer } = activity;
-    if (!session) return null;
+    const { answer } = activity;
+    const name = activity.gameName(session.game) ?? t("callGames.someGame");
     const cover = answer?.ok
         ? answer.games.find((game) => game.id === session.game)?.cover
         : undefined;
