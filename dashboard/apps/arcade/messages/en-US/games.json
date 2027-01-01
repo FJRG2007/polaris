@@ -2028,7 +2028,8 @@
             "action": "Resign",
             "title": "Resign this game?",
             "body": "With two players your rival wins. With more, a computer plays your seat."
-        }
+        },
+        "yourTurnNow": "Your turn!"
     },
     "controllers": {
         "title": "Controllers",

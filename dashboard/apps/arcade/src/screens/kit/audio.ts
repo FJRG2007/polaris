@@ -34,7 +34,8 @@ export type Sfx =
     | "castle"
     | "clack"
     | "cushion"
-    | "pocket";
+    | "pocket"
+    | "turn";
 
 export type Mood = "lobby" | "quiz" | "board" | "sea";
 
@@ -53,6 +54,8 @@ const notes = (pitches: number[], step: number, wave: OscillatorType, gain: numb
     pitches.map((hz, index) => ({ at: index * step, for: step * 1.8, hz, wave, gain }));
 
 export const SFX: Readonly<Record<Sfx, readonly Tone[]>> = {
+    // Two bright knocks and a rise: look up, it is you
+    turn: notes([784, 784, 1175], 0.12, "triangle", 0.35),
     clack: [{ at: 0, for: 0.04, hz: 2100, to: 1500, wave: "triangle", gain: 0.4 }],
     cushion: [{ at: 0, for: 0.09, hz: 170, to: 90, wave: "sine", gain: 0.4 }],
     pocket: [

@@ -2026,9 +2026,10 @@
         },
         "resign": {
             "action": "Rendirse",
-            "title": "¿Rendirte en esta partida?",
+            "title": "¿Rendirte?",
             "body": "Con dos jugadores gana tu rival. Con más, la máquina ocupa tu sitio."
-        }
+        },
+        "yourTurnNow": "¡Te toca!"
     },
     "controllers": {
         "title": "Mandos",

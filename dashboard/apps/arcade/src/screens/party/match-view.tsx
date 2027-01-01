@@ -18,6 +18,7 @@ import { ColorPick, colorSwatches } from "../kit/party/color-pick";
 import { QuizView } from "./quiz-view";
 import { Ranking } from "../kit/ranking";
 import { TurnClock } from "../kit/turn-clock";
+import { TurnNotice } from "../kit/turn-notice";
 import { canResign } from "../../lib/party/resign";
 import { ResignButton } from "../kit/resign-button";
 import { LobbyRules } from "../kit/party/lobby-rules";
@@ -387,6 +388,7 @@ function Play({ view, send, shared, code, onTv, coach }: MatchProps & { code?: s
             : GridView;
     return (
         <>
+            {!shared && !coach && <TurnNotice view={view} />}
             {view.turnLeftMs !== null && view.phase === "playing" && <TurnClock view={view} />}
             {view.ranking && view.ranking.length > 0 && <Ranking view={view} />}
             <Tones.Provider value={view.colors}>
