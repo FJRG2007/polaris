@@ -216,8 +216,8 @@ function Patch({
                     <div
                         className={ui.cn(
                             "flex min-w-max",
-                            row.kind === "add" && "bg-success/10",
-                            row.kind === "del" && "bg-danger/10",
+                            row.kind === "add" && "bg-success-soft",
+                            row.kind === "del" && "bg-danger-soft",
                             (row.kind === "hunk" || row.kind === "note") && "text-muted-foreground"
                         )}
                     >

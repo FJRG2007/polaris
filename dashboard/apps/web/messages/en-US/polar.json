@@ -2683,7 +2683,8 @@
             "close": "Close shell {number}",
             "full": "Up to {count} shells at once. Close one to open another.",
             "restored": "{count, plural, one {Your shell is where you left it.} other {Your # shells are where you left them.}}",
-            "dismiss": "Dismiss"
+            "dismiss": "Dismiss",
+            "rename": "Name of shell {number}"
         },
         "prompts": {
             "explainRepo": "Explain how this project is organized",
@@ -6063,21 +6064,6 @@
             "readOnly": "Read only",
             "changes": "Show what changed",
             "wrap": "Wrap long lines",
-            "showAgents": "Show agents",
-            "cardShows": "What a card shows",
-            "cardPart": {
-                "agent": "Agent",
-                "branch": "Branch",
-                "pull": "Pull request",
-                "activity": "Activity"
-            },
-            "note": {
-                "menu": "Note",
-                "hint": "Something to remember",
-                "save": "Save"
-            },
-            "popOut": "Open in a new window",
-            "popped": "{surface, select, app {This view was closed. You can close the window.} other {This tab was closed. You can close the window.}}",
             "copyPath": "Copy path",
             "retry": "Try again",
             "changed": "This file changed after you opened it.",
@@ -6484,7 +6470,22 @@
         "hideAutomated": "Hide automated",
         "machineFilter": "Machine",
         "anyMachine": "Any machine",
-        "myComputers": "My computers"
+        "myComputers": "My computers",
+        "showAgents": "Show agents",
+        "cardShows": "What a card shows",
+        "cardPart": {
+            "agent": "Agent",
+            "branch": "Branch",
+            "pull": "Pull request",
+            "activity": "Activity"
+        },
+        "note": {
+            "menu": "Note",
+            "hint": "Something to remember",
+            "save": "Save"
+        },
+        "popOut": "Open in a new window",
+        "popped": "{surface, select, app {This view was closed. You can close the window.} other {This tab was closed. You can close the window.}}"
     },
     "planUsage": {
         "title": "Plan usage",
