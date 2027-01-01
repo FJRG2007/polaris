@@ -6197,6 +6197,12 @@
                 "title": "Update {branch} of your fork?",
                 "description": "Brings {branch} on GitHub level with {parent}. Nothing of yours is overwritten.",
                 "done": "Your fork is up to date."
+            },
+            "rename": {
+                "open": "Rename branch",
+                "title": "Rename to {name}?",
+                "description": "Only the branch in this session's checkout changes.",
+                "apply": "Rename"
             }
         },
         "problem": {

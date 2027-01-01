@@ -6197,6 +6197,12 @@
                 "title": "¿Actualizar {branch} de tu fork?",
                 "description": "Pone {branch} en GitHub al día con {parent}. No se sobrescribe nada tuyo.",
                 "done": "Tu fork está al día."
+            },
+            "rename": {
+                "open": "Renombrar rama",
+                "title": "¿Renombrar a {name}?",
+                "description": "Solo cambia la rama en la copia de esta sesión.",
+                "apply": "Renombrar"
             }
         },
         "problem": {

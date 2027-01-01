@@ -62,6 +62,7 @@ import * as handoff from "@/lib/agents/session-handoff";
 import { mergePullRequest, pullRequestChecks } from "@/lib/github-service";
 import * as stacks from "@/lib/agents/pull-stack-service";
 import * as forks from "@/lib/agents/fork-sync";
+import * as rename from "@/lib/agents/branch-rename";
 import { STACK_MAX } from "@/lib/agents/pull-stack";
 import { githubTokenForUser } from "@/lib/github-access";
 import { agentChoicesFor, agentOptionsFor, type AgentOption } from "@/lib/agents/agent-readiness";
@@ -2632,5 +2633,34 @@ export async function sessionForkSyncAction(
     } catch (error) {
         console.error(`polaris: could not sync the fork of session ${session.id}:`, error);
         return { error: t("session.checks.unreachable") };
+    }
+}
+
+const branchRenameSchema = z
+    .object({ sessionId: sessionIdSchema, to: z.string().max(200).optional() })
+    .strict();
+
+/** A new name for the session's unpushed branch: proposed from its work, and
+ *  applied when the person sends that name back. */
+export async function sessionBranchRenameAction(
+    input: unknown
+): Promise<{ name?: string; done?: boolean; error?: string }> {
+    const user = await requirePermission("agents.manage");
+    const t = await getTranslations("agents");
+    const parsed = branchRenameSchema.safeParse(input);
+    if (!parsed.success) return { error: t("session.pr.errors.invalid") };
+    const session = await sessions.getSession(parsed.data.sessionId, user.id);
+    if (!session) return { error: t("sessions.errors.gone") };
+    if (!session.repoFullName || session.place === "computer" || core.isSessionOver(session.state))
+        return { error: t("session.rename.unreachable") };
+    try {
+        const said = parsed.data.to
+            ? await rename.renameBranch(session, parsed.data.to)
+            : await rename.proposeBranch(session, user.id);
+        if ("problem" in said) return { error: t(`session.rename.${said.problem}`) };
+        return "name" in said ? { name: said.name } : { done: true };
+    } catch (error) {
+        console.error(`polaris: could not rename the branch of session ${session.id}:`, error);
+        return { error: t("session.rename.unreachable") };
     }
 }

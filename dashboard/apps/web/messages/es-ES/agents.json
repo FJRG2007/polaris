@@ -859,6 +859,12 @@
         "previewCommand": {
             "none": "Este repositorio no tiene comando de vista previa.",
             "failed": "El comando de vista previa no arrancó. Revísalo en los ajustes del repositorio."
+        },
+        "rename": {
+            "pushed": "Esa rama ya está en GitHub.",
+            "moved": "La copia está en otra rama.",
+            "noModel": "Ningún modelo pudo nombrarla.",
+            "unreachable": "No se pudo renombrar la rama."
         }
     },
     "rules": {

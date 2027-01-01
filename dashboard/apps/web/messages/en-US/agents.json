@@ -859,6 +859,12 @@
         "previewCommand": {
             "none": "This repository has no preview command.",
             "failed": "The preview command did not start. Check it in the repository's settings."
+        },
+        "rename": {
+            "pushed": "That branch is already on GitHub.",
+            "moved": "The checkout is on another branch.",
+            "noModel": "No model could name it.",
+            "unreachable": "The branch could not be renamed."
         }
     },
     "rules": {
