@@ -6654,6 +6654,40 @@
         "closeTab": "Close tab",
         "closeSwitcher": "Close the list",
         "closeNamed": "Close {title}",
-        "other": "Everything else"
+        "other": "Everything else",
+        "git": {
+            "discarded": "Changes discarded.",
+            "undo": "Undo",
+            "restored": "Put back.",
+            "committed": "Committed",
+            "more": "Show more files"
+        },
+        "diff": {
+            "list": "Back to the files",
+            "position": "{at} of {total}",
+            "revert": "Revert file",
+            "revertTitle": "Revert this file?",
+            "revertBody": "{path} goes back to how the branch started. This cannot be undone.",
+            "revertFailed": "The file could not be reverted.",
+            "reverted": "Reverted.",
+            "previousFile": "Previous file",
+            "nextFile": "Next file",
+            "previousChange": "Previous change",
+            "nextChange": "Next change",
+            "noteOn": "Note on line {line}",
+            "note": "What should change here?",
+            "saveNote": "Add note",
+            "removeNote": "Remove note",
+            "send": "{count, plural, one {Send # note to the agent} other {Send # notes to the agent}}",
+            "sent": "Sent to the agent.",
+            "none": {
+                "failed": "The diff could not be read.",
+                "large": "This diff is too large to show.",
+                "binary": "A binary file: there are no lines to show.",
+                "gone": "This file no longer differs.",
+                "nocheckout": "The session has no files yet.",
+                "nobase": "There is nothing to compare with yet."
+            }
+        }
     }
 }

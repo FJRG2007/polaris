@@ -6654,6 +6654,40 @@
         "closeTab": "Cerrar esta",
         "closeSwitcher": "Cerrar la lista",
         "closeNamed": "Cerrar {title}",
-        "other": "Lo demás"
+        "other": "Lo demás",
+        "git": {
+            "discarded": "Cambios descartados.",
+            "undo": "Anular",
+            "restored": "Restaurado.",
+            "committed": "Confirmados",
+            "more": "Ver más archivos"
+        },
+        "diff": {
+            "list": "Volver a los archivos",
+            "position": "{at} de {total}",
+            "revert": "Revertir",
+            "revertTitle": "¿Revertir este archivo?",
+            "revertBody": "{path} vuelve a como empezó la rama. No se puede deshacer.",
+            "revertFailed": "No se pudo revertir el archivo.",
+            "reverted": "Revertido.",
+            "previousFile": "Archivo anterior",
+            "nextFile": "Siguiente",
+            "previousChange": "Cambio anterior",
+            "nextChange": "Otro cambio",
+            "noteOn": "Nota en la línea {line}",
+            "note": "¿Qué habría que cambiar aquí?",
+            "saveNote": "Añadir nota",
+            "removeNote": "Quitar nota",
+            "send": "{count, plural, one {Enviar # nota al agente} other {Enviar # notas al agente}}",
+            "sent": "Enviado al agente.",
+            "none": {
+                "failed": "No se pudo leer la comparación.",
+                "large": "La comparación es demasiado grande.",
+                "binary": "Archivo binario: no hay líneas que mostrar.",
+                "gone": "Este archivo ya no tiene cambios.",
+                "nocheckout": "La sesión aún no tiene archivos.",
+                "nobase": "Aún no hay con qué comparar."
+            }
+        }
     }
 }

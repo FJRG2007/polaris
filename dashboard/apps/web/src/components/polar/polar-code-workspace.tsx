@@ -17,7 +17,8 @@ import { CodeSurface } from "@/components/code-surface";
 import type { SessionView } from "@/lib/agents/session-service";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useAppUrl } from "@/components/app-url";
-import { TOUCH_TARGET } from "@/components/use-phone";
+import { PhoneChanges } from "@/components/polar/phone/changes";
+import { TOUCH_TARGET, usePhone } from "@/components/use-phone";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useCodeTheme } from "@/components/polar/polar-display";
 import { ClientMessages } from "@/components/i18n/client-namespaces";
@@ -284,6 +285,9 @@ export function SessionPane({
     const wake = useCheckoutWake({ sessionId: session.id, active: active && live, lastEdit, lastTool });
     // Bumped after an undo or redo moved the files, so the changes read again.
     const [stepped, setStepped] = useState(0);
+    const phone = usePhone();
+    if (phone && pane === "changes")
+        return <PhoneChanges session={session} live={live} wake={wake ?? ""} />;
     return (
         pane === "files" ? (
             <FilesPane sessionId={session.id} live={live} />
