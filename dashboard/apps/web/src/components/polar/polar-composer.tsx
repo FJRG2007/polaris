@@ -47,6 +47,7 @@ import {
     PromptInputTools,
     type PromptHighlight
 } from "@/components/polar/elements/prompt-input";
+import { pasteBecomesFile } from "@/lib/polar/long-paste";
 import type { ConversationServers } from "@/components/polar/menu/menu-store";
 
 /** What the microphone needs, owned by Polar's chat and lent to Code. */
@@ -279,6 +280,18 @@ export function PolarComposer({
                     placeholder={placeholder}
                     onChange={(event) => onValueChange(event.target.value)}
                     onSubmitKey={onSubmit}
+                    onPaste={(event) => {
+                        textareaProps?.onPaste?.(event);
+                        if (event.defaultPrevented || !("files" in attach) || attach.disabled)
+                            return;
+                        const pasted = event.clipboardData.getData("text/plain");
+                        const box = event.currentTarget;
+                        const held = value.length - (box.selectionEnd - box.selectionStart);
+                        if (!pasteBecomesFile(pasted, held, maxLength)) return;
+                        event.preventDefault();
+                        const name = t("composer.pastedText", { n: files.length + 1 });
+                        attach.onFiles([new File([pasted], `${name}.txt`, { type: "text/plain" })]);
+                    }}
                 />
                 {/* Whenever the panel is narrow, not only on a phone, the controls
                     wrap onto a second row instead of running past the edge. */}

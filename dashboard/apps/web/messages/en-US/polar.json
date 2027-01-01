@@ -347,7 +347,8 @@
             "use": "Use suggestion: {text}"
         },
         "agentBudget": "Polar will use at most {count} agents",
-        "agentBudgetNone": "Polar will use no agents"
+        "agentBudgetNone": "Polar will use no agents",
+        "pastedText": "Pasted text {n}"
     },
     "picker": {
         "tryUnavailable": "This provider has no key you can test here.",

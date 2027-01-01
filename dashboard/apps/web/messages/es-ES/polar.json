@@ -347,7 +347,8 @@
             "use": "Usar sugerencia: {text}"
         },
         "agentBudget": "Polar usará como máximo {count} agentes",
-        "agentBudgetNone": "Polar no usará agentes"
+        "agentBudgetNone": "Polar no usará agentes",
+        "pastedText": "Texto pegado {n}"
     },
     "picker": {
         "tryUnavailable": "Este proveedor no tiene ninguna clave que puedas probar aquí.",
