@@ -8235,7 +8235,7 @@
             "board": "Tablero",
             "table": "Tabla",
             "groupBy": "Agrupar por",
-            "item": "Elemento"
+            "item": "Tarea"
         },
         "assignees": "Asignados, separados por comas",
         "saveAssignees": "Guardar asignados",
@@ -8264,6 +8264,7 @@
             "noPatch": "No hay cambios de texto que ver.",
             "cutPatch": "El resto del archivo está en el servidor.",
             "commentLine": "Comentar la línea {line}"
-        }
+        },
+        "target": "Equipo o proyecto"
     }
 }

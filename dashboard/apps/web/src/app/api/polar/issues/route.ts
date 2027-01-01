@@ -4,6 +4,7 @@ import { polarCaller } from "@/lib/polar/access";
 import { ForgeError } from "@/lib/forges/request";
 import * as pulls from "@/lib/polar/issues/pulls";
 import * as provider from "@/lib/polar/issues/provider";
+import * as trackers from "@/lib/polar/issues/tracker-source";
 import { issueChangeSchema, issueQuerySchema } from "@/lib/polar/issues/shapes";
 
 export const runtime = "nodejs";
@@ -41,12 +42,17 @@ export async function GET(request: Request): Promise<Response> {
         // i18n-ignore: a status body no screen shows
         if (!query.success) return NextResponse.json({ error: "invalid" }, { status: 400 });
         const { number, source, kind, part } = query.data;
-        const answer = !number
+        const answer =
+            part === "targets"
+                ? await trackers.trackerTargets(user.id, source)
+                : !number
             ? await provider.listIssues(user.id, query.data)
             : part === "files"
               ? await pulls.pullPatches(user.id, source, number)
               : part === "checks"
                 ? await pulls.pullChecks(user.id, source, number)
+                : part === "statuses"
+                  ? await trackers.trackerStatuses(user.id, source, number)
                 : await provider.readIssueDetail(user.id, source, number, kind);
         // i18n-ignore: a code the screen words
         return NextResponse.json(answer ?? { error: "notConnected" });

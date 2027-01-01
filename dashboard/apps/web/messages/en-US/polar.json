@@ -8264,6 +8264,7 @@
             "noPatch": "No text changes to show.",
             "cutPatch": "The rest of this file is on the host.",
             "commentLine": "Comment on line {line}"
-        }
+        },
+        "target": "Team or project"
     }
 }

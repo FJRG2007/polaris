@@ -122,16 +122,48 @@ export async function readTrackerIssue(
     };
 }
 
-/** A comment is the one change made here; the rest is the tracker's screen. */
+export async function trackerTargets(
+    userId: string,
+    url: string
+): Promise<{ targets: { id: string; name: string }[] } | null> {
+    const tracker = await trackerFor(userId, url);
+    return tracker ? { targets: await tracker.client.targets() } : null;
+}
+
+export async function trackerStatuses(
+    userId: string,
+    url: string,
+    number: number
+): Promise<{ statuses: string[] } | null> {
+    const tracker = await trackerFor(userId, url);
+    if (!tracker) return null;
+    const issue = await find(tracker, number);
+    return issue
+        ? { statuses: await tracker.client.statuses({ id: issue.id, key: issue.key }) }
+        : null;
+}
+
+/** Filing, commenting and moving between states; the rest is the tracker's screen. */
 export async function changeTrackerIssue(
     userId: string,
     change: shapes.IssueChange
 ): Promise<{ number: number } | null> {
-    if (change.op !== "comment") return null;
+    if (change.op !== "comment" && change.op !== "create" && change.op !== "status") return null;
     const tracker = await trackerFor(userId, change.source);
     if (!tracker) return null;
+    // What was read before this change no longer says how things are.
+    kept.delete(tracker.id);
+    if (change.op === "create") {
+        const targets = await tracker.client.targets();
+        const target = change.target ?? (targets.length === 1 ? targets[0]!.id : "");
+        if (!targets.some((each) => each.id === target)) return null;
+        return { number: shapes.refNumber(await tracker.client.create(target, change.title, change.body)) };
+    }
     const issue = await find(tracker, change.number);
     if (!issue) return null;
-    await tracker.client.comment({ id: issue.id, key: issue.key }, change.body);
+    const at = { id: issue.id, key: issue.key };
+    if (change.op === "comment") await tracker.client.comment(at, change.body);
+    else await tracker.client.setStatus(at, change.status);
+    kept.delete(tracker.id);
     return { number: change.number };
 }

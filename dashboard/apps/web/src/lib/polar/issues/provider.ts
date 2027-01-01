@@ -230,6 +230,8 @@ export async function changeIssue(
     if (change.op === "line") return null;
     if (change.source.startsWith(trackers.TRACKER_SCHEME))
         return trackers.changeTrackerIssue(userId, change);
+    // States by name are a tracker's.
+    if (change.op === "status") return null;
     const repo = await repoFor(userId, change.source);
     if (!repo) return null;
     const { host } = repo.source;
