@@ -10,9 +10,11 @@ import { describe, expect, it, vi } from "vitest";
 import { DOCUMENTED_ROUTES } from "@/lib/api-docs/routes";
 import nextConfig from "../../next.config.mjs";
 import { urlTokenOf } from "@/lib/polar/compat/auth";
+import { COMPAT_BODY_MAX } from "@/lib/polar/compat/run";
 import { API_ALIASES, aliasedRoute, canonicalApiPath, publicApiPath, publicApiUrl } from "@/lib/api-addresses";
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
+vi.mock("@/lib/polar/access", () => ({ polarAccessFor: async () => ({ use: false }) }));
 
 const APP = join(__dirname, "../../src/app");
 
@@ -44,6 +46,11 @@ describe("the API address table", () => {
             expect(canonicalApiPath(`/api${own}`)).toBe(path);
             expect(canonicalApiPath(path)).toBe(path);
         }
+    });
+
+    it("takes as large a body on the API's own hostname as the gateway reads", () => {
+        const most = nextConfig.experimental?.middlewareClientMaxBodySize;
+        expect(parseInt(String(most), 10) * 1024 * 1024).toBeGreaterThan(COMPAT_BODY_MAX);
     });
 
     it("gives no two routes one address", () => {

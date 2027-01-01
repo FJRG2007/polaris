@@ -122,6 +122,17 @@ describe("Polar as an API", () => {
         expect(await sent("E2E-BIGBODY")).toContain("end-of-it");
     });
 
+    it("takes one past 10 MB on the API's own hostname", async () => {
+        // Blanks before a JSON value are part of the body and of nothing else.
+        const answer = await fetch(`${s.BASE_URL}/polar/v1/chat/completions`, {
+            method: "POST",
+            headers: { ...API_HOST, authorization: `Bearer ${plain}`, "content-type": "application/json" },
+            body: " ".repeat(12 * 1024 * 1024) + JSON.stringify(ask("HUGEBODY"))
+        });
+        expect(answer.status, await answer.clone().text()).toBe(200);
+        expect(await sent("E2E-HUGEBODY")).not.toBe("");
+    });
+
     it("speaks the other wires there too", async () => {
         const messages = await call("/api/polar/v1/messages", plain, {
             ...ask("WIREMESSAGES"),
