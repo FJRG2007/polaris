@@ -129,7 +129,7 @@ const WEBPACK_CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
  */
 const under = (prefix, route, names) => names.map((name) => [`${prefix}/${name}`, `${route}/${name}`]);
 const API_ALIASES = [
-    ...under("/polar/v1", "/api/v1", ["chat", "completions", "messages", "responses", "models", "embeddings", "images", "audio", "usage", "t"]),
+    ...under("/polar/v1", "/api/v1", ["chat", "completions", "messages", "responses", "models", "embeddings", "images", "audio", "usage", "t", "apps"]),
     ["/polar/v1beta", "/api/v1beta"],
     ["/polar/ollama", "/api/ollama"],
     ...under("/code/v1", "/api/v1", ["sessions", "environments"]),
