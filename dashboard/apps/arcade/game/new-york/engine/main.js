@@ -42,6 +42,7 @@ import { createTrafficSystem, createHighwayTraffic } from "./traffic.js";
 import { buildRoadPaint } from "./road-paint.js";
 import { ThirdPersonControllerManager } from "./controllers.js";
 import { MELEE } from "../../../engine/shooter/combat/melee.js";
+import { createLooseProps } from "./loose-props.js";
 import { TouchControls } from "../../../engine/shooter/input/touch-controls.js";
 import { GamepadControls } from "../../../engine/shooter/input/gamepad-controls.js";
 import { buttonLabel } from "../../../src/lib/controllers/profiles.ts";
@@ -228,6 +229,7 @@ async function initApp() {
 
     const streetDetails = await buildStreetDetails(scene, allColliders);
     await stepDone("streetDetails");
+    let looseProps = null;
     // Buildings turned along non-grid streets have oriented colliders whose world bounds reach past their lots: they stay
     // inside the property line anyway, so the road network (lanes & sidewalks) doesn't need them.
     // Elevated building sections that clear even a bus don't obstruct ground traffic.
@@ -501,6 +503,8 @@ async function initApp() {
         volume: () => audioSystem.volume,
         quality
     });
+    // What vehicles knock about on the sidewalks
+    looseProps = createLooseProps(scene, streetDetails.looseProps, (x, z) => controllerManager.getGroundHeight(x, z));
     // Fists reach the passers-by too
     shooter.onPunch = (from, forward, heavy) => trafficSystem.punch(from, forward, heavy);
     await stepDone("postFX");
@@ -1222,6 +1226,24 @@ async function initApp() {
     let lastBuiltNear = -1;
     let lastProgressAt = performance.now();
 
+    // The player's vehicle and the traffic close by, for what they knock about
+    const movers = [];
+    function vehiclesNear(entity) {
+        movers.length = 0;
+        const mode = controllerManager.activeMode;
+        const { x, z } = entity.position;
+        if (mode === "car" || mode === "cyclist") {
+            movers.push({ x, z, heading: entity.heading, speed: entity.speed, ...(mode === "car" ? { halfWidth: 0.86, halfLength: 2.18 } : { halfWidth: 0.35, halfLength: 0.85 }) });
+        }
+        for (const list of [trafficSystem.cars, trafficSystem.buses]) {
+            for (const v of list) {
+                if (Math.abs(v.x - x) > 60 || Math.abs(v.z - z) > 60 || !(v.speed > 0.5)) continue;
+                movers.push({ x: v.x, z: v.z, heading: Math.atan2(v.tx, v.tz), speed: v.speed, halfWidth: v.halfWidth, halfLength: v.half });
+            }
+        }
+        return movers;
+    }
+
     function simulate(dt, now) {
         elapsed += dt;
         controllerManager.update(
@@ -1267,6 +1289,7 @@ async function initApp() {
         // Traffic collisions can move the player after controller updates; finalize moving hierarchies here.
         for (const root of dynamicRoots) root.updateMatrixWorld();
         remotePlayers.update(dt, cameraSystem.camera);
+        looseProps?.update(dt, vehiclesNear(controllerManager.getActiveEntity()), (x, z) => shooter.blocked(x, z));
         shooter.update(dt);
         const onFoot = controllerManager.activeMode === "person" && shooter.deadUntil <= shooter.time;
         const blows = trafficSystem.brawlAt(onFoot ? shooter.brawlTarget : null);

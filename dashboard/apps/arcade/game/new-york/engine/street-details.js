@@ -846,6 +846,9 @@ async function buildStreetDetails(scene, colliders = []) {
   // =========================================================================
   const hydrantPositions = [];
   const mailboxPositions = [];
+  // Bins, benches and cones nothing holds down (loose-props.js)
+  const looseProps = [];
+  const loose = (kind, x, z) => { if (isOnSidewalk(x, z, 0.45)) looseProps.push({ kind, x, z }); };
   for (const ave of AVENUES) {
     await buildSlice();
     for (let row = 0; row < STREETS.length - 1; row++) {
@@ -856,6 +859,10 @@ async function buildStreetDetails(scene, colliders = []) {
       if (isOnSidewalk(h1[0], h1[1], 0.45)) hydrantPositions.push(h1);
       if (isOnSidewalk(h2[0], h2[1], 0.45)) hydrantPositions.push(h2);
       if (isOnSidewalk(mb[0], mb[1], 0.45)) mailboxPositions.push(mb);
+      loose('bin', mb[0], mb[1] + 1.4);
+      loose('bench', mb[0], mb[1] - 2.6);
+      loose('bin', h1[0], h1[1] - 5);
+      for (let i = 0; i < 3; i++) loose('cone', h2[0], h2[1] + 1.2 + i * 0.9);
     }
   }
 
@@ -1225,7 +1232,7 @@ async function buildStreetDetails(scene, colliders = []) {
   }
 
   scene.add(group);
-  return { group, footprints, signalClock, signalIntersections, audioSignals, treeField, update };
+  return { group, footprints, signalClock, signalIntersections, audioSignals, treeField, update, looseProps };
 }
 
 export { buildStreetDetails };
