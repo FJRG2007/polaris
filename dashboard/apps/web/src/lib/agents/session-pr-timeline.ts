@@ -477,6 +477,32 @@ export async function replyToReviewThread(
     return { ok: true };
 }
 
+/** Marks a review thread resolved, or opens it again. Never throws. */
+export async function setThreadResolved(
+    threadId: string,
+    resolved: boolean,
+    token: string,
+    fetchImpl: typeof fetch = fetch
+): Promise<ReplyOutcome> {
+    const name = resolved ? "resolveReviewThread" : "unresolveReviewThread";
+    const res = await graphql(
+        token,
+        `mutation($threadId:ID!){ ${name}(input:{threadId:$threadId}){ thread{ id } } }`,
+        { threadId },
+        fetchImpl
+    );
+    if (!res) return { ok: false, reason: "failed", message: "" };
+    if (res.limited) return { ok: false, reason: "limited", message: "" };
+    const errors =
+        (res.body as { errors?: { type?: string; message?: string }[] } | null)?.errors ?? [];
+    const message = String(errors[0]?.message ?? "").slice(0, 500);
+    if (res.status === 401 || res.status === 403 || errors.some((error) => error.type === "FORBIDDEN"))
+        return { ok: false, reason: "notAllowed", message };
+    if (errors.length > 0 || res.status < 200 || res.status >= 300)
+        return { ok: false, reason: "failed", message };
+    return { ok: true };
+}
+
 // ---------------------------------------------------------------------------
 // The short-lived cache
 // ---------------------------------------------------------------------------

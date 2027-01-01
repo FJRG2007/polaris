@@ -11722,6 +11722,9 @@ model AgentSession {
     // shows it, never stored, so a merge made there is never shown as open.
     prNumber    Int?
     prUrl       String?
+    // The pull request a person unlinked, so its next delivery does not link it
+    // back on the strength of the branch.
+    prUnlinked  Int?
     // The GitHub issue an automation opened this session for, so the issue can
     // be told when its pull request opens. Null for one a person started.
     issueNumber Int?

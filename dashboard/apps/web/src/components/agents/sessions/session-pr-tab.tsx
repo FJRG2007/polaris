@@ -49,6 +49,7 @@ import {
     MinusCircle,
     RefreshCw,
     Reply,
+    Unlink2,
     XCircle
 } from "lucide-react";
 import { SessionMergeDialog } from "./session-merge-dialog";
@@ -60,7 +61,9 @@ import {
     changeSessionPullAction,
     claimSessionPullAction,
     replySessionPullAction,
+    resolveSessionThreadAction,
     sessionPullTabAction,
+    unlinkSessionPullAction,
     type SessionPullTabView
 } from "./actions";
 
@@ -110,7 +113,10 @@ export function SessionPullTab({
     const t = useTranslations("agents");
     const router = useRouter();
     const [claimed, setClaimed] = useState<number | null>(null);
-    const number = claimed ?? session.pullRequest?.number ?? null;
+    const [unlinked, setUnlinked] = useState<number | null>(null);
+    const linked = claimed ?? session.pullRequest?.number ?? null;
+    // Hidden at once; the session's own record catches up with the refresh.
+    const number = linked === unlinked ? null : linked;
     const [view, setView] = useState<SessionPullTabView | null>(() =>
         number === null ? null : cachedView(session.id)
     );
@@ -159,6 +165,35 @@ export function SessionPullTab({
         }, REFRESH_MS);
         return () => clearInterval(timer);
     }, [active, load, number, open]);
+
+    const unlink = async (which: number) => {
+        const sure = await confirm({
+            title: t("session.pr.unlink.open"),
+            description: t("session.pr.unlink.what", { number: which }),
+            confirmLabel: t("session.pr.unlink.open")
+        });
+        if (!sure) return;
+        const result = await runAction(() => unlinkSessionPullAction(session.id), setError);
+        if (!result) return;
+        if (result.error) return setError(result.error);
+        setUnlinked(which);
+        setClaimed(null);
+        setView(null);
+        setNote(null);
+        rememberView(session.id, null);
+        router.refresh();
+    };
+
+    /** Null when it went through; the thread is read again either way. */
+    const resolve = async (threadId: string, resolved: boolean): Promise<string | null> => {
+        const result = await runAction(
+            () => resolveSessionThreadAction({ sessionId: session.id, threadId, resolved }),
+            () => undefined
+        );
+        const failure = !result ? t("session.pr.errors.invalid") : (result.error ?? null);
+        if (!failure) await load(true);
+        return failure;
+    };
 
     /** Posts a reply, shown at once. Null when it went through, else the
      *  sentence to show; the composer then gets its text back. */
@@ -218,6 +253,7 @@ export function SessionPullTab({
                     <ClaimForm
                         sessionId={session.id}
                         onClaimed={(claimedNumber) => {
+                            setUnlinked(null);
                             setClaimed(claimedNumber);
                             setNote(t("session.pr.claim.done", { number: claimedNumber }));
                             router.refresh();
@@ -347,6 +383,15 @@ export function SessionPullTab({
                         <Link2 className="size-4 shrink-0" />
                         {t("session.pr.claim.open")}
                     </Button>
+                    <Button
+                        size="sm"
+                        className={TOUCH_TARGET}
+                        variant="ghost"
+                        onClick={() => void unlink(timeline.number)}
+                    >
+                        <Unlink2 className="size-4 shrink-0" />
+                        {t("session.pr.unlink.open")}
+                    </Button>
                 </div>
                 {blockReason && view.mergeBlock !== "notOpen" ? (
                     <p className="text-xs text-muted-foreground">{blockReason}</p>
@@ -380,6 +425,7 @@ export function SessionPullTab({
                                             (entry.kind === "thread" ? entry.id : "-")
                                     )}
                                     send={send}
+                                    resolve={resolve}
                                 />
                             </li>
                         ))}
@@ -434,6 +480,7 @@ export function SessionPullTab({
                             sessionId={session.id}
                             onClaimed={(claimedNumber) => {
                                 setClaiming(false);
+                                setUnlinked(null);
                                 setClaimed(claimedNumber);
                                 setView(null);
                                 rememberView(session.id, null);
@@ -594,16 +641,20 @@ function Entry({
     entry,
     canReply,
     pending,
-    send
+    send,
+    resolve
 }: {
     entry: timelines.TimelineEntry;
     canReply: boolean;
     pending: PendingReply[];
     send: (body: string, threadId: string | null) => Promise<string | null>;
+    resolve: (threadId: string, resolved: boolean) => Promise<string | null>;
 }) {
     const t = useTranslations("agents");
     const format = useDisplayFormat();
     const [replying, setReplying] = useState(false);
+    const [resolving, setResolving] = useState(false);
+    const [resolveError, setResolveError] = useState<string | null>(null);
 
     if (entry.kind === "commit") {
         return (
@@ -686,8 +737,36 @@ function Entry({
                             }}
                         />
                     ) : (
-                        <ReplyButton onClick={() => setReplying(true)} />
+                        <div className="flex flex-wrap items-center gap-2">
+                            <ReplyButton onClick={() => setReplying(true)} />
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                className={TOUCH_TARGET}
+                                disabled={resolving}
+                                onClick={() => {
+                                    setResolving(true);
+                                    setResolveError(null);
+                                    void resolve(entry.id, !entry.resolved).then((failure) => {
+                                        setResolving(false);
+                                        setResolveError(failure);
+                                    });
+                                }}
+                            >
+                                {resolving ? (
+                                    <Loader2 className="size-4 shrink-0 animate-spin" />
+                                ) : (
+                                    <CheckCircle2 className="size-4 shrink-0" />
+                                )}
+                                {t(entry.resolved ? "session.pr.unresolve" : "session.pr.resolve")}
+                            </Button>
+                        </div>
                     )
+                ) : null}
+                {resolveError ? (
+                    <p role="alert" className="text-sm text-danger">
+                        {resolveError}
+                    </p>
                 ) : null}
             </div>
         );

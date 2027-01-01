@@ -846,7 +846,7 @@ export async function onPullFactWebhook(
     ];
     const sessions = await prisma.agentSession.findMany({
         where: { repo: { repoFullName: subject.repoFullName }, OR: or },
-        select: { id: true, prNumber: true, branch: true },
+        select: { id: true, prNumber: true, branch: true, prUnlinked: true },
         orderBy: { createdAt: "desc" },
         take: WEBHOOK_REFRESH_CAP
     });
@@ -856,7 +856,7 @@ export async function onPullFactWebhook(
     if (event === "pull_request") {
         for (const target of targets) {
             const session = sessions.find((one) => one.id === target.sessionId);
-            if (session && session.prNumber === null) {
+            if (session && session.prNumber === null && session.prUnlinked !== target.number) {
                 await prisma.agentSession.updateMany({
                     where: { id: session.id, prNumber: null },
                     data: {

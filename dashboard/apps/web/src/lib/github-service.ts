@@ -2142,7 +2142,7 @@ export function createPullFailure(message: string): "exists" | "noChanges" | "mi
 export async function createPullRequest(
     owner: string,
     repo: string,
-    input: { head: string; base: string; title: string; body: string },
+    input: { head: string; base: string; title: string; body: string; draft?: boolean },
     token: string
 ): Promise<CreatePullResult> {
     try {
@@ -2163,6 +2163,43 @@ export async function createPullRequest(
     } catch {
         return { ok: false, reason: "refused" };
     }
+}
+
+/** Where GitHub itself looks for a pull request template. */
+const PULL_TEMPLATE_PATHS = [
+    ".github/pull_request_template.md",
+    ".github/PULL_REQUEST_TEMPLATE.md",
+    "pull_request_template.md",
+    "docs/pull_request_template.md"
+];
+/** The most of a template put into a description. */
+const PULL_TEMPLATE_MAX = 20_000;
+
+/** The repository's pull request template on a branch, or "" when it has none
+ *  or GitHub would not say. */
+export async function readPullTemplate(
+    owner: string,
+    repo: string,
+    ref: string,
+    token: string
+): Promise<string> {
+    for (const path of PULL_TEMPLATE_PATHS) {
+        try {
+            const res = await fetch(
+                `${repoPath(owner, repo)}/contents/${path}?ref=${encodeURIComponent(ref)}`,
+                {
+                    headers: { ...apiHeaders(token), Accept: "application/vnd.github.raw+json" },
+                    cache: "no-store",
+                    signal: AbortSignal.timeout(10_000)
+                }
+            );
+            if (res.ok) return (await res.text()).trim().slice(0, PULL_TEMPLATE_MAX);
+            if (res.status !== 404) return "";
+        } catch {
+            return "";
+        }
+    }
+    return "";
 }
 
 /** Post a comment on an issue or pull request. False when GitHub refused it or

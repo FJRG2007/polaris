@@ -19,8 +19,14 @@ import type { SessionView } from "@/lib/agents/session-service";
 import { TOUCH_TARGET } from "@/components/use-phone";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useConfirm } from "@/components/confirm-dialog";
-import { splitHunks, type ChangedFile, type FileDiff } from "@/lib/agents/session-changes";
+import {
+    MAX_DIFF_BYTES_ASKED,
+    splitHunks,
+    type ChangedFile,
+    type FileDiff
+} from "@/lib/agents/session-changes";
 import type { ChangesAnswer, DiffAnswer } from "@/lib/agents/session-review";
+import { withTemplate } from "@/lib/agents/pull-draft";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import {
     Check,
@@ -38,6 +44,7 @@ import {
     Button,
     Card,
     CardBody,
+    Checkbox,
     Dialog,
     DialogContent,
     DialogDescription,
@@ -46,6 +53,7 @@ import {
     DialogTitle,
     EmptyState,
     Input,
+    SearchableSelect,
     Skeleton,
     Textarea,
     cn
@@ -57,6 +65,8 @@ import {
     sendReviewCommentsAction,
     sessionFileDiffAction,
     sessionShipAction,
+    sessionShipOptionsAction,
+    type SessionShipOptions,
     type SessionShipView
 } from "./actions";
 import * as polls from "./sessions-polls";
@@ -295,13 +305,22 @@ export function SessionChanges({
         }
     };
 
+    /** Files whose large diff the person asked to see. */
+    const asked = useRef(new Set<string>());
     const open = useCallback(
-        async (path: string) => {
+        async (path: string, anyway = false) => {
             const at = generation;
+            if (anyway) asked.current.add(path);
             setSelected(path);
             setPending((current) => new Set(current).add(path));
             const result = await runAction(
-                () => sessionFileDiffAction({ sessionId: session.id, path }),
+                () =>
+                    sessionFileDiffAction({
+                        sessionId: session.id,
+                        path,
+                        // Once asked for, a refresh keeps reading it whole.
+                        ...(asked.current.has(path) ? { anyway: true } : {})
+                    }),
                 setProblem
             );
             setPending((current) => {
@@ -595,6 +614,11 @@ export function SessionChanges({
                             diff={selected ? diffs[selected]?.diff : undefined}
                             loading={selected ? pending.has(selected) : false}
                             retry={() => selected && void open(selected)}
+                            loadAnyway={
+                                selected && !asked.current.has(selected)
+                                    ? () => void open(selected, true)
+                                    : null
+                            }
                             actions={(() => {
                                 const file = listing.files.find((row) => row.path === selected);
                                 if (over || !file) return null;
@@ -641,6 +665,7 @@ function DiffPane({
     diff,
     loading,
     retry,
+    loadAnyway,
     actions = null,
     review
 }: {
@@ -648,6 +673,8 @@ function DiffPane({
     diff: FileDiff | "unreachable" | undefined;
     loading: boolean;
     retry: () => void;
+    /** Reads a diff past the usual limit, or null once that was tried. */
+    loadAnyway: (() => void) | null;
     /** Accepting and reverting, or null where nothing can be changed. */
     actions?: FileActions | null;
     /** Commenting on lines, or null once the agent can no longer read them. */
@@ -768,7 +795,25 @@ function DiffPane({
                         {diff.kind === "binary"
                             ? said(t("session.changes.binary"))
                             : diff.kind === "large"
-                              ? said(t("session.changes.large"))
+                              ? (
+                                  <div className="flex flex-col items-start gap-2">
+                                      {said(t("session.changes.large"))}
+                                      {loadAnyway && diff.size <= MAX_DIFF_BYTES_ASKED ? (
+                                          <Button
+                                              size="sm"
+                                              variant="outline"
+                                              className={TOUCH_TARGET}
+                                              disabled={loading}
+                                              onClick={loadAnyway}
+                                          >
+                                              {loading ? (
+                                                  <Loader2 className="size-4 shrink-0 animate-spin" />
+                                              ) : null}
+                                              {t("session.changes.loadAnyway")}
+                                          </Button>
+                                      ) : null}
+                                  </div>
+                              )
                               : diff.kind === "gone"
                                 ? said(t("session.changes.gone"))
                                 : diff.kind === "failed"
@@ -868,6 +913,24 @@ const STATE_VARIANT = { open: "success", merged: "primary", closed: "neutral" } 
  * button that opens it - or, where it cannot be offered, the button disabled
  * with the reason on it.
  */
+const DRAFT_CHOICE = "polaris.ship.draft";
+
+function readDraftChoice(): boolean {
+    try {
+        return localStorage.getItem(DRAFT_CHOICE) === "1";
+    } catch {
+        return false;
+    }
+}
+
+function keepDraftChoice(on: boolean): void {
+    try {
+        localStorage.setItem(DRAFT_CHOICE, on ? "1" : "0");
+    } catch {
+        // Blocked storage: the choice lasts this dialog.
+    }
+}
+
 export function ShipPullRequest({ session }: { session: SessionView }) {
     const t = useTranslations("agents");
     const tcommon = useTranslations("common");
@@ -879,6 +942,9 @@ export function ShipPullRequest({ session }: { session: SessionView }) {
     const [error, setError] = useState<string | null>(null);
     const [note, setNote] = useState<string | null>(null);
     const [busy, startTransition] = useTransition();
+    const [options, setOptions] = useState<SessionShipOptions | null>(null);
+    const [base, setBase] = useState("");
+    const [asDraft, setAsDraft] = useState(false);
 
     const load = useCallback(async () => {
         const result = await runAction(() => sessionShipAction(session.id), setError);
@@ -894,7 +960,23 @@ export function ShipPullRequest({ session }: { session: SessionView }) {
         setTitle(view.draft.title);
         setBody(view.draft.body);
         setError(null);
+        setOptions(null);
+        setBase("");
+        setAsDraft(readDraftChoice());
         setDialog(true);
+        // The dialog is usable while this reads; without it the pull request
+        // goes to the session's own base.
+        void runAction(() => sessionShipOptionsAction(session.id), setError).then((result) => {
+            const read = result?.options;
+            if (!read) return;
+            setOptions(read);
+            setBase(read.base);
+            // Only under words the person has not touched.
+            if (read.template)
+                setBody((current) =>
+                    current === view.draft.body ? withTemplate(read.template, current) : current
+                );
+        });
     };
     useAsked(`ship:${session.id}`, Boolean(view && !view.pull && !view.blocked), () => start());
 
@@ -955,7 +1037,14 @@ export function ShipPullRequest({ session }: { session: SessionView }) {
         setError(null);
         startTransition(async () => {
             const result = await runAction(
-                () => openSessionPullRequestAction({ sessionId: session.id, title, body }),
+                () =>
+                    openSessionPullRequestAction({
+                        sessionId: session.id,
+                        title,
+                        body,
+                        ...(base ? { base } : {}),
+                        draft: asDraft
+                    }),
                 setError
             );
             if (!result) return;
@@ -1015,6 +1104,32 @@ export function ShipPullRequest({ session }: { session: SessionView }) {
                                     onChange={(event) => setBody(event.target.value)}
                                 />
                             </div>
+                            {options && options.branches.length > 0 ? (
+                                <div className="space-y-1">
+                                    <label className="text-sm font-medium" htmlFor="ship-base">
+                                        {t("session.ship.base")}
+                                    </label>
+                                    <SearchableSelect
+                                        id="ship-base"
+                                        value={base}
+                                        onValueChange={setBase}
+                                        options={options.branches.map((branch) => ({
+                                            value: branch,
+                                            label: branch
+                                        }))}
+                                    />
+                                </div>
+                            ) : null}
+                            <label className="flex min-h-6 items-center gap-2 text-sm [@media(pointer:coarse)]:min-h-11">
+                                <Checkbox
+                                    checked={asDraft}
+                                    onChange={(event) => {
+                                        setAsDraft(event.target.checked);
+                                        keepDraftChoice(event.target.checked);
+                                    }}
+                                />
+                                {t("session.ship.asDraft")}
+                            </label>
                             {error ? <p className="text-sm text-danger">{error}</p> : null}
                         </div>
                         <DialogFooter>

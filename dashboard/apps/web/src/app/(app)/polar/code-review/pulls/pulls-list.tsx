@@ -21,6 +21,12 @@ import {
 import type { VirtualRowProps } from "@/components/paged-list/virtual-table-body";
 import { ListFilters } from "@/components/paged-list/list-filters";
 import type { PullStateFilter, ReviewPull } from "@/lib/code-review/pull-requests";
+import {
+    PULL_INVOLVEMENTS,
+    PULL_LIFECYCLES,
+    type PullInvolvement,
+    type PullLifecycle
+} from "@/lib/code-review/pull-filters";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     PagedTable,
@@ -76,9 +82,18 @@ interface Filter {
     state: PullStateFilter;
     author: string;
     findings: "all" | "open";
+    lifecycle: PullLifecycle;
+    who: PullInvolvement;
 }
 
-const NO_FILTER: Filter = { repoId: ALL, state: "all", author: "", findings: "all" };
+const NO_FILTER: Filter = {
+    repoId: ALL,
+    state: "all",
+    author: "",
+    findings: "all",
+    lifecycle: "open",
+    who: "anyone"
+};
 
 function stateOf(row: ReviewPull): RunState {
     const state = row.run?.state;
@@ -106,14 +121,18 @@ export function PullsList({
     const [changes, setChanges] = useState<Record<string, Partial<ReviewPull>>>({});
 
     const load = async (cursor: string | null, params: Narrowing<Filter>) => {
-        const { repoId, state, author, findings } = params.filter;
+        // A filter kept from before these two existed has neither.
+        const { repoId, state, author, findings, lifecycle = "open", who = "anyone" } =
+            params.filter;
         const answer = await listPulls({
             repoId: repoId === ALL ? null : repoId,
             cursor,
             query: params.query,
             state,
             author,
-            findings: findings === "open"
+            findings: findings === "open",
+            lifecycle,
+            who
         }).catch(() => ({ error: t("codeReview.pulls.errors.failed") }));
         if ("error" in answer) return { error: answer.error };
         setUnreachable((current) =>
@@ -295,7 +314,9 @@ export function PullsList({
                         Number(filter.repoId !== ALL) +
                         Number(filter.state !== "all") +
                         Number(filter.findings !== "all") +
-                        Number(filter.author !== "")
+                        Number(filter.author !== "") +
+                        Number((filter.lifecycle ?? "open") !== "open") +
+                        Number((filter.who ?? "anyone") !== "anyone")
                     }
                 >
                     <Select
@@ -307,6 +328,24 @@ export function PullsList({
                             { value: ALL, label: t("codeReview.pulls.allRepositories") },
                             ...repos.map((repo) => ({ value: repo.id, label: repo.repoFullName }))
                         ]}
+                    />
+                    <PagedTableFilter
+                        label={t("codeReview.pulls.filters.lifecycle")}
+                        value={filter.lifecycle ?? "open"}
+                        options={PULL_LIFECYCLES.map((value) => ({
+                            value,
+                            label: t(`codeReview.pulls.filters.lifecycles.${value}`)
+                        }))}
+                        onChange={(lifecycle) => setFilter({ ...filter, lifecycle })}
+                    />
+                    <PagedTableFilter
+                        label={t("codeReview.pulls.filters.who")}
+                        value={filter.who ?? "anyone"}
+                        options={PULL_INVOLVEMENTS.map((value) => ({
+                            value,
+                            label: t(`codeReview.pulls.filters.whom.${value}`)
+                        }))}
+                        onChange={(who) => setFilter({ ...filter, who })}
                     />
                     <PagedTableFilter
                         label={t("codeReview.pulls.filters.state")}

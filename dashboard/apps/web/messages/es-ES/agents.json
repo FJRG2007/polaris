@@ -420,7 +420,8 @@
             "revertStale": "El archivo cambió desde que se mostró. Míralo de nuevo y reintenta.",
             "revertLarge": "Este cambio es muy grande para revertirlo solo. Revierte el archivo entero.",
             "revertFailed": "No se pudo revertir. Inténtalo de nuevo.",
-            "revertOver": "La sesión terminó, así que ya no se pueden cambiar sus archivos."
+            "revertOver": "La sesión terminó, así que ya no se pueden cambiar sus archivos.",
+            "loadAnyway": "Cargar igual"
         },
         "ship": {
             "open": "Abrir una pull request",
@@ -453,7 +454,9 @@
             "draftTitle": "Cambios de una sesión de agente",
             "draftAsked": "Lo que se le pidió al agente:",
             "draftFrom": "Abierta desde la sesión de agente en Polaris: {url}",
-            "draftUnfinished": "El agente paró antes de terminar."
+            "draftUnfinished": "El agente paró antes de terminar.",
+            "base": "Fusionar en",
+            "asDraft": "Abrir como borrador"
         },
         "history": {
             "loadOlder": "Cargar mensajes anteriores",
@@ -701,6 +704,18 @@
                     "nothing": "No hay ejecuciones fallidas que repetir en este commit.",
                     "failed": "Ese cambio no se ha aplicado."
                 }
+            },
+            "unlink": {
+                "open": "Desvincular",
+                "what": "La pull request #{number} sigue igual en GitHub. Esta sesión deja de seguirla."
+            },
+            "resolve": "Resolver",
+            "unresolve": "Reabrir hilo",
+            "resolveErrors": {
+                "unknownThread": "Ese hilo ya no está en esta pull request. Vuelve a leerla.",
+                "notAllowed": "GitHub no te deja resolver hilos en este repositorio.",
+                "limited": "Se alcanzó el límite de GitHub. Inténtalo en unos minutos.",
+                "failed": "GitHub no cambió el hilo. Inténtalo de nuevo."
             }
         },
         "reviewer": {

@@ -1249,7 +1249,8 @@ const changesInputSchema = z.object({
 
 const fileDiffInputSchema = z.object({
     sessionId: sessionIdSchema,
-    path: z.string().min(1).max(4096).refine(safeChangePath)
+    path: z.string().min(1).max(4096).refine(safeChangePath),
+    anyway: z.boolean().optional()
 });
 
 const revertInputSchema = z.object({
@@ -1266,7 +1267,9 @@ const revertInputSchema = z.object({
 const openPullInputSchema = z.object({
     sessionId: sessionIdSchema,
     title: z.string().trim().min(1).max(256),
-    body: z.string().trim().max(60_000)
+    body: z.string().trim().max(60_000),
+    base: z.string().trim().min(1).max(255).optional(),
+    draft: z.boolean().optional()
 });
 
 /** The session, when this account may steer it. */
@@ -1294,7 +1297,7 @@ export async function sessionFileDiffAction(
     if (!parsed.success) return { error: t("session.changes.errors.invalid") };
     const session = await controlledSession(parsed.data.sessionId);
     if (!session) return { error: t("sessions.errors.gone") };
-    return { answer: await review.sessionFileDiff(session, parsed.data.path) };
+    return { answer: await review.sessionFileDiff(session, parsed.data.path, parsed.data.anyway) };
 }
 
 /** Put one changed file, or one hunk of it, back the way the branch started.
@@ -1444,6 +1447,40 @@ export async function sessionShipAction(
     };
 }
 
+export interface SessionShipOptions {
+    /** The branches it can be proposed into; empty when GitHub would not say. */
+    branches: string[];
+    base: string;
+    /** The repository's own template, or "". */
+    template: string;
+}
+
+/** What the open dialog offers beyond its words: where to, and the template. */
+export async function sessionShipOptionsAction(
+    input: unknown
+): Promise<{ options?: SessionShipOptions; error?: string }> {
+    const user = await requirePermission("agents.manage");
+    const t = await getTranslations("agents");
+    const parsed = sessionIdSchema.safeParse(input);
+    if (!parsed.success) return { error: t("session.changes.errors.invalid") };
+    const session = await sessions.getSession(parsed.data, user.id);
+    if (!session?.repoFullName) return { error: t("sessions.errors.gone") };
+    const [owner, repo] = session.repoFullName.split("/") as [string, string];
+    const token = await review.pullRequestToken(user.id, owner);
+    if (!token) return { error: t("session.ship.refusals.noAuth") };
+    const [branches, base] = await Promise.all([
+        github.listRepoBranches(owner, repo, token),
+        session.baseRef || github.repoDefaultBranch(owner, repo, token).then((name) => name ?? "")
+    ]);
+    return {
+        options: {
+            branches: (branches ?? []).filter((branch) => branch !== session.branch),
+            base,
+            template: base ? await github.readPullTemplate(owner, repo, base, token) : ""
+        }
+    };
+}
+
 /** Push the branch and open its pull request, or link the one it already has. */
 export async function openSessionPullRequestAction(
     input: unknown
@@ -1456,7 +1493,12 @@ export async function openSessionPullRequestAction(
     const result = await review.openSessionPullRequest(
         session,
         await review.sessionPushSetting(session.id),
-        { title: parsed.data.title, body: parsed.data.body }
+        {
+            title: parsed.data.title,
+            body: parsed.data.body,
+            base: parsed.data.base,
+            draft: parsed.data.draft
+        }
     );
     if (result.kind === "refused") {
         if (result.reason === "push")
@@ -2114,6 +2156,44 @@ export async function replySessionPullAction(input: unknown): Promise<{ error?: 
         ? ` ${t("session.merge.githubSaid", { message: result.message })}`
         : "";
     return { error: `${t(`session.pr.replyErrors.${result.reason}`)}${said}` };
+}
+
+/** Unlinks the session's pull request, which stays as it is on GitHub. */
+export async function unlinkSessionPullAction(input: unknown): Promise<{ error?: string }> {
+    const t = await getTranslations("agents");
+    const parsed = sessionIdSchema.safeParse(input);
+    if (!parsed.success) return { error: t("session.pr.errors.invalid") };
+    const session = await controlledSession(parsed.data);
+    if (!session) return { error: t("sessions.errors.gone") };
+    if (!session.pullRequest) return {};
+    await review.unlinkSessionPullRequest(session.id, session.pullRequest.number);
+    return {};
+}
+
+const resolveInputSchema = z
+    .object({
+        sessionId: sessionIdSchema,
+        threadId: z.string().regex(/^[A-Za-z0-9_=-]{1,200}$/),
+        resolved: z.boolean()
+    })
+    .strict();
+
+/** Marks a review thread resolved, or opens it again. */
+export async function resolveSessionThreadAction(input: unknown): Promise<{ error?: string }> {
+    const user = await requirePermission("agents.manage");
+    const t = await getTranslations("agents");
+    const parsed = resolveInputSchema.safeParse(input);
+    if (!parsed.success) return { error: t("session.pr.errors.invalid") };
+    const session = await sessions.getSession(parsed.data.sessionId, user.id);
+    if (!session) return { error: t("sessions.errors.gone") };
+    const result = await review.resolveOnSessionPull(session, user.id, parsed.data);
+    if (result.ok) return {};
+    if (result.reason === "noPull") return { error: t("session.checks.noPull") };
+    if (result.reason === "noAuth") return { error: t("session.ship.refusals.noAuth") };
+    const said = result.message
+        ? ` ${t("session.merge.githubSaid", { message: result.message })}`
+        : "";
+    return { error: `${t(`session.pr.resolveErrors.${result.reason}`)}${said}` };
 }
 
 const claimInputSchema = z

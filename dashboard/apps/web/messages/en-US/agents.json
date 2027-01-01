@@ -420,7 +420,8 @@
             "revertStale": "The file changed since it was shown. Look at it again and retry.",
             "revertLarge": "This change is too large to revert alone. Revert the whole file instead.",
             "revertFailed": "Could not revert it. Try again.",
-            "revertOver": "The session has ended, so its files can no longer be changed."
+            "revertOver": "The session has ended, so its files can no longer be changed.",
+            "loadAnyway": "Load anyway"
         },
         "ship": {
             "open": "Open a pull request",
@@ -453,7 +454,9 @@
             "draftTitle": "Changes from an agent session",
             "draftAsked": "What the agent was asked:",
             "draftFrom": "Opened from the agent session in Polaris: {url}",
-            "draftUnfinished": "The agent stopped before finishing."
+            "draftUnfinished": "The agent stopped before finishing.",
+            "base": "Merge into",
+            "asDraft": "Open as a draft"
         },
         "history": {
             "loadOlder": "Load earlier messages",
@@ -701,6 +704,18 @@
                     "nothing": "There are no failed runs to repeat on this commit.",
                     "failed": "That change did not go through."
                 }
+            },
+            "unlink": {
+                "open": "Unlink",
+                "what": "Pull request #{number} stays as it is on GitHub. This session stops following it."
+            },
+            "resolve": "Resolve",
+            "unresolve": "Reopen thread",
+            "resolveErrors": {
+                "unknownThread": "That thread is no longer on this pull request. Read it again.",
+                "notAllowed": "GitHub does not let you resolve threads on this repository.",
+                "limited": "GitHub's rate limit was reached. Try again in a few minutes.",
+                "failed": "GitHub did not change the thread. Try again."
             }
         },
         "reviewer": {

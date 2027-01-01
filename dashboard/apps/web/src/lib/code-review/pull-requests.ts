@@ -9,6 +9,12 @@
  * Server-only.
  */
 
+import {
+    PULL_INVOLVEMENTS,
+    PULL_LIFECYCLES,
+    type PullInvolvement,
+    type PullLifecycle
+} from "./pull-filters";
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { polarScope, type PolarOrg } from "@/lib/polar/shelf";
@@ -42,6 +48,8 @@ const pullSchema = z.object({
     title: z.string().catch(""),
     state: z.string(),
     draft: z.boolean().catch(false),
+    merged_at: z.string().nullable().catch(null),
+    requested_reviewers: z.array(z.object({ login: z.string() })).catch([]),
     updated_at: z.string(),
     user: z.object({ login: z.string() }).nullable().catch(null),
     head: z.object({
@@ -99,6 +107,8 @@ export const pullsQuerySchema = z
         query: z.string().trim().max(120).default(""),
         state: z.enum(PULL_STATES).default("all"),
         author: z.string().trim().max(60).default(""),
+        lifecycle: z.enum(PULL_LIFECYCLES).default("open"),
+        who: z.enum(PULL_INVOLVEMENTS).default("anyone"),
         /** Only pull requests with findings still open. */
         findings: z.boolean().default(false)
     })
@@ -361,7 +371,9 @@ export async function reviewRepoNames(
 export async function listReviewPulls(
     ownerId: string,
     org: PolarOrg,
-    query: z.infer<typeof pullsQuerySchema>
+    query: z.infer<typeof pullsQuerySchema>,
+    /** The person's own GitHub logins, for "mine" and "to review". */
+    logins: readonly string[] = []
 ): Promise<ReviewPullsPage> {
     const empty: ReviewPullsPage = { rows: [], next: null, unreachable: [] };
     const scope = polarScope(org);
@@ -394,14 +406,18 @@ export async function listReviewPulls(
             .safeParse(
                 await githubRead(
                     repo.repoFullName,
-                    `/pulls?state=open&sort=updated&direction=desc&per_page=${PULLS_PAGE_SIZE}&page=${page}`
+                    `/pulls?state=${query.lifecycle === "open" ? "open" : "closed"}&sort=updated&direction=desc&per_page=${PULLS_PAGE_SIZE}&page=${page}`
                 )
             );
         if (!listed.success) {
             unreachable.push(repo.repoFullName);
             continue;
         }
-        found.push(...listed.data.map((pull) => ({ repo, pull })));
+        found.push(
+            ...listed.data
+                .filter((pull) => inScope(pull, query.lifecycle, query.who, logins))
+                .map((pull) => ({ repo, pull }))
+        );
         if (listed.data.length === PULLS_PAGE_SIZE) {
             next = `${repo.repoFullName}#${page + 1}`;
             break;
@@ -440,6 +456,24 @@ export async function listReviewPulls(
         next,
         unreachable
     };
+}
+
+/** Whether a pull request GitHub listed is one the page asked for: a closed
+ *  listing holds the merged ones too, and whose is decided by login. */
+export function inScope(
+    pull: Pick<Pull, "merged_at" | "user" | "requested_reviewers">,
+    lifecycle: PullLifecycle,
+    who: PullInvolvement,
+    logins: readonly string[]
+): boolean {
+    if (lifecycle === "merged" && !pull.merged_at) return false;
+    if (lifecycle === "closed" && pull.merged_at) return false;
+    if (who === "anyone") return true;
+    const mine = new Set(logins.map((login) => login.toLowerCase()));
+    const isMine = (login: string | undefined) => Boolean(login && mine.has(login.toLowerCase()));
+    return who === "mine"
+        ? isMine(pull.user?.login)
+        : pull.requested_reviewers.some((reviewer) => isMine(reviewer.login));
 }
 
 /** How much a pull request waits on the person: lower comes first. */

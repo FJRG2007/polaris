@@ -11,9 +11,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import * as protocol from "@/lib/agents/session-browser-protocol";
 import { BrowserTools } from "@/components/polar/browser-tools";
+import { runAction } from "@/lib/run-action";
 import * as history from "@/lib/polar/browser-history";
+import { TOUCH_TARGET } from "@/components/use-phone";
+import { interruptSessionAction } from "@/components/agents/sessions/actions";
 import { readStored, writeStored } from "@/lib/polar/stored";
-import { ArrowLeft, ArrowRight, Bot, MousePointer2, RotateCw } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bot, MousePointer2, RotateCw, Square } from "lucide-react";
 
 /** How long to wait before dialing the stream again after it ended. */
 const RETRY_MS = 3_000;
@@ -32,6 +35,17 @@ export function BrowserPane({
 }) {
     const t = useTranslations("polar");
     const canvas = useRef<HTMLCanvasElement>(null);
+    const [stopping, setStopping] = useState(false);
+    const [stopError, setStopError] = useState<string | null>(null);
+
+    /** Interrupts the agent's turn, which hands the page back to the person. */
+    const stopAgent = async () => {
+        setStopping(true);
+        setStopError(null);
+        const result = await runAction(() => interruptSessionAction(sessionId), setStopError);
+        setStopping(false);
+        if (result?.error) setStopError(result.error);
+    };
     const [state, setState] = useState<protocol.BrowserState | null>(null);
     const [painted, setPainted] = useState(false);
     const [problem, setProblem] = useState<Problem>(null);
@@ -231,6 +245,23 @@ export function BrowserPane({
                         <Bot className="size-3 shrink-0" />
                         {t("code.browser.agentDriving")}
                     </ui.Badge>
+                ) : null}
+                {driving && live ? (
+                    <ui.Button
+                        size="sm"
+                        variant="outline"
+                        className={`shrink-0 ${TOUCH_TARGET}`}
+                        disabled={stopping}
+                        onClick={() => void stopAgent()}
+                    >
+                        <Square className="size-3 shrink-0" />
+                        {t("code.browser.stopAgent")}
+                    </ui.Button>
+                ) : null}
+                {stopError ? (
+                    <span role="alert" className="min-w-0 text-danger">
+                        {stopError}
+                    </span>
                 ) : null}
                 <span className="min-w-0 flex-1 truncate" title={state.title || state.url}>
                     {state.status === "installing"
