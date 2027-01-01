@@ -113,15 +113,11 @@ export function SessionCard({
         onRename();
     };
     const sleep = async () => {
-        const answer = await sendAction<{ value?: { error?: string } }>(
-            "/api/polar/code/machine",
-            { action: "pause", sessionId: row.id }
-        ).catch(() => null);
-        toast.show({
-            title: answer?.value
-                ? (answer.value.error ?? t("bench.slept"))
-                : t("bench.sleepFailed")
-        });
+        const answer = await sendAction<{ error?: string }>("/api/polar/code/machine", {
+            action: "pause",
+            sessionId: row.id
+        }).catch(() => ({ error: t("bench.sleepFailed") }));
+        toast.show({ title: answer.error ?? t("bench.slept") });
     };
     const menu = (
         Item: typeof ui.DropdownMenuItem | typeof ui.ContextMenuItem,
