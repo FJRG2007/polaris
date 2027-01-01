@@ -2594,7 +2594,15 @@
             "forward": "Adelante",
             "reload": "Recargar",
             "address": "Dirección",
-            "addressHint": "Escribe una dirección y pulsa Intro"
+            "addressHint": "Escribe una dirección y pulsa Intro",
+            "screenshot": "Guardar una imagen de la página",
+            "actualSize": "Ver a tamaño real",
+            "history": "Direcciones visitadas",
+            "historyEmpty": "Aún no se ha visitado nada.",
+            "historyClear": "Vaciar esta lista",
+            "type": "Escribir en la página",
+            "typeText": "Texto que escribir en la página",
+            "typeSend": "Escribirlo"
         },
         "shells": {
             "tabs": "Pestañas",
