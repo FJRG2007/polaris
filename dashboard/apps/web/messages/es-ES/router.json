@@ -1478,7 +1478,7 @@
                 "kick": {
                     "title": "{count, plural, one {¿Expulsar # equipo?} other {¿Expulsar # equipos?}}",
                     "body": "Pueden volver. Los de cable, fuera un minuto.",
-                    "action": "Expulsar"
+                    "action": "Echar"
                 },
                 "refuse": {
                     "title": "{count, plural, one {¿Rechazar # equipo?} other {¿Rechazar # equipos?}}",
