@@ -199,8 +199,6 @@ export function SessionPullTab({
         return failure;
     };
 
-    /** Posts a reply, shown at once. Null when it went through, else the
-     *  sentence to show; the composer then gets its text back. */
     /** A comment on a line, given to the agent as its next message. */
     const toAgent = async (path: string, line: number, body: string): Promise<string | null> => {
         let failure: string | null = null;
@@ -217,6 +215,8 @@ export function SessionPullTab({
         return result?.error ?? failure;
     };
 
+    /** Posts a reply, shown at once. Null when it went through, else the
+     *  sentence to show; the composer then gets its text back. */
     const send = async (body: string, threadId: string | null): Promise<string | null> => {
         const key = `${Date.now()}-${Math.random()}`;
         setPending((list) => [...list, { key, threadId, body }]);

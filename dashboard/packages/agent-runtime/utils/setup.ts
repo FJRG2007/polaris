@@ -7,6 +7,7 @@ import { requireRepoState, type ToolState } from "../toolState.ts";
 import { log } from "./cli.ts";
 import type { OctokitWithPlugins } from "./github.ts";
 import { isInsideDocker } from "./globals.ts";
+import { botIdentity } from "./isPolaris.ts";
 import { $ } from "./shell.ts";
 
 export interface SetupOptions {
@@ -280,11 +281,12 @@ export async function configureRepoGit(params: ConfigureRepoGitParams): Promise<
       !currentEmail || currentEmail === "github-actions[bot]@users.noreply.github.com";
 
     if (shouldSetDefaults) {
-      execSync('git config --local user.email "226033991+polaris[bot]@users.noreply.github.com"', {
+      const bot = botIdentity();
+      execFileSync("git", ["config", "--local", "user.email", bot.email], {
         cwd: repoDir,
         stdio: "pipe",
       });
-      execSync('git config --local user.name "polaris[bot]"', {
+      execFileSync("git", ["config", "--local", "user.name", bot.name], {
         cwd: repoDir,
         stdio: "pipe",
       });

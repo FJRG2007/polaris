@@ -34,6 +34,7 @@ import {
     writeGitHubUsageSummaryToFile
 } from "./utils/github.ts";
 import { resolveInstructions } from "./utils/instructions.ts";
+import { learnAppIdentity } from "./utils/isPolaris.ts";
 import {
     persistLearnings,
     persistXrepoLearnings,
@@ -315,6 +316,7 @@ export async function main(): Promise<MainResult> {
     // create octokit with MCP token for GitHub API calls.
     // the refresh handles mid-run token invalidation (#891)
     const octokit = createOctokit(tokenRef.mcpToken, getMcpTokenRefresh());
+    await learnAppIdentity(octokit);
 
     const runInfo = await resolveRun({ octokit });
     let toolContext: ToolContext | undefined;

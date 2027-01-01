@@ -618,6 +618,10 @@ function repositoryApi(res, method, url, path, body, who) {
 /** The pull request, and resolving or reopening one of its threads. */
 function graphql(res, body, who) {
     const vars = body.variables ?? {};
+    if (/\bviewer\b/.test(body.query ?? "")) {
+        const { id, login } = userOf(who);
+        return json(res, 200, { data: { viewer: { login, databaseId: id } } });
+    }
     const resolve = /\b(resolve|unresolve)ReviewThread\b/.exec(body.query ?? "");
     if (resolve) {
         const id = Number(String(vars.threadId ?? vars.thread_id ?? vars.id).replace("THREAD_", ""));
