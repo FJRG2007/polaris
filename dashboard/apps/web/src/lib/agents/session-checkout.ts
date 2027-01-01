@@ -360,6 +360,21 @@ export async function sessionCommit(
     }
 }
 
+export async function halfwaySession(
+    session: SessionView,
+    which: scripts.HalfwayStep
+): Promise<
+    | CheckoutAnswer<{ paused: boolean }>
+    | { readonly ok: false; readonly problem: "refused"; readonly said: string }
+> {
+    const ran = await run(session, (workdir) => scripts.halfwayScript(workdir, which));
+    if ("problem" in ran) return no(ran.problem);
+    const { word, after } = ran.said;
+    if (word === "done" || word === "paused") return { ok: true, paused: word === "paused" };
+    if (word === "refused") return { ok: false, problem: "refused", said: after };
+    return no(problemOf(word));
+}
+
 /** A push is held to what the repository allows, as opening a pull request is:
  *  none where pushing is off, and never to its default branch. */
 export async function syncSession(

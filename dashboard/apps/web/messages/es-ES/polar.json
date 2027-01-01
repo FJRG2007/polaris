@@ -5825,6 +5825,11 @@
             "deleteFolder": "Se borra todo su contenido. Lo que nunca se confirmó no se puede recuperar."
         },
         "git": {
+            "continue": "Continuar",
+            "abort": "Abortar",
+            "abortTitle": "¿Abortar y volver atrás?",
+            "abortBody": "La rama vuelve a como estaba y se pierde lo que resolviste.",
+            "paused": "Detenido en el siguiente conflicto.",
             "write": {
                 "button": "Redactar mensaje",
                 "writing": "Redactando...",

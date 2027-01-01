@@ -5825,6 +5825,11 @@
             "deleteFolder": "Everything in it goes too. What was never committed cannot be brought back."
         },
         "git": {
+            "continue": "Continue",
+            "abort": "Abort",
+            "abortTitle": "Abort and go back?",
+            "abortBody": "The branch returns to how it was, and conflicts you resolved are lost.",
+            "paused": "Stopped at the next conflict.",
             "write": {
                 "button": "Write message",
                 "writing": "Writing...",

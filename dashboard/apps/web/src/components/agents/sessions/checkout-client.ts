@@ -6,7 +6,7 @@ import type * as checkout from "@/lib/agents/session-checkout";
 import type { CommitMessageAnswer } from "@/lib/polar/commit-message";
 import type { SearchInput } from "@/lib/agents/checkout-search";
 import type { CommittedFile } from "@/lib/agents/session-files";
-import type { GitStep, SyncStep } from "@/lib/agents/checkout-scripts";
+import type { GitStep, SyncStep, HalfwayStep } from "@/lib/agents/checkout-scripts";
 
 /** The session is not this account's, or is gone. */
 type Missing = { readonly ok: false; readonly problem: "missing" };
@@ -105,6 +105,9 @@ export const showCommit = (sessionId: string, commit: string, signal?: AbortSign
         { commit },
         signal
     );
+
+export const halfway = (sessionId: string, step: HalfwayStep) =>
+    ask<Awaited<ReturnType<typeof checkout.halfwaySession>>>("halfway", sessionId, { step });
 
 export const sync = (sessionId: string, step: SyncStep): Promise<Done> =>
     ask("sync", sessionId, { step });

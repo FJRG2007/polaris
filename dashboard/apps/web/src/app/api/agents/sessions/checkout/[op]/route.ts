@@ -15,7 +15,13 @@ import { requirePermission } from "@/lib/session";
 import * as checkout from "@/lib/agents/session-checkout";
 import { readCommittedFile } from "@/lib/agents/session-files";
 import { getSession, type SessionView } from "@/lib/agents/session-service";
-import { GIT_STEPS, MAX_PATHS, MAX_WRITE_BYTES, SYNC_STEPS } from "@/lib/agents/checkout-scripts";
+import {
+    GIT_STEPS,
+    MAX_PATHS,
+    SYNC_STEPS,
+    HALFWAY_STEPS,
+    MAX_WRITE_BYTES
+} from "@/lib/agents/checkout-scripts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -107,6 +113,9 @@ const STEPS: Record<string, (request: Request) => Promise<Response>> = {
         { commit: z.string().regex(/^[0-9a-f]{4,40}$/) },
         (session, input) => checkout.sessionCommit(session, input.commit),
         { read: true }
+    ),
+    halfway: step({ step: z.enum(HALFWAY_STEPS) }, (session, input) =>
+        checkout.halfwaySession(session, input.step)
     ),
     sync: step({ step: z.enum(SYNC_STEPS) }, (session, input) =>
         checkout.syncSession(session, input.step)

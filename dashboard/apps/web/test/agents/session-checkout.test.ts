@@ -425,3 +425,25 @@ describe("the history of a checkout", () => {
         SLOW
     );
 });
+
+describe("a merge left halfway", () => {
+    it(
+        "is not continued with conflicts in it, and is undone by aborting",
+        async () => {
+            git("checkout", "-q", "main");
+            fs.writeFileSync(at("a.ts"), "on main\n");
+            git("commit", "-qam", "main side");
+            expect(() => git("merge", "side")).toThrow();
+            expect(await checkout.halfwaySession(session, "continue")).toEqual({
+                ok: false,
+                problem: "conflicts"
+            });
+            expect(await checkout.halfwaySession(session, "abort")).toEqual({
+                ok: true,
+                paused: false
+            });
+            expect(read("a.ts")).toBe("on main\n");
+        },
+        SLOW
+    );
+});

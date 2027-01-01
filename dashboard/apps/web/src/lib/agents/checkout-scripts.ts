@@ -328,6 +328,32 @@ export function commitShowScript(workdir: string, commit: string): string {
     ].join("\n");
 }
 
+export const HALFWAY_STEPS = ["continue", "abort"] as const;
+export type HalfwayStep = (typeof HALFWAY_STEPS)[number];
+
+/** Finishes, or gives up on, the merge, rebase or cherry-pick git is halfway
+ *  through. A rebase that stops at a later conflict says "paused". */
+export function halfwayScript(workdir: string, step: HalfwayStep): string {
+    return [
+        ...start(workdir),
+        "dir=$(g rev-parse --git-dir 2>/dev/null) || { say nocheckout; exit 0; }",
+        "export GIT_EDITOR=true",
+        'if [ -d "$dir/rebase-merge" ] || [ -d "$dir/rebase-apply" ]; then kind=rebase',
+        'elif [ -f "$dir/MERGE_HEAD" ]; then kind=merge',
+        'elif [ -f "$dir/CHERRY_PICK_HEAD" ]; then kind=cherry-pick',
+        "else say nothing; exit 0; fi",
+        ...(step === "abort"
+            ? ['g "$kind" --abort >/dev/null 2>&1 && say done || say failed']
+            : [
+                  '[ -n "$(g ls-files --unmerged | head -c 1)" ] && { say conflicts; exit 0; }',
+                  'out=$(g "$kind" --continue 2>&1) && { say done; exit 0; }',
+                  '[ -n "$(g ls-files --unmerged | head -c 1)" ] && { say paused; exit 0; }',
+                  "say refused",
+                  'printf \'%s\\n\' "$out" | tail -c 2000'
+              ])
+    ].join("\n");
+}
+
 /** Commits what is staged, or everything when `all`. Signed as the checkout is
  *  set up to, which is the person the session belongs to. */
 export function commitScript(input: {
