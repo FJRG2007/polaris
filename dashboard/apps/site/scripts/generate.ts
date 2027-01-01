@@ -949,6 +949,8 @@ for (const file of readdirSync(join(web, "public", "logos")))
         cpSync(join(web, "public", "logos", file), join(siteDir, "public", "logos", file), {
             recursive: true
         });
+// The typeface the drawn Polaris TV screen on the downloads cards is set in.
+cpSync(join(web, "public", "fonts"), join(siteDir, "public", "fonts"), { recursive: true });
 // The dashboard's own mark, so a tab, a home screen and a shared link show the
 // same Polaris icon the product does.
 copyFileSync(join(web, "public", "icon.svg"), join(siteDir, "public", "icon.svg"));

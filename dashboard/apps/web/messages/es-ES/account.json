@@ -2353,7 +2353,17 @@
             "signedIn": "Sesión iniciada",
             "running": "activo",
             "ask": "Reinicia la app shop",
-            "answer": "Hecho. shop vuelve a funcionar."
+            "answer": "Hecho. shop vuelve a funcionar.",
+            "tvMorning": "Buenos días",
+            "tvAfternoon": "Buenas tardes",
+            "tvEvening": "Buenas noches",
+            "tvNight": "Buenas noches",
+            "tvInputs": "Entradas",
+            "tvSettings": "Ajustes",
+            "phoneTitle": "Conecta con tu Polaris",
+            "phoneHint": "La dirección con la que abres Polaris en el navegador.",
+            "phoneConnect": "Conectar",
+            "phoneScan": "¿Tienes Polaris en un ordenador? Escanea con la cámara su QR de servidores para añadirlos todos."
         },
         "guide": {
             "title": "Instálalo y ábrelo",
