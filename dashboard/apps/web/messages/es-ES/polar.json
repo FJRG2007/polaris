@@ -8190,6 +8190,21 @@
             "move": "Mover",
             "moveTitle": "¿Mover a {column}?",
             "actsAs": "Mueve {card} en GitHub como {login}, en {project}."
+        },
+        "assignees": "Asignados, separados por comas",
+        "saveAssignees": "Guardar asignados",
+        "pulls": {
+            "title": "Pull requests",
+            "close": "Cerrar pull request",
+            "reopen": "Reabrir pull request",
+            "closeTitle": "¿Cerrar la pull request #{number}?",
+            "reopenTitle": "¿Reabrir la pull request #{number}?",
+            "merge": "Fusionar",
+            "mergeTitle": "¿Fusionar #{number}?",
+            "mergeDescription": "Fusiona {from} en {into} en {commit}, como {login} en {host}.",
+            "draft": "Borrador",
+            "merged": "Fusionada",
+            "taskPrompt": "Revisa la pull request #{number}: {title}\n{url}"
         }
     }
 }

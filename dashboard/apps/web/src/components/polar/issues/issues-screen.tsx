@@ -11,17 +11,24 @@ import { readStored, writeStored } from "@/lib/polar/stored";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
 const VIEW_KEY = "polar.issues.view";
+const VIEWS = {
+    issues: "issues.title",
+    pulls: "issues.pulls.title",
+    projects: "issues.projects.title"
+} as const;
+type View = keyof typeof VIEWS;
 
 export function IssuesScreen() {
     const t = useTranslations("polar");
-    const [view, setView] = useState<"issues" | "projects">("issues");
+    const [view, setView] = useState<View>("issues");
     useEffect(() => {
-        if (readStored(VIEW_KEY) === "projects") setView("projects");
+        const kept = readStored(VIEW_KEY);
+        if (kept && Object.hasOwn(VIEWS, kept)) setView(kept as View);
     }, []);
     return (
         <>
             <div className="flex shrink-0 gap-1 px-3 pt-3">
-                {(["issues", "projects"] as const).map((each) => (
+                {(Object.keys(VIEWS) as View[]).map((each) => (
                     <ui.Button
                         key={each}
                         size="sm"
@@ -33,11 +40,15 @@ export function IssuesScreen() {
                             writeStored(VIEW_KEY, each);
                         }}
                     >
-                        {t(each === "issues" ? "issues.title" : "issues.projects.title")}
+                        {t(VIEWS[each])}
                     </ui.Button>
                 ))}
             </div>
-            {view === "issues" ? <IssuesView /> : <ProjectsView />}
+            {view === "projects" ? (
+                <ProjectsView />
+            ) : (
+                <IssuesView key={view} kind={view === "pulls" ? "pull" : "issue"} />
+            )}
         </>
     );
 }

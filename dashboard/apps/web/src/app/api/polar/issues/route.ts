@@ -34,9 +34,9 @@ export async function GET(request: Request): Promise<Response> {
         const query = issueQuerySchema.safeParse(params);
         // i18n-ignore: a status body no screen shows
         if (!query.success) return NextResponse.json({ error: "invalid" }, { status: 400 });
-        const { number, source } = query.data;
+        const { number, source, kind } = query.data;
         const answer = number
-            ? await provider.readIssueDetail(user.id, source, number)
+            ? await provider.readIssueDetail(user.id, source, number, kind)
             : await provider.listIssues(user.id, query.data);
         // i18n-ignore: a code the screen words
         return NextResponse.json(answer ?? { error: "notConnected" });

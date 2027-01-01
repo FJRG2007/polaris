@@ -8190,6 +8190,21 @@
             "move": "Move",
             "moveTitle": "Move to {column}?",
             "actsAs": "Moves {card} on GitHub as {login}, in {project}."
+        },
+        "assignees": "Assignees, separated by commas",
+        "saveAssignees": "Save assignees",
+        "pulls": {
+            "title": "Pull requests",
+            "close": "Close pull request",
+            "reopen": "Reopen pull request",
+            "closeTitle": "Close pull request #{number}?",
+            "reopenTitle": "Reopen pull request #{number}?",
+            "merge": "Merge",
+            "mergeTitle": "Merge #{number}?",
+            "mergeDescription": "Merges {from} into {into} at {commit}, as {login} on {host}.",
+            "draft": "Draft",
+            "merged": "Merged",
+            "taskPrompt": "Review pull request #{number}: {title}\n{url}"
         }
     }
 }

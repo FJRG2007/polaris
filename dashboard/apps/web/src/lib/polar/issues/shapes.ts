@@ -45,7 +45,19 @@ export interface IssueComment {
 export interface IssueDetail extends Issue {
     readonly body: string;
     readonly thread: readonly IssueComment[];
+    /** A pull request's alone: where it goes and the commit it is at. */
+    readonly pull?: {
+        readonly from: string;
+        readonly into: string;
+        readonly sha: string;
+        readonly draft: boolean;
+        readonly merged: boolean;
+    };
 }
+
+/** What a list is of; a tracker has issues only. */
+export const ISSUE_KINDS = ["issue", "pull"] as const;
+export type IssueKind = (typeof ISSUE_KINDS)[number];
 
 export const ISSUE_STATES = ["open", "closed", "all"] as const;
 export type IssueState = (typeof ISSUE_STATES)[number];
@@ -64,13 +76,49 @@ export const issueQuerySchema = z.object({
     number: number.optional(),
     state: z.enum(ISSUE_STATES).default("open"),
     q: z.string().trim().max(200).default(""),
+    kind: z.enum(ISSUE_KINDS).default("issue"),
     page: z.coerce.number().int().min(1).max(100).default(1)
 });
 
 export const issueChangeSchema = z.discriminatedUnion("op", [
     z.object({ op: z.literal("create"), source, title, body: text }).strict(),
-    z.object({ op: z.literal("comment"), source, number, body: text.trim().min(1) }).strict(),
-    z.object({ op: z.literal("state"), source, number, open: z.boolean() }).strict(),
+    z
+        .object({
+            op: z.literal("comment"),
+            source,
+            number,
+            body: text.trim().min(1),
+            kind: z.enum(ISSUE_KINDS).optional()
+        })
+        .strict(),
+    z
+        .object({
+            op: z.literal("state"),
+            source,
+            number,
+            open: z.boolean(),
+            kind: z.enum(ISSUE_KINDS).optional()
+        })
+        .strict(),
+    /** A pull request merged at the commit the person was looking at. */
+    z
+        .object({
+            op: z.literal("merge"),
+            source,
+            number,
+            sha: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/i)
+        })
+        .strict(),
+    z
+        .object({
+            op: z.literal("assignees"),
+            source,
+            number,
+            assignees: z
+                .array(z.string().trim().regex(/^[\w.-]{1,100}$/))
+                .max(10)
+        })
+        .strict(),
     z
         .object({
             op: z.literal("labels"),
@@ -108,6 +156,30 @@ export const rawIssueSchema = z.object({
     web_url: loose,
     pull_request: z.unknown().optional()
 });
+
+const branch = z.object({ ref: z.string(), sha: z.string().optional() }).nullish().catch(null);
+
+/** A pull request as GitHub and Gitea name its parts, and GitLab its own. */
+export const rawPullSchema = rawIssueSchema.extend({
+    head: branch,
+    base: branch,
+    source_branch: loose,
+    target_branch: loose,
+    sha: loose,
+    draft: z.boolean().nullish().catch(false),
+    merged: z.boolean().nullish().catch(false),
+    merged_at: loose
+});
+
+export function pullFrom(raw: z.infer<typeof rawPullSchema>): NonNullable<IssueDetail["pull"]> {
+    return {
+        from: raw.head?.ref ?? raw.source_branch ?? "",
+        into: raw.base?.ref ?? raw.target_branch ?? "",
+        sha: raw.head?.sha ?? raw.sha ?? "",
+        draft: raw.draft === true,
+        merged: raw.merged === true || raw.state === "merged" || !!raw.merged_at
+    };
+}
 export type RawIssue = z.infer<typeof rawIssueSchema>;
 
 export const rawCommentSchema = z.object({

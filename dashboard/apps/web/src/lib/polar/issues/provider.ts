@@ -120,7 +120,13 @@ export async function issueSources(
 
 export async function listIssues(
     userId: string,
-    input: { source: string; state: shapes.IssueState; q: string; page: number }
+    input: {
+        source: string;
+        state: shapes.IssueState;
+        q: string;
+        page: number;
+        kind?: shapes.IssueKind;
+    }
 ): Promise<{ source: shapes.IssueSource; items: shapes.Issue[]; more: boolean } | null> {
     if (input.source.startsWith(trackers.TRACKER_SCHEME))
         return trackers.listTrackerIssues(userId, input);
@@ -130,10 +136,12 @@ export async function listIssues(
     const rows = z.array(shapes.rawIssueSchema);
     const words = shapes.searchWords(input.q);
     const page = `page=${input.page}`;
+    const pulls = input.kind === "pull";
+    const segment = !pulls ? "issues" : host === "gitlab" ? "merge_requests" : "pulls";
     let raw: shapes.RawIssue[];
     if (host === "github" && words) {
         const state = input.state === "all" ? "" : ` is:${input.state}`;
-        const q = encodeURIComponent(`repo:${name} is:issue${state} ${words}`);
+        const q = encodeURIComponent(`repo:${name} is:${pulls ? "pr" : "issue"}${state} ${words}`);
         const found = await repo.ask(
             `/search/issues?per_page=${shapes.PAGE_SIZE}&${page}&q=${q}`,
             z.object({ items: rows })
@@ -148,18 +156,18 @@ export async function listIssues(
         const size = host === "gitea" ? "limit" : "per_page";
         const extra = [
             host === "gitlab" && input.state === "all" ? "" : `state=${state}`,
-            host === "gitea" ? "type=issues" : "",
+            host === "gitea" && !pulls ? "type=issues" : "",
             host === "github" ? "sort=updated" : "",
             words ? `${asked}=${encodeURIComponent(words)}` : "",
             `${size}=${shapes.PAGE_SIZE}`,
             page
         ];
-        raw = await repo.ask(`${repo.root}/issues?${extra.filter(Boolean).join("&")}`, rows);
+        raw = await repo.ask(`${repo.root}/${segment}?${extra.filter(Boolean).join("&")}`, rows);
     }
     return {
         source: repo.source,
         // GitHub lists pull requests among its issues.
-        items: raw.filter((each) => !each.pull_request).map(shapes.issueFrom),
+        items: raw.filter((each) => pulls || !each.pull_request).map(shapes.issueFrom),
         more: raw.length === shapes.PAGE_SIZE
     };
 }
@@ -167,7 +175,8 @@ export async function listIssues(
 export async function readIssueDetail(
     userId: string,
     url: string,
-    number: number
+    number: number,
+    kind: shapes.IssueKind = "issue"
 ): Promise<{ source: shapes.IssueSource; issue: shapes.IssueDetail } | null> {
     if (url.startsWith(trackers.TRACKER_SCHEME))
         return trackers.readTrackerIssue(userId, url, number);
@@ -177,16 +186,24 @@ export async function readIssueDetail(
     const comments = gitlab
         ? `/notes?sort=asc&per_page=${COMMENTS_MOST}`
         : `/comments?per_page=${COMMENTS_MOST}`;
+    const pulls = kind === "pull";
+    const segment = !pulls ? "issues" : gitlab ? "merge_requests" : "pulls";
+    // GitHub and Gitea keep a pull request's conversation with the issues.
+    const talk = gitlab ? segment : "issues";
     const [raw, thread] = await Promise.all([
-        repo.ask(`${repo.root}/issues/${number}`, shapes.rawIssueSchema),
-        repo.ask(`${repo.root}/issues/${number}${comments}`, z.array(shapes.rawCommentSchema))
+        repo.ask(
+            `${repo.root}/${segment}/${number}`,
+            pulls ? shapes.rawPullSchema : shapes.rawIssueSchema
+        ),
+        repo.ask(`${repo.root}/${talk}/${number}${comments}`, z.array(shapes.rawCommentSchema))
     ]);
     return {
         source: repo.source,
         issue: {
             ...shapes.issueFrom(raw),
             body: (raw.body ?? raw.description ?? "").slice(0, shapes.BODY_MAX),
-            thread: shapes.commentsFrom(thread)
+            thread: shapes.commentsFrom(thread),
+            ...(pulls ? { pull: shapes.pullFrom(raw as z.infer<typeof shapes.rawPullSchema>) } : {})
         }
     };
 }
@@ -215,9 +232,44 @@ export async function changeIssue(
         );
         return { number: made.number ?? made.iid ?? 0 };
     }
-    const at = `${repo.root}/issues/${change.number}`;
-    if (change.op === "comment")
-        await repo.ask(`${at}/${gitlab ? "notes" : "comments"}`, any, { body: change.body }, "POST");
+    const pulls = change.op === "merge" || ("kind" in change && change.kind === "pull");
+    const segment = !pulls ? "issues" : gitlab ? "merge_requests" : "pulls";
+    const at = `${repo.root}/${segment}/${change.number}`;
+    const talk = gitlab ? at : `${repo.root}/issues/${change.number}`;
+    if (change.op === "merge") {
+        // Each host refuses when the branch has moved past the commit named.
+        if (gitlab) await repo.ask(`${at}/merge`, any, { sha: change.sha }, "PUT");
+        else if (host === "gitea")
+            await repo.ask(
+                `${at}/merge`,
+                any,
+                { Do: "merge", head_commit_id: change.sha },
+                "POST"
+            );
+        else await repo.ask(`${at}/merge`, any, { sha: change.sha }, "PUT");
+    } else if (change.op === "assignees") {
+        if (!gitlab) await repo.ask(at, any, { assignees: change.assignees }, "PATCH");
+        else {
+            // GitLab names people by number.
+            const ids = await Promise.all(
+                change.assignees.map(async (name) => {
+                    const found = await repo.ask(
+                        `/users?username=${encodeURIComponent(name)}`,
+                        z.array(z.object({ id: z.number() }))
+                    );
+                    if (!found[0]) throw new IssueError(404);
+                    return found[0].id;
+                })
+            );
+            await repo.ask(at, any, { assignee_ids: ids }, "PUT");
+        }
+    } else if (change.op === "comment")
+        await repo.ask(
+            `${talk}/${gitlab ? "notes" : "comments"}`,
+            any,
+            { body: change.body },
+            "POST"
+        );
     else if (change.op === "state")
         await repo.ask(
             at,
