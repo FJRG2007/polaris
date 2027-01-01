@@ -480,7 +480,14 @@ export async function polarCodeThread(
             ? await pendingPermission(sessionId)
             : null;
     const permission = asked && (await getSession(sessionId, user.id)) ? asked : null;
-    const childAsks = access === "manage" ? await childAsksOf(user.id, sessionId) : [];
+    // A child's request that cannot be read leaves this session's thread readable.
+    const childAsks =
+        access === "manage"
+            ? await childAsksOf(user.id, sessionId).catch((error: unknown) => {
+                  console.warn("polaris: the child sessions' requests could not be read:", error);
+                  return [];
+              })
+            : [];
     const messages: PolarCodeEntry[] = codeMessages
         .shownMessages(detail.messages)
         .map((message) => ({

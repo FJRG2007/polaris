@@ -89,6 +89,7 @@ vi.mock("@polaris/db", () => ({
         // No turn read yet unless a test says one was: no context bar.
         agentSession: {
             findUnique: async () => contextRow.value,
+            findMany: async () => [],
             findFirst: async () => ({ state: session.state })
         },
         agentRepo: {
