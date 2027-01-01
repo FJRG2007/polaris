@@ -84,6 +84,7 @@ vi.mock("next/navigation", () => ({
     useRouter: () => ({ push, replace: () => undefined }),
     useSearchParams: () => new URLSearchParams()
 }));
+vi.mock("@/components/access/share-dialog", () => ({ ShareDialog: () => null }));
 vi.mock("@/app/(app)/apps/databases/workbench", () => ({ Workbench: () => null }));
 vi.mock("@/app/(app)/apps/databases/connection-dialog", () => ({ ConnectionDialog: () => null }));
 

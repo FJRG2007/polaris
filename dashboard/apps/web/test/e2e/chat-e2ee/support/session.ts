@@ -10,6 +10,7 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { mkdirSync, readFileSync } from "node:fs";
+import { pastNewYear } from "../../new-year-seen";
 import { devices, type Browser, type BrowserContext, type Locator, type Page } from "playwright";
 
 export const BASE_URL = process.env.E2E_BASE_URL ?? "http://127.0.0.1:3000";
@@ -101,7 +102,9 @@ export const STRINGS = {
 
 /** A browser context of its own: its own cookies, storage and keys, as a second device would have. */
 export async function personContext(browser: Browser): Promise<BrowserContext> {
-    return browser.newContext({ baseURL: BASE_URL, locale: "en-US", viewport: { width: 1440, height: 900 } });
+    return pastNewYear(
+        await browser.newContext({ baseURL: BASE_URL, locale: "en-US", viewport: { width: 1440, height: 900 } })
+    );
 }
 
 /**
@@ -109,7 +112,9 @@ export async function personContext(browser: Browser): Promise<BrowserContext> {
  * Chromium with an Android user agent and touch is the device that app is.
  */
 export async function phoneContext(browser: Browser): Promise<BrowserContext> {
-    return browser.newContext({ ...devices["Pixel 7"], baseURL: BASE_URL, locale: "en-US" });
+    return pastNewYear(
+        await browser.newContext({ ...devices["Pixel 7"], baseURL: BASE_URL, locale: "en-US" })
+    );
 }
 
 /**

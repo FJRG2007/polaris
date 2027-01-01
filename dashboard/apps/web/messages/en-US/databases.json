@@ -334,7 +334,7 @@
         "test": "Test the connection",
         "testNamed": "Test {name}",
         "edit": "Edit",
-        "share": "Share",
+        "share": "Share...",
         "save": "Save it as a connection",
         "actionsNamed": "Actions for {name}"
     },

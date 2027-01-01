@@ -12,6 +12,7 @@
  * one before left.
  */
 
+import { pastNewYear } from "../new-year-seen";
 import { join } from "node:path";
 import * as session from "./support/session";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -68,6 +69,7 @@ beforeAll(async () => {
         locale: "en-US",
         viewport: { width: 1440, height: 900 }
     });
+    await pastNewYear(context);
     await context.tracing.start({ screenshots: true, snapshots: true });
     page = await session.signIn(context, "writer");
 });

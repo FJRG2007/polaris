@@ -2,7 +2,7 @@
  * The database tools, called the way an MCP client calls them.
  *
  * What is pinned is the boundary each one keeps. Every database is opened
- * through the Databases app's own resolver (`addressOf`), which is what decides
+ * through the Databases app's own resolver (`openAddress`), which is what decides
  * whether this account may open it at all; a connected app reaches only the
  * databases its person let it, and is told nothing about the others; a query
  * runs on an address forced read-only, so the engine's own read-only
@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
     actingUser: vi.fn(),
     recordAudit: vi.fn(),
     listOpenable: vi.fn(),
-    addressOf: vi.fn(),
+    openAddress: vi.fn(),
     browseAt: vi.fn(),
     runAt: vi.fn(),
     withDriver: vi.fn(),
@@ -34,7 +34,7 @@ vi.mock("@/lib/mcp/acting-user", () => ({ actingUser: mocks.actingUser }));
 vi.mock("@/lib/audit-service", () => ({ recordAudit: mocks.recordAudit }));
 vi.mock("@/lib/data/connections", () => ({
     listOpenable: mocks.listOpenable,
-    addressOf: mocks.addressOf,
+    openAddress: mocks.openAddress,
     DataConnectionError
 }));
 vi.mock("@/lib/data/browser", () => ({ browseAt: mocks.browseAt, runAt: mocks.runAt }));
@@ -130,7 +130,7 @@ beforeEach(() => {
             username: null
         })
     ]);
-    mocks.addressOf.mockResolvedValue(ADDRESS);
+    mocks.openAddress.mockResolvedValue(ADDRESS);
     mocks.runAt.mockResolvedValue([
         {
             statement: "select id, email from customers",
@@ -199,14 +199,14 @@ describe("the allow-list", () => {
             expect(result.isError, name).toBe(true);
             expect(result.content[0]?.text, name).toContain("not allowed to reach");
         }
-        expect(mocks.addressOf).not.toHaveBeenCalled();
+        expect(mocks.openAddress).not.toHaveBeenCalled();
         expect(mocks.runAt).not.toHaveBeenCalled();
     });
 
     it("lets every database through when the grant holds no list", async () => {
         const result = await call("databases_query", { databaseId: SHOP, statement: "select 1" });
         expect(result.isError).toBeUndefined();
-        expect(mocks.addressOf).toHaveBeenCalledWith("user-1", SHOP);
+        expect(mocks.openAddress).toHaveBeenCalledWith("user-1", SHOP);
     });
 });
 
@@ -337,7 +337,7 @@ describe("databases_query", () => {
     });
 
     it("passes on the Databases app's own refusals", async () => {
-        mocks.addressOf.mockRejectedValue(
+        mocks.openAddress.mockRejectedValue(
             new DataConnectionError("That database is not one you can open.")
         );
         const result = await call("databases_query", { databaseId: SHOP, statement: "select 1" });
@@ -352,7 +352,7 @@ describe("databases_query", () => {
             (await call("databases_query", { databaseId: SHOP, statement: "x".repeat(70_000) }))
                 .isError
         ).toBe(true);
-        expect(mocks.addressOf).not.toHaveBeenCalled();
+        expect(mocks.openAddress).not.toHaveBeenCalled();
     });
 });
 

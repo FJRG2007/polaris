@@ -334,7 +334,7 @@
         "test": "Probar la conexión",
         "testNamed": "Probar {name}",
         "edit": "Editar",
-        "share": "Compartir",
+        "share": "Compartir...",
         "save": "Guardarla como conexión",
         "actionsNamed": "Acciones de {name}"
     },

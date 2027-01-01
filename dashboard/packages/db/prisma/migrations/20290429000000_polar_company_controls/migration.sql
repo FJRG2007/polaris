@@ -1,6 +1,6 @@
 -- Company controls in Polar: who may use what, and how much. Additive; with no
 -- rows nothing changes.
-CREATE TABLE "PolarAccessPolicy" (
+CREATE TABLE IF NOT EXISTS "PolarAccessPolicy" (
     "id" UUID NOT NULL,
     "scopeType" TEXT NOT NULL,
     "scopeId" UUID NOT NULL,
@@ -10,10 +10,10 @@ CREATE TABLE "PolarAccessPolicy" (
     "updatedAt" TIMESTAMP(3) NOT NULL,
     CONSTRAINT "PolarAccessPolicy_pkey" PRIMARY KEY ("id")
 );
-CREATE UNIQUE INDEX "PolarAccessPolicy_scopeType_scopeId_key" ON "PolarAccessPolicy"("scopeType", "scopeId");
-CREATE INDEX "PolarAccessPolicy_orgId_idx" ON "PolarAccessPolicy"("orgId");
+CREATE UNIQUE INDEX IF NOT EXISTS "PolarAccessPolicy_scopeType_scopeId_key" ON "PolarAccessPolicy"("scopeType", "scopeId");
+CREATE INDEX IF NOT EXISTS "PolarAccessPolicy_orgId_idx" ON "PolarAccessPolicy"("orgId");
 
-CREATE TABLE "PolarSpendLimit" (
+CREATE TABLE IF NOT EXISTS "PolarSpendLimit" (
     "id" UUID NOT NULL,
     "scopeType" TEXT NOT NULL,
     "scopeId" UUID NOT NULL,
@@ -26,10 +26,10 @@ CREATE TABLE "PolarSpendLimit" (
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "PolarSpendLimit_pkey" PRIMARY KEY ("id")
 );
-CREATE UNIQUE INDEX "PolarSpendLimit_scopeType_scopeId_provider_model_metric_per_key" ON "PolarSpendLimit"("scopeType", "scopeId", "provider", "model", "metric", "period");
-CREATE INDEX "PolarSpendLimit_orgId_idx" ON "PolarSpendLimit"("orgId");
+CREATE UNIQUE INDEX IF NOT EXISTS "PolarSpendLimit_scopeType_scopeId_provider_model_metric_per_key" ON "PolarSpendLimit"("scopeType", "scopeId", "provider", "model", "metric", "period");
+CREATE INDEX IF NOT EXISTS "PolarSpendLimit_orgId_idx" ON "PolarSpendLimit"("orgId");
 
-CREATE TABLE "PolarSpendCounter" (
+CREATE TABLE IF NOT EXISTS "PolarSpendCounter" (
     "limitId" UUID NOT NULL,
     "userId" UUID NOT NULL,
     "periodStart" TIMESTAMP(3) NOT NULL,
@@ -38,9 +38,10 @@ CREATE TABLE "PolarSpendCounter" (
     "raised" DOUBLE PRECISION NOT NULL DEFAULT 0,
     CONSTRAINT "PolarSpendCounter_pkey" PRIMARY KEY ("limitId", "userId", "periodStart")
 );
+ALTER TABLE "PolarSpendCounter" DROP CONSTRAINT IF EXISTS "PolarSpendCounter_limitId_fkey";
 ALTER TABLE "PolarSpendCounter" ADD CONSTRAINT "PolarSpendCounter_limitId_fkey" FOREIGN KEY ("limitId") REFERENCES "PolarSpendLimit"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
-CREATE TABLE "PolarLimitRequest" (
+CREATE TABLE IF NOT EXISTS "PolarLimitRequest" (
     "id" UUID NOT NULL,
     "limitId" UUID NOT NULL,
     "userId" UUID NOT NULL,
@@ -52,6 +53,7 @@ CREATE TABLE "PolarLimitRequest" (
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "PolarLimitRequest_pkey" PRIMARY KEY ("id")
 );
-CREATE UNIQUE INDEX "PolarLimitRequest_limitId_userId_periodStart_key" ON "PolarLimitRequest"("limitId", "userId", "periodStart");
-CREATE INDEX "PolarLimitRequest_status_orgId_idx" ON "PolarLimitRequest"("status", "orgId");
+CREATE UNIQUE INDEX IF NOT EXISTS "PolarLimitRequest_limitId_userId_periodStart_key" ON "PolarLimitRequest"("limitId", "userId", "periodStart");
+CREATE INDEX IF NOT EXISTS "PolarLimitRequest_status_orgId_idx" ON "PolarLimitRequest"("status", "orgId");
+ALTER TABLE "PolarLimitRequest" DROP CONSTRAINT IF EXISTS "PolarLimitRequest_limitId_fkey";
 ALTER TABLE "PolarLimitRequest" ADD CONSTRAINT "PolarLimitRequest_limitId_fkey" FOREIGN KEY ("limitId") REFERENCES "PolarSpendLimit"("id") ON DELETE CASCADE ON UPDATE CASCADE;

@@ -79,7 +79,7 @@ export function LimitDialog({
                     <DialogTitle>{t("access.addLimit")}</DialogTitle>
                     <DialogDescription>{t("access.limitHint")}</DialogDescription>
                 </DialogHeader>
-                <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+                <div className="flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain">
                     <Select value={target} onValueChange={setTarget} options={who} aria-label={t("access.who")} />
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <Input
