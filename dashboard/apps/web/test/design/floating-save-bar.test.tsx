@@ -35,7 +35,9 @@ const NOT_A_SAVE_BAR = new Set([
     // The POS quantity strip (1-9) floating over the product grid.
     "apps/hospitality/src/screens/pda-browse.tsx",
     // The bar that runs one control on several selected devices: nothing to save.
-    "apps/places/src/screens/devices/quick-batch.tsx"
+    "apps/places/src/screens/devices/quick-batch.tsx",
+    // A game's Play button kept in reach on a phone: nothing to save.
+    "apps/arcade/src/screens/party/hub.tsx"
 ]);
 
 const STICKY_BOTTOM = /\bsticky\b[^"`]*\bbottom-/;

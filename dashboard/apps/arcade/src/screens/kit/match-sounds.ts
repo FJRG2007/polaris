@@ -109,7 +109,8 @@ function ending(view: MatchView, shared: boolean): Sfx {
         view.word?.winners ??
         view.reaction?.winners ??
         view.bingo?.winners ??
-        view.dominoes?.winners;
+        view.dominoes?.winners ??
+        view.pool?.winners;
     if (winners) {
         const mine = view.players.findIndex((player) => player.id === view.you.playerId);
         if (!winners.length) return "lose";
