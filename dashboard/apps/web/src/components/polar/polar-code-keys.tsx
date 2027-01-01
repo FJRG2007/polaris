@@ -54,7 +54,8 @@ export function useCodeKeys(
     useEffect(() => {
         const onPointer = (event: PointerEvent) => {
             const target = event.target as Node | null;
-            clickedIn.current = root.current !== null && target !== null && root.current.contains(target);
+            clickedIn.current =
+                root.current !== null && target !== null && root.current.contains(target);
         };
         window.addEventListener("pointerdown", onPointer, true);
         return () => window.removeEventListener("pointerdown", onPointer, true);

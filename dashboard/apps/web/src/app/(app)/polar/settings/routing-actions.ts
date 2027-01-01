@@ -69,7 +69,9 @@ export async function loadUsageReportAction(
         usageInsights(found.user.id, parsed.data).catch(() => undefined),
         polarUsageExtras(found.user.id, parsed.data).catch(() => undefined)
     ]);
-    return { report: { ...report, ...(insights ? { insights } : {}), ...(extras ? { extras } : {}) } };
+    return {
+        report: { ...report, ...(insights ? { insights } : {}), ...(extras ? { extras } : {}) }
+    };
 }
 
 /** An agent's name as the catalog gives it, else its id. */

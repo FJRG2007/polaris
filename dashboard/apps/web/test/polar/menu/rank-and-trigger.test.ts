@@ -62,7 +62,12 @@ describe("menu triggers", () => {
     });
 
     it("reads the word at the caret and replaces all of it", () => {
-        expect(menuTrigger("see @road now", 7)).toEqual({ kind: "at", query: "ro", start: 4, end: 9 });
+        expect(menuTrigger("see @road now", 7)).toEqual({
+            kind: "at",
+            query: "ro",
+            start: 4,
+            end: 9
+        });
     });
 });
 

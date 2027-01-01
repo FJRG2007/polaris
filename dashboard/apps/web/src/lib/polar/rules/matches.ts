@@ -72,7 +72,10 @@ export function noteMatches(matched: readonly Matched[], context: MatchContext):
         await rulesDb().polarRuleMatch.createMany({ data });
         await sweep(Date.now());
     })().catch((error: unknown) => {
-        console.warn("polar rules: could not log a match", error instanceof Error ? error.message : error);
+        console.warn(
+            "polar rules: could not log a match",
+            error instanceof Error ? error.message : error
+        );
     });
 }
 
@@ -92,7 +95,10 @@ export interface MatchView extends Omit<MatchRow, "at" | "userId" | "ownerId" | 
 }
 
 /** One page of a list's matches, newest first. */
-export async function listMatches(scope: Scope, filter: MatchFilter): Promise<{ rows: MatchView[]; next: string | null }> {
+export async function listMatches(
+    scope: Scope,
+    filter: MatchFilter
+): Promise<{ rows: MatchView[]; next: string | null }> {
     const { cursor, ...where } = filter;
     const rows = await rulesDb().polarRuleMatch.findMany({
         where: { ...scope, ...where },
@@ -102,7 +108,10 @@ export async function listMatches(scope: Scope, filter: MatchFilter): Promise<{ 
     });
     const page = rows.slice(0, PAGE);
     const ids = [...new Set(page.flatMap((row) => row.userId ?? []))];
-    const people = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } });
+    const people = await prisma.user.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, name: true }
+    });
     const names = new Map(people.map((person) => [person.id, person.name]));
     return {
         rows: page.map(({ at, userId, ownerId: _owner, level: _level, ...row }) => ({

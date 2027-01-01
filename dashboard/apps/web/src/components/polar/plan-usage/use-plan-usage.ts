@@ -57,10 +57,15 @@ const subscribe = (listener: () => void) => {
 };
 
 export function usePlanUsage(): PlanUsageState & { refresh: () => void; reload: () => void } {
-    const value = useSyncExternalStore(subscribe, () => state, () => EMPTY);
+    const value = useSyncExternalStore(
+        subscribe,
+        () => state,
+        () => EMPTY
+    );
     useEffect(() => {
         const look = () => {
-            if (document.visibilityState === "visible" && Date.now() - askedAt >= AGAIN_MS) void ask(false);
+            if (document.visibilityState === "visible" && Date.now() - askedAt >= AGAIN_MS)
+                void ask(false);
         };
         look();
         const timer = setInterval(look, AGAIN_MS);

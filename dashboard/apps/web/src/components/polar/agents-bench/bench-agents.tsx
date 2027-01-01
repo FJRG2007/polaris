@@ -23,16 +23,24 @@ export const STATE_DOT: Record<AgentState, string> = {
 
 export function BenchAgents({ current, onOpen }: { current: string | null; onOpen: OpenFromList }) {
     const t = useTranslations("polar");
-    const { data, error, reload } = useLive<{ agents: AgentRow[]; switchable?: { id: string; name: string }[] }>(ALWAYS_ON_URL, (now) =>
-        now.agents.some((agent) => agent.state === "working")
-    );
+    const { data, error, reload } = useLive<{
+        agents: AgentRow[];
+        switchable?: { id: string; name: string }[];
+    }>(ALWAYS_ON_URL, (now) => now.agents.some((agent) => agent.state === "working"));
     const [creating, setCreating] = useState(false);
-    const openPage = (id: string, title: string) => onOpen({ kind: "agent", agentId: id }, { title });
+    const openPage = (id: string, title: string) =>
+        onOpen({ kind: "agent", agentId: id }, { title });
     return (
         <section aria-label={t("alwaysOn.title")}>
             <SideHeading
                 actions={
-                    <button type="button" className={SIDE_ACTION} aria-label={t("alwaysOn.new.title")} title={t("alwaysOn.new.title")} onClick={() => setCreating(true)}>
+                    <button
+                        type="button"
+                        className={SIDE_ACTION}
+                        aria-label={t("alwaysOn.new.title")}
+                        title={t("alwaysOn.new.title")}
+                        onClick={() => setCreating(true)}
+                    >
                         <Plus />
                     </button>
                 }
@@ -41,7 +49,11 @@ export function BenchAgents({ current, onOpen }: { current: string | null; onOpe
             </SideHeading>
             {!data ? (
                 error ? (
-                    <button type="button" onClick={() => void reload()} className="block w-full px-2 py-1.5 text-start text-xs text-muted-foreground hover:text-foreground">
+                    <button
+                        type="button"
+                        onClick={() => void reload()}
+                        className="block w-full px-2 py-1.5 text-start text-xs text-muted-foreground hover:text-foreground"
+                    >
                         {t("alwaysOn.loadFailed")}
                     </button>
                 ) : (
@@ -51,7 +63,11 @@ export function BenchAgents({ current, onOpen }: { current: string | null; onOpe
                     </div>
                 )
             ) : data.agents.length === 0 ? (
-                <button type="button" onClick={() => setCreating(true)} className="block w-full px-2 py-1.5 text-start text-xs text-muted-foreground hover:text-foreground">
+                <button
+                    type="button"
+                    onClick={() => setCreating(true)}
+                    className="block w-full px-2 py-1.5 text-start text-xs text-muted-foreground hover:text-foreground"
+                >
                     {t("alwaysOn.none")}
                 </button>
             ) : (
@@ -70,23 +86,47 @@ export function BenchAgents({ current, onOpen }: { current: string | null; onOpe
                                 title={agent.name}
                                 className="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 text-start text-[0.8125rem] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
                             >
-                                <AgentAvatar avatar={agent.avatar} engine={agent.engine} className="size-5" />
-                                <span className={ui.cn("min-w-0 flex-1 truncate", agent.unread && "font-semibold")}>{agent.name}</span>
+                                <AgentAvatar
+                                    avatar={agent.avatar}
+                                    engine={agent.engine}
+                                    className="size-5"
+                                />
+                                <span
+                                    className={ui.cn(
+                                        "min-w-0 flex-1 truncate",
+                                        agent.unread && "font-semibold"
+                                    )}
+                                >
+                                    {agent.name}
+                                </span>
                                 <span
                                     role="img"
                                     aria-label={t(`alwaysOn.state.${agent.state}`)}
                                     title={t(`alwaysOn.state.${agent.state}`)}
-                                    className={ui.cn("size-2 shrink-0 rounded-full", STATE_DOT[agent.state])}
+                                    className={ui.cn(
+                                        "size-2 shrink-0 rounded-full",
+                                        STATE_DOT[agent.state]
+                                    )}
                                 />
-                                {agent.unread ? <span className="sr-only">{t("alwaysOn.unread")}</span> : null}
+                                {agent.unread ? (
+                                    <span className="sr-only">{t("alwaysOn.unread")}</span>
+                                ) : null}
                             </button>
                             {agent.threadId ? (
                                 <button
                                     type="button"
-                                    className={ui.cn(SIDE_ACTION, "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100")}
+                                    className={ui.cn(
+                                        SIDE_ACTION,
+                                        "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100"
+                                    )}
                                     aria-label={t("alwaysOn.openChat", { agent: agent.name })}
                                     title={t("alwaysOn.openChat", { agent: agent.name })}
-                                    onClick={() => onOpen({ kind: "chat", threadId: agent.threadId! }, { title: agent.name })}
+                                    onClick={() =>
+                                        onOpen(
+                                            { kind: "chat", threadId: agent.threadId! },
+                                            { title: agent.name }
+                                        )
+                                    }
                                 >
                                     <MessageSquare />
                                 </button>
@@ -95,7 +135,12 @@ export function BenchAgents({ current, onOpen }: { current: string | null; onOpe
                     ))}
                 </ul>
             )}
-            <NewAgentDialog switchable={data?.switchable} open={creating} onOpenChange={setCreating} onCreated={openPage} />
+            <NewAgentDialog
+                switchable={data?.switchable}
+                open={creating}
+                onOpenChange={setCreating}
+                onCreated={openPage}
+            />
         </section>
     );
 }

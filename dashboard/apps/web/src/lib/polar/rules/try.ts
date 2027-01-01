@@ -17,13 +17,25 @@ export const trySchema = z.object({
 export type TryInput = z.input<typeof trySchema>;
 
 export interface TryResult {
-    matched: Array<{ id: string; name: string; action: Action; mode: Mode; kind: string; sample: string }>;
+    matched: Array<{
+        id: string;
+        name: string;
+        action: Action;
+        mode: Mode;
+        kind: string;
+        sample: string;
+    }>;
     outcome: "block" | "ask" | "route" | "redact" | "none";
     /** The text as it would be sent, when something is redacted. */
     redacted: string | null;
 }
 
-export function tryRules(rules: readonly Rule[], subject: Subject, input: TryInput, now = new Date()): TryResult {
+export function tryRules(
+    rules: readonly Rule[],
+    subject: Subject,
+    input: TryInput,
+    now = new Date()
+): TryResult {
     const { text, phase, toolName, provider, model } = trySchema.parse(input);
     let args: unknown = text;
     try {
@@ -60,7 +72,15 @@ export function tryRules(rules: readonly Rule[], subject: Subject, input: TryInp
             kind: entry.kind,
             sample: entry.sample
         })),
-        outcome: decision.block ? "block" : decision.ask ? "ask" : decision.route ? "route" : redacted ? "redact" : "none",
+        outcome: decision.block
+            ? "block"
+            : decision.ask
+              ? "ask"
+              : decision.route
+                ? "route"
+                : redacted
+                  ? "redact"
+                  : "none",
         redacted
     };
 }

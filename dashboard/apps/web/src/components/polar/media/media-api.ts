@@ -24,7 +24,7 @@ export async function mediaCall<T>(url: string, init?: RequestInit): Promise<Ans
     }
 }
 
-export const post = <T,>(url: string, body: unknown) =>
+export const post = <T>(url: string, body: unknown) =>
     mediaCall<T>(url, { method: "POST", body: JSON.stringify(body) });
 
 export interface MediaModels {

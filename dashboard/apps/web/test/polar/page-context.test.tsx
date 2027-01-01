@@ -108,7 +108,9 @@ describe("the page Polar is asked on", () => {
         const record = { kind: "game server", id: "srv-1", name: "Survival" };
         function Asker() {
             const { askAbout } = usePolar();
-            return <button onClick={() => askAbout({ record }, "How is it doing?", true)}>Ask</button>;
+            return (
+                <button onClick={() => askAbout({ record }, "How is it doing?", true)}>Ask</button>
+            );
         }
         render(
             <PolarProvider>

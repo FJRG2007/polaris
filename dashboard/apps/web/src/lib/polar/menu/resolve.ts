@@ -232,9 +232,7 @@ async function fromServer<T>(run: () => Promise<T>): Promise<T> {
         return await run();
     } catch (error) {
         if (!(error instanceof ConnectorError)) throw error;
-        throw new Refused(
-            error.code === "sign_in" ? "connector_sign_in" : "connector_unreachable"
-        );
+        throw new Refused(error.code === "sign_in" ? "connector_sign_in" : "connector_unreachable");
     }
 }
 
@@ -337,7 +335,10 @@ async function resolveOne(
             const body = await fromServer(async () =>
                 resourceText(await readConnectorResource(user.id, row.id, uri), most)
             );
-            return { kind: "resource", body: `From the MCP server "${row.name}", ${uri}:\n${body}` };
+            return {
+                kind: "resource",
+                body: `From the MCP server "${row.name}", ${uri}:\n${body}`
+            };
         }
         case "prompt": {
             const row = await connectorFor(user, ref.connectorId);

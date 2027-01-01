@@ -70,7 +70,10 @@ export function policyOf(raw: unknown): AgentView["modelPolicy"] {
 /** Whether an engine is one an agent can run on: Polar, or a coding tool the
  *  catalog knows (a custom command is not one). */
 export function isAgentEngine(engine: string): boolean {
-    return engine === POLAR_ENGINE || (engine !== core.CUSTOM_AGENT_CLI && core.isKnownAgentCli(engine));
+    return (
+        engine === POLAR_ENGINE ||
+        (engine !== core.CUSTOM_AGENT_CLI && core.isKnownAgentCli(engine))
+    );
 }
 
 function viewOf(
@@ -90,7 +93,9 @@ function viewOf(
         engine: isAgentEngine(row.engine) ? row.engine : POLAR_ENGINE,
         // An agent saved before it had a list answered on its one model.
         models:
-            models.length > 0 || !choice ? models : [{ provider: choice.provider, model: choice.model }],
+            models.length > 0 || !choice
+                ? models
+                : [{ provider: choice.provider, model: choice.model }],
         modelPolicy: policyOf(row.modelPolicy),
         permission: rulesOf(permission),
         mode: AGENT_MODES.includes(mode as AgentView["mode"]) ? (mode as AgentView["mode"]) : "all",
@@ -103,7 +108,11 @@ function viewOf(
  * The agents a person may use: their own on the open shelf, and the
  * instance-wide ones, which every workspace offers.
  */
-function visibleTo(viewer: string, lent: ReadonlySet<string>, org?: PolarOrg): Prisma.PolarAgentWhereInput {
+function visibleTo(
+    viewer: string,
+    lent: ReadonlySet<string>,
+    org?: PolarOrg
+): Prisma.PolarAgentWhereInput {
     const scope = polarScope(org);
     const open: Prisma.PolarAgentWhereInput[] = [{ shared: true }];
     if (scope) open.unshift({ ownerId: viewer, ...scope });
@@ -136,7 +145,11 @@ export async function listAgents(ownerId: string, org?: PolarOrg): Promise<Agent
 
 /** An agent the person may use (their own or an instance-wide one), or null
  *  when it is neither or is gone. */
-export async function agentFor(ownerId: string, id: string, org?: PolarOrg): Promise<AgentView | null> {
+export async function agentFor(
+    ownerId: string,
+    id: string,
+    org?: PolarOrg
+): Promise<AgentView | null> {
     if (!uuidSchema.safeParse(id).success) return null;
     const lent = await lentTo(ownerId);
     const row = await prisma.polarAgent.findFirst({

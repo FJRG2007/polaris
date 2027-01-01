@@ -584,6 +584,7 @@
             "github": "Terminó, pero GitHub no abrió el pull request.",
             "protected": "El repositorio pide una aprobación antes de fusionar.",
             "refused": "Tu cuenta de GitHub no puede fusionarlo.",
+            "behind": "GitHub no dejó poner al día su rama.",
             "late": "No estaba listo para fusionar tras un día."
         }
     },

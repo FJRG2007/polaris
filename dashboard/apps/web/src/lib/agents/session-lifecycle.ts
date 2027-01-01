@@ -247,7 +247,10 @@ export async function waitForSessions(
         if (rows.length !== wanted.length) return null;
         const seen = rows
             .map((row) => {
-                const status = statusOf({ state: row.state, turnFailed: Boolean(row.turnFailedAt) });
+                const status = statusOf({
+                    state: row.state,
+                    turnFailed: Boolean(row.turnFailedAt)
+                });
                 return {
                     id: row.id,
                     title: row.title,

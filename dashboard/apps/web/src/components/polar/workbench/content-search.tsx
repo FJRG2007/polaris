@@ -76,7 +76,10 @@ export function ContentSearch({
         () => found?.files.reduce((sum, file) => sum + file.lines.length, 0) ?? 0,
         [found]
     );
-    if (!live) return <p className="p-4 text-[0.8125rem] text-muted-foreground">{t("bench.problem.over")}</p>;
+    if (!live)
+        return (
+            <p className="p-4 text-[0.8125rem] text-muted-foreground">{t("bench.problem.over")}</p>
+        );
 
     const option = (key: keyof typeof how, label: string, Icon: typeof Regex) => (
         <button
@@ -119,7 +122,10 @@ export function ContentSearch({
                     className="h-7 text-[0.8125rem] [@media(pointer:coarse)]:h-11"
                 />
             </div>
-            <p role="status" className="min-h-5 shrink-0 px-3 pb-1 text-[0.6875rem] text-muted-foreground">
+            <p
+                role="status"
+                className="min-h-5 shrink-0 px-3 pb-1 text-[0.6875rem] text-muted-foreground"
+            >
                 {searching
                     ? t("bench.find.searching")
                     : found && count > 0
@@ -135,9 +141,14 @@ export function ContentSearch({
                         {problem}
                     </p>
                 ) : !text ? (
-                    <ui.EmptyState icon={<Search className="size-5" />} title={t("bench.find.start")} />
+                    <ui.EmptyState
+                        icon={<Search className="size-5" />}
+                        title={t("bench.find.start")}
+                    />
                 ) : found && count === 0 && !searching ? (
-                    <p className="px-2 text-[0.8125rem] text-muted-foreground">{t("bench.find.none")}</p>
+                    <p className="px-2 text-[0.8125rem] text-muted-foreground">
+                        {t("bench.find.none")}
+                    </p>
                 ) : null}
                 {found?.files.map((file) => {
                     if (drawn >= DRAWN) return null;
@@ -167,7 +178,9 @@ export function ContentSearch({
                                     )}
                                 />
                                 <FileCode2 className="size-3.5 shrink-0 text-muted-foreground" />
-                                <span className="max-w-[70%] shrink-0 truncate">{file.path.slice(cut + 1)}</span>
+                                <span className="max-w-[70%] shrink-0 truncate">
+                                    {file.path.slice(cut + 1)}
+                                </span>
                                 <span className="min-w-0 flex-1 truncate text-[0.6875rem] text-muted-foreground">
                                     {file.path.slice(0, Math.max(0, cut))}
                                 </span>
@@ -184,10 +197,14 @@ export function ContentSearch({
                                     onDoubleClick={() => onOpen(file.path, line, true)}
                                     className="flex h-5 w-full min-w-0 items-center gap-2 rounded pe-2 ps-6 text-start font-mono text-[0.6875rem] outline-none hover:bg-foreground/[0.06] focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring [@media(pointer:coarse)]:h-9"
                                 >
-                                    <span className="w-8 shrink-0 text-end tabular-nums text-muted-foreground">{line}</span>
+                                    <span className="w-8 shrink-0 text-end tabular-nums text-muted-foreground">
+                                        {line}
+                                    </span>
                                     <span className="min-w-0 truncate" dir="ltr">
                                         {before.trimStart().slice(-60)}
-                                        <mark className="rounded-sm bg-warning/30 text-foreground">{match}</mark>
+                                        <mark className="rounded-sm bg-warning/30 text-foreground">
+                                            {match}
+                                        </mark>
                                         {after}
                                     </span>
                                 </button>

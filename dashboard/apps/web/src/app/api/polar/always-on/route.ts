@@ -4,7 +4,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { polarCaller } from "@/lib/polar/access";
+import { polarCaller, polarWriter } from "@/lib/polar/access";
 import { polarShelfOrg } from "@/lib/polar/shelf";
 import { createAlwaysOn, listAlwaysOn, switchableAgents } from "@/lib/polar/always-on/service";
 
@@ -13,12 +13,15 @@ export const dynamic = "force-dynamic";
 export async function GET(): Promise<Response> {
     const user = await polarCaller();
     if (user instanceof NextResponse) return user;
-    const [agents, switchable] = await Promise.all([listAlwaysOn(user.id), switchableAgents(user.id)]);
+    const [agents, switchable] = await Promise.all([
+        listAlwaysOn(user.id),
+        switchableAgents(user.id)
+    ]);
     return NextResponse.json({ agents, switchable });
 }
 
 export async function POST(request: Request): Promise<Response> {
-    const user = await polarCaller();
+    const user = await polarWriter();
     if (user instanceof NextResponse) return user;
     const org = await polarShelfOrg(user);
     if (!org) return NextResponse.json({ error: "not_found" }, { status: 404 });

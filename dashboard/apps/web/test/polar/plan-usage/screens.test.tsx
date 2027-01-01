@@ -21,14 +21,23 @@ const account = (reading: Partial<shape.PlanReading>): shape.PlanAccountUsage =>
 });
 
 const draw = (reading: Partial<shape.PlanReading>) =>
-    renderToStaticMarkup(withMessages(<PlanAccountMeters account={account(reading)} onChanged={() => {}} />));
+    renderToStaticMarkup(
+        withMessages(<PlanAccountMeters account={account(reading)} onChanged={() => {}} />)
+    );
 
 describe("an account's meters", () => {
     it("shows each window with its figure, reset and tone", () => {
         const markup = draw({
             status: "ok",
             readAt: Date.now(),
-            windows: [{ kind: "session", label: null, usedPercent: 85, resetsAt: Date.now() + 2 * 3_600_000 + 5 * 60_000 }]
+            windows: [
+                {
+                    kind: "session",
+                    label: null,
+                    usedPercent: 85,
+                    resetsAt: Date.now() + 2 * 3_600_000 + 5 * 60_000
+                }
+            ]
         });
         expect(markup).toContain("5-hour limit");
         expect(markup).toContain("85% used");

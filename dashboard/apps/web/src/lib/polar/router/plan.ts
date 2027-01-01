@@ -20,7 +20,12 @@ import { wrapLanguageModel, type LanguageModel } from "ai";
 import type { PolarModelOption } from "@/lib/polar/models";
 import type { ChatCredential } from "@/lib/agents/model-keys";
 import type { FailureKind } from "@/lib/polar/provider-failure";
-import { routeMiddleware, type HandoffFrom, type RouteStep, type StepTiming } from "@/lib/polar/router/chain";
+import {
+    routeMiddleware,
+    type HandoffFrom,
+    type RouteStep,
+    type StepTiming
+} from "@/lib/polar/router/chain";
 import { noteStepStats } from "@/lib/polar/router/stats";
 import { noteRouteOutcome } from "@/lib/polar/router/outcomes";
 import { handoffNote, noteSticky } from "@/lib/polar/router/sticky";
@@ -272,7 +277,10 @@ export function routedModel(
                 refusal = first;
                 if (context.userId && context.conversation) {
                     const step = steps[index]!;
-                    noteSticky(context.userId, context.conversation, { provider: step.provider, model: step.modelId });
+                    noteSticky(context.userId, context.conversation, {
+                        provider: step.provider,
+                        model: step.modelId
+                    });
                 }
                 // What was refused before this answer did not stop the turn:
                 // a later failure lists only what refused after it, and the

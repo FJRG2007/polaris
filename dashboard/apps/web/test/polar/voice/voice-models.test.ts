@@ -15,26 +15,38 @@ describe("voice models and settings", () => {
     it("keeps the pick while its key is there, else the chat's provider, else the first", () => {
         expect(pickVoiceModel(["openai", "google-ai"], "gemini-4-live")?.id).toBe("gemini-4-live");
         expect(pickVoiceModel(["openai"], "gemini-4-live")?.id).toBe("gpt-realtime-2.1");
-        expect(pickVoiceModel(["openai", "google-ai"], null, "google-ai")?.id).toBe("gemini-live-1");
+        expect(pickVoiceModel(["openai", "google-ai"], null, "google-ai")?.id).toBe(
+            "gemini-live-1"
+        );
         expect(pickVoiceModel([], "gemini-4-live")).toBeNull();
     });
 
     it("keeps a voice per model and drops one the model does not have", () => {
-        const settings = patchVoiceSettings(DEFAULT_VOICE_SETTINGS, { voice: { model: "gemini-live-1", voice: "Puck" } });
+        const settings = patchVoiceSettings(DEFAULT_VOICE_SETTINGS, {
+            voice: { model: "gemini-live-1", voice: "Puck" }
+        });
         expect(voiceFor(voiceModel("gemini-live-1")!, settings)).toBe("Puck");
         expect(voiceFor(voiceModel("gpt-realtime-2.1")!, settings)).toBe("marin");
-        expect(voiceFor(voiceModel("gemini-live-1")!, { voices: { "gemini-live-1": "gone" } })).toBe("Kore");
+        expect(
+            voiceFor(voiceModel("gemini-live-1")!, { voices: { "gemini-live-1": "gone" } })
+        ).toBe("Kore");
     });
 
     it("reads an unreadable stored value as the default", () => {
-        expect(voiceSettingsSchema.parse({ speed: "fast", language: "xx", handsFree: 3 })).toEqual(DEFAULT_VOICE_SETTINGS);
+        expect(voiceSettingsSchema.parse({ speed: "fast", language: "xx", handsFree: 3 })).toEqual(
+            DEFAULT_VOICE_SETTINGS
+        );
     });
 
     it("carries what was said into a reopened call, on every provider", () => {
         const history = [{ role: "user" as const, text: "the blue one" }];
         expect(liveInstructions("en-US", history)).toContain("Person: the blue one");
-        expect(JSON.stringify(geminiLiveSetup("es-ES", { voice: "Puck", history }))).toContain("the blue one");
-        expect(geminiLiveSetup("es-ES", { model: "gemini-4-live" }).model).toBe("models/gemini-4-live");
+        expect(JSON.stringify(geminiLiveSetup("es-ES", { voice: "Puck", history }))).toContain(
+            "the blue one"
+        );
+        expect(geminiLiveSetup("es-ES", { model: "gemini-4-live" }).model).toBe(
+            "models/gemini-4-live"
+        );
     });
 
     it("shows the model the call's frame on the newest message only, without touching the input", () => {

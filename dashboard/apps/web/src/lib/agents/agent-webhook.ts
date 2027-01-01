@@ -95,7 +95,13 @@ interface Payload {
         labels?: Array<{ name?: string }>;
         pull_request?: unknown;
     };
-    comment?: { id?: number; updated_at?: string; body?: string; in_reply_to_id?: number; user?: { login?: string; type?: string } };
+    comment?: {
+        id?: number;
+        updated_at?: string;
+        body?: string;
+        in_reply_to_id?: number;
+        user?: { login?: string; type?: string };
+    };
     changes?: { body?: { from?: string } };
     review?: { body?: string; state?: string };
     requested_reviewer?: { login?: string };
@@ -702,15 +708,18 @@ async function ownBranch(repoFullName: string, number: number): Promise<boolean>
     const token = await githubAppInstallationToken(owner).catch(() => null);
     if (!token) return false;
     try {
-        const response = await fetch(`https://api.github.com/repos/${owner}/${repo}/pulls/${number}`, {
-            headers: {
-                Authorization: `Bearer ${token}`,
-                Accept: "application/vnd.github+json",
-                "User-Agent": "polaris",
-                "X-GitHub-Api-Version": "2022-11-28"
-            },
-            cache: "no-store"
-        });
+        const response = await fetch(
+            `https://api.github.com/repos/${owner}/${repo}/pulls/${number}`,
+            {
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                    Accept: "application/vnd.github+json",
+                    "User-Agent": "polaris",
+                    "X-GitHub-Api-Version": "2022-11-28"
+                },
+                cache: "no-store"
+            }
+        );
         if (!response.ok) return false;
         const body = (await response.json()) as { head?: { repo?: { full_name?: string } | null } };
         return body.head?.repo?.full_name?.toLowerCase() === repoFullName.toLowerCase();

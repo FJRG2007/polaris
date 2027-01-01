@@ -94,7 +94,13 @@ export function PolarHere({
     return (
         <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
-                <Button type="button" size="sm" variant="secondary" disabled={disabled} data-polar-here>
+                <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={disabled}
+                    data-polar-here
+                >
                     <AppLogo appId="polar" size={16} />
                     {t("here.open")}
                 </Button>

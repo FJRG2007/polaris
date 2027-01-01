@@ -75,7 +75,10 @@ export function Reasoning({
                         </span>
                     )}
                     <ChevronRight
-                        className={cn("size-3.5 shrink-0 transition-transform duration-fast", open && "rotate-90")}
+                        className={cn(
+                            "size-3.5 shrink-0 transition-transform duration-fast",
+                            open && "rotate-90"
+                        )}
                         aria-hidden
                     />
                 </button>

@@ -26,8 +26,20 @@
 
 import { LIVE_INPUT_RATE, resampleChunk } from "@/lib/polar/pcm";
 import { ASK_POLAR_TOOL, ELEVENLABS_CALL_SECONDS, type LiveGrant } from "@/lib/polar/live-voice";
-import { browserAudio, frameText, record, type LiveAudio, type LiveSocket } from "@/lib/polar/gemini-live-link";
-import { FAILED_OUTPUT, type RealtimeChannel, type RealtimeError, type RealtimeLink, type RealtimeSnapshot } from "@/lib/polar/realtime-link";
+import {
+    browserAudio,
+    frameText,
+    record,
+    type LiveAudio,
+    type LiveSocket
+} from "@/lib/polar/gemini-live-link";
+import {
+    FAILED_OUTPUT,
+    type RealtimeChannel,
+    type RealtimeError,
+    type RealtimeLink,
+    type RealtimeSnapshot
+} from "@/lib/polar/realtime-link";
 
 export interface ElevenLabsEnv {
     socket(url: string): LiveSocket;
@@ -47,11 +59,16 @@ export function pcmRate(format: unknown): number | null {
 }
 
 /** The first message of the socket: the call's own prompt and language. Pure. */
-export function initiationMessage(grant: Extract<LiveGrant, { provider: "elevenlabs" }>): Record<string, unknown> {
+export function initiationMessage(
+    grant: Extract<LiveGrant, { provider: "elevenlabs" }>
+): Record<string, unknown> {
     return {
         type: "conversation_initiation_client_data",
         conversation_config_override: {
-            agent: { prompt: { prompt: grant.prompt }, ...(grant.language ? { language: grant.language } : {}) }
+            agent: {
+                prompt: { prompt: grant.prompt },
+                ...(grant.language ? { language: grant.language } : {})
+            }
         }
     };
 }
@@ -64,7 +81,14 @@ export function openElevenLabsLink(
     start: { grant: Extract<LiveGrant, { provider: "elevenlabs" }>; channel: RealtimeChannel },
     env: ElevenLabsEnv = browserEnv()
 ): RealtimeLink {
-    let state: RealtimeSnapshot = { phase: "connecting", muted: false, busy: false, caption: null, heard: null, error: null };
+    let state: RealtimeSnapshot = {
+        phase: "connecting",
+        muted: false,
+        busy: false,
+        caption: null,
+        heard: null,
+        error: null
+    };
     const { channel } = start;
     const listeners = new Set<() => void>();
     const pending = new AbortController();
@@ -122,7 +146,12 @@ export function openElevenLabsLink(
         running = running.then(async () => {
             if (closed) return;
             if (call.name !== ASK_POLAR_TOOL) {
-                send({ type: "client_tool_result", tool_call_id: call.id, result: FAILED_OUTPUT, is_error: true });
+                send({
+                    type: "client_tool_result",
+                    tool_call_id: call.id,
+                    result: FAILED_OUTPUT,
+                    is_error: true
+                });
                 return;
             }
             set({ busy: true });
@@ -130,7 +159,11 @@ export function openElevenLabsLink(
             let failed = false;
             try {
                 result = await channel.runTool(
-                    { name: call.name, callId: call.id, arguments: JSON.stringify(call.parameters ?? {}) },
+                    {
+                        name: call.name,
+                        callId: call.id,
+                        arguments: JSON.stringify(call.parameters ?? {})
+                    },
                     pending.signal
                 );
             } catch {
@@ -167,7 +200,11 @@ export function openElevenLabsLink(
             case "audio": {
                 const event = record(message.audio_event);
                 const id = eventId(event?.event_id);
-                if (typeof event?.audio_base_64 !== "string" || (id !== null && id <= interruptedAt)) return;
+                if (
+                    typeof event?.audio_base_64 !== "string" ||
+                    (id !== null && id <= interruptedAt)
+                )
+                    return;
                 audio?.play(event.audio_base_64, outputRate);
                 return;
             }
@@ -200,18 +237,24 @@ export function openElevenLabsLink(
                 const original = event?.original_agent_response;
                 const corrected = event?.corrected_agent_response;
                 if (typeof original !== "string" || typeof corrected !== "string") return;
-                if (saying.includes(original.trim())) saying = saying.replace(original.trim(), corrected.trim()).trim();
+                if (saying.includes(original.trim()))
+                    saying = saying.replace(original.trim(), corrected.trim()).trim();
                 if (state.caption === original.trim()) set({ caption: corrected.trim() || null });
                 return;
             }
             case "client_tool_call": {
                 const event = record(message.client_tool_call);
-                if (typeof event?.tool_call_id !== "string" || typeof event.tool_name !== "string") return;
+                if (typeof event?.tool_call_id !== "string" || typeof event.tool_name !== "string")
+                    return;
                 const said = saying.trim();
                 saying = "";
                 afterTool = false;
                 channel.onLive?.({ type: "said", text: said, via: "call" });
-                runTool({ id: event.tool_call_id, name: event.tool_name, parameters: event.parameters });
+                runTool({
+                    id: event.tool_call_id,
+                    name: event.tool_name,
+                    parameters: event.parameters
+                });
                 return;
             }
             case "client_error":
@@ -262,7 +305,8 @@ export function openElevenLabsLink(
         if (closed) return teardown();
         audio.setMuted(state.muted);
         audio.onChunk((data) => {
-            if (ready && !state.muted) send({ user_audio_chunk: resampleChunk(data, LIVE_INPUT_RATE, inputRate) });
+            if (ready && !state.muted)
+                send({ user_audio_chunk: resampleChunk(data, LIVE_INPUT_RATE, inputRate) });
         });
         connectSocket();
     };

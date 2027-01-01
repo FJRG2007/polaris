@@ -277,14 +277,18 @@ export function ServerDetail({
                         server, this one included. */}
                     {server.kind === "local" || server.hostId ? (
                         <OverloadPanel
-                            server={server.kind === "local" ? LOCAL_SERVER_ID : (server.hostId ?? "")}
+                            server={
+                                server.kind === "local" ? LOCAL_SERVER_ID : (server.hostId ?? "")
+                            }
                         />
                     ) : null}
 
                     {/* Moving everything off it, before repairing it or letting it go. */}
                     {server.kind === "local" || server.hostId ? (
                         <EmptyingPanel
-                            server={server.kind === "local" ? LOCAL_SERVER_ID : (server.hostId ?? "")}
+                            server={
+                                server.kind === "local" ? LOCAL_SERVER_ID : (server.hostId ?? "")
+                            }
                             isLocal={server.kind === "local"}
                         />
                     ) : null}

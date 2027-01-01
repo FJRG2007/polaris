@@ -8,7 +8,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const PLAN = "0190c6a0-0000-7000-8000-0000000000a1";
 
-const state = vi.hoisted(() => ({ startedWith: null as unknown, agents: true, finish: vi.fn(async () => undefined) }));
+const state = vi.hoisted(() => ({
+    startedWith: null as unknown,
+    agents: true,
+    finish: vi.fn(async () => undefined)
+}));
 
 vi.mock("@/lib/session", () => ({
     requireUser: async () => ({ id: "u1", isAdmin: false }),
@@ -110,7 +114,9 @@ describe("handTaskToAgentAction", () => {
 
     it("refuses an account without Agents, in Tasks' words, starting nothing", async () => {
         state.agents = false;
-        expect(await handTaskToAgentAction({ ...BODY, pick: null })).toEqual({ error: "t:errors.agentRunNotAllowed" });
+        expect(await handTaskToAgentAction({ ...BODY, pick: null })).toEqual({
+            error: "t:errors.agentRunNotAllowed"
+        });
         state.agents = true;
         expect(state.startedWith).toBeNull();
     });

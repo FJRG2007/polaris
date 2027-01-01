@@ -275,7 +275,9 @@ export function PolarThreads({
                 ? (sections.projects.get(id) ?? []).map((row) => row.id)
                 : []
         ),
-        ...(folded && !bench ? [] : recentGroups.flatMap((group) => group.rows.map((row) => row.id)))
+        ...(folded && !bench
+            ? []
+            : recentGroups.flatMap((group) => group.rows.map((row) => row.id)))
     ].join(",");
     const order = useMemo(
         () => [...new Set(orderKey === "" ? [] : orderKey.split(","))],
@@ -405,8 +407,7 @@ export function PolarThreads({
         show: (id, open) => {
             if (sidebar.openProjects.has(id) !== open) sidebar.toggleProject(id);
         },
-        onOrder: (ids) =>
-            setTreeOrder((now) => (now.join(",") === ids.join(",") ? now : ids)),
+        onOrder: (ids) => setTreeOrder((now) => (now.join(",") === ids.join(",") ? now : ids)),
         choosing: chosen.length > 0,
         clear: () => setSelection(NO_SELECTION),
         newChat: (ref) =>
@@ -566,7 +567,9 @@ export function PolarThreads({
                                 <Section id="polar-projects" label={t("history.projects")}>
                                     <NavRow
                                         icon={FolderPlus}
-                                        onClick={() => setProjectForm({ project: null, moving: null })}
+                                        onClick={() =>
+                                            setProjectForm({ project: null, moving: null })
+                                        }
                                     >
                                         {t("history.newProject")}
                                     </NavRow>
@@ -601,9 +604,12 @@ export function PolarThreads({
                                                 })
                                             }
                                         >
-                                            {(sections.projects.get(project.id) ?? []).length > 0 ? (
+                                            {(sections.projects.get(project.id) ?? []).length >
+                                            0 ? (
                                                 <>
-                                                    {(sections.projects.get(project.id) ?? []).map(item)}
+                                                    {(sections.projects.get(project.id) ?? []).map(
+                                                        item
+                                                    )}
                                                     <MoreButton
                                                         sidebar={sidebar}
                                                         list={projectList(project.id)}
@@ -1983,16 +1989,16 @@ function ThreadItem({
                                         : "opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 [@media(hover:none)]:hidden"
                                 )}
                             >
-                            <Checkbox
-                                checked={pick.chosen}
-                                tabIndex={-1}
-                                aria-label={t("history.selectRow", { title: row.title })}
-                                onChange={() => undefined}
-                                onClick={(event) => {
-                                    event.stopPropagation();
-                                    pick.press(event, true);
-                                }}
-                            />
+                                <Checkbox
+                                    checked={pick.chosen}
+                                    tabIndex={-1}
+                                    aria-label={t("history.selectRow", { title: row.title })}
+                                    onChange={() => undefined}
+                                    onClick={(event) => {
+                                        event.stopPropagation();
+                                        pick.press(event, true);
+                                    }}
+                                />
                             </span>
                         </span>
                     )}

@@ -34,21 +34,91 @@ export const VOICE_SPEEDS = [0.75, 1, 1.25, 1.5] as const;
 
 /** Voices of the Realtime API, which OpenAI's speech API has too. */
 export const OPENAI_VOICES: readonly string[] = [
-    "marin", "cedar", "alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse"
+    "marin",
+    "cedar",
+    "alloy",
+    "ash",
+    "ballad",
+    "coral",
+    "echo",
+    "sage",
+    "shimmer",
+    "verse"
 ];
 
 const OPENAI_LIVE_VOICES: readonly string[] = [
-    "marin", "yomna", "nader", "pearl", "quartz", "ripple", "halo", "vesper", "aabha", "willow", "stone", "gleam",
-    "meridian", "bossa", "tempo", "beacon", "delta", "cinder", "calandria", "compas", "hornero", "luciernaga",
-    "destello", "senda", "lino", "nuri", "juni", "flitz", "brise", "sillage", "nira", "harema", "shida", "noeul",
-    "sandeul", "bailin", "tanyang", "yaz", "orkun"
+    "marin",
+    "yomna",
+    "nader",
+    "pearl",
+    "quartz",
+    "ripple",
+    "halo",
+    "vesper",
+    "aabha",
+    "willow",
+    "stone",
+    "gleam",
+    "meridian",
+    "bossa",
+    "tempo",
+    "beacon",
+    "delta",
+    "cinder",
+    "calandria",
+    "compas",
+    "hornero",
+    "luciernaga",
+    "destello",
+    "senda",
+    "lino",
+    "nuri",
+    "juni",
+    "flitz",
+    "brise",
+    "sillage",
+    "nira",
+    "harema",
+    "shida",
+    "noeul",
+    "sandeul",
+    "bailin",
+    "tanyang",
+    "yaz",
+    "orkun"
 ];
 
 export const GEMINI_VOICES: readonly string[] = [
-    "Kore", "Zephyr", "Puck", "Charon", "Fenrir", "Leda", "Orus", "Aoede", "Callirrhoe", "Autonoe", "Enceladus",
-    "Iapetus", "Umbriel", "Algieba", "Despina", "Erinome", "Algenib", "Rasalgethi", "Laomedeia", "Achernar",
-    "Alnilam", "Schedar", "Gacrux", "Pulcherrima", "Achird", "Zubenelgenubi", "Vindemiatrix", "Sadachbia",
-    "Sadaltager", "Sulafat"
+    "Kore",
+    "Zephyr",
+    "Puck",
+    "Charon",
+    "Fenrir",
+    "Leda",
+    "Orus",
+    "Aoede",
+    "Callirrhoe",
+    "Autonoe",
+    "Enceladus",
+    "Iapetus",
+    "Umbriel",
+    "Algieba",
+    "Despina",
+    "Erinome",
+    "Algenib",
+    "Rasalgethi",
+    "Laomedeia",
+    "Achernar",
+    "Alnilam",
+    "Schedar",
+    "Gacrux",
+    "Pulcherrima",
+    "Achird",
+    "Zubenelgenubi",
+    "Vindemiatrix",
+    "Sadachbia",
+    "Sadaltager",
+    "Sulafat"
 ];
 
 /** A voice's name as it is shown. */
@@ -118,7 +188,18 @@ export function voiceModel(id: string | null | undefined): VoiceModel | null {
 
 /** The languages offered beside the interface's own. */
 export const VOICE_LANGUAGES = [
-    "en-US", "es-ES", "fr-FR", "de-DE", "it-IT", "pt-BR", "ja-JP", "ko-KR", "zh-CN", "hi-IN", "ar-EG", "tr-TR"
+    "en-US",
+    "es-ES",
+    "fr-FR",
+    "de-DE",
+    "it-IT",
+    "pt-BR",
+    "ja-JP",
+    "ko-KR",
+    "zh-CN",
+    "hi-IN",
+    "ar-EG",
+    "tr-TR"
 ] as const;
 
 export const voiceSettingsSchema = z.object({
@@ -128,7 +209,10 @@ export const voiceSettingsSchema = z.object({
     voices: z.record(z.string().max(64), z.string().max(64)).catch({}).default({}),
     speed: z.number().min(0.75).max(1.5).catch(1).default(1),
     /** A BCP 47 tag, or empty for the interface's language. */
-    language: z.enum(["", ...VOICE_LANGUAGES]).catch("").default(""),
+    language: z
+        .enum(["", ...VOICE_LANGUAGES])
+        .catch("")
+        .default(""),
     handsFree: z.boolean().catch(true).default(true),
     captions: z.boolean().catch(true).default(true)
 });
@@ -153,7 +237,10 @@ export const voiceSettingsPatchSchema = z
 export type VoiceSettingsPatch = z.infer<typeof voiceSettingsPatchSchema>;
 
 /** The settings with a change applied. A voice is kept for its own model. Pure. */
-export function patchVoiceSettings(settings: VoiceSettings, patch: VoiceSettingsPatch): VoiceSettings {
+export function patchVoiceSettings(
+    settings: VoiceSettings,
+    patch: VoiceSettingsPatch
+): VoiceSettings {
     const { voice, ...rest } = patch;
     const voices = voice ? { ...settings.voices, [voice.model]: voice.voice } : settings.voices;
     return { ...settings, ...rest, voices };

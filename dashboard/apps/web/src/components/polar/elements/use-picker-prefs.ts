@@ -115,7 +115,11 @@ export function usePickerPrefs(): {
     toggleStar: (key: string) => void;
 } {
     const prefs = useSyncExternalStore(subscribe, cached, () => EMPTY);
-    const failed = useSyncExternalStore(subscribe, () => error, () => false);
+    const failed = useSyncExternalStore(
+        subscribe,
+        () => error,
+        () => false
+    );
     useEffect(refresh, []);
     const setOrder = useCallback((order: readonly string[]) => save({ order: [...order] }), []);
     const toggleStar = useCallback(

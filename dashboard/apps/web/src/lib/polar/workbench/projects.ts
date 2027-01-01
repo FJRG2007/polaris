@@ -163,7 +163,11 @@ export function treeGroups(
         status: null,
         rows: []
     });
-    const sessions = (key: string, status: SessionStatus | null, of: PolarCodeRow[]): TreeGroup[] =>
+    const sessions = (
+        key: string,
+        status: SessionStatus | null,
+        of: PolarCodeRow[]
+    ): TreeGroup[] =>
         of.length === 0
             ? []
             : [
@@ -178,8 +182,7 @@ export function treeGroups(
                   }
               ];
     // The projects' chats are still there when the sessions are grouped otherwise.
-    if (view.group === "none")
-        return [...sessions("all", null, shown), ...projects.map(folder)];
+    if (view.group === "none") return [...sessions("all", null, shown), ...projects.map(folder)];
     if (view.group === "status")
         return [
             ...STATUSES.flatMap((status) =>

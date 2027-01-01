@@ -298,42 +298,42 @@ export function PullsList({
                         Number(filter.author !== "")
                     }
                 >
-                <Select
-                    value={filter.repoId}
-                    onValueChange={(repoId) => setFilter({ ...filter, repoId })}
-                    aria-label={t("codeReview.pulls.repository")}
-                    className="min-w-0 sm:w-56"
-                    options={[
-                        { value: ALL, label: t("codeReview.pulls.allRepositories") },
-                        ...repos.map((repo) => ({ value: repo.id, label: repo.repoFullName }))
-                    ]}
-                />
-                <PagedTableFilter
-                    label={t("codeReview.pulls.filters.state")}
-                    value={filter.state}
-                    options={(Object.keys(states) as PullStateFilter[]).map((value) => ({
-                        value,
-                        label: states[value]
-                    }))}
-                    onChange={(state) => setFilter({ ...filter, state })}
-                />
-                <PagedTableFilter
-                    label={t("codeReview.pulls.filters.findings")}
-                    value={filter.findings}
-                    options={[
-                        { value: "all", label: t("codeReview.pulls.filters.anyFindings") },
-                        { value: "open", label: t("codeReview.pulls.filters.openFindings") }
-                    ]}
-                    onChange={(findings) => setFilter({ ...filter, findings })}
-                />
-                <Input
-                    className="min-w-0 sm:w-40"
-                    value={author}
-                    maxLength={60}
-                    onChange={(event) => setAuthor(event.target.value)}
-                    placeholder={t("codeReview.pulls.filters.author")}
-                    aria-label={t("codeReview.pulls.filters.author")}
-                />
+                    <Select
+                        value={filter.repoId}
+                        onValueChange={(repoId) => setFilter({ ...filter, repoId })}
+                        aria-label={t("codeReview.pulls.repository")}
+                        className="min-w-0 sm:w-56"
+                        options={[
+                            { value: ALL, label: t("codeReview.pulls.allRepositories") },
+                            ...repos.map((repo) => ({ value: repo.id, label: repo.repoFullName }))
+                        ]}
+                    />
+                    <PagedTableFilter
+                        label={t("codeReview.pulls.filters.state")}
+                        value={filter.state}
+                        options={(Object.keys(states) as PullStateFilter[]).map((value) => ({
+                            value,
+                            label: states[value]
+                        }))}
+                        onChange={(state) => setFilter({ ...filter, state })}
+                    />
+                    <PagedTableFilter
+                        label={t("codeReview.pulls.filters.findings")}
+                        value={filter.findings}
+                        options={[
+                            { value: "all", label: t("codeReview.pulls.filters.anyFindings") },
+                            { value: "open", label: t("codeReview.pulls.filters.openFindings") }
+                        ]}
+                        onChange={(findings) => setFilter({ ...filter, findings })}
+                    />
+                    <Input
+                        className="min-w-0 sm:w-40"
+                        value={author}
+                        maxLength={60}
+                        onChange={(event) => setAuthor(event.target.value)}
+                        placeholder={t("codeReview.pulls.filters.author")}
+                        aria-label={t("codeReview.pulls.filters.author")}
+                    />
                 </ListFilters>
             </PagedTableToolbar>
             {error ? (
@@ -426,7 +426,10 @@ function PullRow({
                             <span className="sr-only">{t("codeReview.pulls.openOnGithub")}</span>
                         </a>
                         <p
-                            className={cn(settingType.small, "min-w-0 truncate text-muted-foreground")}
+                            className={cn(
+                                settingType.small,
+                                "min-w-0 truncate text-muted-foreground"
+                            )}
                         >
                             {row.repoFullName}#{row.number}
                             {row.author ? ` · ${row.author}` : ""}
@@ -443,11 +446,15 @@ function PullRow({
                         {row.paused ? (
                             <Badge variant="neutral">{t("codeReview.pulls.paused")}</Badge>
                         ) : null}
-                        <Badge variant={BADGES[state]}>{t(`codeReview.pulls.states.${state}`)}</Badge>
+                        <Badge variant={BADGES[state]}>
+                            {t(`codeReview.pulls.states.${state}`)}
+                        </Badge>
                         {row.openFindings !== null ? (
                             <Badge variant={row.openFindings > 0 ? "danger" : "neutral"}>
                                 {row.moreFindings
-                                    ? t("codeReview.pulls.findingsMore", { count: row.openFindings })
+                                    ? t("codeReview.pulls.findingsMore", {
+                                          count: row.openFindings
+                                      })
                                     : t("codeReview.pulls.findings", { count: row.openFindings })}
                             </Badge>
                         ) : null}
@@ -475,7 +482,9 @@ function PullRow({
                                     <Button
                                         size="sm"
                                         variant="ghost"
-                                        aria-label={t("codeReview.pulls.more", { title: row.title })}
+                                        aria-label={t("codeReview.pulls.more", {
+                                            title: row.title
+                                        })}
                                         title={t("codeReview.pulls.moreActions")}
                                     >
                                         <Ellipsis className="size-4" />

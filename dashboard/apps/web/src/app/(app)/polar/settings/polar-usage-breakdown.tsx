@@ -40,10 +40,17 @@ export function UsageBreakdown({
     const [sort, setSort] = useState<{ key: UsageSortKey; ascending: boolean } | null>(null);
     const [all, setAll] = useState(false);
     const places = report.extras?.places ?? [];
-    const dimensions: UsageDimension[] = ["model", "provider", "day", ...(places.length ? ["place" as const] : []), "conversation"];
+    const dimensions: UsageDimension[] = [
+        "model",
+        "provider",
+        "day",
+        ...(places.length ? ["place" as const] : []),
+        "conversation"
+    ];
     const dimension = dimensions.includes(picked) ? picked : "model";
 
-    const providerName = (slug: string) => providers?.find((entry) => entry.provider === slug)?.name ?? slug;
+    const providerName = (slug: string) =>
+        providers?.find((entry) => entry.provider === slug)?.name ?? slug;
     const rowsFor = (): Row[] => {
         if (dimension === "day") {
             const format = new Intl.DateTimeFormat(locale, {
@@ -59,13 +66,17 @@ export function UsageBreakdown({
         if (dimension === "model" || dimension === "provider") {
             const grouped = new Map<string, Row>();
             for (const model of report.models) {
-                const id = dimension === "model" ? `${model.provider}/${model.model}` : model.provider;
+                const id =
+                    dimension === "model" ? `${model.provider}/${model.model}` : model.provider;
                 const before = grouped.get(id);
                 grouped.set(id, {
                     id,
                     name:
                         dimension === "model"
-                            ? modelLabel({ provider: model.provider, model: model.model }, providers).label
+                            ? modelLabel(
+                                  { provider: model.provider, model: model.model },
+                                  providers
+                              ).label
                             : providerName(model.provider),
                     answers: (before?.answers ?? 0) + model.answers,
                     inputTokens: (before?.inputTokens ?? 0) + model.inputTokens,
@@ -80,7 +91,11 @@ export function UsageBreakdown({
                 ...place,
                 name:
                     place.name ??
-                    t(place.kind === "project" ? "usageReport.noProject" : "usageReport.noRepository"),
+                    t(
+                        place.kind === "project"
+                            ? "usageReport.noProject"
+                            : "usageReport.noRepository"
+                    ),
                 ...(place.kind === "repository" ? {} : {})
             }));
         return report.chats.map((chat) => ({
@@ -116,7 +131,9 @@ export function UsageBreakdown({
             t("usageReport.cost")
         ];
         // The mark tells a spreadsheet the file is UTF-8.
-        const url = URL.createObjectURL(new Blob(["\ufeff", toCsv(header, rows)], { type: "text/csv;charset=utf-8" }));
+        const url = URL.createObjectURL(
+            new Blob(["\ufeff", toCsv(header, rows)], { type: "text/csv;charset=utf-8" })
+        );
         const link = document.createElement("a");
         link.href = url;
         link.download = `polar-usage-${dimension}-${report.range}.csv`;
@@ -127,7 +144,9 @@ export function UsageBreakdown({
     return (
         <div className="flex min-w-0 flex-col gap-2">
             <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-                <h3 className="text-xs font-medium text-foreground">{t("usageReport.breakdown")}</h3>
+                <h3 className="text-xs font-medium text-foreground">
+                    {t("usageReport.breakdown")}
+                </h3>
                 <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
                     <SegmentedControl
                         aria-label={t("usageReport.breakdown")}
@@ -137,10 +156,18 @@ export function UsageBreakdown({
                             setSort(null);
                             setAll(false);
                         }}
-                        options={dimensions.map((value) => ({ value, label: t(`usageReport.dimensions.${value}`) }))}
+                        options={dimensions.map((value) => ({
+                            value,
+                            label: t(`usageReport.dimensions.${value}`)
+                        }))}
                         className="max-w-full overflow-x-auto"
                     />
-                    <Button size="sm" variant="outline" onClick={download} disabled={rows.length === 0}>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={download}
+                        disabled={rows.length === 0}
+                    >
                         <Download className="size-3.5 shrink-0" />
                         {t("usageReport.export")}
                     </Button>
@@ -154,7 +181,11 @@ export function UsageBreakdown({
                                 <th
                                     key={column.key}
                                     aria-sort={
-                                        sort?.key === column.key ? (sort.ascending ? "ascending" : "descending") : "none"
+                                        sort?.key === column.key
+                                            ? sort.ascending
+                                                ? "ascending"
+                                                : "descending"
+                                            : "none"
                                     }
                                     className={cn(
                                         "whitespace-nowrap px-3 py-2 font-medium",
@@ -174,7 +205,7 @@ export function UsageBreakdown({
                                                     current?.key === column.key
                                                         ? !current.ascending
                                                         : column.key === "name"
-                                                }))
+                                            }))
                                         }
                                     >
                                         {column.label}
@@ -191,7 +222,10 @@ export function UsageBreakdown({
                     <tbody>
                         {shown.length === 0 ? (
                             <tr>
-                                <td colSpan={columns.length} className={cn(settingType.hint, "px-3 py-4 text-center")}>
+                                <td
+                                    colSpan={columns.length}
+                                    className={cn(settingType.hint, "px-3 py-4 text-center")}
+                                >
                                     {t("usageReport.empty")}
                                 </td>
                             </tr>
@@ -200,7 +234,11 @@ export function UsageBreakdown({
                                 <tr key={row.id} className="border-t border-border">
                                     <td className="w-full max-w-0 px-3 py-2">
                                         {row.href ? (
-                                            <Link href={row.href} className="block truncate hover:underline" title={row.name}>
+                                            <Link
+                                                href={row.href}
+                                                className="block truncate hover:underline"
+                                                title={row.name}
+                                            >
                                                 {row.name}
                                             </Link>
                                         ) : (
@@ -230,8 +268,15 @@ export function UsageBreakdown({
                 </table>
             </div>
             {rows.length > FIRST ? (
-                <Button size="sm" variant="ghost" className="self-start" onClick={() => setAll((value) => !value)}>
-                    {all ? t("usageReport.showFewer") : t("usageReport.showAll", { count: rows.length })}
+                <Button
+                    size="sm"
+                    variant="ghost"
+                    className="self-start"
+                    onClick={() => setAll((value) => !value)}
+                >
+                    {all
+                        ? t("usageReport.showFewer")
+                        : t("usageReport.showAll", { count: rows.length })}
                 </Button>
             ) : null}
         </div>

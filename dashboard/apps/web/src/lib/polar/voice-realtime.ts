@@ -45,7 +45,13 @@ export interface RealtimeTool {
 }
 
 /** The delegator's tools for one request; their definitions do not depend on it. */
-function toolsFor(deps: DelegateDeps, viewed: string, tail: readonly string[], signal: AbortSignal, outcome: DelegateOutcome) {
+function toolsFor(
+    deps: DelegateDeps,
+    viewed: string,
+    tail: readonly string[],
+    signal: AbortSignal,
+    outcome: DelegateOutcome
+) {
     return voiceTools(deps, { viewed, instruction: "", tail, signal }, outcome);
 }
 
@@ -97,9 +103,14 @@ async function mintSecret(
             return null;
         }
         const parsed = mintAnswer.safeParse(await response.json());
-        return parsed.success ? { value: parsed.data.value, expiresAt: parsed.data.expires_at } : null;
+        return parsed.success
+            ? { value: parsed.data.value, expiresAt: parsed.data.expires_at }
+            : null;
     } catch (error) {
-        console.warn("polar: no realtime client secret", error instanceof Error ? error.name : "error");
+        console.warn(
+            "polar: no realtime client secret",
+            error instanceof Error ? error.name : "error"
+        );
         return null;
     }
 }
@@ -127,18 +138,25 @@ export async function mintRealtimeSecret(input: {
 export const LIVE_TRANSCRIBE_MODEL = "gpt-live-transcribe";
 
 /** What the voice model in a Polar chat is told. */
-export function liveInstructions(lang: string | null, history: readonly HistoryLine[] = []): string {
+export function liveInstructions(
+    lang: string | null,
+    history: readonly HistoryLine[] = []
+): string {
     return [
         "You are Polar, the assistant of a Polaris workspace, talking with the person out loud.",
         "Answer briefly and naturally, as in a phone call: short sentences, no lists, no markdown, no links read out.",
         `Anything that needs Polar's tools, the web, files, tasks, mail, chat, servers, the person's data, or a long written answer: call ${ASK_POLAR_TOOL} with what the person asked, in their words, and then say its answer in a few spoken sentences. Never make up what a tool would have found.`,
         "If the answer says something is waiting for approval on screen, tell the person to approve or decline it there.",
-        lang ? `Speak in the language of the locale ${lang} unless the person speaks another one.` : "Speak in the person's language.",
+        lang
+            ? `Speak in the language of the locale ${lang} unless the person speaks another one.`
+            : "Speak in the person's language.",
         // A call that opens or reopens mid-chat goes on from what was said.
         ...(history.length
             ? [
                   "The conversation so far, to go on from (not to be read out):",
-                  ...history.map((line) => `${line.role === "user" ? "Person" : "Polar"}: ${line.text}`)
+                  ...history.map(
+                      (line) => `${line.role === "user" ? "Person" : "Polar"}: ${line.text}`
+                  )
               ]
             : [])
     ].join("\n");
@@ -152,7 +170,9 @@ export const ASK_POLAR_DEFINITION: RealtimeTool = {
         "Send a request to Polar, which answers with every tool it has (web, files, tasks, mail, chat, servers, memory). Use it for anything beyond small talk or what you already know.",
     parameters: {
         type: "object",
-        properties: { request: { type: "string", description: "What the person asked, in their words." } },
+        properties: {
+            request: { type: "string", description: "What the person asked, in their words." }
+        },
         required: ["request"],
         additionalProperties: false
     }
@@ -178,8 +198,15 @@ export async function mintLiveSecret(input: {
             instructions: liveInstructions(input.lang, input.history),
             audio: {
                 input: {
-                    transcription: { model: LIVE_TRANSCRIBE_MODEL, ...(/^[a-z]{2}$/.test(language) ? { language } : {}) },
-                    turn_detection: { type: "semantic_vad", interrupt_response: true, create_response: true }
+                    transcription: {
+                        model: LIVE_TRANSCRIBE_MODEL,
+                        ...(/^[a-z]{2}$/.test(language) ? { language } : {})
+                    },
+                    turn_detection: {
+                        type: "semantic_vad",
+                        interrupt_response: true,
+                        create_response: true
+                    }
                 },
                 output: {
                     voice: input.voice ?? REALTIME_VOICE,
@@ -196,7 +223,9 @@ export async function mintLiveSecret(input: {
 
 function encode(value: unknown): string {
     const text = JSON.stringify(value ?? null);
-    return text.length > OUTPUT_MAX ? JSON.stringify({ error: "The result was too long to read." }) : text;
+    return text.length > OUTPUT_MAX
+        ? JSON.stringify({ error: "The result was too long to read." })
+        : text;
 }
 
 /**
@@ -214,7 +243,10 @@ export async function runRealtimeTool(input: {
     signal: AbortSignal;
 }): Promise<RealtimeToolAnswer> {
     const outcome: DelegateOutcome = { open: null, sent: [], explained: { ...input.explained } };
-    const answer = (output: unknown): RealtimeToolAnswer => ({ output: encode(output), ...outcome });
+    const answer = (output: unknown): RealtimeToolAnswer => ({
+        output: encode(output),
+        ...outcome
+    });
     const signal = AbortSignal.any([input.signal, AbortSignal.timeout(TOOL_TIMEOUT_MS)]);
     const tools = toolsFor(input.deps, input.viewed, input.tail, signal, outcome);
     const tool = Object.hasOwn(tools, input.name) ? tools[input.name] : undefined;
@@ -226,7 +258,8 @@ export async function runRealtimeTool(input: {
         return answer({ error: "The arguments were not JSON. Nothing was done." });
     }
     const checked = await asSchema(tool.inputSchema).validate?.(args);
-    if (!checked?.success) return answer({ error: "The arguments do not fit the tool. Nothing was done." });
+    if (!checked?.success)
+        return answer({ error: "The arguments do not fit the tool. Nothing was done." });
     const result = await tool.execute(checked.value, {
         toolCallId: "realtime",
         messages: [],

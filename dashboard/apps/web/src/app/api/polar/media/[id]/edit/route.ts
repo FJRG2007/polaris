@@ -19,7 +19,10 @@ export async function POST(
 ): Promise<Response> {
     const user = await mediaCaller(true);
     if (user instanceof NextResponse) return user;
-    const id = z.string().uuid().safeParse((await params).id);
+    const id = z
+        .string()
+        .uuid()
+        .safeParse((await params).id);
     if (!id.success) return NextResponse.json({ error: "not_found" }, { status: 404 });
     const bytes = await readCappedBody(request, BODY_MAX);
     if (!bytes) return NextResponse.json({ error: "too_large" }, { status: 413 });

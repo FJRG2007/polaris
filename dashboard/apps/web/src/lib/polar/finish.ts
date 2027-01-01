@@ -40,6 +40,7 @@ export const FINISH_REASONS = [
     "github",
     "protected",
     "refused",
+    "behind",
     "late"
 ] as const;
 export type FinishReason = (typeof FINISH_REASONS)[number];
@@ -52,6 +53,8 @@ export const finishSchema = z.object({
     number: z.number().int().positive().nullable(),
     /** When the status was last written, or the branch last pushed. */
     at: z.number().int().min(0),
+    /** The commit a merge is waiting on; a new one starts `at` again. */
+    head: z.string().nullish(),
     reason: z.enum(FINISH_REASONS).nullable()
 });
 export type PolarFinish = z.infer<typeof finishSchema>;
@@ -152,7 +155,7 @@ export function mergeStep(
         !facts.reviewing;
     if (ready) {
         const state = facts.mergeState.trim().toUpperCase();
-        if (state === "BEHIND") return "update";
+        if (state === "BEHIND") return now >= deadline ? "late" : "update";
         if (state === "CLEAN" || state === "HAS_HOOKS") return "merge";
         if (state === "BLOCKED" && now - finish.at >= BLOCKED_GRACE_MS) return "protected";
     }

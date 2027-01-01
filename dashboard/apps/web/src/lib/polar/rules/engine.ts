@@ -9,9 +9,24 @@
  * a lower one can never loosen a higher one.
  */
 
-import { PatternBudgetError, SafeRegex, type Span } from "@/lib/polar/rules/regex";
-import { DETECTOR_LABEL, detect, detectorPendingFrom, mask, type DetectorId } from "@/lib/polar/rules/detectors";
-import { isContent, isGroup, leavesOf, type Group, type Leaf, type Level, type Phase, type Rule } from "@/lib/polar/rules/schema";
+import { PatternBudgetError, SafeRegex, StepBudget, type Span } from "@/lib/polar/rules/regex";
+import {
+    DETECTOR_LABEL,
+    detect,
+    detectorPendingFrom,
+    mask,
+    type DetectorId
+} from "@/lib/polar/rules/detectors";
+import {
+    isContent,
+    isGroup,
+    leavesOf,
+    type Group,
+    type Leaf,
+    type Level,
+    type Phase,
+    type Rule
+} from "@/lib/polar/rules/schema";
 
 export interface Subject {
     userId: string | null;
@@ -35,6 +50,8 @@ export interface Facts {
     /** Estimated cost of the call in USD, when the price is known. */
     cost?: number | null;
     now: Date;
+    /** Shared by everything checked for one request. */
+    budget?: StepBudget;
 }
 
 export interface Hit extends Span {
@@ -63,7 +80,12 @@ export interface Decision {
 const LEVEL_ORDER: Record<Level, number> = { instance: 0, org: 1, user: 2 };
 
 /** The rules that concern this caller and model, in the order they are walked. */
-export function applicable(rules: readonly Rule[], subject: Subject, provider: string, model: string): Rule[] {
+export function applicable(
+    rules: readonly Rule[],
+    subject: Subject,
+    provider: string,
+    model: string
+): Rule[] {
     return rules
         .filter((rule) => {
             if (rule.mode === "off") return false;
@@ -72,7 +94,8 @@ export function applicable(rules: readonly Rule[], subject: Subject, provider: s
             const { who, providers, models } = rule.definition;
             if (providers.length && !providers.includes(provider)) return false;
             if (models.length && !models.includes(model)) return false;
-            if (!who.teams.length && !who.users.length && !who.apiKeys.length && !who.agents.length) return true;
+            if (!who.teams.length && !who.users.length && !who.apiKeys.length && !who.agents.length)
+                return true;
             return (
                 who.teams.some((id) => subject.teamIds.includes(id)) ||
                 (subject.userId !== null && who.users.includes(subject.userId)) ||
@@ -126,13 +149,16 @@ export function globMatches(pattern: string, value: string): boolean {
     return at <= text.length - parts.at(-1)!.length;
 }
 
-function stringsOf(value: unknown, into: string[] = [], depth = 0): string[] {
-    if (into.length > 500 || depth > 8) return into;
-    if (typeof value === "string") into.push(value);
-    else if (value && typeof value === "object") {
-        Object.values(value).forEach((item) => stringsOf(item, into, depth + 1));
+function stringsOf(value: unknown): string[] {
+    const found: string[] = [];
+    const left = [value];
+    while (left.length) {
+        const item = left.pop();
+        if (typeof item === "string") found.push(item);
+        else if (item && typeof item === "object")
+            Object.values(item).forEach((inside) => left.push(inside));
     }
-    return into;
+    return found;
 }
 
 /** The hosts and paths a call's arguments name, in URLs or bare. */
@@ -151,19 +177,30 @@ export function targetsOf(args: unknown): { hosts: string[]; paths: string[] } {
         }
         for (const word of value.split(/[\s"'=;|&<>()]+/)) {
             if (/^(\/|~\/|\.\.?\/|[A-Za-z]:\\)/.test(word)) paths.push(word);
-            else if (/^([a-z0-9-]+\.)+[a-z]{2,24}(:\d+)?$/i.test(word)) hosts.push(word.split(":")[0]!.toLowerCase());
+            else if (/^([a-z0-9-]+\.)+[a-z]{2,24}(:\d+)?$/i.test(word))
+                hosts.push(word.split(":")[0]!.toLowerCase());
         }
     }
     return { hosts, paths };
 }
 
 function inWindow(condition: Extract<Leaf, { type: "time" }>, now: Date): boolean {
-    const options: Intl.DateTimeFormatOptions = { hourCycle: "h23", hour: "2-digit", minute: "2-digit", weekday: "short" };
+    const options: Intl.DateTimeFormatOptions = {
+        hourCycle: "h23",
+        hour: "2-digit",
+        minute: "2-digit",
+        weekday: "short"
+    };
     let parts: Intl.DateTimeFormatPart[];
     try {
-        parts = new Intl.DateTimeFormat("en-US", { ...options, timeZone: condition.zone }).formatToParts(now);
+        parts = new Intl.DateTimeFormat("en-US", {
+            ...options,
+            timeZone: condition.zone
+        }).formatToParts(now);
     } catch {
-        parts = new Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" }).formatToParts(now);
+        parts = new Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" }).formatToParts(
+            now
+        );
     }
     const part = (type: string) => parts.find((entry) => entry.type === type)?.value ?? "";
     const at = `${part("hour")}:${part("minute")}`;
@@ -175,7 +212,14 @@ function inWindow(condition: Extract<Leaf, { type: "time" }>, now: Date): boolea
         : at >= condition.from || at < condition.to;
 }
 
-function leafHits(leaf: Leaf, facts: Facts): { holds: boolean; hits: Hit[] } {
+interface Result {
+    holds: boolean;
+    hits: Hit[];
+    /** Too costly to settle: counts as holding, whatever the condition asks. */
+    failed?: boolean;
+}
+
+function leafHits(leaf: Leaf, facts: Facts): Result {
     const spans = (found: Span[], label: string, detector: DetectorId | null) => ({
         holds: found.length > 0,
         hits: found.map((span) => ({ ...span, label, detector }))
@@ -183,23 +227,43 @@ function leafHits(leaf: Leaf, facts: Facts): { holds: boolean; hits: Hit[] } {
     const plain = (holds: boolean) => ({ holds, hits: [] as Hit[] });
     switch (leaf.type) {
         case "contains":
-            return spans(leaf.values.flatMap((value) => occurrences(facts.text, value)), "TEXT", null);
+            return spans(
+                leaf.values.flatMap((value) => occurrences(facts.text, value)),
+                "TEXT",
+                null
+            );
         case "regex":
             try {
-                return spans(compiled(leaf.pattern, false).matches(facts.text), "MATCH", null);
+                return spans(
+                    compiled(leaf.pattern, false).matches(facts.text, facts.budget),
+                    "MATCH",
+                    null
+                );
             } catch (error) {
                 if (!(error instanceof PatternBudgetError)) throw error;
                 // A text too costly to search is treated as matching all of it.
-                return spans([{ start: 0, end: facts.text.length }], "MATCH", null);
+                return {
+                    ...spans([{ start: 0, end: facts.text.length }], "MATCH", null),
+                    failed: true
+                };
             }
         case "detector":
-            return spans(detect(leaf.detector, facts.text), DETECTOR_LABEL[leaf.detector], leaf.detector);
+            return spans(
+                detect(leaf.detector, facts.text),
+                DETECTOR_LABEL[leaf.detector],
+                leaf.detector
+            );
         case "tool":
-            return plain(facts.toolName !== undefined && leaf.names.some((name) => globMatches(name, facts.toolName!)));
+            return plain(
+                facts.toolName !== undefined &&
+                    leaf.names.some((name) => globMatches(name, facts.toolName!))
+            );
         case "target": {
             if (facts.args === undefined) return plain(false);
             const targets = targetsOf(facts.args);
-            const host = leaf.hosts.some((pattern) => targets.hosts.some((value) => globMatches(pattern, value)));
+            const host = leaf.hosts.some((pattern) =>
+                targets.hosts.some((value) => globMatches(pattern, value))
+            );
             const path = leaf.paths.some((pattern) =>
                 targets.paths.some((value) =>
                     pattern.includes("*") ? globMatches(pattern, value) : value.startsWith(pattern)
@@ -216,18 +280,26 @@ function leafHits(leaf: Leaf, facts: Facts): { holds: boolean; hits: Hit[] } {
     }
 }
 
-export function holds(condition: Leaf | Group, facts: Facts): { holds: boolean; hits: Hit[] } {
+export function holds(condition: Leaf | Group, facts: Facts): Result {
     if (!isGroup(condition)) return leafHits(condition, facts);
     const results = condition.conditions.map((entry) => holds(entry, facts));
-    if (condition.match === "none") return { holds: !results.some((entry) => entry.holds), hits: [] };
+    const settled = results.some((entry) => entry.holds && !entry.failed);
+    const unsettled = results.some((entry) => entry.failed);
+    if (condition.match === "none")
+        return { holds: !settled, hits: [], failed: !settled && unsettled };
     const passed =
         condition.match === "all"
             ? results.every((entry) => entry.holds)
             : results.length === 0 || results.some((entry) => entry.holds);
-    return { holds: passed, hits: passed ? results.flatMap((entry) => (entry.holds ? entry.hits : [])) : [] };
+    return {
+        holds: passed,
+        hits: passed ? results.flatMap((entry) => (entry.holds ? entry.hits : [])) : [],
+        failed: passed && unsettled && (condition.match === "all" || !settled)
+    };
 }
 
-export function decide(rules: readonly Rule[], facts: Facts): Decision {
+export function decide(rules: readonly Rule[], asked: Facts): Decision {
+    const facts = { ...asked, budget: asked.budget ?? new StepBudget() };
     const decision: Decision = { block: null, ask: null, route: null, redactions: [], matched: [] };
     const done = new Set<string>();
     for (const rule of rules) {
@@ -235,7 +307,8 @@ export function decide(rules: readonly Rule[], facts: Facts): Decision {
         const { definition } = rule;
         if (done.has(list) || !definition.phases.includes(facts.phase)) continue;
         const result = holds(definition.when, facts);
-        if (!result.holds) continue;
+        // An allow nobody could settle lets nothing past the rules after it.
+        if (!result.holds || (result.failed && definition.action === "allow")) continue;
         const watching = rule.mode === "monitor";
         const first = result.hits[0];
         decision.matched.push({
@@ -246,7 +319,9 @@ export function decide(rules: readonly Rule[], facts: Facts): Decision {
         });
         if (watching || definition.action === "log") continue;
         if (definition.action === "redact") {
-            decision.redactions.push(...result.hits.map((hit) => ({ ...hit, restore: definition.restore, rule })));
+            decision.redactions.push(
+                ...result.hits.map((hit) => ({ ...hit, restore: definition.restore, rule }))
+            );
             continue;
         }
         done.add(list);
@@ -284,7 +359,9 @@ export class Redactor {
                 restore &&= next.restore;
             }
             const start = Math.max(hit.start, at);
-            out += text.slice(at, start) + this.placeholder(text.slice(start, end), hit.label, restore);
+            out +=
+                text.slice(at, start) +
+                this.placeholder(text.slice(start, end), hit.label, restore);
             at = end;
         }
         return out + text.slice(at);
@@ -302,7 +379,9 @@ export class Redactor {
     }
 
     restore(text: string): string {
-        return this.back.size ? text.replace(/\[[A-Z_]+_\d+\]/g, (found) => this.back.get(found) ?? found) : text;
+        return this.back.size
+            ? text.replace(/\[[A-Z_]+_\d+\]/g, (found) => this.back.get(found) ?? found)
+            : text;
     }
 
     /** Where a placeholder still being written begins. */
@@ -313,21 +392,50 @@ export class Redactor {
     }
 }
 
+const acts = ({ definition, mode }: Rule, phase: Phase): boolean =>
+    definition.phases.includes(phase) && mode === "on" && definition.action !== "log";
+
+/** Whether a rule that would act needs the whole text before it is judged. */
+export function holdsWhole(rules: readonly Rule[], phase: Phase): boolean {
+    return rules.some((rule) => acts(rule, phase) && needsWhole(rule.definition.when));
+}
+
+/** How many patterns are run to read one text in this phase. */
+export function patternsOf(rules: readonly Rule[], phase: Phase): number {
+    return rules
+        .filter((rule) => rule.definition.phases.includes(phase))
+        .flatMap((rule) => leavesOf(rule.definition.when))
+        .reduce(
+            (sum, leaf) =>
+                sum + (leaf.type === "contains" ? leaf.values.length : isContent(leaf) ? 1 : 0),
+            0
+        );
+}
+
 /**
  * Where, in text still arriving, something a rule reads may not be finished.
  * A rule that needs the whole text to be judged holds all of it.
  */
-export function pendingFrom(rules: readonly Rule[], phase: Phase, text: string): number {
+export function pendingFrom(
+    rules: readonly Rule[],
+    phase: Phase,
+    text: string,
+    budget = new StepBudget()
+): number {
     let from = text.length;
     for (const rule of rules) {
-        const { definition, mode } = rule;
-        if (!definition.phases.includes(phase) || mode !== "on" || definition.action === "log") continue;
+        const { definition } = rule;
+        if (!acts(rule, phase)) continue;
         if (needsWhole(definition.when)) return 0;
         for (const leaf of leavesOf(definition.when)) {
-            if (leaf.type === "detector") from = Math.min(from, detectorPendingFrom(leaf.detector, text));
-            else if (leaf.type === "regex") from = Math.min(from, compiled(leaf.pattern, false).pendingFrom(text));
+            if (leaf.type === "detector")
+                from = Math.min(from, detectorPendingFrom(leaf.detector, text, budget));
+            else if (leaf.type === "regex")
+                from = Math.min(from, compiled(leaf.pattern, false).pendingFrom(text, budget));
             else if (leaf.type === "contains") {
-                for (const value of leaf.values) from = Math.min(from, compiled(escape(value), true).pendingFrom(text));
+                for (const value of leaf.values) {
+                    from = Math.min(from, compiled(escape(value), true).pendingFrom(text, budget));
+                }
             }
         }
     }

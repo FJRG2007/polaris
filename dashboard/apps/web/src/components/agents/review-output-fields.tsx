@@ -11,7 +11,12 @@
 import * as core from "@polaris/core";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { InheritedEntries, InheritedStrings } from "@/components/agents/inherited-list";
-import { InheritedChoice, InheritedCount, InheritedSwitch, InheritedText } from "@/components/agents/inherited-choice";
+import {
+    InheritedChoice,
+    InheritedCount,
+    InheritedSwitch,
+    InheritedText
+} from "@/components/agents/inherited-choice";
 
 type BoolKey =
     | "describePr"
@@ -44,7 +49,12 @@ const BOOLS: readonly BoolKey[] = [
     "scanners",
     "verifyFindings"
 ];
-const CHECKS: readonly CheckKey[] = ["titleCheck", "descriptionCheck", "issueCheck", "docstringCheck"];
+const CHECKS: readonly CheckKey[] = [
+    "titleCheck",
+    "descriptionCheck",
+    "issueCheck",
+    "docstringCheck"
+];
 
 export type ReviewOutputPart = "content" | "checks" | "knowledge";
 
@@ -57,8 +67,9 @@ const pathed = (rows: ReadonlyArray<{ path: string; instructions: string }>) =>
     rows.map((row) => ({ key: row.path, instructions: row.instructions }));
 const unpathed = (rows: Array<{ key: string; instructions: string }>) =>
     rows.map((row) => ({ path: row.key, instructions: row.instructions }));
-const checked = (rows: ReadonlyArray<{ name: string; instructions: string; level: core.ReviewCheckLevel }>) =>
-    rows.map((row) => ({ key: row.name, instructions: row.instructions, level: row.level }));
+const checked = (
+    rows: ReadonlyArray<{ name: string; instructions: string; level: core.ReviewCheckLevel }>
+) => rows.map((row) => ({ key: row.name, instructions: row.instructions, level: row.level }));
 
 export function ReviewOutputFields({
     value,
@@ -109,14 +120,20 @@ export function ReviewOutputFields({
                 <>
                     {titled ? (
                         <div className="min-w-0 border-t border-border pt-4">
-                            <p className="text-[0.8125rem] font-medium">{t("reviewOutput.title")}</p>
-                            <p className="text-[0.6875rem] text-muted-foreground">{t("reviewOutput.intro")}</p>
+                            <p className="text-[0.8125rem] font-medium">
+                                {t("reviewOutput.title")}
+                            </p>
+                            <p className="text-[0.6875rem] text-muted-foreground">
+                                {t("reviewOutput.intro")}
+                            </p>
                         </div>
                     ) : null}
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <InheritedChoice<core.ReviewProfile>
                             label={t("reviewOutput.profile")}
-                            hint={t(`reviewOutput.profileNotes.${value.profile ?? inherited.profile}`)}
+                            hint={t(
+                                `reviewOutput.profileNotes.${value.profile ?? inherited.profile}`
+                            )}
                             value={value.profile}
                             inherited={t(`reviewOutput.profiles.${inherited.profile}`)}
                             options={core.REVIEW_PROFILES.map((profile) => ({
@@ -143,8 +160,12 @@ export function ReviewOutputFields({
                 <>
                     {titled ? (
                         <div className="min-w-0">
-                            <p className="text-[0.8125rem] font-medium">{t("reviewOutput.checksTitle")}</p>
-                            <p className="text-[0.6875rem] text-muted-foreground">{t("reviewOutput.checksIntro")}</p>
+                            <p className="text-[0.8125rem] font-medium">
+                                {t("reviewOutput.checksTitle")}
+                            </p>
+                            <p className="text-[0.6875rem] text-muted-foreground">
+                                {t("reviewOutput.checksIntro")}
+                            </p>
                         </div>
                     ) : null}
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -191,9 +212,13 @@ export function ReviewOutputFields({
                         label={t("reviewOutput.pathInstructions")}
                         hint={t("reviewOutput.pathInstructionsHint")}
                         keyLabel={t("reviewOutput.path")}
-                        value={value.pathInstructions === null ? null : pathed(value.pathInstructions)}
+                        value={
+                            value.pathInstructions === null ? null : pathed(value.pathInstructions)
+                        }
                         inherited={pathed(inherited.pathInstructions)}
-                        onChange={(next) => set("pathInstructions", next === null ? null : unpathed(next))}
+                        onChange={(next) =>
+                            set("pathInstructions", next === null ? null : unpathed(next))
+                        }
                     />
                     <InheritedEntries
                         label={t("reviewOutput.recipes")}
@@ -210,8 +235,12 @@ export function ReviewOutputFields({
                 <>
                     {titled ? (
                         <div className="min-w-0">
-                            <p className="text-[0.8125rem] font-medium">{t("reviewOutput.knowledgeTitle")}</p>
-                            <p className="text-[0.6875rem] text-muted-foreground">{t("reviewOutput.knowledgeIntro")}</p>
+                            <p className="text-[0.8125rem] font-medium">
+                                {t("reviewOutput.knowledgeTitle")}
+                            </p>
+                            <p className="text-[0.6875rem] text-muted-foreground">
+                                {t("reviewOutput.knowledgeIntro")}
+                            </p>
                         </div>
                     ) : null}
                     <InheritedStrings

@@ -9,7 +9,10 @@
 import { z } from "zod";
 import type * as shape from "./shape";
 
-export type Parsed = Pick<shape.PlanReading, "windows" | "spend" | "balances" | "resetCredits" | "plan">;
+export type Parsed = Pick<
+    shape.PlanReading,
+    "windows" | "spend" | "balances" | "resetCredits" | "plan"
+>;
 
 const NOTHING: Parsed = { windows: [], spend: null, balances: [], resetCredits: null, plan: null };
 
@@ -18,7 +21,14 @@ const loose = <T extends z.ZodTypeAny>(schema: T) => schema.nullish().catch(unde
 
 /** A number, or a string of one; anything else is absent. */
 const amount = loose(
-    z.union([z.number().finite(), z.string().trim().regex(/^-?\d+(\.\d+)?$/).transform(Number)])
+    z.union([
+        z.number().finite(),
+        z
+            .string()
+            .trim()
+            .regex(/^-?\d+(\.\d+)?$/)
+            .transform(Number)
+    ])
 );
 const text = loose(z.string().trim().min(1).max(200));
 const percent = (value: number) => Math.min(100, Math.max(0, value));
@@ -43,17 +53,28 @@ function window(
     used: number | null | undefined,
     resetsAt: unknown
 ): shape.PlanWindow | null {
-    return typeof used === "number" ? { kind, label, usedPercent: percent(used), resetsAt: instant(resetsAt) } : null;
+    return typeof used === "number"
+        ? { kind, label, usedPercent: percent(used), resetsAt: instant(resetsAt) }
+        : null;
 }
 
-const kept = <T>(values: Array<T | null | undefined>): T[] => values.filter((value): value is T => value != null);
+const kept = <T>(values: Array<T | null | undefined>): T[] =>
+    values.filter((value): value is T => value != null);
 
 // ---------------------------------------------------------------- Claude
 
-const claudeWindow = z.object({ utilization: amount, used_percentage: amount, resets_at: z.unknown() });
+const claudeWindow = z.object({
+    utilization: amount,
+    used_percentage: amount,
+    resets_at: z.unknown()
+});
 const money = z.union([
     z.number().finite(),
-    z.object({ amount_minor: z.number().finite(), currency: text, exponent: loose(z.number().int().min(0).max(6)) })
+    z.object({
+        amount_minor: z.number().finite(),
+        currency: text,
+        exponent: loose(z.number().int().min(0).max(6))
+    })
 ]);
 type Money = z.infer<typeof money>;
 const claudeSchema = z.object({
@@ -99,7 +120,11 @@ const claudeSchema = z.object({
 });
 
 const major = (value: Money | null | undefined): number | null =>
-    value == null ? null : typeof value === "number" ? value : value.amount_minor / 10 ** (value.exponent ?? 2);
+    value == null
+        ? null
+        : typeof value === "number"
+          ? value
+          : value.amount_minor / 10 ** (value.exponent ?? 2);
 const currencyOf = (value: Money | null | undefined): string | null =>
     value && typeof value === "object" ? (value.currency ?? null) : null;
 
@@ -108,12 +133,17 @@ export function parseClaudeUsage(json: unknown): Parsed | null {
     const parsed = claudeSchema.safeParse(json);
     if (!parsed.success) return null;
     const data = parsed.data;
-    const plain = (kind: shape.PlanWindowKind, label: string | null, raw: z.infer<typeof claudeWindow> | null | undefined) =>
-        raw ? window(kind, label, raw.utilization ?? raw.used_percentage, raw.resets_at) : null;
+    const plain = (
+        kind: shape.PlanWindowKind,
+        label: string | null,
+        raw: z.infer<typeof claudeWindow> | null | undefined
+    ) => (raw ? window(kind, label, raw.utilization ?? raw.used_percentage, raw.resets_at) : null);
     const scoped = kept(
         (data.limits ?? []).map((limit) => {
             const name = limit?.scope?.model?.display_name;
-            return limit?.kind === "weekly_scoped" && name ? window("model-weekly", name, limit.percent, limit.resets_at) : null;
+            return limit?.kind === "weekly_scoped" && name
+                ? window("model-weekly", name, limit.percent, limit.resets_at)
+                : null;
         })
     );
     const named: Array<[string, z.infer<typeof claudeWindow> | null | undefined]> = [
@@ -125,11 +155,18 @@ export function parseClaudeUsage(json: unknown): Parsed | null {
         ...scoped,
         ...kept(
             named
-                .filter(([name]) => !scoped.some((entry) => entry.label?.toLowerCase() === name.toLowerCase()))
+                .filter(
+                    ([name]) =>
+                        !scoped.some((entry) => entry.label?.toLowerCase() === name.toLowerCase())
+                )
                 .map(([name, raw]) => plain("model-weekly", name, raw))
         )
     ];
-    const windows = kept([plain("session", null, data.five_hour), plain("weekly", null, data.seven_day), ...models]);
+    const windows = kept([
+        plain("session", null, data.five_hour),
+        plain("weekly", null, data.seven_day),
+        ...models
+    ]);
 
     let spend: shape.PlanSpend | null = null;
     const balances: shape.PlanBalance[] = [];
@@ -137,10 +174,18 @@ export function parseClaudeUsage(json: unknown): Parsed | null {
     if (rich) {
         const limit = major(rich.limit) ?? major(rich.cap?.money);
         const balance = major(rich.balance);
-        const currency = currencyOf(rich.used) ?? currencyOf(rich.limit) ?? currencyOf(rich.balance) ?? "USD";
+        const currency =
+            currencyOf(rich.used) ?? currencyOf(rich.limit) ?? currencyOf(rich.balance) ?? "USD";
         if (limit !== null || balance !== null)
             spend = { used: major(rich.used), limit, currency, enabled: rich.enabled === true };
-        if (balance !== null) balances.push({ currency, amount: balance, granted: null, toppedUp: null, unlimited: false });
+        if (balance !== null)
+            balances.push({
+                currency,
+                amount: balance,
+                granted: null,
+                toppedUp: null,
+                unlimited: false
+            });
     }
     const older = data.extra_usage;
     if (!spend && older && typeof older.monthly_limit === "number") {
@@ -153,8 +198,17 @@ export function parseClaudeUsage(json: unknown): Parsed | null {
         };
     }
     // A seat with no plan windows is bound by its monthly spend cap alone.
-    if (!windows.some((entry) => entry.kind !== "model-weekly") && spend?.limit && spend.used !== null)
-        windows.push({ kind: "monthly", label: null, usedPercent: percent((spend.used / spend.limit) * 100), resetsAt: null });
+    if (
+        !windows.some((entry) => entry.kind !== "model-weekly") &&
+        spend?.limit &&
+        spend.used !== null
+    )
+        windows.push({
+            kind: "monthly",
+            label: null,
+            usedPercent: percent((spend.used / spend.limit) * 100),
+            resetsAt: null
+        });
     return { ...NOTHING, windows, spend, balances };
 }
 
@@ -174,7 +228,12 @@ export function parseClaudeRateEvent(info: unknown): shape.PlanWindow | null {
     };
     const found = rateLimitType ? kinds[rateLimitType] : undefined;
     if (!found) return null;
-    const used = status === "rejected" ? 100 : typeof utilization === "number" ? percent(utilization * 100) : null;
+    const used =
+        status === "rejected"
+            ? 100
+            : typeof utilization === "number"
+              ? percent(utilization * 100)
+              : null;
     if (used === null && instant(resetsAt) === null) return null;
     return { kind: found[0], label: found[1], usedPercent: used, resetsAt: instant(resetsAt) };
 }
@@ -197,29 +256,49 @@ export function parseClaudeStatusLine(json: unknown): shape.PlanWindow[] {
 
 // ---------------------------------------------------------------- Codex
 
-const codexWindow = z.object({ used_percent: amount, limit_window_seconds: amount, reset_at: z.unknown() });
+const codexWindow = z.object({
+    used_percent: amount,
+    limit_window_seconds: amount,
+    reset_at: z.unknown()
+});
 const resetCreditsSchema = z.object({
     available_count: amount,
     credits: loose(z.array(loose(z.object({ status: text, expires_at: z.unknown() }))).max(100))
 });
 const codexSchema = z.object({
     plan_type: text,
-    rate_limit: loose(z.object({ primary_window: loose(codexWindow), secondary_window: loose(codexWindow) })),
-    spend_control: loose(
-        z.object({ individual_limit: loose(z.object({ remaining_percent: amount, reset_at: z.unknown() })) })
+    rate_limit: loose(
+        z.object({ primary_window: loose(codexWindow), secondary_window: loose(codexWindow) })
     ),
-    credits: loose(z.object({ has_credits: loose(z.boolean()), unlimited: loose(z.boolean()), balance: amount })),
+    spend_control: loose(
+        z.object({
+            individual_limit: loose(z.object({ remaining_percent: amount, reset_at: z.unknown() }))
+        })
+    ),
+    credits: loose(
+        z.object({
+            has_credits: loose(z.boolean()),
+            unlimited: loose(z.boolean()),
+            balance: amount
+        })
+    ),
     rate_limit_reset_credits: loose(resetCreditsSchema)
 });
 
 export function parseResetCredits(json: unknown): shape.PlanResetCredits | null {
     const parsed = resetCreditsSchema.safeParse(json);
     if (!parsed.success) return null;
-    const open = (parsed.data.credits ?? []).filter((credit) => credit?.status?.toLowerCase() === "available");
+    const open = (parsed.data.credits ?? []).filter(
+        (credit) => credit?.status?.toLowerCase() === "available"
+    );
     const expiries = kept(open.map((credit) => instant(credit?.expires_at))).sort((a, b) => a - b);
     const available = parsed.data.available_count ?? (parsed.data.credits ? open.length : null);
     if (available === null) return null;
-    return { available: Math.max(0, Math.floor(available)), nextExpiresAt: expiries[0] ?? null, expiries };
+    return {
+        available: Math.max(0, Math.floor(available)),
+        nextExpiresAt: expiries[0] ?? null,
+        expiries
+    };
 }
 
 /** `GET chatgpt.com/backend-api/wham/usage`. */
@@ -231,7 +310,8 @@ export function parseCodexUsage(json: unknown): Parsed | null {
     const windows = kept(
         [data.rate_limit?.primary_window, data.rate_limit?.secondary_window].map((raw, index) => {
             if (!raw) return null;
-            const minutes = typeof raw.limit_window_seconds === "number" ? raw.limit_window_seconds / 60 : null;
+            const minutes =
+                typeof raw.limit_window_seconds === "number" ? raw.limit_window_seconds / 60 : null;
             // Classed by length: a plan with one long window reports it first.
             const kind: shape.PlanWindowKind =
                 minutes === null
@@ -256,7 +336,9 @@ export function parseCodexUsage(json: unknown): Parsed | null {
         });
     const credits = data.credits;
     const balances: shape.PlanBalance[] =
-        credits && (credits.unlimited === true || (credits.has_credits === true && typeof credits.balance === "number"))
+        credits &&
+        (credits.unlimited === true ||
+            (credits.has_credits === true && typeof credits.balance === "number"))
             ? [
                   {
                       currency: null,
@@ -272,7 +354,9 @@ export function parseCodexUsage(json: unknown): Parsed | null {
         windows,
         balances,
         plan: data.plan_type ?? null,
-        resetCredits: data.rate_limit_reset_credits ? parseResetCredits(data.rate_limit_reset_credits) : null
+        resetCredits: data.rate_limit_reset_credits
+            ? parseResetCredits(data.rate_limit_reset_credits)
+            : null
     };
 }
 
@@ -290,7 +374,11 @@ const copilotSchema = z.object({
     quota_reset_date_utc: text,
     quota_reset_date: text,
     quota_snapshots: loose(
-        z.object({ premium_interactions: loose(quota), chat: loose(quota), completions: loose(quota) })
+        z.object({
+            premium_interactions: loose(quota),
+            chat: loose(quota),
+            completions: loose(quota)
+        })
     )
 });
 
@@ -311,11 +399,17 @@ export function parseCopilotUsage(json: unknown): Parsed | null {
                     : raw.entitlement && typeof raw.remaining === "number"
                       ? ((raw.entitlement - raw.remaining) / raw.entitlement) * 100
                       : null;
-            return window("monthly", name === "premium_interactions" ? "premium" : name, used, resetsAt);
+            return window(
+                "monthly",
+                name === "premium_interactions" ? "premium" : name,
+                used,
+                resetsAt
+            );
         })
     );
     // GitHub calls Copilot Free "individual" too; only the SKU tells them apart.
-    const plan = data.access_type_sku === "free_limited_copilot" ? "free" : (data.copilot_plan ?? null);
+    const plan =
+        data.access_type_sku === "free_limited_copilot" ? "free" : (data.copilot_plan ?? null);
     return { ...NOTHING, windows, plan };
 }
 
@@ -323,7 +417,12 @@ const deepseekSchema = z.object({
     balance_infos: z
         .array(
             loose(
-                z.object({ currency: text, total_balance: amount, granted_balance: amount, topped_up_balance: amount })
+                z.object({
+                    currency: text,
+                    total_balance: amount,
+                    granted_balance: amount,
+                    topped_up_balance: amount
+                })
             )
         )
         .max(8)
@@ -335,7 +434,9 @@ export function parseDeepSeekBalance(json: unknown): Parsed | null {
     if (!parsed.success) return null;
     const balances = kept(
         parsed.data.balance_infos.map((row) =>
-            row?.currency && /^[A-Za-z]{3}$/.test(row.currency) && typeof row.total_balance === "number"
+            row?.currency &&
+            /^[A-Za-z]{3}$/.test(row.currency) &&
+            typeof row.total_balance === "number"
                 ? {
                       currency: row.currency.toUpperCase(),
                       amount: row.total_balance,
@@ -350,7 +451,9 @@ export function parseDeepSeekBalance(json: unknown): Parsed | null {
 }
 
 const mistralSchema = z.object({
-    vibe_budget: loose(z.object({ usage_percentage: amount, initial_budget: amount, reset_at: z.unknown() }))
+    vibe_budget: loose(
+        z.object({ usage_percentage: amount, initial_budget: amount, reset_at: z.unknown() })
+    )
 });
 
 /** `GET api.mistral.ai/v1/billing/budget`: no budget is no window. */

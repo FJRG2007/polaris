@@ -71,7 +71,7 @@ export const CLAUDE_HOOK_EVENTS = [
 const OWN_STATUS_LINE = [
     'const fs=require("fs"),home=process.env.CLAUDE_CONFIG_DIR||(process.env.HOME||"")+"/.claude";',
     'for(const file of [".claude/settings.local.json",".claude/settings.json",home+"/settings.json"]){',
-    "try{const line=JSON.parse(fs.readFileSync(file,\"utf8\")).statusLine;",
+    'try{const line=JSON.parse(fs.readFileSync(file,"utf8")).statusLine;',
     'if(line&&line.type==="command"&&typeof line.command==="string"){process.stdout.write(line.command);break}}catch{}}'
 ].join("");
 
@@ -164,7 +164,12 @@ export function claudeHookSettings(
         // (https://code.claude.com/docs/en/statusline). The script then
         // shows the line the person or the repository set, if any.
         ...(reportLimits
-            ? { statusLine: { type: "command", command: `POLARIS_HOOK_EVENT=${STATUS_LINE_EVENT} sh ${shellQuote(scriptPath)}` } }
+            ? {
+                  statusLine: {
+                      type: "command",
+                      command: `POLARIS_HOOK_EVENT=${STATUS_LINE_EVENT} sh ${shellQuote(scriptPath)}`
+                  }
+              }
             : {}),
         ...(memoryDir ? { autoMemoryDirectory: memoryDir } : {}),
         // Claude Code's own key and values
@@ -174,7 +179,8 @@ export function claudeHookSettings(
         ...(workflowSize && (WORKFLOW_SIZE_GUIDELINES as readonly string[]).includes(workflowSize)
             ? { workflowSizeGuideline: workflowSize }
             : {}),
-        ...(permissions && permissions.allow.length + permissions.ask.length + permissions.deny.length > 0
+        ...(permissions &&
+        permissions.allow.length + permissions.ask.length + permissions.deny.length > 0
             ? { permissions }
             : {})
     };
@@ -269,11 +275,11 @@ export function hookScript(
         'case "$event" in *[!A-Za-z]*) event="" ;; esac',
         'if [ -n "$event" ]; then',
         '  payload="${payload%"${payload##*[![:space:]]}"}"',
-        "  inner=\"${payload#\\{}\"",
-        "  inner=\"${inner%\\}}\"",
-        "  case \"$inner\" in",
-        "    *[![:space:]]*) payload=\"{$inner,\\\"hook_event_name\\\":\\\"$event\\\"}\" ;;",
-        "    *) payload=\"{\\\"hook_event_name\\\":\\\"$event\\\"}\" ;;",
+        '  inner="${payload#\\{}"',
+        '  inner="${inner%\\}}"',
+        '  case "$inner" in',
+        '    *[![:space:]]*) payload="{$inner,\\"hook_event_name\\":\\"$event\\"}" ;;',
+        '    *) payload="{\\"hook_event_name\\":\\"$event\\"}" ;;',
         "  esac",
         "fi",
         // The agent's own id for the conversation, kept beside this script, so a
@@ -607,7 +613,12 @@ export function normalizeHookEvent(payload: unknown): NormalizedHookEvent | null
         return { kind, detail: clip(said || "The turn stopped on an error"), subject: "" };
     }
 
-    if (kind === "tool.start" || kind === "tool.end" || kind === "tool.failed" || kind === "permission") {
+    if (
+        kind === "tool.start" ||
+        kind === "tool.end" ||
+        kind === "tool.failed" ||
+        kind === "permission"
+    ) {
         const detail = toolDetail(tool, input);
         return { kind, detail: detail ? `${tool}: ${detail}` : tool, subject: tool };
     }

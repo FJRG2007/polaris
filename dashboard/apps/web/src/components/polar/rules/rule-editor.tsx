@@ -12,7 +12,11 @@ import type { ScopeInput } from "@/lib/polar/rules/access";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { DETECTORS, type DetectorId } from "@/lib/polar/rules/detectors";
-import { ruleSubjectsAction, saveRuleAction, type RuleSubjects } from "@/app/(app)/polar/settings/rules-actions";
+import {
+    ruleSubjectsAction,
+    saveRuleAction,
+    type RuleSubjects
+} from "@/app/(app)/polar/settings/rules-actions";
 import {
     ACTIONS,
     isGroup,
@@ -47,7 +51,9 @@ export function isSimple(definition: Definition): boolean {
     return (
         (when.match === "any" || leaves.length <= 1) &&
         when.match !== "none" &&
-        leaves.every((entry) => !isGroup(entry) && (entry.type === "detector" || entry.type === "contains")) &&
+        leaves.every(
+            (entry) => !isGroup(entry) && (entry.type === "detector" || entry.type === "contains")
+        ) &&
         leaves.filter((entry) => !isGroup(entry) && entry.type === "contains").length <= 1 &&
         !providers.length &&
         !models.length &&
@@ -74,7 +80,9 @@ export function RuleEditor({
     const [name, setName] = useState(initial.name);
     const [mode, setMode] = useState<Mode>(initial.mode);
     const [rule, setRule] = useState<Definition>(initial.definition);
-    const [view, setView] = useState<"simple" | "advanced">(isSimple(initial.definition) ? "simple" : "advanced");
+    const [view, setView] = useState<"simple" | "advanced">(
+        isSimple(initial.definition) ? "simple" : "advanced"
+    );
     const [tried, setTried] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [subjects, setSubjects] = useState<RuleSubjects>(NONE);
@@ -121,7 +129,9 @@ export function RuleEditor({
         const issue = problems.find((entry) => entry.path.includes(field));
         if (!issue) return undefined;
         if (issue.code === "custom") return t(`rules.problems.${issue.message}` as never);
-        return field === "name" || field === "phases" ? t(`rules.problems.${field}`) : t("rules.problems.other");
+        return field === "name" || field === "phases"
+            ? t(`rules.problems.${field}`)
+            : t("rules.problems.other");
     };
 
     const save = () => {
@@ -134,8 +144,12 @@ export function RuleEditor({
         });
     };
 
-    const found = rule.when.conditions.flatMap((entry) => (!isGroup(entry) && entry.type === "detector" ? [entry.detector] : []));
-    const words = rule.when.conditions.flatMap((entry) => (!isGroup(entry) && entry.type === "contains" ? entry.values : []));
+    const found = rule.when.conditions.flatMap((entry) =>
+        !isGroup(entry) && entry.type === "detector" ? [entry.detector] : []
+    );
+    const words = rule.when.conditions.flatMap((entry) =>
+        !isGroup(entry) && entry.type === "contains" ? entry.values : []
+    );
     const look = (detectors: DetectorId[], values: string[]) =>
         set({
             when: {
@@ -156,7 +170,9 @@ export function RuleEditor({
         <Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
             <DialogContent className="max-w-2xl">
                 <DialogHeader>
-                    <DialogTitle>{existing ? t("rules.editor.editTitle") : t("rules.editor.newTitle")}</DialogTitle>
+                    <DialogTitle>
+                        {existing ? t("rules.editor.editTitle") : t("rules.editor.newTitle")}
+                    </DialogTitle>
                     <DialogDescription>{t("rules.editor.description")}</DialogDescription>
                 </DialogHeader>
                 <form
@@ -173,12 +189,22 @@ export function RuleEditor({
                         aria-label={t("rules.editor.level")}
                         onValueChange={setView}
                         options={[
-                            { value: "simple", label: t("rules.editor.simple"), disabled: !isSimple(rule) },
+                            {
+                                value: "simple",
+                                label: t("rules.editor.simple"),
+                                disabled: !isSimple(rule)
+                            },
                             { value: "advanced", label: t("rules.editor.advanced") }
                         ]}
                     />
                     <Field label={t("rules.editor.name")} error={problem("name")}>
-                        <Input value={name} maxLength={80} autoFocus aria-label={t("rules.editor.name")} onChange={(event) => setName(event.target.value)} />
+                        <Input
+                            value={name}
+                            maxLength={80}
+                            autoFocus
+                            aria-label={t("rules.editor.name")}
+                            onChange={(event) => setName(event.target.value)}
+                        />
                     </Field>
                     {view === "simple" ? (
                         <>
@@ -186,7 +212,10 @@ export function RuleEditor({
                                 <Ticks
                                     value={found}
                                     onChange={(next) => look(next, words)}
-                                    options={DETECTORS.map((value) => ({ value, label: t(`rules.detectors.${value}`) }))}
+                                    options={DETECTORS.map((value) => ({
+                                        value,
+                                        label: t(`rules.detectors.${value}`)
+                                    }))}
                                 />
                             </Field>
                             <Field label={t("rules.editor.words")}>
@@ -202,14 +231,20 @@ export function RuleEditor({
                         </>
                     ) : (
                         <Field label={t("rules.editor.conditions")} error={problem("when")}>
-                            <Conditions group={rule.when} onChange={(when) => set({ when: when as Definition["when"] })} />
+                            <Conditions
+                                group={rule.when}
+                                onChange={(when) => set({ when: when as Definition["when"] })}
+                            />
                         </Field>
                     )}
                     <Field label={t("rules.editor.where")} error={problem("phases")}>
                         <Ticks
                             value={rule.phases}
                             onChange={(phases) => set({ phases })}
-                            options={PHASES.map((value) => ({ value, label: t(`rules.phases.${value}`) }))}
+                            options={PHASES.map((value) => ({
+                                value,
+                                label: t(`rules.phases.${value}`)
+                            }))}
                         />
                     </Field>
                     <Field label={t("rules.editor.then")}>
@@ -217,11 +252,17 @@ export function RuleEditor({
                             value={rule.action}
                             aria-label={t("rules.editor.then")}
                             onValueChange={(action) => set({ action: action as Action })}
-                            options={ACTIONS.map((value) => ({ value, label: t(`rules.actions.${value}`) }))}
+                            options={ACTIONS.map((value) => ({
+                                value,
+                                label: t(`rules.actions.${value}`)
+                            }))}
                         />
                     </Field>
                     {rule.action === "block" || rule.action === "ask" ? (
-                        <Field label={t("rules.editor.message")} hint={t("rules.editor.messageHint")}>
+                        <Field
+                            label={t("rules.editor.message")}
+                            hint={t("rules.editor.messageHint")}
+                        >
                             <Textarea
                                 rows={2}
                                 maxLength={500}
@@ -233,7 +274,10 @@ export function RuleEditor({
                     ) : null}
                     {rule.action === "redact" ? (
                         <label className="flex items-center gap-2 text-[0.8125rem]">
-                            <Checkbox checked={rule.restore} onChange={(event) => set({ restore: event.target.checked })} />
+                            <Checkbox
+                                checked={rule.restore}
+                                onChange={(event) => set({ restore: event.target.checked })}
+                            />
                             {t("rules.editor.restore")}
                         </label>
                     ) : null}
@@ -244,8 +288,13 @@ export function RuleEditor({
                                     value={route.provider}
                                     placeholder={t("rules.editor.providers")}
                                     aria-label={t("rules.editor.providers")}
-                                    onValueChange={(provider) => set({ routeTo: { provider, model: "" } })}
-                                    options={subjects.providers.map((entry) => ({ value: entry.id, label: entry.label }))}
+                                    onValueChange={(provider) =>
+                                        set({ routeTo: { provider, model: "" } })
+                                    }
+                                    options={subjects.providers.map((entry) => ({
+                                        value: entry.id,
+                                        label: entry.label
+                                    }))}
                                 />
                                 <Select
                                     value={route.model}
@@ -253,18 +302,26 @@ export function RuleEditor({
                                     aria-label={t("rules.editor.models")}
                                     disabled={!route.provider}
                                     onValueChange={(model) => set({ routeTo: { ...route, model } })}
-                                    options={(subjects.providers.find((entry) => entry.id === route.provider)?.models ?? []).map(
-                                        (entry) => ({ value: entry.id, label: entry.label })
-                                    )}
+                                    options={(
+                                        subjects.providers.find(
+                                            (entry) => entry.id === route.provider
+                                        )?.models ?? []
+                                    ).map((entry) => ({ value: entry.id, label: entry.label }))}
                                 />
                             </div>
                         </Field>
                     ) : null}
                     {view === "advanced" ? (
                         <>
-                            <p className="text-[0.6875rem] text-foreground-subtle">{t("rules.editor.everyone")}</p>
+                            <p className="text-[0.6875rem] text-foreground-subtle">
+                                {t("rules.editor.everyone")}
+                            </p>
                             {(["teams", "users", "apiKeys", "agents"] as const)
-                                .filter((kind) => (scope.level === "user" ? kind === "apiKeys" || kind === "agents" : true))
+                                .filter((kind) =>
+                                    scope.level === "user"
+                                        ? kind === "apiKeys" || kind === "agents"
+                                        : true
+                                )
                                 .map((kind) => (
                                     <Pick
                                         key={kind}
@@ -272,7 +329,9 @@ export function RuleEditor({
                                         options={subjects[kind]}
                                         value={rule.who[kind]}
                                         onSearch={search}
-                                        onChange={(next) => set({ who: { ...rule.who, [kind]: next } })}
+                                        onChange={(next) =>
+                                            set({ who: { ...rule.who, [kind]: next } })
+                                        }
                                     />
                                 ))}
                             <Pick
@@ -281,7 +340,12 @@ export function RuleEditor({
                                 value={rule.providers}
                                 onChange={(providers) => set({ providers })}
                             />
-                            <Pick label={t("rules.editor.models")} options={models} value={rule.models} onChange={(next) => set({ models: next })} />
+                            <Pick
+                                label={t("rules.editor.models")}
+                                options={models}
+                                value={rule.models}
+                                onChange={(next) => set({ models: next })}
+                            />
                         </>
                     ) : null}
                     <Field label={t("rules.editor.state")}>
@@ -291,10 +355,18 @@ export function RuleEditor({
                             value={mode}
                             aria-label={t("rules.editor.state")}
                             onValueChange={setMode}
-                            options={MODES.map((value) => ({ value, label: t(`rules.modes.${value}`) }))}
+                            options={MODES.map((value) => ({
+                                value,
+                                label: t(`rules.modes.${value}`)
+                            }))}
                         />
                     </Field>
-                    {checked.success ? <RuleTry scope={scope} draft={{ id: existing?.id ?? "draft", rule: checked.data }} /> : null}
+                    {checked.success ? (
+                        <RuleTry
+                            scope={scope}
+                            draft={{ id: existing?.id ?? "draft", rule: checked.data }}
+                        />
+                    ) : null}
                     {error ? <p className="text-[0.8125rem] text-danger">{error}</p> : null}
                     <DialogFooter>
                         <Button type="button" variant="ghost" disabled={pending} onClick={onClose}>

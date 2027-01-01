@@ -46,7 +46,12 @@ import { nativeSystemPrompt, type PromptEnvironment } from "@/lib/polar/native/p
 import { readDecision, type HookPayload, type HookSink } from "@/lib/polar/native/hooks";
 import type { UserHooks } from "@/lib/polar/native/user-hooks";
 import type { HookEvent } from "@/lib/polar/user-hooks/schema";
-import { NO_OUTCOME, postToolText, promptWithContext, type HookOutcome } from "@/lib/polar/user-hooks/outcome";
+import {
+    NO_OUTCOME,
+    postToolText,
+    promptWithContext,
+    type HookOutcome
+} from "@/lib/polar/user-hooks/outcome";
 import { generateText, tool, type LanguageModel, type ModelMessage, type ToolSet } from "ai";
 import type { WebClient } from "@/lib/polar/native/web";
 import { drainMonitors, monitorsArmed } from "@/lib/polar/native/monitor";
@@ -69,8 +74,18 @@ import {
     type TaskInput,
     type ToolOutput
 } from "@/lib/polar/native/tools";
-import { BUILT_IN_TYPES, messageForAgent, type AgentJob, type SubagentType } from "@/lib/polar/native/agent-tool";
-import { createWorktree, removeWorktree, worktreeName, worktreeWork } from "@/lib/polar/native/worktree";
+import {
+    BUILT_IN_TYPES,
+    messageForAgent,
+    type AgentJob,
+    type SubagentType
+} from "@/lib/polar/native/agent-tool";
+import {
+    createWorktree,
+    removeWorktree,
+    worktreeName,
+    worktreeWork
+} from "@/lib/polar/native/worktree";
 import { deferredTools, toolSearchTool } from "@/lib/polar/native/tool-search";
 import {
     cacheMarked,
@@ -86,7 +101,11 @@ import { WINDOW_HEADER } from "@/lib/polar/router/headers";
 import { patienceFor, pause } from "@/lib/polar/native/patience";
 import type { PathRule } from "@/lib/polar/native/rules";
 import type { Workspace } from "@/lib/polar/native/workspace";
-import { TranscriptWriter, type TranscriptBlock, type TranscriptBlockToolResult } from "@/lib/polar/native/transcript";
+import {
+    TranscriptWriter,
+    type TranscriptBlock,
+    type TranscriptBlockToolResult
+} from "@/lib/polar/native/transcript";
 import {
     AGENTS_AT_ONCE_DEFAULT,
     budgetPromptLine,
@@ -159,7 +178,11 @@ export const CHECKPOINTS_MOST_BYTES = 64 * 1024 * 1024;
 export const CHECKPOINTS_MOST = 50;
 /** The tools whose changes a checkpoint can undo: Claude Code's own list.
  *  A shell command's changes are not tracked. */
-const CHECKPOINTED_TOOLS: Readonly<Record<string, string>> = { Write: "file_path", Edit: "file_path", NotebookEdit: "notebook_path" };
+const CHECKPOINTED_TOOLS: Readonly<Record<string, string>> = {
+    Write: "file_path",
+    Edit: "file_path",
+    NotebookEdit: "notebook_path"
+};
 /** How often a turn waiting on a watch looks for its next event. */
 export const MONITOR_POLL_MS = 500;
 
@@ -291,16 +314,26 @@ export interface TurnResult {
  *  result in a line or two. For /export and a rewound transcript. Pure. */
 export function conversationText(messages: readonly ModelMessage[], resultChars = 500): string {
     const lines: string[] = [];
-    const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}...` : text);
+    const clip = (text: string, max: number) =>
+        text.length > max ? `${text.slice(0, max)}...` : text;
     for (const message of messages) {
         if (typeof message.content === "string") {
             lines.push(`${message.role === "user" ? "> " : ""}${message.content}`);
             continue;
         }
-        for (const part of message.content as readonly { type: string; text?: string; toolName?: string; input?: unknown; output?: { value?: unknown } }[]) {
-            if (part.type === "text" && part.text?.trim()) lines.push(message.role === "user" ? `> ${part.text}` : part.text);
-            else if (part.type === "tool-call") lines.push(`[${part.toolName}] ${clip(JSON.stringify(part.input ?? {}), 300)}`);
-            else if (part.type === "tool-result") lines.push(`  -> ${clip(String(part.output?.value ?? ""), resultChars)}`);
+        for (const part of message.content as readonly {
+            type: string;
+            text?: string;
+            toolName?: string;
+            input?: unknown;
+            output?: { value?: unknown };
+        }[]) {
+            if (part.type === "text" && part.text?.trim())
+                lines.push(message.role === "user" ? `> ${part.text}` : part.text);
+            else if (part.type === "tool-call")
+                lines.push(`[${part.toolName}] ${clip(JSON.stringify(part.input ?? {}), 300)}`);
+            else if (part.type === "tool-result")
+                lines.push(`  -> ${clip(String(part.output?.value ?? ""), resultChars)}`);
         }
         lines.push("");
     }
@@ -349,7 +382,14 @@ export class NativeSession {
     private compactInstructions = "";
     /** Git's state when the session started, for the system prompt. */
     private gitSnapshot: string | null = null;
-    readonly usage: SessionUsage = { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0, reasoningTokens: 0, steps: 0, lastInputTokens: 0 };
+    readonly usage: SessionUsage = {
+        inputTokens: 0,
+        outputTokens: 0,
+        cachedInputTokens: 0,
+        reasoningTokens: 0,
+        steps: 0,
+        lastInputTokens: 0
+    };
 
     constructor(private readonly options: NativeSessionOptions) {
         this.state = sessionState(options.ws.root, options.mode ?? "default");
@@ -358,7 +398,8 @@ export class NativeSession {
         this.state.pathRules.push(...(options.pathRules ?? []));
         this.state.subagentTypes = options.subagentTypes ?? [];
         if (options.unattended) this.state.backgroundLimitMs = 10 * 60_000;
-        for (const memory of options.environment.memory) if (memory.path) this.state.memoryLoaded.add(memory.path);
+        for (const memory of options.environment.memory)
+            if (memory.path) this.state.memoryLoaded.add(memory.path);
         this.effort = options.effort ?? null;
         this.wire = options.wire ?? "openai-compatible";
         this.outputStyle = options.outputStyle ?? null;
@@ -379,7 +420,12 @@ export class NativeSession {
     }
 
     private keptBytes(): number {
-        return this.checkpoints.reduce((sum, entry) => sum + [...entry.files.values()].reduce((size, buffer) => size + (buffer?.length ?? 0), 0), 0);
+        return this.checkpoints.reduce(
+            (sum, entry) =>
+                sum +
+                [...entry.files.values()].reduce((size, buffer) => size + (buffer?.length ?? 0), 0),
+            0
+        );
     }
 
     /** The checkpoints written where the next process reads them. */
@@ -416,7 +462,8 @@ export class NativeSession {
     }
 
     setMode(mode: PermissionMode): void {
-        if (mode === "plan" && this.state.mode !== "plan") this.state.modeBeforePlan = this.state.mode;
+        if (mode === "plan" && this.state.mode !== "plan")
+            this.state.modeBeforePlan = this.state.mode;
         this.state.mode = mode;
     }
 
@@ -455,7 +502,10 @@ export class NativeSession {
 
     /** Every tool the session has, deferred ones included. */
     allTools(): readonly NativeTool<never>[] {
-        return toolsFor(this.options.child?.tools ?? [...NATIVE_TOOLS, ...(this.options.customTools ?? [])], this.options.ws.platform);
+        return toolsFor(
+            this.options.child?.tools ?? [...NATIVE_TOOLS, ...(this.options.customTools ?? [])],
+            this.options.ws.platform
+        );
     }
 
     /** The tools left out of every request until ToolSearch loads them. */
@@ -467,7 +517,12 @@ export class NativeSession {
         const all = this.allTools();
         const deferred = new Set(this.deferred().map((entry) => entry.name));
         if (deferred.size === 0) return all;
-        return [...all.filter((entry) => !deferred.has(entry.name) || this.state.loadedTools.has(entry.name)), toolSearchTool as unknown as NativeTool<never>];
+        return [
+            ...all.filter(
+                (entry) => !deferred.has(entry.name) || this.state.loadedTools.has(entry.name)
+            ),
+            toolSearchTool as unknown as NativeTool<never>
+        ];
     }
 
     private toolSet(): ToolSet {
@@ -476,13 +531,19 @@ export class NativeSession {
             // and run. The schema's type is erased; `runCall` parses the input.
             this.tools().map((entry) => [
                 entry.name,
-                tool({ description: entry.describe?.(this.state) ?? entry.description, inputSchema: (entry.declared ?? entry.schema) as never } as never)
+                tool({
+                    description: entry.describe?.(this.state) ?? entry.description,
+                    inputSchema: (entry.declared ?? entry.schema) as never
+                } as never)
             ])
         ) as ToolSet;
     }
 
     /** The calls the model makes are resolved by name; an older name still works. */
-    private toolNamed(name: string, byName: ReadonlyMap<string, NativeTool<never>>): NativeTool<never> | undefined {
+    private toolNamed(
+        name: string,
+        byName: ReadonlyMap<string, NativeTool<never>>
+    ): NativeTool<never> | undefined {
         return byName.get(name) ?? byName.get(TOOL_ALIASES[name] ?? "");
     }
 
@@ -497,19 +558,26 @@ export class NativeSession {
     }
 
     /** Runs the person's hooks for one event; a hook never ends the turn by failing. */
-    private async userHook(event: HookEvent, extra: Record<string, unknown>, signal: AbortSignal): Promise<HookOutcome> {
+    private async userHook(
+        event: HookEvent,
+        extra: Record<string, unknown>,
+        signal: AbortSignal
+    ): Promise<HookOutcome> {
         if (!this.options.userHooks) return NO_OUTCOME;
         const child = this.options.child;
         const outcome = await this.options.userHooks.run(
             event,
             {
                 ...this.base(event),
-                ...(child ? { agent_id: child.agentId, agent_type: child.agentType ?? "general-purpose" } : {}),
+                ...(child
+                    ? { agent_id: child.agentId, agent_type: child.agentType ?? "general-purpose" }
+                    : {}),
                 ...extra
             },
             signal
         );
-        for (const notice of outcome.notices) this.options.onHookNotice?.(`${event} hook: ${notice}`);
+        for (const notice of outcome.notices)
+            this.options.onHookNotice?.(`${event} hook: ${notice}`);
         if (outcome.halt !== null) this.halt = outcome.halt;
         return outcome;
     }
@@ -526,7 +594,9 @@ export class NativeSession {
             deferredTools: this.deferred()
                 .filter((entry) => !this.state.loadedTools.has(entry.name))
                 .map((entry) => entry.name),
-            worktree: this.state.worktree ? `${this.state.worktree.path} (branch ${this.state.worktree.branch})` : null,
+            worktree: this.state.worktree
+                ? `${this.state.worktree.path} (branch ${this.state.worktree.branch})`
+                : null,
             outputStyle: this.outputStyle,
             subagent: Boolean(this.options.child),
             agentPrompt: this.options.agentPrompt ?? null
@@ -539,7 +609,9 @@ export class NativeSession {
      *  snapshots them at the start. Null outside a repository. */
     private async snapshotGit(): Promise<string | null> {
         const run = async (args: string[]) => {
-            const result = await this.options.ws.exec(["git", ...args], { cwd: this.state.cwd, timeoutMs: 10_000 }).catch(() => null);
+            const result = await this.options.ws
+                .exec(["git", ...args], { cwd: this.state.cwd, timeoutMs: 10_000 })
+                .catch(() => null);
             return result && result.code === 0 ? result.stdout.trim() : null;
         };
         const branch = await run(["rev-parse", "--abbrev-ref", "HEAD"]);
@@ -550,11 +622,16 @@ export class NativeSession {
             run(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"])
         ]);
         const lines = (status ?? "").split("\n").filter(Boolean);
-        const shown = lines.length > 40 ? [...lines.slice(0, 40), `... and ${lines.length - 40} more`] : lines;
+        const shown =
+            lines.length > 40
+                ? [...lines.slice(0, 40), `... and ${lines.length - 40} more`]
+                : lines;
         return [
             "This is the git status at the start of the conversation. Note that this status is a snapshot in time, and will not update during the conversation.",
             `Current branch: ${branch}`,
-            main ? `Main branch (you will usually use this for PRs): ${main.replace(/^origin\//, "")}` : "",
+            main
+                ? `Main branch (you will usually use this for PRs): ${main.replace(/^origin\//, "")}`
+                : "",
             "",
             `Status:\n${shown.length ? shown.join("\n") : "(clean)"}`,
             "",
@@ -566,16 +643,23 @@ export class NativeSession {
 
     /** Tells Polaris the session is up and where its transcript is. */
     async start(source: "startup" | "resume" = "startup"): Promise<void> {
-        if (!this.options.child && this.options.gitSnapshot) this.gitSnapshot = await this.snapshotGit().catch(() => null);
+        if (!this.options.child && this.options.gitSnapshot)
+            this.gitSnapshot = await this.snapshotGit().catch(() => null);
         await this.options.hooks.event({ ...this.base("SessionStart"), source });
-        const started = await this.userHook("SessionStart", { source, model: this.modelName }, AbortSignal.timeout(660_000));
+        const started = await this.userHook(
+            "SessionStart",
+            { source, model: this.modelName },
+            AbortSignal.timeout(660_000)
+        );
         this.hookContext = [...started.context];
     }
 
     /** The session is ending: the person's SessionEnd hooks hear why. */
     async end(reason: "prompt_input_exit" | "other" = "other"): Promise<void> {
         stopAllBackground(this.state);
-        await this.userHook("SessionEnd", { reason }, AbortSignal.timeout(61_000)).catch(() => undefined);
+        await this.userHook("SessionEnd", { reason }, AbortSignal.timeout(61_000)).catch(
+            () => undefined
+        );
     }
 
     /** What background work reported while no turn was running: ended
@@ -587,7 +671,10 @@ export class NativeSession {
 
     /** Whether a background command or subagent is still running. */
     backgroundRunning(): boolean {
-        return [...this.state.shells.values()].some((job) => job.process.running()) || [...this.state.agents.values()].some((job) => job.running && job.background);
+        return (
+            [...this.state.shells.values()].some((job) => job.process.running()) ||
+            [...this.state.agents.values()].some((job) => job.running && job.background)
+        );
     }
 
     private drainAgents(): string | null {
@@ -595,8 +682,12 @@ export class NativeSession {
         for (const job of this.state.agents.values()) {
             if (!job.background || job.running || job.reported) continue;
             job.reported = true;
-            const where = job.worktree ? `\nIts changes are in the worktree ${job.worktree.path} (branch ${job.worktree.branch}).` : "";
-            lines.push(`<task-notification>\nThe background agent "${job.description}" (${job.id}) finished. Its report:\n\n${job.result ?? "(no report)"}${where}\n</task-notification>`);
+            const where = job.worktree
+                ? `\nIts changes are in the worktree ${job.worktree.path} (branch ${job.worktree.branch}).`
+                : "";
+            lines.push(
+                `<task-notification>\nThe background agent "${job.description}" (${job.id}) finished. Its report:\n\n${job.result ?? "(no report)"}${where}\n</task-notification>`
+            );
         }
         return lines.length ? lines.join("\n\n") : null;
     }
@@ -629,8 +720,18 @@ export class NativeSession {
     }
 
     /** Every prompt the session can rewind to, oldest first. */
-    rewindPoints(): readonly { readonly index: number; readonly prompt: string; readonly at: number; readonly files: number }[] {
-        return this.checkpoints.map((point, index) => ({ index, prompt: point.prompt, at: point.at, files: point.files.size }));
+    rewindPoints(): readonly {
+        readonly index: number;
+        readonly prompt: string;
+        readonly at: number;
+        readonly files: number;
+    }[] {
+        return this.checkpoints.map((point, index) => ({
+            index,
+            prompt: point.prompt,
+            at: point.at,
+            files: point.files.size
+        }));
     }
 
     /**
@@ -639,14 +740,18 @@ export class NativeSession {
      * Edit or NotebookEdit (when `code`), newest first, so each file ends as
      * it was. Answers the files restored. Shell changes are not undone.
      */
-    async rewind(index: number, { code, conversation }: { code: boolean; conversation: boolean }): Promise<{ restored: string[]; failed: string[] }> {
+    async rewind(
+        index: number,
+        { code, conversation }: { code: boolean; conversation: boolean }
+    ): Promise<{ restored: string[]; failed: string[] }> {
         const point = this.checkpoints[index];
         if (!point) throw new Error(`There is no checkpoint ${index}.`);
         const restored: string[] = [];
         const failed: string[] = [];
         if (code) {
             const earliest = new Map<string, Buffer | null>();
-            for (const later of this.checkpoints.slice(index).reverse()) for (const [file, before] of later.files) earliest.set(file, before);
+            for (const later of this.checkpoints.slice(index).reverse())
+                for (const [file, before] of later.files) earliest.set(file, before);
             for (const [file, before] of earliest) {
                 try {
                     if (before === null) await this.removeFile(file);
@@ -662,9 +767,19 @@ export class NativeSession {
             this.messages = withPairedToolCalls(this.messages.slice(0, point.messages));
             this.compactFloorChars = 0;
             this.checkpoints.splice(index);
-            this.checkpointBytes = this.checkpoints.reduce((sum, entry) => sum + [...entry.files.values()].reduce((size, buffer) => size + (buffer?.length ?? 0), 0), 0);
+            this.checkpointBytes = this.checkpoints.reduce(
+                (sum, entry) =>
+                    sum +
+                    [...entry.files.values()].reduce(
+                        (size, buffer) => size + (buffer?.length ?? 0),
+                        0
+                    ),
+                0
+            );
             // A resume reads from the last boundary on: the kept turns, as text.
-            this.transcript.compacted(`This session continues from an earlier conversation that was rewound to before "${point.prompt.slice(0, 200)}". What came before, as it stood:\n\n${conversationText(this.messages).slice(-100_000)}`);
+            this.transcript.compacted(
+                `This session continues from an earlier conversation that was rewound to before "${point.prompt.slice(0, 200)}". What came before, as it stood:\n\n${conversationText(this.messages).slice(-100_000)}`
+            );
         } else if (code) {
             for (const later of this.checkpoints.slice(index)) later.files.clear();
             this.checkpointBytes = this.keptBytes();
@@ -674,7 +789,12 @@ export class NativeSession {
     }
 
     private async removeFile(file: string): Promise<void> {
-        const result = await this.options.ws.exec(this.options.ws.platform === "win32" ? ["cmd", "/c", "del", "/f", "/q", file] : ["rm", "-f", "--", file], { timeoutMs: 10_000 });
+        const result = await this.options.ws.exec(
+            this.options.ws.platform === "win32"
+                ? ["cmd", "/c", "del", "/f", "/q", file]
+                : ["rm", "-f", "--", file],
+            { timeoutMs: 10_000 }
+        );
         if (result.code !== 0) throw new Error(result.stderr);
     }
 
@@ -683,10 +803,21 @@ export class NativeSession {
         const point = this.checkpoints.at(-1);
         const field = CHECKPOINTED_TOOLS[name];
         if (!point || !field || typeof input[field] !== "string") return;
-        const where = await confinedPath(this.options.ws, this.state, input[field] as string, "write");
+        const where = await confinedPath(
+            this.options.ws,
+            this.state,
+            input[field] as string,
+            "write"
+        );
         if ("error" in where || point.files.has(where.path)) return;
         const info = await this.options.ws.stat(where.path);
-        if (info && (info.kind !== "file" || info.size > CHECKPOINT_FILE_MOST_BYTES || this.checkpointBytes + info.size > CHECKPOINTS_MOST_BYTES)) return;
+        if (
+            info &&
+            (info.kind !== "file" ||
+                info.size > CHECKPOINT_FILE_MOST_BYTES ||
+                this.checkpointBytes + info.size > CHECKPOINTS_MOST_BYTES)
+        )
+            return;
         const before = info ? await this.options.ws.readFile(where.path).catch(() => null) : null;
         if (info && !before) return;
         point.files.set(where.path, before);
@@ -702,7 +833,10 @@ export class NativeSession {
         const result = await generateText({
             model: this.model,
             system: `${this.systemPrompt(this.options.environment.memory)}\n\n# Side question\nThe user is asking a quick side question while the work goes on. Answer it briefly from what the conversation already holds; you cannot use tools for this answer, and it does not become part of the conversation.`,
-            messages: [...withoutEarlierReasoning(this.messages, this.messages.length), { role: "user", content: question }],
+            messages: [
+                ...withoutEarlierReasoning(this.messages, this.messages.length),
+                { role: "user", content: question }
+            ],
             maxRetries: 0,
             abortSignal: signal,
             ...this.stepOptions()
@@ -720,13 +854,27 @@ export class NativeSession {
 
     /** `conversation` is false for a call beside it, whose size says nothing
      *  about how full the conversation is. */
-    private countUsage(usage: { inputTokens?: number; outputTokens?: number; cachedInputTokens?: number; reasoningTokens?: number; inputTokenDetails?: { cacheReadTokens?: number }; outputTokenDetails?: { reasoningTokens?: number } } | undefined, conversation = true): void {
+    private countUsage(
+        usage:
+            | {
+                  inputTokens?: number;
+                  outputTokens?: number;
+                  cachedInputTokens?: number;
+                  reasoningTokens?: number;
+                  inputTokenDetails?: { cacheReadTokens?: number };
+                  outputTokenDetails?: { reasoningTokens?: number };
+              }
+            | undefined,
+        conversation = true
+    ): void {
         if (!usage) return;
         const input = usage.inputTokens ?? 0;
         this.usage.inputTokens += input;
         this.usage.outputTokens += usage.outputTokens ?? 0;
-        this.usage.cachedInputTokens += usage.inputTokenDetails?.cacheReadTokens ?? usage.cachedInputTokens ?? 0;
-        this.usage.reasoningTokens += usage.outputTokenDetails?.reasoningTokens ?? usage.reasoningTokens ?? 0;
+        this.usage.cachedInputTokens +=
+            usage.inputTokenDetails?.cacheReadTokens ?? usage.cachedInputTokens ?? 0;
+        this.usage.reasoningTokens +=
+            usage.outputTokenDetails?.reasoningTokens ?? usage.reasoningTokens ?? 0;
         this.usage.steps += 1;
         if (!conversation || input <= 0) return;
         this.usage.lastInputTokens = input;
@@ -820,26 +968,43 @@ export class NativeSession {
             this.started = 0;
         }
         this.halt = null;
-        const submitted = this.options.child ? NO_OUTCOME : await this.userHook("UserPromptSubmit", { prompt }, signal);
+        const submitted = this.options.child
+            ? NO_OUTCOME
+            : await this.userHook("UserPromptSubmit", { prompt }, signal);
         if (submitted.blocked !== null || this.halt !== null) {
             const reason = submitted.blocked ?? this.halt ?? "";
             this.halt = null;
             await this.stop();
-            return { text: `Prompt blocked by a hook: ${reason}`.trim(), interrupted: false, stepLimit: false, steps: 0, blocked: reason };
+            return {
+                text: `Prompt blocked by a hook: ${reason}`.trim(),
+                interrupted: false,
+                stepLimit: false,
+                steps: 0,
+                blocked: reason
+            };
         }
         this.transcript.user(prompt);
         if (!this.options.child) {
-            this.checkpoints.push({ prompt, at: Date.now(), messages: this.messages.length, files: new Map() });
+            this.checkpoints.push({
+                prompt,
+                at: Date.now(),
+                messages: this.messages.length,
+                files: new Map()
+            });
             while (this.checkpoints.length > CHECKPOINTS_MOST) {
                 const dropped = this.checkpoints.shift()!;
-                this.checkpointBytes -= [...dropped.files.values()].reduce((size, buffer) => size + (buffer?.length ?? 0), 0);
+                this.checkpointBytes -= [...dropped.files.values()].reduce(
+                    (size, buffer) => size + (buffer?.length ?? 0),
+                    0
+                );
             }
             this.persistCheckpoints();
         }
         this.turnStart = this.messages.length;
         this.request = prompt;
         this.messages.push({ role: "user", content: promptWithContext(prompt, submitted.context) });
-        const maxSteps = this.options.maxSteps ?? (this.options.child ? SUBAGENT_MAX_STEPS : NATIVE_MAX_STEPS);
+        const maxSteps =
+            this.options.maxSteps ?? (this.options.child ? SUBAGENT_MAX_STEPS : NATIVE_MAX_STEPS);
         let text = "";
         let steps = 0;
         let stopBlocks = 0;
@@ -852,7 +1017,14 @@ export class NativeSession {
             while (steps < maxSteps) {
                 if (signal.aborted) throw signal.reason ?? new Error("aborted");
                 if (this.dueForCompaction()) await this.compactAhead(signal);
-                const events = [this.pendingEvents, this.takeSteered(), this.options.child?.inbox?.() ?? null, drainMonitors(this.state), drainShells(this.state), this.drainAgents()]
+                const events = [
+                    this.pendingEvents,
+                    this.takeSteered(),
+                    this.options.child?.inbox?.() ?? null,
+                    drainMonitors(this.state),
+                    drainShells(this.state),
+                    this.drainAgents()
+                ]
                     .filter(Boolean)
                     .join("\n\n");
                 this.pendingEvents = null;
@@ -863,12 +1035,16 @@ export class NativeSession {
                     const sent = withoutEarlierReasoning(this.messages, this.turnStart);
                     return generateText({
                         model: this.model,
-                        ...(this.wire === "anthropic" ? cacheMarked(system, sent) : { system, messages: sent }),
+                        ...(this.wire === "anthropic"
+                            ? cacheMarked(system, sent)
+                            : { system, messages: sent }),
                         tools: this.toolSet(),
                         maxRetries: 0,
                         abortSignal: signal,
                         ...this.stepOptions(),
-                        ...(this.options.maxOutputTokens ? { maxOutputTokens: this.options.maxOutputTokens } : {})
+                        ...(this.options.maxOutputTokens
+                            ? { maxOutputTokens: this.options.maxOutputTokens }
+                            : {})
                     });
                 };
                 let result: Awaited<ReturnType<typeof call>>;
@@ -876,7 +1052,8 @@ export class NativeSession {
                     result = await this.patiently(call, signal);
                 } catch (error) {
                     // Too long for the model after all: compact once and try again.
-                    if (signal.aborted || !isContextOverflow(error) || this.messages.length < 2) throw error;
+                    if (signal.aborted || !isContextOverflow(error) || this.messages.length < 2)
+                        throw error;
                     await this.compact(signal, "auto");
                     result = await this.patiently(call, signal);
                 }
@@ -893,7 +1070,12 @@ export class NativeSession {
                 }));
                 const blocks: TranscriptBlock[] = [
                     ...(result.text.trim() ? [{ type: "text" as const, text: result.text }] : []),
-                    ...calls.map((call) => ({ type: "tool_use" as const, id: call.id, name: call.name, input: call.input }))
+                    ...calls.map((call) => ({
+                        type: "tool_use" as const,
+                        id: call.id,
+                        name: call.name,
+                        input: call.input
+                    }))
                 ];
                 this.transcript.assistant(blocks, this.modelName);
                 text = result.text;
@@ -918,7 +1100,8 @@ export class NativeSession {
                         { stop_hook_active: stopBlocks > 0, last_assistant_message: result.text },
                         signal
                     );
-                    if (stopping.blocked === null || stopping.impossible || this.halt !== null) break;
+                    if (stopping.blocked === null || stopping.impossible || this.halt !== null)
+                        break;
                     stopBlocks += 1;
                     const feedback = `Stop hook feedback:\n${stopping.blocked}`;
                     this.transcript.user(feedback);
@@ -926,26 +1109,38 @@ export class NativeSession {
                     continue;
                 }
                 // The same call with the same input again and again: stuck.
-                const looped = calls.map((call) => guard.record(call.name, call.input)).find((reason) => reason !== null) ?? null;
+                const looped =
+                    calls
+                        .map((call) => guard.record(call.name, call.input))
+                        .find((reason) => reason !== null) ?? null;
                 if (looped) {
                     this.closeOpenCalls(`Not run: ${looped}`);
                     this.transcript.toolResults(
-                        calls.map((call): TranscriptBlockToolResult => ({ type: "tool_result", tool_use_id: call.id, content: `Not run: ${looped}`, is_error: true }))
+                        calls.map((call): TranscriptBlockToolResult => ({
+                            type: "tool_result",
+                            tool_use_id: call.id,
+                            content: `Not run: ${looped}`,
+                            is_error: true
+                        }))
                     );
                     this.stoppedShort(looped);
                     await this.stop();
-                    return { text: looped, interrupted: false, stepLimit: false, steps, loop: looped };
+                    return {
+                        text: looped,
+                        interrupted: false,
+                        stepLimit: false,
+                        steps,
+                        loop: looped
+                    };
                 }
                 const outputs = await this.runCalls(calls, signal);
                 this.transcript.toolResults(
-                    outputs.map(
-                        (output): TranscriptBlockToolResult => ({
-                            type: "tool_result",
-                            tool_use_id: output.id,
-                            content: output.text,
-                            ...(output.isError ? { is_error: true } : {})
-                        })
-                    )
+                    outputs.map((output): TranscriptBlockToolResult => ({
+                        type: "tool_result",
+                        tool_use_id: output.id,
+                        content: output.text,
+                        ...(output.isError ? { is_error: true } : {})
+                    }))
                 );
                 this.messages.push({
                     role: "tool",
@@ -963,8 +1158,15 @@ export class NativeSession {
                     this.messages.push({
                         role: "user",
                         content: [
-                            { type: "text" as const, text: "The images the tool results above refer to:" },
-                            ...media.map((item) => ({ type: "file" as const, data: item.data, mediaType: item.mediaType }))
+                            {
+                                type: "text" as const,
+                                text: "The images the tool results above refer to:"
+                            },
+                            ...media.map((item) => ({
+                                type: "file" as const,
+                                data: item.data,
+                                mediaType: item.mediaType
+                            }))
                         ]
                     });
                 }
@@ -1029,7 +1231,8 @@ export class NativeSession {
     }
 
     private async stop(): Promise<void> {
-        if (!this.options.child) await this.options.hooks.event({ ...this.base("Stop"), stop_hook_active: false });
+        if (!this.options.child)
+            await this.options.hooks.event({ ...this.base("Stop"), stop_hook_active: false });
     }
 
     /** After an interruption mid-call, every call the model made gets a result,
@@ -1068,7 +1271,7 @@ export class NativeSession {
             ...(await this.runCall(this.toolNamed(call.name, byName), call, signal))
         });
         const out: (ToolOutput & { id: string; name: string })[] = [];
-        for (let index = 0; index < calls.length; ) {
+        for (let index = 0; index < calls.length;) {
             if (!safe(calls[index]!)) {
                 out.push(await one(calls[index]!));
                 index++;
@@ -1089,30 +1292,72 @@ export class NativeSession {
     ): Promise<ToolOutput> {
         if (!entry) {
             const deferred = this.deferred().find((tool) => tool.name === call.name);
-            if (deferred) return { text: `${call.name} is a deferred tool whose schema is not loaded yet. Load it with ToolSearch ("select:${call.name}") first.`, isError: true };
-            return { text: `No such tool: ${call.name}. The tools are: ${this.tools().map((tool) => tool.name).join(", ")}.`, isError: true };
+            if (deferred)
+                return {
+                    text: `${call.name} is a deferred tool whose schema is not loaded yet. Load it with ToolSearch ("select:${call.name}") first.`,
+                    isError: true
+                };
+            return {
+                text: `No such tool: ${call.name}. The tools are: ${this.tools()
+                    .map((tool) => tool.name)
+                    .join(", ")}.`,
+                isError: true
+            };
         }
         // An older name (Task) is the tool it now is (Agent) for hooks too.
         call = { ...call, name: entry.name };
-        const parsed = (entry.schema as unknown as { safeParse: (value: unknown) => { success: boolean; data?: unknown; error?: { message: string } } }).safeParse(call.input);
-        if (!parsed.success) return { text: `Invalid input for ${call.name}: ${parsed.error?.message ?? "rejected"}`, isError: true };
+        const parsed = (
+            entry.schema as unknown as {
+                safeParse: (value: unknown) => {
+                    success: boolean;
+                    data?: unknown;
+                    error?: { message: string };
+                };
+            }
+        ).safeParse(call.input);
+        if (!parsed.success)
+            return {
+                text: `Invalid input for ${call.name}: ${parsed.error?.message ?? "rejected"}`,
+                isError: true
+            };
         let input = parsed.data as Record<string, unknown>;
 
         if (this.state.mode === "plan" && entry.writes) {
-            return { text: "Plan mode: nothing may be changed yet. Finish the plan and present it with ExitPlanMode.", isError: true };
+            return {
+                text: "Plan mode: nothing may be changed yet. Finish the plan and present it with ExitPlanMode.",
+                isError: true
+            };
         }
-        const hooked = await this.userHook("PreToolUse", { tool_name: call.name, tool_input: input, tool_use_id: call.id }, signal);
+        const hooked = await this.userHook(
+            "PreToolUse",
+            { tool_name: call.name, tool_input: input, tool_use_id: call.id },
+            signal
+        );
         if (hooked.decision === "deny" || hooked.blocked !== null) {
-            return { text: hooked.decisionReason || hooked.blocked || "A hook refused this call.", isError: true };
+            return {
+                text: hooked.decisionReason || hooked.blocked || "A hook refused this call.",
+                isError: true
+            };
         }
         if (hooked.updatedInput) {
-            const changed = (entry.schema as unknown as { safeParse: (value: unknown) => { success: boolean; data?: unknown } }).safeParse(
-                hooked.updatedInput
-            );
-            if (!changed.success) return { text: `A hook changed the input of ${call.name} into one it does not take.`, isError: true };
+            const changed = (
+                entry.schema as unknown as {
+                    safeParse: (value: unknown) => { success: boolean; data?: unknown };
+                }
+            ).safeParse(hooked.updatedInput);
+            if (!changed.success)
+                return {
+                    text: `A hook changed the input of ${call.name} into one it does not take.`,
+                    isError: true
+                };
             input = changed.data as Record<string, unknown>;
         }
-        const pre = { ...this.base("PreToolUse"), tool_name: call.name, tool_input: input, tool_use_id: call.id };
+        const pre = {
+            ...this.base("PreToolUse"),
+            tool_name: call.name,
+            tool_input: input,
+            tool_use_id: call.id
+        };
         let answer: Record<string, unknown> | undefined;
         /** What the person's answer adds to the result the model reads. */
         let note = "";
@@ -1135,13 +1380,30 @@ export class NativeSession {
         } else {
             await this.options.hooks.event(pre);
             const permitted =
-                hooked.decision === "allow" ? null : await this.permit(entry, call.name, input, call.id, signal, hooked.decision === "ask");
+                hooked.decision === "allow"
+                    ? null
+                    : await this.permit(
+                          entry,
+                          call.name,
+                          input,
+                          call.id,
+                          signal,
+                          hooked.decision === "ask"
+                      );
             if (typeof permitted === "string") return { text: permitted, isError: true };
             if (permitted) {
                 // Allowed with a changed input: the hunks of an edit the
                 // person kept, the rest rejected.
-                const changed = (entry.schema as unknown as { safeParse: (value: unknown) => { success: boolean; data?: unknown } }).safeParse(permitted.input);
-                if (!changed.success) return { text: `The answer changed the input of ${call.name} into one it does not take, so it did not run.`, isError: true };
+                const changed = (
+                    entry.schema as unknown as {
+                        safeParse: (value: unknown) => { success: boolean; data?: unknown };
+                    }
+                ).safeParse(permitted.input);
+                if (!changed.success)
+                    return {
+                        text: `The answer changed the input of ${call.name} into one it does not take, so it did not run.`,
+                        isError: true
+                    };
                 input = changed.data as Record<string, unknown>;
                 note = permitted.note;
             }
@@ -1155,12 +1417,14 @@ export class NativeSession {
                 signal,
                 answer,
                 ...(this.options.web ? { web: this.options.web } : {}),
-                ask: (system: string, prompt: string, inner: AbortSignal) => this.ask(system, prompt, inner),
+                ask: (system: string, prompt: string, inner: AbortSignal) =>
+                    this.ask(system, prompt, inner),
                 deferred: { tools: this.deferred() },
                 ...(this.options.child
                     ? {}
                     : {
-                          subagent: (task: TaskInput, inner: AbortSignal) => this.subagent(task, inner),
+                          subagent: (task: TaskInput, inner: AbortSignal) =>
+                              this.subagent(task, inner),
                           message: (to: string, text: string) => this.messageSubagent(to, text)
                       })
             });
@@ -1204,13 +1468,19 @@ export class NativeSession {
             if (entry.gate === "none") return null;
             if (this.state.mode === "bypassPermissions") return null;
             if (this.state.mode === "acceptEdits" && entry.gate === "edit") return null;
-            if (this.state.mode === "auto" && classifyActionRisk(name, input, { cwd: this.state.cwd }).risk === "safe")
+            if (
+                this.state.mode === "auto" &&
+                classifyActionRisk(name, input, { cwd: this.state.cwd }).risk === "safe"
+            )
                 return null;
             if (this.allowed.has(name)) return null;
         }
         void this.userHook(
             "Notification",
-            { message: `Polar needs your permission to use ${name}`, notification_type: "permission_prompt" },
+            {
+                message: `Polar needs your permission to use ${name}`,
+                notification_type: "permission_prompt"
+            },
             signal
         ).catch(() => undefined);
         const decision = readDecision(
@@ -1222,7 +1492,12 @@ export class NativeSession {
                     tool_use_id: id,
                     ...(await this.fileBefore(name, input)),
                     permission_suggestions: [
-                        { type: "addRules", rules: [{ toolName: name }], behavior: "allow", destination: "session" }
+                        {
+                            type: "addRules",
+                            rules: [{ toolName: name }],
+                            behavior: "allow",
+                            destination: "session"
+                        }
                     ]
                 },
                 signal
@@ -1230,7 +1505,9 @@ export class NativeSession {
         );
         if (decision.behavior === "allow") {
             if (decision.always) this.allowed.add(name);
-            return decision.updatedInput ? { input: decision.updatedInput, note: decision.message } : null;
+            return decision.updatedInput
+                ? { input: decision.updatedInput, note: decision.message }
+                : null;
         }
         if (decision.behavior === "deny") return decision.message || "The user denied this.";
         return "Nobody answered the permission prompt in time, so this did not run. Ask again later or try another approach.";
@@ -1241,14 +1518,23 @@ export class NativeSession {
      * keep or reject one by one: `file_before` is the file's text, null for a
      * new file; nothing when it cannot be read or is too large to offer.
      */
-    private async fileBefore(name: string, input: Record<string, unknown>): Promise<{ file_before?: string | null }> {
-        if (name !== "Write" || typeof input.file_path !== "string" || typeof input.content !== "string") return {};
+    private async fileBefore(
+        name: string,
+        input: Record<string, unknown>
+    ): Promise<{ file_before?: string | null }> {
+        if (
+            name !== "Write" ||
+            typeof input.file_path !== "string" ||
+            typeof input.content !== "string"
+        )
+            return {};
         try {
             const where = await confinedPath(this.options.ws, this.state, input.file_path, "write");
             if ("error" in where) return {};
             const info = await this.options.ws.stat(where.path);
             if (!info) return { file_before: null };
-            if (info.kind !== "file" || info.size + input.content.length > HUNK_TEXT_MOST) return {};
+            if (info.kind !== "file" || info.size + input.content.length > HUNK_TEXT_MOST)
+                return {};
             const before = await this.options.ws.readFile(where.path);
             return { file_before: before.toString("utf8") };
         } catch {
@@ -1273,7 +1559,10 @@ export class NativeSession {
         this.state.agents.set(agentId, job);
         const run = async (): Promise<string> => {
             // Calls of one reply run together, never more than `maxAgents` at once.
-            const inner = AbortSignal.any([job.controller!.signal, ...(job.background ? [] : [signal])]);
+            const inner = AbortSignal.any([
+                job.controller!.signal,
+                ...(job.background ? [] : [signal])
+            ]);
             const release = await this.agentSlots.acquire(inner);
             try {
                 job.result = await this.runSubagent(task, job, inner);
@@ -1293,7 +1582,9 @@ export class NativeSession {
             return `Async agent launched successfully.\nagentId: ${agentId} (use it to resume the agent, or TaskStop to stop it)\nThe agent is working in the background. You will be notified with its report when it completes; do not poll it. Continue with other work meanwhile.`;
         }
         const report = await run();
-        const where = job.worktree ? `\n\nIts changes are in the worktree ${job.worktree.path} (branch ${job.worktree.branch}).` : "";
+        const where = job.worktree
+            ? `\n\nIts changes are in the worktree ${job.worktree.path} (branch ${job.worktree.branch}).`
+            : "";
         return `${report}${where}\n\nagentId: ${agentId} (pass it as resume to continue this agent)`;
     }
 
@@ -1302,7 +1593,8 @@ export class NativeSession {
         const job = this.state.agents.get(task.resume!);
         const child = job?.session as NativeSession | undefined;
         if (!job || !child) return `No agent with ID ${task.resume} to resume.`;
-        if (job.running) return `The agent ${job.id} is still running; send it a message with SendMessage, or wait for its report before resuming it.`;
+        if (job.running)
+            return `The agent ${job.id} is still running; send it a message with SendMessage, or wait for its report before resuming it.`;
         job.running = true;
         job.reported = false;
         try {
@@ -1324,15 +1616,25 @@ export class NativeSession {
     private messageSubagent(to: string, text: string): ToolOutput {
         const job = this.state.agents.get(to);
         if (!job) {
-            const ids = [...this.state.agents.values()].map((entry) => `${entry.id} (${entry.description})`);
-            return { text: `No agent with ID ${to}.${ids.length ? ` Agents of this session: ${ids.join(", ")}.` : " This session has started no agents."}`, isError: true };
+            const ids = [...this.state.agents.values()].map(
+                (entry) => `${entry.id} (${entry.description})`
+            );
+            return {
+                text: `No agent with ID ${to}.${ids.length ? ` Agents of this session: ${ids.join(", ")}.` : " This session has started no agents."}`,
+                isError: true
+            };
         }
         if (job.running) {
             (job.inbox ??= []).push(text);
-            return { text: `Message sent to ${job.id} (${job.description}). It reads it before its next step; its report reaches you as before.` };
+            return {
+                text: `Message sent to ${job.id} (${job.description}). It reads it before its next step; its report reaches you as before.`
+            };
         }
         if (!(job.session instanceof NativeSession)) {
-            return { text: `The agent ${job.id} stopped before it started, so it cannot take messages. Start a new one with Agent.`, isError: true };
+            return {
+                text: `The agent ${job.id} stopped before it started, so it cannot take messages. Start a new one with Agent.`,
+                isError: true
+            };
         }
         (job.inbox ??= []).push(text);
         this.continueInBackground(job, job.session);
@@ -1362,7 +1664,9 @@ export class NativeSession {
                 release = await this.agentSlots.acquire(signal);
                 for (let mail = takeInbox(job); mail && !signal.aborted; mail = takeInbox(job)) {
                     const result = await child.turn(mail, signal);
-                    job.result = result.interrupted ? "The agent stopped: Stopped with TaskStop." : result.text || "The subagent finished without a report.";
+                    job.result = result.interrupted
+                        ? "The agent stopped: Stopped with TaskStop."
+                        : result.text || "The subagent finished without a report.";
                 }
             } catch (error) {
                 job.result = `The agent stopped: ${(error as Error).message}`;
@@ -1373,24 +1677,43 @@ export class NativeSession {
         })();
     }
 
-    private async runSubagent(task: TaskInput, job: AgentJob, signal: AbortSignal): Promise<string> {
+    private async runSubagent(
+        task: TaskInput,
+        job: AgentJob,
+        signal: AbortSignal
+    ): Promise<string> {
         const agentId = job.id;
         const agentType = job.type;
         const custom = this.state.subagentTypes.find((type) => type.name === agentType);
         const builtIn = BUILT_IN_TYPES.find((type) => type.name === agentType);
-        await this.options.hooks.event({ ...this.base("SubagentStart"), agent_id: agentId, agent_type: agentType });
-        const starting = await this.userHook("SubagentStart", { agent_id: agentId, agent_type: agentType }, signal);
+        await this.options.hooks.event({
+            ...this.base("SubagentStart"),
+            agent_id: agentId,
+            agent_type: agentType
+        });
+        const starting = await this.userHook(
+            "SubagentStart",
+            { agent_id: agentId, agent_type: agentType },
+            signal
+        );
         let cwd = this.state.cwd;
         let tree: { path: string; branch: string; base: string } | null = null;
         if (task.isolation === "worktree") {
-            const made = await createWorktree(this.options.ws, this.state.cwd, worktreeName(`agent-${agentId.slice(0, 8)}`));
+            const made = await createWorktree(
+                this.options.ws,
+                this.state.cwd,
+                worktreeName(`agent-${agentId.slice(0, 8)}`)
+            );
             if ("error" in made) return `The agent could not get a worktree: ${made.error}`;
             tree = made;
             cwd = made.path;
         }
         // The call's own model, then the type's, then the role table's.
         const wanted = task.model ?? custom?.model ?? this.options.roleModels?.[agentType];
-        const named = wanted && !/^(inherit|sonnet|opus|haiku|fable)$/i.test(wanted) ? (this.options.modelFor?.(wanted) ?? null) : null;
+        const named =
+            wanted && !/^(inherit|sonnet|opus|haiku|fable)$/i.test(wanted)
+                ? (this.options.modelFor?.(wanted) ?? null)
+                : null;
         const child = new NativeSession({
             ...this.options,
             ...(named ? { model: named, modelName: wanted! } : {}),
@@ -1398,7 +1721,11 @@ export class NativeSession {
             ...(custom?.maxTurns ? { maxSteps: custom.maxTurns } : {}),
             agentPrompt: custom?.prompt || builtIn?.prompt || "",
             child: {
-                tools: subagentTools(agentType, this.state.subagentTypes, this.options.customTools ?? []),
+                tools: subagentTools(
+                    agentType,
+                    this.state.subagentTypes,
+                    this.options.customTools ?? []
+                ),
                 agentId,
                 agentType,
                 inbox: () => takeInbox(job)
@@ -1420,13 +1747,18 @@ export class NativeSession {
             );
             if (tree) {
                 const work = await worktreeWork(this.options.ws, tree).catch(() => ["unknown"]);
-                if (work.length === 0) await removeWorktree(this.options.ws, tree).catch(() => undefined);
+                if (work.length === 0)
+                    await removeWorktree(this.options.ws, tree).catch(() => undefined);
                 else job.worktree = { path: tree.path, branch: tree.branch };
             }
             return result.text || "The subagent finished without a report.";
         } finally {
             stopAllBackground(child.state);
-            await this.options.hooks.event({ ...this.base("SubagentStop"), agent_id: agentId, agent_type: agentType });
+            await this.options.hooks.event({
+                ...this.base("SubagentStop"),
+                agent_id: agentId,
+                agent_type: agentType
+            });
         }
     }
 
@@ -1481,18 +1813,45 @@ export class NativeSession {
         const most = this.contextWindow ? this.contextWindow * 2 : 200_000;
         const asText = (text: string) => ({
             system: "You write faithful, specific summaries of coding sessions.",
-            messages: [{ role: "user" as const, content: `<conversation>\n${text}\n</conversation>\n\n${ask}` }]
+            messages: [
+                {
+                    role: "user" as const,
+                    content: `<conversation>\n${text}\n</conversation>\n\n${ask}`
+                }
+            ]
         });
         const asStep = () => {
             const system = this.systemPrompt(this.options.environment.memory);
-            const sent: ModelMessage[] = [...withoutEarlierReasoning(this.messages, this.turnStart), { role: "user", content: ask }];
-            return { ...(this.wire === "anthropic" ? cacheMarked(system, sent) : { system, messages: sent }), tools: this.toolSet(), ...this.stepOptions() };
+            const sent: ModelMessage[] = [
+                ...withoutEarlierReasoning(this.messages, this.turnStart),
+                { role: "user", content: ask }
+            ];
+            return {
+                ...(this.wire === "anthropic"
+                    ? cacheMarked(system, sent)
+                    : { system, messages: sent }),
+                tools: this.toolSet(),
+                ...this.stepOptions()
+            };
         };
-        const tries = [asStep, () => asText(conversationText(this.messages, 4_000)), () => asText(conversationText(this.messages).slice(-most))];
+        const tries = [
+            asStep,
+            () => asText(conversationText(this.messages, 4_000)),
+            () => asText(conversationText(this.messages).slice(-most))
+        ];
         let failure: unknown = new Error("the model gave no summary");
         for (const request of tries) {
             try {
-                const result = await this.patiently(() => generateText({ model: this.model, ...request(), maxRetries: 0, abortSignal: signal }), signal);
+                const result = await this.patiently(
+                    () =>
+                        generateText({
+                            model: this.model,
+                            ...request(),
+                            maxRetries: 0,
+                            abortSignal: signal
+                        }),
+                    signal
+                );
                 this.countUsage(result.usage as never);
                 const text = result.text.trim();
                 if (text && result.toolCalls.length === 0) return text;
@@ -1505,21 +1864,44 @@ export class NativeSession {
     }
 
     /** Replaces the conversation with a summary the work can continue from. */
-    async compact(signal: AbortSignal, trigger: "auto" | "manual" = "manual", instructions?: string): Promise<void> {
+    async compact(
+        signal: AbortSignal,
+        trigger: "auto" | "manual" = "manual",
+        instructions?: string
+    ): Promise<void> {
         if (this.messages.length === 0) return;
         const custom = (instructions ?? this.compactInstructions).trim();
-        await this.options.hooks.event({ ...this.base("PreCompact"), trigger, custom_instructions: custom });
-        const before = await this.userHook("PreCompact", { trigger, custom_instructions: custom || null }, signal);
+        await this.options.hooks.event({
+            ...this.base("PreCompact"),
+            trigger,
+            custom_instructions: custom
+        });
+        const before = await this.userHook(
+            "PreCompact",
+            { trigger, custom_instructions: custom || null },
+            signal
+        );
         // A PreCompact hook may hold compaction off; its output adds instructions.
         if (before.blocked !== null) {
             this.holdCompaction();
             return;
         }
-        const written = await this.summarize([SUMMARY_PROMPT, ...(custom ? [`Focus the summary on: ${custom}`] : []), ...before.context].join("\n\n"), signal);
+        const written = await this.summarize(
+            [
+                SUMMARY_PROMPT,
+                ...(custom ? [`Focus the summary on: ${custom}`] : []),
+                ...before.context
+            ].join("\n\n"),
+            signal
+        );
         const open = this.state.todos.filter((todo) => todo.status !== "completed");
-        const tasks = open.length ? `\n\nThe task list as it stands:\n${this.state.todos.map((todo) => `- [${todo.status}] ${todo.content}`).join("\n")}` : "";
+        const tasks = open.length
+            ? `\n\nThe task list as it stands:\n${this.state.todos.map((todo) => `- [${todo.status}] ${todo.content}`).join("\n")}`
+            : "";
         // A summary paraphrases; what was asked must not be.
-        const asked = this.request.trim() ? `\n\nThe person's latest request, word for word:\n${this.request.trim().slice(0, REQUEST_KEPT_CHARS)}` : "";
+        const asked = this.request.trim()
+            ? `\n\nThe person's latest request, word for word:\n${this.request.trim().slice(0, REQUEST_KEPT_CHARS)}`
+            : "";
         const summary = `This session continues from an earlier conversation, summarized here:\n\n${written}${asked}${tasks}`;
         this.messages = [{ role: "user", content: summary }];
         this.turnStart = 0;

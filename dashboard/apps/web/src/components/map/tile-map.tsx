@@ -25,7 +25,14 @@ import { cn } from "@polaris/ui";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { MAP_MAX_ZOOM, TILE_SOURCES, maxZoomOf, sourcesOf, tilePath, type MapStyle } from "@/lib/map-layers";
+import {
+    MAP_MAX_ZOOM,
+    TILE_SOURCES,
+    maxZoomOf,
+    sourcesOf,
+    tilePath,
+    type MapStyle
+} from "@/lib/map-layers";
 import { useImagery } from "@/components/map/use-imagery";
 
 const TILE = 256;
@@ -50,7 +57,11 @@ export interface MapPoint {
 }
 
 /** Pixel position of a point on the whole world at a zoom. Pure; exported for tests. */
-export function worldPixel(latitude: number, longitude: number, zoom: number): { x: number; y: number } {
+export function worldPixel(
+    latitude: number,
+    longitude: number,
+    zoom: number
+): { x: number; y: number } {
     const size = TILE * 2 ** zoom;
     const lat = Math.max(-85.0511, Math.min(85.0511, latitude)) * (Math.PI / 180);
     return {
@@ -65,13 +76,21 @@ export function metersPerPixel(latitude: number, zoom: number): number {
 }
 
 /** The deepest zoom that keeps every point inside a box of this size. Pure; exported for tests. */
-export function fittingZoom(points: readonly MapPoint[], width: number, height: number, ceiling = 16): number {
+export function fittingZoom(
+    points: readonly MapPoint[],
+    width: number,
+    height: number,
+    ceiling = 16
+): number {
     if (points.length < 2) return ceiling;
     for (let zoom = ceiling; zoom > MIN_ZOOM; zoom -= 1) {
         const pixels = points.map((point) => worldPixel(point.latitude, point.longitude, zoom));
         const xs = pixels.map((pixel) => pixel.x);
         const ys = pixels.map((pixel) => pixel.y);
-        if (Math.max(...xs) - Math.min(...xs) < width * 0.8 && Math.max(...ys) - Math.min(...ys) < height * 0.8) {
+        if (
+            Math.max(...xs) - Math.min(...xs) < width * 0.8 &&
+            Math.max(...ys) - Math.min(...ys) < height * 0.8
+        ) {
             return zoom;
         }
     }
@@ -118,7 +137,9 @@ export function TileMap({
     const tall = typeof height === "number" ? height : MAX_WIDTH;
     const maxZoom = Math.min(MAX_ZOOM, maxZoomOf(style));
     const imagery = useImagery(style !== "map");
-    const [zoom, setZoom] = useState(() => Math.min(maxZoom, startZoom ?? fittingZoom(points, 320, tall)));
+    const [zoom, setZoom] = useState(() =>
+        Math.min(maxZoom, startZoom ?? fittingZoom(points, 320, tall))
+    );
     // How far the map was dragged from its points, in pixels at the current zoom.
     const [pan, setPan] = useState({ x: 0, y: 0 });
     const [credit, setCredit] = useState(false);
@@ -142,7 +163,8 @@ export function TileMap({
         frame.current = 0;
         const x = drag.current.x + pending.current.x;
         const y = drag.current.y + pending.current.y;
-        if (layer.current) layer.current.style.transform = x || y ? `translate3d(${-x}px, ${-y}px, 0)` : "";
+        if (layer.current)
+            layer.current.style.transform = x || y ? `translate3d(${-x}px, ${-y}px, 0)` : "";
     };
 
     /** Hands the drag so far to `pan`, which lays the tiles out again around it. */
@@ -195,7 +217,8 @@ export function TileMap({
     const pointers = useRef(new Map<number, { x: number; y: number }>());
     const pinch = useRef(0);
     const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-        if ((event.target as HTMLElement).closest("button, a, [role=button], [data-map-credits]")) return;
+        if ((event.target as HTMLElement).closest("button, a, [role=button], [data-map-credits]"))
+            return;
         setCredit(false);
         if (!controls) return;
         event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -214,7 +237,10 @@ export function TileMap({
             }
             return;
         }
-        drag.current = { x: drag.current.x - (event.clientX - last.x), y: drag.current.y - (event.clientY - last.y) };
+        drag.current = {
+            x: drag.current.x - (event.clientX - last.x),
+            y: drag.current.y - (event.clientY - last.y)
+        };
         // Half a tile out, the edge would show: lay the tiles out around the new middle.
         if (Math.abs(drag.current.x) > TILE / 2 || Math.abs(drag.current.y) > TILE / 2) commit();
         if (!frame.current) frame.current = requestAnimationFrame(paint);
@@ -229,13 +255,22 @@ export function TileMap({
         if (points.length === 0) return null;
         const pixels = points.map((point) => worldPixel(point.latitude, point.longitude, zoom));
         const center = {
-            x: (Math.min(...pixels.map((pixel) => pixel.x)) + Math.max(...pixels.map((pixel) => pixel.x))) / 2 + pan.x,
-            y: (Math.min(...pixels.map((pixel) => pixel.y)) + Math.max(...pixels.map((pixel) => pixel.y))) / 2 + pan.y
+            x:
+                (Math.min(...pixels.map((pixel) => pixel.x)) +
+                    Math.max(...pixels.map((pixel) => pixel.x))) /
+                    2 +
+                pan.x,
+            y:
+                (Math.min(...pixels.map((pixel) => pixel.y)) +
+                    Math.max(...pixels.map((pixel) => pixel.y))) /
+                    2 +
+                pan.y
         };
         const tiles: { key: string; src: string; left: number; top: number; size: number }[] = [];
         for (const source of sourcesOf(style)) {
             // Past the deepest zoom a source draws, its last tiles are stretched.
-            const deepest = source === "imagery" ? imagery.nativeMaxZoom : TILE_SOURCES[source].nativeMaxZoom;
+            const deepest =
+                source === "imagery" ? imagery.nativeMaxZoom : TILE_SOURCES[source].nativeMaxZoom;
             const z = Math.min(zoom, deepest);
             const size = TILE * 2 ** (zoom - z);
             const count = 2 ** z;
@@ -250,7 +285,13 @@ export function TileMap({
                     const tx = (((cx + dx) % count) + count) % count;
                     tiles.push({
                         key: `${source}/${source === "imagery" ? imagery.version : ""}/${z}/${cx + dx}/${ty}`,
-                        src: tilePath(source, z, tx, ty, source === "imagery" ? imagery.version : undefined),
+                        src: tilePath(
+                            source,
+                            z,
+                            tx,
+                            ty,
+                            source === "imagery" ? imagery.version : undefined
+                        ),
                         left: (cx + dx) * size - center.x,
                         top: ty * size - center.y,
                         size
@@ -260,7 +301,9 @@ export function TileMap({
         }
         const pins = points.map((point, index) => {
             const pixel = pixels[index] ?? { x: center.x, y: center.y };
-            const radius = point.accuracy ? point.accuracy / metersPerPixel(point.latitude, zoom) : 0;
+            const radius = point.accuracy
+                ? point.accuracy / metersPerPixel(point.latitude, zoom)
+                : 0;
             return { point, left: pixel.x - center.x, top: pixel.y - center.y, radius };
         });
         return { tiles, pins };
@@ -302,7 +345,10 @@ export function TileMap({
                         width={tile.size}
                         height={tile.size}
                         className="absolute max-w-none"
-                        style={{ left: `calc(50% + ${tile.left}px)`, top: `calc(50% + ${tile.top}px)` }}
+                        style={{
+                            left: `calc(50% + ${tile.left}px)`,
+                            top: `calc(50% + ${tile.top}px)`
+                        }}
                     />
                 ))}
                 {view.pins.map(({ point, left, top, radius }, index) => (
@@ -316,9 +362,16 @@ export function TileMap({
                                 aria-hidden
                                 className={cn(
                                     "absolute rounded-full border",
-                                    point.self ? "border-sky-500/40 bg-sky-500/15" : "border-primary/40 bg-primary/15"
+                                    point.self
+                                        ? "border-sky-500/40 bg-sky-500/15"
+                                        : "border-primary/40 bg-primary/15"
                                 )}
-                                style={{ width: radius * 2, height: radius * 2, left: -radius, top: -radius }}
+                                style={{
+                                    width: radius * 2,
+                                    height: radius * 2,
+                                    left: -radius,
+                                    top: -radius
+                                }}
                             />
                         ) : null}
                         {point.self ? (
@@ -329,7 +382,10 @@ export function TileMap({
                         ) : point.callout ? (
                             <>
                                 {/* A dropped pin: a red head on a stick, the point at its foot. */}
-                                <span aria-hidden className="absolute -left-px -top-6 h-6 w-0.5 rounded-full bg-neutral-500" />
+                                <span
+                                    aria-hidden
+                                    className="absolute -left-px -top-6 h-6 w-0.5 rounded-full bg-neutral-500"
+                                />
                                 <span
                                     aria-hidden
                                     className="absolute -left-2 -top-9 size-4 rounded-full border border-red-800 bg-red-500 shadow"
@@ -346,7 +402,9 @@ export function TileMap({
                                             {point.label ? initials(point.label) : null}
                                         </span>
                                         <span className="flex min-w-0 flex-col justify-center px-3 py-2">
-                                            <span className="truncate text-[15px] leading-5">{point.callout.title}</span>
+                                            <span className="truncate text-[15px] leading-5">
+                                                {point.callout.title}
+                                            </span>
                                             {point.callout.detail ? (
                                                 <span className="truncate text-xs leading-4 text-white/70">
                                                     {point.callout.detail}
@@ -405,7 +463,10 @@ export function TileMap({
             ) : null}
             {/* The licenses ask for the credit on the map; it stays, small and quiet,
                 and opens to the full lines. A span, as the map in a card sits in a button. */}
-            <div data-map-credits className={cn("absolute bottom-1 start-1.5 z-10", creditClassName)}>
+            <div
+                data-map-credits
+                className={cn("absolute bottom-1 start-1.5 z-10", creditClassName)}
+            >
                 {credit ? (
                     <div className="absolute bottom-full left-0 mb-1 flex w-max max-w-[min(20rem,calc(100vw-2rem))] flex-col gap-1 rounded-md bg-background/95 p-2 text-[11px] leading-snug text-foreground shadow-lg">
                         {credits.map((line, index) => (

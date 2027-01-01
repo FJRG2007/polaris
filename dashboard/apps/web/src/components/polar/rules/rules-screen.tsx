@@ -43,6 +43,12 @@ const GROUP = "polar-rules";
 type Editing = { initial: RuleInput; existing: { id: string; version: number } | null };
 
 const inputOf = ({ name, mode, definition }: Rule): RuleInput => ({ name, mode, definition });
+
+/** One that no longer reads is written again, for whoever it still names. */
+function rewriteOf({ name, definition: { who, providers, models } }: Rule): RuleInput {
+    return { name, mode: "monitor", definition: { ...emptyDefinition(), who, providers, models } };
+}
+
 const keyOf = (scope: ScopeChoice) => `${scope.level}:${scope.ownerId}`;
 
 export function RulesScreen({ scopes, readOnly }: { scopes: ScopeChoice[]; readOnly: boolean }) {
@@ -50,7 +56,10 @@ export function RulesScreen({ scopes, readOnly }: { scopes: ScopeChoice[]; readO
     const [chosen, setChosen] = useState(keyOf(scopes[0]!));
     const choice = scopes.find((entry) => keyOf(entry) === chosen) ?? scopes[0]!;
     const scope = useMemo<ScopeInput>(
-        () => (choice.level === "org" ? { level: "org", ownerId: choice.ownerId } : { level: choice.level }),
+        () =>
+            choice.level === "org"
+                ? { level: "org", ownerId: choice.ownerId }
+                : { level: choice.level },
         [choice.level, choice.ownerId]
     );
     const [tab, setTab] = useState<"rules" | "log">("rules");
@@ -95,20 +104,36 @@ export function RulesScreen({ scopes, readOnly }: { scopes: ScopeChoice[]; readO
         if (from < 0 || to < 0) return;
         rules.splice(to, 0, ...rules.splice(from, 1));
         setPage({ ...page, rules });
-        void after(actions.reorderRulesAction(scope, rules.map((rule) => rule.id)));
+        void after(
+            actions.reorderRulesAction(
+                scope,
+                rules.map((rule) => rule.id)
+            )
+        );
     };
 
     const setMode = (rule: Rule, mode: Mode) =>
-        void after(actions.saveRuleAction(scope, { ...inputOf(rule), mode }, { id: rule.id, version: rule.version }));
+        void after(
+            actions.saveRuleAction(
+                scope,
+                { ...inputOf(rule), mode },
+                { id: rule.id, version: rule.version }
+            )
+        );
 
     const openHistory = (rule: Rule) => {
         setHistory(rule);
         setVersions(null);
-        void actions.ruleVersionsAction(scope, rule.id).then((answer) => setVersions(answer.ok ? answer.value : []));
+        void actions
+            .ruleVersionsAction(scope, rule.id)
+            .then((answer) => setVersions(answer.ok ? answer.value : []));
     };
 
     const newRule = () =>
-        setEditing({ initial: { name: "", mode: "monitor", definition: emptyDefinition() }, existing: null });
+        setEditing({
+            initial: { name: "", mode: "monitor", definition: emptyDefinition() },
+            existing: null
+        });
 
     const starters = (
         <DropdownMenu>
@@ -123,7 +148,11 @@ export function RulesScreen({ scopes, readOnly }: { scopes: ScopeChoice[]; readO
                         key={id}
                         onSelect={() =>
                             setEditing({
-                                initial: preset(id, t(`rules.presets.${id}`), t("rules.presets.commandsMessage")),
+                                initial: preset(
+                                    id,
+                                    t(`rules.presets.${id}`),
+                                    t("rules.presets.commandsMessage")
+                                ),
                                 existing: null
                             })
                         }
@@ -147,7 +176,10 @@ export function RulesScreen({ scopes, readOnly }: { scopes: ScopeChoice[]; readO
                         onValueChange={setChosen}
                         options={scopes.map((entry) => ({
                             value: keyOf(entry),
-                            label: entry.level === "org" ? entry.name : t(`rules.scopes.${entry.level}`)
+                            label:
+                                entry.level === "org"
+                                    ? entry.name
+                                    : t(`rules.scopes.${entry.level}`)
                         }))}
                     />
                 ) : null}
@@ -170,7 +202,9 @@ export function RulesScreen({ scopes, readOnly }: { scopes: ScopeChoice[]; readO
                     </div>
                 ) : null}
             </div>
-            {choice.level === "user" ? <p className="text-[0.6875rem] text-foreground-subtle">{t("rules.scopes.above")}</p> : null}
+            {choice.level === "user" ? (
+                <p className="text-[0.6875rem] text-foreground-subtle">{t("rules.scopes.above")}</p>
+            ) : null}
             {error ? (
                 <p role="alert" className="text-[0.8125rem] text-danger">
                     {error}
@@ -186,7 +220,12 @@ export function RulesScreen({ scopes, readOnly }: { scopes: ScopeChoice[]; readO
             ) : null}
             {!page && !failed ? <Skeleton className="h-40 w-full" /> : null}
             {page && tab === "log" ? (
-                <RuleLog key={chosen} scope={scope} rules={page.rules} retentionDays={page.retentionDays} />
+                <RuleLog
+                    key={chosen}
+                    scope={scope}
+                    rules={page.rules}
+                    retentionDays={page.retentionDays}
+                />
             ) : null}
             {page && tab === "rules" ? (
                 <>
@@ -222,37 +261,75 @@ export function RulesScreen({ scopes, readOnly }: { scopes: ScopeChoice[]; readO
                                         </span>
                                     </ReorderHandle>
                                     <div className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
-                                        <span className="truncate text-[0.8125rem] font-medium" title={rule.name}>
+                                        <span
+                                            className="truncate text-[0.8125rem] font-medium"
+                                            title={rule.name}
+                                        >
                                             {rule.name}
                                         </span>
-                                        <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-                                            <Badge variant={rule.definition.action === "block" ? "danger" : "neutral"}>
-                                                {t(`rules.actions.${rule.definition.action}`)}
-                                            </Badge>
-                                            <span className="min-w-0 text-[0.6875rem] text-foreground-subtle">
-                                                {[
-                                                    rule.definition.phases.map((phase) => t(`rules.phases.${phase}`)).join(", "),
-                                                    page.counts[rule.id]
-                                                        ? t("rules.row.matches", { count: page.counts[rule.id]! })
-                                                        : ""
-                                                ]
-                                                    .filter(Boolean)
-                                                    .join(" · ")}
+                                        {rule.unreadable ? (
+                                            <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                                <Badge variant="danger">
+                                                    {t("rules.unreadable.badge")}
+                                                </Badge>
+                                                <span className="min-w-0 text-[0.6875rem] text-danger">
+                                                    {t(
+                                                        rule.mode === "off"
+                                                            ? "rules.unreadable.off"
+                                                            : "rules.unreadable.stopping"
+                                                    )}
+                                                </span>
                                             </span>
-                                        </span>
+                                        ) : (
+                                            <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                                <Badge
+                                                    variant={
+                                                        rule.definition.action === "block"
+                                                            ? "danger"
+                                                            : "neutral"
+                                                    }
+                                                >
+                                                    {t(`rules.actions.${rule.definition.action}`)}
+                                                </Badge>
+                                                <span className="min-w-0 text-[0.6875rem] text-foreground-subtle">
+                                                    {[
+                                                        rule.definition.phases
+                                                            .map((phase) =>
+                                                                t(`rules.phases.${phase}`)
+                                                            )
+                                                            .join(", "),
+                                                        page.counts[rule.id]
+                                                            ? t("rules.row.matches", {
+                                                                  count: page.counts[rule.id]!
+                                                              })
+                                                            : ""
+                                                    ]
+                                                        .filter(Boolean)
+                                                        .join(" · ")}
+                                                </span>
+                                            </span>
+                                        )}
                                     </div>
                                     <div className="ms-auto flex items-center gap-1">
-                                        <Select
-                                            className="w-36"
-                                            value={rule.mode}
-                                            disabled={readOnly}
-                                            aria-label={t("rules.row.mode", { name: rule.name })}
-                                            onValueChange={(mode) => setMode(rule, mode as Mode)}
-                                            options={(["on", "monitor", "off"] as const).map((value) => ({
-                                                value,
-                                                label: t(`rules.modes.${value}`)
-                                            }))}
-                                        />
+                                        {rule.unreadable ? null : (
+                                            <Select
+                                                className="w-36"
+                                                value={rule.mode}
+                                                disabled={readOnly}
+                                                aria-label={t("rules.row.mode", {
+                                                    name: rule.name
+                                                })}
+                                                onValueChange={(mode) =>
+                                                    setMode(rule, mode as Mode)
+                                                }
+                                                options={(["on", "monitor", "off"] as const).map(
+                                                    (value) => ({
+                                                        value,
+                                                        label: t(`rules.modes.${value}`)
+                                                    })
+                                                )}
+                                            />
+                                        )}
                                         <Button
                                             variant="ghost"
                                             size="icon"
@@ -260,7 +337,12 @@ export function RulesScreen({ scopes, readOnly }: { scopes: ScopeChoice[]; readO
                                             aria-label={t("rules.row.edit", { name: rule.name })}
                                             title={t("rules.row.edit", { name: rule.name })}
                                             onClick={() =>
-                                                setEditing({ initial: inputOf(rule), existing: { id: rule.id, version: rule.version } })
+                                                setEditing({
+                                                    initial: rule.unreadable
+                                                        ? rewriteOf(rule)
+                                                        : inputOf(rule),
+                                                    existing: { id: rule.id, version: rule.version }
+                                                })
                                             }
                                         >
                                             <Pencil className="size-4" />
@@ -291,10 +373,15 @@ export function RulesScreen({ scopes, readOnly }: { scopes: ScopeChoice[]; readO
                     )}
                     {page.deleted.length ? (
                         <details className="min-w-0 text-[0.8125rem]">
-                            <summary className="cursor-pointer text-muted-foreground">{t("rules.deleted.title")}</summary>
+                            <summary className="cursor-pointer text-muted-foreground">
+                                {t("rules.deleted.title")}
+                            </summary>
                             <ul className="mt-2 flex flex-col gap-1">
                                 {page.deleted.map((entry) => (
-                                    <li key={entry.id} className="flex min-w-0 items-center justify-between gap-2">
+                                    <li
+                                        key={entry.id}
+                                        className="flex min-w-0 items-center justify-between gap-2"
+                                    >
                                         <span className="truncate" title={entry.name}>
                                             {entry.name}
                                         </span>
@@ -302,7 +389,15 @@ export function RulesScreen({ scopes, readOnly }: { scopes: ScopeChoice[]; readO
                                             variant="ghost"
                                             size="sm"
                                             disabled={readOnly}
-                                            onClick={() => void after(actions.restoreRuleAction(scope, entry.id, entry.version))}
+                                            onClick={() =>
+                                                void after(
+                                                    actions.restoreRuleAction(
+                                                        scope,
+                                                        entry.id,
+                                                        entry.version
+                                                    )
+                                                )
+                                            }
                                         >
                                             {t("rules.deleted.restore")}
                                         </Button>
@@ -313,7 +408,9 @@ export function RulesScreen({ scopes, readOnly }: { scopes: ScopeChoice[]; readO
                     ) : null}
                     <section className="flex min-w-0 flex-col gap-2">
                         <h2 className="text-[0.8125rem] font-medium">{t("rules.try.title")}</h2>
-                        <p className="text-[0.6875rem] text-foreground-subtle">{t("rules.try.intro")}</p>
+                        <p className="text-[0.6875rem] text-foreground-subtle">
+                            {t("rules.try.intro")}
+                        </p>
                         <RuleTry key={chosen} scope={scope} />
                     </section>
                 </>
@@ -353,19 +450,26 @@ export function RulesScreen({ scopes, readOnly }: { scopes: ScopeChoice[]; readO
                 <Dialog open onOpenChange={(open) => !open && setHistory(null)}>
                     <DialogContent>
                         <DialogHeader>
-                            <DialogTitle>{t("rules.history.title", { name: history.name })}</DialogTitle>
+                            <DialogTitle>
+                                {t("rules.history.title", { name: history.name })}
+                            </DialogTitle>
                             <DialogDescription>{t("rules.history.description")}</DialogDescription>
                         </DialogHeader>
                         {versions === null ? <Skeleton className="h-24 w-full" /> : null}
                         <ul className="flex min-w-0 flex-col divide-y divide-border">
                             {versions?.map((entry) => (
-                                <li key={entry.version} className="flex min-w-0 items-center justify-between gap-2 py-2 text-[0.8125rem]">
+                                <li
+                                    key={entry.version}
+                                    className="flex min-w-0 items-center justify-between gap-2 py-2 text-[0.8125rem]"
+                                >
                                     <span className="min-w-0">
                                         <span className="block truncate" title={entry.name}>
-                                            {t(`rules.history.${entry.change}` as never)} · {entry.name} · {t(`rules.modes.${entry.mode}` as never)}
+                                            {t(`rules.history.${entry.change}` as never)} ·{" "}
+                                            {entry.name} · {t(`rules.modes.${entry.mode}` as never)}
                                         </span>
                                         <span className="block truncate text-[0.6875rem] text-foreground-subtle">
-                                            {entry.changedBy || t("rules.history.someone")} · {new Date(entry.changedAt).toLocaleString()}
+                                            {entry.changedBy || t("rules.history.someone")} ·{" "}
+                                            {new Date(entry.changedAt).toLocaleString()}
                                         </span>
                                     </span>
                                     {entry.version === history.version ? (
@@ -377,7 +481,13 @@ export function RulesScreen({ scopes, readOnly }: { scopes: ScopeChoice[]; readO
                                             disabled={readOnly || entry.change === "delete"}
                                             onClick={() => {
                                                 setHistory(null);
-                                                void after(actions.restoreRuleAction(scope, history.id, entry.version));
+                                                void after(
+                                                    actions.restoreRuleAction(
+                                                        scope,
+                                                        history.id,
+                                                        entry.version
+                                                    )
+                                                );
                                             }}
                                         >
                                             {t("rules.history.use")}

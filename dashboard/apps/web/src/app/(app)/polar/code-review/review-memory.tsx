@@ -8,20 +8,18 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Button, Input, Skeleton, Textarea, cn, settingType } from "@polaris/ui";
-import { changeReviewMemoryAction, readReviewMemoryAction, type MemoryView } from "./review-memory-actions";
+import {
+    changeReviewMemoryAction,
+    readReviewMemoryAction,
+    type MemoryView
+} from "./review-memory-actions";
 
 export type MemoryTarget = { repoId: string } | { projectId: number };
 
 const GUIDANCE_MAX = 800;
 const REASON_MAX = 500;
 
-export function ReviewMemory({
-    target,
-    canManage
-}: {
-    target: MemoryTarget;
-    canManage: boolean;
-}) {
+export function ReviewMemory({ target, canManage }: { target: MemoryTarget; canManage: boolean }) {
     const t = useTranslations("polar");
     const [view, setView] = useState<MemoryView | null>(null);
     const [page, setPage] = useState(1);
@@ -135,7 +133,9 @@ export function ReviewMemory({
                                             void change({ kind: "reason", id: row.id, text })
                                         }
                                         removeLabel={t("codeReview.memory.restore")}
-                                        onRemove={() => void change({ kind: "restore", id: row.id })}
+                                        onRemove={() =>
+                                            void change({ kind: "restore", id: row.id })
+                                        }
                                     />
                                 </li>
                             ))}

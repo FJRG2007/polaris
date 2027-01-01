@@ -23,7 +23,13 @@ export async function createPolarProject(
         return null;
     }
     return prisma.polarProject.create({
-        data: { ownerId, ...scope, name: input.name, instructions: input.instructions, repo: input.repo ?? "" },
+        data: {
+            ownerId,
+            ...scope,
+            name: input.name,
+            instructions: input.instructions,
+            repo: input.repo ?? ""
+        },
         select: SELECT
     });
 }
@@ -36,12 +42,19 @@ export async function updatePolarProject(
 ): Promise<boolean> {
     const scope = polarScope(org);
     if (!scope) return false;
-    const { count } = await prisma.polarProject.updateMany({ where: { id, ownerId, ...scope }, data: input });
+    const { count } = await prisma.polarProject.updateMany({
+        where: { id, ownerId, ...scope },
+        data: input
+    });
     return count > 0;
 }
 
 /** Deletes the folder; its chats are kept and go back to Recents. */
-export async function deletePolarProject(ownerId: string, id: string, org?: PolarOrg): Promise<boolean> {
+export async function deletePolarProject(
+    ownerId: string,
+    id: string,
+    org?: PolarOrg
+): Promise<boolean> {
     const scope = polarScope(org);
     if (!scope) return false;
     const { count } = await prisma.polarProject.deleteMany({ where: { id, ownerId, ...scope } });

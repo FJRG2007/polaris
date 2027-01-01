@@ -44,7 +44,8 @@ function all(): ReadonlyMap<string, FileDraft> {
     const kept = new Map<string, FileDraft>();
     for (const key of parsed<string[]>(readStored(LIST, "session")) ?? []) {
         const draft = parsed<FileDraft>(readStored(PREFIX + key, "session"));
-        if (typeof draft?.text === "string" && typeof draft.version === "string") kept.set(key, draft);
+        if (typeof draft?.text === "string" && typeof draft.version === "string")
+            kept.set(key, draft);
     }
     return (drafts = kept);
 }
@@ -76,7 +77,8 @@ export function setDraft(key: string, draft: FileDraft | null): void {
 export function moveDrafts(sessionId: string, from: string, to: string | null): void {
     for (const [key, draft] of all()) {
         const path = key.slice(sessionId.length + 1);
-        if (!key.startsWith(`${sessionId}:`) || (path !== from && !path.startsWith(`${from}/`))) continue;
+        if (!key.startsWith(`${sessionId}:`) || (path !== from && !path.startsWith(`${from}/`)))
+            continue;
         setDraft(key, null);
         if (to !== null) setDraft(fileKey(sessionId, to + path.slice(from.length)), draft);
     }
