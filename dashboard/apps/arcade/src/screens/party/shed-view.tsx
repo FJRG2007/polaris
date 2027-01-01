@@ -1,8 +1,9 @@
 "use client";
 
 /**
- * Prism Rush on screen: who holds how many, the two piles, what may be done and
- * the viewer's own hand. A screen with no seat (a TV) shows the table only.
+ * Prism Rush on screen: the players round the table, the two piles, what may be
+ * done and the viewer's own hand. A screen with no seat (a TV) shows the table
+ * only.
  * Every rule stays in `lib/party/shed`: the view says what may be pressed.
  */
 
@@ -13,6 +14,7 @@ import { Hand } from "../kit/cards/hand";
 import { useEffect, useState } from "react";
 import { SEAT_COLORS } from "../kit/palette";
 import type { MatchProps } from "./match-view";
+import { SeatPlate, TableSeats, type TableSeat } from "../kit/cards/seats";
 import { RotateCcw, RotateCw } from "lucide-react";
 import { DiscardPile, DrawPile } from "../kit/cards/piles";
 import { COLORS, DECK, type CardColor } from "../../lib/party/shed/cards";
@@ -92,16 +94,75 @@ function CardTable({ view, send, shed }: MatchProps & { shed: Table }) {
     const Turn = shed.direction === 1 ? RotateCw : RotateCcw;
     const color = t(`party.shed.colors.${COLOR_NAMES[shed.color]}` as never);
     const top = shed.pile.at(-1)!;
+    const owed = playing ? shed.pending : null;
+    const owedLine =
+        owed &&
+        (options.take
+            ? t(
+                  options.challenge
+                      ? "party.shed.owedChallenge"
+                      : options.playable.length
+                        ? "party.shed.owedStack"
+                        : "party.shed.owedTake",
+                  { count: owed.count }
+              )
+            : t("party.shed.owedOther", { name: who(shed.turn), count: owed.count }));
+
+    const plate = (at: number): TableSeat => {
+        const player = view.players[at]!;
+        const cards = shed.counts[at] ?? 0;
+        return {
+            id: player.id,
+            name: player.name,
+            color: SEAT_COLORS.shed[view.colors[at] ?? at]!,
+            cards,
+            countLabel: t("party.shed.cards", { count: cards }),
+            turn: playing && shed.turn === at,
+            note:
+                view.rules.scoring === "match"
+                    ? t("party.shed.points", { count: shed.points[at] ?? 0 })
+                    : undefined,
+            flag:
+                shed.exposed === at
+                    ? t("party.shed.uncalled")
+                    : cards === 1 && shed.called[at]
+                      ? t("party.shed.call")
+                      : undefined
+        };
+    };
+    // In the order play goes from the viewer, or from the first seat
+    const others = view.players
+        .map((_, step) => (Math.max(seat, 0) + step) % view.players.length)
+        .filter((at) => at !== seat);
 
     return (
         <>
-            <div className="flex w-full min-w-0 flex-wrap items-center justify-center gap-6 py-2">
+            <TableSeats
+                seats={others.map(plate)}
+                back={<CardBack />}
+                label={t("party.shed.players")}
+            >
+                {owed && (
+                    <p key={owed.count} role="alert" className="kit-pop w-full text-center">
+                        <span
+                            className={`inline-block max-w-full break-words rounded-full bg-primary px-4 py-1.5 text-lg font-bold text-primary-foreground ${options.take ? "kit-shake" : ""}`}
+                        >
+                            {owedLine}
+                        </span>
+                    </p>
+                )}
                 <DrawPile
                     back={<CardBack />}
                     count={shed.drawSize}
-                    label={t("party.shed.drawPile", { count: shed.drawSize })}
-                    enabled={playing && options.draw}
-                    onDraw={() => act("draw")}
+                    label={
+                        options.take
+                            ? t("party.shed.take", { count: shed.pending!.count })
+                            : t("party.shed.drawPile", { count: shed.drawSize })
+                    }
+                    enabled={playing && (options.draw || options.take)}
+                    highlight={playing && options.take}
+                    // Pressing the pile while cards are owed is taking them
+                    onDraw={() => act(options.take ? "take" : "draw")}
                 />
                 <DiscardPile
                     cards={shed.pile.map((card) => ({ id: card, face: <CardFace card={card} /> }))}
@@ -116,7 +177,7 @@ function CardTable({ view, send, shed }: MatchProps & { shed: Table }) {
                     </span>
                     <span>{t("party.shed.colorNow", { color })}</span>
                     <Turn
-                        className="h-5 w-5 text-muted-foreground"
+                        className={`h-6 w-6 text-muted-foreground motion-safe:animate-[spin_6s_linear_infinite] ${shed.direction === 1 ? "" : "[animation-direction:reverse]"}`}
                         aria-label={t(
                             shed.direction === 1
                                 ? "party.shed.clockwise"
@@ -125,7 +186,7 @@ function CardTable({ view, send, shed }: MatchProps & { shed: Table }) {
                         role="img"
                     />
                 </div>
-            </div>
+            </TableSeats>
 
             <p role="status" className="max-w-full break-words text-center text-sm font-medium">
                 {told &&
@@ -133,9 +194,6 @@ function CardTable({ view, send, shed }: MatchProps & { shed: Table }) {
                         name: who(told === "round" ? shed.roundWinner : shed.actor),
                         target: who(shed.target)
                     })}
-                {playing && shed.pending
-                    ? ` ${t("party.shed.owed", { count: shed.pending.count })}`
-                    : ""}
             </p>
 
             {playing && (
@@ -220,6 +278,12 @@ function CardTable({ view, send, shed }: MatchProps & { shed: Table }) {
                 </div>
             )}
 
+            {seat >= 0 && (
+                <div className="w-40 max-w-full">
+                    <SeatPlate seat={plate(seat)} />
+                </div>
+            )}
+
             {seat >= 0 && shed.step !== "scored" && playing && (
                 <Hand
                     label={t("party.shed.yourHand", { count: shed.hand.length })}
@@ -243,7 +307,6 @@ export function ShedView(props: MatchProps) {
     const { shed } = view;
     if (!shed) return null;
     const index = view.players.findIndex((player) => player.id === view.you.playerId);
-    const scored = view.rules.scoring === "match";
     return (
         <div className="flex w-full min-w-0 flex-1 flex-col items-center gap-2">
             <BoardStatus
@@ -254,12 +317,7 @@ export function ShedView(props: MatchProps) {
                     mine: shared || index < 0 ? null : index,
                     seated: index >= 0,
                     colors: SEAT_COLORS.shed,
-                    note: (seat) => {
-                        const cards = t("party.shed.cards", { count: shed.counts[seat] ?? 0 });
-                        return scored
-                            ? `${cards} · ${t("party.shed.points", { count: shed.points[seat] ?? 0 })}`
-                            : cards;
-                    }
+                    around: true
                 }}
             />
             <CardTable {...props} shed={shed} />

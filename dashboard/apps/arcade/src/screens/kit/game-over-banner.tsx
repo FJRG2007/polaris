@@ -20,6 +20,7 @@ export function GameOverBanner({
     line,
     winner,
     color,
+    account,
     children
 }: {
     /** "winner" is a screen nobody in particular is looking at: it cheers the winner. */
@@ -31,6 +32,8 @@ export function GameOverBanner({
     winner?: string;
     /** The winner's seat color. */
     color?: string;
+    /** The winner's account, for their picture. */
+    account?: string;
     /** What may be done next, such as another game. */
     children?: ReactNode;
 }) {
@@ -52,6 +55,8 @@ export function GameOverBanner({
                         <Avatar
                             name={winner}
                             color={color}
+                            account={account}
+                            size={64}
                             className={cn(
                                 "h-16 w-16 text-2xl ring-4 ring-background",
                                 outcome === "lost" && "grayscale-[40%]"

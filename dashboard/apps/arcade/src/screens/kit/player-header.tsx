@@ -3,21 +3,39 @@
 /** Who is playing: avatar, name and score, the one to move lit up. */
 
 import { cn } from "@polaris/ui";
+import { hostUi } from "@polaris/app-host/client";
 import { useArcadeT } from "../i18n";
 import { playSound } from "./audio";
 import { avatarColor } from "./palette";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { Clock, PublicPlayer } from "../../lib/party/engine";
 
 export function Avatar({
     name,
     color,
-    className
+    className,
+    account,
+    size = 36
 }: {
     name: string;
     color?: string;
     className?: string;
+    /** A signed-in player's account: their own picture instead of an initial. */
+    account?: string;
+    /** In pixels, for the picture. */
+    size?: number;
 }) {
+    const Face = account ? (hostUi as { avatar?: { Avatar?: AccountFace } }).avatar?.Avatar : undefined;
+    if (Face && account)
+        return (
+            <span
+                aria-hidden
+                className={cn("flex shrink-0 rounded-full", className)}
+                style={{ boxShadow: color ? `0 0 0 3px ${color}` : undefined }}
+            >
+                <Face person={{ id: account, name }} size={size} status={false} />
+            </span>
+        );
     return (
         <span
             aria-hidden
@@ -31,6 +49,12 @@ export function Avatar({
         </span>
     );
 }
+
+type AccountFace = (props: {
+    person: { id: string; name: string };
+    size: number;
+    status: boolean;
+}) => ReactNode;
 
 /** Minutes and seconds, rounded up: 0:00 only once the time is truly gone. */
 export function clockText(ms: number): string {
@@ -106,7 +130,7 @@ export function PlayerHeader({
                     )}
                     style={turn === seat ? { borderColor: colors[seat] } : undefined}
                 >
-                    <Avatar name={player.name} color={colors[seat]} />
+                    <Avatar name={player.name} color={colors[seat]} account={player.account} />
                     <span className="min-w-0 flex-1 text-left">
                         <span className="block truncate font-medium" title={player.name}>
                             {player.name}

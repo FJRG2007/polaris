@@ -58,11 +58,14 @@ export function Die({
             data-face={value ?? undefined}
             data-tumbling={left > 0 || undefined}
             className="h-16 w-16 shrink-0 drop-shadow-lg"
-            style={
-                left > 0
-                    ? { transform: `rotate(${left * 55}deg) scale(${1 + (left % 2) * 0.12})` }
-                    : undefined
-            }
+            // It hops as it turns, lower each time, and settles with a small bounce
+            style={{
+                transform:
+                    left > 0
+                        ? `translateY(${-(left % 2) * left * 3}px) rotate(${left * 55}deg) scale(${1 + (left % 2) * 0.12})`
+                        : "none",
+                transition: `transform ${TUMBLE_MS}ms ease-out`
+            }}
         >
             {/* The side under the face gives it weight */}
             <rect x="3" y="8" width="94" height="90" rx="22" fill="#b6bfcc" />
@@ -121,7 +124,8 @@ export function DiceButton({
                 {faces.map((face, index) => (
                     <Die
                         key={index}
-                        value={face}
+                        // A throw that is due shows blank faces: the last one is told above
+                        value={ready ? null : face}
                         rollKey={rollKey}
                         label={face === null ? rollLabel : faceLabel(face)}
                     />

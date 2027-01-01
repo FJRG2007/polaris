@@ -103,7 +103,7 @@ describe("the schema", () => {
 
     it("keeps only the still valid part of a saved set", () => {
         const rules = house.sanitizeRules("mancala", { stones: 6, leftovers: "gone", other: 1 });
-        expect(rules).toEqual({ stones: 6, emptyCapture: false, leftovers: "owner" });
+        expect(rules).toEqual({ stones: 6, emptyCapture: false, leftovers: "owner", turnTimer: "off" });
     });
 
     it("is checked by the server when a match opens", async () => {
