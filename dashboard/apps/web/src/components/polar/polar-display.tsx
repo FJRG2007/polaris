@@ -9,6 +9,7 @@
  */
 
 import { useDisplayFormat } from "@/components/display-format";
+import { setSendWithModEnter, useSendWithModEnter } from "@/components/polar/send-key";
 import { useSyncExternalStore } from "react";
 import { Select, Switch, useToast } from "@polaris/ui";
 import { formatTokens, formatUsd } from "@/lib/polar/usage-format";
@@ -551,8 +552,28 @@ function ChatDisplaySettings() {
                         />
                     </li>
                 ))}
+                <SendKeyRow />
             </ul>
         </section>
+    );
+}
+
+/** Which keys send a message, for this browser's keyboard. */
+function SendKeyRow() {
+    const t = useTranslations("polar");
+    const modSends = useSendWithModEnter();
+    return (
+        <li className="flex min-w-0 items-center gap-3 px-3 py-2">
+            <div className="min-w-0 flex-1">
+                <p className="text-sm text-foreground">{t("settings.sendKey.label")}</p>
+                <p className="text-xs text-muted-foreground">{t("settings.sendKey.hint")}</p>
+            </div>
+            <Switch
+                checked={modSends}
+                aria-label={t("settings.sendKey.label")}
+                onChange={setSendWithModEnter}
+            />
+        </li>
     );
 }
 

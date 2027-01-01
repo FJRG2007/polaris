@@ -2899,6 +2899,7 @@ function CodeThread({
                     disabled={busy}
                     maxLength={PROMPT_MAX}
                     onSubmit={send}
+                    sent={said > 0 ? userWords(thread?.entries ?? []) : undefined}
                     views={
                         thread?.canManage
                             ? (
@@ -3698,6 +3699,18 @@ function SentBy({ id, title }: { id: string; title: string }) {
             {content}
         </Link>
     );
+}
+
+/** What the person sent in a session, oldest first, as they wrote it. */
+function userWords(entries: readonly PolarCodeEntry[]): string[] {
+    return entries
+        .filter((entry) => entry.type === "message" && entry.role === "user")
+        .map(
+            (entry) =>
+                readSessionMessage(entry.text)?.text ??
+                parseVoiceDelegation(entry.text) ??
+                entry.text
+        );
 }
 
 /** A message quoted at the head of a reply, as Markdown, its first 200 characters. */

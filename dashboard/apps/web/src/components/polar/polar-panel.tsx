@@ -2952,6 +2952,7 @@ export function PolarChat({
                     }
                 }}
                 onSubmit={() => submit()}
+                sent={chat.messages.filter((message) => message.role === "user").map(textOf)}
                 header={
                     <>
                         {menu.fields}

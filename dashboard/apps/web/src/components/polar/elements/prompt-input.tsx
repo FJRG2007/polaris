@@ -17,6 +17,7 @@ import { ArrowUp, Loader2, Paperclip, Square } from "lucide-react";
 import { Button, cn, type ButtonProps } from "@polaris/ui";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 import { enterBreaksLine } from "@/lib/enter-key";
+import { useSendWithModEnter } from "@/components/polar/send-key";
 import {
     forwardRef,
     type ReactNode,
@@ -80,6 +81,7 @@ export const PromptInputTextarea = forwardRef<
     forwarded
 ) {
     const own = useRef<HTMLTextAreaElement | null>(null);
+    const modSends = useSendWithModEnter();
     const backdrop = useRef<HTMLDivElement | null>(null);
     const text = typeof props.value === "string" ? props.value : "";
     const marked = [...marks]
@@ -149,11 +151,12 @@ export const PromptInputTextarea = forwardRef<
                     // Enter sends, Shift+Enter is a new line, and a key held to
                     // compose an accented letter is never a send. A phone has no
                     // shift, so there Enter is the new line and the button sends.
+                    // With "Ctrl+Enter sends" picked, only that does.
                     if (
                         event.key === "Enter" &&
                         !event.shiftKey &&
                         !event.nativeEvent.isComposing &&
-                        !enterBreaksLine()
+                        (modSends ? event.ctrlKey || event.metaKey : !enterBreaksLine())
                     ) {
                         event.preventDefault();
                         onSubmitKey();

@@ -1687,6 +1687,10 @@
                 "context": "Añadido para el modelo: {text}",
                 "failed": "No ha contado: {text}"
             }
+        },
+        "sendKey": {
+            "label": "Enviar con Ctrl+Intro",
+            "hint": "Intro pasa a la línea siguiente. Cmd+Intro en Mac. Solo este navegador."
         }
     },
     "temporary": {

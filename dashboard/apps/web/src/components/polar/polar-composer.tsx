@@ -48,6 +48,7 @@ import {
     type PromptHighlight
 } from "@/components/polar/elements/prompt-input";
 import { pasteBecomesFile } from "@/lib/polar/long-paste";
+import { recallPrompt } from "@/lib/polar/prompt-recall";
 import type { ConversationServers } from "@/components/polar/menu/menu-store";
 
 /** What the microphone needs, owned by Polar's chat and lent to Code. */
@@ -101,6 +102,7 @@ export function PolarComposer({
     servers,
     onMake,
     onSubmit,
+    sent,
     header,
     beforeInput,
     picker,
@@ -140,6 +142,8 @@ export function PolarComposer({
     servers?: ConversationServers;
     onMake?: (kind: "image" | "video") => void;
     onSubmit: () => void;
+    /** What was sent before here, oldest first, for arrow up to bring back. */
+    sent?: readonly string[];
     /** Chips above the box: the page, a reply, an edit. */
     header?: ReactNode;
     /** Drawn between the notices and the box. */
@@ -181,6 +185,7 @@ export function PolarComposer({
 }) {
     const t = useTranslations("polar");
     const own = useRef<HTMLTextAreaElement | null>(null);
+    const recalled = useRef<number | null>(null);
     const openFiles = useRef<(() => void) | null>(null);
     const registerOpenFiles = useCallback((open: (() => void) | null) => {
         openFiles.current = open;
@@ -280,6 +285,32 @@ export function PolarComposer({
                     placeholder={placeholder}
                     onChange={(event) => onValueChange(event.target.value)}
                     onSubmitKey={onSubmit}
+                    onKeyDown={(event) => {
+                        textareaProps?.onKeyDown?.(event);
+                        if (event.defaultPrevented || !sent) return;
+                        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+                            return;
+                        const step =
+                            event.key === "ArrowUp"
+                                ? "older"
+                                : event.key === "ArrowDown"
+                                  ? "newer"
+                                  : null;
+                        if (!step) return;
+                        // Inside a message of several lines the arrows move the
+                        // caret; only from its first or last line do they walk.
+                        const box = event.currentTarget;
+                        const beyond =
+                            step === "older"
+                                ? value.slice(0, box.selectionStart)
+                                : value.slice(box.selectionEnd);
+                        if (beyond.includes("\n")) return;
+                        const next = recallPrompt(sent, value, recalled.current, step);
+                        if (!next) return;
+                        event.preventDefault();
+                        recalled.current = next.at;
+                        onValueChange(next.value);
+                    }}
                     onPaste={(event) => {
                         textareaProps?.onPaste?.(event);
                         if (event.defaultPrevented || !("files" in attach) || attach.disabled)

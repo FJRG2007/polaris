@@ -1687,6 +1687,10 @@
                 "context": "Added for the model: {text}",
                 "failed": "Did not count: {text}"
             }
+        },
+        "sendKey": {
+            "label": "Send with Ctrl+Enter",
+            "hint": "Enter adds a new line instead. Cmd+Enter on a Mac. This browser only."
         }
     },
     "temporary": {
