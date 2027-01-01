@@ -11,6 +11,8 @@ import { readLiveChunk, type Chunk } from "@/lib/runners/live-log";
 import { runningFacts, type RunningFacts } from "@/lib/runners/running-facts";
 import { requirePermission } from "@/lib/session";
 import { listAnnotations, listArtifacts, waitingFor, type Annotation, type Artifact } from "@/lib/runners/run-extras";
+import type { DispatchInput } from "@/lib/runners/dispatch-inputs";
+import { dispatchForm } from "@/lib/runners/dispatch-form";
 import { readPins } from "@/lib/runners/workflow-pins";
 import { mapLimit } from "@/lib/runners/map-limit";
 import { listCiRepos } from "@/lib/runners/ci-repos";
@@ -173,6 +175,27 @@ export async function readAnnotations(input: z.infer<typeof jobQuery>): Promise<
 export async function readArtifacts(input: z.infer<typeof runQuery>): Promise<api.Read<Artifact[]>> {
     const { repo } = await served(input.repo);
     return repo ? listArtifacts(repo, input.run) : { problem: "missing" };
+}
+
+export const dispatchQuery = z.object({ repo: repoKey, workflow: id, ref: optional(z.string().max(255)) });
+
+export interface DispatchForm {
+    ref: string;
+    branches: string[];
+    /** Null when the file at this branch cannot be run by hand. */
+    inputs: DispatchInput[] | null;
+    environments: string[] | null;
+}
+
+export async function readDispatchForm(input: z.infer<typeof dispatchQuery>): Promise<api.Read<DispatchForm>> {
+    const { repo } = await served(input.repo);
+    return repo ? dispatchForm(repo, input.workflow, input.ref) : { problem: "missing" };
+}
+
+export async function readWorkflowFile(input: z.infer<typeof graphQuery>): Promise<api.Read<string>> {
+    const { repo } = await served(input.repo);
+    const text = repo ? await api.workflowFile(repo, input.path) : null;
+    return text === null ? { problem: "missing" } : { data: text };
 }
 
 /** `github`: nothing of the owner's to read. `remote`: on a registered server. */

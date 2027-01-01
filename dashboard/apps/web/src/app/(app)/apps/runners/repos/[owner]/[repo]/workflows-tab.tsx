@@ -5,6 +5,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { readPoll } from "@/lib/poll-fetch";
+import { WorkflowTools } from "@/app/(app)/apps/runners/workflow-tools";
 import { GraphBoard } from "@/app/(app)/apps/runners/graph-board";
 import { ProblemNote, useLive } from "@/app/(app)/apps/runners/live";
 import { List, Pin, PinOff } from "lucide-react";
@@ -78,6 +79,7 @@ export function WorkflowsTab({ repo }: { repo: string }) {
                 ))}
             </ul>
             <div className="flex min-w-0 flex-col gap-2">
+                <WorkflowTools key={selected.id} repo={repo} workflow={selected} changed={workflows.refresh} />
                 <FileGraph repo={repo} path={selected.path} />
             </div>
         </div>

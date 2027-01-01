@@ -573,7 +573,23 @@
         "manage": {
             "refused": "GitHub no lo permitió.",
             "deleteArtifact": "Eliminar",
-            "artifactKind": "artefacto"
+            "artifactKind": "artefacto",
+            "run": "Ejecutar",
+            "runTitle": "Ejecutar {name}",
+            "started": "Ejecución pedida. Aparece en la lista en unos segundos.",
+            "notByHand": "Este flujo no se puede ejecutar a mano en esta rama.",
+            "input": {
+                "required": "Obligatorio",
+                "number": "Escribe un número",
+                "boolean": "Elige sí o no",
+                "choice": "Elige una de las opciones",
+                "unknown": "No es una entrada de este flujo"
+            },
+            "enable": "Activar",
+            "disable": "Desactivar",
+            "disableQuestion": "¿Desactivar {name}? Nada lo inicia hasta que se vuelva a activar.",
+            "viewFile": "Ver archivo",
+            "badge": "Copiar insignia"
         },
         "bulk": {
             "label": "Ejecuciones elegidas",

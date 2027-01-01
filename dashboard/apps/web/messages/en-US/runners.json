@@ -573,7 +573,23 @@
         "manage": {
             "refused": "GitHub would not do that.",
             "deleteArtifact": "Delete artifact",
-            "artifactKind": "artifact"
+            "artifactKind": "artifact",
+            "run": "Run workflow",
+            "runTitle": "Run {name}",
+            "started": "Run requested. It appears in the list in a few seconds.",
+            "notByHand": "This workflow cannot be run by hand on this branch.",
+            "input": {
+                "required": "Required",
+                "number": "Enter a number",
+                "boolean": "Choose on or off",
+                "choice": "Choose one of the options",
+                "unknown": "Not an input of this workflow"
+            },
+            "enable": "Turn on",
+            "disable": "Turn off",
+            "disableQuestion": "Turn off {name}? Nothing starts it until it is turned on again.",
+            "viewFile": "View file",
+            "badge": "Copy badge"
         },
         "bulk": {
             "label": "Chosen runs",

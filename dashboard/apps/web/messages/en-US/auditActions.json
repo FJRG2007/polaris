@@ -1190,5 +1190,8 @@
     "runner.run.rerunDebug": "Ran a workflow run again with debug output",
     "runner.run.rerunFailedDebug": "Re-ran a run's failed jobs with debug output",
     "runner.run.forceCancel": "Forced a workflow run to stop",
-    "runner.job.rerun": "Re-ran one job"
+    "runner.job.rerun": "Re-ran one job",
+    "runner.workflow.dispatch": "Ran a workflow by hand",
+    "runner.workflow.enable": "Turned a workflow on",
+    "runner.workflow.disable": "Turned a workflow off"
 }

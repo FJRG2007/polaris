@@ -8,6 +8,8 @@
 import { z } from "zod";
 import { requirePermission } from "@/lib/session";
 import { setPin } from "@/lib/runners/workflow-pins";
+import { dispatchForm } from "@/lib/runners/dispatch-form";
+import { checkInputs } from "@/lib/runners/dispatch-inputs";
 import { actOnRun } from "@/lib/runners/rerun";
 import { mapLimit } from "@/lib/runners/map-limit";
 import { BULK_ACTIONS, MAX_BULK } from "@/lib/runners/run-actions-list";
@@ -113,4 +115,51 @@ export async function bulkRunsAction(input: unknown): Promise<{ error?: string; 
         return { repo: key, run, error: t(result === "refused" ? "view.actions.refused" : "errors.githubRefused") };
     });
     return { results };
+}
+
+const enableSchema = z.object({ repo: repoName, workflow: id, enabled: z.boolean() });
+
+export async function setWorkflowEnabledAction(input: unknown): Promise<Answer> {
+    const parsed = enableSchema.safeParse(input);
+    if (!parsed.success) return badChoice();
+    const { repo: key, workflow, enabled } = parsed.data;
+    const to = await writable(key);
+    if ("error" in to) return { error: to.error };
+    const verb = enabled ? "enable" : "disable";
+    const call = { method: "PUT" as const, path: `/actions/workflows/${workflow}/${verb}` };
+    const audit = { action: `runner.workflow.${verb}`, metadata: { workflow } };
+    return answered(await write(to.user.id, to.repo, call, audit), to.t);
+}
+
+const dispatchSchema = z.object({
+    repo: repoName,
+    workflow: id,
+    ref: z.string().min(1).max(255),
+    inputs: z.record(z.string().max(100), z.string().max(65_535))
+});
+
+/** Checked against the file at the branch, read again here. */
+export async function dispatchWorkflowAction(input: unknown): Promise<Answer> {
+    const parsed = dispatchSchema.safeParse(input);
+    if (!parsed.success) return badChoice();
+    const { repo: key, workflow, ref, inputs } = parsed.data;
+    const to = await writable(key);
+    if ("error" in to) return { error: to.error };
+    const form = (await dispatchForm(to.repo, workflow, ref)).data;
+    if (!form?.inputs || Object.keys(checkInputs(form.inputs, inputs, form.environments)).length > 0) {
+        return { error: to.t("errors.checkChoice") };
+    }
+    const sent = Object.fromEntries(
+        form.inputs.flatMap((entry) => {
+            const value = (Object.hasOwn(inputs, entry.name) ? inputs[entry.name]! : entry.fallback).trim();
+            return value ? [[entry.name, value]] : [];
+        })
+    );
+    const call = {
+        method: "POST" as const,
+        path: `/actions/workflows/${workflow}/dispatches`,
+        body: { ref, inputs: sent }
+    };
+    const audit = { action: "runner.workflow.dispatch", metadata: { workflow, ref } };
+    return answered(await write(to.user.id, to.repo, call, audit), to.t);
 }

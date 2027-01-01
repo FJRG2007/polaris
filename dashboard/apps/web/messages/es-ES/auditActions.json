@@ -1190,5 +1190,8 @@
     "runner.run.rerunDebug": "Repitió una ejecución con depuración",
     "runner.run.rerunFailedDebug": "Repitió los trabajos fallidos con depuración",
     "runner.run.forceCancel": "Forzó la parada de una ejecución",
-    "runner.job.rerun": "Repitió un trabajo"
+    "runner.job.rerun": "Repitió un trabajo",
+    "runner.workflow.dispatch": "Ejecutó un flujo a mano",
+    "runner.workflow.enable": "Activó un flujo",
+    "runner.workflow.disable": "Desactivó un flujo"
 }
