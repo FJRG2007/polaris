@@ -53,15 +53,13 @@ export async function renameBranch(
     if (!BRANCH.test(to) || to.includes("..") || session.pullRequest)
         return { problem: session.pullRequest ? "pushed" : "unreachable" };
     const { workdir } = await machineOf(session.id);
-    const row = await prisma.agentSession.findUnique({
-        where: { id: session.id },
-        select: { workBranch: true }
-    });
-    if (!row?.workBranch) return { problem: "moved" };
-    const ran = await runInSession(session.id, renameScript(workdir, row.workBranch, to));
+    // The branch the session works on. `workBranch` is only written when a
+    // finished session's work is held, so it says nothing about a live one.
+    if (!session.branch) return { problem: "moved" };
+    const ran = await runInSession(session.id, renameScript(workdir, session.branch, to));
     const word = /polaris-rename (\w+)/.exec(ran.output)?.[1];
     if (word !== "done")
         return { problem: word === "pushed" || word === "moved" ? word : "unreachable" };
-    await prisma.agentSession.update({ where: { id: session.id }, data: { workBranch: to } });
+    await prisma.agentSession.update({ where: { id: session.id }, data: { branch: to } });
     return { done: true };
 }
