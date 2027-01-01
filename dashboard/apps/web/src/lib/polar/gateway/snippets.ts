@@ -19,8 +19,8 @@
 
 export const SNIPPET_IDS = [
     "node",
-    "openai",
     "curl",
+    "openai",
     "anthropic",
     "claudeCode",
     "codex",
