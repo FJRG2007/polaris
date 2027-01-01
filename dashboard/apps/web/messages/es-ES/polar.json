@@ -4369,7 +4369,7 @@
     "sessionLifecycle": {
         "keepGoing": {
             "title": "Seguir mientras no estás",
-            "on": "Tras un límite de uso, reenvía el turno en cuanto el plan lo permite.",
+            "on": "Tras un límite de uso o un reinicio del servidor, sigue por sí sola.",
             "off": "Tras un límite de uso, te espera.",
             "waiting": "Esperando hasta {time}."
         },

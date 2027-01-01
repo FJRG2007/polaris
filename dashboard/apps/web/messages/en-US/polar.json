@@ -4369,7 +4369,7 @@
     "sessionLifecycle": {
         "keepGoing": {
             "title": "Keep going while you are away",
-            "on": "After a usage limit, it sends the turn again once the plan allows.",
+            "on": "After a usage limit or a server restart, it carries on by itself.",
             "off": "After a usage limit, it waits for you.",
             "waiting": "Waiting until {time}."
         },
