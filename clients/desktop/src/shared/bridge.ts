@@ -507,6 +507,17 @@ export interface ComputerBridge {
     /** Choose one more in the native dialog; null when the person cancels. */
     pickFolder?(): Promise<ComputerFolderPick>;
     removeFolder?(folder: string): Promise<readonly string[] | null>;
+    /** This computer's own window for letting Polar use it. Absent on an older app. */
+    openAccess?(): Promise<boolean>;
+    /** Show or hide the floating Polar. */
+    toggleBar?(): Promise<boolean>;
+    /** The window sent with the shortcut, once. Absent on an older app. */
+    takeWindow?(): Promise<{ image: string | null; text: string; app: string; } | null>;
+    onWindowReady?(listener: () => void): () => void;
+    /** Grows or shrinks the floating Polar, asked by its page. Absent on an older app. */
+    barSize?(expanded: boolean): Promise<void>;
+    /** The screen for a live conversation, in the floating Polar only. Absent on an older app. */
+    glance?(image: boolean): Promise<{ image: string | null; text: string | null; app: string | null; blocked: "off" | "protected" | "not-allowed" | null; } | null>;
 }
 
 export type ComputerFolderPick =
@@ -952,6 +963,12 @@ export const CHANNELS = {
     computerPickFolder: "desktop:computer-pick-folder",
     computerRemoveFolder: "desktop:computer-remove-folder",
     computerEvent: "desktop:computer-event",
+    computerOpenAccess: "desktop:computer-open-access",
+    computerToggleBar: "desktop:computer-toggle-bar",
+    computerGlance: "desktop:computer-glance",
+    computerBarSize: "desktop:computer-bar-size",
+    computerTakeWindow: "desktop:computer-take-window",
+    computerWindowReady: "desktop:computer-window-ready",
     defaultBrowser: "desktop:default-browser",
     systemIdle: "desktop:system-idle",
     receiptPrintersList: "desktop:receipt-printers-list",

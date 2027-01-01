@@ -457,6 +457,8 @@
         "batchDeny": "No a todos"
     },
     "permissionMode": {
+        "signInTitle": "Entrar con tu bóveda",
+        "signInHint": "Modos en los que Polar puede entrar. Tu navegador te pregunta antes.",
         "label": "Modo de permisos",
         "switch": "Cambiar el modo de permisos (Mayús+Tab)",
         "modes": {
@@ -503,9 +505,7 @@
         "trustCapped": "El límite de tu administrador desactiva esto: Polar pregunta según el modo.",
         "loadFailed": "No se pudieron cargar tus permisos.",
         "retry": "Reintentar",
-        "trustedRead": "Confiable para leer",
-        "signInTitle": "Entrar con tu bóveda",
-        "signInHint": "Modos en los que Polar puede entrar. Tu navegador te pregunta antes."
+        "trustedRead": "Confiable para leer"
     },
     "page": {
         "title": "Polar"
@@ -1004,14 +1004,14 @@
             "hooks": "Hooks"
         },
         "browserSites": {
+            "signsIn": "Entra",
             "title": "Tu navegador",
             "intro": "Sitios que Polar usa en tu navegador sin preguntar. Pregunta por cualquier otro.",
             "empty": "Aún no hay sitios. Polar pregunta la primera vez.",
             "notConnected": "Tu navegador no está conectado a Polar.",
             "forget": "Olvidar",
             "forgetLabel": "No dejar a Polar usar {site}",
-            "forgetFailed": "No se pudo llegar a tu navegador. Reinténtalo.",
-            "signsIn": "Entra"
+            "forgetFailed": "No se pudo llegar a tu navegador. Reinténtalo."
         },
         "showPages": "Ver páginas",
         "connectorCatalog": {
@@ -1868,7 +1868,103 @@
         "unfolding": "Desplegando",
         "snowballing": "Amasando nieve"
     },
+    "computer": {
+        "thisComputer": "tu equipo",
+        "steps": {
+            "apps": {
+                "running": "Buscando apps",
+                "done": "Apps listadas"
+            },
+            "look": {
+                "running": "Mirando {target}",
+                "done": "Ha mirado {target}"
+            },
+            "click": {
+                "running": "Haciendo clic en {target}",
+                "done": "Clic en {target}"
+            },
+            "drag": {
+                "running": "Arrastrando {target}",
+                "done": "Ha arrastrado {target}"
+            },
+            "scroll": {
+                "running": "Desplazando {target}",
+                "done": "Ha desplazado {target}"
+            },
+            "type": {
+                "running": "Escribiendo en {target}",
+                "done": "Ha escrito en {target}"
+            },
+            "keys": {
+                "running": "Pulsando {target}",
+                "done": "Ha pulsado {target}"
+            },
+            "wait": {
+                "running": "Esperando",
+                "done": "Ha esperado"
+            },
+            "open": {
+                "running": "Abriendo {target}",
+                "done": "Ha abierto {target}"
+            },
+            "point": {
+                "running": "Dibujando en tu pantalla",
+                "done": "Ha dibujado en tu pantalla"
+            }
+        },
+        "bar": {
+            "readsText": "{model} lee la pantalla como texto",
+            "new": "Tarea nueva",
+            "expand": "Abrir el chat",
+            "collapse": "Encoger"
+        },
+        "controls": {
+            "pause": "Pausar",
+            "resume": "Seguir",
+            "takeOver": "Tomar control",
+            "stop": "Detener",
+            "paused": "En pausa",
+            "yours": "El equipo es tuyo",
+            "handBack": "Devolvérselo",
+            "handBackMessage": "Sigue con la tarea. Mira antes la pantalla, puede que haya cambiado algo.",
+            "waiting": "Esperando tu respuesta",
+            "thinking": "Pensando",
+            "ready": "Listo",
+            "failed": "El equipo no respondió"
+        },
+        "settings": {
+            "title": "Polar en tu equipo",
+            "instructions": "Tus instrucciones",
+            "instructionsHint": "Por ejemplo: usa el perfil de trabajo del navegador",
+            "pointer": "Velocidad del puntero",
+            "speeds": {
+                "instant": "Al instante",
+                "smooth": "Suave",
+                "slow": "Lento"
+            },
+            "remember": "Recordar entre tareas",
+            "restoreFocus": "Devolver el foco al terminar",
+            "failed": "No se guardó. Inténtalo otra vez."
+        },
+        "apps": {
+            "failed": "Tus equipos no respondieron.",
+            "retry": "Reintentar",
+            "noComputer": "No hay ningún equipo conectado con esto activado.",
+            "unreadable": "Actualiza Polaris en este equipo para ver sus apps.",
+            "none": "Ninguna app tiene respuesta aún.",
+            "always": "Permitida siempre",
+            "deny": "Nunca",
+            "remove": "Quitar"
+        },
+        "card": {
+            "open": "Ver en grande",
+            "title": "Lo que ve Polar",
+            "menu": "Equipo"
+        }
+    },
     "web": {
+        "signingInStep": "Entrando",
+        "signedInStep": "Acceso",
         "toggle": "Buscar en la web",
         "searched": "Buscó en la web",
         "reading": "Leyendo {site}",
@@ -1937,9 +2033,7 @@
         },
         "searchingFor": "Buscando en la web: {query}",
         "searchedFor": "Buscó en la web: {query}",
-        "read": "Leyó {site}",
-        "signingInStep": "Entrando",
-        "signedInStep": "Acceso"
+        "read": "Leyó {site}"
     },
     "repo": {
         "overview": "Viendo {repo}",
@@ -3308,6 +3402,95 @@
         },
         "startFailed": "La sesión no pudo iniciarse en este equipo.",
         "preparingStep": "{tool}: {percent} %"
+    },
+    "localEngine": {
+        "title": "Motor llama.cpp",
+        "inUse": "Versión {build} en uso",
+        "newer": "{build} disponible",
+        "latest": "Al día",
+        "update": "Actualizar",
+        "check": "Comprobar",
+        "again": "Reintentar",
+        "unread": "No se pudo leer el motor.",
+        "policy": {
+            "label": "Actualización del servidor",
+            "auto": "Automático",
+            "ask": "Preguntar",
+            "pin": "Mantener esta"
+        },
+        "hint": {
+            "auto": "Las versiones nuevas se usan al cargar un modelo. Si una falla, se deshace.",
+            "ask": "Una versión nueva espera a que pulses Actualizar.",
+            "pin": "Este servidor se queda en esta versión."
+        },
+        "change": {
+            "updated": "Actualizado el {date}",
+            "rolled_back": "Una versión nueva falló y se deshizo el {date}"
+        },
+        "measure": "Medir",
+        "measuring": "Midiendo...",
+        "measured": "{speed} tokens/s, primer token en {wait} s ({build})",
+        "unmeasured": "Sin medir",
+        "failed": {
+            "step": "No se pudo hacer. Inténtalo de nuevo.",
+            "check": "No se pudo consultar la lista de versiones. Prueba más tarde.",
+            "measure": "El modelo no respondió a la medición. Comprueba que está cargado."
+        },
+        "access": {
+            "button": "Quién puede usarlo",
+            "title": "Quién puede usar este modelo",
+            "default": "Usuarios de modelos",
+            "defaultHint": "Quien tus roles dejan usar los modelos del servidor.",
+            "everyone": "Todos en Polar",
+            "everyoneHint": "Cualquiera que pueda usar Polar.",
+            "chosen": "Personas y grupos elegidos",
+            "chosenHint": "Solo quien elijas. Los administradores siempre pueden.",
+            "search": "Buscar personas y grupos",
+            "nobody": "No hay coincidencias.",
+            "kind": {
+                "user": "Persona",
+                "team": "Equipo",
+                "role": "Rol"
+            },
+            "cancel": "Cancelar",
+            "save": "Guardar",
+            "failed": "No se pudo guardar. Inténtalo de nuevo."
+        },
+        "serverWhy": {
+            "ollama": "Funciona con Ollama, el predeterminado.",
+            "llamacpp": "Funciona con llama.cpp, según sus ajustes."
+        },
+        "memory": "{size} en memoria",
+        "ollama": {
+            "inUse": "Versión {version}",
+            "undone": "La versión nueva no funcionó aquí y se deshizo.",
+            "updates": "Ollama: actualización",
+            "restarts": "Actualizar reinicia el servidor de modelos. Solo lo hace sin avisar si no hay modelos cargados."
+        }
+    },
+    "compareMore": {
+        "blind": "Ocultar los nombres hasta que elija",
+        "anonymous": "Modelo {letter}",
+        "instructions": "Instrucciones para este modelo",
+        "instructionsHint": "Instrucciones que solo recibe este modelo",
+        "followUp": "Repregunta a todos a la vez",
+        "send": "Enviar a todos",
+        "wait": "Espera a que acaben las respuestas",
+        "best": "La mejor",
+        "picked": "Tu elección",
+        "picks": "Tus elecciones",
+        "won": "{wins} de {shown}",
+        "seconds": "{seconds} s",
+        "tokens": "{count} tokens",
+        "specs": "Comparar fichas",
+        "specsIntro": "Lo que cada modelo publica que hace y cuesta.",
+        "context": "Contexto",
+        "price": "Precio por millón de tokens",
+        "reasoning": "Razonamiento",
+        "images": "Lee imágenes",
+        "free": "Gratis",
+        "yes": "Sí",
+        "no": "No"
     },
     "localModels": {
         "label": "Tus equipos",
@@ -5969,9 +6152,10 @@
             "projects": "Proyectos",
             "agents": "Agentes",
             "resources": "Recursos de MCP",
+            "knowledge": "Conocimiento",
             "people": "Personas",
             "recent": "Recientes",
-            "knowledge": "Conocimiento"
+            "computer": "Equipo"
         },
         "kinds": {
             "drive": "Archivo",
@@ -5981,11 +6165,11 @@
             "session": "Code",
             "project": "Proyecto",
             "agent": "Agente",
+            "knowledge": "Conocimiento",
             "person": "Persona",
             "resource": "Recurso",
             "prompt": "Prompt",
-            "tool": "Herramienta",
-            "knowledge": "Conocimiento"
+            "tool": "Herramienta"
         },
         "server": {
             "use": "Usar en esta conversación",
@@ -6422,6 +6606,8 @@
         }
     },
     "alwaysOn": {
+        "signIn": "Entrar con tu bóveda",
+        "signInHint": "Tu navegador pregunta antes.",
         "title": "Agentes",
         "none": "Crea un agente que trabaje mientras no estás",
         "loadFailed": "No se pudo cargar. Reintentar",
@@ -6623,246 +6809,7 @@
             "failedBody": "Mira su historial para saber por qué.",
             "stoppedTitle": "{agent} se ha detenido",
             "stoppedBody": "Falló tres veces seguidas."
-        },
-        "signIn": "Entrar con tu bóveda",
-        "signInHint": "Tu navegador pregunta antes."
-    },
-    "machine": {
-        "title": "Máquina",
-        "loading": "Cargando la máquina",
-        "state": {
-            "running": "En marcha",
-            "paused": "En pausa",
-            "stopped": "Detenida",
-            "gone": "Eliminada"
-        },
-        "none": "Esta sesión no tiene máquina ahora.",
-        "onComputer": "Se ejecuta en tu equipo, que Polaris no gestiona.",
-        "onServer": "Se ejecuta directamente en {server}, que Polaris no gestiona.",
-        "cpu": "CPU",
-        "cpuLimit": "Hasta {cores} núcleos",
-        "cpuUse": "{percent}% de {cores} núcleos",
-        "memory": "Memoria",
-        "memoryLimit": "Hasta {limit} GB",
-        "memoryUse": "{used} de {limit} GB",
-        "server": "Servidor",
-        "thisServer": "Este servidor",
-        "builtFrom": "Creada desde",
-        "standard": "Base estándar",
-        "disk": "Disco",
-        "runningFor": "Lleva activa",
-        "duration": "{hours} h {minutes} min",
-        "ports": "Puertos",
-        "noPorts": "Ninguno",
-        "pause": "Pausar",
-        "resume": "Reanudar",
-        "pausedHint": "Se conserva todo. Se reanuda cuando la usas.",
-        "size": {
-            "label": "Tamaño",
-            "default": "Tamaño base",
-            "small": "Pequeña: {cores} CPU, {memory} GB",
-            "medium": "Mediana: {cores} CPU, {memory} GB",
-            "large": "Grande: {cores} CPU, {memory} GB",
-            "custom": "A medida",
-            "cores": "Núcleos",
-            "memory": "Memoria (GB)",
-            "over": "El máximo es {cores} CPU y {memory} GB.",
-            "apply": "Cambiar tamaño",
-            "applied": "Tamaño cambiado"
-        },
-        "errors": {
-            "invalid": "Esa petición no es válida.",
-            "notYours": "Solo quien inició la sesión puede hacerlo.",
-            "unreadable": "No se pudo leer la máquina. Reintentando.",
-            "failed": "No ha funcionado. Inténtalo de nuevo.",
-            "running": "El agente está trabajando. Páusala al terminar.",
-            "finishing": "Está terminando una tarea por su cuenta.",
-            "queued": "Hay un mensaje pendiente de enviar.",
-            "background": "Hay un comando ejecutándose en segundo plano.",
-            "terminal": "Alguien tiene su terminal abierta.",
-            "unsupported": "Actualiza Polaris desde Ajustes para hacerlo.",
-            "gone": "Esta sesión no tiene máquina ahora.",
-            "full": "Ya tienes todas las máquinas guardadas permitidas. Borra una.",
-            "duplicate": "Ya tienes una con ese nombre.",
-            "noSaved": "Esa máquina guardada ya no está.",
-            "elsewhere": "Se guardó en otro servidor.",
-            "noRepo": "Solo se copian sesiones de un repositorio.",
-            "shareOff": "Compartir vistas está desactivado.",
-            "sharePort": "No hay nada escuchando en ese puerto.",
-            "shareFull": "Esta sesión ya tiene todos los enlaces permitidos. Para uno.",
-            "noShare": "Ese enlace ya no está."
-        },
-        "banner": "La máquina está en pausa. Se conserva todo.",
-        "environment": {
-            "title": "Máquina de {name}",
-            "hint": "La usan las sesiones de este entorno. Cada sesión puede elegir la suya.",
-            "idle": "Pausar tras minutos sin uso (0 nunca)",
-            "hours": "Cerrar tras horas en marcha (0 nunca)",
-            "cancel": "Cancelar",
-            "save": "Guardar"
-        },
-        "saved": {
-            "open": "Guardar",
-            "title": "Máquinas guardadas",
-            "hint": "Conserva lo instalado. No incluye los archivos del repositorio ni la carpeta del agente; las claves escritas en otros archivos se conservan.",
-            "name": "Nombre",
-            "save": "Guardar esta",
-            "saving": "Guardando la máquina",
-            "savingNow": "Guardando...",
-            "empty": "Aún no hay nada guardado.",
-            "use": "Nueva sesión",
-            "starting": "Iniciando...",
-            "restore": "Restaurar aquí",
-            "restoring": "Restaurando...",
-            "restoreTitle": "Restaurar máquina",
-            "restoreQuestion": "¿Volver esta sesión a ella?",
-            "restoreHint": "La máquina arranca desde la guardada. Los archivos del repositorio siguen; lo demás instalado desde entonces se pierde.",
-            "delete": "Borrar",
-            "deleteHint": "Las sesiones que ya la usan siguen funcionando.",
-            "kind": "máquina guardada"
-        },
-        "copies": {
-            "open": "Copiar",
-            "title": "Copiar esta sesión",
-            "hint": "Cada copia recibe esta máquina, la conversación y su propia rama. Los cambios sin confirmar no se copian.",
-            "count": "Cuántas",
-            "many": "{count, plural, one {# copia} other {# copias}}",
-            "make": "Hacer copias",
-            "started": "Las copias aparecen en Sesiones al arrancar",
-            "failed": "No se pudieron hacer las copias: no se pudo guardar la máquina.",
-            "one": "No se pudo iniciar una copia: {reason}"
-        },
-        "console": {
-            "open": "Consola",
-            "title": "Consola",
-            "hint": "Lo que la máquina escribió al arrancar y ejecutar su script de preparación.",
-            "empty": "Aún no ha escrito nada."
-        },
-        "share": {
-            "open": "Compartir",
-            "title": "Compartir",
-            "hint": "Quien tenga el enlace usa ese puerto mientras la sesión siga. Nada más de Polaris.",
-            "choosePort": "Puerto",
-            "port": "Puerto {port}",
-            "duration": "Duración",
-            "hours": {
-                "h1": "1 hora",
-                "h24": "1 día",
-                "h168": "7 días",
-                "h0": "Hasta que lo pare"
-            },
-            "password": "Contraseña",
-            "passwordOptional": "Contraseña (opcional)",
-            "short": "Mínimo {count} caracteres.",
-            "make": "Crear enlace",
-            "link": "Enlace",
-            "once": "Cópialo ahora: no se vuelve a mostrar.",
-            "until": "Hasta {date}",
-            "untilStopped": "Hasta que se pare",
-            "stop": "Parar",
-            "visitor": {
-                "title": "Vista compartida",
-                "open": "Abrir",
-                "wrong": "Esa no es la contraseña.",
-                "tooMany": "Demasiados intentos. Espera unos minutos.",
-                "unavailable": "Este enlace no está disponible.",
-                "paused": "Esta vista está en pausa.",
-                "down": "Ahora no responde nada. Inténtalo de nuevo."
-            }
-        },
-        "pick": {
-            "label": "Máquina inicial",
-            "standard": "Base estándar"
         }
-    },
-    "localEngine": {
-        "title": "Motor llama.cpp",
-        "inUse": "Versión {build} en uso",
-        "newer": "{build} disponible",
-        "latest": "Al día",
-        "update": "Actualizar",
-        "check": "Comprobar",
-        "again": "Reintentar",
-        "unread": "No se pudo leer el motor.",
-        "policy": {
-            "label": "Actualización del servidor",
-            "auto": "Automático",
-            "ask": "Preguntar",
-            "pin": "Mantener esta"
-        },
-        "hint": {
-            "auto": "Las versiones nuevas se usan al cargar un modelo. Si una falla, se deshace.",
-            "ask": "Una versión nueva espera a que pulses Actualizar.",
-            "pin": "Este servidor se queda en esta versión."
-        },
-        "change": {
-            "updated": "Actualizado el {date}",
-            "rolled_back": "Una versión nueva falló y se deshizo el {date}"
-        },
-        "measure": "Medir",
-        "measuring": "Midiendo...",
-        "measured": "{speed} tokens/s, primer token en {wait} s ({build})",
-        "unmeasured": "Sin medir",
-        "failed": {
-            "step": "No se pudo hacer. Inténtalo de nuevo.",
-            "check": "No se pudo consultar la lista de versiones. Prueba más tarde.",
-            "measure": "El modelo no respondió a la medición. Comprueba que está cargado."
-        },
-        "access": {
-            "button": "Quién puede usarlo",
-            "title": "Quién puede usar este modelo",
-            "default": "Usuarios de modelos",
-            "defaultHint": "Quien tus roles dejan usar los modelos del servidor.",
-            "everyone": "Todos en Polar",
-            "everyoneHint": "Cualquiera que pueda usar Polar.",
-            "chosen": "Personas y grupos elegidos",
-            "chosenHint": "Solo quien elijas. Los administradores siempre pueden.",
-            "search": "Buscar personas y grupos",
-            "nobody": "No hay coincidencias.",
-            "kind": {
-                "user": "Persona",
-                "team": "Equipo",
-                "role": "Rol"
-            },
-            "cancel": "Cancelar",
-            "save": "Guardar",
-            "failed": "No se pudo guardar. Inténtalo de nuevo."
-        },
-        "serverWhy": {
-            "ollama": "Funciona con Ollama, el predeterminado.",
-            "llamacpp": "Funciona con llama.cpp, según sus ajustes."
-        },
-        "memory": "{size} en memoria",
-        "ollama": {
-            "inUse": "Versión {version}",
-            "undone": "La versión nueva no funcionó aquí y se deshizo.",
-            "updates": "Ollama: actualización",
-            "restarts": "Actualizar reinicia el servidor de modelos. Solo lo hace sin avisar si no hay modelos cargados."
-        }
-    },
-    "compareMore": {
-        "blind": "Ocultar los nombres hasta que elija",
-        "anonymous": "Modelo {letter}",
-        "instructions": "Instrucciones para este modelo",
-        "instructionsHint": "Instrucciones que solo recibe este modelo",
-        "followUp": "Repregunta a todos a la vez",
-        "send": "Enviar a todos",
-        "wait": "Espera a que acaben las respuestas",
-        "best": "La mejor",
-        "picked": "Tu elección",
-        "picks": "Tus elecciones",
-        "won": "{wins} de {shown}",
-        "seconds": "{seconds} s",
-        "tokens": "{count} tokens",
-        "specs": "Comparar fichas",
-        "specsIntro": "Lo que cada modelo publica que hace y cuesta.",
-        "context": "Contexto",
-        "price": "Precio por millón de tokens",
-        "reasoning": "Razonamiento",
-        "images": "Lee imágenes",
-        "free": "Gratis",
-        "yes": "Sí",
-        "no": "No"
     },
     "access": {
         "nav": "Acceso",
@@ -6914,7 +6861,8 @@
             "code": "Code",
             "voice": "Voz",
             "media": "Imagen y vídeo",
-            "agents": "Agentes fijos"
+            "agents": "Agentes fijos",
+            "computer": "Control del equipo"
         },
         "agentsTitle": "Agentes fijos",
         "sharedAgents": "Los compartidos con ellos",
@@ -7115,6 +7063,154 @@
             "web": "Solo se pueden leer direcciones web públicas.",
             "load": "No se pudo cargar.",
             "failed": "No ha funcionado. Inténtalo de nuevo."
+        }
+    },
+    "machine": {
+        "title": "Máquina",
+        "loading": "Cargando la máquina",
+        "state": {
+            "running": "En marcha",
+            "paused": "En pausa",
+            "stopped": "Detenida",
+            "gone": "Eliminada"
+        },
+        "none": "Esta sesión no tiene máquina ahora.",
+        "onComputer": "Se ejecuta en tu equipo, que Polaris no gestiona.",
+        "onServer": "Se ejecuta directamente en {server}, que Polaris no gestiona.",
+        "cpu": "CPU",
+        "cpuLimit": "Hasta {cores} núcleos",
+        "cpuUse": "{percent}% de {cores} núcleos",
+        "memory": "Memoria",
+        "memoryLimit": "Hasta {limit} GB",
+        "memoryUse": "{used} de {limit} GB",
+        "server": "Servidor",
+        "thisServer": "Este servidor",
+        "builtFrom": "Creada desde",
+        "standard": "Base estándar",
+        "disk": "Disco",
+        "runningFor": "Lleva activa",
+        "duration": "{hours} h {minutes} min",
+        "ports": "Puertos",
+        "noPorts": "Ninguno",
+        "pause": "Pausar",
+        "resume": "Reanudar",
+        "pausedHint": "Se conserva todo. Se reanuda cuando la usas.",
+        "size": {
+            "label": "Tamaño",
+            "default": "Tamaño base",
+            "small": "Pequeña: {cores} CPU, {memory} GB",
+            "medium": "Mediana: {cores} CPU, {memory} GB",
+            "large": "Grande: {cores} CPU, {memory} GB",
+            "custom": "A medida",
+            "cores": "Núcleos",
+            "memory": "Memoria (GB)",
+            "over": "El máximo es {cores} CPU y {memory} GB.",
+            "apply": "Cambiar tamaño",
+            "applied": "Tamaño cambiado"
+        },
+        "errors": {
+            "invalid": "Esa petición no es válida.",
+            "notYours": "Solo quien inició la sesión puede hacerlo.",
+            "unreadable": "No se pudo leer la máquina. Reintentando.",
+            "failed": "No ha funcionado. Inténtalo de nuevo.",
+            "running": "El agente está trabajando. Páusala al terminar.",
+            "finishing": "Está terminando una tarea por su cuenta.",
+            "queued": "Hay un mensaje pendiente de enviar.",
+            "background": "Hay un comando ejecutándose en segundo plano.",
+            "terminal": "Alguien tiene su terminal abierta.",
+            "unsupported": "Actualiza Polaris desde Ajustes para hacerlo.",
+            "gone": "Esta sesión no tiene máquina ahora.",
+            "full": "Ya tienes todas las máquinas guardadas permitidas. Borra una.",
+            "duplicate": "Ya tienes una con ese nombre.",
+            "noSaved": "Esa máquina guardada ya no está.",
+            "elsewhere": "Se guardó en otro servidor.",
+            "noRepo": "Solo se copian sesiones de un repositorio.",
+            "shareOff": "Compartir vistas está desactivado.",
+            "sharePort": "No hay nada escuchando en ese puerto.",
+            "shareFull": "Esta sesión ya tiene todos los enlaces permitidos. Para uno.",
+            "noShare": "Ese enlace ya no está."
+        },
+        "banner": "La máquina está en pausa. Se conserva todo.",
+        "environment": {
+            "title": "Máquina de {name}",
+            "hint": "La usan las sesiones de este entorno. Cada sesión puede elegir la suya.",
+            "idle": "Pausar tras minutos sin uso (0 nunca)",
+            "hours": "Cerrar tras horas en marcha (0 nunca)",
+            "cancel": "Cancelar",
+            "save": "Guardar"
+        },
+        "saved": {
+            "open": "Guardar",
+            "title": "Máquinas guardadas",
+            "hint": "Conserva lo instalado. No incluye los archivos del repositorio ni la carpeta del agente; las claves escritas en otros archivos se conservan.",
+            "name": "Nombre",
+            "save": "Guardar esta",
+            "saving": "Guardando la máquina",
+            "savingNow": "Guardando...",
+            "empty": "Aún no hay nada guardado.",
+            "use": "Nueva sesión",
+            "starting": "Iniciando...",
+            "restore": "Restaurar aquí",
+            "restoring": "Restaurando...",
+            "restoreTitle": "Restaurar máquina",
+            "restoreQuestion": "¿Volver esta sesión a ella?",
+            "restoreHint": "La máquina arranca desde la guardada. Los archivos del repositorio siguen; lo demás instalado desde entonces se pierde.",
+            "delete": "Borrar",
+            "deleteHint": "Las sesiones que ya la usan siguen funcionando.",
+            "kind": "máquina guardada"
+        },
+        "copies": {
+            "open": "Copiar",
+            "title": "Copiar esta sesión",
+            "hint": "Cada copia recibe esta máquina, la conversación y su propia rama. Los cambios sin confirmar no se copian.",
+            "count": "Cuántas",
+            "many": "{count, plural, one {# copia} other {# copias}}",
+            "make": "Hacer copias",
+            "started": "Las copias aparecen en Sesiones al arrancar",
+            "failed": "No se pudieron hacer las copias: no se pudo guardar la máquina.",
+            "one": "No se pudo iniciar una copia: {reason}"
+        },
+        "console": {
+            "open": "Consola",
+            "title": "Consola",
+            "hint": "Lo que la máquina escribió al arrancar y ejecutar su script de preparación.",
+            "empty": "Aún no ha escrito nada."
+        },
+        "share": {
+            "open": "Compartir",
+            "title": "Compartir",
+            "hint": "Quien tenga el enlace usa ese puerto mientras la sesión siga. Nada más de Polaris.",
+            "choosePort": "Puerto",
+            "port": "Puerto {port}",
+            "duration": "Duración",
+            "hours": {
+                "h1": "1 hora",
+                "h24": "1 día",
+                "h168": "7 días",
+                "h0": "Hasta que lo pare"
+            },
+            "password": "Contraseña",
+            "passwordOptional": "Contraseña (opcional)",
+            "short": "Mínimo {count} caracteres.",
+            "make": "Crear enlace",
+            "link": "Enlace",
+            "once": "Cópialo ahora: no se vuelve a mostrar.",
+            "until": "Hasta {date}",
+            "untilStopped": "Hasta que se pare",
+            "stop": "Parar",
+            "visitor": {
+                "title": "Vista compartida",
+                "open": "Abrir",
+                "wrong": "Esa no es la contraseña.",
+                "tooMany": "Demasiados intentos. Espera unos minutos.",
+                "unavailable": "Este enlace no está disponible.",
+                "paused": "Esta vista está en pausa.",
+                "down": "Ahora no responde nada. Inténtalo de nuevo."
+            }
+        },
+        "pick": {
+            "label": "Máquina inicial",
+            "standard": "Base estándar"
         }
     },
     "phone": {

@@ -23,6 +23,7 @@ import { AudioLines, Mic } from "lucide-react";
 import type { ChatStatus, UIMessage } from "ai";
 import { openLiveLink } from "@/lib/polar/live-link";
 import type { CallVision } from "@/lib/polar/call-vision";
+import type { ComputerSight } from "@/lib/polar/computer-sight";
 import { readySentences } from "@/lib/polar/voice-call";
 import type { OrbState } from "@/components/polar/voice-orb";
 import { VoiceStage } from "@/components/polar/voice-stage";
@@ -74,6 +75,8 @@ export interface LiveVoiceCallProps {
     vision: CallVision;
     /** Attach a picture of what is shared to the message being written. */
     onSnapshot: () => void;
+    /** The computer this call sees and uses, in the floating Polar. */
+    computer?: { sight: ComputerSight; steps: number };
     /** Where the full call screen goes. */
     host?: HTMLElement | null;
     minimized?: boolean;
@@ -233,6 +236,14 @@ export function LiveVoiceCall(props: LiveVoiceCallProps) {
         (event: LiveEvent) => {
             const step = ledgerStep(ledger.current, event);
             ledger.current = step.ledger;
+            // Something said while a task runs on the computer goes to it at
+            // once, rather than waiting for the model's next turn.
+            const waiting = asked.current;
+            if (event.type === "heard" && latest.current.computer && waiting?.sent && latest.current.threadId === bound.current) {
+                waiting.sent = false;
+                waiting.from = latest.current.messages.length;
+                latest.current.onSend(event.text);
+            }
             if (step.exchange) save(step.exchange.user, step.exchange.assistant);
         },
         [save]
@@ -362,7 +373,7 @@ export function LiveVoiceCall(props: LiveVoiceCallProps) {
             channel: {
                 mint: {
                     url: "/api/polar/voice/live",
-                    body: { threadId, lang: tongue || locale, provider }
+                    body: { threadId, lang: tongue || locale, provider, ...(latest.current.computer ? { computer: true } : {}) }
                 },
                 runTool,
                 onLive,
@@ -456,9 +467,42 @@ export function LiveVoiceCall(props: LiveVoiceCallProps) {
     }, [link, open, retry]);
 
     const sees = !!model && model.sight !== "none";
+    const computer = props.computer;
+    const sight = computer?.sight;
     useEffect(() => {
-        link?.see?.(sees ? vision.source : null);
-    }, [link, sees, vision.source]);
+        link?.see?.(sees ? (sight?.source ?? vision.source) : null);
+    }, [link, sees, sight, vision.source]);
+
+    // One picture, or the screen in words, as the call opens and after each step.
+    const steps = computer?.steps ?? 0;
+    useEffect(() => {
+        if (!link || !sight) return;
+        let cancelled = false;
+        const look = () => {
+            if (cancelled || link.snapshot().phase !== "live") return;
+            if (!sees)
+                void sight.describe().then((text) => {
+                    if (text && !cancelled) link.tell?.(text);
+                });
+            else if (link.show) link.show();
+            else sight.source.renew();
+        };
+        if (link.snapshot().phase === "live") {
+            look();
+            return () => {
+                cancelled = true;
+            };
+        }
+        const stop = link.subscribe(() => {
+            if (link.snapshot().phase !== "live") return;
+            stop();
+            look();
+        });
+        return () => {
+            cancelled = true;
+            stop();
+        };
+    }, [link, sight, sees, steps]);
     // Nothing stays shared with a model that cannot look at it.
     const blind = !!model && !sees;
     const { source: shared, stop: stopSharing } = vision;
@@ -518,7 +562,7 @@ export function LiveVoiceCall(props: LiveVoiceCallProps) {
             model={model}
             vision={{
                 state: vision,
-                refusal: sees ? null : t("voice.stage.cannotSee", { model: model?.label ?? "" }),
+                refusal: sees ? null : t(computer ? "computer.bar.readsText" : "voice.stage.cannotSee", { model: model?.label ?? "" }),
                 onSnapshot: props.onSnapshot
             }}
             tools={props.tools ?? {}}

@@ -223,6 +223,7 @@ export function openGptLiveLink(
             case "session.input_transcript.delta":
                 // Talking over a reply ends it: there is no end-of-turn event.
                 endReply();
+                if (!hearing) sight?.renew?.();
                 hearing += delta;
                 asked = `${asked}${delta}`.slice(-4000);
                 set({ heard: hearing.trim() || state.heard });

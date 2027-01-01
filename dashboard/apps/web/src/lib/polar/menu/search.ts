@@ -396,6 +396,10 @@ export async function menuRows(user: SessionUser, query: MenuQuery): Promise<Men
                 offset
             );
         }
+        case "computer": {
+            const { computerRows } = await import("@/lib/polar/computer-menu");
+            return page(ranked(await computerRows(user.id), (row) => row.label, q), offset);
+        }
         case "people": {
             if (q.length < 2 || !(await sessionCan(user, "chat.use"))) return EMPTY;
             const found = await findPeople({ id: user.id }, q, { reachableOnly: true });

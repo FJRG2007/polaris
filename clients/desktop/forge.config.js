@@ -81,6 +81,8 @@ module.exports = {
         // (native-host/build.sh) and found at resources/native-host. A package
         // made without it still runs: only pairing with the extension is off.
         extraResource: [
+            // macOS: Polar's helper for using the computer (computer-helper/build.sh).
+            path.join(__dirname, "computer-helper", "stage", "computer-helper"),
             path.join(__dirname, "vpn-helper", "stage", "vpn-helper"),
             path.join(__dirname, "native-host", "stage", "native-host")
         ].filter((folder) => existsSync(folder)),

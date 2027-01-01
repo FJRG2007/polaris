@@ -13,6 +13,7 @@
  * one by one when the turn ends - stopping a turn keeps them.
  */
 
+import { computerStepOf, isComputerTool, usingComputer } from "@/lib/polar/computer-steps";
 import { keptFetch } from "@/lib/polar/phone/kept";
 import { readProblems, type SourceProblem } from "@/lib/polar/source-problems";
 import { CHAT_MODEL_PARAM, modelFromAddress } from "@/lib/polar/chat-link";
@@ -127,7 +128,8 @@ import * as subagentShared from "@/lib/polar/subagents/shared";
 import * as subagentSizing from "@/lib/polar/subagents/sizing";
 import * as polarShared from "@/lib/polar/shared";
 import * as polarSlash from "@/lib/polar/slash";
-import { activeMentions, mentionsSchema, type Mention } from "@/lib/polar/menu/mentions";
+import type { MenuAnswer } from "@/lib/polar/menu/rows";
+import { activeMentions, addMention, mentionsSchema, mentionToken, type Mention } from "@/lib/polar/menu/mentions";
 import * as enigmaSlash from "@/lib/polar/enigma-slash";
 import * as settingsPath from "@/lib/polar/settings-path";
 import { REPLY_PARAM } from "@/lib/notifications/view-subject";
@@ -289,6 +291,8 @@ import type { PolarMark } from "@/lib/polar/answer-feedback";
 import type { PolarRefine } from "@/lib/polar/prompt";
 import * as answerActions from "@/components/polar/polar-answer-actions";
 import { PolarCall } from "@/components/polar/polar-call";
+import { ComputerCard } from "@/components/polar/computer/computer-card";
+import { PolarBarHead, usePolarBar } from "@/components/polar/computer/polar-bar";
 import { readsImages } from "@/lib/polar/router/capabilities";
 import type { VoiceNotice } from "@/components/polar/polar-voice";
 import {
@@ -625,6 +629,7 @@ const CHAT_MENTION_GROUPS: readonly MenuGroupId[] = [
     "chats",
     "projects",
     "agents",
+    "computer",
     "resources",
     "people"
 ];
@@ -674,10 +679,13 @@ export function PolarChat({
     site,
     chatScope = null,
     onConversation,
-    userName = null
+    userName = null,
+    bar = false
 }: {
     onClose?: () => void;
     fullPage?: boolean;
+    /** The floating Polar over the computer: compact until opened up. */
+    bar?: boolean;
     /** The reader's name, for a greeting that uses it; none leaves those out. */
     userName?: string | null;
     /** A conversation of its own to come back to - the extension's panel, one
@@ -1164,6 +1172,20 @@ export function PolarChat({
     useEffect(() => {
         if (!busy) setStopping(false);
     }, [busy]);
+    /** "Computer" in the tools menu: the same chip "@Computer" leaves. */
+    const pointAtComputer = async () => {
+        const answer = await fetch("/api/polar/menu?group=computer&q=")
+            .then((response) => (response.ok ? (response.json() as Promise<MenuAnswer>) : null))
+            .catch(() => null);
+        const row = answer?.rows[0];
+        if (!row?.ref) {
+            toast.show({ title: t("computer.apps.noComputer") });
+            return;
+        }
+        const added = addMention(mentions, row.ref, row.label);
+        setMentions(added.mentions);
+        setInput((current) => `${current}${current && !current.endsWith(" ") ? " " : ""}${mentionToken(added.mention)} `);
+    };
     const stopTurn = () => {
         setStopping(true);
         setStopped(chat.messages.at(-1)?.id ?? null);
@@ -1172,6 +1194,13 @@ export function PolarChat({
     const waitingApproval = chat.messages
         .at(-1)
         ?.parts.some((part) => "state" in part && part.state === "approval-requested");
+    const barState = usePolarBar(bar, {
+        messages: chat.messages,
+        waiting: !!waitingApproval,
+        choice,
+        setChoice: (next) => setChoice(next as ModelChoice),
+        attach: (sent) => addFiles(sent)
+    });
     // Polar's question waiting on an answer; the composer stays in use beside it.
     const waitingAsk = busy ? null : pendingAsk(chat.messages);
     // Forms already answered in this chat, by the call that drew them.
@@ -2257,10 +2286,11 @@ export function PolarChat({
         const route = chatSendRoute({
             busy,
             waitingApproval: !!waitingApproval,
-            queued: queue.length
+            queued: queue.length,
+            computer: usingComputer(chat.messages)
         });
         // A queued message keeps words and files only.
-        if (route === "queue" && pointed.length > 0) {
+        if ((route === "queue" || route === "redirect") && pointed.length > 0) {
             toast.show({ title: t("menu.queueBusy") });
             return;
         }
@@ -2283,13 +2313,12 @@ export function PolarChat({
                 return void chat.sendMessage(withScreen(message));
             }
         }
-        if (route === "queue") {
+        if (route === "queue" || route === "redirect") {
             // The row shows what was typed; what went in front of it (a quote,
             // picked page context) travels beside it, with its files and model.
             const context =
                 text === body ? undefined : text.slice(0, text.length - body.length).trimEnd();
-            saveQueue([
-                ...queue,
+            const rows: QueuedMessage[] = [
                 {
                     id: newId(),
                     text: raw,
@@ -2297,7 +2326,10 @@ export function PolarChat({
                     ...(ready.length > 0 ? { files: ready.map(queuedFileOf) } : {}),
                     ...(ownChoice ? { choice: ownChoice } : {})
                 }
-            ]);
+            ];
+            // Stopped so it goes next, and the computer drops what was not done.
+            saveQueue(route === "redirect" ? [...rows, ...queue] : [...queue, ...rows]);
+            if (route === "redirect") void stopTurn();
             return;
         }
         void (async () => {
@@ -2831,6 +2863,7 @@ export function PolarChat({
                     provider={choice?.provider ?? null}
                     messages={chat.messages}
                     status={chat.status}
+                    computer={barState.computer}
                     chatSees={chatReadsImages(providers, choice)}
                     onSend={(text, frame) => void sendSpoken(text, frame)}
                     onSaved={(said) => chat.setMessages((list) => [...list, ...said])}
@@ -2912,6 +2945,7 @@ export function PolarChat({
                 textareaRef={textarea}
                 marks={menu.marks}
                 servers={conversationServers}
+                onComputer={() => void pointAtComputer()}
                 onMake={(kind) => {
                     startMake(threadId, kind);
                     textarea.current?.focus();
@@ -3167,69 +3201,78 @@ export function PolarChat({
                         <PolarModeSwitch code={code} />
                     </div>
                 ) : null}
-                <PolarHead pane={pane !== null} fullPage={fullPage}>
-                    {fullPage && wide && collapsed ? (
-                        <MessageAction
-                            ref={drawerButton}
-                            label={t("history.show")}
-                            onClick={() => setSidebarHidden(false)}
-                        >
-                            <PanelLeftOpen />
-                        </MessageAction>
-                    ) : null}
-                    {pane ? null : (
-                        <>
-                            <PolarAvatar state={avatarState} size={24} label={t(`mood.${mood}`)} />
-                            <span className="polar-head-title min-w-0 truncate text-sm font-semibold text-foreground">
-                                {t("page.title")}
-                            </span>
-                        </>
-                    )}
-                    {pane ? null : <PolarModeSwitch code={code} />}
-                    {pane ? null : <span className="flex-1" />}
-                    {/* Commands, usage and settings belong to Polar, not to the
-                        chat, so they stay in Code too; temporary and sharing are
-                        the chat's own. */}
-                    <>
-                        {!threadShown ? null : !chatStarted ? (
+                {bar ? (
+                    <PolarBarHead
+                        state={barState}
+                        avatar={<PolarAvatar state={avatarState} size={24} label={t(`mood.${mood}`)} />}
+                        threadId={threadId}
+                        busy={busy}
+                        waiting={!!waitingApproval}
+                        onStopAnswer={stopTurn}
+                        onHandBack={(text) => void sendWithRoom({ text })}
+                        onNew={() => startNew()}
+                    />
+                ) : null}
+                {barState.compact ? null : (
+                    <PolarHead pane={pane !== null} fullPage={fullPage}>
+                        {fullPage && wide && collapsed ? (
                             <MessageAction
-                                label={temporary ? t("temporary.off") : t("temporary.on")}
-                                aria-pressed={temporary}
-                                className={cn(temporary && "bg-muted text-foreground")}
-                                onClick={() => setTemporary(!temporary)}
+                                ref={drawerButton}
+                                label={t("history.show")}
+                                onClick={() => setSidebarHidden(false)}
                             >
-                                <Ghost />
+                                <PanelLeftOpen />
                             </MessageAction>
-                        ) : temporary ? (
-                            <MessageAction
-                                label={t("temporary.keep")}
-                                disabled={!chatAnswered}
-                                onClick={() => void keepTemporary()}
-                            >
-                                <Bookmark />
-                            </MessageAction>
-                        ) : (
-                            <MessageAction
-                                label={t("temporary.shareChat")}
-                                disabled={!chatAnswered}
-                                onClick={() => setSharingChat(true)}
-                            >
-                                <Share2 />
-                            </MessageAction>
-                        )}
+                        ) : null}
                         {pane ? null : (
-                            <PlanUsagePopover
-                                sessionId={code.mode === "code" ? (code.selected ?? null) : null}
-                            />
+                            <>
+                                <PolarAvatar state={avatarState} size={24} label={t(`mood.${mood}`)} />
+                                <span className="polar-head-title min-w-0 truncate text-sm font-semibold text-foreground">
+                                    {t("page.title")}
+                                </span>
+                            </>
                         )}
-                        {pane && !threadShown ? null : pane ? (
-                            <MessageAction
-                                label={t("commands.manage")}
-                                onClick={() => setManaging(true)}
-                            >
-                                <SquareSlash />
-                            </MessageAction>
-                        ) : (
+                        {pane ? null : <PolarModeSwitch code={code} />}
+                        {pane ? null : <span className="flex-1" />}
+                        {/* Commands, usage and settings belong to Polar, not to the
+                            chat, so they stay in Code too; temporary and sharing are
+                            the chat's own. */}
+                        <>
+                            {!threadShown ? null : !chatStarted ? (
+                                <MessageAction
+                                    label={temporary ? t("temporary.off") : t("temporary.on")}
+                                    aria-pressed={temporary}
+                                    className={cn(temporary && "bg-muted text-foreground")}
+                                    onClick={() => setTemporary(!temporary)}
+                                >
+                                    <Ghost />
+                                </MessageAction>
+                            ) : temporary ? (
+                                <MessageAction
+                                    label={t("temporary.keep")}
+                                    disabled={!chatAnswered}
+                                    onClick={() => void keepTemporary()}
+                                >
+                                    <Bookmark />
+                                </MessageAction>
+                            ) : (
+                                <MessageAction
+                                    label={t("temporary.shareChat")}
+                                    disabled={!chatAnswered}
+                                    onClick={() => setSharingChat(true)}
+                                >
+                                    <Share2 />
+                                </MessageAction>
+                            )}
+                            {pane ? null : <PlanUsagePopover sessionId={code.mode === "code" ? (code.selected ?? null) : null} />}
+                            {pane && !threadShown ? null : pane ? (
+                                <MessageAction
+                                    label={t("commands.manage")}
+                                    onClick={() => setManaging(true)}
+                                >
+                                    <SquareSlash />
+                                </MessageAction>
+                            ) : (
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
                                     <MessageAction label={t("actions.more")}>
@@ -3255,45 +3298,46 @@ export function PolarChat({
                                     </DropdownMenuItem>
                                 </DropdownMenuContent>
                             </DropdownMenu>
-                        )}
-                    </>
-                    {pane ? null : fullPage ? (
-                        !wide || collapsed ? (
-                            <MessageAction
-                                label={chatMode ? t("actions.new") : t("code.newTask")}
-                                onClick={startNewHere}
-                            >
-                                <SquarePen />
-                            </MessageAction>
-                        ) : null
-                    ) : (
-                        <>
-                            <MessageAction
-                                label={chatMode ? t("actions.new") : t("code.newTask")}
-                                onClick={startNewHere}
-                            >
-                                <Plus />
-                            </MessageAction>
-                            <MessageAction
-                                label={t("history.title")}
-                                onClick={() => setShowHistory(true)}
-                            >
-                                <History />
-                            </MessageAction>
-                            <Link
-                                href="/polar"
-                                aria-label={t("actions.openPage")}
-                                title={t("actions.openPage")}
-                                className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-card-hover hover:text-foreground"
-                            >
-                                <Maximize2 className="h-3.5 w-3.5" />
-                            </Link>
-                            <MessageAction label={t("actions.close")} onClick={() => onClose?.()}>
-                                <X />
-                            </MessageAction>
+                            )}
                         </>
-                    )}
-                </PolarHead>
+                        {pane ? null : fullPage ? (
+                            !wide || collapsed ? (
+                                <MessageAction
+                                    label={chatMode ? t("actions.new") : t("code.newTask")}
+                                    onClick={startNewHere}
+                                >
+                                    <SquarePen />
+                                </MessageAction>
+                            ) : null
+                        ) : (
+                            <>
+                                <MessageAction
+                                    label={chatMode ? t("actions.new") : t("code.newTask")}
+                                    onClick={startNewHere}
+                                >
+                                    <Plus />
+                                </MessageAction>
+                                <MessageAction
+                                    label={t("history.title")}
+                                    onClick={() => setShowHistory(true)}
+                                >
+                                    <History />
+                                </MessageAction>
+                                <Link
+                                    href="/polar"
+                                    aria-label={t("actions.openPage")}
+                                    title={t("actions.openPage")}
+                                    className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-card-hover hover:text-foreground"
+                                >
+                                    <Maximize2 className="h-3.5 w-3.5" />
+                                </Link>
+                                <MessageAction label={t("actions.close")} onClick={() => onClose?.()}>
+                                    <X />
+                                </MessageAction>
+                            </>
+                        )}
+                    </PolarHead>
+                )}
 
                 {/* Chat stays mounted under Code, so a draft or an answer on its
                     way is still there when the switch goes back. */}
@@ -3363,6 +3407,8 @@ export function PolarChat({
                                 if (answered) askTitle(id);
                             }}
                         />
+                    ) : barState.compact ? (
+                        <div className="min-w-0 shrink-0 p-2">{composer}</div>
                     ) : welcome ? (
                         <PolarWelcome
                             avatar={<PolarAvatar state={avatarState} size={64} />}
@@ -3395,6 +3441,16 @@ export function PolarChat({
                                         canCompact={canCompact}
                                         onCompact={() => void compact(null, false)}
                                     />
+                                    {bar ? null : (
+                                        <ComputerCard
+                                            parts={barState.parts}
+                                            threadId={threadId}
+                                            busy={busy}
+                                            waiting={!!waitingApproval}
+                                            onStopAnswer={stopTurn}
+                                            onHandBack={(text) => void sendWithRoom({ text })}
+                                        />
+                                    )}
                                     {composer}
                                 </>
                             }
@@ -3869,6 +3925,11 @@ function MessageView({
                 : t(`${group}.${repo.kind}`, { repo: repo.repo, path: repo.detail });
         }
         if (name === SIGN_IN_TOOL) return t(done ? "web.signedInStep" : "web.signingInStep");
+        const computer = computerStepOf(name, input);
+        if (computer) {
+            const target = computer.target || t("computer.thisComputer");
+            return t(`computer.steps.${computer.kind}.${done ? "done" : "running"}`, { target });
+        }
         const browser = browserStepOf(name, input);
         if (browser) {
             // The element it acted on, else the site it was on (`step-words.ts`).
@@ -4341,7 +4402,8 @@ function MessageView({
                                     (name !== "polar_remember" &&
                                         name !== "polar_update_memory" &&
                                         !isWebTool(name) &&
-                                        !isBrowserTool(name))
+                                        !isBrowserTool(name) &&
+                                        !isComputerTool(name))
                                 }
                                 input={tool.input}
                                 tool={
