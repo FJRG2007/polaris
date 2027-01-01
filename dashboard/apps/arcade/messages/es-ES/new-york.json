@@ -246,11 +246,11 @@
     },
     "hudEditor": {
         "help": "Arrastra cualquier parte del HUD para moverla",
-        "reset": "Restablecer",
+        "reset": "Reponer",
         "done": "Listo"
     },
     "menu": {
-        "hud": "Mover el HUD",
+        "hud": "Mover HUD",
         "toolbar": "Usar la barra",
         "title": "En pausa",
         "resume": "Seguir",
@@ -381,9 +381,9 @@
         },
         "round": "Ronda {round}",
         "drop": {
-            "bus": "Salta para lanzarte",
+            "bus": "Salta ya",
             "fall": "Salta otra vez para abrir el paracaídas",
-            "glide": "Dirígete para aterrizar"
+            "glide": "Apunta y aterriza"
         },
         "zoneNext": "El círculo se cierra en {time}",
         "zoneClosing": "Círculo cerrándose {time}",
@@ -418,9 +418,9 @@
         },
         "games": {
             "ctf": "Captura la bandera",
-            "gun": "Juego de armas",
+            "gun": "Escalada",
             "tdm": "Combate por equipos",
-            "ffa": "Todos contra todos",
+            "ffa": "Sin equipos",
             "koth": "Rey de la colina",
             "elim": "Eliminación"
         },
