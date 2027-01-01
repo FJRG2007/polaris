@@ -117,7 +117,10 @@ jobs:
       - name: Build the CLI plr runs from
         run: test -f packages/cli/dist/polaris.mjs || npm run build -w packages/cli
 
+      # The seed goes through the app's own services, so this reads most of them.
       - name: Type-check the tour
+        env:
+          NODE_OPTIONS: --max-old-space-size=12288
         run: npx tsc --noEmit -p apps/web/test/e2e/polar-tour/tsconfig.json
 
       - uses: actions/cache@v6
