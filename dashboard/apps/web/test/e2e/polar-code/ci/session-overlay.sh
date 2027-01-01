@@ -9,8 +9,8 @@ mkdir -p "$dir"
 printf '{"env":{"ANTHROPIC_BASE_URL":"http://%s:4010","CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC":"1","DISABLE_AUTOUPDATER":"1"}}\n' \
   "$E2E_GATEWAY" > "$dir/managed-settings.json"
 printf 'openai_base_url = "http://%s:4010/v1"\n' "$E2E_GATEWAY" > "$dir/managed_config.toml"
-printf 'FROM %s\nCOPY managed-settings.json /etc/claude-code/managed-settings.json\nCOPY managed_config.toml /etc/codex/managed_config.toml\nENV ANTHROPIC_BASE_URL=http://%s:4010\nENV OPENAI_BASE_URL=http://%s:4010/v1\n' \
-  "$SESSION_IMAGE" "$E2E_GATEWAY" "$E2E_GATEWAY" > "$dir/Dockerfile"
+printf 'FROM %s\nCOPY managed-settings.json /etc/claude-code/managed-settings.json\nCOPY managed_config.toml /etc/codex/managed_config.toml\nENV ANTHROPIC_BASE_URL=http://%s:4010\nENV OPENAI_BASE_URL=http://%s:4010/v1\nENV GOOGLE_GEMINI_BASE_URL=http://%s:4020\n' \
+  "$SESSION_IMAGE" "$E2E_GATEWAY" "$E2E_GATEWAY" "$E2E_GATEWAY" > "$dir/Dockerfile"
 cat "$dir/managed-settings.json" "$dir/managed_config.toml"
 docker build -t "$SESSION_IMAGE" "$dir"
 # The dashboard refreshes the session image from the registry behind

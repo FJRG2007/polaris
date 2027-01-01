@@ -350,7 +350,10 @@ createServer(async (req, res) => {
     let wire = "chat";
     try {
         if (url.pathname === "/_e2e/refusals") return json(res, 200, refusals);
-        const [, host = "", path = ""] = /^\/_to\/([^/]+)(\/.*)?$/.exec(url.pathname) ?? [];
+        // A tool in a session machine calls this address itself, with no `_to`:
+        // only Gemini CLI does.
+        const [, host = "generativelanguage.googleapis.com", path = url.pathname] =
+            /^\/_to\/([^/]+)(\/.*)?$/.exec(url.pathname) ?? [];
         const chunks = [];
         for await (const piece of req) chunks.push(piece);
         const raw = Buffer.concat(chunks).toString("utf8");
