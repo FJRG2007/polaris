@@ -2,7 +2,7 @@
 
 /** "Publish as a site" under an answer: what to make of it, then the draft. */
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Globe } from "lucide-react";
 import { SiteDialog } from "./site-dialog";
 import { siteRefusalKey } from "./site-parts";
@@ -21,7 +21,14 @@ import {
     useToast
 } from "@polaris/ui";
 
-export function PublishSiteAction({ source }: { source: string }) {
+export function PublishSiteAction({
+    source,
+    children
+}: {
+    source: string;
+    /** Draws its own trigger, given the way to open the question. */
+    children?: (ask: () => void) => ReactNode;
+}) {
     const t = useTranslations("polar");
     const toast = useToast();
     const [asking, setAsking] = useState(false);
@@ -55,9 +62,13 @@ export function PublishSiteAction({ source }: { source: string }) {
 
     return (
         <>
-            <MessageAction label={t("sites.publishAs")} onClick={ask}>
-                <Globe />
-            </MessageAction>
+            {children ? (
+                children(ask)
+            ) : (
+                <MessageAction label={t("sites.publishAs")} onClick={ask}>
+                    <Globe />
+                </MessageAction>
+            )}
             {asking ? (
                 <Dialog open onOpenChange={(open) => (open ? undefined : setAsking(false))}>
                     <DialogContent className="max-w-md">
