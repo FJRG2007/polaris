@@ -67,7 +67,7 @@ export function rowTone(
 ): "danger" | "primary" | "warning" | "neutral" {
     if (row.failed) return "danger";
     if (row.paused) return "neutral";
-    if (row.state === "waiting" || row.state === "idle") return "warning";
+    if (row.state === "waiting") return "warning";
     return row.live ? "primary" : "neutral";
 }
 

@@ -76,7 +76,7 @@
             "starting": "Starting",
             "working": "Working",
             "waiting": "Needs you",
-            "idle": "Waiting for you",
+            "idle": "Ready",
             "stopped": "Stopped",
             "failed": "Failed"
         },

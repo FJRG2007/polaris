@@ -2827,6 +2827,7 @@
     },
     "goal": {
         "state": {
+            "ready": "Lista",
             "active": "Trabajando en el objetivo",
             "idle": "Objetivo en pausa: sin avances en los últimos turnos",
             "unchecked": "Objetivo en pausa: la comprobación no respondió",
@@ -3214,7 +3215,7 @@
         "title": "Polar pregunta",
         "chip": "Hizo una pregunta",
         "chipMany": "Hizo {count} preguntas",
-        "waiting": "Esperando tu respuesta",
+        "waiting": "Te necesita",
         "skipped": "Omitida",
         "unanswered": "Sin respuesta"
     },
@@ -3298,9 +3299,9 @@
             "approved": "Aprobada",
             "mergeable": "Fusionable",
             "merged": "Fusionada",
-            "needs_input": "Te espera",
+            "needs_input": "Te necesita",
             "exited": "Salió",
-            "idle": "Parada",
+            "idle": "Lista",
             "terminated": "Acabada",
             "no_signal": "Sin señal"
         }
@@ -5784,12 +5785,12 @@
             "manual": "Mi orden"
         },
         "state": {
-            "working": "En curso",
-            "asking": "Te espera",
-            "failed": "Falló",
+            "working": "Trabajando",
+            "asking": "Te necesita",
+            "failed": "Fallida",
             "unread": "Terminada, sin ver",
             "done": "Lista",
-            "off": "Parada",
+            "off": "Detenida",
             "queued": "Esperando un hueco libre",
             "asleep": "Dormida"
         },
@@ -6022,10 +6023,10 @@
         },
         "sortBy": "Ordenar",
         "status": {
-            "needs": "Te necesitan",
+            "needs": "Te necesita",
             "working": "En curso",
             "unread": "Terminadas sin ver",
-            "ready": "Listas",
+            "ready": "Lista",
             "ended": "Cerradas"
         },
         "hideEnded": "Ocultar las cerradas",

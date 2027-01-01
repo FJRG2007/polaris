@@ -39,6 +39,12 @@ const DOT: Record<shape.LiveSessionState, string> = {
     finished: "bg-foreground-subtle"
 };
 
+/** One between turns is ready, as it reads everywhere else; finished is one
+ *  nobody can tell anything more. */
+function stateWord(row: shape.LiveRow): shape.LiveRow["state"] | "ready" {
+    return row.state === "finished" && row.live ? "ready" : row.state;
+}
+
 export function LiveScreen({ canRead }: { canRead: boolean }) {
     const t = useTranslations("polar");
     const [state, setState] = useState<string>(ALL);
@@ -384,7 +390,7 @@ function Row({
         >
             <span className="flex min-w-0 items-center gap-2">
                 <span aria-hidden className={ui.cn("size-2 shrink-0 rounded-full", DOT[row.state])} />
-                <span className="sr-only">{t(`live.state.${row.state}`)}</span>
+                <span className="sr-only">{t(`live.state.${stateWord(row)}`)}</span>
                 <span className="min-w-0 flex-1 truncate text-sm font-medium" title={title}>
                     {title}
                 </span>
@@ -396,7 +402,7 @@ function Row({
                 ) : null}
             </span>
             <span className="truncate text-xs text-foreground-muted" title={doing}>
-                {doing || t(`live.state.${row.state}`)}
+                {doing || t(`live.state.${stateWord(row)}`)}
             </span>
             <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
                 <span className="min-w-0 flex-1 truncate tabular-nums" title={facts}>

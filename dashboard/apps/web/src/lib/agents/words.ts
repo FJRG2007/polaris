@@ -21,7 +21,9 @@ import {
     AGENT_SHELL_POLICY_LABELS,
     AGENT_SHELL_POLICY_NOTES,
     AGENT_TRIGGER_LABELS,
-    AGENT_TRIGGER_NOTES
+    AGENT_TRIGGER_NOTES,
+    shownSessionState,
+    type AgentSessionState
 } from "@polaris/core";
 import type { NamespaceKey, NamespaceTranslator } from "@/lib/i18n/types";
 
@@ -378,7 +380,11 @@ export function sessionStateWord(
     state: string,
     hasReported: boolean
 ): string {
-    return agentWord(t, "sessionState", state === "idle" && !hasReported ? "starting" : state);
+    return agentWord(
+        t,
+        "sessionState",
+        shownSessionState(state as AgentSessionState, hasReported)
+    );
 }
 
 /** How each event reads on a session's activity strip - its own page and Polar's

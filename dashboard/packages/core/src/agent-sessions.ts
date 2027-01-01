@@ -51,7 +51,7 @@ export const AGENT_SESSION_STATE_LABELS: Record<AgentSessionState, string> = {
     starting: "Starting",
     working: "Working",
     waiting: "Needs you",
-    idle: "Waiting for you",
+    idle: "Ready",
     stopped: "Stopped",
     failed: "Failed"
 };
@@ -380,14 +380,23 @@ export function sessionBranchName(sessionId: string, label: string): string {
     return slug ? `agent/${slug}-${short}` : `agent/${short}`;
 }
 
+/** The state a session is shown in, everywhere one is named: one that never
+ *  reported is still starting, whatever its row says. */
+export function shownSessionState(
+    state: AgentSessionState,
+    hasReported: boolean
+): AgentSessionState {
+    return state === "idle" && !hasReported ? "starting" : state;
+}
+
 /**
  * What to call a session on a screen, given whether it has ever reported.
  *
  * `idle` means "the machine is up and the agent is not mid-turn", and its label
- * is "Waiting for you" because that is what it means once an agent has actually
+ * is "Ready" because that is what it means once an agent has actually
  * been working. Before the first report it means something else entirely - the
  * container exists and nothing has been heard from inside it - and calling that
- * "Waiting for you" is the screen telling somebody the agent is done and it is
+ * "Ready" is the screen telling somebody the agent is done and it is
  * their turn, about an agent that has not started.
  *
  * That is exactly what a session stuck on its tool's own trust menu looked like,
@@ -396,8 +405,7 @@ export function sessionBranchName(sessionId: string, label: string): string {
  * rather than the state being bent to fit it.
  */
 export function sessionStateLabel(state: AgentSessionState, hasReported: boolean): string {
-    if (state === "idle" && !hasReported) return "Starting";
-    return AGENT_SESSION_STATE_LABELS[state];
+    return AGENT_SESSION_STATE_LABELS[shownSessionState(state, hasReported)];
 }
 
 /**

@@ -2827,6 +2827,7 @@
     },
     "goal": {
         "state": {
+            "ready": "Ready",
             "active": "Working toward the goal",
             "idle": "Goal paused: no progress in the last turns",
             "unchecked": "Goal paused: the check didn't answer",
@@ -3214,7 +3215,7 @@
         "title": "Polar asks you",
         "chip": "Asked a question",
         "chipMany": "Asked {count} questions",
-        "waiting": "Waiting for your answer",
+        "waiting": "Needs you",
         "skipped": "Skipped",
         "unanswered": "Not answered"
     },
@@ -3298,9 +3299,9 @@
             "approved": "Approved",
             "mergeable": "Mergeable",
             "merged": "Merged",
-            "needs_input": "Needs input",
+            "needs_input": "Needs you",
             "exited": "Exited",
-            "idle": "Idle",
+            "idle": "Ready",
             "terminated": "Ended",
             "no_signal": "No signal"
         }
@@ -5785,7 +5786,7 @@
         },
         "state": {
             "working": "Working",
-            "asking": "Waiting for you",
+            "asking": "Needs you",
             "failed": "Failed",
             "unread": "Finished, not seen yet",
             "done": "Ready",
