@@ -28,7 +28,12 @@ export async function createImages(request: Request): Promise<Response> {
     const admitted = await gatewayAdmission(caller, { perUser: true });
     if (admitted) return errorResponse(admitted, "openai");
 
-    const resolved = await resolveImageModel(caller.userId, caller.access, body.model);
+    const resolved = await resolveImageModel(
+        caller.userId,
+        caller.access,
+        body.model,
+        caller.profile?.app
+    );
     if (!resolved) {
         return errorResponse(
             compatError(

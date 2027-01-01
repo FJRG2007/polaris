@@ -1757,3 +1757,44 @@ async function resolveChain(
         onRefused: (kind) => rememberRefusal(userId, lead, kind)
     };
 }
+
+/**
+ * The plan of an app's call (`gateway/app-plan.ts`): the models it may use, in
+ * the order decided there, each on the key its connection names. Nothing else
+ * stands behind them, no fallback list and no free tier.
+ */
+export async function resolveAppModel(
+    userId: string,
+    access: PolarAccess,
+    candidates: readonly { connection: { keyId: string | null }; option: PolarModelOption }[],
+    catalogue: readonly PolarProviderOption[],
+    ask: RouteAsk
+): Promise<ResolvedModel | ModelRefusal> {
+    const targets: RouteTarget[] = candidates.slice(0, STEPS_MOST).map(({ connection, option }) => ({
+        provider: option.provider,
+        model: option.model,
+        keyId: connection.keyId,
+        reasoning: "inherit"
+    }));
+    const entries = await fallbackEntries(
+        userId,
+        targets,
+        catalogue,
+        credentialCache(userId, access),
+        ask.needs ?? NO_NEEDS
+    );
+    if (entries.length === 0) return "no_key";
+    const kept = await companyEntries(userId, entries, access);
+    if (typeof kept === "string") return kept;
+    const steps = await planSteps(kept, async () => !(await polarLimitReached(userId)));
+    const lead = kept[0]!.option.provider;
+    return {
+        ...resolvedOf(
+            steps,
+            (kind, slug, model) => rememberRefusal(userId, slug, kind, model),
+            true,
+            routeContext(userId, ask, null)
+        ),
+        onRefused: (kind) => rememberRefusal(userId, lead, kind)
+    };
+}

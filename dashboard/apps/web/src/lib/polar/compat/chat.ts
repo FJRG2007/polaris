@@ -49,6 +49,7 @@ export async function createChatCompletion(request: Request): Promise<Response> 
     const call: CompatCall = {
         caller,
         model: body.model,
+        models: body.models,
         reasoning: chatReasoning(body),
         messages: chatToModelMessages(body.messages),
         tools: chatToolsOf(body.tools),

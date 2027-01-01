@@ -48,6 +48,7 @@ export async function createResponse(request: Request): Promise<Response> {
     const call: CompatCall = {
         caller,
         model: body.model,
+        models: body.models,
         reasoning: responsesReasoning(body),
         messages: responsesToModelMessages(body),
         tools: responsesToolsOf(body.tools),

@@ -31,14 +31,34 @@ import { choiceFor, routeFor, routeReasoning, type CompatRoute } from "@/lib/pol
 import { encodeToolNames, toolNameCodec, toolNamesOf, type ToolNameCodec } from "@/lib/polar/compat/tool-names";
 import { answerUsage, polarLimitReached, recordPolarUsage, routeRecord } from "@/lib/polar/usage";
 import { isStepCount, streamText, type ModelMessage, type TextStreamPart, type ToolSet } from "ai";
-import { compatError, providerError, refusalError, type CompatError, type FailedModel } from "@/lib/polar/compat/errors";
-import { answeredBy, failedTurn, polarCatalogue, resolvePolarModel, type ResolvedModel } from "@/lib/polar/models";
+import {
+    compatError,
+    isCompatError,
+    providerError,
+    refusalError,
+    type CompatError,
+    type FailedModel
+} from "@/lib/polar/compat/errors";
+import {
+    answeredBy,
+    failedTurn,
+    polarCatalogue,
+    resolvePolarModel,
+    type ResolvedModel
+} from "@/lib/polar/models";
 import { fallbackDetailOn } from "@/lib/polar/router/detail-setting";
 import { routingHeaders } from "@/lib/polar/router/headers";
 import { apiConversation } from "@/lib/polar/router/sticky";
 import { taskTypeOf, type TaskType } from "@/lib/polar/router/scoring";
 import { sendsImages, type CallNeeds } from "@/lib/polar/router/capabilities";
-import { gatewayAdmission, profileModel, usageClient, withProfilePrompt } from "@/lib/polar/gateway/call";
+import {
+    gatewayAdmission,
+    profileModel,
+    usageClient,
+    withProfilePrompt
+} from "@/lib/polar/gateway/call";
+import { resolveAppCall } from "@/lib/polar/gateway/app-plan";
+import type { AppRules } from "@/lib/polar/gateway/app-rules";
 import { gatewaySettings } from "@/lib/polar/gateway/settings";
 import {
     CACHE_HEADER,
@@ -85,6 +105,8 @@ export interface CompatCall {
     caller: CompatCaller;
     /** The model id the client sent. */
     model: string;
+    /** Several in order, where the wire takes a list (`models`); an app's only. */
+    models?: readonly string[] | null;
     /** The effort the client asked for. */
     reasoning: SdkReasoning | undefined;
     messages: ModelMessage[];
@@ -180,6 +202,10 @@ export async function prepareCall(call: CompatCall): Promise<PreparedCall | Comp
     // The key's own limit and its client profile's monthly ceilings.
     const admitted = await gatewayAdmission(call.caller);
     if (admitted) return admitted;
+    const app = call.caller.profile?.app;
+    if (app) return prepareAppCall(call, app);
+    if (!call.model.trim())
+        return compatError("invalid_request_error", "model: is required.");
     // The deployment's own model servers route like any provider (`polarCatalogue`).
     const [routing, options] = await Promise.all([polarRouting(userId), polarCatalogue(userId, access)]);
     // A profile that pins a model runs every call on it, whatever was asked.
@@ -222,6 +248,48 @@ export async function prepareCall(call: CompatCall): Promise<PreparedCall | Comp
             "This account has reached the usage limit an administrator set for the shared model key."
         );
     }
+    return { resolved, reasoning: call.reasoning };
+}
+
+/** An app's call: its own models in its own order. */
+async function prepareAppCall(
+    call: CompatCall,
+    rules: AppRules
+): Promise<PreparedCall | CompatError> {
+    const { userId, access, profile } = call.caller;
+    const signals = signalsOf(call.messages, call.tools !== undefined);
+    const pinned = profile?.model?.trim();
+    const resolved = await resolveAppCall({
+        userId,
+        access,
+        profileId: profile!.id,
+        rules,
+        requested: pinned || (call.models?.length ? call.models : call.model),
+        needs: {
+            ...needsOf(call),
+            reasoning: call.reasoning !== undefined && call.reasoning !== "none",
+            // About four characters a token: only a window far too small is left out.
+            tokens: Math.ceil(signals.contextChars / 4)
+        },
+        ask: {
+            conversation: apiConversation(call.headers, call.messages),
+            taskType: taskTypeHeader(call.headers),
+            needs: needsOf(call),
+            surface: "api"
+        }
+    });
+    if (isCompatError(resolved)) return resolved;
+    if (resolved.credential.source === "instance" && (await polarLimitReached(userId))) {
+        return compatError(
+            "rate_limit_error",
+            "This account has reached the usage limit an administrator set for the shared model key."
+        );
+    }
+    if (rules.maxOutputTokens !== null)
+        call.maxOutputTokens = Math.min(
+            call.maxOutputTokens ?? rules.maxOutputTokens,
+            rules.maxOutputTokens
+        );
     return { resolved, reasoning: call.reasoning };
 }
 
@@ -352,26 +420,29 @@ export async function openCall(call: CompatCall, prepared: PreparedCall): Promis
     // The client profile's prompt goes first; the client cannot remove it.
     const messages = withProfilePrompt(call.caller.profile, call.messages);
     const settings = (await gatewaySettings()).cache;
-    const key = cacheEligible(settings, call.caller.cache ?? null, call.temperature)
-        ? cacheKey({
-              ownerId: call.caller.userId,
-              profileId: call.caller.profile?.id ?? null,
-              profilePrompt: call.caller.profile?.systemPrompt ?? "",
-              model: profileModel(call.caller, call.model),
-              messages: call.messages,
-              tools: call.tools,
-              toolChoice: call.toolChoice,
-              reasoning,
-              maxOutputTokens: call.maxOutputTokens,
-              temperature: call.temperature,
-              topP: call.topP,
-              topK: call.topK,
-              presencePenalty: call.presencePenalty,
-              frequencyPenalty: call.frequencyPenalty,
-              seed: call.seed,
-              stopSequences: call.stopSequences
-          })
-        : null;
+    const key =
+        !ruled && cacheEligible(settings, call.caller.cache ?? null, call.temperature)
+            ? cacheKey({
+                  ownerId: call.caller.userId,
+                  profileId: call.caller.profile?.id ?? null,
+                  // An app's rules are part of the question: changed access or
+                  // order must not be answered from before the change.
+                  profilePrompt: `${call.caller.profile?.systemPrompt ?? ""}${JSON.stringify(call.caller.profile?.app ?? "")}`,
+                  model: call.models?.join(",") || profileModel(call.caller, call.model),
+                  messages: call.messages,
+                  tools: call.tools,
+                  toolChoice: call.toolChoice,
+                  reasoning,
+                  maxOutputTokens: call.maxOutputTokens,
+                  temperature: call.temperature,
+                  topP: call.topP,
+                  topK: call.topK,
+                  presencePenalty: call.presencePenalty,
+                  frequencyPenalty: call.frequencyPenalty,
+                  seed: call.seed,
+                  stopSequences: call.stopSequences
+              })
+            : null;
     if (key) {
         const hit = responseCache(settings).get(key, call.caller.userId);
         if (hit) return replayed(call, hit);
