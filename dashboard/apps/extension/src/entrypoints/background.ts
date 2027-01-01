@@ -3534,7 +3534,18 @@ const polarBrowser = new PolarBrowser({
     vault: signInVault,
     api: browser as unknown as BrowserApi,
     link: async () => ({ origin: await reachOrigin(), token: await LINK_TOKEN.getValue() }),
-    say: (which) => say(which === "bar" ? "polar.browserBar" : "polar.stop")
+    say: (which) =>
+        say(
+            (
+                {
+                    bar: "polar.browserBar",
+                    stop: "polar.stop",
+                    take: "polar.takeOver",
+                    taken: "polar.takenBar",
+                    give: "polar.giveBack"
+                } as const
+            )[which]
+        )
 });
 
 browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
@@ -3581,7 +3592,7 @@ browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
         if (
             page &&
             !ours &&
-            request.kind !== "polarBrowserStop" &&
+            !request.kind.startsWith("polarBrowser") &&
             request.kind !== "launcherIndex" &&
             request.kind !== "launcherOpen" &&
             request.kind !== "launcherShow" &&
@@ -4343,6 +4354,22 @@ browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
                 await polarBrowser.stop();
                 return { ok: true };
 
+            case "polarBrowserTakeOver":
+            case "polarBrowserGiveBack":
+                if (page) {
+                    if (request.kind === "polarBrowserTakeOver") polarBrowser.takeOver(page.tabId);
+                    else polarBrowser.giveBack(page.tabId);
+                }
+                return { ok: true };
+
+            case "polarBrowserTyped":
+                if (page && Array.isArray(request.values))
+                    polarBrowser.typed(
+                        page.tabId,
+                        request.values.filter((value) => typeof value === "string")
+                    );
+                return { ok: true };
+
             case "startInline": {
                 // Manifest v2 has no `scripting` namespace at all, so on Firefox
                 // this is a feature the browser does not have rather than one that
@@ -5005,6 +5032,7 @@ browser.tabs.onUpdated.addListener((id, change) => {
     if (change.url) fitTabPanel(id, change.url);
     if (change.url || change.status === "complete") void badge();
     if (change.status === "complete") void freshen();
+    if (change.status === "complete") void polarBrowser.loaded(id);
 });
 /** A closed tab's waiting code step goes with it. */
 browser.tabs.onRemoved.addListener((id) => {

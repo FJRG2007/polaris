@@ -19,7 +19,16 @@ export type WriteOp =
 
 export type AgentOp =
     | WriteOp
-    | { readonly op: "banner"; readonly text: string; readonly stop: string }
+    | {
+          readonly op: "banner";
+          readonly text: string;
+          readonly stop: string;
+          readonly take: string;
+          readonly taken: string;
+          readonly give: string;
+          /** The person has the tab: the bar offers Give back. */
+          readonly held: boolean;
+      }
     | { readonly op: "unbanner" }
     | { readonly op: "snapshot"; readonly query?: string }
     | { readonly op: "read"; readonly selector?: string }

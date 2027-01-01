@@ -422,6 +422,10 @@
         }
     },
     "polar": {
+        "takeOver": "Take over",
+        "takenBar": "You have this tab",
+        "giveBack": "Give back",
+        "browserNever": "Never on this site",
         "browserForget": "Forget",
         "browserBar": "Polar is controlling this tab",
         "browserAsk": "Let Polar use {site}?",

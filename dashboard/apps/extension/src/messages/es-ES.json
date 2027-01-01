@@ -422,6 +422,10 @@
         }
     },
     "polar": {
+        "takeOver": "Tomar el control",
+        "takenBar": "Tienes esta pestaña",
+        "giveBack": "Devolver",
+        "browserNever": "Nunca en este sitio",
         "browserForget": "Olvidar",
         "browserBar": "Polar está controlando esta pestaña",
         "browserAsk": "¿Polar puede usar {site}?",
