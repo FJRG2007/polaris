@@ -20,11 +20,13 @@ export interface TransportOptions {
     headers?: Record<string, string>;
     /** A key in a web page can be read by anyone who opens it. */
     dangerouslyAllowBrowser?: boolean;
+    /** For a route that takes no key: none is required or sent. */
+    anonymous?: boolean;
 }
 
 export interface TransportRequest {
     method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-    /** Sent as JSON, unless it is a FormData or bytes. */
+    /** Sent as JSON, unless it is a FormData, a Blob, a stream or bytes. */
     body?: unknown;
     headers?: Record<string, string>;
     signal?: AbortSignal | undefined;
@@ -119,13 +121,13 @@ export class Transport {
         const address = options.baseUrl ?? env("POLARIS_URL");
         if (!address) throw new TypeError("Set baseUrl or POLARIS_URL to the address of your Polaris.");
         this.#address = resolveAddress(address);
-        this.#key = options.apiKey ?? env("POLAR_API_KEY") ?? env("POLARIS_API_KEY");
+        this.#key = options.anonymous ? undefined : (options.apiKey ?? env("POLAR_API_KEY") ?? env("POLARIS_API_KEY"));
         if (this.#key && inBrowser() && !options.dangerouslyAllowBrowser) {
             throw new PolarError(
                 "Refusing to use an API key in a browser, where every visitor can read it. Call Polaris from your server, or pass dangerouslyAllowBrowser: true."
             );
         }
-        if (!this.#key && !inBrowser() && !/\/t\/[^/]+$/.test(this.#address.base)) {
+        if (!this.#key && !options.anonymous && !inBrowser() && !/\/t\/[^/]+$/.test(this.#address.base)) {
             throw new TypeError("Set apiKey, POLAR_API_KEY or POLARIS_API_KEY.");
         }
         this.#fetch = options.fetch ?? ((input, init) => fetch(input, init));
@@ -172,7 +174,12 @@ export class Transport {
         touch();
 
         const body = request.body;
-        const raw = body instanceof Uint8Array || (typeof FormData !== "undefined" && body instanceof FormData);
+        const stream = typeof ReadableStream !== "undefined" && body instanceof ReadableStream;
+        const raw =
+            stream ||
+            body instanceof Uint8Array ||
+            (typeof Blob !== "undefined" && body instanceof Blob) ||
+            (typeof FormData !== "undefined" && body instanceof FormData);
         const headers: Record<string, string> = { ...this.#headers, ...request.headers };
         if (this.#key) headers.authorization = `Bearer ${this.#key}`;
         if (body instanceof Uint8Array) headers["content-type"] ??= "application/octet-stream";
@@ -185,6 +192,8 @@ export class Transport {
                 redirect: "manual",
                 signal: controller.signal
             };
+            // A streamed upload is only accepted half duplex.
+            if (stream) (init as RequestInit & { duplex: "half" }).duplex = "half";
             if (body !== undefined) init.body = (raw ? body : JSON.stringify(body)) as NonNullable<RequestInit["body"]>;
             const response = await this.#fetch(url, init);
             return { response, touch, release, failure };
@@ -194,7 +203,7 @@ export class Transport {
         }
     }
 
-    /** The answer to `path` (`chat/completions`), or the typed refusal. */
+    /** The answer to `path` (`chat/completions`, or `/api/...` from the origin), or the typed refusal. */
     async open(path: string, request: TransportRequest = {}): Promise<Opened> {
         const idempotent = request.idempotent ?? request.method === "GET";
         let legacy = this.#legacy;
@@ -203,7 +212,8 @@ export class Transport {
             const base = legacy ? this.#address.legacy! : this.#address.base;
             let opened: Opened;
             try {
-                opened = await this.#attempt(`${base}/${path}`, request);
+                const url = path.startsWith("/") ? base.replace(/\/api\/v1$|(\/api)?\/polar\/v1$/, "") + path : `${base}/${path}`;
+                opened = await this.#attempt(url, request);
             } catch (caught) {
                 // The request may have arrived, so only a read is sent again.
                 if (!(caught instanceof PolarUnavailableError) || !idempotent || retry >= this.#maxRetries) throw caught;
