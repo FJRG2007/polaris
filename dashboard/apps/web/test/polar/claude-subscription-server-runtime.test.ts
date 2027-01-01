@@ -41,6 +41,19 @@ describe("the server runs Claude Code the way the desktop runner does", () => {
         for (const message of messages) expect(server.mapClaudeMessage(message, a)).toEqual(desktop.mapClaudeMessage(message, b));
     });
 
+    it("reads a refused request as an error, never as the answer", () => {
+        const text = [{ type: "text", text: "Invalid API key. Please run /login" }];
+        for (const [message, code] of [
+            [{ type: "assistant", error: "authentication_failed", message: { content: text } }, "signed-out"],
+            [{ type: "assistant", error: "rate_limit", message: { content: text } }, "rate-limited"],
+            [{ type: "result", subtype: "success", is_error: true, api_error_status: 401, result: "API Error: 401" }, "signed-out"],
+            [{ type: "result", subtype: "success", is_error: true, api_error_status: 404, result: "model not found" }, "failed"]
+        ] as const) {
+            expect(server.mapClaudeMessage(message, { streamed: false })).toEqual([{ kind: "error", code }]);
+            expect(desktop.mapClaudeMessage(message, { streamed: false })).toEqual([{ kind: "error", code }]);
+        }
+    });
+
     it("names a failure with the same word and quotes history the same way", () => {
         for (const text of ["spawn claude ENOENT", "429 rate limit", "API Error: 401 Invalid bearer token", "boom"]) {
             expect(server.claudeFailureCode(new Error(text))).toBe(desktop.claudeFailureCode(new Error(text)));
