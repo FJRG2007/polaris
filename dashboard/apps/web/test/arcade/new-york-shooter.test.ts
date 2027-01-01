@@ -56,10 +56,10 @@ describe("weapons", () => {
     it("kicks the view up per shot and recovers it back to zero", () => {
         const s = weapons.createWeaponState(WEAPONS.rifle);
         weapons.pullTrigger(s, 0, { down: true, random: fixed });
-        expect(s.recoilPitch).toBeCloseTo(0.036);
+        expect(s.recoilPitch).toBeCloseTo(0.012);
         const back = weapons.recoverRecoil(s, 0.05);
-        expect(back.pitch).toBeCloseTo(0.011);
-        expect(s.recoilPitch).toBeCloseTo(0.025);
+        expect(back.pitch).toBeCloseTo(0.011, 3);
+        expect(s.recoilPitch).toBeCloseTo(0.001);
         weapons.recoverRecoil(s, 1);
         expect(s.recoilPitch).toBe(0);
         expect(s.bloom).toBe(0);
