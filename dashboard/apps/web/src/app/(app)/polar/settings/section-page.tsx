@@ -40,6 +40,7 @@ import { PolarCustomTools } from "./polar-custom-tools";
 import { PolarHooks } from "./polar-hooks";
 import { PolarEnvironments } from "./polar-environments";
 import { PolarGateway } from "./polar-gateway";
+import { workingApiUrl } from "@/lib/api-host-status";
 import { gatewaySettings } from "@/lib/polar/gateway/settings";
 import { listEnvironments } from "@/lib/agents/environments/store";
 import { actorForUser } from "@/lib/agents/environments/actor";
@@ -153,21 +154,35 @@ async function QualitySection({ userId, readOnly }: { userId: string; readOnly: 
     return <PolarQuality initial={initial} models={models} readOnly={readOnly} />;
 }
 
+/** The coding tools' connection card reads which address the API answers on. */
+async function ToolsRoutingSection() {
+    return <PolarRoutingSettings part="tools" apiHost={await workingApiUrl()} />;
+}
+
 /** The models the client setups may name, and for an administrator the
  *  deployment's options. */
 async function GatewaySection({ user }: { user: SessionUser }) {
     const access = await polarAccessFor(user.id);
     const admin = user.isAdmin && !user.viewingAs;
-    const [providers, options] = await Promise.all([
+    const [providers, options, apiHost] = await Promise.all([
         polarModelOptions(user.id, access).catch(() => []),
-        admin ? gatewaySettings() : Promise.resolve(null)
+        admin ? gatewaySettings() : Promise.resolve(null),
+        workingApiUrl()
     ]);
     const models = providers
         .flatMap((provider) =>
             provider.models.map((option) => `${option.provider}/${option.model}`)
         )
         .slice(0, 1000);
-    return <PolarGateway models={models} options={options} readOnly={Boolean(user.viewingAs)} />;
+    return (
+        <PolarGateway
+            models={models}
+            options={options}
+            apiHost={apiHost}
+            admin={admin}
+            readOnly={Boolean(user.viewingAs)}
+        />
+    );
 }
 
 /** The Code environments this person may use, once read. Secrets by name only. */
@@ -462,7 +477,9 @@ export async function SettingsSectionPage({
                             org={org}
                         />
                     </Suspense>
-                    <PolarRoutingSettings part="tools" />
+                    <Suspense fallback={<ListSkeleton />}>
+                        <ToolsRoutingSection />
+                    </Suspense>
                 </div>
             );
         case "api":

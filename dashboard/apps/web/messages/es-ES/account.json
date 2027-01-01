@@ -533,8 +533,8 @@
             "auth": "Autenticación",
             "authBody": "Envía la clave en la cabecera Authorization como token bearer. Los ejemplos usan un marcador; pon tu clave en su lugar.",
             "address": "URL base",
-            "addressOwn": "Dirección propia de la API. {dashboard} sirve las mismas rutas a lo ya integrado.",
-            "addressShared": "La API responde en la dirección del panel. Un admin puede darle una propia en Dominios.",
+            "addressOwn": "Dirección propia de la API; cada app está en /<app>/v1. Las direcciones anteriores de {dashboard} siguen.",
+            "addressShared": "Cada app está en /<app>/v1 tras ella. Un admin puede dar a la API un dominio en Dominios.",
             "changes": "Cambia datos",
             "parameters": "Parámetros",
             "body": "Cuerpo",
@@ -737,11 +737,11 @@
                 },
                 "postChatCompletions": {
                     "summary": "Chat Completions de OpenAI, respondido por Polar",
-                    "description": "Para clientes compatibles con OpenAI: la URL base es el origen más /api/v1. Necesita polar.use."
+                    "description": "Para clientes compatibles con OpenAI: la URL base es el origen más /api/polar/v1. Necesita polar.use."
                 },
                 "postResponses": {
                     "summary": "API Responses de OpenAI, respondida por Polar",
-                    "description": "Lo que habla Codex: la URL base es el origen más /api/v1. Necesita polar.use. Las respuestas no se guardan."
+                    "description": "Lo que habla Codex: la URL base es el origen más /api/polar/v1. Necesita polar.use. Las respuestas no se guardan."
                 },
                 "getModels": {
                     "summary": "Los modelos a los que llega esta clave"
