@@ -15,6 +15,7 @@ import { newDeviceRefusal } from "@/lib/device-grace";
 import { requireUser } from "@/lib/session";
 import * as store from "@/lib/polar/gateway/profiles";
 import * as apps from "@/lib/polar/gateway/app-connections";
+import type { AppConnectionChoice } from "@/lib/polar/gateway/app-rules";
 import { actingOrgId, mayManageOrgPolar } from "@/lib/polar/acting-org";
 import { gatewayCaller, type Result } from "@/lib/polar/gateway/caller";
 
@@ -33,7 +34,7 @@ export async function refreshGateway(): Promise<Result<store.GatewayView>> {
 
 /** The connections and models an app may be given: the person's own and those
  *  granted to them. */
-export async function appChoices(): Promise<Result<apps.AppConnectionChoice[]>> {
+export async function appChoices(): Promise<Result<AppConnectionChoice[]>> {
     const who = await gatewayCaller(false);
     if ("error" in who) return { ok: false, error: who.error };
     return { ok: true, value: await apps.appConnectionChoices(who.user.id) };

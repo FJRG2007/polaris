@@ -26,6 +26,7 @@
 
 import { z } from "zod";
 import type { SdkReasoning } from "@/lib/polar/routing";
+import { responsesTextSchema } from "@/lib/polar/compat/json-format";
 import { EFFORTS, type SdkToolChoice } from "@/lib/polar/compat/anthropic-request";
 import { jsonSchema, tool, type ModelMessage, type ToolResultPart, type ToolSet } from "ai";
 
@@ -104,6 +105,7 @@ export const responsesRequestSchema = z
         top_p: z.number().min(0).max(1).nullish(),
         stream: z.boolean().nullish(),
         store: z.boolean().nullish(),
+        text: responsesTextSchema.nullish(),
         previous_response_id: z.string().nullish(),
         metadata: z.record(z.unknown()).nullish()
     })

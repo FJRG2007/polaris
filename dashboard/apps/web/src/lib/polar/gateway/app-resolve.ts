@@ -151,6 +151,19 @@ export interface ResolveAppInput {
     rank?: (candidates: AppCandidate[], strategy: "cheap" | "fast" | "balanced") => AppCandidate[];
 }
 
+/**
+ * Whether an app's call is Polar's own to route: it may use every provider, in
+ * no order of its own, and the code named neither one of the app's names nor a
+ * list. The person's routing then answers it as it does any other call; an
+ * app's order over everything held would only be the catalog's.
+ */
+export function routesAsUsual(rules: AppRules, requested: string | readonly string[]): boolean {
+    if (rules.access === "chosen" || rules.strategy !== "order") return false;
+    if (typeof requested !== "string") return false;
+    const name = requested.trim().toLowerCase();
+    return !rules.aliases.some((alias) => alias.name.toLowerCase() === name);
+}
+
 export function resolveApp(input: ResolveAppInput): AppResolution {
     const { rules, catalogue, needs } = input;
     const usage = input.usage ?? NO_APP_USAGE;

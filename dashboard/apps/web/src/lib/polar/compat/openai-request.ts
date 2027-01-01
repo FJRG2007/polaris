@@ -13,6 +13,7 @@
 
 import { z } from "zod";
 import type { SdkReasoning } from "@/lib/polar/routing";
+import { chatFormatSchema } from "@/lib/polar/compat/json-format";
 import { jsonSchema, tool, type ModelMessage, type ToolSet } from "ai";
 import { EFFORTS, type SdkToolChoice } from "@/lib/polar/compat/anthropic-request";
 
@@ -97,7 +98,8 @@ export const chatRequestSchema = z
         n: z.literal(1).nullish(),
         stream: z.boolean().nullish(),
         stream_options: z.object({ include_usage: z.boolean().optional() }).passthrough().nullish(),
-        reasoning_effort: z.string().nullish()
+        reasoning_effort: z.string().nullish(),
+        response_format: chatFormatSchema.nullish()
     })
     .passthrough();
 export type ChatRequest = z.infer<typeof chatRequestSchema>;
