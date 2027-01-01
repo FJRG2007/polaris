@@ -19,9 +19,9 @@
  *
  * Deliberately pure and I/O-free: the same function runs in the co-located edge
  * guard, where there is no database to consult, and in tests, where there is nothing
- * to stub. That is also why no field needs a lookup - no geolocation, no reputation,
- * nothing that would turn a request into a network call and the firewall into
- * something that stops working when Polaris does.
+ * to stub. The country, the network and the saved lists are the same: the caller hands
+ * them in as functions over data it already holds in memory, so no test here can turn a
+ * request into a network call or stop working when Polaris does.
  */
 
 import { ipAllowed } from "./cidr.js";
@@ -52,6 +52,17 @@ export interface WafRequestFacts {
     readonly accept?: string | null;
     readonly acceptLanguage?: string | null;
     readonly acceptEncoding?: string | null;
+    readonly referer?: string | null;
+    /** One header by its lowercase name. */
+    readonly header?: (name: string) => string | null | undefined;
+    /** Two-letter country of the address, or null when it is not known. */
+    readonly country?: () => string | null | undefined;
+    /** Number of the network the address belongs to, or null when it is not known. */
+    readonly asn?: () => number | null | undefined;
+    /** Whether the address is on a saved list, or null when there is no such list. */
+    readonly onList?: (id: string) => boolean | null;
+    /** The label of the listed address it asks for, or null when it has none. */
+    readonly label?: () => string | null | undefined;
 }
 
 /** The operators that mean "none of the values match" rather than "one does". */
@@ -62,8 +73,8 @@ const NEGATIVE = new Set(["not_equals", "not_contains", "not_starts_with", "not_
  * query string are compared as sent; a hostname, a method and a user agent are not
  * case-sensitive in any way an operator would expect to have to think about.
  */
-function factFor(field: WafLeafCondition["field"], facts: WafRequestFacts): string | null {
-    switch (field) {
+function factFor(condition: WafLeafCondition, facts: WafRequestFacts): string | null {
+    switch (condition.field) {
         case "ip":
             return facts.ip ?? null;
         case "host":
@@ -76,14 +87,28 @@ function factFor(field: WafLeafCondition["field"], facts: WafRequestFacts): stri
             return facts.userAgent?.toLowerCase() ?? null;
         case "query":
             return facts.query ?? null;
+        case "referer":
+            return facts.referer?.toLowerCase() ?? null;
+        case "header":
+            return condition.name ? (facts.header?.(condition.name) ?? null) : null;
+        case "country":
+            return facts.country?.()?.toUpperCase() ?? null;
+        case "asn":
+            return facts.asn?.()?.toString() ?? null;
+        case "label":
+            return facts.label?.() ?? null;
+        case "ip_list":
+            return null;
     }
 }
 
 /** The value as it is compared, matching how the fact was normalized. */
 function normalizeValue(field: WafLeafCondition["field"], value: string): string {
     const trimmed = value.trim();
-    if (field === "host" || field === "user_agent") return trimmed.toLowerCase();
-    if (field === "method") return trimmed.toUpperCase();
+    if (field === "host" || field === "user_agent" || field === "referer" || field === "label")
+        return trimmed.toLowerCase();
+    if (field === "method" || field === "country") return trimmed.toUpperCase();
+    if (field === "asn") return trimmed.replace(/^as/i, "");
     return trimmed;
 }
 
@@ -115,7 +140,15 @@ function matchesValue(operator: WafLeafCondition["operator"], fact: string, valu
  * CIDR range, so it is matched by containment rather than by string.
  */
 function leafHolds(condition: WafLeafCondition, facts: WafRequestFacts): boolean {
-    const fact = factFor(condition.field, facts);
+    if (condition.field === "ip_list") {
+        // A list that is gone answers nothing, in either direction: "not on the list"
+        // must not start refusing everybody because somebody deleted it.
+        const answers = condition.values.map((id) => facts.onList?.(id.trim()) ?? null);
+        if (NEGATIVE.has(condition.operator)) return answers.every((on) => on === false);
+        return answers.some((on) => on === true);
+    }
+
+    const fact = factFor(condition, facts);
     if (fact === null || fact === "") return false;
 
     if (condition.field === "ip") {
@@ -162,6 +195,17 @@ function signalHolds(condition: WafSignalCondition, facts: WafRequestFacts): boo
 export function conditionHolds(condition: WafCondition, facts: WafRequestFacts): boolean {
     return treeHolds<Exclude<WafCondition, { match: unknown }>>(condition, (leaf) =>
         isWafSignalCondition(leaf) ? signalHolds(leaf, facts) : leafHolds(leaf, facts)
+    );
+}
+
+/** Every single test a rule makes, whatever its nesting. */
+export function wafLeaves(conditions: readonly WafCondition[]): WafLeafCondition[] {
+    return conditions.flatMap((condition) =>
+        "conditions" in condition
+            ? wafLeaves(condition.conditions as readonly WafCondition[])
+            : isWafSignalCondition(condition)
+              ? []
+              : [condition]
     );
 }
 
@@ -227,12 +271,19 @@ const NOTHING_SKIPPED: ReadonlySet<WafSkipComponent> = new Set();
  * remaining custom rules stops the walk as well, which is the one that reads like
  * Cloudflare's - everything below this rule is off for this request.
  */
-export function evaluateWafRules(rules: readonly WafCustomRule[], facts: WafRequestFacts): WafRuleOutcome {
+export function evaluateWafRules(
+    rules: readonly WafCustomRule[],
+    facts: WafRequestFacts,
+    /** Whether the visitor already passed the browser check. Asked only when a rule
+     *  that wants it matches, since answering costs a signature. */
+    passed: () => boolean = () => false
+): WafRuleOutcome {
     let skipped: Set<WafSkipComponent> | null = null;
     const skippedBy: string[] = [];
 
     for (const rule of rules) {
         if (!ruleMatches(rule, facts)) continue;
+        if (rule.action === "challenge" && passed()) continue;
         if (rule.action !== "skip") {
             return { verdict: { action: rule.action, rule }, skipped: skipped ?? NOTHING_SKIPPED, skippedBy };
         }

@@ -38,6 +38,14 @@ const VENDORED = "vendored diagram editor, same-origin asset and link checks";
 
 /** Path (from `dashboard/`) -> how many reads it holds and why they stay. */
 const ALLOWED: Record<string, { count: number; reason: string }> = {
+    "apps/extension/src/entrypoints/element-picker.ts": {
+        count: 1,
+        reason: "the one page a message to that same page is posted to"
+    },
+    "apps/extension/src/entrypoints/background.ts": {
+        count: 1,
+        reason: "runs inside the page a sign-in is typed on, to check it is still the same site"
+    },
     "apps/remote-desktops/src/screens/help-screen.tsx": {
         count: 1,
         reason: "the address a copied link falls back to when the app URL does not answer"

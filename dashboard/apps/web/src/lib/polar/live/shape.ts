@@ -7,7 +7,7 @@
  */
 
 import { z } from "zod";
-import { redactSecrets } from "@/lib/update-report";
+import { redactSecrets } from "@/lib/redact-secrets";
 import type { SessionTodo } from "@/lib/agents/session-asks";
 import type { SubagentNode } from "@/lib/agents/session-subagents";
 import type { BackgroundTask } from "@/lib/agents/session-background";

@@ -50,7 +50,8 @@ import {
     ASSERTION_PATHS,
     refuseSessionForEnforcedDomain,
     samlSignUpAllowed,
-    samlSsoPlugin
+    samlSsoPlugin,
+    type SsoSignedIn
 } from "./saml-sso.js";
 import { followTrustedDevice, recordTrustedDevice, type DeviceOrigin } from "./two-factor.js";
 import { refusesRememberedDevice, spendOutlivedTrustedPass } from "./security-profile.js";
@@ -792,7 +793,7 @@ function buildPlugins(
         deviceAuthorizationPlugin(),
         connectionSignInPlugin(),
         opaqueSignInPlugin(),
-        samlSsoPlugin()
+        samlSsoPlugin(options.onSsoSignedIn)
     ];
     const webauthn = passkeyPlugin(address, options.appOrigins?.() ?? [], relyingParty);
     if (webauthn) plugins.push(webauthn);
@@ -881,6 +882,13 @@ export interface AuthOptions {
         userId: string;
         ipAddress?: string | null;
     }) => Promise<void>;
+
+    /**
+     * Told about every sign-in through an identity provider, with the groups it
+     * says the person is in, before the session reaches them. Supplied by the app,
+     * which gives and takes the access those groups stand for.
+     */
+    readonly onSsoSignedIn?: SsoSignedIn;
 
     /**
      * How to send an account message. Supplied by the app, which owns the channel

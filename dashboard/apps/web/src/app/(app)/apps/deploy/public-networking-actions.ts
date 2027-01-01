@@ -76,6 +76,21 @@ export async function domainReadingsAction(
     }
 }
 
+/** Open a domain from outside, the way a visitor would. */
+export async function domainReachAction(
+    domainId: string
+): Promise<{ reach: publicNet.DomainReach } | { error: string }> {
+    const user = await requirePermission("deploy.read");
+    const id = idSchema.safeParse(domainId);
+    if (!id.success) return { error: await reply("common.invalidRequest") };
+    try {
+        const access = await requireDomainAccess(id.data, user.id, "project.read");
+        return { reach: await publicNet.domainReach(id.data, access.ownerId) };
+    } catch (caught) {
+        return refusal(caught);
+    }
+}
+
 const domainPortSchema = z.object({ domainId: idSchema, port: portSchema });
 
 /** Point one domain at a port of the service. */

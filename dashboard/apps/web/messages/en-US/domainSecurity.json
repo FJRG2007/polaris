@@ -71,7 +71,7 @@
         "applied": "{ok, plural, one {# change made} other {# changes made}}",
         "someFailed": "{failed, plural, one {# change was not made} other {# changes were not made}}: {detail}",
         "cannotOwner": "Polaris publishes these for you once this domain has a Cloudflare token (under its certificate).",
-        "cannotAdmin": "Polaris publishes these for you when the Cloudflare account connected under Integrations holds this zone.",
+        "cannotAdmin": "Polaris publishes these for you when a DNS account connected under Integrations holds this domain.",
         "noneButReports": "Nothing to change while the policy stays as it is. Add a report address above and the record change shows up here.",
         "reportTo": {
             "label": "Send DMARC reports to",
@@ -118,7 +118,7 @@
     },
     "admin": {
         "intro": "Every domain Polaris knows, checked each day for spoofing, DNS, registration and HTTPS problems. You are told when one gets worse.",
-        "empty": "Polaris does not know any domain yet. Set one up above, connect a Cloudflare account, or deploy on a domain of your own.",
+        "empty": "Polaris does not know any domain yet. Set one up above, connect a DNS account, or deploy on a domain of your own.",
         "loading": "Loading domains",
         "domain": "Domain",
         "state": "State",
@@ -127,7 +127,7 @@
         "problems": "{count, plural, =0 {No problems} one {# problem} other {# problems}}",
         "sources": {
             "instance": "This Polaris",
-            "cloudflare": "Cloudflare",
+            "cloudflare": "DNS account",
             "owner": "Brought by a user",
             "mail-server": "Mail server",
             "deploy": "Deployments"

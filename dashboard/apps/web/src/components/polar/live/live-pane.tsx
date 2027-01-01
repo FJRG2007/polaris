@@ -162,7 +162,7 @@ export function LivePane({
                                         {t("code.permission.asks", { tool: detail.permission.tool })}
                                     </p>
                                     {detail.permission.detail ? (
-                                        <p className="max-h-32 overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-muted-foreground">
+                                        <p className="max-h-32 overflow-auto overscroll-contain whitespace-pre-wrap break-words font-mono text-xs text-muted-foreground">
                                             {detail.permission.detail}
                                         </p>
                                     ) : null}
@@ -171,7 +171,7 @@ export function LivePane({
                                             <ui.Button
                                                 key={choice}
                                                 size="sm"
-                                                variant={choice === "allow" ? "default" : "outline"}
+                                                variant={choice === "allow" ? "primary" : "outline"}
                                                 className={TOUCH}
                                                 disabled={busy}
                                                 onClick={() =>

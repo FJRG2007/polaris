@@ -14,6 +14,7 @@ import { ServiceIcon, type ServiceKind } from "./deploy-view";
 import { RecycleBinButton } from "./recycle-bin";
 import { ImportSiteButton } from "./import-site";
 import { VariableGroupsButton } from "./variable-groups";
+import { deploySampleAction } from "./sample-actions";
 import { createProjectAction, deleteProjectAction } from "./actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
@@ -337,6 +338,7 @@ export function ProjectsGrid({
                             {t("projects.emptyHint")}
                         </p>
                     </div>
+                    {localReady && canCreateHere && canAddProject && <SampleAppButton />}
                 </div>
             ) : filtered.length === 0 ? (
                 <p className="py-16 text-center text-sm text-muted-foreground">
@@ -658,6 +660,49 @@ const ProjectRow = forwardRef<
         </Link>
     );
 });
+
+/** One click from an empty page to an app that opens, on its own build log. */
+function SampleAppButton() {
+    const router = useRouter();
+    const t = useTranslations("deploy");
+    const [pending, startTransition] = useTransition();
+    const [error, setError] = useState<string | null>(null);
+
+    function start() {
+        setError(null);
+        startTransition(async () => {
+            const result = await deploySampleAction().catch(() => ({
+                error: t("projects.sampleFailed")
+            }));
+            if (!("projectId" in result) || !result.projectId || !result.applicationId) {
+                setError(result.error ?? t("projects.sampleFailed"));
+                return;
+            }
+            const query = new URLSearchParams({ service: result.applicationId });
+            if (result.deploymentId) query.set("deployment", result.deploymentId);
+            router.push(`/apps/deploy/${result.projectId}?${query}`);
+        });
+    }
+
+    return (
+        <div className="relative flex flex-col items-center gap-2">
+            <Button size="sm" variant="outline" onClick={start} disabled={pending}>
+                {pending ? (
+                    <Loader2 className="size-4 animate-spin" />
+                ) : (
+                    <Rocket className="size-4" />
+                )}{" "}
+                {t("projects.sample")}
+            </Button>
+            <p className="max-w-sm text-xs text-muted-foreground">{t("projects.sampleHint")}</p>
+            {error && (
+                <p className="max-w-sm text-sm text-danger" role="alert">
+                    {error}
+                </p>
+            )}
+        </div>
+    );
+}
 
 function CreateProjectButton() {
     const router = useRouter();

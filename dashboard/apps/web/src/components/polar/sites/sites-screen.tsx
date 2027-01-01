@@ -84,7 +84,7 @@ export function SitesScreen() {
                         <li key={site.id}>
                             <button
                                 type="button"
-                                className="flex w-full min-w-0 items-center gap-3 p-3 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                className="flex w-full min-w-0 items-center gap-3 p-3 text-start hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 onClick={() => setOpen(site.id)}
                             >
                                 <Globe className="size-4 shrink-0 text-muted-foreground" aria-hidden />

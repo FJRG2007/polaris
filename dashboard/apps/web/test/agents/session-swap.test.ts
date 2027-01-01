@@ -128,7 +128,7 @@ describe("changeSessionAgent", () => {
         const { where, data } = db.updateMany.mock.calls[0]![0];
         expect(where.tokenHash).toBeTruthy();
         expect(where.tokenHash).not.toBe("token");
-        expect(data).toEqual({ ...before, todos: "DbNull" });
+        expect(data).toEqual({ ...before, todos: "DbNull", liveState: "DbNull" });
     });
 });
 

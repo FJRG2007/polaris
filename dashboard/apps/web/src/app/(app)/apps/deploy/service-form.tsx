@@ -7,6 +7,8 @@
  * only needs the form does not pull in the whole canvas.
  */
 
+import { OwnTemplates } from "./own-templates";
+import type { StackSource } from "@/lib/deploy/stack-source";
 import { ServerPicker } from "@/components/server-picker";
 import * as deployActions from "./actions";
 import { LoginOnCreate, type LoginOnCreateValue } from "./service-login";
@@ -25,7 +27,7 @@ import { Field } from "./form-field";
 
 /** Where the servers a new service can deploy to are read from. */
 export interface DeployServers {
-    readonly environmentId: string;
+    readonly environmentId?: string;
 }
 
 /**
@@ -34,7 +36,7 @@ export interface DeployServers {
  * time, scoped to the environment being deployed into - the project owner's
  * machines rather than those of whoever happens to be filling the form in.
  */
-export function useDeployServers(environmentId: string): {
+export function useDeployServers(environmentId?: string): {
     servers: DeployServers;
     serverId: string;
     setServerId: (id: string) => void;
@@ -81,11 +83,14 @@ function templateExtra(
 export function NewTemplateForm({
     environmentId,
     initialTemplateId,
+    onOwn,
     onDone
 }: {
     environmentId: string;
     /** Opens on this template rather than the list: the marketplace picked it. */
     initialTemplateId?: string;
+    /** One somebody saved was picked. Absent leaves the saved ones out. */
+    onOwn?: (source: StackSource) => void;
     onDone: () => void;
 }) {
     const t = useTranslations("deploy");
@@ -140,6 +145,13 @@ export function NewTemplateForm({
                     autoFocus
                 />
                 <div className="flex max-h-96 flex-col gap-1 overflow-y-auto overscroll-contain">
+                    {onOwn && (
+                        <OwnTemplates
+                            environmentId={environmentId}
+                            needle={needle}
+                            onOpen={onOwn}
+                        />
+                    )}
                     {shown.length === 0 && (
                         <p className="px-3 py-6 text-center text-sm text-muted-foreground">
                             {t("view.template.none")}

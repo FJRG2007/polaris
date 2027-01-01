@@ -8,6 +8,8 @@
  * take the project ids the caller already proved the reader may see.
  */
 
+import { releaseHealth, sessionReleases, type ReleaseHealth } from "@/lib/telemetry/sessions";
+import { releaseMaps } from "@/lib/telemetry/source-maps";
 import * as core from "@polaris/core";
 import * as q from "@/lib/telemetry/issue-query";
 import * as taskAccess from "@/lib/tasks/access";
@@ -209,17 +211,22 @@ export async function getEvent(projectId: string, eventId: string): Promise<(rep
     });
     if (!row) return null;
     const { issueId, ...event } = row;
-    return { ...report.detailOf(event), issueId };
+    return { ...(await report.readableDetail(projectId, event)), issueId };
 }
 
 export interface ReleaseRow {
     readonly release: string;
     readonly events: number;
     readonly lastSeen: string;
+    /** How many source maps were uploaded for it. */
+    readonly maps: number;
+    readonly health?: ReleaseHealth;
 }
 
-/** The releases a project's kept events name, most recent first. */
+/** The releases a project's kept events name, most recent first, and after them
+ *  the ones source maps were uploaded for that have reported nothing. */
 export async function listReleases(projectId: string): Promise<ReleaseRow[]> {
+    const [maps, used] = await Promise.all([releaseMaps(projectId), sessionReleases(projectId)]);
     const rows = await prisma.telemetryEvent.groupBy({
         by: ["release"],
         where: { projectId, release: { not: null } },
@@ -228,13 +235,30 @@ export async function listReleases(projectId: string): Promise<ReleaseRow[]> {
         orderBy: { _max: { at: "desc" } },
         take: 100
     });
-    return rows
+    const reported = rows
         .filter((row): row is typeof row & { release: string } => Boolean(row.release))
         .map((row) => ({
             release: row.release,
             events: row._count._all,
-            lastSeen: (row._max.at ?? new Date(0)).toISOString()
+            lastSeen: (row._max.at ?? new Date(0)).toISOString(),
+            maps: maps.get(row.release) ?? 0
         }));
+    // A release that only reported sessions, or only got maps, is listed too.
+    const listed = new Map(reported.map((row) => [row.release, row]));
+    for (const { release, lastSeen } of used) {
+        if (!listed.has(release)) {
+            listed.set(release, { release, events: 0, lastSeen: lastSeen.toISOString(), maps: maps.get(release) ?? 0 });
+        }
+    }
+    for (const [release, count] of maps) {
+        if (!listed.has(release)) listed.set(release, { release, events: 0, lastSeen: "", maps: count });
+    }
+    const all = [...listed.values()].sort((a, b) => b.lastSeen.localeCompare(a.lastSeen));
+    const health = await releaseHealth(
+        projectId,
+        all.map((row) => row.release)
+    );
+    return all.map((row) => ({ ...row, health: health.get(row.release) }));
 }
 
 export interface EnvironmentRow {
@@ -273,11 +297,14 @@ export async function hasEnvironments(projectId: string): Promise<boolean> {
 
 /** Whether a project has any release to list, without listing them. */
 export async function hasReleases(projectId: string): Promise<boolean> {
-    const row = await prisma.telemetryEvent.findFirst({
-        where: { projectId, release: { not: null } },
-        select: { id: true }
-    });
-    return row !== null;
+    const select = { projectId: true } as const;
+    const rows = await Promise.all([
+        prisma.telemetryEvent.findFirst({ where: { projectId, release: { not: null } }, select }),
+        // A release nothing has failed in, or one only its maps are here for.
+        prisma.telemetrySessionDay.findFirst({ where: { projectId }, select }),
+        prisma.telemetrySourceBundle.findFirst({ where: { projectId, release: { not: null } }, select })
+    ]);
+    return rows.some((row) => row !== null);
 }
 
 /** The issues behind a set of ids, with the project each sits in. */

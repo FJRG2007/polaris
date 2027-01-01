@@ -17,6 +17,7 @@ import { recordAudit } from "@/lib/audit-service";
 import { publishAccessChange } from "@/lib/access-live";
 import { setSetting } from "@/lib/setting-store";
 import { getTranslations } from "@/lib/i18n/request";
+import { secondPerson } from "@/lib/second-person/service";
 import { setSharingPolicy } from "@/lib/sharing-policy";
 import {
     accessRulesSchema,
@@ -205,11 +206,28 @@ export async function unbanUserAction(userId: string): Promise<{ error?: string 
     return result;
 }
 
+/** Why this waits for a second administrator, or null when it may be made now. An
+ *  administrator's own account is refused by the service itself, whoever approves. */
+async function heldFor(
+    admin: Awaited<ReturnType<typeof requireAdmin>>,
+    kind: "user.promote" | "user.demote" | "user.delete",
+    userId: string
+): Promise<{ error?: string } | null> {
+    if (userId === admin.id || !idSchema.safeParse(userId).success) return null;
+    return secondPerson(admin, kind, { userId });
+}
+
 export async function setAdminAccessAction(
     userId: string,
     isAdmin: boolean
 ): Promise<{ error?: string }> {
     const admin = await requireAdmin();
+    const held = await heldFor(
+        admin,
+        isAdmin === true ? "user.promote" : "user.demote",
+        userId
+    );
+    if (held) return held;
     const result = await setAdminAccess(admin.id, userId, isAdmin);
     // An administrator reaches every app there is, so this is the largest change
     // to a switcher there can be - and the person it happens to is looking at
@@ -324,6 +342,8 @@ export async function revokeUserDeviceSessionAction(
 
 export async function deleteUserAction(userId: string): Promise<{ error?: string }> {
     const admin = await requireAdmin();
+    const held = await heldFor(admin, "user.delete", userId);
+    if (held) return held;
     const result = await deleteUser(admin.id, userId);
     revalidatePath("/admin/users");
     return result;

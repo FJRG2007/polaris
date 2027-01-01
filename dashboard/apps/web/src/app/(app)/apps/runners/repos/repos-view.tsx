@@ -127,7 +127,7 @@ function RepoCard({ poolId, repo }: { poolId: string; repo: RunnerRepoView }) {
         // Named after the repository so a pool card can link straight to the one
         // that says why it is not being served.
         <Card id={repo.key} className="scroll-mt-20">
-            <CardHeader className="flex flex-wrap items-start justify-between gap-2">
+            <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2">
                 <div className="flex min-w-0 flex-col gap-1">
                     <CardTitle className="flex items-center gap-2">
                         <Github className="size-4 text-muted-foreground" />

@@ -11,6 +11,7 @@
  * they" and it is not this file.
  */
 
+import { symbolicate } from "@/lib/telemetry/source-maps";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 
@@ -34,6 +35,10 @@ export interface IssueRow {
 
 /** One occurrence, in full. */
 export interface EventDetail {
+    /** A built file is in the stack and no source map could read it. */
+    readonly unmapped?: boolean;
+    readonly debugIds: Readonly<Record<string, string>>;
+    readonly dist: string | null;
     readonly id: string;
     readonly eventId: string | null;
     readonly level: string;
@@ -215,6 +220,14 @@ export function detailOf(event: {
     };
 }
 
+/** An occurrence as it is read: its stack taken back through the source maps
+ *  the project holds. */
+export async function readableDetail(projectId: string, event: Parameters<typeof detailOf>[0]): Promise<EventDetail> {
+    const detail = detailOf(event);
+    const { frames, unmapped } = await symbolicate(projectId, detail);
+    return { ...detail, frames, unmapped };
+}
+
 /** One fault in full, with its most recent occurrence. */
 export async function getIssue(
     projectId: string,
@@ -284,7 +297,7 @@ export async function getIssue(
         kept,
         environments: [...new Set(spread.map((row) => row.environment).filter((row): row is string => Boolean(row)))],
         releases: [...new Set(spread.map((row) => row.release).filter((row): row is string => Boolean(row)))],
-        latest: latest ? detailOf(latest) : null
+        latest: latest ? await readableDetail(projectId, latest) : null
     };
 }
 

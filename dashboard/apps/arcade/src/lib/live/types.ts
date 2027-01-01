@@ -1,6 +1,6 @@
-/** What the two real-time games share: their names, the tick and the wire. */
+/** What the real-time games share: their names, the tick and the wire. */
 
-export const LIVE_KINDS = ["tidepool", "fireflies"] as const;
+export const LIVE_KINDS = ["tidepool", "fireflies", "snake"] as const;
 export type LiveKind = (typeof LIVE_KINDS)[number];
 
 /** Simulation steps a second, on the server and on a device alike. */
@@ -15,6 +15,6 @@ export interface LiveInput {
     readonly y?: number;
     readonly split?: boolean;
     readonly eject?: boolean;
-    /** Fireflies: 0 up, 1 left, 2 down, 3 right. */
+    /** Fireflies and ribbons: 0 up, 1 left, 2 down, 3 right. */
     readonly dir?: number;
 }

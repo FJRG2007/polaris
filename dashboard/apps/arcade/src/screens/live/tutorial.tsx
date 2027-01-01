@@ -9,7 +9,8 @@ import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogT
 
 export const TUTORIAL_STEPS = {
     tidepool: ["swim", "eat", "split", "hazards"],
-    fireflies: ["gather", "toads", "flare", "together"]
+    fireflies: ["gather", "toads", "flare", "together"],
+    snake: ["steer", "seeds", "crash", "rivals"]
 } as const;
 
 export function LiveTutorial({

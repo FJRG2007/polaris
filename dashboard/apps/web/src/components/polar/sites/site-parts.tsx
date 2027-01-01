@@ -1,8 +1,9 @@
 "use client";
 
+import type { NamespaceKey } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
-const REFUSALS: Record<string, string> = {
+const REFUSALS: Record<string, NamespaceKey<"polar">> = {
     no_model: "sites.errors.noModel",
     limit: "sites.errors.limit",
     rate_limited: "sites.errors.rateLimited",
@@ -13,7 +14,7 @@ const REFUSALS: Record<string, string> = {
     busy: "sites.errors.busy"
 };
 
-export function siteRefusalKey(error: string | undefined): string {
+export function siteRefusalKey(error: string | undefined): NamespaceKey<"polar"> {
     return (error && REFUSALS[error]) || "sites.errors.failed";
 }
 
