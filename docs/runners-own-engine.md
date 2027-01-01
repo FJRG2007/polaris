@@ -1,8 +1,8 @@
 # Running workflows without GitHub Actions
 
-Status: design. The planning half is written and tested
-(`dashboard/apps/web/src/lib/runners/engine/`). Nothing starts or executes a run,
-no screen offers it, and no repository can turn it on.
+Status: design, partly built (`dashboard/apps/web/src/lib/runners/engine/`).
+Written: planning, event intake and the kept copy of the code. Nothing starts or
+executes a run, no screen offers it, and no repository can turn it on.
 
 ## Why
 
@@ -77,9 +77,16 @@ conformance suite passing.
   of GitHub and can be late or lost, so the branches and open pull requests are
   also polled. Polling gives no changed-file list for a force push: path filters
   then let the run through, as GitHub does past its diff limits.
-- **Code.** A bare mirror per opted-in repository, fetched on every event, so a
-  run can start when GitHub serves nothing. Workflows are read from the commit
-  being run.
+- **Events kept.** `RunnerEngineEvent`, one row per repository and event
+  (`push:<ref>:<commit>`, `pull_request:<number>:<commit>`), whether a webhook
+  or a poll learned it. A push is the default branch or a tag, as in the pick
+  action. Polling reads the default branch, the newest 100 tags and the 100 most
+  recently updated open pull requests; the first look only remembers.
+- **Code.** The archive of each commit an event named (`code-store.ts`), taken
+  while GitHub answers: 200 MB each, 10 per repository, 2 GB in all, 7 days. Not
+  a git mirror: the dashboard runs no git, and `actions/checkout` asks GitHub
+  either way, so a mirror would add nothing until Polaris serves git itself.
+  Workflows are read from the commit being run.
 - **Expressions, matrix, needs, filters.** Written. Unknown functions, contexts
   and keys throw or refuse.
 - **Reusable and composite actions.** Third-party actions are fetched at their
@@ -134,11 +141,10 @@ what may run here.
 
 ## Order of work
 
-1. Planning (done): parsing, expressions, matrix, needs, trigger filters,
-   refusals.
+1. Planning, event intake and code copy (done).
 2. Spike: one pinned worker running one `run` step from a Polaris message, on a
    Docker-capable machine.
 3. Job token, logs, checks, secrets copy.
-4. Mirror, action cache, artifacts, caches.
+4. Action cache, artifacts, caches.
 5. Conformance suite against GitHub, then the per-repository switch, off by
    default.

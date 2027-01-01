@@ -21,6 +21,7 @@
 
 import { z } from "zod";
 import { recordWorkflowJob } from "@/lib/runners/runner-demand";
+import { onEngineWebhook } from "@/lib/runners/engine/intake";
 import * as runnerHistory from "@/lib/runners/history-webhook";
 import { enforcePullEvent } from "@/lib/rules/enforce";
 import { handleAgentWebhook } from "@/lib/agents/agent-webhook";
@@ -178,6 +179,10 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     if (event === "ping") return Response.json({ ok: true });
+
+    // Beside everything else these two concern: the repositories Polaris may run
+    // itself. Not awaited, and it never throws.
+    if (event === "push" || event === "pull_request") void onEngineWebhook(event, raw);
 
     // Not one the Agents app reads, so it is answered here.
     if (event === "check_run") {

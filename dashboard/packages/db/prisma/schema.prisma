@@ -26385,6 +26385,33 @@ model RunnerCiState {
     toward      String    @default("ok")
     // The value Polaris put in POLARIS_QUICK, so only its own is ever removed.
     decideLabel String?
+    // Whether Polaris takes in this repository's events to run them itself. No
+    // screen turns it on until a run can execute.
+    engine      Boolean   @default(false)
+    // What the last poll saw, ref to commit.
+    seen        Json?
+    seenAt      DateTime?
+    // When a webhook of this repository last arrived.
+    hookAt      DateTime?
+}
+
+// Something that happened in a repository, once however it was learned.
+model RunnerEngineEvent {
+    id        String   @id @default(uuid(7)) @db.Uuid
+    repoKey   String
+    key       String
+    name      String
+    ref       String
+    sha       String
+    baseRef   String?
+    number    Int?
+    action    String?
+    // webhook | poll
+    source    String
+    createdAt DateTime @default(now())
+
+    @@unique([repoKey, key])
+    @@index([createdAt])
 }
 
 // A run attempt whose artifacts were searched for test reports.

@@ -37,6 +37,7 @@ import { parseLabels } from "./runner-labels";
 import { callbackRoute, NO_CALLBACK } from "./callback-route";
 import { renewCiLeases } from "./ci-repos";
 import { watchOutages } from "./outage-watch";
+import { watchEngineEvents } from "./engine/intake";
 import { liveRunnerNames } from "./runner-service";
 import { syncPoolTargets } from "./runner-targets";
 import { storedResources } from "./resources";
@@ -109,6 +110,7 @@ export async function reconcileRunnerPools(): Promise<void> {
     // After the pass, so what each pool could reach is what gets reported.
     await renewCiLeases().catch((error) => console.error("polaris: could not report runners to GitHub:", error));
     await watchOutages().catch((error) => console.error("polaris: could not watch for outages:", error));
+    await watchEngineEvents().catch((error) => console.error("polaris: could not look for new events:", error));
 }
 
 /** What a job was registered against, from the job's own record of it. */
