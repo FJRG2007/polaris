@@ -85,6 +85,20 @@ vi.mock("@polaris/db", () => ({
                 const row = find(where);
                 if (row) Object.assign(row, data);
             },
+            updateMany: async ({
+                where,
+                data
+            }: {
+                where: { userCode?: string; status?: string };
+                data: Record<string, unknown>;
+            }) => {
+                const row = find(where);
+                if (!row || (row as { status?: string }).status !== where.status)
+                    return { count: 0 };
+                updates.push(data);
+                Object.assign(row, data);
+                return { count: 1 };
+            },
             deleteMany: async () => ({ count: 0 })
         },
         session: { findMany: async () => [] },

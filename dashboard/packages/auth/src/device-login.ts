@@ -11,6 +11,7 @@
  * free of any web framework - the caller owns cookies and responses.
  */
 
+import { prisma } from "@polaris/db";
 import type { Auth } from "./auth.js";
 import { APIError } from "better-auth/api";
 import { QR_SIGN_IN_CLIENT_ID } from "@polaris/core";
@@ -65,8 +66,6 @@ interface DeviceFlowApi {
         interval: number;
     }>;
     deviceVerify(input: { query: { user_code: string }; headers: Headers }): Promise<unknown>;
-    deviceApprove(input: { body: { userCode: string }; headers: Headers }): Promise<unknown>;
-    deviceDeny(input: { body: { userCode: string }; headers: Headers }): Promise<unknown>;
     deviceToken(input: {
         body: { grant_type: string; device_code: string; client_id: string };
         headers: Headers;
@@ -104,21 +103,32 @@ export async function claimDeviceCode(auth: Auth, userCode: string, headers: Hea
     }
 }
 
-/** Answer a claimed code. The caller has already proved who it is and that they
- *  meant it; this only records the decision. */
+/**
+ * Answer a claimed code. The caller has already proved who it is and that they
+ * meant it; this only records the decision.
+ *
+ * Written here rather than through better-auth's approve and deny, which read
+ * the code as pending and then write whatever is there by now (VULN-0074). One
+ * conditional write, so the first answer is the only one.
+ */
 export async function decideDeviceCode(
     auth: Auth,
     userCode: string,
     approve: boolean,
     headers: Headers
 ): Promise<{ error?: string }> {
-    try {
-        if (approve) await deviceFlow(auth).deviceApprove({ body: { userCode }, headers });
-        else await deviceFlow(auth).deviceDeny({ body: { userCode }, headers });
-        return {};
-    } catch (error) {
-        return { error: deviceErrorMessage(error) };
-    }
+    const session = await auth.api.getSession({ headers, query: { disableRefresh: true } });
+    if (!session) return { error: "That code is no longer valid." };
+    const { count } = await prisma.deviceCode.updateMany({
+        where: {
+            userCode,
+            userId: session.user.id,
+            status: "pending",
+            expiresAt: { gt: new Date() }
+        },
+        data: { status: approve ? "approved" : "denied" }
+    });
+    return count === 1 ? {} : { error: "That code is no longer valid." };
 }
 
 /**
@@ -200,16 +210,4 @@ function deviceErrorCode(error: unknown): string | null {
     if (!(error instanceof APIError)) return null;
     const body = error.body as { error?: unknown } | undefined;
     return typeof body?.error === "string" ? body.error : null;
-}
-
-/** What to tell somebody whose decision did not land. */
-function deviceErrorMessage(error: unknown): string {
-    switch (deviceErrorCode(error)) {
-        case "expired_token":
-            return "That code has expired. Ask for a new one on the sign-in screen.";
-        case "device_code_already_processed":
-            return "That code has already been answered.";
-        default:
-            return "That code is no longer valid.";
-    }
 }
