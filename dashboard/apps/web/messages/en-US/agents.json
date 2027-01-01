@@ -684,6 +684,23 @@
                     "notOpen": "That pull request is merged or closed. Only an open one can be linked.",
                     "taken": "Another running session has this pull request. Move it here to link it to this one."
                 }
+            },
+            "change": {
+                "ready": "Ready for review",
+                "readyWhat": "Pull request #{number} stops being a draft and reviewers are asked.",
+                "draft": "Back to draft",
+                "draftWhat": "Pull request #{number} becomes a draft and cannot be merged until it is ready again.",
+                "close": "Close",
+                "closeWhat": "Pull request #{number} is closed without merging. Its branch stays.",
+                "reopen": "Reopen",
+                "reopenWhat": "Pull request #{number} is opened again.",
+                "rerun": "Run failed checks again",
+                "rerunWhat": "The failed jobs of the latest commit of pull request #{number} run again.",
+                "errors": {
+                    "notAllowed": "Your connection is not allowed to do that.",
+                    "nothing": "There are no failed runs to repeat on this commit.",
+                    "failed": "That change did not go through."
+                }
             }
         },
         "reviewer": {

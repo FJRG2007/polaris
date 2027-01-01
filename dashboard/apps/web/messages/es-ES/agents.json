@@ -684,6 +684,23 @@
                     "notOpen": "Esa pull request está fusionada o cerrada. Solo se puede vincular una abierta.",
                     "taken": "Otra sesión en curso tiene esta pull request. Tráela aquí para vincularla a esta."
                 }
+            },
+            "change": {
+                "ready": "Lista para revisar",
+                "readyWhat": "La pull request n.º {number} deja de ser borrador y se pide revisión.",
+                "draft": "Volver a borrador",
+                "draftWhat": "La pull request n.º {number} pasa a borrador y no se podrá fusionar hasta que esté lista.",
+                "close": "Cerrar",
+                "closeWhat": "La pull request n.º {number} se cierra sin fusionar. Su rama se conserva.",
+                "reopen": "Reabrir",
+                "reopenWhat": "La pull request n.º {number} se vuelve a abrir.",
+                "rerun": "Repetir comprobaciones fallidas",
+                "rerunWhat": "Se repiten los trabajos fallidos del último commit de la pull request n.º {number}.",
+                "errors": {
+                    "notAllowed": "Tu conexión no tiene permiso para hacerlo.",
+                    "nothing": "No hay ejecuciones fallidas que repetir en este commit.",
+                    "failed": "Ese cambio no se ha aplicado."
+                }
             }
         },
         "reviewer": {
