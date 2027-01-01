@@ -183,7 +183,7 @@ jobs:
           tail -100 "$E2E_ARTIFACTS_DIR/server.log" || true
 
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: ${{ !cancelled() }}
         with:
           name: polar-providers-e2e
           path: ${{ runner.temp }}/polar-providers
