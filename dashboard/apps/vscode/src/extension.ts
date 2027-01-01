@@ -1,6 +1,7 @@
 /** Polaris in the editor: Polar's chat and agent sessions. */
 
 import * as vscode from "vscode";
+import { registerUpdate } from "./update";
 import { Chat } from "./chat/chat";
 import { registerVirtualDocuments } from "./changes/virtual";
 import { registerSessionChanges } from "./changes/session-changes";
@@ -15,6 +16,7 @@ import { CodeSessions } from "./code/sessions";
 export function activate(context: vscode.ExtensionContext): void {
     const accounts = new Accounts(context);
     registerAuth(context, accounts);
+    registerUpdate(context, accounts);
 
     const sidebar = new Sidebar(context.extensionUri);
     const chat = new Chat(context, accounts, sidebar);

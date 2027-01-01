@@ -3104,7 +3104,15 @@
             "noAccess": "Tu cuenta no tiene permiso para usar Polar.",
             "noKeys": "Tu cuenta no puede usar claves con el permiso de Polar.",
             "checkFailed": "No se pudo comprobar qué puede usar tu cuenta.",
-            "retry": "Reintentar"
+            "retry": "Reintentar",
+            "extension": {
+                "title": "Polaris para VS Code",
+                "intro": "Recomendado. Habla con Polar y sigue a tus agentes dentro del editor, sin escribir nada en un terminal.",
+                "install": "Instalar",
+                "connect": "Conectar VS Code",
+                "version": "Versión {version}",
+                "steps": "Cuando Instalar descargue el archivo: en VS Code abre Extensiones, elige el menú ... y Instalar desde VSIX, y selecciónalo. Después pulsa Conectar VS Code."
+            }
         },
         "usage": {
             "title": "Uso por clave",

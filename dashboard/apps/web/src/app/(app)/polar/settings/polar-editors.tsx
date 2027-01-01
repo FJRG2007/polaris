@@ -13,6 +13,7 @@
 import Link from "next/link";
 import { useAppUrl } from "@/components/app-url";
 import { JsonView } from "@/components/json-view";
+import { VsCodeExtensionTile } from "./polar-vscode-tile";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { createApiKeyAction } from "@/app/(app)/account/api-keys/actions";
@@ -68,6 +69,7 @@ export function EditorsCard() {
                 <h3 className="text-sm font-medium text-foreground">{t("routing.editors.title")}</h3>
                 <p className={settingType.hint}>{t("routing.editors.intro")}</p>
             </div>
+            {access !== null && access !== "failed" && access.use ? <VsCodeExtensionTile /> : null}
             {access === null ? (
                 <Skeleton className="h-48 w-full rounded-md" data-testid="editors-skeleton" />
             ) : access === "failed" ? (

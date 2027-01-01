@@ -178,6 +178,9 @@ RUN mkdir -p /build/core-rs-runtime/scripts /build/core-rs-runtime/native /build
     && cp -r "$(node -p 'require("node:path").dirname(require.resolve("@noble/hashes/sha2.js", { paths: ["packages/core-rs"] }))')" \
         /build/core-rs-runtime/node_modules/@noble/hashes
 
+# The editor extension this instance hands out (app/api/vscode/extension).
+RUN npm run package -w @polaris/vscode -- --out ../web/vscode-extension
+
 # Bundle the deploy terminal sidecar into one self-contained CJS file. It runs as
 # a separate process alongside the Next server, outside the standalone bundle, so
 # its imports (@polaris/hostd-client, @polaris/ssh, ws) must be inlined or they
@@ -473,6 +476,7 @@ COPY --from=builder --chown=node:node /build/apps/web/.next/standalone ./
 # Static assets and public/ are not part of the traced standalone bundle.
 COPY --from=builder --chown=node:node /build/apps/web/.next/static ./apps/web/.next/static
 COPY --from=builder --chown=node:node /build/apps/web/public ./apps/web/public
+COPY --from=builder --chown=node:node /build/apps/web/vscode-extension ./apps/web/vscode-extension
 
 # The deploy terminal sidecar, bundled into a single self-contained CJS file in
 # the builder stage. server.js does not import it, so Next's output tracing omits
