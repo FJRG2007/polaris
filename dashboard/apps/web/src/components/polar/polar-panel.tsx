@@ -103,7 +103,6 @@ import {
     Image as ImageIcon
 } from "lucide-react";
 import { PublishSiteAction } from "@/components/polar/sites/publish-site-action";
-import { PublishSiteAction } from "@/components/polar/sites/publish-site-action";
 import * as polarGoal from "@/components/polar/polar-goal";
 import * as polarBtw from "@/components/polar/polar-btw";
 import * as btw from "@/lib/polar/btw";
@@ -4493,7 +4492,6 @@ function MessageView({
                         </MessageAction>
                     ) : null}
                     {!mine ? <answerActions.AnswerMarks mark={mark} onMark={onMark} /> : null}
-                    {!mine && wordsOf(message) ? <PublishSiteAction source={wordsOf(message)} /> : null}
                     {!mine && wordsOf(message) ? <PublishSiteAction source={wordsOf(message)} /> : null}
                     {!mine && speech && wordsOf(message) ? (
                         <MessageAction
