@@ -246,11 +246,11 @@
     },
     "hudEditor": {
         "help": "Arrastra cualquier parte del HUD para moverla",
-        "reset": "Restablecer",
+        "reset": "Reponer",
         "done": "Listo"
     },
     "menu": {
-        "hud": "Mover el HUD",
+        "hud": "Mover HUD",
         "toolbar": "Usar la barra",
         "title": "En pausa",
         "resume": "Seguir",
