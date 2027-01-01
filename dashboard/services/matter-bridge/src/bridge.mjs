@@ -8,7 +8,8 @@
  * - A small HTTP API for Polaris (account and password set at install): add a
  *   camera, light, plug or remote with the pairing code its own app shares,
  *   read what it can do and how it is set, send it on/off, level and color,
- *   read the presses a remote has had, and take it off this fabric again.
+ *   read the presses a remote has had, hear a device change as it happens, and
+ *   take it off this fabric again.
  * - A WebSocket per camera that speaks go2rtc's own WebRTC signalling. The relay
  *   holds the one WebRTC connection to the camera through it and re-serves it as
  *   it does every other camera, so a viewer only ever gets a Polaris address.
@@ -27,6 +28,7 @@ import {
     cameraEndpoint,
     cameraPath,
     candidateArgs,
+    changedNode,
     commissionRefusal,
     deviceCommandArgs,
     firstMid,
@@ -47,6 +49,7 @@ const REQUEST_TIMEOUT_MS = 30_000;
 const COMMISSION_TIMEOUT_MS = 180_000;
 const MAX_BODY_BYTES = 4096;
 const MAX_PRESSES = 100;
+const CHANGES_KEEPALIVE_MS = 20_000;
 
 if (PASSWORD.length < 16) {
     console.error("BRIDGE_PASSWORD is missing; refusing to start with an open API");
@@ -91,7 +94,9 @@ const server = {
     socket: /** @type {WebSocket | null} */ (null),
     ready: false,
     pending: new Map(),
-    listeners: new Set()
+    listeners: new Set(),
+    /** Told when the connection goes away, by what was hearing it. */
+    drops: new Set()
 };
 
 function connect() {
@@ -131,6 +136,7 @@ function connect() {
             resolve({ error_code: -1, details: "The Matter server went away" });
         }
         server.pending.clear();
+        for (const drop of server.drops) drop();
         setTimeout(connect, 2000);
     });
     socket.addEventListener("error", () => socket.close());
@@ -194,6 +200,30 @@ async function readJson(request) {
     } catch {
         return null;
     }
+}
+
+/**
+ * A node's changes as they happen, one JSON line each, for as long as the
+ * caller keeps the request open: `ready` first, then `changed`. An empty line
+ * now and then tells a quiet connection from a dead one. It ends when the
+ * Matter server goes away, so the caller knows it is no longer hearing.
+ */
+function streamChanges(response, nodeId) {
+    if (!server.ready) return reply(response, 503, { error: "unreachable" });
+    response.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" });
+    response.write('{"ready":true}\n');
+    const listener = (frame) => {
+        if (changedNode(frame) === nodeId) response.write('{"changed":true}\n');
+    };
+    const drop = () => response.end();
+    const keepalive = setInterval(() => response.write("\n"), CHANGES_KEEPALIVE_MS);
+    server.listeners.add(listener);
+    server.drops.add(drop);
+    response.on("close", () => {
+        clearInterval(keepalive);
+        server.listeners.delete(listener);
+        server.drops.delete(drop);
+    });
 }
 
 /**
@@ -291,6 +321,9 @@ const http = createServer(async (request, response) => {
     if (node && request.method === "GET" && node.rest === "") {
         const result = await readNode(node.nodeId);
         return reply(response, result.status, result.body);
+    }
+    if (node && request.method === "GET" && node.rest === "/changes") {
+        return streamChanges(response, node.nodeId);
     }
     if (node && request.method === "GET" && node.rest === "/events") {
         return reply(response, 200, { events: presses.get(node.nodeId) ?? [] });
