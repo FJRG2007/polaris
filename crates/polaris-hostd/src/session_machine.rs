@@ -45,7 +45,10 @@ fn valid_id(id: &str) -> bool {
 }
 
 fn valid_tag(tag: &str) -> bool {
-    tag.len() == 32 && tag.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+    tag.len() == 32
+        && tag
+            .chars()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
 }
 
 /// `key=value` pairs, refusing a repeated or unknown key.
@@ -222,11 +225,7 @@ pub fn run(socket: &std::path::Path, operation: &Operation) -> std::io::Result<(
                 return refused();
             }
             let base = described["Image"].as_str().unwrap_or_default();
-            if base.is_empty()
-                || !base
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || c == ':')
-            {
+            if base.is_empty() || !base.chars().all(|c| c.is_ascii_alphanumeric() || c == ':') {
                 return Ok((500, b"the machine's image could not be read".to_vec()));
             }
             // Without the base image's variables the scrub would blank PATH.
@@ -280,7 +279,10 @@ mod tests {
             Some(Operation::Pause("polaris-agent-1".into()))
         );
         assert_eq!(
-            parse("POST", "/containers/a1/update?millicpus=2000&memory=4294967296"),
+            parse(
+                "POST",
+                "/containers/a1/update?millicpus=2000&memory=4294967296"
+            ),
             Some(Operation::Resize {
                 container: "a1".into(),
                 millicpus: 2000,
@@ -297,11 +299,20 @@ mod tests {
             ("POST", "/containers/../pause"),
             ("POST", "/containers/a1/pause?x=1"),
             ("POST", "/containers/a1/exec"),
-            ("POST", "/containers/a1/update?millicpus=0&memory=4294967296"),
+            (
+                "POST",
+                "/containers/a1/update?millicpus=0&memory=4294967296",
+            ),
             ("POST", "/containers/a1/update?millicpus=1000&memory=1"),
-            ("POST", "/containers/a1/update?millicpus=1000&memory=4294967296&privileged=1"),
+            (
+                "POST",
+                "/containers/a1/update?millicpus=1000&memory=4294967296&privileged=1",
+            ),
             ("POST", "/commit?container=a1&tag=latest"),
-            ("POST", "/commit?container=a1&tag=0123456789abcdef0123456789abcdef&changes=x"),
+            (
+                "POST",
+                "/commit?container=a1&tag=0123456789abcdef0123456789abcdef&changes=x",
+            ),
             ("DELETE", "/images/polaris-session-saved/latest"),
             ("DELETE", "/images/node/0123456789abcdef0123456789abcdef"),
             ("GET", "/containers/a1/json"),
@@ -333,7 +344,12 @@ mod tests {
         let body = save_body(&container, &image);
         assert_eq!(
             body["Env"],
-            json!(["PATH=/usr/bin", "POLARIS_TOKEN=", "API_KEY=", "NODE_VERSION=22"])
+            json!([
+                "PATH=/usr/bin",
+                "POLARIS_TOKEN=",
+                "API_KEY=",
+                "NODE_VERSION=22"
+            ])
         );
         assert!(!body.to_string().contains("secret"));
         assert_eq!(body["Cmd"], json!(["sleep", "infinity"]));
