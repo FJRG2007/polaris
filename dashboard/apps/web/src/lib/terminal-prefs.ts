@@ -5,6 +5,7 @@
  */
 
 import { z } from "zod";
+import { TERMINAL_THEMES } from "@/lib/terminal-themes";
 
 export const TERMINAL_PREFS_KEY = "polaris:terminal-prefs";
 /** Told to every terminal on the page when a setting changes. */
@@ -28,6 +29,9 @@ const prefsSchema = z.object({
     blink: z.boolean().catch(true),
     scrollback: z.union([z.literal(1000), z.literal(5000), z.literal(20000)]).catch(5000),
     lineHeight: z.union([z.literal(1), z.literal(1.2), z.literal(1.4)]).catch(1),
+    /** The theme while the page is dark, and while it is light. */
+    themeDark: z.enum(TERMINAL_THEMES).catch("polaris"),
+    themeLight: z.enum(TERMINAL_THEMES).catch("polaris"),
     copyOnSelect: z.boolean().catch(false),
     trimCopy: z.boolean().catch(false),
     rightClickPaste: z.boolean().catch(false),

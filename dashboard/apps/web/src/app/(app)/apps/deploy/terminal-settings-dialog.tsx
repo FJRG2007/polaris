@@ -1,7 +1,9 @@
 "use client";
 
 import * as ui from "@polaris/ui";
+import { Fragment } from "react";
 import * as prefs from "@/lib/terminal-prefs";
+import { TERMINAL_THEMES, type TerminalThemeName } from "@/lib/terminal-themes";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
 const SWITCHES = [
@@ -27,7 +29,7 @@ export function TerminalSettingsDialog({
     const t = useTranslations("common");
     const row = "flex min-w-0 flex-wrap items-center justify-between gap-2";
     const choice = (
-        name: "family" | "cursor" | "scrollback" | "lineHeight",
+        name: "themeDark" | "themeLight" | "family" | "cursor" | "scrollback" | "lineHeight",
         values: readonly (string | number)[],
         label: (one: string | number) => string
     ) => (
@@ -54,6 +56,13 @@ export function TerminalSettingsDialog({
                     <ui.DialogDescription>{t("terminal.settings.hint")}</ui.DialogDescription>
                 </ui.DialogHeader>
                 <div className="flex flex-col gap-3 text-sm">
+                    {(["themeDark", "themeLight"] as const).map((name) => (
+                        <Fragment key={name}>
+                            {choice(name, TERMINAL_THEMES, (one) =>
+                                t(`terminal.settings.themes.${one as TerminalThemeName}`)
+                            )}
+                        </Fragment>
+                    ))}
                     {choice("family", prefs.TERMINAL_FAMILIES, (one) =>
                         t(`terminal.settings.families.${one}`)
                     )}

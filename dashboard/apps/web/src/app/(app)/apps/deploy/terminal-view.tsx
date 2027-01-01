@@ -30,6 +30,7 @@ import {
     AArrowDown,
     AArrowUp,
     Columns2,
+    GitFork,
     RotateCcw,
     ArrowDown,
     ArrowLeft,
@@ -55,6 +56,8 @@ import { usePolarOptional, type PolarServerBinding } from "@/components/polar/po
 import { FIND_HIGHLIGHT_LIMIT, TerminalFindBar, type TerminalSearch } from "./terminal-find-bar";
 import * as keys from "@/lib/terminal-keys";
 import * as prefsOf from "@/lib/terminal-prefs";
+import { pageIsDark, watchPageTheme } from "@/lib/page-theme";
+import { isLightTheme, terminalPalette } from "@/lib/terminal-themes";
 import { useTerminalPrefs } from "@/lib/use-terminal-prefs";
 import { TerminalSettingsDialog } from "./terminal-settings-dialog";
 import { fileRefsIn, linksIn, localAddress } from "@/lib/terminal-links";
@@ -166,6 +169,8 @@ export interface TerminalLinks {
     readonly split?: () => void;
     /** Offers the saved commands. */
     readonly commands?: () => void;
+    /** Forks the session this terminal belongs to, and opens the new one. */
+    readonly fork?: () => void;
     /** The id of the session this terminal belongs to, to be copied. */
     readonly id?: string;
 }
@@ -263,6 +268,16 @@ export function TerminalView({
     // What the mount effect reads, without opening the terminal again.
     const prefsRef = useRef(prefs);
     const { prefs: looks, change: changeLooks } = useTerminalPrefs();
+    const [dark, setDark] = useState(true);
+    useEffect(() => {
+        setDark(pageIsDark());
+        return watchPageTheme(setDark);
+    }, []);
+    const themeName = dark ? looks.themeDark : looks.themeLight;
+    const paletteRef = useRef(terminalPalette(themeName));
+    const lightRef = useRef(isLightTheme(themeName));
+    paletteRef.current = terminalPalette(themeName);
+    lightRef.current = isLightTheme(themeName);
     const looksRef = useRef(looks);
     looksRef.current = looks;
     const [settings, setSettings] = useState(false);
@@ -346,7 +361,8 @@ export function TerminalView({
                 // terminal - takes the drag as well, so text is selected with
                 // Shift held; on a Mac that key is Option, as in its terminals.
                 macOptionClickForcesSelection: true,
-                theme: { background: "#0b0e14" },
+                theme: paletteRef.current,
+                minimumContrastRatio: lightRef.current ? 4.5 : 1,
                 // The search addon draws its match highlights as decorations,
                 // which xterm only offers behind this flag.
                 allowProposedApi: true,
@@ -535,8 +551,10 @@ export function TerminalView({
         options.lineHeight = looks.lineHeight;
         options.macOptionIsMeta = looks.optionIsMeta;
         options.scrollback = looks.scrollback;
+        options.theme = terminalPalette(themeName);
+        options.minimumContrastRatio = isLightTheme(themeName) ? 4.5 : 1;
         current.resize();
-    }, [looks, readOnly]);
+    }, [looks, readOnly, themeName]);
 
     /** True when the files were taken, so the browser does nothing with them. */
     const takeFiles = (data: DataTransfer | null): boolean => {
@@ -683,7 +701,8 @@ export function TerminalView({
                 than its box - drawn over xterm's scrollbar, which then took the
                 wheel but could not be dragged. */}
             <div
-                className={`${fill ? "min-h-40 flex-1" : height} w-full min-w-0 ${phone && prefs.wide ? "overflow-x-auto overflow-y-hidden overscroll-x-contain" : "overflow-hidden"} rounded-md bg-[#0b0e14] p-2`}
+                className={`${fill ? "min-h-40 flex-1" : height} w-full min-w-0 ${phone && prefs.wide ? "overflow-x-auto overflow-y-hidden overscroll-x-contain" : "overflow-hidden"} rounded-md p-2`}
+                style={{ backgroundColor: terminalPalette(themeName).background }}
                 onDragOver={(event) => {
                     if (linkTargets?.upload && event.dataTransfer.types.includes("Files"))
                         event.preventDefault();
@@ -807,6 +826,12 @@ export function TerminalView({
                             <DropdownMenuItem onSelect={() => linksRef.current?.commands?.()}>
                                 <Zap />
                                 {t("terminal.menu.commands")}
+                            </DropdownMenuItem>
+                        ) : null}
+                        {linkTargets?.fork ? (
+                            <DropdownMenuItem onSelect={() => linksRef.current?.fork?.()}>
+                                <GitFork />
+                                {t("terminal.menu.fork")}
                             </DropdownMenuItem>
                         ) : null}
                         {linkTargets?.id ? (

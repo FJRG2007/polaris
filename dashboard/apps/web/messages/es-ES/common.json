@@ -247,7 +247,8 @@
             "smaller": "Reducir texto",
             "commands": "Comandos guardados",
             "copyId": "Copiar ID de sesión",
-            "settings": "Ajustes del terminal"
+            "settings": "Ajustes del terminal",
+            "fork": "Bifurcar sesión"
         },
         "polar": {
             "aboutSelection": "Esto es de mi terminal en {place}. ¿Qué significa y qué debo hacer?",
@@ -320,6 +321,14 @@
                 "block": "Bloque",
                 "bar": "Barra",
                 "underline": "Subrayado"
+            },
+            "themeDark": "Tema oscuro",
+            "themeLight": "Tema claro",
+            "themes": {
+                "polaris": "Polaris",
+                "black": "Negro",
+                "light": "Blanco",
+                "paper": "Papel"
             }
         }
     },
