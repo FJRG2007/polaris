@@ -4,11 +4,14 @@
 
 import { useMemo } from "react";
 import { hostUi } from "@polaris/app-host/client";
+import { createDisplayFormat } from "@polaris/core";
 import { formatMoney, formatRate, typedAmount } from "../model/money-format";
 import { detectCountry } from "../model/tax-presets";
 
-export function useHospitalityFormat() {
-    const format = hostUi.displayFormat.useDisplayFormat();
+export function useHospitalityFormat(zone?: string) {
+    const own = hostUi.displayFormat.useDisplayFormat();
+    // A venue's clock: what happens there is read in its zone, whatever zone this device is in.
+    const format = useMemo(() => (zone ? createDisplayFormat({ ...own.preferences, timeZone: zone }) : own), [own, zone]);
     return useMemo(
         () => ({
             ...format,

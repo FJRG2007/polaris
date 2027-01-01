@@ -47,6 +47,7 @@ import {
 import { FIREFOX_PACKAGE_ROUTE } from "@/lib/extension-package";
 import { signedFirefoxFile } from "@polaris/ui/account-downloads/extension-install";
 import { tvDownload, extensionDownload, tvInstallable } from "@/lib/app-releases";
+import { IosPaidInstall } from "@/components/ios-paid-install";
 import { StreamDeckSection, type ConnectedDeck } from "./streamdeck-section";
 
 export const dynamic = "force-dynamic";
@@ -138,6 +139,7 @@ export default async function DownloadsPage() {
                     <ServerQr serverUrl={serverUrl} />
                 </>
             }
+            iosPaid={<IosPaidInstall />}
             terminalFiles={<TerminalFiles repo={repo} />}
             desktopFiles={
                 <NativeAppOffer>

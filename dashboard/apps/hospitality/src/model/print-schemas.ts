@@ -105,4 +105,7 @@ export const virtualOnly = z.object({ venueId: id, virtualId: id });
 export const reassignInput = z.object({ venueId: id, from: id, to: id });
 
 /** A station order printed again: the lines that were fired, and the stations whose paper did not come out (all of them when left out). */
+export const printJobInput = z.object({ venueId: id, id });
+export const printJobsInput = z.object({ venueId: id });
+
 export const printKitchenInput = z.object({ orderId: id, lineIds: z.array(id).min(1).max(200), stations: z.array(station).min(1).max(20).optional() });

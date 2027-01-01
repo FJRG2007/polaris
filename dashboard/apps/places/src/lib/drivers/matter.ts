@@ -86,6 +86,8 @@ async function senderTo(credentials: Credentials, externalId: string) {
 
 export const matterDriver: DeviceDriver = {
     connection: MATTER,
+    polledBecause:
+        "Not built yet: Matter offers attribute subscriptions.",
 
     /** Join the device with its code the first time; afterwards prove the bridge
      *  still holds it. What is kept is where it is, never the code. */

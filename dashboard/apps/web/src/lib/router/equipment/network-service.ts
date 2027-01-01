@@ -12,6 +12,7 @@
  * Server-only.
  */
 
+import { detectedStarlinkPorts, noteStarlinkPorts } from "../starlink/detect";
 import { filterTarget } from "./ros-dns";
 import { z } from "zod";
 import type { Transport } from "./transport";
@@ -304,6 +305,9 @@ export async function applyToRouter(
             .filter((one) => one.gateway)
             .map((one) => [one.interface ?? "", one.gateway!] as const)
     );
+    const starlink = routerId
+        ? await lookForStarlink(router, routerId, wan, gateways)
+        : new Set<string>();
     // A line without a lease has no gateway to reach its probe through yet.
     const { held, unready } = takeover(
         previous.wan,
@@ -332,7 +336,7 @@ export async function applyToRouter(
         signInHost
     };
     const stateOf = (plans: AppliedPlans) => {
-        const lines = wanDesiredState(plans.wan, gateways, held, dns, { secrets });
+        const lines = wanDesiredState(plans.wan, gateways, held, dns, { secrets, starlink });
         return leaveNetworks
             ? linesOnly(lines)
             : mergeDesired(
@@ -961,7 +965,10 @@ async function applyWanIn(
         await setSetting(wanKey(stored.id), JSON.stringify(wan));
         await setSetting(pppoeKey(stored.id), sealText(JSON.stringify(passwords)));
         await setSetting(wanMakerKey(stored.id), JSON.stringify(maker));
-        await setSetting(wanRenderKey(stored.id), WAN_RENDER_VERSION);
+        await setSetting(
+            wanRenderKey(stored.id),
+            renderMark(await detectedStarlinkPorts(stored.id))
+        );
         return outcome;
     });
 }
@@ -1006,7 +1013,8 @@ export async function adoptLines(
             router.list("/interface", ["name", "comment"]),
             router.one("/ip/dns").then(dnsServersOf, () => new Set<string>())
         ]);
-        const uplinks = uplinksOf({ clients, routes, addresses, interfaces });
+        const arp = await router.list("/ip/arp").catch(() => []);
+        const uplinks = uplinksOf({ clients, routes, addresses, interfaces, arp });
         const saved = await storedWan(stored.id);
         if (!wantsAutoPlan(saved, maker, uplinks)) return null;
         const key = `${stored.id}:${uplinks
@@ -1043,6 +1051,35 @@ export async function adoptLines(
 
 const wanRenderKey = (routerId: string) => `router.wan.render.${routerId}`;
 
+/** What a router's line records were written from: a Starlink found later renders again. */
+const renderMark = (starlink: ReadonlySet<string>) =>
+    [WAN_RENDER_VERSION, ...[...starlink].sort()].join(":");
+
+const leaseGateways = (clients: readonly RosRecord[]) =>
+    new Map(
+        clients
+            .filter((one) => one.gateway)
+            .map((one) => [one.interface ?? "", one.gateway!] as const)
+    );
+
+/** Read the router's ARP table for a Starlink router behind any line's gateway. */
+async function lookForStarlink(
+    router: Pick<RouterOs, "list">,
+    routerId: string,
+    wan: WanPlan,
+    leases: ReadonlyMap<string, string>
+): Promise<ReadonlySet<string>> {
+    const gateways = new Map<string, string>();
+    for (const line of wan.lines) {
+        const gateway = line.gateway ?? leases.get(line.interface);
+        if (line.addressing !== "pppoe" && gateway) gateways.set(line.interface, gateway);
+    }
+    if (gateways.size === 0) return detectedStarlinkPorts(routerId);
+    // A table that cannot be read leaves what was found before.
+    const arp = await router.list("/ip/arp").catch(() => []);
+    return noteStarlinkPorts(routerId, gateways, arp);
+}
+
 /**
  * Brings a router already running a saved plan to what Polaris renders now, and
  * guards its access ports against loops when it runs no spanning tree. Only the
@@ -1056,9 +1093,17 @@ export async function refreshLines(
 ): Promise<void> {
     const stored = await findEquipment(routerId);
     if (stored.kind !== "routeros") return;
-    if ((await getSetting(wanRenderKey(stored.id))) === WAN_RENDER_VERSION) return;
     const saved = await storedWan(stored.id);
+    if (saved.lines.length === 0) return;
+    let starlink = await detectedStarlinkPorts(stored.id);
+    if (now - (tried.get(`starlink:${stored.id}`) ?? 0) >= AUTO_RETRY_MS) {
+        tried.set(`starlink:${stored.id}`, now);
+        const router = routerOf(stored, transport);
+        const clients = await router.list("/ip/dhcp-client");
+        starlink = await lookForStarlink(router, stored.id, saved, leaseGateways(clients));
+    }
     if (saved.lines.length < 2) return;
+    if ((await getSetting(wanRenderKey(stored.id))) === renderMark(starlink)) return;
     const key = `refresh:${stored.id}`;
     if (now - (tried.get(key) ?? 0) < AUTO_RETRY_MS) return;
     tried.set(key, now);
