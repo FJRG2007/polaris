@@ -13,6 +13,7 @@ import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { callTool } from "./tool-call";
 import { callDeckActions } from "./call-actions";
+import { agentDeckActions } from "./agent-actions";
 import { unreadTotal } from "@/lib/chat/chat-service";
 import { translatorFor } from "@/lib/i18n/translate";
 import { PRESENCE_CHOICES, type Locale, type Permission } from "@polaris/core";
@@ -53,6 +54,8 @@ export interface CoreDeckAction {
     readonly options: DeckOptionsSchema;
     readonly fields: readonly CoreDeckField[];
     readonly path?: string;
+    /** It cannot be undone: the key asks for a second press. */
+    readonly confirm?: boolean;
     readonly run?: (options: Record<string, unknown>, caller: DeckCaller) => Promise<DeckRunResult>;
     readonly read?: (options: Record<string, unknown>, caller: DeckCaller) => Promise<DeckState>;
     /** What wakes its state: the chat bus, a call's controls moving, or the
@@ -331,6 +334,7 @@ export function coreDeckActions(refused: string): readonly CoreDeckAction[] {
             fields: [{ name: "path", type: "text", required: true }],
             path: "/home"
         },
-        ...callDeckActions()
+        ...callDeckActions(),
+        ...agentDeckActions()
     ];
 }

@@ -229,13 +229,19 @@ export function AgentPage({ agentId }: { agentId: string }) {
     );
 }
 
+const ACTIVITY_FILTERS = ["all", "unread", "done", "failed", "skipped"] as const;
+
 function Activity({ agent, send }: { agent: AgentDetail; send: Send }) {
     const t = useTranslations("polar");
     const pane = usePolarPane();
     const [message, setMessage] = useState("");
     const [sending, setSending] = useState(false);
     const now = agent.runs.filter((run) => run.status === "running" || run.status === "queued");
+    const [shown, setShown] = useState<(typeof ACTIVITY_FILTERS)[number]>("all");
     const past = agent.runs.filter((run) => run.status !== "running" && run.status !== "queued");
+    const filtered = past.filter(
+        (run) => shown === "all" || (shown === "unread" ? run.unread : run.status === shown)
+    );
     const submit = async () => {
         if (!message.trim() || sending) return;
         setSending(true);
@@ -358,7 +364,26 @@ function Activity({ agent, send }: { agent: AgentDetail; send: Send }) {
                 {past.length === 0 ? (
                     <p className="text-sm text-muted-foreground">{t("alwaysOn.noHistory")}</p>
                 ) : (
-                    <ul className="divide-y divide-border">{past.map(row)}</ul>
+                    <>
+                    <div role="group" aria-label={t("alwaysOn.filter.label")} className="flex flex-wrap gap-1.5">
+                        {ACTIVITY_FILTERS.map((filter) => (
+                            <ui.Button
+                                key={filter}
+                                type="button"
+                                size="sm"
+                                variant={shown === filter ? "secondary" : "ghost"}
+                                aria-pressed={shown === filter}
+                                onClick={() => setShown(filter)}
+                            >
+                                {t(`alwaysOn.filter.${filter}`)}
+                            </ui.Button>
+                        ))}
+                    </div>
+                    {filtered.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">{t("alwaysOn.filter.none")}</p>
+                    ) : null}
+                    <ul className="divide-y divide-border">{filtered.map(row)}</ul>
+                    </>
                 )}
                 {agent.nextRunAt && !agent.paused ? (
                     <p className="mt-2 text-xs text-muted-foreground">

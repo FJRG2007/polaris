@@ -6490,6 +6490,15 @@
         }
     },
     "alwaysOn": {
+        "filter": {
+            "label": "Mostrar",
+            "all": "Todo",
+            "unread": "Nuevo",
+            "done": "Hecho",
+            "failed": "Fallido",
+            "skipped": "Omitido",
+            "none": "Nada con este filtro."
+        },
         "title": "Agentes",
         "none": "Crea un agente que trabaje mientras no estás",
         "loadFailed": "No se pudo cargar. Reintentar",
@@ -7286,6 +7295,88 @@
             "typeMore": "Escribe al menos dos letras.",
             "actionsFor": "Acciones de {name}",
             "done": "Guardar"
+        }
+    },
+    "sites": {
+        "title": "Sitios",
+        "publishAs": "Publicar como sitio",
+        "intro": "Polar convierte esta respuesta en una página. Solo tú puedes abrirla hasta que la publiques.",
+        "requestLabel": "Cómo debe verse (opcional)",
+        "requestPlaceholder": "Por ejemplo: un informe de una página con el resumen arriba",
+        "create": "Crear",
+        "cancel": "Cancelar",
+        "writing": "Escribiendo...",
+        "kind": "sitio",
+        "preview": "Vista previa",
+        "copy": "Copiar dirección",
+        "copied": "Dirección copiada",
+        "open": "Abrir",
+        "change": "Pedir un cambio",
+        "changePlaceholder": "Por ejemplo: que la tabla se lea mejor",
+        "apply": "Cambiar",
+        "who": "Quién puede abrirlo",
+        "people": "Personas",
+        "remixable": "Dejar que hagan su propia copia",
+        "confirmPublic": "Cualquiera con la dirección puede abrirlo, sin cuenta. He revisado lo que contiene.",
+        "publish": "Publicar",
+        "update": "Publicar la última versión",
+        "takeDown": "Retirar",
+        "versions": "Versiones",
+        "version": "Versión {number}",
+        "published": "Publicada",
+        "restore": "Volver a esta",
+        "visits": "{count, plural, one {# visita} other {# visitas}}",
+        "delete": "Eliminar sitio",
+        "draft": "Borrador. Solo tú puedes abrirlo.",
+        "draftShort": "Borrador",
+        "retry": "Reintentar",
+        "remix": "Hacer una copia",
+        "remixLabel": "Dirección de un sitio compartido",
+        "empty": "Todavía no hay sitios",
+        "emptyHint": "Usa Publicar como sitio debajo de cualquier respuesta.",
+        "audience": {
+            "private": "Solo yo",
+            "people": "Personas",
+            "organization": "Mi organización",
+            "public": "Cualquiera"
+        },
+        "live": {
+            "private": "Publicado. Solo tú puedes abrirlo.",
+            "people": "Publicado para las personas que elegiste.",
+            "organization": "Publicado para tu organización.",
+            "public": "Publicado. Cualquiera con la dirección puede abrirlo."
+        },
+        "errors": {
+            "load": "No se ha podido cargar.",
+            "failed": "No ha funcionado. Inténtalo de nuevo.",
+            "noModel": "Añade primero un proveedor de IA a Polar.",
+            "limit": "Has llegado a tu límite de uso.",
+            "rateLimited": "Demasiados cambios seguidos. Espera un minuto.",
+            "tooMany": "Tienes 100 sitios. Elimina uno para crear otro.",
+            "notFound": "Ese sitio no existe o no se ha compartido contigo.",
+            "notRemixable": "Su propietario no permite copias.",
+            "noDeploy": "Compartir un sitio requiere permiso para desplegar apps. Pídeselo a un administrador.",
+            "busy": "El sitio ha cambiado mientras tanto. Ábrelo de nuevo."
+        }
+    },
+    "noteAssist": {
+        "open": "Polar",
+        "change": "Pedir un cambio",
+        "write": "Escribir aquí",
+        "changePlaceholder": "Por ejemplo: más corto, en una lista",
+        "writePlaceholder": "¿Qué quieres que escriba Polar?",
+        "chat": "Hablar sobre esto",
+        "ask": "Pedir",
+        "again": "Probar otra vez",
+        "working": "Escribiendo...",
+        "keep": "Conservar",
+        "insert": "Insertar",
+        "errors": {
+            "noModel": "Añade primero un proveedor de IA a Polar.",
+            "limit": "Has llegado a tu límite de uso.",
+            "rateLimited": "Demasiadas peticiones seguidas. Espera un minuto.",
+            "failed": "No ha funcionado. Inténtalo de nuevo.",
+            "moved": "Ese texto ha cambiado mientras tanto. Selecciónalo otra vez."
         }
     }
 }

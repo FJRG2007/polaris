@@ -6490,6 +6490,15 @@
         }
     },
     "alwaysOn": {
+        "filter": {
+            "label": "Show",
+            "all": "All",
+            "unread": "New",
+            "done": "Done",
+            "failed": "Failed",
+            "skipped": "Skipped",
+            "none": "Nothing here with this filter."
+        },
         "title": "Agents",
         "none": "Make an agent that works while you are away",
         "loadFailed": "Could not load. Try again",
@@ -7286,6 +7295,88 @@
             "typeMore": "Type at least two letters.",
             "actionsFor": "Actions for {name}",
             "done": "Save name"
+        }
+    },
+    "sites": {
+        "title": "Sites",
+        "publishAs": "Publish as a site",
+        "intro": "Polar turns this answer into a page. Only you can open it until you publish it.",
+        "requestLabel": "How it should look (optional)",
+        "requestPlaceholder": "For example: a one-page report with a summary on top",
+        "create": "Create",
+        "cancel": "Cancel",
+        "writing": "Writing...",
+        "kind": "site",
+        "preview": "Preview",
+        "copy": "Copy address",
+        "copied": "Address copied",
+        "open": "Open",
+        "change": "Ask for a change",
+        "changePlaceholder": "For example: make the table easier to scan",
+        "apply": "Change",
+        "who": "Who can open it",
+        "people": "People",
+        "remixable": "Let them make their own copy",
+        "confirmPublic": "Anybody with the address can open it, without an account. I have checked what is on it.",
+        "publish": "Publish",
+        "update": "Publish latest version",
+        "takeDown": "Take down",
+        "versions": "Versions",
+        "version": "Version {number}",
+        "published": "Published",
+        "restore": "Go back to this",
+        "visits": "{count, plural, one {# visit} other {# visits}}",
+        "delete": "Delete site",
+        "draft": "Draft. Only you can open it.",
+        "draftShort": "Draft",
+        "retry": "Try again",
+        "remix": "Make a copy",
+        "remixLabel": "Address of a shared site",
+        "empty": "No sites yet",
+        "emptyHint": "Use Publish as a site under any answer.",
+        "audience": {
+            "private": "Only me",
+            "people": "People",
+            "organization": "My organization",
+            "public": "Anybody"
+        },
+        "live": {
+            "private": "Published. Only you can open it.",
+            "people": "Published for the people you chose.",
+            "organization": "Published for your organization.",
+            "public": "Published. Anybody with the address can open it."
+        },
+        "errors": {
+            "load": "This could not be loaded.",
+            "failed": "That did not work. Try again.",
+            "noModel": "Add an AI provider to Polar first.",
+            "limit": "You have reached your usage limit.",
+            "rateLimited": "Too many changes at once. Wait a minute.",
+            "tooMany": "You have 100 sites. Delete one to make another.",
+            "notFound": "That site does not exist or is not shared with you.",
+            "notRemixable": "Its owner does not allow copies.",
+            "noDeploy": "Sharing a site needs permission to deploy apps. Ask an administrator.",
+            "busy": "The site changed meanwhile. Open it again."
+        }
+    },
+    "noteAssist": {
+        "open": "Polar",
+        "change": "Ask for a change",
+        "write": "Write here",
+        "changePlaceholder": "For example: shorter, as a list",
+        "writePlaceholder": "What should Polar write?",
+        "chat": "Chat about this",
+        "ask": "Ask",
+        "again": "Try again",
+        "working": "Writing...",
+        "keep": "Keep it",
+        "insert": "Insert",
+        "errors": {
+            "noModel": "Add an AI provider to Polar first.",
+            "limit": "You have reached your usage limit.",
+            "rateLimited": "Too many requests at once. Wait a minute.",
+            "failed": "That did not work. Try again.",
+            "moved": "That text changed meanwhile. Select it again."
         }
     }
 }
