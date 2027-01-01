@@ -617,7 +617,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
-          cache: npm
+          # A gigabyte from GitHub's storage, minutes away from an own runner
+          # that installs from the registry in under one.
+          cache: ${{ runner.environment != 'self-hosted' && 'npm' || '' }}
           cache-dependency-path: dashboard/package-lock.json
 
       - run: npm ci --prefer-offline || npm ci --prefer-offline || npm ci --prefer-offline
