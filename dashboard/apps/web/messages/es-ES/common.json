@@ -240,7 +240,11 @@
             "copied": "Copiado",
             "copyFailed": "No se pudo copiar",
             "pasteBlocked": "El navegador no dejó leer el portapapeles. Pulsa Ctrl+V en el terminal.",
-            "find": "Buscar"
+            "find": "Buscar",
+            "split": "Dividir terminal",
+            "reset": "Reiniciar",
+            "larger": "Texto más grande",
+            "smaller": "Texto más pequeño"
         },
         "polar": {
             "aboutSelection": "Esto es de mi terminal en {place}. ¿Qué significa y qué debo hacer?",

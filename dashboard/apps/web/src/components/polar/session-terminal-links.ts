@@ -3,12 +3,18 @@
 /** Where the links of a session's terminal lead: its own preview and its own
  *  files, never the reader's machine. */
 
+import * as ui from "@polaris/ui";
 import { useMemo } from "react";
+import { useTranslations } from "@/components/i18n/i18n-provider";
+import { refusalOf, storedIds, UPLOAD_ERRORS, uploadFile } from "@/components/polar/polar-uploads";
 import { askPreviewPort } from "@/lib/polar/preview-port";
 import type { TabTarget } from "@/lib/polar/workbench/layout";
 import * as drafts from "@/lib/polar/workbench/file-drafts";
 import * as polls from "@/components/agents/sessions/sessions-polls";
 import type { TerminalLinks } from "@/app/(app)/apps/deploy/terminal-view";
+
+/** The most files one drop carries (`/api/polar/code/drop`). */
+const DROP_MOST = 10;
 
 type Open = (target: TabTarget, options?: { beside?: boolean }) => void;
 
@@ -30,6 +36,8 @@ function previewInTab(sessionId: string, port: number, path: string): void {
 
 /** `open` is the workbench's; without it there are no file tabs to offer. */
 export function useSessionTerminalLinks(sessionId: string, open?: Open): TerminalLinks {
+    const t = useTranslations("polar");
+    const toast = ui.useToast();
     return useMemo(
         () => ({
             local: (port, path) => {
@@ -42,8 +50,37 @@ export function useSessionTerminalLinks(sessionId: string, open?: Open): Termina
                       drafts.goToLine(drafts.fileKey(sessionId, path), line);
                       open({ kind: "file", sessionId, path }, { beside: true });
                   }
-                : undefined
+                : undefined,
+            upload: async (files) => {
+                const refused = (title: string) => {
+                    toast.show({ title });
+                    return "";
+                };
+                if (files.length > DROP_MOST)
+                    return refused(t("bench.drop.tooMany", { most: DROP_MOST }));
+                const ids: string[] = [];
+                for (const file of files) {
+                    const sent = refusalOf(file) ?? (await uploadFile(file, () => undefined));
+                    if (typeof sent === "string") {
+                        const known = UPLOAD_ERRORS.find((error) => error === sent);
+                        return refused(
+                            t(`files.errors.${known ?? "upload_failed"}`, { name: file.name })
+                        );
+                    }
+                    ids.push(...storedIds([sent]));
+                }
+                const answer = await fetch("/api/polar/code/drop", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ sessionId, attachments: ids })
+                })
+                    .then((response) => response.json())
+                    .then((body: { value?: { paths?: string[]; error?: string } }) => body.value)
+                    .catch(() => undefined);
+                if (!answer?.paths) return refused(answer?.error ?? t("bench.drop.failed"));
+                return answer.paths.map((path) => `${path} `).join("");
+            }
         }),
-        [sessionId, open]
+        [sessionId, open, t, toast]
     );
 }

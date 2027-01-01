@@ -432,7 +432,15 @@ function PreviewStart({ sessionId, command }: { sessionId: string; command: stri
 function SessionTerminal({ session }: { session: SessionView }) {
     const t = useTranslations("polar");
     const [tabs, setTabs] = useState<shellTabs.ShellTabs>(shellTabs.NO_SHELL_TABS);
-    const links = useSessionTerminalLinks(session.id, usePolarPane()?.open);
+    const plain = useSessionTerminalLinks(session.id, usePolarPane()?.open);
+    const splittable = session.place === "local" && tabs.shells.length < shellTabs.SHELL_TABS_MAX;
+    const links = useMemo(
+        () =>
+            splittable
+                ? { ...plain, split: () => setTabs(shellTabs.splitShellTab) }
+                : plain,
+        [plain, splittable]
+    );
     const canOpen = session.place === "local" && tabs.shells.length < shellTabs.SHELL_TABS_MAX;
     const tabClass = (on: boolean) =>
         ui.cn(
@@ -454,7 +462,7 @@ function SessionTerminal({ session }: { session: SessionView }) {
                         role="tab"
                         aria-selected={tabs.active === "agent"}
                         className={ui.cn("whitespace-nowrap", tabClass(tabs.active === "agent"))}
-                        onClick={() => setTabs((now) => ({ ...now, active: "agent" }))}
+                        onClick={() => setTabs((now) => shellTabs.showShellTab(now, "agent"))}
                     >
                         {t("code.shells.agent")}
                     </button>
@@ -465,7 +473,7 @@ function SessionTerminal({ session }: { session: SessionView }) {
                                 role="tab"
                                 aria-selected={tabs.active === shell}
                                 className="whitespace-nowrap"
-                                onClick={() => setTabs((now) => ({ ...now, active: shell }))}
+                                onClick={() => setTabs((now) => shellTabs.showShellTab(now, shell))}
                             >
                                 {t("code.shells.shell", { number: shell })}
                             </button>
@@ -498,9 +506,10 @@ function SessionTerminal({ session }: { session: SessionView }) {
                     </button>
                 </div>
             ) : null}
+            <div className="flex min-h-0 flex-1 flex-col gap-2 sm:flex-row">
             <div
                 className={ui.cn(
-                    "min-h-0 flex-1",
+                    "min-h-0 min-w-0 flex-1",
                     tabs.active === "agent" ? "flex flex-col" : "hidden"
                 )}
             >
@@ -515,8 +524,9 @@ function SessionTerminal({ session }: { session: SessionView }) {
                 <div
                     key={shell}
                     className={ui.cn(
-                        "min-h-0 flex-1",
-                        tabs.active === shell ? "flex flex-col" : "hidden"
+                        "min-h-0 min-w-0 flex-1",
+                        tabs.active === shell || tabs.beside === shell ? "flex flex-col" : "hidden",
+                        tabs.beside === shell && "order-last"
                     )}
                 >
                     <TerminalPanel
@@ -527,6 +537,7 @@ function SessionTerminal({ session }: { session: SessionView }) {
                     />
                 </div>
             ))}
+            </div>
         </div>
     );
 }

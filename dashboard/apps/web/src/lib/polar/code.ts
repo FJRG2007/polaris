@@ -24,6 +24,8 @@ import * as steps from "@/lib/polar/code-steps";
 import * as core from "@polaris/core";
 import { repoAgentFiles, type RepoAgentFile } from "@/lib/polar/agents/repo-agents";
 import { z } from "zod";
+import { placeAttachments } from "@/lib/agents/session-runtime";
+import { ATTACHMENTS_DIR, attachmentFileName, sessionAttachmentsFor } from "@/lib/agents/session-attachments";
 import { after } from "next/server";
 import { getTranslations } from "@/lib/i18n/request";
 import { GOAL_CONDITION_MAX, readGoal, type PolarGoal } from "@/lib/polar/goals";
@@ -1564,4 +1566,31 @@ export async function polarCodeTranscript(
               })
             : transcript.transcriptJsonl(session, thread.entries);
     return { ...transcript.transcriptFile(session, format), body };
+}
+
+const dropSchema = z.object({
+    sessionId: z.string().uuid(),
+    attachments: z.array(z.string().min(1).max(100)).min(1).max(10)
+});
+
+/** Puts files dropped on a session's terminal in its checkout and answers where. */
+export async function polarCodeDrop(
+    user: SessionUser,
+    input: unknown
+): Promise<{ paths?: string[]; error?: string }> {
+    const t = await getTranslations("polar");
+    if ((await accessOf(user)) !== "manage") return { error: t("code.noAccess") };
+    const parsed = dropSchema.safeParse(input);
+    if (!parsed.success) return { error: t("code.offline.unreadable") };
+    const session = await getSession(parsed.data.sessionId, user.id);
+    if (!session || session.place !== "local") return { error: t("bench.drop.failed") };
+    const found = await sessionAttachmentsFor(user.id, parsed.data.attachments);
+    if ("refusal" in found) return { error: t("bench.drop.failed") };
+    // Named by the upload, so a second drop never writes over the first.
+    const files = found.files.map((file) => ({
+        ...file,
+        path: `${ATTACHMENTS_DIR}/${file.id.slice(-8)}-${attachmentFileName(0, file.name)}`
+    }));
+    await placeAttachments(session, user.id, files);
+    return { paths: files.map((file) => file.path) };
 }

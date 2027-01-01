@@ -5987,7 +5987,11 @@
             "sent": "Enviado al agente"
         },
         "copyLink": "Copiar enlace",
-        "linkCopied": "Enlace copiado"
+        "linkCopied": "Enlace copiado",
+        "drop": {
+            "failed": "Los archivos no llegaron a la sesión. Reinténtalo.",
+            "tooMany": "Suelta hasta {most} archivos a la vez."
+        }
     },
     "planUsage": {
         "title": "Uso del plan",

@@ -27,6 +27,10 @@ import {
 } from "@polaris/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
+    AArrowDown,
+    AArrowUp,
+    Columns2,
+    RotateCcw,
     ArrowDown,
     ArrowLeft,
     ArrowRight,
@@ -149,6 +153,11 @@ export interface TerminalLinks {
     readonly local?: (port: number, path: string) => void;
     /** A file of the terminal's checkout, at a line. */
     readonly file?: (path: string, line: number) => void;
+    /** Takes files dropped or pasted onto the terminal and answers the text to
+     *  type for them, empty when they did not arrive. */
+    readonly upload?: (files: readonly File[]) => Promise<string>;
+    /** Opens a second shell beside this one. */
+    readonly split?: () => void;
 }
 
 /** In a tab of its own that cannot reach back into this one. */
@@ -234,6 +243,9 @@ export function TerminalView({
     const polar = usePolarOptional();
     const coarse = useCoarsePointer();
     const { layout, change } = useTerminalLayout();
+    const font = layout.font ?? keys.TERMINAL_FONT.first;
+    const fontRef = useRef(font);
+    fontRef.current = font;
     const keysShown = !readOnly && (layout.keys ?? coarse);
     const phone = usePhone();
     const inset = useKeyboardInset();
@@ -298,7 +310,7 @@ export function TerminalView({
 
             if (phoneRef.current) prefsRef.current = phoneTerm.readPrefs();
             const term = new XTerm({
-                fontSize: phoneRef.current ? prefsRef.current.font : 13,
+                fontSize: phoneRef.current ? prefsRef.current.font : fontRef.current,
                 cursorBlink: !readOnly,
                 disableStdin: readOnly,
                 scrollback: 5000,
@@ -330,7 +342,8 @@ export function TerminalView({
             const refit = (): void => {
                 try {
                     const mine = phoneRef.current ? prefsRef.current : null;
-                    if (mine && term.options.fontSize !== mine.font) term.options.fontSize = mine.font;
+                    const size = mine ? mine.font : fontRef.current;
+                    if (term.options.fontSize !== size) term.options.fontSize = size;
                     mount.style.width = "";
                     fit.fit();
                     // 80 columns kept: drawn wider than the screen and panned.
@@ -450,6 +463,20 @@ export function TerminalView({
     }, [transportKey, readOnly]);
 
     const focus = (): void => live.current?.term.focus();
+
+    useEffect(() => live.current?.resize(), [font]);
+
+    /** True when the files were taken, so the browser does nothing with them. */
+    const takeFiles = (data: DataTransfer | null): boolean => {
+        const upload = linksRef.current?.upload;
+        const files = [...(data?.files ?? [])];
+        if (readOnly || !upload || files.length === 0) return false;
+        void upload(files).then((text) => {
+            if (text) live.current?.term.paste(text);
+            focus();
+        });
+        return true;
+    };
 
     const closeFind = (): void => {
         setFinding(false);
@@ -579,6 +606,20 @@ export function TerminalView({
                 wheel but could not be dragged. */}
             <div
                 className={`${fill ? "min-h-40 flex-1" : height} w-full min-w-0 ${phone && prefs.wide ? "overflow-x-auto overflow-y-hidden overscroll-x-contain" : "overflow-hidden"} rounded-md bg-[#0b0e14] p-2`}
+                onDragOver={(event) => {
+                    if (linkTargets?.upload && event.dataTransfer.types.includes("Files"))
+                        event.preventDefault();
+                }}
+                onDrop={(event) => {
+                    if (takeFiles(event.dataTransfer)) event.preventDefault();
+                }}
+                // Ahead of xterm, which would paste nothing for a picture.
+                onPasteCapture={(event) => {
+                    if (event.clipboardData.getData("text") || !takeFiles(event.clipboardData))
+                        return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                }}
                 onContextMenu={(event) => {
                     // The terminal's own menu: Polaris's global one would see
                     // only xterm's hidden input, when the click landed on it.
@@ -647,6 +688,34 @@ export function TerminalView({
                             <Eraser />
                             {t("terminal.menu.clear")}
                         </DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => live.current?.term.reset()}>
+                            <RotateCcw />
+                            {t("terminal.menu.reset")}
+                        </DropdownMenuItem>
+                        {phone ? null : (
+                            <>
+                                <DropdownMenuItem
+                                    disabled={font >= keys.TERMINAL_FONT.max}
+                                    onSelect={() => change({ font: keys.terminalFont(font + 1) })}
+                                >
+                                    <AArrowUp />
+                                    {t("terminal.menu.larger")}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                    disabled={font <= keys.TERMINAL_FONT.min}
+                                    onSelect={() => change({ font: keys.terminalFont(font - 1) })}
+                                >
+                                    <AArrowDown />
+                                    {t("terminal.menu.smaller")}
+                                </DropdownMenuItem>
+                            </>
+                        )}
+                        {linkTargets?.split ? (
+                            <DropdownMenuItem onSelect={() => linksRef.current?.split?.()}>
+                                <Columns2 />
+                                {t("terminal.menu.split")}
+                            </DropdownMenuItem>
+                        ) : null}
                         {polar?.allowed ? (
                             <>
                                 <DropdownMenuSeparator />
