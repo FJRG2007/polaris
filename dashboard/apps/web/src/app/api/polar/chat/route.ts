@@ -26,7 +26,7 @@
  * widgets cannot take apart falls through to the model as usual.
  */
 
-import { UNRESTRICTED, allowsFeature } from "@/lib/polar/company/rules";
+import { UNRESTRICTED, siteBlocked, allowsFeature } from "@/lib/polar/company/rules";
 import { withRuleApproval } from "@/lib/polar/rules/approval";
 import { enterRuleScope } from "@/lib/polar/rules/scope";
 import { ruleStopOf } from "@/lib/polar/rules/errors";
@@ -136,7 +136,6 @@ import {
 import { polarWeatherTools } from "@/lib/polar/weather";
 import { polarRepoTools } from "@/lib/polar/code-host-tools";
 import { BROWSER_TOOL, isBrowserTool } from "@/lib/polar/browser-steps";
-import { siteBlocked } from "@/lib/polar/company/rules";
 import { blockedSitesFor } from "@/lib/polar/company/load";
 import { browserApprovalFor, polarBrowserTools } from "@/lib/polar/browser-tools";
 import { signInOffered } from "@/lib/polar/sign-in-switch";

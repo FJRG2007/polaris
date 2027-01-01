@@ -35,8 +35,37 @@ async function oldestWaiting(userId: string) {
     });
 }
 
+/**
+ * The request each deck last drew, and since when. A press answers only what
+ * its key was showing: when that one was answered elsewhere, the next in line is
+ * drawn first and never allowed by a press meant for the one before.
+ */
+const shown = new Map<string, { id: string; since: number }>();
+const SHOWN_MOST = 2_000;
+/** How long a request has to have been on the key before a press counts. */
+export const SEEN_MS = 1_500;
+
+const deckOf = (caller: DeckCaller) => `${caller.userId}:${caller.keyId ?? ""}`;
+
+function noteShown(caller: DeckCaller, id: string | null): void {
+    const deck = deckOf(caller);
+    const held = shown.get(deck);
+    if (held && held.id === id) return;
+    shown.delete(deck);
+    if (!id) return;
+    shown.set(deck, { id, since: Date.now() });
+    const oldest = shown.keys().next().value;
+    if (shown.size > SHOWN_MOST && oldest !== undefined) shown.delete(oldest);
+}
+
+function wasShown(caller: DeckCaller, id: string): boolean {
+    const held = shown.get(deckOf(caller));
+    return held?.id === id && Date.now() - held.since >= SEEN_MS;
+}
+
 async function requestState(caller: DeckCaller): Promise<DeckState> {
     const next = await oldestWaiting(caller.userId);
+    noteShown(caller, next?.id ?? null);
     return next
         ? { tone: "warn", value: next.tool, detail: next.session.title }
         : { tone: "idle" };
@@ -46,6 +75,10 @@ async function answerOldest(caller: DeckCaller, choice: "allow" | "deny"): Promi
     const t = translatorFor(caller.locale, "api");
     const next = await oldestWaiting(caller.userId);
     if (!next) return { ok: false, message: t("deck.agents.nothing") };
+    if (!wasShown(caller, next.id)) {
+        noteShown(caller, next.id);
+        return { ok: false, message: t("deck.agents.changed") };
+    }
     const outcome = await permissions.answerPermission(
         next.id,
         choice,

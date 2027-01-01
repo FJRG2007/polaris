@@ -265,10 +265,12 @@ export async function openSite(
             audience: true,
             remixable: true,
             latestVersion: true,
-            publishedVersion: true
+            publishedVersion: true,
+            owner: { select: { bannedAt: true, disabledAt: true } }
         }
     });
-    if (!site) return null;
+    // What a suspended account put online goes with it.
+    if (!site || site.owner.bannedAt || site.owner.disabledAt) return null;
     const owner = userId === site.ownerId;
     const signedIn = userId !== null;
     const invited =

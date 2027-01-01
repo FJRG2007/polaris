@@ -298,7 +298,8 @@
         "agents": {
             "waiting": "{count, plural, one {# esperando} other {# esperando}}",
             "nothing": "Ningún agente está esperando.",
-            "gone": "Esa petición ya no está abierta."
+            "gone": "Esa petición ya no está abierta.",
+            "changed": "Es otra petición. Léela y pulsa otra vez."
         },
         "actions": {
             "agents_status": "Agentes trabajando",

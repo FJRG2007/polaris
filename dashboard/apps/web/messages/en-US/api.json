@@ -298,7 +298,8 @@
         "agents": {
             "waiting": "{count, plural, one {# waiting} other {# waiting}}",
             "nothing": "No agent is waiting.",
-            "gone": "That request is no longer open."
+            "gone": "That request is no longer open.",
+            "changed": "This is another request. Read it and press again."
         },
         "actions": {
             "agents_status": "Agents working",
