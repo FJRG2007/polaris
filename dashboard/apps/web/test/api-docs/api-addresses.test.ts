@@ -6,11 +6,13 @@
 
 import { join, relative, sep } from "node:path";
 import { readdirSync, statSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DOCUMENTED_ROUTES } from "@/lib/api-docs/routes";
 import nextConfig from "../../next.config.mjs";
 import { urlTokenOf } from "@/lib/polar/compat/auth";
 import { API_ALIASES, aliasedRoute, canonicalApiPath, publicApiPath, publicApiUrl } from "@/lib/api-addresses";
+
+vi.mock("@polaris/db", () => ({ prisma: {} }));
 
 const APP = join(__dirname, "../../src/app");
 
