@@ -22,5 +22,28 @@ export async function machinesRefuseForks(owner: string, repo: string): Promise<
             if (policy.allowForks || !guarded) return false;
         }
     }
-    return true;
+    // A runner holds the rules it was started with, so one older than the rules may still accept forks.
+    const [rules, live] = await Promise.all([
+        prisma.runnerRepoConfig.findMany({
+            where: { key: { in: keys }, poolId: { in: pools.map((pool) => pool.id) } },
+            select: { poolId: true, key: true, updatedAt: true }
+        }),
+        prisma.runnerJob.findMany({
+            where: {
+                poolId: { in: pools.map((pool) => pool.id) },
+                targetOwner: owner,
+                OR: [{ targetRepo: repo }, { targetRepo: null }],
+                state: { in: ["starting", "idle"] }
+            },
+            select: { poolId: true, targetRepo: true, startedAt: true }
+        })
+    ]);
+    return !live.some((job) =>
+        rules.some(
+            (rule) =>
+                rule.poolId === job.poolId &&
+                rule.key === (job.targetRepo ? `${owner}/${job.targetRepo}` : owner) &&
+                job.startedAt <= rule.updatedAt
+        )
+    );
 }

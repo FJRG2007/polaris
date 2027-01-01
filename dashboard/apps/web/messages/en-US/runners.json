@@ -626,7 +626,7 @@
         },
         "approvals": {
             "outside": "This code comes from outside the repository, from {fork}. Approving lets its workflows run. Your machines still refuse its jobs.",
-            "forksAllowed": "A pool here accepts forks, so approving could run outside code on your machines. Turn off fork pull requests in Settings first.",
+            "forksAllowed": "A machine here may still accept forks, so approving could run outside code on it. Turn off fork pull requests in Settings, then try again in a minute.",
             "approveRun": "Approve run",
             "confirmFork": "Run code from {fork}, which is outside this repository?",
             "deployment": "Waiting for a review to deploy to {names}.",

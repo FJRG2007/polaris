@@ -626,7 +626,7 @@
         },
         "approvals": {
             "outside": "Este código viene de fuera del repositorio, de {fork}. Al aprobar se ejecutan sus flujos. Tus máquinas siguen rechazando sus trabajos.",
-            "forksAllowed": "Un grupo acepta forks, así que aprobar podría ejecutar código ajeno en tus máquinas. Desactiva antes las pull requests de forks en Ajustes.",
+            "forksAllowed": "Una máquina aún puede aceptar forks, así que aprobar podría ejecutar código ajeno en ella. Desactiva las pull requests de forks en Ajustes y prueba en un minuto.",
             "approveRun": "Aprobar",
             "confirmFork": "¿Ejecutar código de {fork}, que es ajeno a este repositorio?",
             "deployment": "Esperando una revisión para desplegar en {names}.",
