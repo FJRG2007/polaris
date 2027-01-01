@@ -1,6 +1,7 @@
 // The person's own board statuses: GET answers them, POST applies one change.
 import { NextResponse } from "next/server";
 import { polarCaller } from "@/lib/polar/access";
+import { wireAnswer } from "@/lib/polar/code-route";
 import { boardChangeSchema } from "@/lib/polar/board-statuses";
 import { changeOwnBoard, readOwnBoard } from "@/lib/polar/board-statuses-store";
 
@@ -10,7 +11,7 @@ export const dynamic = "force-dynamic";
 export async function GET(): Promise<Response> {
     const user = await polarCaller();
     if (user instanceof NextResponse) return user;
-    return NextResponse.json(await readOwnBoard(user.id));
+    return wireAnswer(await readOwnBoard(user.id));
 }
 
 export async function POST(request: Request): Promise<Response> {
@@ -21,5 +22,5 @@ export async function POST(request: Request): Promise<Response> {
     const body = boardChangeSchema.safeParse(await request.json().catch(() => null));
     // i18n-ignore: a status body no screen shows
     if (!body.success) return NextResponse.json({ error: "invalid" }, { status: 400 });
-    return NextResponse.json(await changeOwnBoard(user.id, body.data));
+    return wireAnswer(await changeOwnBoard(user.id, body.data));
 }

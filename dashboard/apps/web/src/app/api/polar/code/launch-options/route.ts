@@ -1,6 +1,7 @@
 // A person's own arguments and variables for one coding tool.
 import { NextResponse } from "next/server";
 import { polarCaller } from "@/lib/polar/access";
+import { wireAnswer } from "@/lib/polar/code-route";
 import { launchOptionsSchema } from "@/lib/agents/launch-options";
 import { saveLaunchOptions } from "@/lib/agents/launch-options-store";
 
@@ -18,5 +19,5 @@ export async function POST(request: Request): Promise<Response> {
     const options = await saveLaunchOptions(user.id, parsed.data);
     // i18n-ignore: a status body no screen shows
     if (!options) return NextResponse.json({ error: "missing_value" }, { status: 409 });
-    return NextResponse.json({ options });
+    return wireAnswer({ options });
 }

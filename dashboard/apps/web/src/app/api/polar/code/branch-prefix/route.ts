@@ -3,6 +3,7 @@ import { z } from "zod";
 import { BRANCH_PREFIX } from "@polaris/core";
 import { NextResponse } from "next/server";
 import { polarCaller } from "@/lib/polar/access";
+import { wireAnswer } from "@/lib/polar/code-route";
 import { setBranchPrefix } from "@/lib/polar/branch-prefix";
 
 export const runtime = "nodejs";
@@ -21,5 +22,5 @@ export async function POST(request: Request): Promise<Response> {
     // i18n-ignore: a status body no screen shows
     if (!parsed.success) return NextResponse.json({ error: "invalid" }, { status: 400 });
     await setBranchPrefix(user.id, parsed.data.prefix);
-    return NextResponse.json({ prefix: parsed.data.prefix });
+    return wireAnswer({ prefix: parsed.data.prefix });
 }
