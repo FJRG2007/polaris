@@ -227,7 +227,8 @@ export async function createInstallCopy(
                 edgeConfig: edgeConfigForCopy(source.edgeConfig),
                 overlapVolumes: source.overlapVolumes,
                 preDeployCommand: source.preDeployCommand,
-                drainSeconds: source.drainSeconds
+                drainSeconds: source.drainSeconds,
+                hardening: source.hardening
             }
         });
         if (input.env.length > 0)

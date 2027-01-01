@@ -235,6 +235,7 @@ export const MINOR_FLOOR = [
     "shares.manage",
     "requests.manage",
     "mailserver.manage",
+    "mailserver.send",
     "automations.secrets",
     "status.manage",
     "home.manage",

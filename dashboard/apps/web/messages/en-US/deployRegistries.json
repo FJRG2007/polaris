@@ -24,7 +24,9 @@
     "status": {
         "untested": "Not tested",
         "ok": "Signed in",
-        "failed": "Failed"
+        "failed": "Failed",
+        "expires": "{days, plural, =0 {Expires today} one {# day left} other {# days left}}",
+        "expired": "Expired"
     },
     "test": {
         "button": "Test connection",
@@ -84,7 +86,10 @@
         "usernameInvalid": "A username has no spaces or colons.",
         "secretRequired": "Enter the password or token.",
         "secretTooLong": "That token is too long.",
-        "secretRequiredOnMove": "Enter the password again when you change the host or user."
+        "secretRequiredOnMove": "Enter the password again when you change the host or user.",
+        "expires": "Token expires on",
+        "expiresHint": "Optional. You are told two weeks before.",
+        "expiresInvalid": "Enter a real date."
     },
     "errors": {
         "cannotManage": "Only an organization admin can change these logins.",
@@ -104,5 +109,30 @@
         "none": "No registries are available to this project yet.",
         "manage": "Manage registries",
         "saving": "Saving"
+    },
+    "mirror": {
+        "title": "Docker Hub mirror",
+        "description": "Your servers download public images from a copy first, so Docker Hub's download limits do not stop a deploy.",
+        "cancel": "Cancel",
+        "choose": "Choose a mirror",
+        "change": "Change",
+        "retry": "Try again",
+        "thisServer": "This server",
+        "address": "Mirror address",
+        "usePublic": "Use Google's public mirror",
+        "dialogText": "Every server switches to it without restarting anything. An image it does not have still comes from Docker Hub.",
+        "removeTitle": "Stop using the mirror?",
+        "removeText": "Your servers go back to downloading from Docker Hub.",
+        "invalid": "Enter an address like https://mirror.example.com, with nothing after it.",
+        "needsHttps": "The mirror has to use https://.",
+        "isDockerHub": "That is Docker Hub itself. Enter a mirror of it.",
+        "states": {
+            "on": "In use",
+            "off": "Not in use",
+            "waiting": "On its way",
+            "silent": "Did not answer",
+            "unsupported": "Not possible on this server",
+            "refused": "The server did not accept it"
+        }
     }
 }

@@ -29,3 +29,15 @@ export const MARSH_COLORS = {
     eye: "#f8fafc",
     ink: "#020617"
 } as const;
+
+export const RIBBON_COLORS = {
+    ground: "#0b1410",
+    bed: "#12231b",
+    wall: "#a3e635",
+    open: "#38bdf8",
+    seed: "#fbbf24",
+    /** In the order of the ribbons' colors: lime, coral, sky, violet. */
+    ribbons: ["#84cc16", "#fb7185", "#38bdf8", "#a78bfa"],
+    eye: "#f8fafc",
+    ink: "#020617"
+} as const;

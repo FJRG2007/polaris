@@ -69,6 +69,8 @@ import {
 import * as polls from "./analytics-polls";
 import { AnalyticsSection } from "./analytics-section";
 import { ClientMark } from "./client-mark";
+import { trafficExcerpt } from "@/lib/polar/excerpt";
+import { AskPolarButton } from "@/components/polar/ask-polar-button";
 import { AnalyticsGuideLink } from "./guide-link";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -299,6 +301,23 @@ export function AnalyticsView({
                     />
                 ) : null}
                 <RangeTabs range={range} />
+                {data ? (
+                    <AskPolarButton
+                        variant="ghost"
+                        label={t("askPolar.label")}
+                        question={t("askPolar.question")}
+                        quote={() =>
+                            trafficExcerpt({
+                                site: data.site.name,
+                                range,
+                                filters,
+                                overview: data.view.overview,
+                                previous: data.previous,
+                                breakdowns: data.view.breakdowns
+                            })
+                        }
+                    />
+                ) : null}
                 <FilterBar
                     filters={filters}
                     set={setFilters}
@@ -344,7 +363,7 @@ export function AnalyticsView({
                                         {t("map.title")}
                                     </CardTitle>
                                 </CardHeader>
-                                <CardBody className="pt-0">
+                                <CardBody>
                                     <WorldMap
                                         rows={data?.view.breakdowns.country ?? null}
                                         unavailable={data?.view.unavailable.includes("country") ?? false}
@@ -618,14 +637,22 @@ function Overview({
                     {data ? (
                         <TimeSeriesChart
                             points={(() => {
-                                const notes = notesByPoint(data.view.series, data.annotations);
+                                const notes = notesByPoint(data.view.series, [
+                                    ...data.annotations,
+                                    ...data.deploys.map((deploy) => ({
+                                        at: deploy.at,
+                                        text: deploy.version
+                                            ? t("annotations.deployed", { version: deploy.version })
+                                            : t("annotations.deployedImage")
+                                    }))
+                                ]);
                                 return data.view.series.map((point, index) => ({
                                     t: point.t,
                                     v: point.views,
                                     ...(notes.has(index) ? { note: notes.get(index) } : {})
                                 }));
                             })()}
-                            markers={data.annotations.map((note) => note.at)}
+                            markers={[...data.annotations, ...data.deploys].map((mark) => mark.at)}
                             from={data.view.from}
                             to={data.view.to}
                             summary="sum"
@@ -703,7 +730,7 @@ function BreakdownCard({ icon: Icon, panels }: { icon?: typeof Globe; panels: Pa
                     ))}
                 </ScrollRow>
             </CardHeader>
-            <CardBody className="pt-0">
+            <CardBody>
                 {rows === null ? (
                     <div className="flex flex-col gap-2 py-1">
                         {Array.from({ length: 5 }, (_, index) => (

@@ -171,3 +171,22 @@ describe("ignore rules", () => {
         expect(core.analyticsSiteSettingsSchema.safeParse({ excludedPaths: [], ignoredIps: ["evil host"] }).success).toBe(false);
     });
 });
+
+describe("an experiment", () => {
+    it("binds its name and goal, and keeps who saw two versions apart", async () => {
+        db.answer = [
+            { variant: null, people: 3, reached: 1 },
+            { variant: "a", people: 10, reached: 2 },
+            { variant: "b", people: 11, reached: 4 }
+        ];
+        const found = await reports.experiment(window(), {
+            key: "check'out",
+            goal: { type: "event", value: "purchase" }
+        });
+        expect(found.mixed).toBe(3);
+        expect(found.counts.map((row) => row.variant)).toEqual(["a", "b"]);
+        const query = db.queries.at(-1)!;
+        expect(query.values).toEqual(expect.arrayContaining(["check'out", "purchase", "experiment"]));
+        expect(query.sql).not.toContain("check'out");
+    });
+});

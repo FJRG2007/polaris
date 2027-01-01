@@ -14,6 +14,8 @@ const DEFAULT_MODES = Object.freeze({ crouch: 'toggle', sprint: 'hold', aim: 'ho
 
 // Only the weapon's own actions are read from mouse buttons
 const MOUSE_ACTIONS = new Set(['fire', 'aim', 'reload']);
+// A second key an action answers to while no binding claims it: Ctrl crouches too, as on a PC battle royale
+const ALSO = Object.freeze({ ControlLeft: 'crouch' });
 const TWINS = { ShiftRight: 'ShiftLeft', ControlRight: 'ControlLeft' };
 const CODE = /^(Key[A-Z]|Digit\d|Numpad\w+|F\d{1,2}|Arrow\w+|Mouse[0-4]|Space|Tab|Enter|CapsLock|Shift(Left|Right)|Control(Left|Right)|Alt(Left|Right)|Backquote|Minus|Equal|Bracket(Left|Right)|Semicolon|Quote|Comma|Period|Slash|Backslash|IntlBackslash)$/;
 
@@ -69,6 +71,7 @@ function canonical(code) {
   const lookup = TWINS[code] ?? code;
   const action = Object.keys(keys).find((name) => keys[name] === lookup);
   if (action) return keys[action] === DEFAULT_BINDINGS[action] ? code : DEFAULT_BINDINGS[action];
+  if (Object.hasOwn(ALSO, lookup)) return DEFAULT_BINDINGS[ALSO[lookup]];
   return Object.values(DEFAULT_BINDINGS).includes(lookup) ? null : code;
 }
 

@@ -1,4 +1,5 @@
 import { PageHeader } from "@polaris/ui";
+import { MirrorCard } from "./mirror-card";
 import { RegistriesView } from "./registries-view";
 import { requirePermission } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
@@ -16,7 +17,10 @@ export default async function RegistriesPage() {
     return (
         <>
             <PageHeader title={t("title")} description={t("description")} />
-            <RegistriesView />
+            <div className="flex flex-col gap-6">
+                <RegistriesView />
+                <MirrorCard />
+            </div>
         </>
     );
 }

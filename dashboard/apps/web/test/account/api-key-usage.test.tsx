@@ -124,7 +124,11 @@ describe("the account's usage overview", () => {
     it("sums only the signed-in account's own keys, sessions of devices left out", async () => {
         const result = await accountUsageAction({ range: "30d" });
         expect(state.listed).toEqual([
-            { userId: "user-1", kind: { notIn: ["cli", "streamdeck", "tv", "terminal"] } }
+            {
+                userId: "user-1",
+                ciRuleId: null,
+                kind: { notIn: ["cli", "streamdeck", "tv", "terminal"] }
+            }
         ]);
         expect(state.summed).toEqual([{ keyIds: [OWN_KEY], options: { shares: true } }]);
         expect(result.usage?.labels).toEqual([

@@ -36,6 +36,9 @@ export interface WebhookPayload {
     /** The message receipt, for an alert to one of the account's own
      *  destinations: the token, and the line a person reads it in. */
     receipt?: { token: string; line: string };
+    /** What the event is about, as ids and names a program can act on. Only a raw
+     *  JSON endpoint is sent it: the others are read by people. */
+    data?: Record<string, unknown>;
 }
 
 /** The receipt line under the alert, for the formats a person reads. */

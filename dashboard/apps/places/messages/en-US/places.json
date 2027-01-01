@@ -2883,6 +2883,11 @@
     },
     "automations": {
         "nodeFields": {
+            "itIs": "It is",
+            "day": "Day",
+            "night": "Night",
+            "adjust": "Adjust times",
+            "placeLocation": "Place location",
             "groupsMatch": "How the groups join"
         },
         "anyValue": "Any value",

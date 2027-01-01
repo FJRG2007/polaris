@@ -111,6 +111,8 @@ describe("which account a repository is read as", () => {
         };
         expect(await said(`${SELF}/ada/app`)).toBe("ada:token-a");
         expect(await said("https://gitlab.com/g/app")).toBe("oauth2:token-b");
+        link("u", "c", "bitbucket", "ada@bitbucket.org", "https://bitbucket.org");
+        expect(await said("https://bitbucket.org/acme/app.git")).toBe("x-token-auth:token-c");
     });
 });
 
@@ -164,6 +166,7 @@ it("opens a preview's pull request where it was opened", async () => {
     const at = await access.pullUrls("u", ["gitea.local:3000/ada/app"]);
     expect(at("gitea.local:3000/ada/app", 4)).toBe("http://gitea.local:3000/ada/app/pulls/4");
     expect(at("gitlab.com/g/s/app", 5)).toBe("https://gitlab.com/g/s/app/-/merge_requests/5");
+    expect(at("bitbucket.org/acme/app", 8)).toBe("https://bitbucket.org/acme/app/pull-requests/8");
     expect(at("acme/web", 6)).toBe("https://github.com/acme/web/pull/6");
     expect(at("gone.example/a/b", 7)).toBeNull();
 });

@@ -29,6 +29,9 @@ import { MAIL_SEARCH, MAIL_TOOLS } from "./mail";
 import { DATABASE_SEARCH, DATABASE_TOOLS } from "./databases";
 import { DISCOVERY_TOOLS } from "./discovery";
 import { WATCH_SEARCH, WATCH_TOOLS } from "./watch";
+import { TELEMETRY_TOOLS } from "./telemetry";
+import { ANALYTICS_TOOLS } from "./analytics";
+import { FIREWALL_TOOLS } from "./firewall";
 import { AUTOMATION_TOOLS } from "./automations";
 import { GATEWAY_TOOLS } from "./gateway";
 import { REVIEW_BOARD_TOOLS } from "./review-boards";
@@ -85,6 +88,9 @@ export const MCP_TOOLS: readonly McpTool<never>[] = [
     ...COORDINATOR_TOOLS,
     ...DEPLOY_TOOLS,
     ...WATCH_TOOLS,
+    ...TELEMETRY_TOOLS,
+    ...ANALYTICS_TOOLS,
+    ...FIREWALL_TOOLS,
     ...AUTOMATION_TOOLS,
     ...NOTE_TOOLS,
     ...CHAT_TOOLS,

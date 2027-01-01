@@ -56,6 +56,7 @@ const WRITES: readonly Permission[] = [
     "requests.manage",
     "snippets.write",
     "mailserver.manage",
+    "mailserver.send",
     "automations.secrets",
     "status.manage",
     "deploy.manage",
