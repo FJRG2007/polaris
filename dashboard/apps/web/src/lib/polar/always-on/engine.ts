@@ -10,6 +10,7 @@
 
 import * as tell from "./notify";
 import * as core from "@polaris/core";
+import { dropRunThreads } from "./run-threads";
 import { alwaysOnDb, type AgentRecord, type RunRecord } from "./db";
 import { admitWake, byHand, FAILURES_BEFORE_PAUSE, INPUT_MAX, limitsOf, QUEUE_MAX, triggersOf, type Admission, type RunTrigger } from "./shared";
 
@@ -227,9 +228,11 @@ async function prune(agentId: string): Promise<void> {
         orderBy: { createdAt: "desc" },
         skip: KEPT_RUNS,
         take: 50,
-        select: { id: true }
+        select: { id: true, userId: true, trigger: true, threadId: true }
     });
-    if (stale.length > 0) await db.polarAgentRun.deleteMany({ where: { id: { in: stale.map((row) => row.id) } } });
+    if (stale.length === 0) return;
+    await dropRunThreads(stale);
+    await db.polarAgentRun.deleteMany({ where: { id: { in: stale.map((row) => row.id) } } });
 }
 
 /** What does the work of a claimed run. `alive` turns false when the run was

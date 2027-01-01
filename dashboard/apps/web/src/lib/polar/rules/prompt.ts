@@ -8,6 +8,7 @@
  * redacted instead, and never sent.
  */
 
+import type { StepBudget } from "@/lib/polar/rules/regex";
 import type { Phase, Rule } from "@/lib/polar/rules/schema";
 import type { LanguageModelV4Prompt } from "@ai-sdk/provider";
 import { decide, Redactor, type Decision, type Facts } from "@/lib/polar/rules/engine";
@@ -18,6 +19,8 @@ export interface CallFacts {
     cost: number | null;
     size: number;
     now: Date;
+    /** What checking the whole request may spend, its answer included. */
+    budget: StepBudget;
 }
 
 export interface PromptOutcome {
@@ -121,14 +124,14 @@ export function promptSize(prompt: LanguageModelV4Prompt): number {
     return size;
 }
 
-export function checkPrompt(
+export async function checkPrompt(
     rules: readonly Rule[],
     prompt: LanguageModelV4Prompt,
     call: CallFacts,
     redactor: Redactor,
     /** Whether the person already approved this rule for this text. */
     approved: (rule: Rule, text: string) => boolean = () => false
-): PromptOutcome {
+): Promise<PromptOutcome> {
     const outcome: Omit<PromptOutcome, "prompt"> = { block: null, ask: null, route: null, decisions: [] };
     const older = withheld(rules);
     let judged = false;
@@ -155,7 +158,18 @@ export function checkPrompt(
         }
         return redactor.apply(text, hits);
     };
-    const mapped = mapPrompt(prompt, run);
+    const segments: Segment[] = [];
+    mapPrompt(prompt, (segment) => {
+        segments.push(segment);
+        return segment.text;
+    });
+    const checked: string[] = [];
+    for (const segment of segments) {
+        await call.budget.breathe();
+        checked.push(run(segment));
+    }
+    let at = 0;
+    const mapped = mapPrompt(prompt, () => checked[at++]!);
     // Rules about the call itself (size, cost, hour) are judged even when
     // nothing new carries text.
     if (!judged) run({ text: "", phases: ["prompt"], fresh: true });

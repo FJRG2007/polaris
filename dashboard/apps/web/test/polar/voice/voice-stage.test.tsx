@@ -47,6 +47,13 @@ describe("the call screen", () => {
         expect(vision.camera).not.toHaveBeenCalled();
     });
 
+    it("still stops what is shared once the model can no longer see it", () => {
+        const sharing = { ...vision, source: { kind: "camera" } as never, stop: vi.fn() };
+        show({ vision: { state: sharing, refusal: "This model can't see", onSnapshot: () => undefined } });
+        fireEvent.click(screen.getByRole("button", { name: "Turn camera off" }));
+        expect(sharing.stop).toHaveBeenCalledOnce();
+    });
+
     it("opens the microphone only while the talk button is held", () => {
         const onHold = vi.fn();
         show({ muted: true, hold: { onHold } });

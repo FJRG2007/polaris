@@ -2743,6 +2743,7 @@
                 "github": "Terminado, pero GitHub no abrió el pull request.",
                 "protected": "El pull request #{number} necesita que alguien lo apruebe.",
                 "refused": "Tu cuenta de GitHub no puede fusionar el pull request #{number}.",
+                "behind": "No se pudo poner al día el pull request #{number} con su base.",
                 "late": "Pull request #{number} sin fusionar: no estaba listo tras un día."
             }
         },
@@ -5726,6 +5727,8 @@
             "dirty": "Confirma o descarta antes tus cambios.",
             "untracked": "Esta rama aún no se ha subido.",
             "protected": "Esta rama está protegida. Abre un pull request.",
+            "readOnly": "Este repositorio no admite subidas.",
+            "viewing": "Solo estás viendo esta cuenta.",
             "denied": "El repositorio negó el acceso.",
             "refused": "El commit se rechazó.",
             "missing": "Esta sesión ya no existe.",
@@ -6376,6 +6379,7 @@
         },
         "failures": {
             "no_access": "Sin acceso a Polar.",
+            "no_code": "Sin acceso a Code.",
             "no_model": "No hay ningún modelo. Añade un proveedor en los ajustes de Polar.",
             "limit": "Se alcanzó el límite de uso.",
             "no_repo": "El repositorio no está disponible.",

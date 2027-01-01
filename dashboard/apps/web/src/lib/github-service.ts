@@ -2305,6 +2305,9 @@ export async function mergePullRequest(
     }
 }
 
+/** Whether GitHub took a branch update; "later" is worth asking again. */
+export type BranchUpdate = "updated" | "refused" | "later";
+
 /** Bring a pull request's branch up to date with its base, only while its head
  *  is still `sha`. PUT /repos/{o}/{r}/pulls/{n}/update-branch
  *  (docs.github.com/en/rest/pulls/pulls#update-a-pull-request-branch). */
@@ -2314,7 +2317,7 @@ export async function updatePullRequestBranch(
     number: number,
     sha: string,
     token: string
-): Promise<boolean> {
+): Promise<BranchUpdate> {
     try {
         const res = await fetch(`${repoPath(owner, repo)}/pulls/${number}/update-branch`, {
             method: "PUT",
@@ -2322,9 +2325,13 @@ export async function updatePullRequestBranch(
             body: JSON.stringify({ expected_head_sha: sha }),
             cache: "no-store"
         });
-        return res.ok;
+        if (res.ok) return "updated";
+        const limited = res.headers.has("retry-after") || res.headers.get("x-ratelimit-remaining") === "0";
+        if (limited || res.status === 429 || res.status >= 500) return "later";
+        // A head that moved since it was read is decided on again, not refused.
+        return /head sha|head ref/i.test(await res.text()) ? "later" : "refused";
     } catch {
-        return false;
+        return "later";
     }
 }
 

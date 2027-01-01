@@ -28,18 +28,19 @@ const PATHS_BODY = MAX_PATHS * 1100;
 function step<S extends z.ZodRawShape>(
     shape: S,
     run: (session: SessionView, input: z.infer<z.ZodObject<S>>) => Promise<unknown>,
-    maxBody?: number
+    options: { maxBody?: number; read?: boolean } = {}
 ) {
     return actionRoute(
         z.object({ sessionId: z.string().uuid(), input: z.object(shape) }),
         async ({ sessionId, input }) => {
             const user = await requirePermission("agents.manage");
+            if (user.viewingAs && !options.read) return { ok: false, problem: "viewing" };
             const session = await getSession(sessionId, user.id);
             return session
                 ? run(session, input as z.infer<z.ZodObject<S>>)
                 : { ok: false, problem: "missing" };
         },
-        { maxBody }
+        { maxBody: options.maxBody }
     );
 }
 
@@ -53,16 +54,18 @@ const STEPS: Record<string, (request: Request) => Promise<Response>> = {
             force: z.boolean()
         },
         checkout.writeSessionFile,
-        FILE_BODY
+        { maxBody: FILE_BODY }
     ),
     folder: step({ path }, (session, input) => checkout.makeSessionFolder(session, input.path)),
     move: step({ from: path, to: path, copy: z.boolean() }, checkout.moveSessionPath),
     delete: step(
         { paths },
         (session, input) => checkout.deleteSessionPaths(session, input.paths),
-        PATHS_BODY
+        { maxBody: PATHS_BODY }
     ),
-    committed: step({ path }, (session, input) => readCommittedFile(session.id, input.path)),
+    committed: step({ path }, (session, input) => readCommittedFile(session.id, input.path), {
+        read: true
+    }),
     search: step(
         {
             text: z.string().min(1).max(500).refine((text) => !/[\n\0]/.test(text)),
@@ -71,10 +74,11 @@ const STEPS: Record<string, (request: Request) => Promise<Response>> = {
             word: z.boolean(),
             regexp: z.boolean()
         },
-        checkout.searchSession
+        checkout.searchSession,
+        { read: true }
     ),
-    status: step({}, (session) => checkout.sessionGitStatus(session)),
-    paths: step({ step: z.enum(GIT_STEPS), paths }, checkout.gitPaths, PATHS_BODY),
+    status: step({}, (session) => checkout.sessionGitStatus(session), { read: true }),
+    paths: step({ step: z.enum(GIT_STEPS), paths }, checkout.gitPaths, { maxBody: PATHS_BODY }),
     commit: step(
         { message: z.string().trim().min(1).max(10_000), all: z.boolean(), amend: z.boolean() },
         checkout.commitSession

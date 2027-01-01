@@ -8,7 +8,7 @@
 
 import * as ui from "@polaris/ui";
 import type { TabDrag } from "./use-tab-drag";
-import type { ChangeLayout } from "./use-layout";
+import type { ChangeLayout } from "@/lib/polar/workbench/layout-keeper";
 import * as bench from "@/lib/polar/workbench/layout";
 import { StateMark, type TabState } from "./tab-state";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -76,6 +76,7 @@ export function TabStrip({
     dragged,
     onSlot,
     codeOpen,
+    splits,
     lead,
     trail
 }: {
@@ -90,6 +91,8 @@ export function TabStrip({
     onSlot: (group: string, slot: HTMLElement | null) => void;
     /** Whether Code tasks can be started here. */
     codeOpen: boolean;
+    /** Whether the screen holds more than one pane. */
+    splits: boolean;
     /** The buttons that bring a hidden sidebar back, at the strip's ends. */
     lead?: ReactNode;
     trail?: ReactNode;
@@ -176,6 +179,7 @@ export function TabStrip({
                             tab={tab}
                             layout={layout}
                             change={change}
+                            splits={splits}
                             onRename={() => setRenaming(tab.id)}
                         >
                             <div
@@ -295,7 +299,7 @@ export function TabStrip({
                     ref={slotRef}
                     className="flex min-w-0 shrink-0 items-center gap-0.5 text-xs text-muted-foreground empty:hidden"
                 />
-                <GroupMenu layout={layout} group={group} change={change} />
+                <GroupMenu layout={layout} group={group} change={change} splits={splits} />
                 {trail}
             </div>
         </div>
@@ -399,11 +403,13 @@ function NewTabButton({
 function GroupMenu({
     layout,
     group,
-    change
+    change,
+    splits
 }: {
     layout: bench.WorkbenchLayout;
     group: bench.TabGroup;
     change: ChangeLayout;
+    splits: boolean;
 }) {
     const t = useTranslations("polar");
     const split = (zone: "right" | "down") =>
@@ -422,29 +428,31 @@ function GroupMenu({
                 </button>
             </ui.DropdownMenuTrigger>
             <ui.DropdownMenuContent align="end" className="min-w-52">
-                <ui.DropdownMenuItem onSelect={() => split("right")}>
-                    <Columns2 />
-                    {t("bench.splitRight")}
-                </ui.DropdownMenuItem>
-                <ui.DropdownMenuItem onSelect={() => split("down")}>
-                    <Rows2 />
-                    {t("bench.splitDown")}
-                </ui.DropdownMenuItem>
-                {several ? (
+                {splits ? (
                     <>
-                        <ui.DropdownMenuItem onSelect={() => change(bench.equalize)}>
-                            <SquareSplitHorizontal />
-                            {t("bench.equalize")}
+                        <ui.DropdownMenuItem onSelect={() => split("right")}>
+                            <Columns2 />
+                            {t("bench.splitRight")}
                         </ui.DropdownMenuItem>
-                        <ui.DropdownMenuItem
-                            onSelect={() => change((now) => bench.mergeGroup(now, group.id))}
-                        >
-                            <PanelRight />
-                            {t("bench.merge")}
+                        <ui.DropdownMenuItem onSelect={() => split("down")}>
+                            <Rows2 />
+                            {t("bench.splitDown")}
                         </ui.DropdownMenuItem>
                     </>
                 ) : null}
-                <ui.DropdownMenuSeparator />
+                {splits && several ? (
+                    <ui.DropdownMenuItem onSelect={() => change(bench.equalize)}>
+                        <SquareSplitHorizontal />
+                        {t("bench.equalize")}
+                    </ui.DropdownMenuItem>
+                ) : null}
+                {several ? (
+                    <ui.DropdownMenuItem onSelect={() => change((now) => bench.mergeGroup(now, group.id))}>
+                        <PanelRight />
+                        {t("bench.merge")}
+                    </ui.DropdownMenuItem>
+                ) : null}
+                {splits || several ? <ui.DropdownMenuSeparator /> : null}
                 <ui.DropdownMenuItem
                     disabled={layout.closed.length === 0}
                     onSelect={() => change(bench.reopenClosed)}
@@ -473,12 +481,14 @@ function TabMenu({
     tab,
     layout,
     change,
+    splits,
     onRename,
     children
 }: {
     tab: bench.Tab;
     layout: bench.WorkbenchLayout;
     change: ChangeLayout;
+    splits: boolean;
     onRename: () => void;
     children: ReactNode;
 }) {
@@ -549,15 +559,19 @@ function TabMenu({
                         </ui.ContextMenuItem>
                     ))}
                 </div>
-                <ui.ContextMenuSeparator />
-                <ui.ContextMenuItem {...move("right")}>
-                    <Columns2 />
-                    {t("bench.moveRight")}
-                </ui.ContextMenuItem>
-                <ui.ContextMenuItem {...move("down")}>
-                    <Rows2 />
-                    {t("bench.moveDown")}
-                </ui.ContextMenuItem>
+                {splits ? (
+                    <>
+                        <ui.ContextMenuSeparator />
+                        <ui.ContextMenuItem {...move("right")}>
+                            <Columns2 />
+                            {t("bench.moveRight")}
+                        </ui.ContextMenuItem>
+                        <ui.ContextMenuItem {...move("down")}>
+                            <Rows2 />
+                            {t("bench.moveDown")}
+                        </ui.ContextMenuItem>
+                    </>
+                ) : null}
                 <ui.ContextMenuSeparator />
                 <ui.ContextMenuItem onSelect={() => change((now) => bench.closeTabs(now, [tab.id]))}>
                     <X />

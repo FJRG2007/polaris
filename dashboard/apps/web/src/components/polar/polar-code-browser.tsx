@@ -17,7 +17,16 @@ const RETRY_MS = 3_000;
 
 type Problem = { message: string; failure: string } | null;
 
-export function BrowserPane({ sessionId, live }: { sessionId: string; live: boolean }) {
+export function BrowserPane({
+    sessionId,
+    live,
+    active
+}: {
+    sessionId: string;
+    live: boolean;
+    /** On screen: the stream runs only while somebody can see it. */
+    active: boolean;
+}) {
     const t = useTranslations("polar");
     const canvas = useRef<HTMLCanvasElement>(null);
     const [state, setState] = useState<protocol.BrowserState | null>(null);
@@ -29,7 +38,7 @@ export function BrowserPane({ sessionId, live }: { sessionId: string; live: bool
     const endpoint = `/api/agents/sessions/${encodeURIComponent(sessionId)}/browser`;
 
     useEffect(() => {
-        if (!live) return;
+        if (!live || !active) return;
         const controller = new AbortController();
         let retry: number | undefined;
         const connect = async () => {
@@ -78,7 +87,7 @@ export function BrowserPane({ sessionId, live }: { sessionId: string; live: bool
             controller.abort();
             window.clearTimeout(retry);
         };
-    }, [endpoint, live, t]);
+    }, [endpoint, live, active, t]);
 
     const send = useCallback(
         async (input: protocol.BrowserInput) => {

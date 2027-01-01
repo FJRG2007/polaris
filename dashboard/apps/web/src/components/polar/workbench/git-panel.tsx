@@ -18,12 +18,13 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { CheckoutStatus } from "@/lib/agents/checkout-status";
 import type { GitStep, SyncStep } from "@/lib/agents/checkout-scripts";
 import { fileKey, showChanges } from "@/lib/polar/workbench/file-drafts";
+import { useCommitDraft, writeCommitDraft } from "@/lib/polar/workbench/commit-draft";
 import * as checkout from "@/components/agents/sessions/checkout-client";
 import { ArrowDown, ArrowUp, Check, ChevronRight, Minus, Plus, RefreshCw, Undo2 } from "lucide-react";
 
 /** The most paths one step takes (`MAX_PATHS`). */
 const AT_ONCE = 500;
-/** Rows of one section drawn at once. */
+/** Rows of one section drawn at first, and added by each "show more". */
 const ROWS = 300;
 const ROW_BUTTON =
     "inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-foreground/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-40 [@media(pointer:coarse)]:size-9 [&_svg]:size-3.5";
@@ -48,8 +49,7 @@ export function GitPanel({
 }) {
     const t = useTranslations("polar");
     const { status, problem } = useGitFeed(sessionId, live, stamp);
-    const [message, setMessage] = useState("");
-    const [amend, setAmend] = useState(false);
+    const { message, amend } = useCommitDraft(sessionId);
     const [busy, setBusy] = useState<string | null>(null);
     const [said, setSaid] = useState<{ error: boolean; text: string; detail?: string } | null>(null);
     const [confirm, confirmDialog] = useConfirm();
@@ -121,8 +121,7 @@ export function GitPanel({
             checkout.commit(sessionId, { message: message.trim(), all: everything, amend })
         );
         if (!ok) return;
-        setMessage("");
-        setAmend(false);
+        writeCommitDraft(sessionId, { message: "", amend: false });
         setSaid({ error: false, text: t("bench.git.committed") });
     };
     const sync = (step: SyncStep) => void run(step, () => checkout.sync(sessionId, step));
@@ -198,7 +197,7 @@ export function GitPanel({
                     maxLength={10_000}
                     placeholder={t("bench.git.message")}
                     aria-label={t("bench.git.message")}
-                    onChange={(event) => setMessage(event.target.value)}
+                    onChange={(event) => writeCommitDraft(sessionId, { message: event.target.value })}
                     onKeyDown={(event) => {
                         if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
                             event.preventDefault();
@@ -209,7 +208,10 @@ export function GitPanel({
                 />
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-                        <ui.Checkbox checked={amend} onChange={(event) => setAmend(event.target.checked)} />
+                        <ui.Checkbox
+                            checked={amend}
+                            onChange={(event) => writeCommitDraft(sessionId, { amend: event.target.checked })}
+                        />
                         {t("bench.git.amend")}
                     </label>
                     <ui.Button
@@ -345,6 +347,7 @@ function Section({
 }) {
     const t = useTranslations("polar");
     const [open, setOpen] = useState(true);
+    const [most, setMost] = useState(ROWS);
     if (rows.length === 0) return null;
     const buttons = (paths: readonly string[], of: string) =>
         actions.map(({ step, label, icon }) => (
@@ -380,7 +383,7 @@ function Section({
             </div>
             {open ? (
                 <ul>
-                    {rows.slice(0, ROWS).map((row) => {
+                    {rows.slice(0, most).map((row) => {
                         const cut = row.path.lastIndexOf("/");
                         return (
                             <li
@@ -422,9 +425,15 @@ function Section({
                             </li>
                         );
                     })}
-                    {rows.length > ROWS ? (
-                        <li className="px-5 py-1 text-[0.6875rem] text-muted-foreground">
-                            {t("bench.showMore", { count: rows.length - ROWS })}
+                    {rows.length > most ? (
+                        <li>
+                            <button
+                                type="button"
+                                onClick={() => setMost((now) => now + ROWS)}
+                                className="w-full rounded-md py-1 pe-1 ps-5 text-start text-[0.6875rem] text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
+                            >
+                                {t("bench.showMore", { count: Math.min(ROWS, rows.length - most) })}
+                            </button>
                         </li>
                     ) : null}
                 </ul>

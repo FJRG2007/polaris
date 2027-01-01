@@ -68,24 +68,26 @@ const VERIFY_SYSTEM = [
 ].join("\n");
 
 /** Tell the commit where its review stands. A status that cannot be written
- *  never fails the review. */
+ *  never fails the review; false says it was not. */
 export async function reportGitlabStatus(
     token: string,
     projectId: number,
     commit: string,
     status: { state: api.GitlabStatusState; description: string }
-): Promise<void> {
+): Promise<boolean> {
     try {
         const base = await publicAppUrl().catch(() => null);
         await api.setGitlabStatus(token, projectId, commit, {
             ...status,
             targetUrl: base ? `${base.replace(/\/+$/, "")}/polar/code-review/repositories` : null
         });
+        return true;
     } catch (error) {
         console.warn(
             "code review: a GitLab commit status was not written:",
             error instanceof Error ? error.message : "unknown"
         );
+        return false;
     }
 }
 
@@ -116,10 +118,16 @@ async function priorFindings(
         const path = root.position?.new_path ?? root.position?.old_path;
         return mark && path ? [{ discussion, root, mark, path }] : [];
     });
+    const known = new Map<number, Promise<boolean>>();
+    const canWrite = (id: number): Promise<boolean> => {
+        const answer = known.get(id) ?? api.gitlabCanWrite(token, projectId, id);
+        known.set(id, answer);
+        return answer;
+    };
     return Promise.all(
         ours.slice(-PRIOR_MAX).map(async ({ discussion, root, mark, path }, index) => {
             const down = await api
-                .gitlabNoteRejected(token, projectId, iid, root.id)
+                .gitlabNoteRejected(token, projectId, iid, root.id, canWrite)
                 .catch(() => false);
             return {
                 number: index + 1,

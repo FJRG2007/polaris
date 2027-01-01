@@ -14,7 +14,7 @@ import { randomUUID } from "node:crypto";
 import { agentToolkit } from "./toolkit";
 import { withHeldApproval } from "./approval-gate";
 import { alwaysOnDb, type AgentRecord, type RunRecord } from "./db";
-import { generateText, stepCountIs, type ModelMessage, type UIMessage } from "ai";
+import { generateText, stepCountIs, type LanguageModelUsage, type ModelMessage, type UIMessage } from "ai";
 
 const STEPS = 16;
 const ANSWER_TOKENS = 4_096;
@@ -94,6 +94,29 @@ export function partsOfSteps(
         })),
         ...(step.text ? [{ type: "text" as const, text: step.text }] : [])
     ]);
+}
+
+/** What several steps used together, in the counts usage is recorded from. */
+export function usageOfSteps(steps: readonly LanguageModelUsage[]): LanguageModelUsage {
+    const sum = (read: (step: LanguageModelUsage) => number | undefined): number | undefined =>
+        steps.reduce<number | undefined>((total, step) => {
+            const value = read(step);
+            return value === undefined ? total : (total ?? 0) + value;
+        }, undefined);
+    return {
+        inputTokens: sum((step) => step.inputTokens),
+        outputTokens: sum((step) => step.outputTokens),
+        totalTokens: sum((step) => step.totalTokens),
+        inputTokenDetails: {
+            noCacheTokens: sum((step) => step.inputTokenDetails?.noCacheTokens),
+            cacheReadTokens: sum((step) => step.inputTokenDetails?.cacheReadTokens),
+            cacheWriteTokens: sum((step) => step.inputTokenDetails?.cacheWriteTokens)
+        },
+        outputTokenDetails: {
+            textTokens: sum((step) => step.outputTokenDetails?.textTokens),
+            reasoningTokens: sum((step) => step.outputTokenDetails?.reasoningTokens)
+        }
+    };
 }
 
 export async function runChat(agent: AgentRecord, run: RunRecord, signal: AbortSignal): Promise<Outcome> {
@@ -187,6 +210,23 @@ export async function runChat(agent: AgentRecord, run: RunRecord, signal: AbortS
                   { role: "user" as const, content: "You were interrupted. Check what is already done above and carry on; do not repeat a change." }
               ]
             : [];
+    const charge = async (used: LanguageModelUsage): Promise<number> => {
+        const spent = usage.answerUsage(used, resolved.option);
+        await usage
+            .recordPolarUsage({
+                userId: run.userId,
+                threadId,
+                messageId: answerId,
+                provider: resolved.option.provider,
+                model: resolved.option.model,
+                payer: resolved.credential.source === "instance" ? "instance" : "own",
+                usage: spent,
+                ...usage.routeRecord(resolved)
+            })
+            .catch((error: unknown) => console.error(`polar: could not record the usage of the run ${run.id}:`, error));
+        return spent.costUsd ?? 0;
+    };
+    const paid: LanguageModelUsage[] = [];
     const answer = await generateText({
         model: resolved.model,
         maxRetries: 0,
@@ -199,24 +239,20 @@ export async function runChat(agent: AgentRecord, run: RunRecord, signal: AbortS
         prepareStep: ({ stepNumber, steps }) => relevance.nextStep(stepNumber, STEPS, steps as never, activeFor),
         stopWhen: stepCountIs(STEPS),
         onStepFinish: async (step) => {
+            paid.push(step.usage);
             done.push(step as never);
             await saveAnswer();
         }
+    }).catch((error: unknown) => {
+        console.error(`polar: the run ${run.id} of an agent failed:`, error);
+        return null;
     });
+    // The steps before a failure were paid for, and count towards the limits.
+    if (!answer) {
+        return { ok: false, error: "failed", costUsd: paid.length > 0 ? await charge(usageOfSteps(paid)) : 0 };
+    }
 
-    const spent = usage.answerUsage(answer.totalUsage, resolved.option);
-    await usage
-        .recordPolarUsage({
-            userId: run.userId,
-            threadId,
-            messageId: answerId,
-            provider: resolved.option.provider,
-            model: resolved.option.model,
-            payer: resolved.credential.source === "instance" ? "instance" : "own",
-            usage: spent,
-            ...usage.routeRecord(resolved)
-        })
-        .catch((error: unknown) => console.error(`polar: could not record the usage of the run ${run.id}:`, error));
+    const costUsd = await charge(answer.totalUsage);
     if (held.length > 0) await db.polarAgentRun.updateMany({ where: { id: run.id }, data: { seenAt: null } });
-    return { ok: true, summary: answer.text.trim().slice(0, 500), costUsd: spent.costUsd ?? 0 };
+    return { ok: true, summary: answer.text.trim().slice(0, 500), costUsd };
 }

@@ -746,7 +746,7 @@ export function PolarChat({
     // The seasonal event on the reader's screen, for the greeting's words.
     const season = useDecorationSeason();
     const [quote, setQuote] = useState<string | null>(null);
-    const [mentions, setMentions] = useDraftMentions("chat", input, setInput);
+    const [mentions, setMentions] = useDraftMentions(pane ? `tab:${pane.tab.id}` : "chat", input, setInput);
     const checkingMentions = useRef(false);
     // Elements picked in a page an answer previews, carried ahead of the next
     // message the way a quote is.

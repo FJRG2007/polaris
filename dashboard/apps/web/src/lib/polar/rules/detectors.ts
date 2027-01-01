@@ -7,7 +7,7 @@
  * reads them with `SafeRegex` to know what may still be coming.
  */
 
-import { SafeRegex, type Span } from "@/lib/polar/rules/regex";
+import { SafeRegex, type Span, type StepBudget } from "@/lib/polar/rules/regex";
 
 export const DETECTORS = ["card", "iban", "es_id", "email", "phone", "private_key", "api_token"] as const;
 export type DetectorId = (typeof DETECTORS)[number];
@@ -138,10 +138,10 @@ export function detect(id: DetectorId, text: string): Span[] {
 }
 
 /** Where text that more could still turn into a match begins. */
-export function detectorPendingFrom(id: DetectorId, text: string): number {
+export function detectorPendingFrom(id: DetectorId, text: string, budget?: StepBudget): number {
     let pattern = safe.get(id);
     if (!pattern) safe.set(id, (pattern = new SafeRegex(DEFINITIONS[id].shape)));
-    let from = pattern.pendingFrom(text);
+    let from = pattern.pendingFrom(text, budget);
     if (id === "private_key") {
         for (const span of detect(id, text)) {
             if (!keyEnd(text, span.start).closed) from = Math.min(from, span.start);

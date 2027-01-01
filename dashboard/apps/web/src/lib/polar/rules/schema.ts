@@ -48,15 +48,19 @@ const match = z.enum(["all", "any", "none"]);
 const inner = z.object({ match, conditions: z.array(leaf).min(1).max(20) });
 const group = z.object({ match, conditions: z.array(z.union([leaf, inner])).max(20) });
 
-export const definitionSchema = z
-    .object({
+/** Who and which models a rule covers, readable on its own. */
+export const coverageSchema = z.object({
+    /** All four empty is everyone. */
+    who: z
+        .object({ teams: list(50), users: list(200), apiKeys: list(100), agents: list(100) })
+        .default({ teams: [], users: [], apiKeys: [], agents: [] }),
+    providers: list(50),
+    models: list(100)
+});
+
+export const definitionSchema = coverageSchema
+    .extend({
         phases: z.array(z.enum(PHASES)).min(1),
-        /** All four empty is everyone. */
-        who: z
-            .object({ teams: list(50), users: list(200), apiKeys: list(100), agents: list(100) })
-            .default({ teams: [], users: [], apiKeys: [], agents: [] }),
-        providers: list(50),
-        models: list(100),
         /** No conditions is every call the rest of the rule covers. */
         when: group,
         action: z.enum(ACTIONS),
@@ -106,6 +110,8 @@ export interface Rule extends RuleInput {
     ownerId: string;
     position: number;
     version: number;
+    /** What is stored no longer reads: whoever it covers is sent nothing. */
+    unreadable?: boolean;
 }
 
 export function isGroup(condition: Leaf | Group): condition is Group {

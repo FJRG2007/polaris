@@ -33,11 +33,28 @@ export class PatternError extends Error {}
 const PATTERN_MOST = 500;
 const PROGRAM_MOST = 4000;
 const REPEAT_MOST = 500;
-/** Work one search may do before it gives up. */
+/** Work the searches sharing a budget may do before they give up. */
 const STEPS_MOST = 40_000_000;
+/** How long searches may run before anything else gets a turn. */
+const TURN_MS = 10;
 
 /** The search ran past its budget: the caller treats the text as matching. */
 export class PatternBudgetError extends Error {}
+
+/** What every search of one request spends from, whatever the number of
+ *  patterns and texts. */
+export class StepBudget {
+    private since = performance.now();
+
+    constructor(public left = STEPS_MOST) {}
+
+    /** Lets the rest of the server run between two texts. */
+    async breathe(): Promise<void> {
+        if (performance.now() - this.since < TURN_MS) return;
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        this.since = performance.now();
+    }
+}
 
 const isDigit: Test = (c) => c >= 48 && c <= 57;
 const isWord: Test = (c) => isDigit(c) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
@@ -245,7 +262,7 @@ export class SafeRegex {
     private readonly program: Inst[] = [];
     private readonly seen: Int32Array;
     private stamp = 0;
-    private steps = 0;
+    private budget = new StepBudget(0);
 
     constructor(
         readonly source: string,
@@ -265,7 +282,7 @@ export class SafeRegex {
             const here = stack.pop()!;
             if (this.seen[here] === this.stamp) continue;
             this.seen[here] = this.stamp;
-            this.steps++;
+            this.budget.left--;
             const inst = this.program[here]!;
             if (inst.op === "jump") stack.push(inst.to);
             else if (inst.op === "split") stack.push(inst.b, inst.a);
@@ -289,13 +306,13 @@ export class SafeRegex {
         }
     }
 
-    /** The leftmost, longest, non-empty match at or after `from`. */
-    private search(text: string, from: number): Span | null {
+    /** The leftmost, longest, non-empty match starting from `from` to `last`. */
+    private search(text: string, from: number, last = text.length): Span | null {
         let best: Span | null = null;
         let current: Threads = { pcs: [], starts: [] };
         this.stamp++;
         for (let at = from; at <= text.length; at++) {
-            if (!best) this.add(current, 0, at, text, at);
+            if (!best && at <= last) this.add(current, 0, at, text, at);
             const next: Threads = { pcs: [], starts: [] };
             this.stamp++;
             const code = at < text.length ? text.charCodeAt(at) : -1;
@@ -311,16 +328,16 @@ export class SafeRegex {
                     this.add(next, current.pcs[i]! + 1, start, text, at + 1);
                 }
             }
-            if (this.steps > STEPS_MOST) throw new PatternBudgetError("pattern ran too long");
+            if (this.budget.left < 0) throw new PatternBudgetError("pattern ran too long");
             current = next;
-            if (best && current.pcs.length === 0) break;
+            if ((best || at >= last) && current.pcs.length === 0) break;
         }
         return best;
     }
 
     /** Every match, left to right and not overlapping. */
-    matches(text: string, most = 1000): Span[] {
-        this.steps = 0;
+    matches(text: string, budget = new StepBudget(), most = 1000): Span[] {
+        this.budget = budget;
         const found: Span[] = [];
         for (let from = 0; from < text.length && found.length < most; ) {
             const span = this.search(text, from);
@@ -331,12 +348,20 @@ export class SafeRegex {
         return found;
     }
 
+    /** How far the longest match starting at the text's first character goes;
+     *  0 when none does. */
+    matchLength(text: string, budget = new StepBudget()): number {
+        this.budget = budget;
+        const first = this.search(text, 0, 0);
+        return first ? first.end : 0;
+    }
+
     /**
      * Where the earliest match that more text could still complete or lengthen
      * begins; `text.length` when nothing is pending.
      */
-    pendingFrom(text: string): number {
-        this.steps = 0;
+    pendingFrom(text: string, budget = new StepBudget()): number {
+        this.budget = budget;
         const open: number[] = [];
         let current: Threads = { pcs: [], starts: [] };
         this.stamp++;
@@ -353,7 +378,7 @@ export class SafeRegex {
                 }
             }
             // Too costly to tell: everything is held.
-            if (this.steps > STEPS_MOST) return 0;
+            if (this.budget.left < 0) return 0;
             current = next;
         }
         let from = text.length;

@@ -95,7 +95,14 @@ interface PendingReply {
     body: string;
 }
 
-export function SessionPullTab({ session }: { session: SessionView }) {
+export function SessionPullTab({
+    session,
+    active = true
+}: {
+    session: SessionView;
+    /** Whether anybody is looking at it: a tab behind another reads nothing. */
+    active?: boolean;
+}) {
     const t = useTranslations("agents");
     const router = useRouter();
     const [claimed, setClaimed] = useState<number | null>(null);
@@ -131,18 +138,18 @@ export function SessionPullTab({ session }: { session: SessionView }) {
     );
 
     useEffect(() => {
-        if (number === null) return;
+        if (number === null || !active) return;
         void load(false);
-    }, [load, number]);
+    }, [active, load, number]);
 
     const open = view?.timeline.state === "open";
     useEffect(() => {
-        if (number === null || !open) return;
+        if (number === null || !open || !active) return;
         const timer = setInterval(() => {
             if (document.visibilityState === "visible") void load(false);
         }, REFRESH_MS);
         return () => clearInterval(timer);
-    }, [load, number, open]);
+    }, [active, load, number, open]);
 
     /** Posts a reply, shown at once. Null when it went through, else the
      *  sentence to show; the composer then gets its text back. */

@@ -19,6 +19,9 @@ const mocks = vi.hoisted(() => ({
     prompts: [] as string[],
     discussions: [] as Discussion[],
     rejected: new Set<number>(),
+    writers: true,
+    statusDown: false,
+    stale: [] as Array<Record<string, unknown>>,
     mergeBase: "",
     notes: [] as string[],
     threads: [] as Array<{ body: string; position: Record<string, unknown> }>,
@@ -46,8 +49,11 @@ vi.mock("@polaris/db", () => ({
             ]
         },
         gitlabReviewRun: {
-            findMany: async () => [{ id: "stale", headSha: "old" }],
-            updateMany: async (args: unknown) => mocks.calls.push(["updateMany", args]),
+            findMany: async () => mocks.stale,
+            updateMany: async (args: unknown) => {
+                mocks.calls.push(["updateMany", args]);
+                return { count: 1 };
+            },
             deleteMany: async (args: unknown) => mocks.calls.push(["deleteMany", args]),
             create: async () => ({ id: "run-1" }),
             count: async () => 0,
@@ -86,8 +92,14 @@ vi.mock("@/lib/code-review/gitlab-api", () => ({
     }),
     gitlabDiffRefs: async () => ({ baseSha: "base", startSha: "start", headSha: "head" }),
     gitlabDiscussions: async () => mocks.discussions,
-    gitlabNoteRejected: async (_t: string, _p: number, _i: number, id: number) =>
-        mocks.rejected.has(id),
+    gitlabCanWrite: async () => mocks.writers,
+    gitlabNoteRejected: async (
+        _t: string,
+        _p: number,
+        _i: number,
+        id: number,
+        canWrite: (accountId: number) => Promise<boolean>
+    ) => mocks.rejected.has(id) && (await canWrite(42)),
     gitlabMergeBase: async () => mocks.mergeBase,
     gitlabCompare: async () => ({
         changes: [
@@ -119,7 +131,10 @@ vi.mock("@/lib/code-review/gitlab-api", () => ({
         _p: number,
         commit: string,
         status: { state: string; description: string }
-    ) => void mocks.statuses.push({ commit, ...status }),
+    ) => {
+        if (mocks.statusDown) throw new Error("GitLab is away");
+        mocks.statuses.push({ commit, ...status });
+    },
     addGitlabHook: vi.fn(),
     readGitlabProject: vi.fn(),
     removeGitlabHook: vi.fn()
@@ -133,7 +148,7 @@ vi.mock("@/lib/automations/nodes/polar-model", () => ({
     })
 }));
 
-import { handleGitlabWebhook } from "@/lib/code-review/gitlab-review";
+import { handleGitlabWebhook, sweepStaleGitlabReviews } from "@/lib/code-review/gitlab-review";
 
 const FINDING = {
     path: "cart.js",
@@ -163,6 +178,14 @@ const deliver = (action = "open") =>
             }
         }
     });
+
+/** A review a restart interrupted, started this long ago. */
+const stale = (hoursAgo = 3) => ({
+    id: "stale",
+    headSha: "old",
+    createdAt: new Date(Date.now() - hoursAgo * 60 * 60_000),
+    repo: { ownerId: "owner", projectId: 5 }
+});
 
 const states = () =>
     mocks.calls
@@ -195,6 +218,9 @@ beforeEach(() => {
     mocks.earlier = null;
     mocks.discussions = [];
     mocks.rejected.clear();
+    mocks.writers = true;
+    mocks.statusDown = false;
+    mocks.stale = [stale()];
     mocks.mergeBase = "";
     mocks.answers = [answer([FINDING]), answer([FINDING])];
 });
@@ -282,5 +308,38 @@ describe("a GitLab review", () => {
         expect(mocks.statuses.find((one) => one.commit === "old")).toMatchObject({
             state: "failed"
         });
+    });
+
+    it("raises a finding again when only a passer-by rejected it", async () => {
+        const closed = await thread("d1", 11);
+        closed.notes[0]!.resolvable = true;
+        closed.notes[0]!.resolved = true;
+        mocks.discussions = [closed];
+        mocks.rejected.add(11);
+        mocks.writers = false;
+        mocks.answers = [answer([FINDING]), answer([FINDING])];
+        await deliver();
+        await done();
+        expect(mocks.threads).toHaveLength(1);
+    });
+});
+
+describe("a review a restart interrupted", () => {
+    const left = () => mocks.calls.map(([, args]) => (args as { data: { state: string } }).data.state);
+
+    it("is ended on its commit without waiting for another delivery", async () => {
+        await sweepStaleGitlabReviews();
+        expect(left()).toEqual(["failed"]);
+        expect(mocks.statuses).toMatchObject([{ commit: "old", state: "failed" }]);
+    });
+
+    it("is kept for the next pass when GitLab does not take the status, for a day", async () => {
+        mocks.statusDown = true;
+        await sweepStaleGitlabReviews();
+        expect(left()).toEqual(["failed", "running"]);
+        mocks.calls.length = 0;
+        mocks.stale = [stale(30)];
+        await sweepStaleGitlabReviews();
+        expect(left()).toEqual(["failed"]);
     });
 });

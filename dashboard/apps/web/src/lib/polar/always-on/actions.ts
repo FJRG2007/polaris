@@ -25,14 +25,25 @@ const actionSchema = z.discriminatedUnion("action", [
     z.object({ action: z.literal("choices") })
 ]);
 
+/** The ones that only list what the page offers to pick from. */
+const LOOKS: ReadonlySet<string> = new Set(["groups", "choices"]);
+
 export type ActionResult = { error: string } | Record<string, unknown>;
 
 const done = (error: string | null): ActionResult => (error ? { error } : { ok: true });
 
-export async function runAgentAction(userId: string, agentId: string, raw: unknown): Promise<ActionResult> {
+/** `looking`: an administrator viewing as this person, who changes nothing and
+ *  is shown no secret. */
+export async function runAgentAction(
+    userId: string,
+    agentId: string,
+    raw: unknown,
+    looking = false
+): Promise<ActionResult> {
     const input = actionSchema.safeParse(raw);
     if (!input.success) return { error: "invalid" };
     const request = input.data;
+    if (looking && !LOOKS.has(request.action)) return { error: "view_as" };
     switch (request.action) {
         case "pause":
         case "resume":

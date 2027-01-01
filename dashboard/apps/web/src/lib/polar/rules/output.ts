@@ -69,15 +69,21 @@ export function checkToolCall(checks: OutputChecks, toolName: string, input: str
     return typeof redacted === "string" ? redacted : JSON.stringify(redacted);
 }
 
-export function checkContent(checks: OutputChecks, content: readonly LanguageModelV4Content[]): LanguageModelV4Content[] {
-    return content.map((part) => {
+export async function checkContent(
+    checks: OutputChecks,
+    content: readonly LanguageModelV4Content[]
+): Promise<LanguageModelV4Content[]> {
+    const checked: LanguageModelV4Content[] = [];
+    for (const part of content) {
+        await checks.call.budget.breathe();
         if (part.type === "text" || part.type === "reasoning") {
             const filter = textFilter(checks);
-            return { ...part, text: filter.push(part.text) + filter.flush() };
-        }
-        if (part.type === "tool-call") return { ...part, input: checkToolCall(checks, part.toolName, part.input) };
-        return part;
-    });
+            checked.push({ ...part, text: filter.push(part.text) + filter.flush() });
+        } else if (part.type === "tool-call") {
+            checked.push({ ...part, input: checkToolCall(checks, part.toolName, part.input) });
+        } else checked.push(part);
+    }
+    return checked;
 }
 
 /**

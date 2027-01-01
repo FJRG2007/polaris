@@ -16,7 +16,7 @@ import { AgentLogo } from "@/components/logos";
 import { useWide } from "@/components/polar/use-wide";
 import * as bench from "@/lib/polar/workbench/layout";
 import { useTabDrag, type TabDrop } from "./use-tab-drag";
-import { readWarmLayout } from "@/lib/polar/workbench/warm";
+import type { StoredLayout } from "@/lib/polar/workbench/layout-keeper";
 import { chatTabState, sessionTabState } from "./tab-state";
 import { usePolarCode } from "@/components/polar/polar-code";
 import { usePolarRuns } from "@/components/polar/polar-runs";
@@ -104,16 +104,19 @@ function sessionOf(tab: bench.Tab | null): string | null {
 export function PolarWorkbench({
     first,
     saves,
+    userId,
     userName
 }: {
     /** What was left open, read with the page. */
-    first: bench.WorkbenchLayout;
+    first: StoredLayout;
     saves: boolean;
+    /** Whose tabs these are. */
+    userId: string;
     userName: string | null;
 }) {
     const t = useTranslations("polar");
     const wide = useWide();
-    const [layout, setLayout] = useLayout(readWarmLayout() ?? first, saves);
+    const [layout, setLayout] = useLayout(userId, first, saves);
     const { change, unsaved, leaving, settle } = useUnsavedGuard(layout, setLayout);
     const root = useRef<HTMLDivElement>(null);
     const [slots, setSlots] = useState<Readonly<Record<string, HTMLElement | null>>>({});
@@ -164,6 +167,7 @@ export function PolarWorkbench({
                 ? now
                 : { ...next, closed: next.closed.filter((each) => bench.targetKey(each.tab.target) !== key) };
         });
+    const onGone = useCallback((target: bench.TabTarget) => closeTarget.current(target), []);
     const sidebar = usePolarSidebar({
         enabled: true,
         onRemoved: (threadId) => closeTarget.current({ kind: "chat", threadId })
@@ -245,7 +249,8 @@ export function PolarWorkbench({
                 const there = bench.findTarget(now, target);
                 if (there) return bench.activate(now, there.tab.id);
                 const fresh = target.kind === "new";
-                if (!options.beside)
+                // A phone draws one pane: what opened beside would hide the rest.
+                if (!options.beside || !wide)
                     return bench.openTab(now, target, { title: options.title, again: fresh });
                 // The pane to the right when there is one, else one split off.
                 const order = bench.groupsOf(now.root);
@@ -254,7 +259,7 @@ export function PolarWorkbench({
                     ? bench.openTab(now, target, { title: options.title, group: next })
                     : bench.splitWith(now, now.focused, "right", { target, title: options.title });
             }),
-        [change]
+        [change, wide]
     );
     const fromList: OpenFromList = (target, how) => {
         setDrawer(false);
@@ -311,16 +316,19 @@ export function PolarWorkbench({
             mode: session ? "code" : "chat",
             projectId: fresh && fresh !== "1" ? fresh : null
         };
+        let handed = false;
         change((now) => {
             const next = bench.openTab(now, target, { again: true });
             const tab = next.recent[0];
-            if (tab && next !== now)
+            if (tab && next !== now && !handed) {
+                handed = true;
                 handTo(tab, {
                     prompt: params.get("prompt")?.slice(0, MAX_HANDED_PROMPT),
                     model: modelFromAddress(params.get(CHAT_MODEL_PARAM)),
                     agent: params.get("agent"),
                     skill: trialFromAddress(params.get("skill"))
                 });
+            }
             return next;
         });
     }, []);
@@ -337,7 +345,7 @@ export function PolarWorkbench({
         change((now) =>
             to.kind === "strip"
                 ? bench.moveTab(now, tabId, to.group, to.index)
-                : bench.dropTab(now, tabId, to.group, to.zone)
+                : bench.dropTab(now, tabId, to.group, wide ? to.zone : "center")
         );
     const { drag, start, dragged } = useTabDrag(root, drop);
 
@@ -391,20 +399,21 @@ export function PolarWorkbench({
     // The last known name of each open tab, kept for the next visit's first
     // paint and for one whose row is past the pages of the list that were read.
     useEffect(() => {
-        change((now) => {
+        const named = (now: bench.WorkbenchLayout) => {
             let next = now;
             for (const group of now.groups)
                 for (const tab of group.tabs) {
-                    const title =
+                    const title = (
                         tab.target.kind === "chat"
                             ? byThread.get(tab.target.threadId)?.title
-                            : byRow.get(sessionOf(tab) ?? "")?.title;
-                    if (title && title !== tab.title)
-                        next = bench.editTab(next, tab.id, { title: title.slice(0, 300) });
+                            : byRow.get(sessionOf(tab) ?? "")?.title
+                    )?.slice(0, 300);
+                    if (title && title !== tab.title) next = bench.editTab(next, tab.id, { title });
                 }
             return next;
-        });
-    }, [byThread, byRow, change, layout.groups.length]);
+        };
+        setLayout(named, { minor: true });
+    }, [byThread, byRow, setLayout, layout.groups.length]);
 
     const { groups: rects, seams } = bench.placed(
         wide ? layout.root : { type: "group", group: layout.focused }
@@ -617,6 +626,7 @@ export function PolarWorkbench({
                                 dragged={dragged}
                                 onSlot={onSlot}
                                 codeOpen={codeOpen}
+                                splits={wide}
                                 lead={
                                     wide && sideHidden && atLeft ? (
                                         <button
@@ -693,6 +703,7 @@ export function PolarWorkbench({
                             refreshCode={code.refresh}
                             open={open}
                             change={change}
+                            onGone={onGone}
                             toggleSidebar={toggleSidebar}
                             userName={userName}
                         />
@@ -703,7 +714,7 @@ export function PolarWorkbench({
                     <Seam key={seam.path} seam={seam} change={change} label={t("bench.resize")} />
                 ))}
 
-                {drag ? <DropShade drag={drag} rectOf={rectOf} /> : null}
+                {drag && wide ? <DropShade drag={drag} rectOf={rectOf} /> : null}
             </main>
 
             {dockShown ? (
@@ -795,12 +806,14 @@ function TabFrame({
     refreshCode,
     open,
     change,
+    onGone,
     toggleSidebar,
     userName
-}: Omit<PolarPane, "visible" | "become"> & {
+}: Omit<PolarPane, "visible" | "become" | "gone"> & {
     group: string;
     rect: bench.GroupRect | null;
     change: (step: (layout: bench.WorkbenchLayout) => bench.WorkbenchLayout) => void;
+    onGone: (target: bench.TabTarget) => void;
     userName: string | null;
 }) {
     const visible = rect !== null;
@@ -808,6 +821,7 @@ function TabFrame({
         (target: bench.TabTarget) => change((now) => bench.retarget(now, tab.id, target)),
         [change, tab.id]
     );
+    const gone = useCallback(() => onGone(tab.target), [onGone, tab.target]);
     const pane = useMemo<PolarPane>(
         () => ({
             tab,
@@ -820,9 +834,10 @@ function TabFrame({
             refreshCode,
             open,
             become,
+            gone,
             toggleSidebar
         }),
-        [tab, visible, focused, slot, sidebar, access, history, refreshCode, open, become, toggleSidebar]
+        [tab, visible, focused, slot, sidebar, access, history, refreshCode, open, become, gone, toggleSidebar]
     );
     const focus = () => change((now) => bench.focusGroup(now, group));
     return (

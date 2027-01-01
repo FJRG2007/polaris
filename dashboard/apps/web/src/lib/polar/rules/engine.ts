@@ -9,7 +9,7 @@
  * a lower one can never loosen a higher one.
  */
 
-import { PatternBudgetError, SafeRegex, type Span } from "@/lib/polar/rules/regex";
+import { PatternBudgetError, SafeRegex, StepBudget, type Span } from "@/lib/polar/rules/regex";
 import { DETECTOR_LABEL, detect, detectorPendingFrom, mask, type DetectorId } from "@/lib/polar/rules/detectors";
 import { isContent, isGroup, leavesOf, type Group, type Leaf, type Level, type Phase, type Rule } from "@/lib/polar/rules/schema";
 
@@ -35,6 +35,8 @@ export interface Facts {
     /** Estimated cost of the call in USD, when the price is known. */
     cost?: number | null;
     now: Date;
+    /** Shared by everything checked for one request. */
+    budget?: StepBudget;
 }
 
 export interface Hit extends Span {
@@ -175,7 +177,14 @@ function inWindow(condition: Extract<Leaf, { type: "time" }>, now: Date): boolea
         : at >= condition.from || at < condition.to;
 }
 
-function leafHits(leaf: Leaf, facts: Facts): { holds: boolean; hits: Hit[] } {
+interface Result {
+    holds: boolean;
+    hits: Hit[];
+    /** Too costly to settle: counts as holding, whatever the condition asks. */
+    failed?: boolean;
+}
+
+function leafHits(leaf: Leaf, facts: Facts): Result {
     const spans = (found: Span[], label: string, detector: DetectorId | null) => ({
         holds: found.length > 0,
         hits: found.map((span) => ({ ...span, label, detector }))
@@ -186,11 +195,11 @@ function leafHits(leaf: Leaf, facts: Facts): { holds: boolean; hits: Hit[] } {
             return spans(leaf.values.flatMap((value) => occurrences(facts.text, value)), "TEXT", null);
         case "regex":
             try {
-                return spans(compiled(leaf.pattern, false).matches(facts.text), "MATCH", null);
+                return spans(compiled(leaf.pattern, false).matches(facts.text, facts.budget), "MATCH", null);
             } catch (error) {
                 if (!(error instanceof PatternBudgetError)) throw error;
                 // A text too costly to search is treated as matching all of it.
-                return spans([{ start: 0, end: facts.text.length }], "MATCH", null);
+                return { ...spans([{ start: 0, end: facts.text.length }], "MATCH", null), failed: true };
             }
         case "detector":
             return spans(detect(leaf.detector, facts.text), DETECTOR_LABEL[leaf.detector], leaf.detector);
@@ -216,18 +225,25 @@ function leafHits(leaf: Leaf, facts: Facts): { holds: boolean; hits: Hit[] } {
     }
 }
 
-export function holds(condition: Leaf | Group, facts: Facts): { holds: boolean; hits: Hit[] } {
+export function holds(condition: Leaf | Group, facts: Facts): Result {
     if (!isGroup(condition)) return leafHits(condition, facts);
     const results = condition.conditions.map((entry) => holds(entry, facts));
-    if (condition.match === "none") return { holds: !results.some((entry) => entry.holds), hits: [] };
+    const settled = results.some((entry) => entry.holds && !entry.failed);
+    const unsettled = results.some((entry) => entry.failed);
+    if (condition.match === "none") return { holds: !settled, hits: [], failed: !settled && unsettled };
     const passed =
         condition.match === "all"
             ? results.every((entry) => entry.holds)
             : results.length === 0 || results.some((entry) => entry.holds);
-    return { holds: passed, hits: passed ? results.flatMap((entry) => (entry.holds ? entry.hits : [])) : [] };
+    return {
+        holds: passed,
+        hits: passed ? results.flatMap((entry) => (entry.holds ? entry.hits : [])) : [],
+        failed: passed && unsettled && (condition.match === "all" || !settled)
+    };
 }
 
-export function decide(rules: readonly Rule[], facts: Facts): Decision {
+export function decide(rules: readonly Rule[], asked: Facts): Decision {
+    const facts = { ...asked, budget: asked.budget ?? new StepBudget() };
     const decision: Decision = { block: null, ask: null, route: null, redactions: [], matched: [] };
     const done = new Set<string>();
     for (const rule of rules) {
@@ -235,7 +251,8 @@ export function decide(rules: readonly Rule[], facts: Facts): Decision {
         const { definition } = rule;
         if (done.has(list) || !definition.phases.includes(facts.phase)) continue;
         const result = holds(definition.when, facts);
-        if (!result.holds) continue;
+        // An allow nobody could settle lets nothing past the rules after it.
+        if (!result.holds || (result.failed && definition.action === "allow")) continue;
         const watching = rule.mode === "monitor";
         const first = result.hits[0];
         decision.matched.push({
@@ -317,17 +334,19 @@ export class Redactor {
  * Where, in text still arriving, something a rule reads may not be finished.
  * A rule that needs the whole text to be judged holds all of it.
  */
-export function pendingFrom(rules: readonly Rule[], phase: Phase, text: string): number {
+export function pendingFrom(rules: readonly Rule[], phase: Phase, text: string, budget = new StepBudget()): number {
     let from = text.length;
     for (const rule of rules) {
         const { definition, mode } = rule;
         if (!definition.phases.includes(phase) || mode !== "on" || definition.action === "log") continue;
         if (needsWhole(definition.when)) return 0;
         for (const leaf of leavesOf(definition.when)) {
-            if (leaf.type === "detector") from = Math.min(from, detectorPendingFrom(leaf.detector, text));
-            else if (leaf.type === "regex") from = Math.min(from, compiled(leaf.pattern, false).pendingFrom(text));
+            if (leaf.type === "detector") from = Math.min(from, detectorPendingFrom(leaf.detector, text, budget));
+            else if (leaf.type === "regex") from = Math.min(from, compiled(leaf.pattern, false).pendingFrom(text, budget));
             else if (leaf.type === "contains") {
-                for (const value of leaf.values) from = Math.min(from, compiled(escape(value), true).pendingFrom(text));
+                for (const value of leaf.values) {
+                    from = Math.min(from, compiled(escape(value), true).pendingFrom(text, budget));
+                }
             }
         }
     }
