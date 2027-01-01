@@ -9,7 +9,7 @@ import { HeldCall } from "./held-call";
 import * as ui from "@polaris/ui";
 import { AgentAvatar } from "./avatar";
 import { STATE_DOT } from "./bench-agents";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { errorKey } from "./new-agent-dialog";
 import { AgentSettings } from "./agent-settings";
 import { RelativeTime } from "@/components/relative-time";
@@ -27,11 +27,24 @@ type Tab = (typeof TABS)[number];
 
 export function AgentPage({ agentId }: { agentId: string }) {
     const t = useTranslations("polar");
+    const pane = usePolarPane();
     const url = `${ALWAYS_ON_URL}/${encodeURIComponent(agentId)}`;
-    const { data: agent, error, reload } = useLive<AgentDetail>(url, (now) =>
+    const {
+        data: agent,
+        error,
+        reload
+    } = useLive<AgentDetail>(url, (now) =>
         now.runs.some((run) => run.status === "running" || run.status === "queued")
     );
     const [tab, setTab] = useState<Tab>("activity");
+    // Drawn on the first look and then kept, so what is typed in it stays; with
+    // nothing typed, each look starts from how the agent is now.
+    const [settings, setSettings] = useState(0);
+    const typed = useRef(false);
+    const show = (next: Tab) => {
+        setTab(next);
+        if (next === "settings" && !typed.current) setSettings((turn) => turn + 1);
+    };
     const [problem, setProblem] = useState<string | null>(null);
     const [confirm, setConfirm] = useState<"reset" | "delete" | null>(null);
 
@@ -75,31 +88,58 @@ export function AgentPage({ agentId }: { agentId: string }) {
         <div className="h-full min-h-0 overflow-y-auto overscroll-contain">
             <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-3 sm:p-5">
                 <header className="flex flex-wrap items-start gap-3">
-                    <AgentAvatar avatar={agent.avatar} engine={agent.engine} className="size-11 rounded-lg" />
+                    <AgentAvatar
+                        avatar={agent.avatar}
+                        engine={agent.engine}
+                        className="size-11 rounded-lg"
+                    />
                     <div className="min-w-0 flex-1 basis-48">
                         <h1 className="truncate text-lg font-semibold" title={agent.name}>
                             {agent.name}
                         </h1>
                         <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
-                            <span className={ui.cn("size-2 rounded-full", STATE_DOT[agent.state])} aria-hidden />
+                            <span
+                                className={ui.cn("size-2 rounded-full", STATE_DOT[agent.state])}
+                                aria-hidden
+                            />
                             <span>{t(`alwaysOn.state.${agent.state}`)}</span>
-                            {agent.description ? <span className="min-w-0 break-words">{agent.description}</span> : null}
+                            {agent.description ? (
+                                <span className="min-w-0 break-words">{agent.description}</span>
+                            ) : null}
                         </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
-                        <ui.Button size="sm" disabled={owner && agent.paused} onClick={() => void send({ action: "ask", message: "" })}>
+                        <ui.Button
+                            size="sm"
+                            disabled={owner && agent.paused}
+                            onClick={() => void send({ action: "ask", message: "" })}
+                        >
                             <Zap className="size-3.5" />
                             {t("alwaysOn.runNow")}
                         </ui.Button>
                         {owner ? (
-                            <ui.Button size="sm" variant="outline" onClick={() => void send({ action: agent.paused ? "resume" : "pause" })}>
-                                {agent.paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
+                            <ui.Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                    void send({ action: agent.paused ? "resume" : "pause" })
+                                }
+                            >
+                                {agent.paused ? (
+                                    <Play className="size-3.5" />
+                                ) : (
+                                    <Pause className="size-3.5" />
+                                )}
                                 {t(agent.paused ? "alwaysOn.resume" : "alwaysOn.pause")}
                             </ui.Button>
                         ) : null}
                         <ui.DropdownMenu>
                             <ui.DropdownMenuTrigger asChild>
-                                <ui.Button size="sm" variant="ghost" aria-label={t("alwaysOn.more")}>
+                                <ui.Button
+                                    size="sm"
+                                    variant="ghost"
+                                    aria-label={t("alwaysOn.more")}
+                                >
                                     <Ellipsis className="size-4" />
                                 </ui.Button>
                             </ui.DropdownMenuTrigger>
@@ -109,7 +149,10 @@ export function AgentPage({ agentId }: { agentId: string }) {
                                     {t("alwaysOn.reset")}
                                 </ui.DropdownMenuItem>
                                 {owner ? (
-                                    <ui.DropdownMenuItem onSelect={() => setConfirm("delete")} className="text-danger">
+                                    <ui.DropdownMenuItem
+                                        onSelect={() => setConfirm("delete")}
+                                        className="text-danger"
+                                    >
                                         <Trash2 className="size-3.5" />
                                         {t("alwaysOn.delete")}
                                     </ui.DropdownMenuItem>
@@ -120,8 +163,15 @@ export function AgentPage({ agentId }: { agentId: string }) {
                 </header>
 
                 {agent.paused && agent.pausedReason && agent.pausedReason !== "person" ? (
-                    <p role="status" className="rounded-md border border-warning-edge bg-warning-soft px-3 py-2 text-sm">
-                        {t(agent.pausedReason === "edited" ? "alwaysOn.stoppedEdited" : "alwaysOn.stoppedFailures")}
+                    <p
+                        role="status"
+                        className="rounded-md border border-warning-edge bg-warning-soft px-3 py-2 text-sm"
+                    >
+                        {t(
+                            agent.pausedReason === "edited"
+                                ? "alwaysOn.stoppedEdited"
+                                : "alwaysOn.stoppedFailures"
+                        )}
                     </p>
                 ) : null}
                 {problem ? (
@@ -132,19 +182,36 @@ export function AgentPage({ agentId }: { agentId: string }) {
 
                 <ui.SegmentedControl
                     value={tab}
-                    onValueChange={(value: string) => setTab(value as Tab)}
-                    options={tabs.map((each) => ({ value: each, label: t(`alwaysOn.tabs.${each}`) }))}
+                    onValueChange={(value: string) => show(value as Tab)}
+                    options={tabs.map((each) => ({
+                        value: each,
+                        label: t(`alwaysOn.tabs.${each}`)
+                    }))}
                     aria-label={t("alwaysOn.title")}
                 />
 
-                {tab === "activity" ? <Activity agent={agent} send={send} /> : null}
+                <div hidden={tab !== "activity"}>
+                    <Activity agent={agent} send={send} />
+                </div>
                 {tab === "memory" ? <Memory notes={agent.notes} send={send} /> : null}
-                {tab === "settings" ? <AgentSettings agent={agent} send={send} save={(patch) => act("PATCH", patch)} /> : null}
+                {settings > 0 && agent.access !== "chat" ? (
+                    <div hidden={tab !== "settings"}>
+                        <AgentSettings
+                            key={settings}
+                            agent={agent}
+                            send={send}
+                            save={(patch) => act("PATCH", patch)}
+                            typed={typed}
+                        />
+                    </div>
+                ) : null}
             </div>
             <ui.ConfirmDeleteDialog
                 open={confirm !== null}
                 onOpenChange={(open: boolean) => !open && setConfirm(null)}
-                title={t(confirm === "delete" ? "alwaysOn.deleteTitle" : "alwaysOn.resetTitle", { agent: agent.name })}
+                title={t(confirm === "delete" ? "alwaysOn.deleteTitle" : "alwaysOn.resetTitle", {
+                    agent: agent.name
+                })}
                 name={agent.name}
                 kind="agent"
                 requireTyping={false}
@@ -153,8 +220,9 @@ export function AgentPage({ agentId }: { agentId: string }) {
                 onConfirm={async () => {
                     const which = confirm;
                     setConfirm(null);
-                    if (which === "delete") await act("DELETE");
-                    else await send({ action: "reset" });
+                    if (which === "delete") {
+                        if (await act("DELETE")) pane?.gone();
+                    } else await send({ action: "reset" });
                 }}
             />
         </div>
@@ -175,8 +243,10 @@ function Activity({ agent, send }: { agent: AgentDetail; send: Send }) {
         setSending(false);
     };
     const open = (run: RunView) => {
-        if (run.sessionId) pane?.open({ kind: "session", sessionId: run.sessionId }, { title: agent.name });
-        else if (run.threadId) pane?.open({ kind: "chat", threadId: run.threadId }, { title: agent.name });
+        if (run.sessionId)
+            pane?.open({ kind: "session", sessionId: run.sessionId }, { title: agent.name });
+        else if (run.threadId)
+            pane?.open({ kind: "chat", threadId: run.threadId }, { title: agent.name });
     };
     const row = (run: RunView) => {
         const linked = Boolean(run.sessionId || run.threadId);
@@ -196,19 +266,32 @@ function Activity({ agent, send }: { agent: AgentDetail; send: Send }) {
                             run.status === "done" && "bg-success",
                             run.status === "failed" && "bg-danger",
                             run.status === "running" && "animate-pulse bg-primary",
-                            (run.status === "queued" || run.status === "skipped") && "bg-muted-foreground/50"
+                            (run.status === "queued" || run.status === "skipped") &&
+                                "bg-muted-foreground/50"
                         )}
                     />
                     <span className="min-w-0 flex-1">
-                        <span className={ui.cn("flex flex-wrap items-baseline gap-x-2 text-sm", run.unread && "font-semibold")}>
+                        <span
+                            className={ui.cn(
+                                "flex flex-wrap items-baseline gap-x-2 text-sm",
+                                run.unread && "font-semibold"
+                            )}
+                        >
                             {t(`alwaysOn.trigger.${run.trigger as "manual"}`)}
                             <span className="text-xs font-normal text-muted-foreground">
                                 {t(`alwaysOn.run.${run.status as "done"}`)}
                             </span>
                         </span>
-                        {words ? <span className="line-clamp-2 break-words text-xs text-muted-foreground">{words}</span> : null}
+                        {words ? (
+                            <span className="line-clamp-2 break-words text-xs text-muted-foreground">
+                                {words}
+                            </span>
+                        ) : null}
                     </span>
-                    <RelativeTime iso={run.createdAt} className="shrink-0 text-xs text-muted-foreground" />
+                    <RelativeTime
+                        iso={run.createdAt}
+                        className="shrink-0 text-xs text-muted-foreground"
+                    />
                 </button>
             </li>
         );
@@ -229,7 +312,11 @@ function Activity({ agent, send }: { agent: AgentDetail; send: Send }) {
                     placeholder={t("alwaysOn.message", { agent: agent.name })}
                     onChange={(event) => setMessage(event.target.value)}
                     onKeyDown={(event) => {
-                        if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                        if (
+                            event.key === "Enter" &&
+                            !event.shiftKey &&
+                            !event.nativeEvent.isComposing
+                        ) {
                             event.preventDefault();
                             void submit();
                         }
@@ -248,14 +335,19 @@ function Activity({ agent, send }: { agent: AgentDetail; send: Send }) {
                         <HeldCall
                             key={approval.id}
                             approval={approval}
-                            onAnswer={(approve) => void send({ action: "answer", approvalId: approval.id, approve })}
+                            onAnswer={(approve) =>
+                                void send({ action: "answer", approvalId: approval.id, approve })
+                            }
                         />
                     ))}
                 </section>
             ) : null}
 
             {now.length > 0 ? (
-                <section aria-label={t("alwaysOn.now")} className="rounded-lg border border-primary/40 p-1">
+                <section
+                    aria-label={t("alwaysOn.now")}
+                    className="rounded-lg border border-primary/40 p-1"
+                >
                     <h2 className="px-2 pt-1 text-sm font-semibold">{t("alwaysOn.now")}</h2>
                     <ul>{now.map(row)}</ul>
                 </section>
@@ -278,26 +370,45 @@ function Activity({ agent, send }: { agent: AgentDetail; send: Send }) {
     );
 }
 
-const FAILURES = ["no_access", "no_model", "limit", "no_repo", "interrupted", "session", "unfinished", "timeout"] as const;
+const FAILURES = [
+    "no_access",
+    "no_code",
+    "no_model",
+    "limit",
+    "no_repo",
+    "interrupted",
+    "session",
+    "unfinished",
+    "timeout"
+] as const;
 
 /** Why a run failed, in words; a session's own sentence is shown as it is. */
 function failure(error: string | null, t: ReturnType<typeof useTranslations<"polar">>): string {
-    if ((FAILURES as readonly string[]).includes(error ?? "")) return t(`alwaysOn.failures.${error as (typeof FAILURES)[number]}`);
+    if ((FAILURES as readonly string[]).includes(error ?? ""))
+        return t(`alwaysOn.failures.${error as (typeof FAILURES)[number]}`);
     return error && error.includes(" ") ? error : t("alwaysOn.failures.failed");
 }
 
 function Memory({ notes, send }: { notes: NoteView[]; send: Send }) {
     const t = useTranslations("polar");
-    const [editing, setEditing] = useState<{ name: string; body: string; fresh: boolean } | null>(null);
+    const [editing, setEditing] = useState<{ name: string; body: string; fresh: boolean } | null>(
+        null
+    );
     return (
         <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="min-w-0 text-sm text-muted-foreground">{t("alwaysOn.memoryHint")}</p>
-                <ui.Button size="sm" variant="outline" onClick={() => setEditing({ name: "", body: "", fresh: true })}>
+                <ui.Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setEditing({ name: "", body: "", fresh: true })}
+                >
                     {t("alwaysOn.addNote")}
                 </ui.Button>
             </div>
-            {notes.length === 0 ? <p className="text-sm text-muted-foreground">{t("alwaysOn.noNotes")}</p> : null}
+            {notes.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{t("alwaysOn.noNotes")}</p>
+            ) : null}
             <ul className="divide-y divide-border">
                 {notes.map((note) => (
                     <li key={note.id} className="flex items-start gap-2 py-2">
@@ -305,12 +416,24 @@ function Memory({ notes, send }: { notes: NoteView[]; send: Send }) {
                             <p className="truncate text-sm font-medium" title={note.name}>
                                 {note.name}
                             </p>
-                            <p className="whitespace-pre-wrap break-words text-xs text-muted-foreground">{note.body}</p>
+                            <p className="whitespace-pre-wrap break-words text-xs text-muted-foreground">
+                                {note.body}
+                            </p>
                         </div>
-                        <ui.Button size="sm" variant="ghost" aria-label={t("alwaysOn.editNote", { name: note.name })} onClick={() => setEditing({ ...note, fresh: false })}>
+                        <ui.Button
+                            size="sm"
+                            variant="ghost"
+                            aria-label={t("alwaysOn.editNote", { name: note.name })}
+                            onClick={() => setEditing({ ...note, fresh: false })}
+                        >
                             <Pencil className="size-3.5" />
                         </ui.Button>
-                        <ui.Button size="sm" variant="ghost" aria-label={t("alwaysOn.forgetNote", { name: note.name })} onClick={() => void send({ action: "forget", noteId: note.id })}>
+                        <ui.Button
+                            size="sm"
+                            variant="ghost"
+                            aria-label={t("alwaysOn.forgetNote", { name: note.name })}
+                            onClick={() => void send({ action: "forget", noteId: note.id })}
+                        >
                             <Trash2 className="size-3.5" />
                         </ui.Button>
                     </li>
@@ -319,14 +442,23 @@ function Memory({ notes, send }: { notes: NoteView[]; send: Send }) {
             <ui.Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
                 <ui.DialogContent aria-describedby={undefined}>
                     <ui.DialogHeader>
-                        <ui.DialogTitle>{t(editing?.fresh ? "alwaysOn.addNote" : "alwaysOn.note")}</ui.DialogTitle>
+                        <ui.DialogTitle>
+                            {t(editing?.fresh ? "alwaysOn.addNote" : "alwaysOn.note")}
+                        </ui.DialogTitle>
                     </ui.DialogHeader>
                     <form
                         className="flex flex-col gap-3"
                         onSubmit={async (event) => {
                             event.preventDefault();
                             if (!editing?.name.trim() || !editing.body.trim()) return;
-                            if (await send({ action: "note", name: editing.name, body: editing.body })) setEditing(null);
+                            if (
+                                await send({
+                                    action: "note",
+                                    name: editing.name,
+                                    body: editing.body
+                                })
+                            )
+                                setEditing(null);
                         }}
                     >
                         <ui.Input
@@ -335,17 +467,24 @@ function Memory({ notes, send }: { notes: NoteView[]; send: Send }) {
                             value={editing?.name ?? ""}
                             maxLength={NOTE_NAME_MAX}
                             disabled={!editing?.fresh}
-                            onChange={(event) => setEditing((now) => now && { ...now, name: event.target.value })}
+                            onChange={(event) =>
+                                setEditing((now) => now && { ...now, name: event.target.value })
+                            }
                         />
                         <ui.Textarea
                             rows={5}
                             aria-label={t("alwaysOn.note")}
                             value={editing?.body ?? ""}
                             maxLength={NOTE_BODY_MAX}
-                            onChange={(event) => setEditing((now) => now && { ...now, body: event.target.value })}
+                            onChange={(event) =>
+                                setEditing((now) => now && { ...now, body: event.target.value })
+                            }
                         />
                         <ui.DialogFooter>
-                            <ui.Button type="submit" disabled={!editing?.name.trim() || !editing?.body.trim()}>
+                            <ui.Button
+                                type="submit"
+                                disabled={!editing?.name.trim() || !editing?.body.trim()}
+                            >
                                 {t("alwaysOn.save")}
                             </ui.Button>
                         </ui.DialogFooter>

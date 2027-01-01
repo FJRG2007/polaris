@@ -5,7 +5,14 @@
  * Client-safe.
  */
 
-export const PLAN_PROVIDERS = ["claude", "codex", "opencode-go", "copilot", "deepseek", "mistral"] as const;
+export const PLAN_PROVIDERS = [
+    "claude",
+    "codex",
+    "opencode-go",
+    "copilot",
+    "deepseek",
+    "mistral"
+] as const;
 export type PlanProvider = (typeof PLAN_PROVIDERS)[number];
 
 export type PlanWindowKind = "session" | "weekly" | "model-weekly" | "monthly";
@@ -147,7 +154,11 @@ export interface Countdown {
 /** Time left, rounded up to the minute. Pure. */
 export function countdown(until: number, now: number): Countdown {
     const total = Math.max(0, Math.ceil((until - now) / 60_000));
-    return { days: Math.floor(total / 1440), hours: Math.floor((total % 1440) / 60), minutes: total % 60 };
+    return {
+        days: Math.floor(total / 1440),
+        hours: Math.floor((total % 1440) / 60),
+        minutes: total % 60
+    };
 }
 
 /** The window that binds first: the fullest of those with a figure. Pure. */

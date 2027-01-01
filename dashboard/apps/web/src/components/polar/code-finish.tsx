@@ -53,7 +53,9 @@ export function FinishItems({
                 className="items-start"
             >
                 <span className="flex min-w-0 flex-col">
-                    <span className="truncate" title={words.name}>{words.name}</span>
+                    <span className="truncate" title={words.name}>
+                        {words.name}
+                    </span>
                     <span className="text-xs text-muted-foreground">{words.hint}</span>
                 </span>
                 <Check

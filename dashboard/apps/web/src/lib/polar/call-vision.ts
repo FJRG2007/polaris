@@ -129,7 +129,9 @@ export function useCallVision(): CallVision {
     const camera = useCallback(
         () =>
             open("camera", () =>
-                navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing.current } } })
+                navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: facing.current } }
+                })
             ),
         [open]
     );

@@ -33,7 +33,10 @@ const color = (name: string) => `hsl(var(--${name}))`;
 
 const HIGHLIGHT = language.HighlightStyle.define([
     { tag: [tags.comment, tags.quote], color: color("code-comment"), fontStyle: "italic" },
-    { tag: [tags.keyword, tags.bool, tags.null, tags.self, tags.modifier], color: color("code-keyword") },
+    {
+        tag: [tags.keyword, tags.bool, tags.null, tags.self, tags.modifier],
+        color: color("code-keyword")
+    },
     { tag: [tags.string, tags.regexp, tags.special(tags.string)], color: color("code-string") },
     { tag: [tags.number, tags.link, tags.url, tags.atom], color: color("code-number") },
     {
@@ -47,7 +50,10 @@ const HIGHLIGHT = language.HighlightStyle.define([
         color: color("code-function")
     },
     { tag: [tags.typeName, tags.className, tags.namespace], color: color("code-type") },
-    { tag: [tags.propertyName, tags.attributeName, tags.definition(tags.propertyName)], color: color("code-attr") },
+    {
+        tag: [tags.propertyName, tags.attributeName, tags.definition(tags.propertyName)],
+        color: color("code-attr")
+    },
     { tag: [tags.meta, tags.punctuation, tags.operator], color: color("muted-foreground") },
     { tag: tags.strong, fontWeight: "600" },
     { tag: tags.emphasis, fontStyle: "italic" },
@@ -55,25 +61,48 @@ const HIGHLIGHT = language.HighlightStyle.define([
 ]);
 
 const THEME = view.EditorView.theme({
-    "&": { height: "100%", fontSize: "12px", color: color("foreground"), backgroundColor: "transparent" },
+    "&": {
+        height: "100%",
+        fontSize: "12px",
+        color: color("foreground"),
+        backgroundColor: "transparent"
+    },
     "&.cm-focused": { outline: "none" },
-    ".cm-scroller": { fontFamily: "var(--font-mono, ui-monospace, monospace)", lineHeight: "1.625", overscrollBehavior: "contain" },
+    ".cm-scroller": {
+        fontFamily: "var(--font-mono, ui-monospace, monospace)",
+        lineHeight: "1.625",
+        overscrollBehavior: "contain"
+    },
     ".cm-content": { padding: "8px 0", caretColor: color("foreground") },
     ".cm-line": { padding: "0 16px 0 8px" },
-    ".cm-gutters": { backgroundColor: "transparent", color: color("muted-foreground"), border: "none" },
+    ".cm-gutters": {
+        backgroundColor: "transparent",
+        color: color("muted-foreground"),
+        border: "none"
+    },
     ".cm-lineNumbers .cm-gutterElement": { minWidth: "44px", padding: "0 8px 0 12px" },
     ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "hsl(var(--foreground) / 0.04)" },
     ".cm-activeLineGutter": { color: color("foreground") },
     ".cm-cursor, .cm-dropCursor": { borderLeftColor: color("foreground") },
-    "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground": {
-        backgroundColor: "hsl(var(--primary) / 0.28)"
-    },
+    "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground":
+        {
+            backgroundColor: "hsl(var(--primary) / 0.28)"
+        },
     ".cm-selectionMatch": { backgroundColor: "hsl(var(--primary) / 0.14)" },
     ".cm-searchMatch": { backgroundColor: "hsl(var(--warning) / 0.3)", borderRadius: "2px" },
     ".cm-searchMatch-selected": { backgroundColor: "hsl(var(--warning) / 0.6)" },
-    "&.cm-focused .cm-matchingBracket": { backgroundColor: "hsl(var(--foreground) / 0.14)", outline: "none" },
-    ".cm-foldPlaceholder": { backgroundColor: "hsl(var(--foreground) / 0.08)", border: "none", color: color("muted-foreground") },
-    ".cm-changedLine, &.cm-merge-b .cm-changedLine": { backgroundColor: "var(--code-diff-add, hsl(var(--success) / 0.14))" },
+    "&.cm-focused .cm-matchingBracket": {
+        backgroundColor: "hsl(var(--foreground) / 0.14)",
+        outline: "none"
+    },
+    ".cm-foldPlaceholder": {
+        backgroundColor: "hsl(var(--foreground) / 0.08)",
+        border: "none",
+        color: color("muted-foreground")
+    },
+    ".cm-changedLine, &.cm-merge-b .cm-changedLine": {
+        backgroundColor: "var(--code-diff-add, hsl(var(--success) / 0.14))"
+    },
     ".cm-deletedChunk": { backgroundColor: "var(--code-diff-remove, hsl(var(--danger) / 0.14))" },
     "&.cm-merge-b .cm-changedText": { background: "hsl(var(--success) / 0.28)" },
     ".cm-deletedChunk .cm-deletedText": { background: "hsl(var(--danger) / 0.28)" },
@@ -108,7 +137,11 @@ const THEME = view.EditorView.theme({
 function indentOf(text: string): string {
     const found = /^(\t+| {2,8})\S/m.exec(text)?.[1];
     if (!found) return "    ";
-    return found.startsWith("\t") ? "\t" : found.length >= 4 && found.length % 4 === 0 ? "    " : "  ";
+    return found.startsWith("\t")
+        ? "\t"
+        : found.length >= 4 && found.length % 4 === 0
+          ? "    "
+          : "  ";
 }
 
 export interface CodeEditorProps {
@@ -151,7 +184,18 @@ function compared(original: string | null | undefined, revertLabel: string | und
 }
 
 export default function CodeEditor(props: CodeEditorProps) {
-    const { value, fileName, ariaLabel, readOnly = false, wrap = false, original, revertLabel, goTo, phrases, className } = props;
+    const {
+        value,
+        fileName,
+        ariaLabel,
+        readOnly = false,
+        wrap = false,
+        original,
+        revertLabel,
+        goTo,
+        phrases,
+        className
+    } = props;
     const host = useRef<HTMLDivElement>(null);
     const editor = useRef<view.EditorView | null>(null);
     const said = useRef(value);
@@ -163,7 +207,10 @@ export default function CodeEditor(props: CodeEditorProps) {
         wrap: new Compartment(),
         compare: new Compartment()
     });
-    const locked = (on: boolean): Extension => [EditorState.readOnly.of(on), view.EditorView.editable.of(!on)];
+    const locked = (on: boolean): Extension => [
+        EditorState.readOnly.of(on),
+        view.EditorView.editable.of(!on)
+    ];
 
     useLayoutEffect(() => {
         if (!host.current) return;
@@ -262,7 +309,10 @@ export default function CodeEditor(props: CodeEditorProps) {
         const found = language.LanguageDescription.matchFilename(languages, fileName);
         found?.load().then(
             (support) => {
-                if (!gone) editor.current?.dispatch({ effects: parts.current.language.reconfigure(support) });
+                if (!gone)
+                    editor.current?.dispatch({
+                        effects: parts.current.language.reconfigure(support)
+                    });
             },
             // Without its grammar the file is still a file.
             () => undefined

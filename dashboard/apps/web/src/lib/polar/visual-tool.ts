@@ -37,7 +37,8 @@ const CARD_DESCRIPTION =
 /** How the cards are listed for `find_tools`. */
 export const POLAR_CARD_ENTRY = {
     name: extras.POLAR_CARD_TOOL,
-    description: "Show places on a map, a recipe, match scores, a stock price or a timeline as a card.",
+    description:
+        "Show places on a map, a recipe, match scores, a stock price or a timeline as a card.",
     category: "polaris"
 } as const satisfies CatalogEntry;
 

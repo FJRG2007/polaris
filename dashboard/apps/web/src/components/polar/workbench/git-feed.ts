@@ -47,7 +47,10 @@ export async function refreshGit(sessionId: string): Promise<void> {
 }
 
 /** Draws what a step is about to do, until the machine says how it went. */
-export function drawGit(sessionId: string, change: (status: CheckoutStatus) => CheckoutStatus): void {
+export function drawGit(
+    sessionId: string,
+    change: (status: CheckoutStatus) => CheckoutStatus
+): void {
     const entry = entryOf(sessionId);
     if (!entry.value.status) return;
     // A read already on its way would put the old state back.

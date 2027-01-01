@@ -14,8 +14,18 @@ const uuid = z.string().uuid();
 const path = z.string().min(1).max(2000);
 
 export const mentionRefSchema = z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("drive"), connectionId: uuid, path, dir: z.boolean().default(false) }),
-    z.object({ kind: z.literal("session-file"), sessionId: uuid, path, dir: z.boolean().default(false) }),
+    z.object({
+        kind: z.literal("drive"),
+        connectionId: uuid,
+        path,
+        dir: z.boolean().default(false)
+    }),
+    z.object({
+        kind: z.literal("session-file"),
+        sessionId: uuid,
+        path,
+        dir: z.boolean().default(false)
+    }),
     z.object({
         kind: z.literal("repo-file"),
         repository: z.string().min(3).max(300),
@@ -51,7 +61,12 @@ export function mentionToken(mention: Mention): string {
 }
 
 export function mentionLabel(name: string): string {
-    return name.replace(/[\s@`]+/g, " ").trim().slice(0, 80) || "item";
+    return (
+        name
+            .replace(/[\s@`]+/g, " ")
+            .trim()
+            .slice(0, 80) || "item"
+    );
 }
 
 export interface MentionSpan {

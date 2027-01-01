@@ -35,7 +35,10 @@ export async function createLiveSession(input: {
                 Authorization: `Bearer ${input.apiKey}`,
                 "Content-Type": "application/json",
                 // A stable stand-in for the person, never who they are.
-                "OpenAI-Safety-Identifier": createHash("sha256").update(input.userId).digest("hex").slice(0, 64)
+                "OpenAI-Safety-Identifier": createHash("sha256")
+                    .update(input.userId)
+                    .digest("hex")
+                    .slice(0, 64)
             },
             body: JSON.stringify({
                 session: {

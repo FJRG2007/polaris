@@ -85,7 +85,8 @@ export function useMenuGroups(
                         setTick((tick) => tick + 1);
                     })
                     .catch(() => {
-                        if (!controller.signal.aborted) setFailed((all) => ({ ...all, [url]: true }));
+                        if (!controller.signal.aborted)
+                            setFailed((all) => ({ ...all, [url]: true }));
                     });
             }
         }, DEBOUNCE_MS);

@@ -14,7 +14,11 @@ import {
     type PickerPrefs,
     type RecentPick
 } from "@/lib/polar/picker-order";
-import { accountSourceKey, machineSourceKey, polarSourceKey } from "@/lib/polar/agents/code-sources";
+import {
+    accountSourceKey,
+    machineSourceKey,
+    polarSourceKey
+} from "@/lib/polar/agents/code-sources";
 
 /** How far back "Recent" reads, in rows of each kind: bounded by the
  *  (userId, createdAt) indexes both tables carry. */
@@ -49,7 +53,12 @@ async function recentFor(userId: string): Promise<RecentPick[]> {
     const uses: (RecentPick & { at: Date })[] = [];
     for (const row of usage) {
         if (!row.provider || !row.model) continue;
-        uses.push({ source: polarSourceKey(row.provider), provider: row.provider, model: row.model, at: row.createdAt });
+        uses.push({
+            source: polarSourceKey(row.provider),
+            provider: row.provider,
+            model: row.model,
+            at: row.createdAt
+        });
     }
     for (const row of sessions) {
         const provider = row.modelProvider ?? core.agentCliById(row.cli)?.model?.provider ?? "";

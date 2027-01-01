@@ -36,7 +36,13 @@ vi.mock("@/lib/polar/access", () => ({
     polarCredentialFor: async (_user: string, provider: string, payer: string | null) => {
         state.credentials.push({ provider, payer });
         return state.sources.get(provider) === "own" && payer === "own"
-            ? { provider, source: "own", secret: `${KEY}-${provider}`, baseUrl: state.baseUrl, gatewayModel: null }
+            ? {
+                  provider,
+                  source: "own",
+                  secret: `${KEY}-${provider}`,
+                  baseUrl: state.baseUrl,
+                  gatewayModel: null
+              }
             : null;
     }
 }));
@@ -61,7 +67,12 @@ vi.mock("@/lib/polar/gemini-live", () => ({
     mintGeminiLiveToken: async (input: Record<string, unknown>) => {
         state.geminiMints.push(input);
         return state.minted
-            ? { provider: "google-ai", token: "auth_tokens/fixture", setup: { model: "models/fixture" }, expiresAt: 1_800_000_000 }
+            ? {
+                  provider: "google-ai",
+                  token: "auth_tokens/fixture",
+                  setup: { model: "models/fixture" },
+                  expiresAt: 1_800_000_000
+              }
             : null;
     }
 }));
@@ -69,7 +80,13 @@ vi.mock("@/lib/polar/elevenlabs-live", () => ({
     mintElevenLabsCall: async (input: Record<string, unknown>) => {
         state.elevenMints.push(input);
         return state.minted
-            ? { provider: "elevenlabs", signedUrl: "wss://api.elevenlabs.io/v1/convai/conversation?agent_id=a", prompt: "p", language: "en", expiresAt: 1 }
+            ? {
+                  provider: "elevenlabs",
+                  signedUrl: "wss://api.elevenlabs.io/v1/convai/conversation?agent_id=a",
+                  prompt: "p",
+                  language: "en",
+                  expiresAt: 1
+              }
             : null;
     }
 }));
@@ -98,7 +115,8 @@ function post(path: string, body: unknown): Request {
         body: typeof body === "string" ? body : JSON.stringify(body)
     });
 }
-const open = (body: unknown = { threadId: THREAD, lang: "en-US" }) => live.POST(post("/api/polar/voice/live", body));
+const open = (body: unknown = { threadId: THREAD, lang: "en-US" }) =>
+    live.POST(post("/api/polar/voice/live", body));
 const exchange = {
     threadId: THREAD,
     parentId: "m0",
@@ -129,18 +147,29 @@ describe("POST /api/polar/voice/live", () => {
         expect(response.status).toBe(200);
         expect(response.headers.get("cache-control")).toBe("no-store");
         const text = await response.text();
-        expect(JSON.parse(text)).toEqual({ provider: "openai", value: "ek_fixture", expiresAt: 1_800_000_000 });
+        expect(JSON.parse(text)).toEqual({
+            provider: "openai",
+            value: "ek_fixture",
+            expiresAt: 1_800_000_000
+        });
         expect(text).not.toContain(KEY);
-        expect(state.mints).toMatchObject([{ apiKey: `${KEY}-openai`, lang: "en-US", history: [] }]);
+        expect(state.mints).toMatchObject([
+            { apiKey: `${KEY}-openai`, lang: "en-US", history: [] }
+        ]);
     });
     it("mints a Gemini Live token on the person's own Google key, never answering the key", async () => {
         state.sources = new Map([["google-ai", "own"]]);
         const response = await open();
         expect(response.status).toBe(200);
         const text = await response.text();
-        expect(JSON.parse(text)).toMatchObject({ provider: "google-ai", token: "auth_tokens/fixture" });
+        expect(JSON.parse(text)).toMatchObject({
+            provider: "google-ai",
+            token: "auth_tokens/fixture"
+        });
         expect(text).not.toContain(KEY);
-        expect(state.geminiMints).toMatchObject([{ apiKey: `${KEY}-google-ai`, lang: "en-US", history: [] }]);
+        expect(state.geminiMints).toMatchObject([
+            { apiKey: `${KEY}-google-ai`, lang: "en-US", history: [] }
+        ]);
         expect(state.mints).toEqual([]);
         // Only ever asked for the person's own key.
         expect(state.credentials).toEqual([{ provider: "google-ai", payer: "own" }]);
@@ -150,17 +179,38 @@ describe("POST /api/polar/voice/live", () => {
         const response = await open();
         expect(response.status).toBe(200);
         const text = await response.text();
-        expect(JSON.parse(text)).toMatchObject({ provider: "elevenlabs", signedUrl: expect.stringMatching(/^wss:/) });
+        expect(JSON.parse(text)).toMatchObject({
+            provider: "elevenlabs",
+            signedUrl: expect.stringMatching(/^wss:/)
+        });
         expect(text).not.toContain(KEY);
-        expect(state.elevenMints).toMatchObject([{ apiKey: `${KEY}-elevenlabs`, lang: "en-US", history: [] }]);
+        expect(state.elevenMints).toMatchObject([
+            { apiKey: `${KEY}-elevenlabs`, lang: "en-US", history: [] }
+        ]);
         expect(state.credentials).toEqual([{ provider: "elevenlabs", payer: "own" }]);
     });
     it("opens on the picked model and voice, and ignores a voice the model lacks", async () => {
-        state.sources = new Map([["openai", "own"], ["google-ai", "own"]]);
+        state.sources = new Map([
+            ["openai", "own"],
+            ["google-ai", "own"]
+        ]);
         await open({ threadId: THREAD, model: "gemini-live-1", voice: "Puck", language: "es-ES" });
-        await open({ threadId: THREAD, model: "gpt-realtime-2.1-mini", voice: "Puck", speed: 1.25 });
-        expect(state.geminiMints[0]).toMatchObject({ model: "gemini-live-1", voice: "Puck", lang: "es-ES" });
-        expect(state.mints[0]).toMatchObject({ model: "gpt-realtime-2.1-mini", voice: "marin", speed: 1.25 });
+        await open({
+            threadId: THREAD,
+            model: "gpt-realtime-2.1-mini",
+            voice: "Puck",
+            speed: 1.25
+        });
+        expect(state.geminiMints[0]).toMatchObject({
+            model: "gemini-live-1",
+            voice: "Puck",
+            lang: "es-ES"
+        });
+        expect(state.mints[0]).toMatchObject({
+            model: "gpt-realtime-2.1-mini",
+            voice: "marin",
+            speed: 1.25
+        });
     });
     it("needs the browser's offer for a GPT-Live model", async () => {
         const response = await open({ threadId: THREAD, model: "gpt-live-1.2" });
@@ -175,7 +225,10 @@ describe("POST /api/polar/voice/live", () => {
         expect(state.credentials).toEqual([]);
     });
     it("with both keys, follows the chat's model provider, then the thread's choice", async () => {
-        state.sources = new Map([["openai", "own"], ["google-ai", "own"]]);
+        state.sources = new Map([
+            ["openai", "own"],
+            ["google-ai", "own"]
+        ]);
         await open({ threadId: THREAD, lang: "en-US", provider: "google-ai" });
         expect(state.geminiMints).toHaveLength(1);
         await open({ threadId: THREAD, lang: "en-US", provider: "openai" });
@@ -190,7 +243,9 @@ describe("POST /api/polar/voice/live", () => {
     });
     it("rejects a provider hint that is not a string", async () => {
         expect((await open({ threadId: THREAD, lang: "en-US", provider: 7 })).status).toBe(400);
-        expect((await open({ threadId: THREAD, lang: "en-US", provider: "x".repeat(65) })).status).toBe(400);
+        expect(
+            (await open({ threadId: THREAD, lang: "en-US", provider: "x".repeat(65) })).status
+        ).toBe(400);
     });
     it("mints for a new chat that has no row yet", async () => {
         state.threadOwner = null;
@@ -244,7 +299,18 @@ describe("POST /api/polar/voice/live/turn", () => {
                 parents: ["m0", "u1"]
             }
         ]);
-        expect(state.ensured[0]).toEqual([OWNER, THREAD, "Hi", null, null, false, null, null, { orgId: "org-a" }, true]);
+        expect(state.ensured[0]).toEqual([
+            OWNER,
+            THREAD,
+            "Hi",
+            null,
+            null,
+            false,
+            null,
+            null,
+            { orgId: "org-a" },
+            true
+        ]);
     });
     it("files a new chat under the current project", async () => {
         const project = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";

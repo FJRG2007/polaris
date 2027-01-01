@@ -42,7 +42,9 @@ export function geminiLiveSetup(lang: string | null, options: GeminiOptions = {}
         generationConfig: {
             responseModalities: ["AUDIO"],
             speechConfig: {
-                voiceConfig: { prebuiltVoiceConfig: { voiceName: options.voice ?? GEMINI_LIVE_VOICE } },
+                voiceConfig: {
+                    prebuiltVoiceConfig: { voiceName: options.voice ?? GEMINI_LIVE_VOICE }
+                },
                 ...(lang ? { languageCode: lang } : {})
             }
         },
@@ -57,7 +59,10 @@ export function geminiLiveSetup(lang: string | null, options: GeminiOptions = {}
                         parameters: {
                             type: "OBJECT",
                             properties: {
-                                request: { type: "STRING", description: "What the person asked, in their words." }
+                                request: {
+                                    type: "STRING",
+                                    description: "What the person asked, in their words."
+                                }
                             },
                             required: ["request"]
                         }

@@ -18,7 +18,11 @@
 
 import { ruleStopOf } from "@/lib/polar/rules/errors";
 import { isContextOverflow } from "@/lib/polar/native/model-wire";
-import { classifyProviderFailure, PLAN_LIMIT_MESSAGE, usageLimitOf } from "@/lib/polar/provider-failure";
+import {
+    classifyProviderFailure,
+    PLAN_LIMIT_MESSAGE,
+    usageLimitOf
+} from "@/lib/polar/provider-failure";
 
 /** The Anthropic error types and the status each is sent with. */
 export const ERROR_STATUS = {
@@ -50,7 +54,11 @@ export interface CompatError {
     headers?: Record<string, string>;
 }
 
-export function compatError(type: CompatErrorType, message: string, retryAfter?: number): CompatError {
+export function compatError(
+    type: CompatErrorType,
+    message: string,
+    retryAfter?: number
+): CompatError {
     return retryAfter === undefined ? { type, message } : { type, message, retryAfter };
 }
 
@@ -75,7 +83,9 @@ export function anthropicErrorBody(error: CompatError) {
 
 /** The OpenAI envelope. OpenAI has no 529; an overloaded upstream is a 503. */
 export function openaiErrorBody(error: CompatError) {
-    return { error: { message: error.message, type: error.type, param: null, code: error.code ?? null } };
+    return {
+        error: { message: error.message, type: error.type, param: null, code: error.code ?? null }
+    };
 }
 
 export function errorStatus(error: CompatError, wire: "anthropic" | "openai"): number {
@@ -88,10 +98,13 @@ export function errorStatus(error: CompatError, wire: "anthropic" | "openai"): n
 export function errorResponse(error: CompatError, wire: "anthropic" | "openai"): Response {
     const headers: Record<string, string> = { ...error.headers };
     if (error.retryAfter !== undefined) headers["retry-after"] = String(error.retryAfter);
-    return Response.json(wire === "anthropic" ? anthropicErrorBody(error) : openaiErrorBody(error), {
-        status: errorStatus(error, wire),
-        headers
-    });
+    return Response.json(
+        wire === "anthropic" ? anthropicErrorBody(error) : openaiErrorBody(error),
+        {
+            status: errorStatus(error, wire),
+            headers
+        }
+    );
 }
 
 /**
@@ -158,16 +171,28 @@ function providerErrorOf(error: unknown): CompatError {
                 "The model provider's account has no credit left for this model."
             );
         case "rate":
-            return compatError("rate_limit_error", "The model provider is rate limiting this key. Try again shortly.");
+            return compatError(
+                "rate_limit_error",
+                "The model provider is rate limiting this key. Try again shortly."
+            );
         case "busy":
-            return compatError("overloaded_error", "The model is overloaded right now. Try again shortly.");
+            return compatError(
+                "overloaded_error",
+                "The model is overloaded right now. Try again shortly."
+            );
         case "model":
-            return compatError("not_found_error", "The model provider does not serve this model to this key.");
+            return compatError(
+                "not_found_error",
+                "The model provider does not serve this model to this key."
+            );
         case "down":
             return compatError("api_error", "The model provider failed to answer.");
         default:
             if (failure.status === 400 || failure.status === 422) {
-                return compatError("invalid_request_error", "The model provider rejected the request.");
+                return compatError(
+                    "invalid_request_error",
+                    "The model provider rejected the request."
+                );
             }
             if (failure.status === 413) {
                 return compatError("request_too_large", "The request is too large for this model.");
@@ -232,7 +257,10 @@ export function refusalError(
                 "No model key is set up in Polaris for this model. Add one in Polar's settings, or ask an administrator to share one."
             );
         case "unknown_model":
-            return compatError("not_found_error", "This model is not one Polaris can route to for this account.");
+            return compatError(
+                "not_found_error",
+                "This model is not one Polaris can route to for this account."
+            );
         default:
             return compatError("invalid_request_error", "This model does not answer messages.");
     }

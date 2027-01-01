@@ -232,7 +232,6 @@ describe("a question sent from outside the composer", () => {
         expect(window.localStorage.getItem("polar.mode")).toBe("chat");
     });
 
-
     it("goes as soon as the model list arrives", async () => {
         const list = holdFetch("/api/polar/models", models);
         drawAsker();
@@ -801,9 +800,7 @@ describe("the queue", () => {
         await ready();
         fireEvent.click(screen.getByLabelText("Conversations"));
         fireEvent.click(await screen.findByText("Old chat"));
-        await waitFor(() =>
-            expect(queued()).toEqual(["waiting since before the reload"])
-        );
+        await waitFor(() => expect(queued()).toEqual(["waiting since before the reload"]));
     });
 });
 
@@ -843,9 +840,7 @@ describe("the open conversation after a reload", () => {
         window.localStorage.setItem("polar.thread", "t-old");
         chat.status = "streaming";
         mount();
-        await waitFor(() =>
-            expect(queued()).toEqual(["still here after the reload"])
-        );
+        await waitFor(() => expect(queued()).toEqual(["still here after the reload"]));
     });
 
     it("remembers a conversation once it has messages, and forgets it for a new one", async () => {
@@ -991,7 +986,11 @@ describe("matching the / list", () => {
     });
     const labels = (input: string, own = [row("tldr"), row("translate"), row("fix-tests")]) =>
         slashMatches(input, own).map((match) =>
-            match.kind === "own" ? match.row.shortcut : match.kind === "enigma" ? match.command.name : match.command
+            match.kind === "own"
+                ? match.row.shortcut
+                : match.kind === "enigma"
+                  ? match.command.name
+                  : match.command
         );
 
     it("ranks a prefix over a contained run over letters in order, Polar's first", () => {
@@ -1019,13 +1018,21 @@ describe("matching the / list", () => {
             { name: "stop", description: "Shadowed by Polar's.", argumentHint: null }
         ];
         const found = slashMatches("/", [row("tldr")], enigma);
-        expect(found.filter((match) => match.kind === "enigma")).toEqual([{ kind: "enigma", command: enigma[0] }]);
+        expect(found.filter((match) => match.kind === "enigma")).toEqual([
+            { kind: "enigma", command: enigma[0] }
+        ]);
         expect(found.at(-1)?.kind).toBe("enigma");
-        expect(slashMatches("/standu", [], enigma)).toEqual([{ kind: "enigma", command: enigma[0] }]);
+        expect(slashMatches("/standu", [], enigma)).toEqual([
+            { kind: "enigma", command: enigma[0] }
+        ]);
         // Polar's own /recap now shadows an Enigma command of that name.
-        expect(slashMatches("/recap", [], [{ name: "recap", description: "Sum up.", argumentHint: null }])).toEqual(
-            slashMatches("/recap", [], [])
-        );
+        expect(
+            slashMatches(
+                "/recap",
+                [],
+                [{ name: "recap", description: "Sum up.", argumentHint: null }]
+            )
+        ).toEqual(slashMatches("/recap", [], []));
     });
 
     it("finds the command a message starts with, and nothing for any other", () => {

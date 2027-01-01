@@ -4,7 +4,9 @@ import * as bench from "@/lib/polar/workbench/layout";
 const chat = (id: string): bench.TabTarget => ({ kind: "chat", threadId: id });
 const names = (layout: bench.WorkbenchLayout) =>
     layout.groups.map((group) =>
-        group.tabs.map((tab) => (tab.target.kind === "chat" ? tab.target.threadId : tab.target.kind))
+        group.tabs.map((tab) =>
+            tab.target.kind === "chat" ? tab.target.threadId : tab.target.kind
+        )
     );
 const idOf = (layout: bench.WorkbenchLayout, thread: string) =>
     bench.findTarget(layout, chat(thread))!.tab.id;
@@ -91,9 +93,15 @@ describe("splitting", () => {
     it("reorders by the place the drop shows", () => {
         const layout = withTabs("a", "b", "c");
         const group = layout.focused;
-        expect(names(bench.moveTab(layout, idOf(layout, "a"), group, 3))).toEqual([["b", "c", "a"]]);
-        expect(names(bench.moveTab(layout, idOf(layout, "c"), group, 0))).toEqual([["c", "a", "b"]]);
-        expect(names(bench.moveTab(layout, idOf(layout, "b"), group, 1))).toEqual([["a", "b", "c"]]);
+        expect(names(bench.moveTab(layout, idOf(layout, "a"), group, 3))).toEqual([
+            ["b", "c", "a"]
+        ]);
+        expect(names(bench.moveTab(layout, idOf(layout, "c"), group, 0))).toEqual([
+            ["c", "a", "b"]
+        ]);
+        expect(names(bench.moveTab(layout, idOf(layout, "b"), group, 1))).toEqual([
+            ["a", "b", "c"]
+        ]);
     });
 
     it("reads the zones of a body", () => {

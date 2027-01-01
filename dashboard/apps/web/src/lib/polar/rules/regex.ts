@@ -33,16 +33,36 @@ export class PatternError extends Error {}
 const PATTERN_MOST = 500;
 const PROGRAM_MOST = 4000;
 const REPEAT_MOST = 500;
-/** Work one search may do before it gives up. */
+/** Work the searches sharing a budget may do before they give up. */
 const STEPS_MOST = 40_000_000;
+/** How long searches may run before anything else gets a turn. */
+const TURN_MS = 10;
 
 /** The search ran past its budget: the caller treats the text as matching. */
 export class PatternBudgetError extends Error {}
 
+/** What every search of one request spends from, whatever the number of
+ *  patterns and texts. */
+export class StepBudget {
+    private since = performance.now();
+
+    constructor(public left = STEPS_MOST) {}
+
+    /** Lets the rest of the server run between two texts. */
+    async breathe(): Promise<void> {
+        if (performance.now() - this.since < TURN_MS) return;
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        this.since = performance.now();
+    }
+}
+
 const isDigit: Test = (c) => c >= 48 && c <= 57;
 const isWord: Test = (c) => isDigit(c) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
 const isSpace: Test = (c) => /\s/.test(String.fromCharCode(c));
-const not = (test: Test): Test => (c) => !test(c);
+const not =
+    (test: Test): Test =>
+    (c) =>
+        !test(c);
 const CLASSES: Record<string, Test> = {
     d: isDigit,
     D: not(isDigit),
@@ -111,7 +131,11 @@ function parse(source: string, ignoreCase: boolean): Node {
                     ignoreCase
                         ? (c) => {
                               const s = String.fromCharCode(c);
-                              return inside(c) || inside(s.toLowerCase().charCodeAt(0)) || inside(s.toUpperCase().charCodeAt(0));
+                              return (
+                                  inside(c) ||
+                                  inside(s.toLowerCase().charCodeAt(0)) ||
+                                  inside(s.toUpperCase().charCodeAt(0))
+                              );
                           }
                         : inside
                 );
@@ -134,7 +158,8 @@ function parse(source: string, ignoreCase: boolean): Node {
         const ch = source[at++]!;
         if (ch === "(") {
             if (source[at] === "?") {
-                if (source[at + 1] !== ":") return fail("lookarounds and named groups are not supported");
+                if (source[at + 1] !== ":")
+                    return fail("lookarounds and named groups are not supported");
                 at += 2;
             }
             if (++depth > 20) return fail("too deeply nested");
@@ -152,7 +177,10 @@ function parse(source: string, ignoreCase: boolean): Node {
                 return { kind: "assert", type: source[at++] === "b" ? "word" : "notword" };
             }
             const item = escaped();
-            return { kind: "char", test: typeof item === "string" ? literal(item, ignoreCase) : item };
+            return {
+                kind: "char",
+                test: typeof item === "string" ? literal(item, ignoreCase) : item
+            };
         }
         if (ch === "*" || ch === "+" || ch === "?") return fail("nothing to repeat");
         return { kind: "char", test: literal(ch, ignoreCase) };
@@ -172,7 +200,10 @@ function parse(source: string, ignoreCase: boolean): Node {
                     if (!bounds) break;
                     min = Number(bounds[1]);
                     max = bounds[2] === undefined ? min : bounds[3] ? Number(bounds[3]) : Infinity;
-                    if (min > REPEAT_MOST || (max !== Infinity && (max > REPEAT_MOST || max < min))) {
+                    if (
+                        min > REPEAT_MOST ||
+                        (max !== Infinity && (max > REPEAT_MOST || max < min))
+                    ) {
                         return fail("bad repeat count");
                     }
                     at += bounds[0].length - 1;
@@ -245,7 +276,7 @@ export class SafeRegex {
     private readonly program: Inst[] = [];
     private readonly seen: Int32Array;
     private stamp = 0;
-    private steps = 0;
+    private budget = new StepBudget(0);
 
     constructor(
         readonly source: string,
@@ -259,13 +290,20 @@ export class SafeRegex {
 
     /** Follows every step that reads nothing from `pc`. `open` collects the
      *  start of a thread waiting on what comes after the text. */
-    private add(list: Threads, pc: number, start: number, text: string, at: number, open?: number[]): void {
+    private add(
+        list: Threads,
+        pc: number,
+        start: number,
+        text: string,
+        at: number,
+        open?: number[]
+    ): void {
         const stack = [pc];
         while (stack.length) {
             const here = stack.pop()!;
             if (this.seen[here] === this.stamp) continue;
             this.seen[here] = this.stamp;
-            this.steps++;
+            this.budget.left--;
             const inst = this.program[here]!;
             if (inst.op === "jump") stack.push(inst.to);
             else if (inst.op === "split") stack.push(inst.b, inst.a);
@@ -289,13 +327,13 @@ export class SafeRegex {
         }
     }
 
-    /** The leftmost, longest, non-empty match at or after `from`. */
-    private search(text: string, from: number): Span | null {
+    /** The leftmost, longest, non-empty match starting from `from` to `last`. */
+    private search(text: string, from: number, last = text.length): Span | null {
         let best: Span | null = null;
         let current: Threads = { pcs: [], starts: [] };
         this.stamp++;
         for (let at = from; at <= text.length; at++) {
-            if (!best) this.add(current, 0, at, text, at);
+            if (!best && at <= last) this.add(current, 0, at, text, at);
             const next: Threads = { pcs: [], starts: [] };
             this.stamp++;
             const code = at < text.length ? text.charCodeAt(at) : -1;
@@ -304,25 +342,28 @@ export class SafeRegex {
                 if (best && start > best.start) continue;
                 const inst = this.program[current.pcs[i]!]!;
                 if (inst.op === "match") {
-                    if (at > start && (!best || start < best.start || (start === best.start && at > best.end))) {
+                    if (
+                        at > start &&
+                        (!best || start < best.start || (start === best.start && at > best.end))
+                    ) {
                         best = { start, end: at };
                     }
                 } else if (inst.op === "char" && code >= 0 && inst.test(code)) {
                     this.add(next, current.pcs[i]! + 1, start, text, at + 1);
                 }
             }
-            if (this.steps > STEPS_MOST) throw new PatternBudgetError("pattern ran too long");
+            if (this.budget.left < 0) throw new PatternBudgetError("pattern ran too long");
             current = next;
-            if (best && current.pcs.length === 0) break;
+            if ((best || at >= last) && current.pcs.length === 0) break;
         }
         return best;
     }
 
     /** Every match, left to right and not overlapping. */
-    matches(text: string, most = 1000): Span[] {
-        this.steps = 0;
+    matches(text: string, budget = new StepBudget(), most = 1000): Span[] {
+        this.budget = budget;
         const found: Span[] = [];
-        for (let from = 0; from < text.length && found.length < most; ) {
+        for (let from = 0; from < text.length && found.length < most;) {
             const span = this.search(text, from);
             if (!span) break;
             found.push(span);
@@ -331,12 +372,20 @@ export class SafeRegex {
         return found;
     }
 
+    /** How far the longest match starting at the text's first character goes;
+     *  0 when none does. */
+    matchLength(text: string, budget = new StepBudget()): number {
+        this.budget = budget;
+        const first = this.search(text, 0, 0);
+        return first ? first.end : 0;
+    }
+
     /**
      * Where the earliest match that more text could still complete or lengthen
      * begins; `text.length` when nothing is pending.
      */
-    pendingFrom(text: string): number {
-        this.steps = 0;
+    pendingFrom(text: string, budget = new StepBudget()): number {
+        this.budget = budget;
         const open: number[] = [];
         let current: Threads = { pcs: [], starts: [] };
         this.stamp++;
@@ -353,12 +402,13 @@ export class SafeRegex {
                 }
             }
             // Too costly to tell: everything is held.
-            if (this.steps > STEPS_MOST) return 0;
+            if (this.budget.left < 0) return 0;
             current = next;
         }
         let from = text.length;
         for (let i = 0; i < current.pcs.length; i++) {
-            if (this.program[current.pcs[i]!]!.op === "char") from = Math.min(from, current.starts[i]!);
+            if (this.program[current.pcs[i]!]!.op === "char")
+                from = Math.min(from, current.starts[i]!);
         }
         for (const start of open) from = Math.min(from, start);
         return from;

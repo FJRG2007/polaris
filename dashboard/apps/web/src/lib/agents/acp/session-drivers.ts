@@ -16,14 +16,24 @@ import { sessionDrafts } from "../session-drafts";
 import { storeHistoryRows } from "../session-history";
 import { sessionPermissionHandler } from "./approvals";
 import { shellQuote } from "../session-hooks";
-import { noteChatConversation, runInSession, sessionAcpPipe, startAcpAgent } from "../session-runtime";
+import {
+    noteChatConversation,
+    runInSession,
+    sessionAcpPipe,
+    startAcpAgent
+} from "../session-runtime";
 import { acpSignalCommand } from "./pipe-commands";
 import { AcpSessionDriver, ASK_WAIT_MS, type DriverDeps } from "./session-driver";
 import { awaitPermission, openPermissionRequest } from "../session-permissions";
 import { CodexSessionDriver, type CodexDriverDeps } from "../codex/session-driver";
 import { handoffFor } from "../session-handoff-service";
 import { RESUME_REFUSED_NOTICE } from "../session-handoff";
-import { addSessionMessage, recordSessionConversation, recordSessionEvents, sessionViewById } from "../session-service";
+import {
+    addSessionMessage,
+    recordSessionConversation,
+    recordSessionEvents,
+    sessionViewById
+} from "../session-service";
 
 /**
  * The session's own conversation as a summary, for an agent that would not
@@ -34,7 +44,11 @@ import { addSessionMessage, recordSessionConversation, recordSessionEvents, sess
 async function summaryForRefusedResume(sessionId: string): Promise<string | null> {
     const session = await sessionViewById(sessionId);
     if (!session) return null;
-    const { note } = await handoffFor(session, { kind: "restore", targetCli: session.cli, withFile: false });
+    const { note } = await handoffFor(session, {
+        kind: "restore",
+        targetCli: session.cli,
+        withFile: false
+    });
     await addSessionMessage(sessionId, "system", RESUME_REFUSED_NOTICE);
     return note;
 }
@@ -66,7 +80,9 @@ const deps: DriverDeps = {
         return {
             binding,
             workdir: row.workdir,
-            vendorSessionId: core.isVendorSessionId(row.vendorSessionId) ? row.vendorSessionId : null
+            vendorSessionId: core.isVendorSessionId(row.vendorSessionId)
+                ? row.vendorSessionId
+                : null
         };
     },
     async version(sessionId, binary) {
@@ -123,7 +139,9 @@ const codexDeps: CodexDriverDeps = {
         if (!row || !row.workdir) return null;
         return {
             workdir: row.workdir,
-            vendorSessionId: core.isVendorSessionId(row.vendorSessionId) ? row.vendorSessionId : null,
+            vendorSessionId: core.isVendorSessionId(row.vendorSessionId)
+                ? row.vendorSessionId
+                : null,
             mode: core.sessionPermissionMode(row.permissionMode)
         };
     },
@@ -171,7 +189,9 @@ const drivers = (registry.__polarisAcpDrivers ??= new Map<string, ChatDriver>())
 export function acpDriver(sessionId: string, cli: string): ChatDriver {
     let driver = drivers.get(sessionId);
     if (!driver) {
-        driver = usesAppServer(cli) ? new CodexSessionDriver(sessionId, codexDeps) : new AcpSessionDriver(sessionId, deps);
+        driver = usesAppServer(cli)
+            ? new CodexSessionDriver(sessionId, codexDeps)
+            : new AcpSessionDriver(sessionId, deps);
         drivers.set(sessionId, driver);
     }
     return driver;

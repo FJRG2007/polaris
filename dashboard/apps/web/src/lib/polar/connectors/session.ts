@@ -402,7 +402,9 @@ async function readContext(ownerId: string, id: string): Promise<ConnectorContex
         const [prompts, resources, templates] = await Promise.all([
             offers?.prompts ? list("listPrompts", "prompts").catch(none) : none(),
             offers?.resources ? list("listResources", "resources").catch(none) : none(),
-            offers?.resources ? list("listResourceTemplates", "resourceTemplates").catch(none) : none()
+            offers?.resources
+                ? list("listResourceTemplates", "resourceTemplates").catch(none)
+                : none()
         ]);
         return {
             prompts: context.toPrompts(prompts),

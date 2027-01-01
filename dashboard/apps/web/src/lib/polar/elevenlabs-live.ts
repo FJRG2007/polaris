@@ -51,11 +51,20 @@ export function forgetElevenLabsAgents(): void {
 }
 
 const toolList = z.object({
-    tools: z.array(z.object({ id: z.string().min(1).max(256), tool_config: z.object({ name: z.string(), type: z.string() }).passthrough() }).passthrough())
+    tools: z.array(
+        z
+            .object({
+                id: z.string().min(1).max(256),
+                tool_config: z.object({ name: z.string(), type: z.string() }).passthrough()
+            })
+            .passthrough()
+    )
 });
 const toolCreated = z.object({ id: z.string().min(1).max(256) });
 const agentList = z.object({
-    agents: z.array(z.object({ agent_id: z.string().min(1).max(256), name: z.string() }).passthrough())
+    agents: z.array(
+        z.object({ agent_id: z.string().min(1).max(256), name: z.string() }).passthrough()
+    )
 });
 const agentCreated = z.object({ agent_id: z.string().min(1).max(256) });
 const signedUrl = z.object({
@@ -63,7 +72,9 @@ const signedUrl = z.object({
     signed_url: z
         .string()
         .max(4_096)
-        .regex(/^wss:\/\/api(\.[a-z]{2})?(\.residency)?\.elevenlabs\.io\/v1\/convai\/conversation\?/)
+        .regex(
+            /^wss:\/\/api(\.[a-z]{2})?(\.residency)?\.elevenlabs\.io\/v1\/convai\/conversation\?/
+        )
 });
 
 /** A refusal that means the key is no good, apart from any other failure. */
@@ -84,7 +95,10 @@ async function call<T>(
 ): Promise<T> {
     const response = await fetcher(`${ELEVENLABS_API}${path}`, {
         method: body === undefined ? "GET" : "POST",
-        headers: { "xi-api-key": apiKey, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+        headers: {
+            "xi-api-key": apiKey,
+            ...(body === undefined ? {} : { "Content-Type": "application/json" })
+        },
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         cache: "no-store"
@@ -102,7 +116,12 @@ export function askPolarToolConfig() {
             description: ASK_POLAR_DEFINITION.description,
             parameters: {
                 type: "object",
-                properties: { request: { type: "string", description: "What the person asked, in their words." } },
+                properties: {
+                    request: {
+                        type: "string",
+                        description: "What the person asked, in their words."
+                    }
+                },
                 required: ["request"]
             },
             // The call waits for Polar's answer and reads it out.
@@ -126,25 +145,43 @@ export function agentConfig(toolId: string) {
             conversation: { max_duration_seconds: ELEVENLABS_CALL_SECONDS }
         },
         platform_settings: {
-            overrides: { conversation_config_override: { agent: { language: true, prompt: { prompt: true } } } }
+            overrides: {
+                conversation_config_override: {
+                    agent: { language: true, prompt: { prompt: true } }
+                }
+            }
         }
     };
 }
 
 async function toolId(fetcher: Fetch, apiKey: string): Promise<string> {
-    const listed = await call(fetcher, apiKey, `/v1/convai/tools?search=${ASK_POLAR_TOOL}&types=client&page_size=100`, toolList);
-    const found = listed.tools.find((tool) => tool.tool_config.type === "client" && tool.tool_config.name === ASK_POLAR_TOOL);
+    const listed = await call(
+        fetcher,
+        apiKey,
+        `/v1/convai/tools?search=${ASK_POLAR_TOOL}&types=client&page_size=100`,
+        toolList
+    );
+    const found = listed.tools.find(
+        (tool) => tool.tool_config.type === "client" && tool.tool_config.name === ASK_POLAR_TOOL
+    );
     if (found) return found.id;
     return (await call(fetcher, apiKey, "/v1/convai/tools", toolCreated, askPolarToolConfig())).id;
 }
 
 async function agentId(fetcher: Fetch, apiKey: string): Promise<string> {
     const search = encodeURIComponent(ELEVENLABS_AGENT_NAME);
-    const listed = await call(fetcher, apiKey, `/v1/convai/agents?search=${search}&page_size=100`, agentList);
+    const listed = await call(
+        fetcher,
+        apiKey,
+        `/v1/convai/agents?search=${search}&page_size=100`,
+        agentList
+    );
     const found = listed.agents.find((agent) => agent.name === ELEVENLABS_AGENT_NAME);
     if (found) return found.agent_id;
     const tool = await toolId(fetcher, apiKey);
-    return (await call(fetcher, apiKey, "/v1/convai/agents/create", agentCreated, agentConfig(tool))).agent_id;
+    return (
+        await call(fetcher, apiKey, "/v1/convai/agents/create", agentCreated, agentConfig(tool))
+    ).agent_id;
 }
 
 function remember(hash: string, id: string): void {
@@ -180,7 +217,14 @@ export async function mintElevenLabsCall(input: {
         for (let attempt = 0; attempt < 2 && !url; attempt++) {
             id ??= await agentId(fetcher, input.apiKey);
             try {
-                url = (await call(fetcher, input.apiKey, `/v1/convai/conversation/get-signed-url?agent_id=${encodeURIComponent(id)}`, signedUrl)).signed_url;
+                url = (
+                    await call(
+                        fetcher,
+                        input.apiKey,
+                        `/v1/convai/conversation/get-signed-url?agent_id=${encodeURIComponent(id)}`,
+                        signedUrl
+                    )
+                ).signed_url;
             } catch (error) {
                 // A remembered agent deleted on the account: found or made again, once.
                 if (!(error instanceof Refused) || error.status !== 404 || attempt > 0) throw error;
@@ -199,7 +243,12 @@ export async function mintElevenLabsCall(input: {
         };
     } catch (error) {
         // The status or the error's name only: a body may quote the request.
-        const reason = error instanceof Refused ? String(error.status) : error instanceof Error ? error.name : "error";
+        const reason =
+            error instanceof Refused
+                ? String(error.status)
+                : error instanceof Error
+                  ? error.name
+                  : "error";
         console.warn(`polar: no ElevenLabs live call (${reason})`);
         if (error instanceof Refused) input.onRefused?.(error.status);
         return null;

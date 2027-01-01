@@ -28,7 +28,15 @@ import * as shape from "@/lib/polar/plan-usage/shape";
 import { useDisplayFormat } from "@/components/display-format";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { useNow, usePlanShows, usePlanUsage } from "./use-plan-usage";
-import { Meter, PromotionLines, TONE_BAR, money, statusLine, timeLeft, windowName } from "./plan-account";
+import {
+    Meter,
+    PromotionLines,
+    TONE_BAR,
+    money,
+    statusLine,
+    timeLeft,
+    windowName
+} from "./plan-account";
 
 /** The accounts of the open Code session, when there is one to switch. */
 interface Switchable {
@@ -57,7 +65,8 @@ export function barAccount(
         const window = shape.tightestWindow(account.reading.windows, now);
         if (!window) continue;
         if (account.id === current) return { account, window };
-        if (!found || (window.usedPercent ?? 0) > (found.window.usedPercent ?? 0)) found = { account, window };
+        if (!found || (window.usedPercent ?? 0) > (found.window.usedPercent ?? 0))
+            found = { account, window };
     }
     return found;
 }
@@ -89,13 +98,15 @@ export function PlanUsagePopover({
         setSwitchError(null);
         if (!sessionId || !open) return;
         let live = true;
-        void post<{ current: string | null; accounts: { id: string }[] } | { error: string } | null>(
-            "/api/polar/code/accounts",
-            { sessionId }
-        )
+        void post<
+            { current: string | null; accounts: { id: string }[] } | { error: string } | null
+        >("/api/polar/code/accounts", { sessionId })
             .then((answer) => {
                 if (live && answer && !("error" in answer))
-                    setSwitchable({ current: answer.current, ids: new Set(answer.accounts.map((entry) => entry.id)) });
+                    setSwitchable({
+                        current: answer.current,
+                        ids: new Set(answer.accounts.map((entry) => entry.id))
+                    });
             })
             .catch(() => undefined);
         return () => {
@@ -110,7 +121,9 @@ export function PlanUsagePopover({
     const bar = accounts ? barAccount(accounts, switchable?.current ?? null, now) : null;
     const used = bar?.window.usedPercent ?? null;
     const shown = used === null ? null : shape.shownPercent(used, shows);
-    const stale = bar?.account.reading.readAt != null && now - bar.account.reading.readAt > shape.STALE_AFTER_MS;
+    const stale =
+        bar?.account.reading.readAt != null &&
+        now - bar.account.reading.readAt > shape.STALE_AFTER_MS;
     const blocked = used !== null && Math.round(used) >= 100;
     const short = bar
         ? t(
@@ -130,7 +143,10 @@ export function PlanUsagePopover({
             })
             .catch((error: unknown) => {
                 setSwitchable(before);
-                const message = error instanceof Error && !error.message.startsWith("/api/") ? error.message : null;
+                const message =
+                    error instanceof Error && !error.message.startsWith("/api/")
+                        ? error.message
+                        : null;
                 setSwitchError(message ?? t("planUsage.switchFailed"));
             })
             .finally(() => setSwitching(null));
@@ -166,18 +182,25 @@ export function PlanUsagePopover({
                                 {t(shows === "left" ? "planUsage.barLeft" : "planUsage.barUsed")}
                             </span>
                             {accounts.slice(0, IN_BAR).map((account) => {
-                                const percent = shape.tightestWindow(account.reading.windows, now)?.usedPercent ?? null;
+                                const percent =
+                                    shape.tightestWindow(account.reading.windows, now)
+                                        ?.usedPercent ?? null;
                                 return (
                                     <span
                                         key={account.id}
-                                        title={account.name || shape.PLAN_PROVIDER_NAMES[account.provider]}
+                                        title={
+                                            account.name ||
+                                            shape.PLAN_PROVIDER_NAMES[account.provider]
+                                        }
                                         className="flex items-center gap-1 tabular-nums"
                                     >
                                         <IntegrationLogo
                                             slug={shape.PLAN_PROVIDER_LOGOS[account.provider]}
                                             className="size-3 shrink-0"
                                         />
-                                        {percent === null ? "-" : `${shape.shownPercent(percent, shows)}%`}
+                                        {percent === null
+                                            ? "-"
+                                            : `${shape.shownPercent(percent, shows)}%`}
                                     </span>
                                 );
                             })}
@@ -185,22 +208,40 @@ export function PlanUsagePopover({
                     ) : (
                         <>
                             <IntegrationLogo
-                                slug={shape.PLAN_PROVIDER_LOGOS[(bar?.account ?? accounts[0]!).provider]}
+                                slug={
+                                    shape.PLAN_PROVIDER_LOGOS[
+                                        (bar?.account ?? accounts[0]!).provider
+                                    ]
+                                }
                                 className="size-3.5 shrink-0"
                             />
                             <span className="hidden sm:inline">{short}</span>
-                            <Meter percent={shown} fill="bg-muted-foreground" label={t("planUsage.title")} className="w-12" />
+                            <Meter
+                                percent={shown}
+                                fill="bg-muted-foreground"
+                                label={t("planUsage.title")}
+                                className="w-12"
+                            />
                             {shown === null ? null : <span className="tabular-nums">{shown}%</span>}
-                            {stale ? <span aria-label={t("planUsage.status.staleMark")}>*</span> : null}
+                            {stale ? (
+                                <span aria-label={t("planUsage.status.staleMark")}>*</span>
+                            ) : null}
                         </>
                     )}
                 </button>
             </PopoverTrigger>
-            <PopoverContent align={inBar ? "start" : "end"} className="flex max-h-[min(32rem,80dvh)] w-[440px] max-w-[calc(100vw-1rem)] flex-col p-0">
+            <PopoverContent
+                align={inBar ? "start" : "end"}
+                className="flex max-h-[min(32rem,80dvh)] w-[440px] max-w-[calc(100vw-1rem)] flex-col p-0"
+            >
                 <div className="flex items-start gap-2 px-3.5 pb-2 pt-3">
                     <div className="min-w-0 flex-1">
-                        <p className="truncate text-[13px] font-semibold text-foreground">{t("planUsage.title")}</p>
-                        <p className="text-[11px] leading-4 text-muted-foreground">{t("planUsage.note")}</p>
+                        <p className="truncate text-[13px] font-semibold text-foreground">
+                            {t("planUsage.title")}
+                        </p>
+                        <p className="text-[11px] leading-4 text-muted-foreground">
+                            {t("planUsage.note")}
+                        </p>
                     </div>
                     <Button
                         variant="ghost"
@@ -211,7 +252,12 @@ export function PlanUsagePopover({
                         disabled={refreshing}
                         onClick={refresh}
                     >
-                        <RotateCw className={cn("size-3.5", refreshing && "animate-spin motion-reduce:animate-none")} />
+                        <RotateCw
+                            className={cn(
+                                "size-3.5",
+                                refreshing && "animate-spin motion-reduce:animate-none"
+                            )}
+                        />
                     </Button>
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
@@ -226,7 +272,9 @@ export function PlanUsagePopover({
                             </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-60">
-                            <DropdownMenuItem onSelect={() => setShows(shows === "left" ? "used" : "left")}>
+                            <DropdownMenuItem
+                                onSelect={() => setShows(shows === "left" ? "used" : "left")}
+                            >
                                 {t(shows === "left" ? "planUsage.showUsed" : "planUsage.showLeft")}
                             </DropdownMenuItem>
                         </DropdownMenuContent>
@@ -234,7 +282,10 @@ export function PlanUsagePopover({
                 </div>
                 <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                     {accounts === null ? (
-                        <div className="flex flex-col gap-3 border-t border-border/70 px-3.5 py-3" aria-busy="true">
+                        <div
+                            className="flex flex-col gap-3 border-t border-border/70 px-3.5 py-3"
+                            aria-busy="true"
+                        >
                             <Skeleton className="h-5 w-full" />
                             <Skeleton className="h-5 w-full" />
                         </div>
@@ -242,12 +293,17 @@ export function PlanUsagePopover({
                         accounts.map((account) => {
                             const window = shape.tightestWindow(account.reading.windows, now);
                             const value = window?.usedPercent ?? null;
-                            const percent = value === null ? null : shape.shownPercent(value, shows);
+                            const percent =
+                                value === null ? null : shape.shownPercent(value, shows);
                             const line = statusLine(t, account, now);
-                            const name = account.name || shape.PLAN_PROVIDER_NAMES[account.provider];
+                            const name =
+                                account.name || shape.PLAN_PROVIDER_NAMES[account.provider];
                             const current = switchable?.current === account.id;
                             return (
-                                <div key={account.id} className="border-t border-border/70 px-3.5 py-2.5">
+                                <div
+                                    key={account.id}
+                                    className="border-t border-border/70 px-3.5 py-2.5"
+                                >
                                     <div className="flex min-w-0 items-center gap-2.5">
                                         <span className="flex size-5 shrink-0 items-center justify-center rounded border border-border">
                                             <IntegrationLogo
@@ -255,7 +311,10 @@ export function PlanUsagePopover({
                                                 className="size-3"
                                             />
                                         </span>
-                                        <span className="min-w-0 truncate text-[13px] font-medium text-foreground" title={name}>
+                                        <span
+                                            className="min-w-0 truncate text-[13px] font-medium text-foreground"
+                                            title={name}
+                                        >
                                             {name}
                                         </span>
                                         <span className="min-w-0 truncate text-[11px] capitalize text-muted-foreground hidden sm:inline">
@@ -276,7 +335,8 @@ export function PlanUsagePopover({
                                                 </span>
                                             </>
                                         )}
-                                        {window === null && account.reading.balances[0]?.currency ? (
+                                        {window === null &&
+                                        account.reading.balances[0]?.currency ? (
                                             <span className="shrink-0 text-xs tabular-nums text-foreground">
                                                 {money(
                                                     numberLocale ?? locale,
@@ -290,26 +350,48 @@ export function PlanUsagePopover({
                                         {account.reading.windows.map((raw) => {
                                             const own = shape.liveWindow(raw, now);
                                             return (
-                                                <p key={shape.windowKey(own)} className="flex min-w-0 justify-between gap-2">
-                                                    <span className="min-w-0 truncate">{windowName(t, own)}</span>
+                                                <p
+                                                    key={shape.windowKey(own)}
+                                                    className="flex min-w-0 justify-between gap-2"
+                                                >
+                                                    <span className="min-w-0 truncate">
+                                                        {windowName(t, own)}
+                                                    </span>
                                                     <span className="shrink-0 tabular-nums">
                                                         {own.usedPercent === null
                                                             ? ""
                                                             : `${shape.shownPercent(own.usedPercent, shows)}%`}
-                                                        {own.resetsAt === null ? "" : ` - ${timeLeft(t, own.resetsAt, now)}`}
+                                                        {own.resetsAt === null
+                                                            ? ""
+                                                            : ` - ${timeLeft(t, own.resetsAt, now)}`}
                                                     </span>
                                                 </p>
                                             );
                                         })}
-                                        {line ? <p className={cn(line.tone === "danger" && "text-danger")}>{line.text}</p> : null}
+                                        {line ? (
+                                            <p
+                                                className={cn(
+                                                    line.tone === "danger" && "text-danger"
+                                                )}
+                                            >
+                                                {line.text}
+                                            </p>
+                                        ) : null}
                                         <PromotionLines account={account} now={now} />
                                         {account.reading.resetCredits?.available ? (
-                                            <Link href={settingsSection("usage")} className="text-foreground underline">
-                                                {t("planUsage.reset.available", { count: account.reading.resetCredits.available })}
+                                            <Link
+                                                href={settingsSection("usage")}
+                                                className="text-foreground underline"
+                                            >
+                                                {t("planUsage.reset.available", {
+                                                    count: account.reading.resetCredits.available
+                                                })}
                                             </Link>
                                         ) : null}
                                         {current ? (
-                                            <p className="text-foreground">{t("planUsage.inSession")}</p>
+                                            <p className="text-foreground">
+                                                {t("planUsage.inSession")}
+                                            </p>
                                         ) : switchable?.ids.has(account.id) ? (
                                             <Button
                                                 size="sm"
@@ -327,21 +409,33 @@ export function PlanUsagePopover({
                         })
                     )}
                     {failed && accounts !== null ? (
-                        <p role="alert" className="border-t border-border/70 px-3.5 py-2 text-[11px] text-muted-foreground">
+                        <p
+                            role="alert"
+                            className="border-t border-border/70 px-3.5 py-2 text-[11px] text-muted-foreground"
+                        >
                             {t("planUsage.status.stale")}
                         </p>
                     ) : null}
                     {switchError ? (
-                        <p role="alert" className="border-t border-border/70 px-3.5 py-2 text-[11px] text-danger">
+                        <p
+                            role="alert"
+                            className="border-t border-border/70 px-3.5 py-2 text-[11px] text-danger"
+                        >
                             {switchError}
                         </p>
                     ) : null}
                 </div>
                 <div className="flex flex-col border-t border-border p-1 text-[13px]">
-                    <Link href={settingsSection("providers")} className="rounded-sm px-2.5 py-1.5 hover:bg-muted">
+                    <Link
+                        href={settingsSection("providers")}
+                        className="rounded-sm px-2.5 py-1.5 hover:bg-muted"
+                    >
                         {t("planUsage.manage")}
                     </Link>
-                    <Link href={settingsSection("usage")} className="rounded-sm px-2.5 py-1.5 hover:bg-muted">
+                    <Link
+                        href={settingsSection("usage")}
+                        className="rounded-sm px-2.5 py-1.5 hover:bg-muted"
+                    >
                         {t("planUsage.details")}
                     </Link>
                 </div>

@@ -51,7 +51,12 @@ export function TreeMenu({
                 onSelect();
             }}
         >
-            <span className="flex min-w-0 flex-1 items-center gap-2 truncate" title={typeof words === "string" ? words : undefined}>{words}</span>
+            <span
+                className="flex min-w-0 flex-1 items-center gap-2 truncate"
+                title={typeof words === "string" ? words : undefined}
+            >
+                {words}
+            </span>
             {on ? <Check className="ms-auto size-3.5 shrink-0 text-foreground" /> : null}
         </ui.DropdownMenuItem>
     );
@@ -112,7 +117,9 @@ export function TreeMenu({
                         </ui.DropdownMenuItem>
                         {agents.length > 1 || view.agent ? (
                             <ui.DropdownMenuSub>
-                                <ui.DropdownMenuSubTrigger>{t("bench.agent")}</ui.DropdownMenuSubTrigger>
+                                <ui.DropdownMenuSubTrigger>
+                                    {t("bench.agent")}
+                                </ui.DropdownMenuSubTrigger>
                                 <ui.DropdownMenuSubContent>
                                     {choice("any", view.agent === "", t("bench.anyAgent"), () =>
                                         onView({ agent: "" })

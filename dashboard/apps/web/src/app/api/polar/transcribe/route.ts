@@ -109,7 +109,12 @@ export async function POST(request: Request): Promise<Response> {
         // The audio cannot be read before it is heard; the words are checked
         // before anybody gets them.
         const [text] = await guardTexts(
-            { userId: user.id, provider: transcriber.option.provider, model: transcriber.option.model, surface: "voice" },
+            {
+                userId: user.id,
+                provider: transcriber.option.provider,
+                model: transcriber.option.model,
+                surface: "voice"
+            },
             [result.text.trim()]
         );
         return NextResponse.json({ text });

@@ -60,14 +60,6 @@ CREATE TABLE IF NOT EXISTS "PolarRuleGrant" (
     CONSTRAINT "PolarRuleGrant_pkey" PRIMARY KEY ("userId","ask")
 );
 
--- CreateTable
-CREATE TABLE IF NOT EXISTS "PolarRuleState" (
-    "id" INTEGER NOT NULL,
-    "revision" INTEGER NOT NULL DEFAULT 0,
-
-    CONSTRAINT "PolarRuleState_pkey" PRIMARY KEY ("id")
-);
-
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "PolarRule_level_ownerId_position_idx" ON "PolarRule"("level", "ownerId", "position");
 

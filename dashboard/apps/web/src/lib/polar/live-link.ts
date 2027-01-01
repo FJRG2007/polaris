@@ -24,9 +24,18 @@ import { voiceModel, type HistoryLine } from "@/lib/polar/voice-models";
 
 export interface LiveLinkEnv {
     fetch: typeof fetch;
-    openai: (grant: Extract<LiveGrant, { value: string }>, channel: RealtimeChannel) => RealtimeLink;
-    google: (grant: Extract<LiveGrant, { provider: "google-ai" }>, channel: RealtimeChannel) => RealtimeLink;
-    elevenlabs: (grant: Extract<LiveGrant, { provider: "elevenlabs" }>, channel: RealtimeChannel) => RealtimeLink;
+    openai: (
+        grant: Extract<LiveGrant, { value: string }>,
+        channel: RealtimeChannel
+    ) => RealtimeLink;
+    google: (
+        grant: Extract<LiveGrant, { provider: "google-ai" }>,
+        channel: RealtimeChannel
+    ) => RealtimeLink;
+    elevenlabs: (
+        grant: Extract<LiveGrant, { provider: "elevenlabs" }>,
+        channel: RealtimeChannel
+    ) => RealtimeLink;
 }
 
 const browserEnv = (lang: string | null, threadId: string): LiveLinkEnv => ({
@@ -70,7 +79,9 @@ export function readGrant(value: unknown): LiveGrant | null {
     if (grant.protocol === "live") return null;
     // An answer without a provider predates Gemini: it is OpenAI's.
     if (grant.provider !== undefined && grant.provider !== "openai") return null;
-    return typeof grant.value === "string" ? { provider: "openai", value: grant.value, expiresAt: grant.expiresAt } : null;
+    return typeof grant.value === "string"
+        ? { provider: "openai", value: grant.value, expiresAt: grant.expiresAt }
+        : null;
 }
 
 /** What a call opens with beyond its chat: the picks and what was said. */
@@ -83,10 +94,22 @@ export interface LiveCallPicks {
 }
 
 export function openLiveLink(
-    start: { threadId: string; lang: string | null; channel: RealtimeChannel; picks?: LiveCallPicks },
+    start: {
+        threadId: string;
+        lang: string | null;
+        channel: RealtimeChannel;
+        picks?: LiveCallPicks;
+    },
     env: LiveLinkEnv = browserEnv(start.lang, start.threadId)
 ): RealtimeLink {
-    let state: RealtimeSnapshot = { phase: "connecting", muted: false, busy: false, caption: null, heard: null, error: null };
+    let state: RealtimeSnapshot = {
+        phase: "connecting",
+        muted: false,
+        busy: false,
+        caption: null,
+        heard: null,
+        error: null
+    };
     const listeners = new Set<() => void>();
     const pending = new AbortController();
     let inner: RealtimeLink | null = null;

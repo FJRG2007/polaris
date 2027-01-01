@@ -19,7 +19,11 @@ export function shortcutRank(shortcut: string, query: string): number | null {
 }
 
 /** The items whose shortcut matches, best first, ties in their own order. */
-export function rankedByShortcut<T>(items: readonly T[], key: (item: T) => string, query: string): T[] {
+export function rankedByShortcut<T>(
+    items: readonly T[],
+    key: (item: T) => string,
+    query: string
+): T[] {
     return ranked(items, key, query);
 }
 

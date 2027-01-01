@@ -10,8 +10,19 @@
 
 import * as tell from "./notify";
 import * as core from "@polaris/core";
+import { dropRunThreads } from "./run-threads";
 import { alwaysOnDb, type AgentRecord, type RunRecord } from "./db";
-import { admitWake, byHand, FAILURES_BEFORE_PAUSE, INPUT_MAX, limitsOf, QUEUE_MAX, triggersOf, type Admission, type RunTrigger } from "./shared";
+import {
+    admitWake,
+    byHand,
+    FAILURES_BEFORE_PAUSE,
+    INPUT_MAX,
+    limitsOf,
+    QUEUE_MAX,
+    triggersOf,
+    type Admission,
+    type RunTrigger
+} from "./shared";
 
 /** How long a claim holds without a heartbeat. */
 export const LEASE_MS = 2 * 60_000;
@@ -40,7 +51,9 @@ export interface Wake {
     dedupeKey?: string | null;
 }
 
-export type WakeResult = { runId: string } | { refused: "off" | "paused" | "runs" | "spend" | "full" | "duplicate" | "gone" };
+export type WakeResult =
+    | { runId: string }
+    | { refused: "off" | "paused" | "runs" | "spend" | "full" | "duplicate" | "gone" };
 
 /** The next firing of an agent's schedule after `after`, or null for none left. */
 export function nextScheduled(triggers: unknown, after: Date): Date | null {
@@ -58,12 +71,19 @@ async function admission(agent: AgentRecord, trigger: RunTrigger, now: Date): Pr
     const db = alwaysOnDb();
     const limits = limitsOf(agent.limits);
     const since = new Date(now.getTime() - DAY);
-    const automatic = { agentId: agent.id, trigger: { notIn: BY_HAND }, status: { not: "skipped" } };
+    const automatic = {
+        agentId: agent.id,
+        trigger: { notIn: BY_HAND },
+        status: { not: "skipped" }
+    };
     const [runsToday, spent, last] = byHand(trigger)
         ? [0, { _sum: { costUsd: 0 } }, null]
         : await Promise.all([
               db.polarAgentRun.count({ where: { ...automatic, createdAt: { gte: since } } }),
-              db.polarAgentRun.aggregate({ where: { agentId: agent.id, userId: agent.ownerId, createdAt: { gte: since } }, _sum: { costUsd: true } }),
+              db.polarAgentRun.aggregate({
+                  where: { agentId: agent.id, userId: agent.ownerId, createdAt: { gte: since } },
+                  _sum: { costUsd: true }
+              }),
               db.polarAgentRun.findFirst({
                   where: { ...automatic, startedAt: { not: null } },
                   orderBy: { startedAt: "desc" },
@@ -94,7 +114,12 @@ export async function wake(request: Wake, now = new Date()): Promise<WakeResult>
     // Wakes nobody asked for by hand join the one already waiting.
     if (!byHand(request.trigger) && request.trigger !== "webhook") {
         const waiting = await db.polarAgentRun.findFirst({
-            where: { agentId: agent.id, userId: request.userId, trigger: request.trigger, status: "queued" }
+            where: {
+                agentId: agent.id,
+                userId: request.userId,
+                trigger: request.trigger,
+                status: "queued"
+            }
         });
         if (waiting) {
             if (input && !waiting.input.includes(input)) {
@@ -106,7 +131,10 @@ export async function wake(request: Wake, now = new Date()): Promise<WakeResult>
             return { runId: waiting.id };
         }
     }
-    if ((await db.polarAgentRun.count({ where: { agentId: agent.id, status: "queued" } })) >= QUEUE_MAX) {
+    if (
+        (await db.polarAgentRun.count({ where: { agentId: agent.id, status: "queued" } })) >=
+        QUEUE_MAX
+    ) {
         return { refused: "full" };
     }
     try {
@@ -153,7 +181,9 @@ export async function claimRun(run: RunRecord, now = new Date()): Promise<AgentR
         });
         if (leased.count === 0) return null;
         // A Code session goes on after its run stopped holding the lease.
-        const busy = await db.polarAgentRun.count({ where: { agentId: agent.id, status: "running" } });
+        const busy = await db.polarAgentRun.count({
+            where: { agentId: agent.id, status: "running" }
+        });
         if (busy > 0) {
             await release(agent.id, run.id);
             return null;
@@ -227,14 +257,20 @@ async function prune(agentId: string): Promise<void> {
         orderBy: { createdAt: "desc" },
         skip: KEPT_RUNS,
         take: 50,
-        select: { id: true }
+        select: { id: true, userId: true, trigger: true, threadId: true }
     });
-    if (stale.length > 0) await db.polarAgentRun.deleteMany({ where: { id: { in: stale.map((row) => row.id) } } });
+    if (stale.length === 0) return;
+    await dropRunThreads(stale);
+    await db.polarAgentRun.deleteMany({ where: { id: { in: stale.map((row) => row.id) } } });
 }
 
 /** What does the work of a claimed run. `alive` turns false when the run was
  *  taken away (reset, delete, stop), and the work should end. */
-export type Execute = (agent: AgentRecord, run: RunRecord, signal: AbortSignal) => Promise<Outcome | "later">;
+export type Execute = (
+    agent: AgentRecord,
+    run: RunRecord,
+    signal: AbortSignal
+) => Promise<Outcome | "later">;
 
 const execute: Execute = async (agent, run, signal) => {
     if (agent.engine === "polar") return (await import("./run-chat")).runChat(agent, run, signal);
@@ -252,7 +288,11 @@ async function carry(agent: AgentRecord, run: RunRecord, work: Execute): Promise
             .updateMany({ where: { id: run.id, status: "running" }, data: { leaseUntil: until } })
             .then(async ({ count }) => {
                 if (count === 0) stop.abort();
-                else await db.polarAgent.updateMany({ where: { id: agent.id, leaseRunId: run.id }, data: { leaseUntil: until } });
+                else
+                    await db.polarAgent.updateMany({
+                        where: { id: agent.id, leaseRunId: run.id },
+                        data: { leaseUntil: until }
+                    });
             })
             .catch(() => undefined);
     }, BEAT_MS);
@@ -261,7 +301,10 @@ async function carry(agent: AgentRecord, run: RunRecord, work: Execute): Promise
         const outcome = await work(agent, run, stop.signal);
         // A Code session goes on by itself; `followCodeRuns` closes it.
         if (outcome === "later") {
-            await db.polarAgentRun.updateMany({ where: { id: run.id }, data: { leaseUntil: null } });
+            await db.polarAgentRun.updateMany({
+                where: { id: run.id },
+                data: { leaseUntil: null }
+            });
             await release(agent.id, run.id);
             return;
         }
@@ -275,7 +318,10 @@ async function carry(agent: AgentRecord, run: RunRecord, work: Execute): Promise
 }
 
 /** Start what is queued and due. Returns once each is claimed; the work goes on. */
-export async function startQueued(now = new Date(), work: Execute = execute): Promise<Promise<void>[]> {
+export async function startQueued(
+    now = new Date(),
+    work: Execute = execute
+): Promise<Promise<void>[]> {
     const db = alwaysOnDb();
     const room = PROCESS_RUNS - carrying;
     if (room <= 0) return [];
@@ -291,7 +337,11 @@ export async function startQueued(now = new Date(), work: Execute = execute): Pr
         if (!agent) continue;
         carrying += 1;
         started.push(
-            carry(agent, { ...run, attempts: run.attempts + 1, status: "running", startedAt: now }, work).finally(() => {
+            carry(
+                agent,
+                { ...run, attempts: run.attempts + 1, status: "running", startedAt: now },
+                work
+            ).finally(() => {
                 carrying -= 1;
             })
         );
@@ -309,7 +359,10 @@ export async function reapRuns(now = new Date()): Promise<void> {
     });
     for (const run of lost) {
         if (run.sessionId) {
-            await db.polarAgentRun.updateMany({ where: { id: run.id, status: "running" }, data: { leaseUntil: null } });
+            await db.polarAgentRun.updateMany({
+                where: { id: run.id, status: "running" },
+                data: { leaseUntil: null }
+            });
             await release(run.agentId, run.id);
             continue;
         }
@@ -339,7 +392,15 @@ async function fireDue(now: Date): Promise<void> {
             data: { nextRunAt: nextScheduled(agent.triggers, now) }
         });
         if (claimed.count === 0) continue;
-        await wake({ agentId: agent.id, userId: agent.ownerId, trigger: "schedule", input: triggersOf(agent.triggers).task }, now);
+        await wake(
+            {
+                agentId: agent.id,
+                userId: agent.ownerId,
+                trigger: "schedule",
+                input: triggersOf(agent.triggers).task
+            },
+            now
+        );
     }
     const back = await db.polarAgent.findMany({
         where: { alwaysOn: true, paused: false, checkBackAt: { lte: now } },
@@ -351,7 +412,15 @@ async function fireDue(now: Date): Promise<void> {
             data: { checkBackAt: null, checkBackNote: null }
         });
         if (claimed.count === 0) continue;
-        await wake({ agentId: agent.id, userId: agent.ownerId, trigger: "check", input: agent.checkBackNote ?? "" }, now);
+        await wake(
+            {
+                agentId: agent.id,
+                userId: agent.ownerId,
+                trigger: "check",
+                input: agent.checkBackNote ?? ""
+            },
+            now
+        );
     }
 }
 
@@ -365,5 +434,7 @@ export async function tickAlwaysOn(now = new Date()): Promise<void> {
 
 /** Start queued work now rather than at the next minute. */
 export function kickAlwaysOn(): void {
-    void startQueued().catch((error: unknown) => console.error("polar: could not start a queued agent run:", error));
+    void startQueued().catch((error: unknown) =>
+        console.error("polar: could not start a queued agent run:", error)
+    );
 }

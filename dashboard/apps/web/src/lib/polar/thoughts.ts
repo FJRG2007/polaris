@@ -66,7 +66,10 @@ export interface JoinedPart<T> {
  * thinking that came with none left out: it would open onto nothing, and it
  * would keep the steps around it from folding together.
  */
-export function joinThoughts<T>(parts: readonly T[], thoughtOf: (part: T) => string | null): JoinedPart<T>[] {
+export function joinThoughts<T>(
+    parts: readonly T[],
+    thoughtOf: (part: T) => string | null
+): JoinedPart<T>[] {
     const joined: JoinedPart<T>[] = [];
     for (const part of parts) {
         const text = thoughtOf(part);

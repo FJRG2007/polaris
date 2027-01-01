@@ -53,13 +53,46 @@ export function codeRunOutcome(
             return { ok: false, error: "unfinished" };
         case "stopped":
             // Looked, and there was nothing to change: that is a run that worked.
-            return finish.reason === "noChanges" ? { ok: true } : { ok: false, error: "unfinished" };
+            return finish.reason === "noChanges"
+                ? { ok: true }
+                : { ok: false, error: "unfinished" };
         case "working":
             return core.isSessionOver(state) ? { ok: false, error: "session" } : null;
     }
 }
 
+/** Why this person may not start agent work where the agent lives, or null.
+ *  Asked on every run: a schedule outlives the access it was made with. */
+async function refusalFor(
+    userId: string,
+    orgId: string | null
+): Promise<"no_access" | "no_code" | null> {
+    const [
+        { actingUser },
+        { polarAccessFor },
+        { sessionCan },
+        { orgAccess },
+        { ORG_AGENTS_PERMISSION }
+    ] = await Promise.all([
+        import("@/lib/mcp/acting-user"),
+        import("@/lib/polar/access"),
+        import("@/lib/session"),
+        import("@/lib/workspace-host"),
+        import("@/lib/agents/shelf")
+    ]);
+    const user = await actingUser(userId);
+    if (!user || !(await polarAccessFor(userId)).use) return "no_access";
+    if (!(await sessionCan(user, "agents.manage"))) return "no_code";
+    if (!orgId) return null;
+    const access = await orgAccess(user, orgId);
+    return access && core.hasOrgPermission(access.permissions, ORG_AGENTS_PERMISSION)
+        ? null
+        : "no_code";
+}
+
 export async function startCodeRun(agent: AgentRecord, run: RunRecord): Promise<Outcome | "later"> {
+    const refused = await refusalFor(run.userId, agent.orgId);
+    if (refused) return { ok: false, error: refused };
     const [queue, runtime, sessions] = await Promise.all([
         import("@/lib/agents/session-queue"),
         import("@/lib/agents/session-runtime"),
@@ -91,7 +124,8 @@ export async function startCodeRun(agent: AgentRecord, run: RunRecord): Promise<
                 sharedHome: false,
                 unattended: null,
                 permissionMode: codeModeFor(agent.codeMode, rules),
-                accountId: owner && agent.account && agent.account !== "machine" ? agent.account : null,
+                accountId:
+                    owner && agent.account && agent.account !== "machine" ? agent.account : null,
                 useMachineLogin: owner && agent.account === "machine",
                 modelChoice: null,
                 hostId: null,
@@ -103,7 +137,10 @@ export async function startCodeRun(agent: AgentRecord, run: RunRecord): Promise<
             },
             prompt
         );
-        await alwaysOnDb().polarAgentRun.updateMany({ where: { id: run.id }, data: { sessionId: admission.session.id } });
+        await alwaysOnDb().polarAgentRun.updateMany({
+            where: { id: run.id },
+            data: { sessionId: admission.session.id }
+        });
         // Before the first turn can end, so its end already knows what follows.
         if (repoId) {
             const { startFinish } = await import("@/lib/agents/session-finish");
@@ -114,7 +151,10 @@ export async function startCodeRun(agent: AgentRecord, run: RunRecord): Promise<
             );
         }
         if (admission.startError) {
-            return { ok: false, error: sessions.readableFailure(admission.startError, `an agent run ${run.id}`) };
+            return {
+                ok: false,
+                error: sessions.readableFailure(admission.startError, `an agent run ${run.id}`)
+            };
         }
         if (admission.queuedAt === null) {
             void runtime.deliverFirstPrompt(admission.session.id, prompt).catch(() => undefined);
@@ -122,7 +162,9 @@ export async function startCodeRun(agent: AgentRecord, run: RunRecord): Promise<
         return "later";
     } catch (error) {
         const shown =
-            error instanceof sessions.SessionRefusal ? error.message : sessions.readableFailure(error, `an agent run ${run.id}`);
+            error instanceof sessions.SessionRefusal
+                ? error.message
+                : sessions.readableFailure(error, `an agent run ${run.id}`);
         return { ok: false, error: shown };
     }
 }
@@ -137,15 +179,26 @@ export async function followCodeRuns(now = new Date()): Promise<void> {
     if (running.length === 0) return;
     for (const run of running) {
         const [session, events] = await Promise.all([
-            prisma.agentSession.findUnique({ where: { id: run.sessionId! }, select: { state: true, goal: true } }),
+            prisma.agentSession.findUnique({
+                where: { id: run.sessionId! },
+                select: { state: true, goal: true }
+            }),
             prisma.agentSessionEvent.findMany({
-                where: { sessionId: run.sessionId!, kind: { in: ["turn.end", "turn.failed"] }, createdAt: { gte: run.startedAt ?? run.createdAt } },
+                where: {
+                    sessionId: run.sessionId!,
+                    kind: { in: ["turn.end", "turn.failed"] },
+                    createdAt: { gte: run.startedAt ?? run.createdAt }
+                },
                 select: { kind: true },
                 take: 5
             })
         ]);
         const outcome = session
-            ? codeRunOutcome(session.state as core.AgentSessionState, readGoal(session.goal)?.finish ?? null, events)
+            ? codeRunOutcome(
+                  session.state as core.AgentSessionState,
+                  readGoal(session.goal)?.finish ?? null,
+                  events
+              )
             : { ok: false, error: "session" };
         if (outcome) await settleRun(run.id, outcome, now);
         else if (now.getTime() - (run.startedAt ?? run.createdAt).getTime() > CODE_RUN_MS) {

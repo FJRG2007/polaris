@@ -27,13 +27,7 @@ export const IMAGE_BYTES_MAX = 30 * 1024 * 1024;
 export const VIDEO_BYTES_MAX = 150 * 1024 * 1024;
 
 export type MediaFailure =
-    | "rejected"
-    | "key"
-    | "busy"
-    | "failed"
-    | "too_large"
-    | "timeout"
-    | "interrupted";
+    "rejected" | "key" | "busy" | "failed" | "too_large" | "timeout" | "interrupted";
 
 /** A failure the person can be told in words; never the provider's own text. */
 export class MediaError extends Error {
@@ -294,7 +288,10 @@ async function googleImage(ask: ImageAsk): Promise<ImageAnswer> {
                 model: ask.model.model,
                 input: [
                     ...pictures,
-                    { type: "text", text: ask.marked ? `${MARKED_NOTE}\n\n${ask.prompt}` : ask.prompt }
+                    {
+                        type: "text",
+                        text: ask.marked ? `${MARKED_NOTE}\n\n${ask.prompt}` : ask.prompt
+                    }
                 ],
                 ...(ask.mask && { response_modalities: ["text", "image"] }),
                 response_format: {
