@@ -17,7 +17,9 @@ const SECRET = "12345678901234567890";
 const findFirst = vi.fn();
 const decrypt = vi.fn(async () => SECRET);
 
-vi.mock("@polaris/db", () => ({ prisma: { twoFactor: { findFirst } } }));
+const updateMany = vi.fn(async () => ({ count: 1 }));
+
+vi.mock("@polaris/db", () => ({ prisma: { twoFactor: { findFirst, updateMany } } }));
 vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_AUTH_SECRET: "secret" }) }));
 vi.mock("better-auth/crypto", () => ({ symmetricDecrypt: decrypt }));
 
@@ -68,6 +70,20 @@ describe("verifyTotpForUser", () => {
         expect(await verifyTotpForUser(USER, "abcdef")).toBe(false);
         expect(await verifyTotpForUser(USER, "")).toBe(false);
         expect(findFirst).not.toHaveBeenCalled();
+    });
+
+    it("refuses a code that has already answered, and says so", async () => {
+        vi.setSystemTime(new Date(59 * 1000));
+        updateMany.mockResolvedValueOnce({ count: 0 });
+        const onRefusal = vi.fn();
+        expect(await verifyTotpForUser(USER, "287082", onRefusal)).toBe(false);
+        expect(onRefusal).toHaveBeenCalledWith("used");
+    });
+
+    it("spends no step on a wrong code", async () => {
+        vi.setSystemTime(new Date(59 * 1000));
+        expect(await verifyTotpForUser(USER, "000000")).toBe(false);
+        expect(updateMany).not.toHaveBeenCalled();
     });
 
     it("refuses an account with no armed authenticator", async () => {

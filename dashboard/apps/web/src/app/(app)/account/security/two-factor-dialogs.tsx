@@ -143,7 +143,11 @@ export function EnableTwoFactorDialog({
         const { error: verifyError } = await authClient.twoFactor.verifyTotp({ code });
         if (verifyError) {
             setBusy(false);
-            setError(t("authenticator.codeMismatch"));
+            setError(
+                verifyError.code === "TOTP_CODE_USED"
+                    ? t("known.codeUsed")
+                    : t("authenticator.codeMismatch")
+            );
             return;
         }
         // An account that had met the requirement with an emailed code was carrying

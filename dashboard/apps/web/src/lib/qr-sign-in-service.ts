@@ -496,8 +496,10 @@ async function storeKeyTransfer(
     if (!(await sealedChatServed()) || keyTransfer === undefined || !request.keyOffer) return;
     const parsed = qrKeyTransferSchema.safeParse(keyTransfer);
     if (!parsed.success || parsed.data.approverDeviceId !== bySessionId) return;
-    await prisma.deviceCode.update({
-        where: { userCode },
+    // Only while the code is unanswered: a second answer must not swap the key
+    // the first one left for the waiting browser.
+    await prisma.deviceCode.updateMany({
+        where: { userCode, status: "pending" },
         data: { e2eeApproval: JSON.stringify(parsed.data) }
     });
 }

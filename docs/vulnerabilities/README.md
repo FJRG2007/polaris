@@ -73,3 +73,9 @@ a regression. Entries are sorted open/regressed first, then by severity.
 | VULN-0035 | Inbox ingest key compared in non-constant time                                                                         | Low      | Fixed         | dashboard/apps/web/src/app/api/inbox/ingest/route.ts                             | CWE-208  | 2026-09-28 |
 | VULN-0005 | Drive lock unlock cookie never expires and survives a password change                                                  | Low      | Fixed         | dashboard/apps/web/src/lib/access-lock-service.ts:125                            | CWE-613  | 2026-09-28 |
 | VULN-0036 | A player's kept inventory returned to a caller with no access to the server                                            | Low      | Fixed         | dashboard/apps/game-servers/src/screens/installed/minecraft-actions.ts           | CWE-863  | 2026-10-06 |
+| VULN-0069 | An authenticator code was accepted more than once while it was valid | Medium | Fixed | dashboard/packages/auth/src/totp.ts | CWE-294 | 2027-01-01 |
+| VULN-0070 | Second-step codes checked from a signed-in session had no per-account limit | Medium | Fixed | dashboard/packages/auth/src/code-guards.ts | CWE-307 | 2027-01-01 |
+| VULN-0071 | Remembered browsers came back when the second step was turned off and on again | Medium | Fixed | dashboard/packages/auth/src/code-guards.ts | CWE-613 | 2027-01-01 |
+| VULN-0072 | A sent code could be switched on as the second step without any code having arrived | Low | Fixed | dashboard/packages/auth/src/code-guards.ts | CWE-358 | 2027-01-01 |
+| VULN-0073 | Passkey sign-in passed a value of any shape into a database filter | Low | Fixed | dashboard/packages/auth/src/code-guards.ts | CWE-943 | 2027-01-01 |
+| VULN-0074 | A QR sign-in code could be approved after it had been denied | Low | Fixed | dashboard/packages/auth/src/device-login.ts | CWE-367 | 2027-01-01 |

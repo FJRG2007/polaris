@@ -173,7 +173,13 @@ export function TwoFactorView({
                 });
         setPending(false);
         if (verifyError) {
-            setError(backup ? t("twoFactor.backupInvalid") : t("twoFactor.codeInvalid"));
+            setError(
+                verifyError.code === "TOTP_CODE_USED"
+                    ? t("twoFactor.codeUsed")
+                    : backup
+                      ? t("twoFactor.backupInvalid")
+                      : t("twoFactor.codeInvalid")
+            );
             focusCode(form);
             return;
         }

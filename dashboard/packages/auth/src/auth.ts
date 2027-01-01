@@ -24,6 +24,7 @@ import type { PasskeyCeremony } from "./passkey-step-up.js";
 import { passkey } from "@better-auth/passkey";
 import { setSessionCookie } from "better-auth/cookies";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
+import { codeGuardsPlugin } from "./code-guards.js";
 import { deviceAccountsPlugin } from "./device-accounts.js";
 import { spendProvenPassword } from "./proven-password.js";
 import { prismaAdapter } from "better-auth/adapters/prisma";
@@ -790,6 +791,7 @@ function buildPlugins(
 ): BetterAuthPlugin[] {
     const plugins: BetterAuthPlugin[] = [
         boundTrustedDevices(twoFactorPlugin(options)),
+        codeGuardsPlugin(),
         deviceAuthorizationPlugin(),
         connectionSignInPlugin(),
         opaqueSignInPlugin(),

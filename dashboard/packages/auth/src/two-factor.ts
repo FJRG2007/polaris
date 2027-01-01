@@ -16,6 +16,11 @@ import type { Auth } from "./auth.js";
 import { loadEnv } from "@polaris/config";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
+/** A right authenticator code that has already answered once. */
+export const TOTP_CODE_USED = "TOTP_CODE_USED";
+/** Too many wrong codes from a signed-in session. */
+export const SECOND_FACTOR_LIMITED = "SECOND_FACTOR_LIMITED";
+
 interface TwoFactorEndpoints {
     verifyTOTP(input: { body: { code: string }; headers: Headers }): Promise<unknown>;
     generateBackupCodes(input: {
@@ -40,13 +45,18 @@ interface TwoFactorEndpoints {
 export async function verifyTotpForSession(
     auth: Auth,
     headers: Headers,
-    code: string
+    code: string,
+    /** Told why, when the code is refused for something other than being wrong. */
+    onRefusal?: (reason: "used" | "limited") => void
 ): Promise<boolean> {
     const api = auth.api as unknown as TwoFactorEndpoints;
     try {
         await api.verifyTOTP({ body: { code }, headers });
         return true;
-    } catch {
+    } catch (error) {
+        const refused = (error as { body?: { code?: unknown } } | null)?.body?.code;
+        if (refused === TOTP_CODE_USED) onRefusal?.("used");
+        else if (refused === SECOND_FACTOR_LIMITED) onRefusal?.("limited");
         return false;
     }
 }

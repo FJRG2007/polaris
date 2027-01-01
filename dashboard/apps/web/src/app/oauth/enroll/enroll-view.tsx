@@ -403,7 +403,11 @@ function AuthenticatorFactor({
         const { error: verifyError } = await authClient.twoFactor.verifyTotp({ code });
         if (verifyError) {
             setBusy(false);
-            setError(t("enroll.authenticator.mismatch"));
+            setError(
+                verifyError.code === "TOTP_CODE_USED"
+                    ? t("twoFactor.codeUsed")
+                    : t("enroll.authenticator.mismatch")
+            );
             return;
         }
         // The server hears about the authenticator from here, because better-auth
