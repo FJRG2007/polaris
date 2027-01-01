@@ -50,6 +50,24 @@ for await (const frame of polaris.code.sessions.events(session.id)) {
 const result = await polaris.code.sessions.exec.finish(session.id, { command: "git status" });
 ```
 
+With `finish: "pull"` the session works on its own until the pull request is open. `"branch"` and `"merge"` end at a pushed branch or a merged change.
+
+```js
+const { request } = await polaris.code.sessions.permission(session.id);
+if (request) await polaris.code.sessions.answer(session.id, { requestId: request.id, choice: "allow" });
+```
+
+## AI gateway apps
+
+```js
+const { connections } = await polaris.apps.connections();
+await polaris.apps.create({
+    name: "Reports",
+    monthlyUsd: 20,
+    rules: { access: "chosen", connections: [{ provider: "deepseek" }], strategy: "cheap" }
+});
+```
+
 ## Analytics, VPN, Polar
 
 ```js
