@@ -91,16 +91,34 @@ export const STRIP_BUTTON =
 
 /** Whether the tabs do not fit, and which way there are more. */
 function useOverflow(row: RefObject<HTMLDivElement | null>, count: number) {
-    const [more, setMore] = useState({ over: false, back: false, forward: false });
+    const [more, setMore] = useState({
+        over: false,
+        back: false,
+        forward: false,
+        /** The thumb of the indicator, as shares of the strip. */
+        from: 0,
+        size: 1
+    });
     useEffect(() => {
         const list = row.current;
         if (!list) return;
         const measure = () => {
             const hidden = list.scrollWidth - list.clientWidth;
             const at = Math.abs(list.scrollLeft);
-            const next = { over: hidden > 1, back: at > 1, forward: at < hidden - 1 };
+            const all = list.scrollWidth || 1;
+            const next = {
+                over: hidden > 1,
+                back: at > 1,
+                forward: at < hidden - 1,
+                from: at / all,
+                size: Math.min(1, list.clientWidth / all)
+            };
             setMore((now) =>
-                now.over === next.over && now.back === next.back && now.forward === next.forward
+                now.over === next.over &&
+                now.back === next.back &&
+                now.forward === next.forward &&
+                now.from === next.from &&
+                now.size === next.size
                     ? now
                     : next
             );
@@ -243,6 +261,7 @@ export function TabStrip({
                     <ChevronLeft className="rtl:rotate-180" />
                 </button>
             ) : null}
+            <div className="relative flex min-w-0 flex-1 items-center self-stretch">
             <div
                 ref={row}
                 role="tablist"
@@ -396,6 +415,17 @@ export function TabStrip({
                     codeOpen={codeOpen}
                     session={session}
                 />
+            </div>
+            {more.over ? (
+                <span
+                    aria-hidden
+                    className="pointer-events-none absolute bottom-0 h-0.5 min-w-[18px] rounded-full bg-border"
+                    style={{
+                        insetInlineStart: `${more.from * 100}%`,
+                        width: `${more.size * 100}%`
+                    }}
+                />
+            ) : null}
             </div>
             {more.over ? (
                 <button

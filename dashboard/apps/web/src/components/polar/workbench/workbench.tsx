@@ -672,6 +672,11 @@ export function PolarWorkbench({
         if (next === null) return false;
         open({ kind: "session", sessionId: next });
     };
+    /** The task on screen, opened as its terminal or its browser. */
+    const openView = (view: "terminal" | "browser") => {
+        if (!session || !codeOpen) return false;
+        open({ kind: "view", view, sessionId: session });
+    };
     useCodeKeys(root, true, {
         "code.newSession": () => startNew(codeOpen ? "code" : "chat"),
         "code.nextSession": nextSession(1),
@@ -688,6 +693,16 @@ export function PolarWorkbench({
             change((now) => bench.closeTabs(now, [focusedTab.id]));
         },
         "code.reopenTab": () => change(bench.reopenClosed),
+        "code.terminalTab": () => openView("terminal"),
+        "code.browserTab": () => openView("browser"),
+        "code.focusList": () => {
+            // The session on screen, or else the first one listed.
+            const cards = [...document.querySelectorAll<HTMLElement>("[data-session-id]")];
+            const card = cards.find((one) => one.dataset.sessionId === session) ?? cards[0];
+            const target = card?.querySelector<HTMLElement>("[data-session-open]");
+            if (!target) return false;
+            target.focus();
+        },
         "code.nextTab": () => change((now) => bench.cycleTab(now, 1)),
         "code.previousTab": () => change((now) => bench.cycleTab(now, -1)),
         "code.splitRight": () => splitHere("right"),
