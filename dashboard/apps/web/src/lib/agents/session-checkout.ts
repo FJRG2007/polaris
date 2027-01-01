@@ -13,7 +13,7 @@ import { machineOf, sessionPushSetting } from "./session-review";
 import { writeFile } from "./session-machine";
 import { touchSession } from "./session-live";
 import * as scripts from "./checkout-scripts";
-import { checkoutPath } from "./session-files";
+import { checkoutOf, checkoutPath } from "./session-files";
 import { parseBlame, type BlamedLine } from "@/lib/polar/workbench/blame";
 import { runInSession } from "./session-runtime";
 import { constants, gunzipSync } from "node:zlib";
@@ -178,7 +178,10 @@ export async function uploadToSession(
     if ("problem" in ran) return no(ran.problem);
     if (ran.said.word !== "done") return no(problemOf(ran.said.word));
     try {
-        await writeFile(session.id, path, body, size);
+        // A server's checkout is written over SSH, inside the checkout only.
+        const server = session.place === "host" ? await checkoutOf(session.id) : null;
+        if (server?.write) await server.write(path, body, size);
+        else await writeFile(session.id, path, body, size);
     } catch (error) {
         console.error(`polaris: could not upload into session ${session.id}:`, error);
         return no("failed");

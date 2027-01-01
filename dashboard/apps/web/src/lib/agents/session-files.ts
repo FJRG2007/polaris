@@ -6,9 +6,9 @@
  * (`readFile`) rather than through `runIn`, whose output is a capped string:
  * a repository's file list passes that cap long before it is large.
  *
- * A container session has these, and so does one on the person's own computer
- * whose desktop answers workspace reads (`computer-workspace.ts`). One on
- * somebody's own server is that server's files, and its shell is the way to them.
+ * A container session has these, one straight on a server has them over SSH
+ * (`session-host-ports.ts`), and so does one on the person's own computer whose
+ * desktop answers workspace reads (`computer-workspace.ts`).
  *
  * The one file outside the checkout read here is a subagent's own transcript,
  * at the exact place Claude Code writes it (`subagentTranscriptPath`), and from
@@ -19,7 +19,8 @@ import { wakeMachine } from "./machine/pause";
 import { createHash } from "node:crypto";
 import * as core from "@polaris/core";
 import { DEFAULT_WORKDIR } from "./session-work";
-import { withContainerPorts } from "./session-ports";
+import { containerPorts, withContainerPorts } from "./session-ports";
+import { hostPorts, hostRoots, writeHostFile, type SessionPorts } from "./session-host-ports";
 import { sessionPlacement } from "./session-service";
 import { runInSession } from "./session-runtime";
 import { readTranscript } from "./session-transcript";
@@ -96,6 +97,64 @@ export async function containerOf(sessionId: string) {
     };
 }
 
+/** A session's checkout, wherever it is: how to reach it and where to leave a
+ *  listing. `containerId` is empty for one straight on a server. */
+export interface SessionCheckout {
+    readonly containerId: string;
+    readonly workdir: string;
+    readonly scratch: string;
+    /** Ports to let go of with `dispose`, for a read that outlives the call. */
+    readonly open: () => Promise<SessionPorts>;
+    readonly use: <T>(work: (ports: SessionPorts) => Promise<T>) => Promise<T>;
+    /** Only for a server's checkout: a container is written by its machine API. */
+    readonly write?: (
+        path: string,
+        body: ReadableStream<Uint8Array> | null,
+        size: number
+    ) => Promise<void>;
+}
+
+/** The checkout of a live session, in its container or on its server. Never
+ *  for anything that runs a caller's command or ends a process. */
+export async function checkoutOf(sessionId: string): Promise<SessionCheckout | null> {
+    const container = await containerOf(sessionId);
+    if (container) {
+        return {
+            containerId: container.containerId,
+            workdir: container.workdir,
+            scratch: "/tmp",
+            open: () => containerPorts(container.hostId),
+            use: (work) => withContainerPorts(container.hostId, work)
+        };
+    }
+    const placement = await sessionPlacement(sessionId);
+    if (!placement || placement.place !== "host" || !placement.hostId || !placement.workdir)
+        return null;
+    if (core.isSessionOver(placement.state)) return null;
+    const hostId = placement.hostId;
+    const roots = await hostRoots(sessionId, hostId, placement.workdir).catch((error) => {
+        console.error(`[agent-session] ${sessionId}: could not reach its server:`, error);
+        return null;
+    });
+    if (!roots) return null;
+    const open = () => hostPorts(hostId, roots);
+    return {
+        containerId: "",
+        workdir: roots.workdir,
+        scratch: roots.scratch,
+        open,
+        use: async (work) => {
+            const ports = await open();
+            try {
+                return await work(ports);
+            } finally {
+                await ports.dispose?.();
+            }
+        },
+        write: (path, body, size) => writeHostFile(hostId, roots.workdir, path, body, size)
+    };
+}
+
 /** Every tracked and new file, ignored ones left out, as git sees them. */
 export async function listSessionFiles(sessionId: string): Promise<FilesAnswer> {
     const runnerId = await computerSessionRunner(sessionId);
@@ -105,11 +164,11 @@ export async function listSessionFiles(sessionId: string): Promise<FilesAnswer> 
             ? { kind: "files", paths: [...answer.paths].sort(), truncated: answer.truncated }
             : { kind: "unavailable" };
     }
-    const container = await containerOf(sessionId);
+    const container = await checkoutOf(sessionId);
     if (!container) return { kind: "unavailable" };
-    const listing = `/tmp/polaris-files-${sessionId}.txt`;
+    const listing = `${container.scratch}/polaris-files-${sessionId}.txt`;
     try {
-        return await withContainerPorts(container.hostId, async (ports) => {
+        return await container.use(async (ports) => {
             const listed = await ports.runIn(container.containerId, [
                 "sh",
                 "-c",
@@ -147,10 +206,10 @@ export async function readSessionFile(sessionId: string, rawPath: string): Promi
             await readComputerWorkspace({ id: sessionId, runnerId }, { kind: "file", path }),
             path
         );
-    const container = await containerOf(sessionId);
+    const container = await checkoutOf(sessionId);
     if (!container) return { kind: "unavailable" };
     try {
-        return await withContainerPorts(container.hostId, async (ports) => {
+        return await container.use(async (ports) => {
             const sized = await ports.runIn(container.containerId, [
                 "sh",
                 "-c",
@@ -200,11 +259,11 @@ export async function readCommittedFile(
     rawPath: string
 ): Promise<CommittedFile> {
     const path = checkoutPath(rawPath);
-    const container = path ? await containerOf(sessionId) : null;
+    const container = path ? await checkoutOf(sessionId) : null;
     if (!path || !container) return { kind: "unavailable" };
-    const copy = `/tmp/polaris-committed-${sessionId}-${createHash("sha1").update(path).digest("hex")}`;
+    const copy = `${container.scratch}/polaris-committed-${sessionId}-${createHash("sha1").update(path).digest("hex")}`;
     try {
-        return await withContainerPorts(container.hostId, async (ports) => {
+        return await container.use(async (ports) => {
             const written = await ports.runIn(container.containerId, [
                 "sh",
                 "-c",

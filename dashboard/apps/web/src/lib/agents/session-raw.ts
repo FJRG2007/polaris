@@ -1,13 +1,12 @@
 /**
  * The bytes of one file of a session's checkout, for the viewers: an image, a
- * PDF, a video. Streamed from the session's container and never copied here.
+ * PDF, a video. Streamed from where the checkout is and never copied here.
  *
- * A container session only: a person's own computer answers its workspace with
+ * Not for a computer: a person's own computer answers its workspace with
  * text, so there are no bytes to hand over from one.
  */
 
-import { containerPorts } from "./session-ports";
-import { checkoutPath, containerOf } from "./session-files";
+import { checkoutPath, checkoutOf } from "./session-files";
 import { sliceStream } from "@/lib/polar/workbench/file-kind";
 
 /** The largest file handed to the browser. */
@@ -25,9 +24,9 @@ export type RawFile =
 export async function openSessionBytes(sessionId: string, rawPath: string): Promise<RawFile> {
     const path = checkoutPath(rawPath);
     if (!path) return { kind: "missing" };
-    const container = await containerOf(sessionId);
+    const container = await checkoutOf(sessionId);
     if (!container) return { kind: "unavailable" };
-    const ports = await containerPorts(container.hostId);
+    const ports = await container.open();
     const release = () => void Promise.resolve(ports.dispose?.()).catch(() => undefined);
     let reading = false;
     try {

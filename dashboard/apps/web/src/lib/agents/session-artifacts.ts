@@ -24,8 +24,7 @@ import { createHash } from "node:crypto";
 import { getSession } from "./session-service";
 import * as files from "./artifacts/artifact-files";
 import { pipeThenDispose } from "@/lib/drive-stream";
-import { withContainerPorts } from "./session-ports";
-import { containerOf, readAll } from "./session-files";
+import { checkoutOf, readAll } from "./session-files";
 import { deliverableArtifacts } from "./artifacts/deliverables";
 import { grantedCapability, linkReach } from "@/lib/access/grants";
 import { chatTarget, removeStoredFiles } from "@/lib/chat/attachments";
@@ -89,10 +88,10 @@ export function captureSessionArtifacts(sessionId: string, force = false): Promi
 }
 
 async function capture(sessionId: string): Promise<CaptureAnswer> {
-    const container = await containerOf(sessionId);
+    const container = await checkoutOf(sessionId);
     if (!container) return { kind: "unavailable" };
-    const listingPath = `/tmp/polaris-artifacts-${sessionId}.txt`;
-    return withContainerPorts(container.hostId, async (ports) => {
+    const listingPath = `${container.scratch}/polaris-artifacts-${sessionId}.txt`;
+    return container.use(async (ports) => {
         const listed = await ports.runIn(container.containerId, [
             "sh",
             "-c",
