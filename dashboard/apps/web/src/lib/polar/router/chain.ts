@@ -675,11 +675,11 @@ export function routeMiddleware(
                     step.model(),
                     adjust(step, params, origin, index === producedBy, noteFor(step))
                 );
-                const origin = fit.originOf(step.provider, step.modelId, step.keyId, started);
+                const writer = fit.originOf(step.provider, step.modelId, step.keyId, started);
                 if (streams) {
                     const streamed = result as StreamResult;
                     const answered = (await heldStream(
-                        { ...streamed, stream: fit.stampOrigin(streamed.stream, origin) },
+                        { ...streamed, stream: fit.stampOrigin(streamed.stream, writer) },
                         release,
                         resumeFrom(index)
                     )) as T;
@@ -690,7 +690,7 @@ export function routeMiddleware(
                 release();
                 const whole = result as { content?: { type: string }[] };
                 return Array.isArray(whole.content)
-                    ? ({ ...whole, content: whole.content.map((part) => fit.stamped(part, origin)) } as T)
+                    ? ({ ...whole, content: whole.content.map((part) => fit.stamped(part, writer)) } as T)
                     : result;
             } catch (error) {
                 admission.release();
