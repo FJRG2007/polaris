@@ -152,6 +152,7 @@ const nextConfig = {
         serverActions: { bodySizeLimit: "32mb" },
         webpackBuildWorker: true,
         webpackMemoryOptimizations: true,
+        ...((process.env.POLARIS_BUILD_PROBE ?? "").includes("nomin") ? { serverMinification: false } : {}),
         ...(BUILD_CPUS > 0 ? { cpus: BUILD_CPUS } : {})
     },
     // CI's checks job runs ESLint over these same sources beside the app build, so
@@ -576,6 +577,41 @@ const nextConfig = {
         // with the cache and 8.3 GB without. CI's builds turn it off too
         // (BUG-0308). The compiled output is the same either way.
         if (!dev && process.env.POLARIS_BUILD_COMPILE_CACHE === "off") config.cache = false;
+        const probe = (process.env.POLARIS_BUILD_PROBE ?? "").split(",");
+        if (isServer && !dev) {
+            if (probe.includes("noconcat")) config.optimization.concatenateModules = false;
+            if (probe.includes("parallel")) config.parallelism = 30;
+            config.plugins.push({
+                apply(compiler) {
+                    const at = (name) => {
+                        global.gc?.();
+                        const m = process.memoryUsage();
+                        console.log(`[probe] ${compiler.name} ${name} heap ${Math.round(m.heapUsed / 1e6)} rss ${Math.round(m.rss / 1e6)}`);
+                    };
+                    compiler.hooks.thisCompilation.tap("probe", (c) => {
+                        c.hooks.finishModules.tap("probe", (modules) => {
+                            at("modules built");
+                            const by = new Map();
+                            let total = 0;
+                            for (const m of modules) {
+                                const size = m.size();
+                                const id = m.nameForCondition?.() ?? m.identifier();
+                                const pkg = /node_modules[\\/]((?:@[^\\/]+[\\/])?[^\\/]+)/.exec(id)?.[1] ?? id.replace(/.*dashboard[\\/]/, "").split(/[\\/]/).slice(0, 5).join("/");
+                                const e = by.get(pkg) ?? { size: 0, count: 0 };
+                                e.size += size; e.count += 1; total += size; by.set(pkg, e);
+                            }
+                            console.log(`[probe] ${compiler.name} modules ${[...modules].length} source MB ${(total / 1e6).toFixed(0)} entries ${c.entries.size}`);
+                            for (const [k, v] of [...by].sort((x, y) => y[1].size - x[1].size).slice(0, 70)) console.log(`[probe]   ${(v.size / 1e6).toFixed(2)} MB ${v.count} ${k}`);
+                        });
+                        c.hooks.afterChunks.tap("probe", (chunks) => at(`chunks ${[...chunks].length}`));
+                        c.hooks.afterOptimizeTree.tap("probe", (chunks) => at(`optimized, chunks ${[...chunks].length}`));
+                        c.hooks.afterCodeGeneration.tap("probe", () => at(`code generated, results ${c.codeGenerationResults?.map?.size}`));
+                        c.hooks.processAssets.tap({ name: "probe", stage: -2000 }, (assets) => at(`assets ${Object.keys(assets).length}`));
+                        c.hooks.afterProcessAssets.tap("probe", () => at("assets processed"));
+                    });
+                }
+            });
+        }
         return config;
     }
 };

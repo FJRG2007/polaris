@@ -1,0 +1,48 @@
+# Temporary: measures what the web build's server compile holds. Never merged.
+name: Build memory probe
+on:
+  push:
+    branches: [ci/build-memory]
+permissions:
+  contents: read
+jobs:
+  probe:
+    name: ${{ matrix.probe }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        probe: [base, nomin, noconcat]
+    defaults:
+      run:
+        working-directory: dashboard
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      PUPPETEER_SKIP_DOWNLOAD: "true"
+      ONNXRUNTIME_NODE_INSTALL: "skip"
+      POLARIS_DB_PROVIDER: postgresql
+      POLARIS_DATABASE_URL: postgresql://polaris:polaris@localhost:5432/polaris
+    steps:
+      - name: Room
+        working-directory: .
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          sudo fallocate -l 12G /polaris-swap && sudo chmod 600 /polaris-swap && sudo mkswap /polaris-swap && sudo swapon /polaris-swap
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - run: npm ci --prefer-offline || npm ci --prefer-offline
+      - run: npm run db:generate
+      - uses: ./.github/actions/workspace-packages
+      - run: npm run build -w @polaris/web
+        env:
+          NODE_OPTIONS: --max-old-space-size=12288
+          POLARIS_BUILD_PROBE: ${{ matrix.probe }}
+          POLARIS_BUILD_COMPILE_CACHE: "off"
+          POLARIS_BUILD_CPUS: "2"
+          POLARIS_BUILD_SKIP_LINT: "1"
+          POLARIS_BUILD_SKIP_TYPECHECK: "1"
