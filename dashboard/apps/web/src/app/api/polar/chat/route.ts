@@ -136,6 +136,7 @@ import {
 import { polarWeatherTools } from "@/lib/polar/weather";
 import { polarRepoTools } from "@/lib/polar/code-host-tools";
 import { BROWSER_TOOL, isBrowserTool } from "@/lib/polar/browser-steps";
+import { siteBlocked } from "@/lib/polar/company/rules";
 import { blockedSitesFor } from "@/lib/polar/company/load";
 import { browserApprovalFor, polarBrowserTools } from "@/lib/polar/browser-tools";
 import { signInOffered } from "@/lib/polar/sign-in-switch";
@@ -792,7 +793,10 @@ export async function POST(request: Request): Promise<Response> {
     const gate = { ...permissions, rules: gateRules };
     // Signing in with the vault, unless switched off for this mode. The
     // extension asks the person in its own window whatever the mode says.
-    const signInOn = browserOffered && (await signInOffered(user.id, permissions.mode));
+    const signInOn =
+        browserOffered &&
+        !siteBlocked(orgBlocked, "") &&
+        (await signInOffered(user.id, permissions.mode));
     const signInTools = signInOn
         ? polarSignInTools(user.id, {
               asker: agent ? { kind: "agent", id: agent.id, name: agent.name } : CHAT_ASKER,

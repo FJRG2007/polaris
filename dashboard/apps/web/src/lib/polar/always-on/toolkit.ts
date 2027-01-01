@@ -20,6 +20,7 @@ import { polarWebTools, WEB_APPROVAL } from "@/lib/polar/web";
 import { permissionState } from "@/lib/polar/permission-store";
 import { BROWSER_TOOL } from "@/lib/polar/browser-steps";
 import { signInOffered } from "@/lib/polar/sign-in-switch";
+import { siteBlocked } from "@/lib/polar/company/rules";
 import { blockedSitesFor } from "@/lib/polar/company/load";
 import { browserApprovalFor, polarBrowserTools } from "@/lib/polar/browser-tools";
 import { polarSignInTools } from "@/lib/polar/sign-in-tool";
@@ -72,7 +73,9 @@ export async function agentToolkit(input: {
     // Signing in with the vault in the browser of whoever the run is for; with
     // none connected it says so. The agent's own rules can switch it off.
     const signIn =
-        agent.web && !lockdown && (await signInOffered(user.id, permissions.mode))
+        browserOn &&
+        !siteBlocked(orgBlocked, "") &&
+        (await signInOffered(user.id, permissions.mode))
             ? polarSignInTools(user.id, {
                   asker: { kind: "agent", id: agent.id, name: agent.name },
                   blocked: [
