@@ -4,5 +4,6 @@
     "noEmit": true,
     "types": ["node", "react", "react-dom"]
   },
+  "files": ["react-types.d.ts"],
   "include": ["*.ts", "support/*.ts"]
 }
