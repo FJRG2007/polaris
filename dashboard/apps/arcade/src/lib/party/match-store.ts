@@ -721,6 +721,14 @@ export function actInMatch(
     if (!next) return "refused";
     if (action.type === "leave") walkOut(entry, actor.playerId, false);
     if (action.type === "kick") removed(entry, action.playerId);
+    // Between two the result says who lost; at a fuller table it is settled now,
+    // as the round goes on with a computer in the seat
+    if (action.type === "resign" && next.phase !== "over" && actor.playerId && entry.round) {
+        const seats = { accounts: entry.people, computers: entry.computers };
+        const leavers = [actor.playerId];
+        record(entry, progress.forfeit(entry.round, entry.match, seats, leavers, null, now));
+        entry.round.left.add(actor.playerId);
+    }
     update(entry, next);
     const freed =
         action.type === "kick" ? action.playerId : action.type === "leave" ? actor.playerId : null;

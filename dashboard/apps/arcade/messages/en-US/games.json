@@ -2022,6 +2022,11 @@
             "first": "1st",
             "second": "2nd",
             "third": "3rd"
+        },
+        "resign": {
+            "action": "Resign",
+            "title": "Resign this game?",
+            "body": "With two players your rival wins. With more, a computer plays your seat."
         }
     },
     "controllers": {

@@ -18,6 +18,8 @@ import { ColorPick, colorSwatches } from "../kit/party/color-pick";
 import { QuizView } from "./quiz-view";
 import { Ranking } from "../kit/ranking";
 import { TurnClock } from "../kit/turn-clock";
+import { canResign } from "../../lib/party/resign";
+import { ResignButton } from "../kit/resign-button";
 import { RulesSummary } from "../kit/party/rules-summary";
 import { changedRules } from "../../lib/party/house-rules";
 import { playersNeeded } from "../../lib/party/trivia/options";
@@ -389,6 +391,15 @@ function Play({ view, send, shared, code, onTv, coach }: MatchProps & { code?: s
             {!coach && view.kind !== "chess" && !view.memory?.level && changedRules(view.kind, view.rules).length > 0 && (
                 <RulesSummary kind={view.kind} rules={view.rules} />
             )}
+            {!coach &&
+                canResign(view) &&
+                view.players.some(
+                    (player) => player.id === view.you.playerId && !player.computer
+                ) && (
+                    <div className="flex shrink-0 justify-center">
+                        <ResignButton onResign={() => void send({ type: "resign" })} />
+                    </div>
+                )}
             {code && view.you.host && !view.turns && <Seats view={view} send={send} />}
         </>
     );

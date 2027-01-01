@@ -151,6 +151,7 @@ export const actionSchema = z.discriminatedUnion("type", [
     z.object({ type: z.literal("rematch") }).strict(),
     /** Throws the dice of a race game: the server decides what they show. */
     z.object({ type: z.literal("roll") }).strict(),
+    z.object({ type: z.literal("resign") }).strict(),
     z.object({ type: z.literal("ready") }).strict(),
     /** Picks the sender's own color, or a random one, for the next round. */
     z.object({ type: z.literal("color"), color: colorWishSchema }).strict(),

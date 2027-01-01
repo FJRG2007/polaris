@@ -2022,6 +2022,11 @@
             "first": "1.º",
             "second": "2.º",
             "third": "3.º"
+        },
+        "resign": {
+            "action": "Rendirse",
+            "title": "¿Rendirte en esta partida?",
+            "body": "Con dos jugadores gana tu rival. Con más, la máquina ocupa tu sitio."
         }
     },
     "controllers": {

@@ -38,6 +38,7 @@ import type { Action, PartyKind, Quiz } from "./schema";
 import { MAX_LOCAL_PLAYERS, MAX_QUIZ_PLAYERS } from "./schema";
 import { defaultRules, gameOptions } from "./house-rules";
 import { stampTurn } from "./turns";
+import { canResign, resignSeat } from "./resign";
 import { armsFor, colorOf } from "./race/parchis";
 import { assignColors, colorCount, type ColorWish } from "./colors";
 
@@ -1034,6 +1035,12 @@ function acted(
                 return null;
             const next = copy(match);
             next.players[index]!.color = color;
+            return next;
+        }
+        case "resign": {
+            if (!canResign(match) || index < 0 || match.players[index]!.computer) return null;
+            const next = copy(match);
+            resignSeat(next, index);
             return next;
         }
         case "answer":
