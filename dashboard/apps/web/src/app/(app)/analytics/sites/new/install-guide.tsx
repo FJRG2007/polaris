@@ -8,7 +8,7 @@
 import Link from "next/link";
 import * as input from "@/app/(app)/analytics/site-input";
 import { useEffect, useState } from "react";
-import { Bot, Check, Copy } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 import { useAppUrl } from "@/components/app-url";
 import { CodeView } from "@/components/json-view";
 import type { NamespaceKey } from "@/lib/i18n/types";
@@ -16,7 +16,7 @@ import { AnalyticsGuideLink } from "@/app/(app)/analytics/guide-link";
 import { detectSiteFrameworkAction } from "@/app/(app)/analytics/detect-framework-action";
 import { writeClipboardText } from "@polaris/ui/clipboard";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { Button, Card, CardBody, CardHeader, CardTitle, SegmentedControl, Select, Skeleton } from "@polaris/ui";
+import { AppLogo, Button, Card, CardBody, CardHeader, CardTitle, SegmentedControl, Select, Skeleton } from "@polaris/ui";
 
 type Method = "hand" | "agent" | "polar";
 
@@ -120,7 +120,7 @@ export function InstallGuide({ scope, siteId, publicKey }: { scope: string; site
                         <div>
                             <Button asChild size="sm">
                                 <Link href={`/polar?new=1&prompt=${encodeURIComponent(prompt)}`}>
-                                    <Bot aria-hidden="true" />
+                                    <AppLogo appId="polar" size={16} />
                                     {t("add.askPolar")}
                                 </Link>
                             </Button>

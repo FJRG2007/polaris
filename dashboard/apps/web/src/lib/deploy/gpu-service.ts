@@ -31,6 +31,7 @@ export interface ServiceGpuView {
 type GpuApp = {
     useGpu: boolean;
     currentDeploymentId: string | null;
+    desiredState: string;
     target: { kind: string; hostId: string | null; runtime: string };
 };
 
@@ -53,6 +54,7 @@ async function loadApp(applicationId: string, ownerId: string): Promise<GpuApp> 
         select: {
             useGpu: true,
             currentDeploymentId: true,
+            desiredState: true,
             target: { select: { kind: true, hostId: true, runtime: true } }
         }
     });
@@ -117,7 +119,8 @@ export async function setServiceGpu(
     }
     await prisma.application.update({ where: { id: applicationId }, data: { useGpu: enabled } });
     const saved = { ...unchanged, saved: true };
-    if (!app.currentDeploymentId) return saved;
+    // A stopped service takes it when somebody starts it.
+    if (!app.currentDeploymentId || app.desiredState === "stopped") return saved;
     try {
         await restartFromKeptImage(applicationId, ownerId, userId, "settings");
     } catch (error) {

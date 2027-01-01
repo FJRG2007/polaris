@@ -186,7 +186,7 @@
     },
     "isolation": {
         "title": "Una red propia para cada entorno",
-        "intro": "Estos entornos aún comparten una red con todos los demás proyectos, así que cualquier servicio puede llegar a los suyos por nombre. Cerrarlos reinicia lo que se ejecuta en ellos. Los dominios y los puertos publicados siguen funcionando.",
+        "intro": "Todos los proyectos de este servidor comparten una red: quien entre en un servicio puede llegar por nombre a las bases de datos y servicios de los demás. Con red propia, a un entorno solo se llega desde dentro. Los servicios arrancan de nuevo para unirse: las bases de datos y los que guardan archivos paran unos segundos; el resto cambia sin corte. Dominios, puertos publicados y datos siguen igual.",
         "needsUpdate": "Este servidor aún no puede crear redes privadas. Actualiza Polaris desde Ajustes y vuelve aquí.",
         "include": "Incluir {name}",
         "changeIsolate": "Tendrá su propia red. Todo lo que se ejecuta en él se reinicia, primero las bases de datos.",
@@ -198,7 +198,7 @@
         "apply": "Cerrar y reiniciar",
         "keep": "Dejarlos así",
         "kept": "Se quedan así. Puedes cambiar cada entorno en los ajustes de Redes de su proyecto.",
-        "started": "Reiniciando {count, plural, one {# servicio} other {# servicios}}. Cada uno aparece en su historial.",
+        "started": "Reiniciando {count, plural, one {# servicio} other {# servicios}}, tantos a la vez como admite el servidor. Cada uno aparece en su historial.",
         "failed": "No se pudo hacer. Inténtalo de nuevo en un momento.",
         "confirmTitle": "¿Reiniciar en redes privadas?",
         "confirmBody": "{environments, plural, one {# entorno tendrá} other {# entornos tendrán}} una red propia y {count, plural, one {se reinicia # servicio} other {se reinician # servicios}}. Lo que en otro proyecto llegue a ellos por nombre dejará de llegar.",

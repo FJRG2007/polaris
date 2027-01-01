@@ -181,7 +181,7 @@ export function DeployCallouts({
                     detail={
                         <>
                             <DeployFailureLine status={failed.status} error={failed.error} />
-                            {active && active.id !== failed.id && (
+                            {active?.status === "running" && active.id !== failed.id && (
                                 <span>{t("callouts.previousLive")}</span>
                             )}
                         </>

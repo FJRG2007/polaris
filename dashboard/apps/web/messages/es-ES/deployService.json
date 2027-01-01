@@ -171,7 +171,7 @@
         "noNetwork": "Aún no hay registros de flujo de red.",
         "live": "En vivo",
         "stillBuilding": "Aún no hay nada en marcha - este despliegue se sigue compilando.",
-        "neverStarted": "Este despliegue nunca arrancó. Falló durante la compilación.",
+        "neverStarted": "Esta versión no llegó a publicarse, así que no tiene registros propios.",
         "watchBuild": "Ver la compilación",
         "seeWhatWentWrong": "Ver qué falló",
         "stoppedEarly": "Este despliegue se detuvo antes de terminar y nunca llegó a ejecutarse. Lo que servía antes siguió sirviendo.",

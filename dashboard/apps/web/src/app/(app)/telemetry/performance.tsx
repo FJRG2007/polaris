@@ -25,9 +25,10 @@ import * as perf from "@/lib/telemetry/performance";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { RelativeTime } from "@/components/relative-time";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { ArrowDown, ArrowLeft, Bot, Gauge, Target, UserPlus } from "lucide-react";
+import { ArrowDown, ArrowLeft, Gauge, Target, UserPlus } from "lucide-react";
 import type { RouteRow, RouteSort, SampleRow, VitalRow } from "@/lib/telemetry/performance-store";
 import {
+    AppLogo,
     Badge,
     Button,
     cn,
@@ -328,7 +329,7 @@ export function RouteView({
                 {route && (
                     <Button variant="outline" size="sm" asChild>
                         <Link href={`/polar?new=1&prompt=${encodeURIComponent(fixPrompt(t, route, sample))}`}>
-                            <Bot aria-hidden="true" />
+                            <AppLogo appId="polar" size={16} />
                             {t("performance.fix")}
                         </Link>
                     </Button>

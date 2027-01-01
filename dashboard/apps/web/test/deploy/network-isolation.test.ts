@@ -110,6 +110,13 @@ describe("what the offer lists", () => {
         expect(shared.moreRestarts).toBe(9);
     });
 
+    it("leaves out a service somebody stopped: it is not ours to start", async () => {
+        await isolation.reviewNetworkIsolation("owner-1");
+        const asked = JSON.stringify(environmentFindMany.mock.calls);
+        expect(asked).toContain('"desiredState":"running"');
+        expect(asked).not.toContain('"currentDeploymentId":{"not":null}}');
+    });
+
     it("restarts only the routed services of an environment that is already private", async () => {
         const review = await isolation.reviewNetworkIsolation("owner-1");
         const own = review.environments.find((one) => one.id === "env-private")!;

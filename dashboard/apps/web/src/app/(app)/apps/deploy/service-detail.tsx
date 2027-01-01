@@ -1444,8 +1444,12 @@ function DeploymentLogsView({
     // An unknown deployment counts as in flight for the same reason - that is what it
     // is, every time this is opened without one.
     const [chosen, setChosen] = useState<(typeof CATS)[number] | null>(null);
+    //
+    // And one that did not go live: what went wrong is in the build's log, and it has
+    // no other.
     const building = !deployment || !isSettled(deployment);
-    const cat = chosen ?? (building ? "Build Logs" : "Deploy Logs");
+    const failed = deployment !== null && UNSUCCESSFUL_DEPLOY_STATUSES.includes(deployment.status);
+    const cat = chosen ?? (building || failed ? "Build Logs" : "Deploy Logs");
 
     return (
         <div className="flex flex-col gap-2 py-2">

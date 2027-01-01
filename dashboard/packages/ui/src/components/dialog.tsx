@@ -17,9 +17,12 @@ import {
 import { useUiStrings } from "../lib/ui-strings";
 import { clearWindowControls } from "../shell/window-controls";
 import {
+    createContext,
     forwardRef,
     useCallback,
+    useContext,
     useEffect,
+    useRef,
     useState,
     type ComponentPropsWithoutRef,
     type ElementRef,
@@ -52,6 +55,30 @@ export function phoneLayout(className: string | undefined, chosen?: PhoneLayout)
 export const Dialog = RadixDialog.Root;
 export const DialogTrigger = RadixDialog.Trigger;
 export const DialogClose = RadixDialog.Close;
+
+const CloseDialog = createContext<() => void>(() => undefined);
+
+/** Closes every dialog this is drawn in, each the way its own close button does, so
+ *  one holding unsaved work still asks. Does nothing outside a dialog. */
+export function useCloseDialog(): () => void {
+    return useContext(CloseDialog);
+}
+
+/** Hands the content a way to close the dialog, and the one it was opened from. */
+function Closable({ children }: { children: ReactNode }) {
+    const closeOuter = useContext(CloseDialog);
+    const button = useRef<HTMLButtonElement>(null);
+    const close = useCallback(() => {
+        button.current?.click();
+        closeOuter();
+    }, [closeOuter]);
+    return (
+        <CloseDialog.Provider value={close}>
+            {children}
+            <RadixDialog.Close ref={button} hidden tabIndex={-1} />
+        </CloseDialog.Provider>
+    );
+}
 
 export const DialogContent = forwardRef<
     ElementRef<typeof RadixDialog.Content>,
@@ -104,7 +131,7 @@ export const DialogContent = forwardRef<
                 data-swipe-back-pane={screen}
                 {...props}
             >
-                {children}
+                <Closable>{children}</Closable>
                 {showClose ? (
                     <RadixDialog.Close className={CLOSE} data-swipe-back={screen}>
                         <X className="size-4" />
@@ -203,7 +230,7 @@ export const SheetContent = forwardRef<
             data-swipe-back-pane=""
             {...props}
         >
-            {children}
+            <Closable>{children}</Closable>
             {showClose ? (
                 <RadixDialog.Close className={CLOSE} data-swipe-back="">
                     <X className="size-4" />

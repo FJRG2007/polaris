@@ -171,7 +171,7 @@
         "noNetwork": "No network flow logs yet.",
         "live": "Live",
         "stillBuilding": "Nothing is running yet - this deployment is still being built.",
-        "neverStarted": "This deployment never started. It failed while it was being built.",
+        "neverStarted": "This release never went live, so it has no logs of its own.",
         "watchBuild": "Watch the build",
         "seeWhatWentWrong": "See what went wrong",
         "stoppedEarly": "This deployment was stopped before it finished, so it never ran. Whatever was serving before kept serving.",

@@ -64,6 +64,7 @@ type ScalableApp = {
     keepReleases: boolean;
     sourceType: string;
     currentDeploymentId: string | null;
+    desiredState: string;
     target: { runtime: string; kind: string };
     _count: { volumes: number };
 };
@@ -79,6 +80,7 @@ const SCALABLE_SELECT = {
     keepReleases: true,
     sourceType: true,
     currentDeploymentId: true,
+    desiredState: true,
     target: { select: { runtime: true, kind: true } },
     _count: { select: { volumes: true } }
 } as const;
@@ -208,7 +210,12 @@ export async function setServiceScaling(
     await syncAppRoutes().catch(() => undefined);
     const limitsChanged =
         input.limits.cpus !== app.cpuLimit || input.limits.memoryMb !== app.memoryLimitMb;
-    if ((replicas === app.replicas && !limitsChanged) || !app.currentDeploymentId)
+    // A stopped service takes them when somebody starts it.
+    if (
+        (replicas === app.replicas && !limitsChanged) ||
+        !app.currentDeploymentId ||
+        app.desiredState === "stopped"
+    )
         return { redeployed: false };
     await restartFromKeptImage(
         applicationId,
