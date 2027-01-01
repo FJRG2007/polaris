@@ -81,7 +81,7 @@ export const PromptInputTextarea = forwardRef<
     forwarded
 ) {
     const own = useRef<HTMLTextAreaElement | null>(null);
-    const modSends = useSendWithModEnter();
+    const [modSends] = useSendWithModEnter();
     const backdrop = useRef<HTMLDivElement | null>(null);
     const text = typeof props.value === "string" ? props.value : "";
     const marked = [...marks]

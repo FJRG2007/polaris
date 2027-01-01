@@ -5781,7 +5781,8 @@
             "revert": "Undo this change",
             "addToChat": "Add to chat",
             "previousChange": "Previous change",
-            "nextChange": "Next change"
+            "nextChange": "Next change",
+            "autoSave": "Auto save"
         },
         "unsaved": {
             "title": "{count, plural, one {Save this file?} other {Save # files?}}",

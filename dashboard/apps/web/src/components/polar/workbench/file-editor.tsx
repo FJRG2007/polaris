@@ -11,6 +11,7 @@ import * as ui from "@polaris/ui";
 import dynamic from "next/dynamic";
 import { runAction } from "@/lib/run-action";
 import { holdReload } from "@/lib/reload-safety";
+import { useStoredSwitch } from "@/components/polar/stored-switch";
 import * as drafts from "@/lib/polar/workbench/file-drafts";
 import type { FileAnswer } from "@/lib/agents/session-files";
 import type { CodeSelection } from "@/components/code-editor";
@@ -26,6 +27,7 @@ import {
     GitCompare,
     MessageSquarePlus,
     Save,
+    TimerReset,
     WrapText
 } from "lucide-react";
 
@@ -43,6 +45,8 @@ const CodeEditor = dynamic(() => import("@/components/code-editor"), {
 
 /** Under the live watch, for a change that came with no word of it. */
 const READ_MS = 10_000;
+/** How long typing rests before an automatic save. */
+const AUTO_SAVE_MS = 1_000;
 const BUTTON =
     "inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/[0.08] hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-40 aria-pressed:bg-foreground/10 aria-pressed:text-foreground [@media(pointer:coarse)]:size-11 [&_svg]:size-4";
 
@@ -99,6 +103,7 @@ export function FileEditor({
     const [wrap, setWrap] = useState(false);
     const [chunk, setChunk] = useState<{ step: 1 | -1; turn: number } | null>(null);
     const step = (to: 1 | -1) => setChunk((now) => ({ step: to, turn: (now?.turn ?? 0) + 1 }));
+    const [autoSave, setAutoSave] = useStoredSwitch("polar.autoSave");
     /** The agent's version, beside what was typed, when both changed. */
     const [comparingDisk, setComparingDisk] = useState(false);
     const reading = useRef(0);
@@ -198,6 +203,16 @@ export function FileEditor({
         setFile({ kind: "text", path, text: saved.text, version: answer.version });
     };
 
+    // Saved a moment after the typing stops. A conflict or a refused save waits
+    // for the reader instead of being retried over.
+    useEffect(() => {
+        if (!autoSave || !dirty || !editable || conflict || saving || problem) return;
+        const timer = setTimeout(() => void save(), AUTO_SAVE_MS);
+        return () => clearTimeout(timer);
+        // `save` is made each render; what it saves is the draft.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [autoSave, draft, editable, conflict, saving, problem]);
+
     const name = path.split("/").at(-1) ?? path;
     const phrases = useMemo(
         () => ({
@@ -253,6 +268,16 @@ export function FileEditor({
                     onClick={() => void save()}
                 >
                     <Save />
+                </button>
+                <button
+                    type="button"
+                    className={BUTTON}
+                    aria-pressed={autoSave}
+                    aria-label={t("bench.editor.autoSave")}
+                    title={t("bench.editor.autoSave")}
+                    onClick={() => setAutoSave(!autoSave)}
+                >
+                    <TimerReset />
                 </button>
                 <button
                     type="button"

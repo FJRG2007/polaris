@@ -5,30 +5,8 @@
  * left as a new line. Kept in this browser, as it is about this keyboard.
  */
 
-import { useSyncExternalStore } from "react";
-import { readStored, writeStored } from "@/lib/polar/stored";
+import { useStoredSwitch } from "@/components/polar/stored-switch";
 
-const KEY = "polar.sendWithModEnter";
-const listeners = new Set<() => void>();
-
-function subscribe(listener: () => void): () => void {
-    listeners.add(listener);
-    window.addEventListener("storage", listener);
-    return () => {
-        listeners.delete(listener);
-        window.removeEventListener("storage", listener);
-    };
-}
-
-export function useSendWithModEnter(): boolean {
-    return useSyncExternalStore(
-        subscribe,
-        () => readStored(KEY) === "1",
-        () => false
-    );
-}
-
-export function setSendWithModEnter(on: boolean): void {
-    writeStored(KEY, on ? "1" : "0");
-    for (const listener of listeners) listener();
+export function useSendWithModEnter(): readonly [boolean, (on: boolean) => void] {
+    return useStoredSwitch("polar.sendWithModEnter");
 }

@@ -5781,7 +5781,8 @@
             "revert": "Deshacer cambio",
             "addToChat": "Añadir al chat",
             "previousChange": "Cambio anterior",
-            "nextChange": "Cambio siguiente"
+            "nextChange": "Cambio siguiente",
+            "autoSave": "Autoguardado"
         },
         "unsaved": {
             "title": "{count, plural, one {¿Guardar archivo?} other {¿Guardar # archivos?}}",
