@@ -182,12 +182,7 @@ export function SessionCard({
             {canManage && row.repo ? (
                 <Item onSelect={() => void fork()}>
                     <GitFork />
-                    <span className="flex min-w-0 flex-col">
-                        <span>{t("bench.fork")}</span>
-                        <span className="max-w-52 whitespace-normal text-xs text-muted-foreground">
-                            {t("bench.forkHint")}
-                        </span>
-                    </span>
+                    {t("bench.fork")}
                 </Item>
             ) : null}
             {actions.move ? (

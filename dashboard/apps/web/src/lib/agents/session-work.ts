@@ -21,6 +21,7 @@ import { randomUUID } from "node:crypto";
 import { shellPath, shellQuote } from "./session-hooks";
 import * as commands from "./session-commands";
 import { runStaged } from "./session-exec";
+import { POLARIS_FILES } from "./session-carry-scripts";
 import { withContainerPorts } from "./session-ports";
 import type { SessionWorkReason } from "./session-service";
 import { clearWorkKept, noticeWorkKept } from "./agent-notices";
@@ -31,6 +32,7 @@ import {
 } from "@/lib/github-service";
 
 /** Where a checkout lives inside a session's container when the row has none. */
+export { POLARIS_FILES };
 export const DEFAULT_WORKDIR = "/session/repo";
 
 /** The line the script ends on, which is all of its output this reads. */
@@ -39,13 +41,6 @@ const MARK = "polaris-work:";
 /** How much of git's own complaint is kept, from the end. Far under the 16 KiB
  *  the daemon returns, so the status line after it is never what gets cut. */
 const TAIL_BYTES = 800;
-
-/** Paths an older build of Polaris wrote into a checkout. See `saveWorkScript`. */
-export const POLARIS_FILES = [
-    ".mcp.json",
-    ".claude/settings.local.json",
-    ".claude/polaris-hook.sh"
-] as const;
 
 const WIP_MESSAGE = "WIP: work left in the session when it stopped";
 

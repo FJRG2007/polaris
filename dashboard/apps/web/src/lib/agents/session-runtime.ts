@@ -47,6 +47,7 @@ import * as acpTransport from "./acp/transport";
 import * as acpProviders from "./acp/providers";
 import * as acpDrivers from "./acp/session-drivers";
 import * as handoff from "./acp/handoff";
+import * as carried from "./session-carry";
 import { AcpRefusal } from "./acp/session-driver";
 import { CodexAppServerMissing, CodexNotInstalled } from "./codex/session-driver";
 import { touchSession } from "./session-live";
@@ -1360,9 +1361,15 @@ async function bringUp(session: SessionView, token: string): Promise<void> {
         return;
     }
     const boot = await bootstrapFor(session, token);
+    // A queued fork or copy starts with its carried work already waiting.
+    const carry = () =>
+        void applyCarriedWork(session.id).catch((error: unknown) =>
+            logDeliveryFailure(session.id, "carried work not applied", error)
+        );
     if (session.place === "host") {
         await startOnHost(session, boot);
         await markSessionStarted(session.id, "", boot.workdir);
+        carry();
     } else {
         await startPlaced(session, boot);
         await markSessionStarted(
@@ -1370,6 +1377,7 @@ async function bringUp(session: SessionView, token: string): Promise<void> {
             commands.sessionContainerName(session.id),
             boot.workdir
         );
+        carry();
         // Loaded here: the notice reaches every channel, which this file has no other use for.
         void import("./machine/notices")
             .then((machine) => machine.noticeMachine(session.id, "ready"))
@@ -1746,6 +1754,20 @@ async function waitForAgent(
     }
 }
 
+/**
+ * Put the unpushed work a fork or a copy carries into its checkout, once the
+ * checkout is there. Nothing for any other session. One that does not apply is
+ * said on the session, which goes on with what was pushed.
+ */
+export async function applyCarriedWork(sessionId: string): Promise<void> {
+    if (!(await carried.isWorkWaiting(sessionId))) return;
+    if ((await waitForAgent(sessionId, { replaced: false })) !== "ready") return;
+    if (await carried.applyStagedWork(sessionId, runInSession)) return;
+    await addSessionMessage(sessionId, "system", carried.CARRY_PROBLEMS.failed).catch(
+        (error: unknown) => logDeliveryFailure(sessionId, "could not say so on the session", error)
+    );
+}
+
 /** The longest one delivery step may take before the person is told instead. A
  *  command that never answers would otherwise leave the session on "Starting"
  *  with nothing said. */
@@ -1931,6 +1953,8 @@ export async function promptSession(
 ): Promise<void> {
     // A message resumes a paused machine, before anything is read or written.
     await wakeMachine(sessionId);
+    // Work carried from another session is in the checkout before any turn.
+    await applyCarriedWork(sessionId);
     // Before the prompt is queued, so the turn it starts reads the credentials
     // as they are now rather than as they were when the machine booted.
     // The placement is read alongside, rather than after, so a turn waits on one
