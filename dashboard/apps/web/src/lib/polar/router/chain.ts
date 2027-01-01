@@ -62,6 +62,7 @@ import {
     noteRefusal,
     retryAfterMs
 } from "@/lib/polar/router/health";
+import { fitHistory } from "@/lib/polar/router/history-fit";
 import { reasoningForRoute, type RouteReasoning, type SdkReasoning } from "@/lib/polar/routing";
 import { effortCallOptions, mergeProviderOptions } from "@/lib/polar/effort";
 import { withPairedToolCalls } from "@/lib/polar/tool-pairing";
@@ -480,7 +481,12 @@ function adjust(
         { provider: step.provider, model: step.modelId, reasoning: step.reasoning },
         neutral
     );
-    const prompt = ownReasoning ? params.prompt : withoutReasoning(params.prompt);
+    // Tool call ids and stored item ids another model wrote (`history-fit.ts`).
+    const prompt = fitHistory(
+        ownReasoning ? params.prompt : withoutReasoning(params.prompt),
+        step.provider,
+        step.modelId
+    );
     let next: CallParams = {
         ...params,
         prompt: handoff ? withHandoff(prompt, handoff) : prompt,

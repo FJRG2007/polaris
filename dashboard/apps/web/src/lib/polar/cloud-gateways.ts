@@ -30,6 +30,7 @@ import {
     watsonxBase,
     type CloudCredential
 } from "@/lib/agents/cloud-credentials";
+import { providerRequestFetch } from "@/lib/polar/quality/provider-request";
 import { databricksToken, googleServiceToken, watsonxToken } from "@/lib/agents/cloud-tokens";
 
 type Of<P extends CloudCredential["provider"]> = Extract<CloudCredential, { provider: P }>;
@@ -101,7 +102,8 @@ function wired(
     if (wire === "anthropic") return createAnthropic({ apiKey: name, baseURL, headers, fetch: request })(model);
     if (wire === "responses")
         return statelessResponses(createOpenAI({ apiKey: name, baseURL, headers, fetch: request }).responses(model));
-    return createOpenAICompatible({ name, baseURL, headers, fetch: request })(model);
+    const shaped = providerRequestFetch(name, request);
+    return createOpenAICompatible({ name, baseURL, headers, includeUsage: true, fetch: shaped })(model);
 }
 
 export function databricksModel(credential: Databricks, model: string, request?: typeof fetch): LanguageModel {
@@ -153,7 +155,8 @@ export function watsonxModel(credential: Watsonx, model: string, request?: typeo
     return createOpenAICompatible({
         name: "watsonx",
         baseURL: watsonxBase(credential.ibmRegion),
-        fetch: bearerFetch(() => watsonxToken(credential.apiKey), request),
+        includeUsage: true,
+        fetch: providerRequestFetch("watsonx", bearerFetch(() => watsonxToken(credential.apiKey), request)),
         transformRequestBody: (body) => watsonxBody(credential.projectId, body)
     })(model);
 }
@@ -162,7 +165,8 @@ export function infomaniakModel(credential: Infomaniak, model: string, request?:
     return createOpenAICompatible({
         name: "infomaniak",
         baseURL: infomaniakBase(credential.productId),
-        fetch: bearerFetch(async () => credential.token, request)
+        includeUsage: true,
+        fetch: providerRequestFetch("infomaniak", bearerFetch(async () => credential.token, request))
     })(model);
 }
 
@@ -231,7 +235,8 @@ export function vertexPartnerModel(
         return createOpenAICompatible({
             name: "google-vertex",
             baseURL: `${vertexProject(credential)}/endpoints/openapi`,
-            fetch: bearerFetch(token, request)
+            includeUsage: true,
+            fetch: providerRequestFetch("google-vertex", bearerFetch(token, request))
         })(model);
     const send = bearerFetch(token, predictFetch(credential, publisher, request));
     const baseURL = vertexProject(credential);

@@ -1,0 +1,171 @@
+name: Polar providers end to end
+
+# Every provider Polar can call, asked through a production build and a real
+# PostgreSQL, with the providers played by strict scripted ones: answers,
+# streams, tool calls, images, failures and cut streams, and the wire each one
+# takes (dashboard/apps/web/test/e2e/polar-code/providers.e2e.ts). No paid API
+# and no secret. The server's outgoing calls are moved to the scripted providers
+# by a preload from the test folder (stub/redirect.mjs); the product has no
+# setting for it. Free runner only, and only for Polar's paths.
+
+on:
+  push:
+    branches:
+      - main
+      - ci-polar-providers-e2e
+    paths:
+      - "dashboard/apps/web/src/lib/polar/**"
+      - "dashboard/apps/web/src/lib/agents/**"
+      - "dashboard/apps/web/src/lib/integrations/**"
+      - "dashboard/apps/web/src/app/api/v1/**"
+      - "dashboard/apps/web/test/e2e/polar-code/**"
+      - "dashboard/packages/core/**"
+      - "dashboard/package-lock.json"
+      - ".github/workflows/polar-providers-e2e.yml"
+  pull_request:
+    paths:
+      - "dashboard/apps/web/src/lib/polar/**"
+      - "dashboard/apps/web/src/lib/agents/**"
+      - "dashboard/apps/web/src/lib/integrations/**"
+      - "dashboard/apps/web/src/app/api/v1/**"
+      - "dashboard/apps/web/test/e2e/polar-code/**"
+      - "dashboard/packages/core/**"
+      - "dashboard/package-lock.json"
+      - ".github/workflows/polar-providers-e2e.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: polar-providers-e2e-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  NPM_CONFIG_FUND: "false"
+  NPM_CONFIG_AUDIT: "false"
+  PUPPETEER_SKIP_DOWNLOAD: "true"
+  ONNXRUNTIME_NODE_INSTALL: "skip"
+  NPM_CONFIG_FOREGROUND_SCRIPTS: "true"
+  NPM_CONFIG_FETCH_RETRIES: "5"
+  POLARIS_DB_PROVIDER: postgresql
+  POLARIS_DATABASE_URL: postgresql://polaris:polaris@localhost:5432/polaris
+  POLARIS_AUTO_UPDATE: "false"
+
+jobs:
+  providers:
+    name: every provider
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: dashboard
+    services:
+      postgres:
+        image: postgres:16-alpine3.24
+        env:
+          POSTGRES_USER: polaris
+          POSTGRES_PASSWORD: polaris
+          POSTGRES_DB: polaris
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U polaris"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Add swap
+        working-directory: .
+        run: |
+          sudo fallocate -l 12G /polaris-swap
+          sudo chmod 600 /polaris-swap
+          sudo mkswap /polaris-swap
+          sudo swapon /polaris-swap
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+
+      - run: npm ci --prefer-offline || npm ci --prefer-offline || npm ci --prefer-offline
+      - run: npm run db:generate
+      - uses: ./.github/actions/workspace-packages
+
+      - run: npm run build -w @polaris/web
+        env:
+          NODE_OPTIONS: --max-old-space-size=12288
+          POLARIS_BUILD_COMPILE_CACHE: "off"  # BUG-0308, see dashboard-ci.yml
+          POLARIS_BUILD_CPUS: "2"
+          POLARIS_BUILD_SKIP_LINT: "1"
+          POLARIS_BUILD_SKIP_TYPECHECK: "1"
+
+      - name: Make this run's secrets and addresses
+        working-directory: .
+        run: |
+          auth=$(openssl rand -hex 32)
+          master=$(openssl rand -base64 32)
+          password="E2e-$(openssl rand -hex 16)"
+          echo "::add-mask::$auth"
+          echo "::add-mask::$master"
+          echo "::add-mask::$password"
+          mkdir -p "$RUNNER_TEMP/polaris-data" "$RUNNER_TEMP/polar-providers"
+          {
+            echo "POLARIS_AUTH_SECRET=$auth"
+            echo "POLARIS_MASTER_KEY=$master"
+            echo "E2E_PASSWORD=$password"
+            echo "POLARIS_DATA_DIR=$RUNNER_TEMP/polaris-data"
+            echo "POLARIS_APP_URL=http://127.0.0.1:3000"
+            echo "E2E_BASE_URL=http://127.0.0.1:3000"
+            echo "E2E_ARTIFACTS_DIR=$RUNNER_TEMP/polar-providers"
+            echo "E2E_STUB_LOG=$RUNNER_TEMP/polar-providers/provider-requests.jsonl"
+          } >> "$GITHUB_ENV"
+
+      - name: Migrate the database
+        run: npm run db:migrate
+
+      - name: Start the scripted providers
+        run: |
+          nohup node apps/web/test/e2e/polar-code/stub/providers-stub.mjs \
+            > "$E2E_ARTIFACTS_DIR/stub.log" 2>&1 &
+          for attempt in $(seq 1 30); do
+            curl -fsS -o /dev/null http://127.0.0.1:4020/_e2e/refusals && exit 0
+            sleep 1
+          done
+          cat "$E2E_ARTIFACTS_DIR/stub.log"; exit 1
+
+      - name: Start the dashboard
+        working-directory: dashboard/apps/web
+        env:
+          NODE_ENV: production
+          E2E_PROVIDER_STUB: http://127.0.0.1:4020
+        run: |
+          NODE_OPTIONS="--import $PWD/test/e2e/polar-code/stub/redirect.mjs" \
+            nohup npx next start -H 127.0.0.1 -p 3000 > "$E2E_ARTIFACTS_DIR/server.log" 2>&1 &
+          for attempt in $(seq 1 90); do
+            curl -fsS -o /dev/null "$E2E_BASE_URL/oauth/login" && exit 0
+            sleep 2
+          done
+          tail -50 "$E2E_ARTIFACTS_DIR/server.log"; exit 1
+
+      - name: Ask every provider
+        working-directory: dashboard/apps/web
+        run: npx vitest run --config test/e2e/polar-code/vitest.config.ts providers.e2e
+
+      - name: Show what the providers refused
+        if: failure()
+        working-directory: .
+        run: |
+          curl -fsS http://127.0.0.1:4020/_e2e/refusals || true
+          tail -100 "$E2E_ARTIFACTS_DIR/server.log" || true
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: polar-providers-e2e
+          path: ${{ runner.temp }}/polar-providers
+          retention-days: 7

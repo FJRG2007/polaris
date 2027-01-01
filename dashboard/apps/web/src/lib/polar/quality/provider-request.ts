@@ -21,6 +21,12 @@
  * - A tool pinned by name (`tool_choice: {type: "function", ...}`) is refused
  *   by servers that only know the string forms; asked once more with
  *   `"required"`, which keeps the call a tool call.
+ * - A streamed answer's token counts come only when `stream_options` asks for
+ *   them, which every client here does; a server that does not know the field
+ *   is asked once more without it.
+ * - A reasoning effort the model does not take (`xhigh`, or any at all), and a
+ *   `temperature` or `top_p` a reasoning model fixes, are dropped (the effort
+ *   is first lowered) on the 400 that names them.
  * - Some gateways answer a failure with a 200 whose body is an error envelope
  *   (`{"error": {...}}`), streamed or not. That is turned into the failure it
  *   is - 503 for an overload, 429 for a rate limit, 502 otherwise - so the
@@ -119,7 +125,20 @@ export function sanitizeChatBody(body: Body, families: ReadonlySet<Family>): Bod
 }
 
 /** What a 400 asks to change, read from its text. */
-export type RetryKind = "use-max-completion-tokens" | "use-max-tokens" | "tool-choice-required";
+export type RetryKind =
+    | "use-max-completion-tokens"
+    | "use-max-tokens"
+    | "tool-choice-required"
+    | "drop-stream-options"
+    | "lower-effort"
+    | "drop-effort"
+    | "drop-temperature"
+    | "drop-top-p";
+
+/** How a refusal of a value, as against a complaint about something else that
+ *  names the field, reads. */
+const REFUSED =
+    /unsupported|not supported|does not support|doesn't support|unrecognized|unknown|unexpected|extra|not permitted|not allowed|invalid|deprecated|only the default|must be/;
 
 /** The change a refusal names, when the body can make it and this call has
  *  not made it yet. Pure. */
@@ -140,6 +159,18 @@ export function retryKind(status: number, text: string, body: Body, tried: Reado
     if (said.includes("tool_choice") && isRecord(body.tool_choice) && !tried.has("tool-choice-required")) {
         return "tool-choice-required";
     }
+    if (said.includes("stream_options") && body.stream_options !== undefined && !tried.has("drop-stream-options")) {
+        return "drop-stream-options";
+    }
+    if (!REFUSED.test(said)) return null;
+    if (/reasoning[ _.]?effort/.test(said) && body.reasoning_effort !== undefined) {
+        if (body.reasoning_effort === "xhigh" && !tried.has("lower-effort")) return "lower-effort";
+        if (!tried.has("drop-effort")) return "drop-effort";
+    }
+    if (said.includes("temperature") && body.temperature !== undefined && !tried.has("drop-temperature")) {
+        return "drop-temperature";
+    }
+    if (said.includes("top_p") && body.top_p !== undefined && !tried.has("drop-top-p")) return "drop-top-p";
     return null;
 }
 
@@ -157,6 +188,21 @@ export function retryBody(body: Body, kind: RetryKind): Body {
             break;
         case "tool-choice-required":
             out.tool_choice = "required";
+            break;
+        case "drop-stream-options":
+            delete out.stream_options;
+            break;
+        case "lower-effort":
+            out.reasoning_effort = "high";
+            break;
+        case "drop-effort":
+            delete out.reasoning_effort;
+            break;
+        case "drop-temperature":
+            delete out.temperature;
+            break;
+        case "drop-top-p":
+            delete out.top_p;
             break;
     }
     return out;
@@ -289,7 +335,7 @@ function urlOf(input: RequestInfo | URL): string {
 export type ShapedFetch = typeof fetch & { base?: typeof fetch };
 
 /** Most retries one call makes for refusals that name a field. */
-const RETRIES_MOST = 2;
+const RETRIES_MOST = 4;
 
 /**
  * `base` (or the global fetch) with every Chat Completions request shaped for
