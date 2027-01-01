@@ -44,13 +44,16 @@ const RAIL =
 export function WorkbenchRail({
     code,
     asking,
-    onHome
+    onHome,
+    here = null
 }: {
     /** Whether Code is open to them. */
     code: boolean;
     /** Sessions waiting for an answer. */
     asking: number;
     onHome: () => void;
+    /** The page of the rail on screen, when it is not the workbench. */
+    here?: string | null;
 }) {
     const t = useTranslations("polar");
     return (
@@ -60,7 +63,7 @@ export function WorkbenchRail({
         >
             <button
                 type="button"
-                aria-current="page"
+                aria-current={here === null ? "page" : undefined}
                 aria-label={t("bench.rail.work")}
                 title={t("bench.rail.work")}
                 onClick={onHome}
@@ -78,6 +81,7 @@ export function WorkbenchRail({
                     key={href}
                     href={href}
                     prefetch={false}
+                    aria-current={href === here ? "page" : undefined}
                     aria-label={t(`bench.rail.${label}`)}
                     title={t(`bench.rail.${label}`)}
                     className={RAIL}

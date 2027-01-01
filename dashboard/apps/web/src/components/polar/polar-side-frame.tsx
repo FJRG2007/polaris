@@ -1,37 +1,101 @@
 "use client";
 
 /**
- * Polar's own sidebar beside a Polar page that is not the chat: the same list
- * the chat draws (new task, chats, projects, Code sessions), where a press goes
- * to the chat page. Putting it away is the choice the chat page remembers; on a
- * narrow screen it opens from the top bar's menu button, as on /polar.
+ * The workbench's own frame around a Polar page that is not the workbench: its
+ * rail and its sidebar, where a press goes to /polar. Putting the sidebar away
+ * and its width are the choices made there; on a narrow screen it opens from
+ * the top bar's menu button.
  */
 
+import * as ui from "@polaris/ui";
 import { useRouter } from "next/navigation";
 import { useWide } from "@/components/polar/use-wide";
-import { listsCodeSessions } from "@/lib/polar/code-history";
+import { markOf } from "@/lib/polar/phone/marks";
 import { usePolarCode } from "@/components/polar/polar-code";
+import { usePolarRuns } from "@/components/polar/polar-runs";
 import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import * as bench from "@/lib/polar/workbench/layout";
 import { PolarThreads } from "@/components/polar/polar-threads";
 import { usePageNavDrawer } from "@/components/page-nav-drawer";
+import type { StoredLayout } from "@/lib/polar/workbench/store";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { WorkbenchRail } from "@/components/polar/workbench/chrome";
+import type { OpenFromList } from "@/components/polar/workbench/side";
+import { useLayout } from "@/components/polar/workbench/use-layout";
+import { BenchAgents } from "@/components/polar/agents-bench/bench-agents";
 import { usePolarSidebar } from "@/components/polar/use-polar-sidebar";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Button, Dialog, DialogContent, DialogTitle } from "@polaris/ui";
+import { ProjectTree } from "@/components/polar/workbench/project-tree";
+import { SidebarKept } from "@/components/polar/workbench/sidebar-kept";
+import { currentMarks, saveMarks, useMarks } from "@/components/polar/phone/use-marks";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { SIDEBAR_KEY, readStored, writeStored } from "@/lib/polar/stored";
 
-export function PolarSideFrame({ children }: { children: ReactNode }) {
+/** As the workbench keeps and bounds its sidebar. */
+const SIDE_WIDTH_KEY = "polar.bench.sideWidth";
+const SIDE = { first: 280, min: 220, max: 500 };
+const NO_ORDER: readonly string[] = [];
+
+export function PolarSideFrame({
+    first,
+    saves,
+    userId,
+    children
+}: {
+    /** The workbench's layout, which the sidebar keeps its choices with. */
+    first: StoredLayout;
+    saves: boolean;
+    userId: string;
+    children: ReactNode;
+}) {
     const t = useTranslations("polar");
     const router = useRouter();
     const wide = useWide();
     const [hidden, setHidden] = useState(false);
     const [drawer, setDrawer] = useState(false);
-    useEffect(() => setHidden(readStored(SIDEBAR_KEY) === "hidden"), []);
+    const [width, setWidth] = useState(SIDE.first);
+    useEffect(() => {
+        setHidden(readStored(SIDEBAR_KEY) === "hidden");
+        const kept = Number(readStored(SIDE_WIDTH_KEY));
+        if (kept) setWidth(Math.min(SIDE.max, Math.max(SIDE.min, kept)));
+    }, []);
+    const [layout, setLayout] = useLayout(userId, first, saves);
+    const sidebarKept = useMemo(
+        () => ({
+            muted: new Set(layout.muted),
+            setMuted: (sessionId: string, on: boolean) =>
+                setLayout((now) => bench.setMuted(now, sessionId, on)),
+            order: layout.order ?? NO_ORDER,
+            setOrder: (order: readonly string[]) =>
+                setLayout((now) => ({ ...now, order: [...order] })),
+            agentsFirst: layout.agentsFirst ?? false,
+            setAgentsFirst: (agentsFirst: boolean) =>
+                setLayout((now) => ({ ...now, agentsFirst }))
+        }),
+        [layout.muted, layout.order, layout.agentsFirst, setLayout]
+    );
     const sidebar = usePolarSidebar({
         enabled: wide ? !hidden : drawer,
         onRemoved: () => undefined
     });
-    const code = usePolarCode();
+    const runs = usePolarRuns(wide ? !hidden : drawer, null);
+    const code = usePolarCode({ always: true });
+    const marks = useMarks();
+    const unread = useMemo<ReadonlySet<string>>(
+        () =>
+            new Set(
+                Object.values(marks).flatMap((mark) =>
+                    mark.kind === "session" && mark.unread ? [mark.id] : []
+                )
+            ),
+        [marks]
+    );
+    const markUnread = useCallback(
+        (ids: readonly string[], on: boolean) =>
+            void saveMarks(
+                ids.map((id) => ({ ...markOf(currentMarks(), "session", id), unread: on }))
+            ),
+        []
+    );
     const openDrawer = useCallback(() => setDrawer(true), []);
     usePageNavDrawer(wide ? null : openDrawer);
 
@@ -43,67 +107,109 @@ export function PolarSideFrame({ children }: { children: ReactNode }) {
         setDrawer(false);
         router.push(href);
     };
+    const fromList: OpenFromList = (target) => {
+        if (target.kind === "session") go(`/polar?session=${encodeURIComponent(target.sessionId)}`);
+        else if (target.kind === "chat") go(`/polar?thread=${encodeURIComponent(target.threadId)}`);
+        else if (target.kind === "agent") go(`/polar?agentPage=${encodeURIComponent(target.agentId)}`);
+        else go("/polar");
+    };
+    const mayCode = code.access !== null && code.access !== "none";
     const list = (close: Parameters<typeof PolarThreads>[0]["hide"]) => (
-        <PolarThreads
-            sidebar={sidebar}
-            activeId=""
-            onOpen={(id) => go(`/polar?thread=${encodeURIComponent(id)}`)}
-            onNew={(projectId) =>
-                go(
-                    projectId === null && code.mode === "code"
-                        ? "/polar?session=new"
-                        : `/polar?new=${encodeURIComponent(projectId ?? "1")}`
-                )
-            }
-            hide={close}
-            newLabel={code.mode === "code" ? t("code.newTask") : undefined}
-            codeReview={code.access !== null && code.access !== "none"}
-            code={
-                listsCodeSessions(code.mode, code.access)
-                    ? {
-                          history: code.history,
-                          activeId: null,
-                          canRename: code.access === "manage",
-                          onOpen: (id) => go(`/polar?session=${encodeURIComponent(id)}`)
-                      }
-                    : null
-            }
-        />
+        <SidebarKept.Provider value={sidebarKept}>
+            <PolarThreads
+                sidebar={sidebar}
+                activeId=""
+                runs={runs}
+                onOpen={(id) => go(`/polar?thread=${encodeURIComponent(id)}`)}
+                onNew={(projectId) => go(`/polar?new=${encodeURIComponent(projectId ?? "1")}`)}
+                hide={close}
+                searchesCode={mayCode}
+                bench={{
+                    steps: null,
+                    repos: mayCode,
+                    projects: (slot) => {
+                        const projects = (
+                            <ProjectTree
+                                key="projects"
+                                history={code.access === "none" ? null : code.history}
+                                slot={slot}
+                                canManage={code.access === "manage"}
+                                unread={unread}
+                                current={null}
+                                openTabs={new Set()}
+                                onOpen={fromList}
+                                onNew={() => go("/polar?session=new")}
+                                onUnread={markUnread}
+                            />
+                        );
+                        const agents = (
+                            <BenchAgents key="agents" current={null} onOpen={fromList} />
+                        );
+                        return layout.agentsFirst ? [agents, projects] : [projects, agents];
+                    }
+                }}
+            />
+        </SidebarKept.Provider>
     );
 
     return (
         <>
+            {wide ? (
+                <WorkbenchRail
+                    code={mayCode}
+                    here="/polar/code-review"
+                    asking={(code.history.rows ?? []).filter((row) => row.state === "waiting").length}
+                    onHome={() => go("/polar")}
+                />
+            ) : null}
             {wide && !hidden ? (
-                <aside className="hidden w-56 shrink-0 flex-col border-e border-border bg-surface md:flex">
-                    {list({
-                        label: t("history.hide"),
-                        icon: PanelLeftClose,
-                        onClick: () => hide(true)
-                    })}
-                </aside>
+                <>
+                    <aside style={{ width }} className="flex min-h-0 shrink-0 flex-col bg-muted">
+                        {list({
+                            label: t("history.hide"),
+                            icon: PanelLeftClose,
+                            onClick: () => hide(true)
+                        })}
+                    </aside>
+                    <ui.ResizeHandle
+                        axis="x"
+                        size={width}
+                        min={SIDE.min}
+                        max={SIDE.max}
+                        label={t("bench.sideWidth")}
+                        onChange={(size) => {
+                            setWidth(size);
+                            writeStored(SIDE_WIDTH_KEY, String(size));
+                        }}
+                        onReset={() => {
+                            setWidth(SIDE.first);
+                            writeStored(SIDE_WIDTH_KEY, "");
+                        }}
+                    />
+                </>
             ) : null}
             {!wide ? (
-                <Dialog open={drawer} onOpenChange={setDrawer}>
-                    <DialogContent
+                <ui.Dialog open={drawer} onOpenChange={setDrawer}>
+                    <ui.DialogContent
                         showClose={false}
                         aria-describedby={undefined}
-                        className="left-0 top-0 flex h-full max-h-none w-72 max-w-[85vw] translate-x-0 translate-y-0 flex-col overflow-hidden rounded-none rounded-r-xl border-y-0 border-l-0 bg-card p-0 data-[state=open]:zoom-in-100 data-[state=open]:slide-in-from-left-4"
+                        className="left-0 top-0 flex h-full max-h-none w-72 max-w-[85vw] translate-x-0 translate-y-0 flex-col overflow-hidden rounded-none rounded-r-xl border-y-0 border-l-0 bg-muted p-0 data-[state=open]:zoom-in-100 data-[state=open]:slide-in-from-left-4"
                     >
-                        <DialogTitle className="sr-only">{t("history.title")}</DialogTitle>
+                        <ui.DialogTitle className="sr-only">{t("history.title")}</ui.DialogTitle>
                         {list({
                             label: t("history.close"),
                             icon: X,
                             onClick: () => setDrawer(false)
                         })}
-                    </DialogContent>
-                </Dialog>
+                    </ui.DialogContent>
+                </ui.Dialog>
             ) : null}
             <div
                 data-shell-scroll
                 className="relative min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6"
             >
                 {wide && hidden ? (
-                    <Button
+                    <ui.Button
                         type="button"
                         size="icon-sm"
                         variant="ghost"
@@ -113,7 +219,7 @@ export function PolarSideFrame({ children }: { children: ReactNode }) {
                         onClick={() => hide(false)}
                     >
                         <PanelLeftOpen className="size-4 shrink-0" />
-                    </Button>
+                    </ui.Button>
                 ) : null}
                 {children}
             </div>
