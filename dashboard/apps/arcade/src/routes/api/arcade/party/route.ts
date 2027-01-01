@@ -12,7 +12,6 @@ import { isAsking } from "../../../../lib/party/engine";
 import { openMatch } from "../../../../lib/party/match-store";
 import { parseRules } from "../../../../lib/party/house-rules";
 import { guestsAllowed, readGuestPolicy } from "../../../../lib/guest-policy";
-import { matchRooms } from "../../../../lib/party/rooms";
 import { levelStarsOf } from "../../../../lib/progress/level-stars";
 import { LEVEL_COUNT, levelOpen } from "../../../../lib/party/memory/levels";
 import { playersNeeded } from "../../../../lib/party/trivia/options";
@@ -108,7 +107,7 @@ export async function POST(request: Request): Promise<Response> {
         names: body.names,
         color: body.color,
         playAs: body.play || alone ? (name.success ? name.data : "1") : null,
-        rooms: alone ? undefined : matchRooms,
+        // The match talks in its own chat: no group is added to anybody's Chat
         computer: alone ? body.computer : undefined,
         // Somebody who arrives may take the computer's seat only where the
         // opener may play with others at all
