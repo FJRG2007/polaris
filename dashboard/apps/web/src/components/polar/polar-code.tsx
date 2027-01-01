@@ -93,7 +93,6 @@ import { ClientMessages } from "@/components/i18n/client-namespaces";
 import { SessionDetailsButton } from "@/components/polar/session-lifecycle/session-details";
 import { ThinkingOrb } from "@/components/polar/motion/thinking-orb";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { useDisplayFormat } from "@/components/display-format";
 import { Button, cn, CopyIcon, SegmentedControl, useCopied, useToast } from "@polaris/ui";
 import { useRouter } from "next/navigation";
 import * as settingsPath from "@/lib/polar/settings-path";
@@ -124,8 +123,8 @@ import {
     type RefObject,
     type SetStateAction
 } from "react";
+import { CodeSystemLine } from "@/components/polar/code-system-line";
 import type { GithubAppGap } from "@/lib/github-app-reach";
-import { agentText } from "@/lib/agents/words";
 import type { SpareTask } from "@/lib/agents/session-prepare";
 import type { VoiceNotice } from "@/components/polar/polar-voice";
 import { GithubAppGapNotice } from "@/components/github-app-gap";
@@ -3471,9 +3470,6 @@ function HunkReview({
     );
 }
 
-/** A time as Polaris writes it into a session notice. */
-const ISO_TIME = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g;
-
 /** A message of the session, in Chat's bubbles: the person's words as typed,
  *  the agent's as Markdown. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -3514,20 +3510,16 @@ export function CodeMessage({
     actions: CodeMessageActions;
 }) {
     const t = useTranslations("polar");
-    const agents = useTranslations("agents");
     const toast = useToast();
-    const format = useDisplayFormat();
     const { copied, copy } = useCopied();
     const readId = `code:${entry.id || entry.at}`;
     const reading = answerActions.useReading(readId);
     const { onCompose } = actions;
-    // Polaris's own line (an account switch, a wait): quiet, not a reply. Its
-    // times travel as ISO and are written in the reader's zone and format.
     if (entry.role === "system")
         return (
-            <p role="status" className="min-w-0 break-words text-xs text-muted-foreground">
-                {agentText(agents, entry.text).replace(ISO_TIME, (iso) => format.dateTime(iso))}
-            </p>
+            <ClientMessages namespaces={["agents"]} fallback={null}>
+                <CodeSystemLine text={entry.text} />
+            </ClientMessages>
         );
     const from = entry.role === "user" ? "user" : "assistant";
     const sent = from === "user" ? readSessionMessage(entry.text) : null;

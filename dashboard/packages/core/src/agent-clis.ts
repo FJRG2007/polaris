@@ -1314,7 +1314,7 @@ export const AGENT_CLIS: readonly AgentCli[] = [
         label: "Mistral Vibe",
         vendor: "Mistral AI",
         binaries: ["vibe"],
-        install: "uv tool install mistral-vibe",
+        install: "uv tool install --python 3.12 mistral-vibe",
         home: ".vibe",
         observe: "hooks",
         docs: "https://github.com/mistralai/mistral-vibe",
