@@ -251,3 +251,47 @@ describe("every provider, through the real server", () => {
         expect(failures).toEqual([]);
     });
 });
+
+/** One conversation carried across every wire and back to the first, with a
+ *  picture, a tool call, its result and a model's reasoning in its history. */
+const WALK = ["groq", "anthropic", "openai", "google-ai", "mistral", "amazon-bedrock", "google-vertex", "openrouter", "groq"];
+
+describe("changing provider in the middle of a conversation", () => {
+    it("loses nothing and is refused by nobody", { timeout: 300_000 }, async () => {
+        const history: object[] = [];
+        for (const [turn, slug] of [...WALK, ...WALK].entries()) {
+            await connect(slug);
+            const model = listed.includes(`${slug}/e2e-chat`) ? `${slug}/e2e-chat` : listed.find((id) => id.startsWith(`${slug}/`));
+            const content =
+                turn === 0
+                    ? [
+                          { type: "text", text: "SCN-TOOL" },
+                          { type: "image_url", image_url: { url: PICTURE } }
+                      ]
+                    : `SCN-ANSWER turn ${turn}`;
+            history.push({ role: "user", content });
+            const send = async () => {
+                const response = await fetch(`${s.BASE_URL}/api/v1/chat/completions`, {
+                    method: "POST",
+                    headers: { authorization: `Bearer ${api}`, "content-type": "application/json" },
+                    body: JSON.stringify({ model, messages: history, tools: TOOLS }),
+                    signal: AbortSignal.timeout(90_000)
+                });
+                return json({ status: response.status, text: await response.text() }).choices[0]!.message;
+            };
+            let message = await send();
+            if (message.tool_calls?.length) {
+                history.push({
+                    role: "assistant",
+                    content: null,
+                    reasoning_content: "Reading the weather.",
+                    tool_calls: message.tool_calls
+                });
+                history.push({ role: "tool", tool_call_id: message.tool_calls[0]!.id, content: "RESULT-7c" });
+                message = await send();
+            }
+            expect(message.content, `turn ${turn} on ${slug}`).toContain(`ACK ${slug}`);
+            history.push({ role: "assistant", content: message.content });
+        }
+    });
+});
