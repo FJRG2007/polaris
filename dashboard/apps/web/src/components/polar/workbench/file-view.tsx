@@ -10,12 +10,14 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import { useZoomPan } from "@polaris/ui/use-zoom-pan";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { Copy, Download, FileCode2, RotateCw } from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, Download, FileCode2, RotateCw } from "lucide-react";
+import { usePolarPane } from "./pane";
+import * as polls from "@/components/agents/sessions/sessions-polls";
 import { SelectionQuote } from "@/components/polar/selection-quote";
 import { sanitizeDocHtml } from "@/app/(app)/drive/viewer/doc-html";
 import { Diagram } from "@/components/rich-text/document-blocks";
 import { HTML_SANDBOX, htmlDocument, markdownParts } from "@/lib/polar/workbench/rendered";
-import { asCommas, type Delimiter } from "@/lib/polar/workbench/rendered";
+import { asCommas, siblingImages, type Delimiter } from "@/lib/polar/workbench/rendered";
 import { ClientMessages } from "@/components/i18n/client-namespaces";
 import { renderMarkdown } from "@/app/(app)/drive/viewer/markdown-render";
 import type { ByteView, PreviewView } from "@/lib/polar/workbench/file-kind";
@@ -79,13 +81,63 @@ export function RawFileView({
     const src = rawUrl(sessionId, path, turn);
     const name = path.split("/").at(-1) ?? path;
     const target = { path, name };
+    const pane = usePolarPane();
+    const [images, setImages] = useState<readonly string[]>([]);
+    useEffect(() => {
+        if (view !== "image") return;
+        const controller = new AbortController();
+        void polls
+            .sessionFiles(sessionId, controller.signal)
+            .then(({ answer }) => {
+                if (answer?.kind === "files") setImages(siblingImages(answer.paths, path));
+            })
+            .catch(() => undefined);
+        return () => controller.abort();
+    }, [sessionId, path, view]);
+    const at = images.indexOf(path);
+    // The tab shows the neighbor instead: looking through a folder opens no tabs.
+    const step = (way: 1 | -1) => {
+        const next = images[(at + way + images.length) % images.length];
+        if (next) pane?.become({ kind: "file", sessionId, path: next });
+    };
     return (
-        <div className="flex h-full min-h-0 min-w-0 flex-col">
+        <div
+            className="flex h-full min-h-0 min-w-0 flex-col"
+            tabIndex={-1}
+            onKeyDown={(event) => {
+                if (view !== "image" || at < 0 || images.length < 2) return;
+                if (event.key === "ArrowLeft") step(-1);
+                else if (event.key === "ArrowRight") step(1);
+            }}
+        >
             <div className="flex min-h-7 shrink-0 items-center gap-1 border-b border-border px-3 text-xs text-muted-foreground">
                 <span className="min-w-0 flex-1 truncate font-mono" dir="ltr">
                     {path.split("/").join(" / ")}
                 </span>
                 <ui.CopyButton value={path} label={t("bench.editor.copyPath")} className="p-1" />
+                {pane && at >= 0 && images.length > 1 ? (
+                    <>
+                        <span className="tabular-nums" dir="ltr">
+                            {at + 1}/{images.length}
+                        </span>
+                        <button
+                            type="button"
+                            className={BUTTON}
+                            aria-label={t("bench.viewer.previous")}
+                            onClick={() => step(-1)}
+                        >
+                            <ChevronLeft className="rtl:rotate-180" />
+                        </button>
+                        <button
+                            type="button"
+                            className={BUTTON}
+                            aria-label={t("bench.viewer.next")}
+                            onClick={() => step(1)}
+                        >
+                            <ChevronRight className="rtl:rotate-180" />
+                        </button>
+                    </>
+                ) : null}
                 <button
                     type="button"
                     className={BUTTON}

@@ -95,3 +95,11 @@ export function asCommas(text: string, delimiter: Delimiter): string {
         /[",\n\r]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
     return rows.map((row) => row.map(write).join(",")).join("\n");
 }
+
+/** The images of the folder `path` is in, in order, with `path` among them. */
+export function siblingImages(paths: readonly string[], path: string): string[] {
+    const folder = (file: string) => file.slice(0, file.lastIndexOf("/") + 1);
+    return paths.filter(
+        (file) => folder(file) === folder(path) && /\.(png|jpe?g|gif|webp|bmp|avif|ico)$/i.test(file)
+    );
+}

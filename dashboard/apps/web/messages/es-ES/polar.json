@@ -6088,6 +6088,8 @@
             "delimiter": "Separador",
             "cut": { "auto": "Auto", "tab": "Tabulador" },
             "contents": "Contenido",
+            "previous": "Imagen anterior",
+            "next": "Imagen siguiente",
             "notNotebook": "Este archivo no es un cuaderno legible.",
             "cellsLeft": "{count, plural, one {# celda más} other {# celdas más}} sin mostrar"
         },

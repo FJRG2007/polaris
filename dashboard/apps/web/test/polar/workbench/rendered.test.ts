@@ -14,6 +14,12 @@ describe("the previews of a file of a checkout", () => {
         expect(page.indexOf("default-src 'none'")).toBeLessThan(page.indexOf("<script>"));
     });
 
+    it("steps through the images of one folder", () => {
+        expect(rendered.siblingImages(["a/1.png", "a/b.ts", "a/2.JPG", "c/3.png"], "a/1.png")).toEqual(
+            ["a/1.png", "a/2.JPG"]
+        );
+    });
+
     it("reads rows cut at another mark", () => {
         expect(rendered.asCommas('a;b,c;"d;e"\n1;2;3\n', ";")).toBe('a,"b,c",d;e\n1,2,3');
         expect(rendered.asCommas("a|\n", "|")).toBe("a,");
