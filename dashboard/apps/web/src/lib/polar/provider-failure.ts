@@ -595,7 +595,14 @@ const runningRefusalSchema = z.object({ error: z.literal("running") });
 /** A turn refused before any model was asked because its routing could not
  *  place it (`router/profile-route.ts`): an `auto:<name>` naming no profile,
  *  or images or tools no model it may land on takes. */
-export const ROUTE_REFUSALS = ["unknown_profile", "no_tool_model", "no_vision_model"] as const;
+export const ROUTE_REFUSALS = [
+    "unknown_profile",
+    "no_tool_model",
+    "no_vision_model",
+    "model_not_allowed",
+    "spend_limit",
+    "feature_off"
+] as const;
 export interface RouteRefusal {
     code: "route";
     reason: (typeof ROUTE_REFUSALS)[number];

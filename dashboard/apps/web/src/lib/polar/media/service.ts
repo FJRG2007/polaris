@@ -9,6 +9,8 @@
  * Server-only.
  */
 
+import { UNRESTRICTED, allowsFeature, allowsModel } from "@/lib/polar/company/rules";
+import { companyLimitReached } from "@/lib/polar/company/limits";
 import { prisma } from "@polaris/db";
 import * as store from "@/lib/polar/media/store";
 import * as shared from "@/lib/polar/media/shared";
@@ -90,6 +92,7 @@ export interface MediaActor {
 async function accessOf(actor: MediaActor): Promise<PolarAccess> {
     const access = actor.access ?? (await polarAccessFor(actor.userId));
     if (!access.use) throw new MediaRefusal("no_model");
+    if (!allowsFeature(access.company ?? UNRESTRICTED, "media")) throw new MediaRefusal("no_model");
     return access;
 }
 
@@ -122,7 +125,9 @@ export async function mediaModels(actor: MediaActor) {
         mediaSettings(actor.userId)
     ]);
     return {
-        models: catalog.MEDIA_MODELS.filter((entry) => held.has(entry.provider)),
+        models: catalog.MEDIA_MODELS.filter(
+            (entry) => held.has(entry.provider) && allowsModel(access.company ?? UNRESTRICTED, entry.provider, entry.model)
+        ),
         settings
     };
 }
@@ -141,13 +146,19 @@ async function ready(
 ): Promise<Ready> {
     const access = await accessOf(actor);
     const held = await polarKeySources(actor.userId, access);
-    const usable = catalog.usableMediaModels(needs, held);
+    const usable = catalog
+        .usableMediaModels(needs, held)
+        .filter((entry) => allowsModel(access.company ?? UNRESTRICTED, entry.provider, entry.model));
     const model = catalog.pickMediaModel(usable, ...choices);
     if (!model) throw new MediaRefusal("no_model");
     const credential = await polarCredentialFor(actor.userId, model.provider, null, access);
     if (!credential) throw new MediaRefusal("no_model");
     const payer = credential.source === "instance" ? "instance" : "own";
-    if (payer === "instance" && (await polarLimitReached(actor.userId))) {
+    if (
+        payer === "instance" &&
+        ((await polarLimitReached(actor.userId)) ||
+            (await companyLimitReached(actor.userId, model.provider, model.model)))
+    ) {
         throw new MediaRefusal("limit");
     }
     return { model, apiKey: credential.secret, payer, keyId: credential.keyId ?? null };

@@ -9,6 +9,7 @@
  * recording is held in memory for the call to the provider and never stored.
  */
 
+import { companyLimitReached } from "@/lib/polar/company/limits";
 import { guardTexts } from "@/lib/polar/rules/guard";
 import { experimental_generateSpeech as generateSpeech, experimental_transcribe as transcribe } from "ai";
 import { compatCaller } from "@/lib/polar/compat/auth";
@@ -44,7 +45,10 @@ export async function createSpeech(request: Request): Promise<Response> {
             "openai"
         );
     }
-    if (speaker.credential.source === "instance" && (await polarLimitReached(caller.userId))) {
+    if (
+        speaker.credential.source === "instance" &&
+        ((await polarLimitReached(caller.userId)) || (await companyLimitReached(caller.userId, speaker.provider, speaker.modelId)))
+    ) {
         return errorResponse(sharedLimit(), "openai");
     }
     try {
@@ -183,7 +187,10 @@ export async function createTranscription(request: Request): Promise<Response> {
             "openai"
         );
     }
-    if (transcriber.source === "instance" && (await polarLimitReached(caller.userId))) {
+    if (
+        transcriber.source === "instance" &&
+        ((await polarLimitReached(caller.userId)) || (await companyLimitReached(caller.userId, transcriber.option.provider, transcriber.option.model)))
+    ) {
         return errorResponse(sharedLimit(), "openai");
     }
     try {

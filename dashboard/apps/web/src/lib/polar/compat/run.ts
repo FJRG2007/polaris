@@ -15,6 +15,7 @@
  * 5. what the model that actually answered spent is recorded as an `api` call.
  */
 
+import { UNRESTRICTED, allowsFeature, capRouteReasoning } from "@/lib/polar/company/rules";
 import { rulesConcern } from "@/lib/polar/rules/guard";
 import { enterRuleScope } from "@/lib/polar/rules/scope";
 import { quotaError, quotaRetryAfter } from "@/lib/polar/router/quota";
@@ -183,6 +184,11 @@ export async function prepareCall(call: CompatCall): Promise<PreparedCall | Comp
     // The key's own limit and its client profile's monthly ceilings.
     const admitted = await gatewayAdmission(call.caller);
     if (admitted) return admitted;
+    // A call from a Code session is Code; any other is Chat.
+    const feature = call.caller.runId ? "code" : "chat";
+    if (!allowsFeature(access.company ?? UNRESTRICTED, feature)) {
+        return compatError("permission_error", "Your organization has turned this off for this account.");
+    }
     // The deployment's own model servers route like any provider (`polarCatalogue`).
     const [routing, options] = await Promise.all([polarRouting(userId), polarCatalogue(userId, access)]);
     // A profile that pins a model runs every call on it, whatever was asked.
@@ -225,7 +231,7 @@ export async function prepareCall(call: CompatCall): Promise<PreparedCall | Comp
             "This account has reached the usage limit an administrator set for the shared model key."
         );
     }
-    return { resolved, reasoning: call.reasoning };
+    return { resolved, reasoning: capRouteReasoning(call.reasoning, resolved.option.maxEffort) };
 }
 
 /** What the model may write: what the client asked, never past what the

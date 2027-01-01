@@ -3786,6 +3786,7 @@ function MessageView({
     const from = mine ? "user" : "assistant";
     const meta = (message.metadata ?? {}) as {
         fellBackFrom?: string | null;
+        fellBackWhy?: "not_allowed";
         /** The model Automatic picked that was refused, when another answered. */
         standInFor?: string;
         /** Why the answer came whole instead of streaming (`bedrock-stream.ts`). */
@@ -4030,7 +4031,9 @@ function MessageView({
     return (
         <Message from={from}>
             {meta.fellBackFrom ? (
-                <p className="text-xs text-warning-ink">{t("errors.modelGone")}</p>
+                <p className="text-xs text-warning-ink">
+                    {meta.fellBackWhy ? t("company.modelNotAllowed") : t("errors.modelGone")}
+                </p>
             ) : null}
             {meta.streamless ? (
                 <p className="text-xs text-muted-foreground">

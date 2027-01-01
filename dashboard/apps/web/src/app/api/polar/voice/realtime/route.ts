@@ -27,7 +27,7 @@ function refuse(code: string, status: number): NextResponse {
 }
 
 export async function POST(request: Request): Promise<Response> {
-    const user = await polarCaller();
+    const user = await polarCaller("voice");
     if (user instanceof NextResponse) return user;
     if (user.viewingAs) return refuse("view_as", 403);
     const limited = await rateLimit(`polar-voice-realtime:${user.id}`, 10, 60_000);

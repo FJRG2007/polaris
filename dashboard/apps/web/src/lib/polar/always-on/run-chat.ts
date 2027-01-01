@@ -5,6 +5,7 @@
  * Server-only.
  */
 
+import { allowsAgentsFeature } from "@/lib/polar/company/rules";
 import * as tell from "./notify";
 import { triggersOf } from "./shared";
 import { PLAIN_TURN } from "@/lib/polar/automatic";
@@ -111,6 +112,7 @@ export async function runChat(agent: AgentRecord, run: RunRecord, signal: AbortS
     const user = await actingUser(run.userId);
     const access = user ? await polarAccessFor(run.userId) : null;
     if (!user || !access?.use) return { ok: false, error: "no_access" };
+    if (!allowsAgentsFeature(access.company)) return { ok: false, error: "no_access" };
 
     // The agent's models as this person may use them, then their own.
     const view = await store.agentFor(run.userId, agent.id);

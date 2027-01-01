@@ -11,6 +11,7 @@
  * `failed` that the provider did not mint one.
  */
 
+import { UNRESTRICTED, allowsModel } from "@/lib/polar/company/rules";
 import { ruleStopOf } from "@/lib/polar/rules/errors";
 import { assertDirectChannel } from "@/lib/polar/rules/guard";
 import { NextResponse } from "next/server";
@@ -43,7 +44,7 @@ function refuse(code: string, status: number): NextResponse {
 }
 
 export async function POST(request: Request): Promise<Response> {
-    const user = await polarCaller();
+    const user = await polarCaller("voice");
     if (user instanceof NextResponse) return user;
     if (user.viewingAs) return refuse("view_as", 403);
     const limited = await rateLimit(`polar-voice-live:${user.id}`, 10, 60_000);
@@ -76,6 +77,7 @@ export async function POST(request: Request): Promise<Response> {
     const model = pickVoiceModel(held, body.data.model ?? settings.model, liveVoiceProvider(sources, prefer));
     if (!model) return refuse("no_key", 409);
     const provider = model.provider;
+    if (!allowsModel(access.company ?? UNRESTRICTED, provider, model.id)) return refuse("model_not_allowed", 403);
     const asked = body.data.voice;
     const voice = asked && model.voices.includes(asked) ? asked : voiceFor(model, settings);
     const lang = (body.data.language ?? settings.language) || body.data.lang;

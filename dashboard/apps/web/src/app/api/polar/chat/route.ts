@@ -26,6 +26,7 @@
  * widgets cannot take apart falls through to the model as usual.
  */
 
+import { UNRESTRICTED, allowsFeature } from "@/lib/polar/company/rules";
 import { withRuleApproval } from "@/lib/polar/rules/approval";
 import { enterRuleScope } from "@/lib/polar/rules/scope";
 import { ruleStopOf } from "@/lib/polar/rules/errors";
@@ -363,6 +364,8 @@ export async function POST(request: Request): Promise<Response> {
     if (!body.success) return refuse("invalid", 400);
 
     const access = await polarAccessFor(user.id);
+    const policy = access.company ?? UNRESTRICTED;
+    if (!allowsFeature(policy, body.data.code ? "code" : "chat")) return refuse("feature_off", 403);
     // The person's plugins hear the message; they never hold the turn up.
     void dispatchPluginEvent(user.id, "message.sent", { threadId: body.data.threadId }).catch(
         () => undefined
@@ -553,7 +556,7 @@ export async function POST(request: Request): Promise<Response> {
     let { resolved } = planned;
     // This chat can show a rule's question and send again.
     if (resolved.routed) resolved.routed.context.canAsk = true;
-    const { choice, fellBackFrom, keptToPick } = planned;
+    const { choice, fellBackFrom, fellBackWhy, keptToPick } = planned;
     turnModel.current = { provider: resolved.option.provider, model: resolved.option.model };
 
     const owned = await ensurePolarThread(
@@ -1267,7 +1270,8 @@ export async function POST(request: Request): Promise<Response> {
                       provider: resolved.option.providerName,
                       payer: resolved.credential.source,
                       automatic: !!resolved.automatic,
-                      fellBackFrom
+                      fellBackFrom,
+                      fellBackWhy
                   }
                 : part.type === "finish"
                   ? // How long the turn worked, for the line its steps fold

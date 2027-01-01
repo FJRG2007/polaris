@@ -10,6 +10,7 @@
  * offers to try again.
  */
 
+import { LimitsLeft } from "@/components/polar/access/limits-left";
 import { Button } from "@polaris/ui";
 import Link from "next/link";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -174,6 +175,9 @@ export function PolarFailureNotice({
             className="flex flex-col gap-2 rounded-md border border-danger-edge bg-danger-soft p-2 text-sm text-danger-ink"
         >
             <p className="min-w-0 break-words">{sentence}</p>
+            {stored?.code === "route" && stored.reason === "spend_limit" ? (
+                <LimitsLeft className="border-t-0 px-0" />
+            ) : null}
             {stored?.code === "rule" && stored.ask && onRetry ? (
                 <Button
                     variant="outline"

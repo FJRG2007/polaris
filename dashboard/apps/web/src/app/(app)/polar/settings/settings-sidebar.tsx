@@ -36,7 +36,8 @@ import {
     Cpu,
     Container,
     Cable,
-    Store
+    Store,
+    UsersRound
 } from "lucide-react";
 import { SettingsBack } from "./settings-back";
 import { useWide } from "@/components/polar/use-wide";
@@ -54,6 +55,7 @@ const ICONS: Record<PolarSettingsSection, ComponentType<{ className?: string }>>
     hooks: Webhook,
     permissions: ShieldCheck,
     rules: ShieldAlert,
+    access: UsersRound,
     browser: Globe,
     display: MessageSquare,
     extras: Sparkles,
@@ -91,7 +93,7 @@ const GROUPS: readonly { id: GroupId; sections: readonly PolarSettingsSection[] 
         id: "models",
         sections: ["providers", "marketplace", "routing", "quality", "local-models", "api", "usage"]
     },
-    { id: "privacy", sections: ["permissions", "rules", "data"] }
+    { id: "privacy", sections: ["permissions", "rules", "access", "data"] }
 ];
 
 function SettingsNav({
@@ -112,6 +114,7 @@ function SettingsNav({
         hooks: t("settings.nav.hooks"),
         permissions: t("settings.nav.permissions"),
         rules: t("rules.nav"),
+        access: t("access.nav"),
         browser: t("settings.browserSites.title"),
         display: t("settings.opening.nav"),
         extras: t("settings.helper.title"),

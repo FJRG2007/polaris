@@ -27,6 +27,7 @@ export const POLAR_SETTINGS_SECTIONS = [
     "usage",
     "permissions",
     "rules",
+    "access",
     "data"
 ] as const;
 
