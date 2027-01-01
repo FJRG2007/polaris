@@ -2029,7 +2029,8 @@
             "title": "¿Rendirte?",
             "body": "Con dos jugadores gana tu rival. Con más, la máquina ocupa tu sitio."
         },
-        "yourTurnNow": "¡Te toca!"
+        "yourTurnNow": "¡Te toca!",
+        "music": "Música"
     },
     "controllers": {
         "title": "Mandos",

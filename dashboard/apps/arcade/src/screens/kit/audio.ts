@@ -35,7 +35,10 @@ export type Sfx =
     | "clack"
     | "cushion"
     | "pocket"
-    | "turn";
+    | "turn"
+    | "penalty"
+    | "bonus"
+    | "barrier";
 
 export type Mood = "lobby" | "quiz" | "board" | "sea";
 
@@ -54,6 +57,13 @@ const notes = (pitches: number[], step: number, wave: OscillatorType, gain: numb
     pitches.map((hz, index) => ({ at: index * step, for: step * 1.8, hz, wave, gain }));
 
 export const SFX: Readonly<Record<Sfx, readonly Tone[]>> = {
+    // A falling buzz, a climbing run and a heavy thud
+    penalty: notes([330, 247, 165], 0.14, "sawtooth", 0.18),
+    bonus: notes([659, 831, 988, 1319], 0.06, "square", 0.12),
+    barrier: [
+        { at: 0, for: 0.16, hz: 120, to: 60, wave: "triangle", gain: 0.5 },
+        { at: 0.02, for: 0.1, hz: 900, to: 200, wave: "noise", gain: 0.2 }
+    ],
     // Two bright knocks and a rise: look up, it is you
     turn: notes([784, 784, 1175], 0.12, "triangle", 0.35),
     clack: [{ at: 0, for: 0.04, hz: 2100, to: 1500, wave: "triangle", gain: 0.4 }],
@@ -222,7 +232,8 @@ function tone(out: GainNode, start: number, { for: length, hz, to, wave, gain }:
 
 /** Schedules the music a little ahead of the clock, eighth by eighth. */
 function schedule() {
-    if (!context || !music || !mood || context.state !== "running" || readAudio().muted) return;
+    const { muted, quiet } = readAudio();
+    if (!context || !music || !mood || context.state !== "running" || muted || quiet) return;
     const { bpm, chords, steps, lead } = MOODS[mood];
     const eighth = 30 / bpm;
     // After a pause the loop carries on from now, not through everything missed
@@ -234,6 +245,9 @@ function schedule() {
             const bass = pitch(chord[0]!);
             tone(music, due, { at: 0, for: eighth * 3, hz: bass, wave: "triangle", gain: 0.3 });
         }
+        // A soft brush on the off beats keeps the time, but not at sea
+        if (mood !== "sea" && beat % 4 === 2)
+            tone(music, due, { at: 0, for: 0.05, hz: 5000, to: 2000, wave: "noise", gain: 0.05 });
         if (step >= 0) {
             const note = pitch(chord[step]! + 24);
             tone(music, due, { at: 0, for: eighth * 1.6, hz: note, wave: lead, gain: 0.08 });
