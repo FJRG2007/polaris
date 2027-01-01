@@ -9,6 +9,7 @@
 import { z } from "zod";
 import { rangeOf } from "@/lib/http-range";
 import { untrustedFileHeaders } from "@/lib/mime";
+import { downloadTicketHeaders } from "@/lib/download-ticket";
 import { requirePermission } from "@/lib/session";
 import { sameOriginRead } from "@/lib/same-origin";
 import { getSession } from "@/lib/agents/session-service";
@@ -49,7 +50,8 @@ export async function GET(request: Request): Promise<Response> {
         "accept-ranges": "bytes",
         // The agent rewrites these files, so nothing is kept.
         "cache-control": "private, no-store",
-        ...untrustedFileHeaders(type)
+        ...untrustedFileHeaders(type),
+        ...downloadTicketHeaders(request)
     });
     if (asked === "unsatisfiable") {
         // Reading nothing lets go of the connection the size was read over.
