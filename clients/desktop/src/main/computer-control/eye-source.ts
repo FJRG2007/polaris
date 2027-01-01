@@ -26,6 +26,9 @@ const string U="user32.dll",K="kernel32.dll";
 [DllImport(U)]static extern bool IsIconic(IntPtr h);
 [DllImport(U)]static extern bool GetWindowRect(IntPtr h,out RC r);
 [DllImport(U,CharSet=CharSet.Unicode)]static extern int GetWindowText(IntPtr h,StringBuilder s,int n);
+[DllImport(U,CharSet=CharSet.Unicode)]static extern int GetClassName(IntPtr h,StringBuilder s,int n);
+[StructLayout(LayoutKind.Sequential)]struct PT{public int x,y;}
+[DllImport(U)]static extern bool GetCursorPos(out PT p);
 [DllImport(U)]static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
 [DllImport(U)]static extern int GetWindowLong(IntPtr h,int i);
 [DllImport(U)]static extern bool GetWindowDisplayAffinity(IntPtr h,out uint a);
@@ -54,8 +57,8 @@ if(path.EndsWith("ApplicationFrameHost.exe",StringComparison.OrdinalIgnoreCase))
 static string Windows(){var b=new StringBuilder("[");var front=GetForegroundWindow();int count=0;
 EnumWindows(delegate(IntPtr h,IntPtr p){int cloaked=0;RC r;if(!IsWindowVisible(h)||IsIconic(h))return true;DwmGetInt(h,14,out cloaked,4);if(cloaked!=0)return true;
 if(DwmGetWindowAttribute(h,9,out r,16)!=0)GetWindowRect(h,out r);if(r.r-r.l<2||r.b-r.t<2)return true;
-var t=new StringBuilder(300);GetWindowText(h,t,300);int ex=GetWindowLong(h,-20);uint aff=0;GetWindowDisplayAffinity(h,out aff);
-if(count>0)b.Append(',');count++;b.Append("{\"h\":").Append(h.ToInt64()).Append(",\"path\":").Append(Q(Owner(h))).Append(",\"title\":").Append(Q(t.ToString()))
+var t=new StringBuilder(300);GetWindowText(h,t,300);var cls=new StringBuilder(100);GetClassName(h,cls,100);int ex=GetWindowLong(h,-20);uint aff=0;GetWindowDisplayAffinity(h,out aff);
+if(count>0)b.Append(',');count++;b.Append("{\"h\":").Append(h.ToInt64()).Append(",\"path\":").Append(Q(Owner(h))).Append(",\"title\":").Append(Q(t.ToString())).Append(",\"cls\":").Append(Q(cls.ToString()))
 .Append(",\"r\":[").Append(r.l).Append(',').Append(r.t).Append(',').Append(r.r-r.l).Append(',').Append(r.b-r.t).Append("],\"front\":").Append(B(h==front))
 .Append(",\"through\":").Append(B((ex&0x80020)==0x80020)).Append(",\"unseen\":").Append(B(aff==0x11)).Append('}');return count<200;},IntPtr.Zero);
 return b.Append(']').ToString();}
@@ -68,6 +71,9 @@ var type=e.Cached.ControlType.ProgrammaticName.Replace("ControlType.","").ToLowe
 if(count>0)b.Append(',');count++;b.Append("{\"type\":").Append(Q(type)).Append(",\"name\":").Append(Q(name)).Append(",\"value\":").Append(Q(value))
 .Append(",\"r\":[").Append((int)r.X).Append(',').Append((int)r.Y).Append(',').Append((int)r.Width).Append(',').Append((int)r.Height).Append("],\"password\":").Append(B(secret))
 .Append(",\"enabled\":").Append(B(e.Cached.IsEnabled)).Append('}');}}return b.Append(']').ToString();}
+static string Page(IntPtr h){var b=new StringBuilder("[");int count=0;var all=AutomationElement.FromHandle(h).FindAll(TreeScope.Descendants,new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Document));
+foreach(AutomationElement e in all){object o;if(count>=10)break;if(!e.TryGetCurrentPattern(ValuePattern.Pattern,out o))continue;var v=((ValuePattern)o).Current.Value;if(string.IsNullOrEmpty(v))continue;
+if(count>0)b.Append(',');count++;b.Append(Q(v.Length>300?v.Substring(0,300):v));}return b.Append(']').ToString();}
 static IEnumerable<Rectangle> Rects(string s){foreach(var part in s.Split(';')){var v=part.Split(',');if(v.Length==4)yield return new Rectangle(int.Parse(v[0]),int.Parse(v[1]),int.Parse(v[2]),int.Parse(v[3]));}}
 static string Capture(string[] p){var area=new Rectangle(int.Parse(p[2]),int.Parse(p[3]),int.Parse(p[4]),int.Parse(p[5]));int max=int.Parse(p[6]);
 using(var shot=new Bitmap(area.Width,area.Height))using(var kept=new Bitmap(area.Width,area.Height)){
@@ -80,13 +86,14 @@ ImageCodecInfo jpeg=null;foreach(var c in ImageCodecInfo.GetImageEncoders())if(c
 return "{\"data\":"+Q(Convert.ToBase64String(m.ToArray()))+",\"width\":"+w+",\"height\":"+hh+"}";}}}
 static string State(){var d=OpenInputDesktop(0,false,1);bool locked=d==IntPtr.Zero;if(!locked)CloseDesktop(d);var i=new LII();i.size=8;GetLastInputInfo(ref i);
 if(!locked){uint pid;GetWindowThreadProcessId(GetForegroundWindow(),out pid);locked=Program(pid).EndsWith("LockApp.exe",StringComparison.OrdinalIgnoreCase);}
-bool secret=false;try{secret=AutomationElement.FocusedElement.Current.IsPassword;}catch(Exception){}
-return "{\"locked\":"+B(locked)+",\"idleMs\":"+unchecked((uint)Environment.TickCount-i.time)+",\"password\":"+B(secret)+",\"screen\":["+GetSystemMetrics(76)+","+GetSystemMetrics(77)+","+GetSystemMetrics(78)+","+GetSystemMetrics(79)+"]}";}
+bool secret=false;string focus="null";try{var f=AutomationElement.FocusedElement.Current;secret=f.IsPassword;focus="{\"type\":"+Q(f.ControlType.ProgrammaticName.Replace("ControlType.","").ToLowerInvariant())+",\"name\":"+Q(Cut(f.Name))+"}";}catch(Exception){}
+PT at;GetCursorPos(out at);
+return "{\"locked\":"+B(locked)+",\"idleMs\":"+unchecked((uint)Environment.TickCount-i.time)+",\"password\":"+B(secret)+",\"focus\":"+focus+",\"cursor\":["+at.x+","+at.y+"],\"screen\":["+GetSystemMetrics(76)+","+GetSystemMetrics(77)+","+GetSystemMetrics(78)+","+GetSystemMetrics(79)+"]}";}
 static void Watch(){bool was=false;while(true){bool down=(GetAsyncKeyState(0x1B)&0x8000)!=0;if(down&&!was)Say("{\"event\":\"esc\"}");was=down;Thread.Sleep(30);}}
 public static void Run(){try{SetProcessDpiAwarenessContext(new IntPtr(-4));}catch{}
 var t=new Thread(Watch);t.IsBackground=true;t.Start();string line;
 while((line=Console.In.ReadLine())!=null){var p=line.Split('\t');if(p.Length<2)continue;try{string v;
-if(p[0]=="windows")v=Windows();else if(p[0]=="tree")v=Tree(new IntPtr(long.Parse(p[2])));else if(p[0]=="capture")v=Capture(p);else if(p[0]=="state")v=State();
+if(p[0]=="windows")v=Windows();else if(p[0]=="tree")v=Tree(new IntPtr(long.Parse(p[2])));else if(p[0]=="capture")v=Capture(p);else if(p[0]=="state")v=State();else if(p[0]=="page")v=Page(new IntPtr(long.Parse(p[2])));
 else if(p[0]=="focus"){var h=new IntPtr(long.Parse(p[2]));if(IsIconic(h))ShowWindow(h,9);v=B(SetForegroundWindow(h));}else continue;
 Say("{\"id\":"+int.Parse(p[1])+",\"value\":"+v+"}");}catch(Exception){Say("{\"id\":"+int.Parse(p[1])+",\"error\":true}");}}}}
 `;

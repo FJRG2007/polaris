@@ -73,6 +73,10 @@
             "types": "./dist/browser-agent.d.ts",
             "import": "./dist/browser-agent.js"
         },
+        "./computer-words": {
+            "types": "./dist/computer-words.d.ts",
+            "import": "./dist/computer-words.js"
+        },
         "./search-text": {
             "types": "./dist/search-text.d.ts",
             "import": "./dist/search-text.js"

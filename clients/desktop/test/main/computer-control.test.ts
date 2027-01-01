@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as view from "@/shared/computer-screen";
+import { standingOf } from "@/shared/computer-access";
+import { eyeScript } from "@/main/computer-control/eye-source";
 import type { AppChoice } from "@/shared/computer-access";
 import type { ControlInput, PixelRect } from "@/shared/remote-control";
 import { ComputerEngine, type EngineDeps } from "@/main/computer-control/engine";
@@ -19,6 +21,8 @@ interface World {
     elements: view.EyeElement[];
     state: view.EyeState;
     enabled: boolean;
+    pages: string[];
+    onType: () => void;
     answer: AppChoice | null;
     now: number;
 }
@@ -33,6 +37,8 @@ function setup(patch: Partial<World> = {}) {
         ],
         state: { locked: false, idleMs: 60_000, password: false, screen: at(-2560, 0, 4480, 1440) },
         enabled: true,
+        pages: ["https://example.test/page"],
+        onType: () => undefined,
         answer: "once",
         now: 100_000,
         ...patch
@@ -42,6 +48,7 @@ function setup(patch: Partial<World> = {}) {
         platform: "win32",
         own: ["C:\\Polaris\\polaris.exe"],
         enabled: () => world.enabled,
+        selfAddresses: () => ["https://polaris.test", "http://192.0.2.10:3000"],
         eye: () => ({
             windows: async () => world.windows,
             tree: async () => world.elements,
@@ -50,12 +57,16 @@ function setup(patch: Partial<World> = {}) {
                 return { data: "AAAA", width: 1280, height: 720 };
             },
             state: async () => world.state,
-            focus: async () => undefined
+            focus: async () => undefined,
+            page: async () => world.pages
         }),
         hands: () => ({
             move: (x, y) => void log.moves.push([x, y]),
             apply: (events) => void log.input.push(...events),
-            type: (text) => void (log.typed += text),
+            type: (text) => {
+                log.typed += text;
+                world.onType();
+            },
             release: () => void (log.released += 1),
             close: () => undefined
         }),
@@ -199,7 +210,67 @@ describe("what Polar may do on this computer", () => {
     });
 });
 
+describe("a browser and the system's shell", () => {
+    const CHROME = "C:\\Apps\\chrome.exe";
+    const browser = () => [win(3, CHROME, at(-2560, 0, 2560, 1440), { front: true })];
+
+    it("never uses or shows a browser on this Polaris, at any of its addresses", async () => {
+        for (const page of ["https://polaris.test/polar", "http://192.0.2.10:3000/"]) {
+            const { engine, log, look } = setup({ windows: browser(), pages: [page] });
+            expect(await engine.run("t1", look)).toMatchObject({ ok: false, code: "protected" });
+            expect(log.asked).toEqual([]);
+        }
+    });
+
+    it("presses nothing that allows where the page cannot be read", async () => {
+        const { engine, world, log, look, act } = setup({ windows: browser(), pages: [] });
+        world.elements = [{ type: "button", name: "Permitir", value: "", bounds: at(-2560, 0, 100, 40), password: false, enabled: true }];
+        const seen = await engine.run("t1", look);
+        expect(seen.ok && seen.scene?.unknownSite).toBe(true);
+        expect(await act({ action: "click", x: 10, y: 10 })).toMatchObject({ ok: false, code: "protected" });
+        expect(log.input).toEqual([]);
+    });
+
+    it("refuses the shell's dialogs and asks for the shell every time", () => {
+        const explorer = { id: "C:\\Windows\\explorer.exe", name: "Explorer" };
+        expect(standingOf({ ...explorer, className: "#32770" }, "win32")).toBe("never");
+        expect(standingOf({ ...explorer, className: "CabinetWClass" }, "win32")).toBe("each-time");
+        expect(standingOf({ id: "C:\\Windows\\System32\\mshta.exe", name: "x" }, "win32")).toBe("each-time");
+    });
+});
+
+describe("a look that has gone old", () => {
+    it("does not click where an element used to be", async () => {
+        const { engine, world, log, look, act } = setup();
+        await engine.run("t1", look);
+        world.windows = [win(1, SHEETS, at(-2000, 0, 2000, 1440), { front: true })];
+        expect(await act({ action: "click", element: "e1" })).toEqual({ ok: false, code: "stale" });
+        expect(await act({ action: "click", x: 10, y: 10 })).toEqual({ ok: false, code: "stale" });
+        expect(log.moves).toEqual([]);
+    });
+
+    it("stops typing when the keyboard goes elsewhere, and says how far it got", async () => {
+        const { engine, world, log, look, act } = setup();
+        await engine.run("t1", look);
+        world.onType = () => (world.windows = [win(5, NOTES, at(0, 0, 100, 100), { front: true })]);
+        expect(await act({ action: "type", text: "a".repeat(50) })).toEqual({ ok: false, code: "stale", typed: 20 });
+        expect(log.typed).toHaveLength(20);
+    });
+
+    it("stops typing on Stop between pieces", async () => {
+        const { engine, world, log, look, act } = setup();
+        await engine.run("t1", look);
+        world.onType = () => engine.stop();
+        expect(await act({ action: "type", text: "line one\nline two" })).toEqual({ ok: false, code: "stopped", typed: 9 });
+        expect(log.typed).toBe("line one\n");
+    });
+});
+
 describe("the screen's pure parts", () => {
+    it("keeps the looking helper within Windows' command line", () => {
+        expect(Buffer.from(eyeScript(), "utf16le").toString("base64").length).toBeLessThan(32_000);
+    });
+
     it("stops on Esc twice within a second only", () => {
         const first = view.escTwice([], 0);
         expect(first.stop).toBe(false);

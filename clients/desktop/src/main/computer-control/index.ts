@@ -211,6 +211,10 @@ function eyeClient(onEscape: () => void): Eye & { close(): void; } {
         },
         state: async () => view.parseState(await request("state")),
         focus: async (handle) => void (await request("focus", handle)),
+        page: async (handle) => {
+            const urls = z.array(z.string()).safeParse(await request("page", handle));
+            return urls.success ? urls.data : [];
+        },
         close: () => {
             child?.stdin.end();
             fail();
@@ -229,6 +233,7 @@ let bar: BrowserWindow | null = null;
 let presses: number[] = [];
 let typedEscapeAt = 0;
 let serverOf: () => string | null = () => null;
+let addressesOf: () => readonly string[] = () => [];
 let changed: () => void = () => undefined;
 
 function escaped(): void {
@@ -344,6 +349,7 @@ async function startApps(): Promise<StartApp[]> {
 export const engine = new ComputerEngine({
     platform: process.platform as access.Platform,
     own: [process.execPath],
+    selfAddresses: () => [serverOf() ?? "", ...addressesOf()],
     enabled: () => SUPPORTED && store().enabled,
     eye: () => (eye ??= eyeClient(escaped)),
     hands,
@@ -453,8 +459,9 @@ export function openComputerSettings(): void {
 }
 
 /** Called once the app is ready. `onChange` re-announces this computer. */
-export function startComputerControl(server: () => string | null, onChange: () => void): void {
+export function startComputerControl(server: () => string | null, onChange: () => void, addresses: () => readonly string[]): void {
     serverOf = server;
+    addressesOf = addresses;
     changed = onChange;
     holdShortcut();
     app.on("will-quit", () => {

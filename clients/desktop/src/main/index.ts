@@ -1423,7 +1423,9 @@ function start(): void {
         // sessions list groups it with this app (native-host/service.ts).
         startNativeHost({ primary: () => current, server });
 
-        computerControl.startComputerControl(server, () => void runner().announce());
+        // Every address of every saved Polaris: a browser showing one is off limits to Polar.
+        computerControl.startComputerControl(server, () => void runner().announce(), () =>
+            [...servers().map((entry) => entry.origin), ...(current ? (instanceRecordFor(current)?.addresses ?? []) : [])]);
         launcher.startLauncher({ server, showPolaris, plugins: () => pluginShortcutsNow().installed, pluginsSnapshot: pluginsSnapshotNow });
         // Device plugins start after the window, never before it: with none
         // installed this reads one small file and starts nothing.

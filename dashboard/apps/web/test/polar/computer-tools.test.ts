@@ -24,6 +24,7 @@ describe("Polar's computer tools", () => {
         const run = vi.fn(async (): Promise<core.ComputerAnswer> => ({
             ok: true,
             text: 'Window: Mail (Mail)\ne1 button "Send" @10,10',
+            scene: { elements: [{ id: "e1", role: "button", name: "Send", box: [5, 5, 10, 10] }], focus: null, unknownSite: false },
             image: { data: "QUJD", width: 10, height: 10 }
         }));
         const use = polarComputerTools([desk], { taskId: "t1", images: true, run });
@@ -46,13 +47,63 @@ describe("Polar's computer tools", () => {
         expect(await silent.tools.computer_look!.execute!({}, call("b"))).toMatchObject({ ok: false, text: expect.stringContaining("newest Polaris app") });
     });
 
-    it("asks before buying, sending, deleting or accepting, and before a click nobody named", () => {
-        expect(computerHighRisk({ action: "click", target: "Send button" }, null)).toBe(true);
-        expect(computerHighRisk({ action: "click" }, null)).toBe(true);
-        expect(computerHighRisk({ action: "keys", keys: "shift+delete" }, null)).toBe(true);
-        expect(computerHighRisk({ action: "click", target: "Aceptar condiciones, accept" }, null)).toBe(true);
-        expect(computerHighRisk({ action: "click", target: "Bold" }, null)).toBe(false);
-        expect(computerHighRisk({ action: "scroll" }, null)).toBe(false);
+    const element = (id: string, role: string, name: string, box: [number, number, number, number]) => ({ id, role, name, box });
+    const scene: core.ComputerScene = {
+        elements: [
+            element("e1", "toolbar", "Format", [0, 0, 400, 40]),
+            element("e2", "button", "Bold", [10, 5, 20, 20]),
+            element("e3", "button", "Enviar", [100, 100, 60, 20]),
+            element("e4", "button", "", [200, 100, 20, 20]),
+            element("e5", "edit", "Search mail", [0, 200, 200, 20]),
+            element("e6", "edit", "Message Ana", [0, 300, 200, 20]),
+            element("e7", "document", "Page 1", [0, 400, 200, 200])
+        ],
+        focus: { role: "edit", name: "Message Ana" },
+        unknownSite: false
+    };
+    const asks = (input: Record<string, unknown>) => computerHighRisk(input, scene);
+
+    it("judges a point on the smallest element under it, never on the model's words alone", () => {
+        expect(asks({ action: "click", x: 15, y: 10, target: "Bold" })).toBe(false);
+        expect(asks({ action: "click", x: 110, y: 105, target: "a button" })).toBe(true);
+        expect(asks({ action: "click", x: 900, y: 900, target: "Bold" })).toBe(true);
+        expect(asks({ action: "click", element: "e4", target: "the icon" })).toBe(true);
+        expect(asks({ action: "click", element: "e99" })).toBe(true);
+        expect(asks({ action: "drag", element: "e2", toX: 110, toY: 105 })).toBe(true);
+        expect(computerHighRisk({ action: "click", target: "Bold" }, null)).toBe(true);
+        expect(asks({ action: "scroll" })).toBe(false);
+    });
+
+    it("asks before Enter anywhere it may send", () => {
+        expect(asks({ action: "keys", keys: "enter" })).toBe(true);
+        expect(asks({ action: "keys", keys: "ctrl+enter", element: "e7" })).toBe(true);
+        expect(asks({ action: "keys", keys: "enter", element: "e7" })).toBe(false);
+        expect(asks({ action: "keys", keys: "enter", element: "e5" })).toBe(false);
+        expect(asks({ action: "type", text: "hi\n" })).toBe(true);
+        expect(asks({ action: "type", text: "hi" })).toBe(false);
+        expect(asks({ action: "type", element: "e5", text: "invoice\n" })).toBe(false);
+        // Typing at a button presses it first.
+        expect(asks({ action: "type", element: "e3", text: "x" })).toBe(true);
+        expect(asks({ action: "keys", keys: "shift+delete" })).toBe(true);
+    });
+
+    it("reads the risky words of other languages", () => {
+        for (const word of ["Löschen", "Envoyer", "Acquista", "Excluir", "Verwijderen", "Wyślij", "送信する", "删除", "삭제", "BEZAHLEN", "Ｓｅｎｄ"])
+            expect(core.isRiskyWords(word), word).toBe(true);
+        for (const word of ["Bold", "Abrir", "設定", "Sender name"]) expect(core.isRiskyWords(word), word).toBe(false);
+    });
+
+    it("never allows anything in a browser whose page it cannot read", async () => {
+        const run = vi.fn(async (): Promise<core.ComputerAnswer> => ({
+            ok: true,
+            text: "Window: x (Chrome)",
+            scene: { elements: [element("e1", "button", "Allow once", [0, 0, 10, 10])], focus: null, unknownSite: true }
+        }));
+        const use = polarComputerTools([desk], { taskId: "t1", images: false, run });
+        await use.tools.computer_look!.execute!({}, call("a"));
+        const pressed = await use.tools.computer_act!.execute!({ action: "click", element: "e1" }, call("b"));
+        expect(pressed).toMatchObject({ ok: false });
+        expect(run).toHaveBeenCalledTimes(1);
     });
 
     it("leaves an action to the tool's own approval in every mode but a block", () => {

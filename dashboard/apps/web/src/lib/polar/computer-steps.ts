@@ -4,6 +4,9 @@
  * `computer-tools.ts`, which is server-only.
  */
 
+import type { ComputerScene } from "@polaris/core";
+import { isEditor, isRiskyWords, isSearchField } from "@polaris/core/computer-words";
+
 export const COMPUTER_TOOLS = {
     apps: "computer_list_apps",
     look: "computer_look",
@@ -51,27 +54,74 @@ export function computerStepOf(name: string, input: unknown): ComputerStep | nul
     return { kind, target: text(fields.target) || (kind === "keys" ? text(fields.keys) : "") };
 }
 
-/** Words that mean money, sending, removing or agreeing, in the app's own language. */
-const RISKY =
-    /\b(buy|purchase|pay|order|checkout|subscribe|send|reply all|delete|remove|erase|discard|format|accept|agree|submit|confirm|publish|post|transfer|sign|install|uninstall|comprar|pagar|pedir|enviar|eliminar|borrar|quitar|descartar|aceptar|publicar|transferir|confirmar|firmar|instalar|desinstalar)\b/i;
+type SceneElement = ComputerScene["elements"][number];
+
+/** The smallest element of the last look under a point of its screenshot. */
+export function elementAt(scene: ComputerScene | null, x: number, y: number): SceneElement | null {
+    let found: SceneElement | null = null;
+    for (const element of scene?.elements ?? []) {
+        const [left, top, width, height] = element.box;
+        if (x < left || y < top || x >= left + width || y >= top + height) continue;
+        if (!found || width * height < found.box[2] * found.box[3]) found = element;
+    }
+    return found;
+}
+
+/** The element a step names, by its id or by its point. */
+export function stepElement(scene: ComputerScene | null, id: unknown, x: unknown, y: unknown): SceneElement | null {
+    if (typeof id === "string") return scene?.elements.find((element) => element.id === id) ?? null;
+    return typeof x === "number" && typeof y === "number" ? elementAt(scene, x, y) : null;
+}
+
+/** Without a name, clicking these only moves the caret or the view. */
+const HARMLESS_UNNAMED: ReadonlySet<string> = new Set(["edit", "document", "combobox", "scrollbar"]);
 
 /**
- * Whether one action buys, sends, deletes or accepts something, judged on what
- * the model says it is and on what the window calls it. A click on something
- * neither of them names is asked about too.
+ * A click asks when the model or the window says it buys, sends, deletes or
+ * accepts, and when the look lists nothing named under it: the model's own words
+ * alone never clear a click.
  */
-export function computerHighRisk(input: unknown, elementName: string | null): boolean {
+function clickNeedsCard(element: SceneElement | null, target: string): boolean {
+    if (isRiskyWords(target) || !element) return true;
+    if (element.name) return isRiskyWords(element.name);
+    return !HARMLESS_UNNAMED.has(element.role);
+}
+
+/**
+ * Whether one action asks first, judged on the last look. Enter, typed or
+ * pressed, sends in most chat and mail apps: it is free only in a search or
+ * address field, and in a document where it is a new line (there, with Ctrl it
+ * still sends, so that asks).
+ */
+export function computerHighRisk(input: unknown, scene: ComputerScene | null): boolean {
     const fields = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
     const action = text(fields.action);
+    const target = text(fields.target);
     if (action === "wait" || action === "scroll") return false;
-    const words = `${text(fields.target)} ${elementName ?? ""}`.trim();
-    if (action === "type") return false;
-    if (action === "keys") {
-        const keys = text(fields.keys).toLowerCase();
-        if (/(^|\+)(delete|del)$/.test(keys)) return true;
-        // Enter sends and confirms in most apps: asked when it is said to.
-        return /(^|\+)(enter|return)$/.test(keys) && RISKY.test(words);
+    const element = stepElement(scene, fields.element, fields.x, fields.y);
+    if (action === "drag") {
+        const end = stepElement(scene, undefined, fields.toX, fields.toY);
+        return clickNeedsCard(element, target) || (end !== null && isRiskyWords(end.name));
     }
-    if (!words) return true;
-    return RISKY.test(words);
+    if (action !== "type" && action !== "keys") return clickNeedsCard(element, target);
+    const pointed = fields.element !== undefined || fields.x !== undefined;
+    // Typing at an element clicks it first.
+    if (pointed && !(element && HARMLESS_UNNAMED.has(element.role)) && clickNeedsCard(element, target)) return true;
+    const focus = pointed ? element : (scene?.focus ?? null);
+    let enter = false;
+    let modified = false;
+    if (action === "type") enter = typeof fields.text === "string" && /[\r\n]/.test(fields.text);
+    else {
+        const chord = (typeof fields.keys === "string" ? fields.keys : "").toLowerCase().split("+").map((part) => part.trim());
+        const key = chord.at(-1);
+        if (key === "delete" || key === "del") return true;
+        enter = key === "enter" || key === "return";
+        modified = chord.some((part) => part === "ctrl" || part === "control");
+        // Space presses the button that has the keyboard.
+        if (key === "space" && focus && !["edit", "document", "combobox"].includes(focus.role))
+            return !focus.name || isRiskyWords(`${focus.name} ${target}`);
+    }
+    if (!enter) return false;
+    if (isRiskyWords(target) || !focus) return true;
+    return !(isSearchField(focus) || (!modified && isEditor(focus)));
 }

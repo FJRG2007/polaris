@@ -11,6 +11,7 @@ export interface EyeWindow {
     /** The program that owns it; "" when the system would not say. */
     readonly path: string;
     readonly title: string;
+    readonly className?: string | undefined;
     readonly bounds: PixelRect;
     readonly front: boolean;
     /** Clicks pass through it. */
@@ -34,6 +35,9 @@ export interface EyeState {
     /** A password field has the keyboard. */
     readonly password: boolean;
     readonly screen: PixelRect;
+    /** What has the keyboard, and where the pointer is. */
+    readonly focus?: { readonly role: string; readonly name: string; } | null;
+    readonly cursor?: { readonly x: number; readonly y: number; } | null;
 }
 
 function rect(raw: unknown): PixelRect | null {
@@ -56,6 +60,7 @@ export function parseWindows(raw: unknown): EyeWindow[] {
             handle: row["h"] as number,
             path: text(row["path"]),
             title: text(row["title"]),
+            className: text(row["cls"]),
             bounds,
             front: row["front"] === true,
             through: row["through"] === true,
@@ -80,7 +85,16 @@ export function parseState(raw: unknown): EyeState | null {
     const row = record(raw);
     const screen = rect(row["screen"]);
     if (!screen || typeof row["idleMs"] !== "number") return null;
-    return { locked: row["locked"] === true, idleMs: row["idleMs"], password: row["password"] === true, screen };
+    const focus = row["focus"] ? record(row["focus"]) : null;
+    const cursor = Array.isArray(row["cursor"]) && row["cursor"].length === 2 && row["cursor"].every(Number.isFinite) ? (row["cursor"] as [number, number]) : null;
+    return {
+        locked: row["locked"] === true,
+        idleMs: row["idleMs"],
+        password: row["password"] === true,
+        screen,
+        focus: focus ? { role: text(focus["type"]), name: text(focus["name"]) } : null,
+        cursor: cursor ? { x: cursor[0], y: cursor[1] } : null
+    };
 }
 
 /** How the pixels of the last screenshot sit on the screen. */
@@ -163,6 +177,33 @@ export function chordEvents(chord: string): ControlInput[] | null {
         ...keys.map((code) => ({ t: "key", code, down: true }) as const),
         ...[...keys].reverse().map((code) => ({ t: "key", code, down: false }) as const)
     ];
+}
+
+/** Programs that show web pages, and so possibly this Polaris. */
+const BROWSERS: ReadonlySet<string> = new Set([
+    "chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "chromium", "arc", "zen", "librewolf", "waterfox", "iexplore", "thorium", "floorp", "msedgewebview2"
+]);
+
+export function isBrowser(program: string): boolean {
+    return BROWSERS.has(program);
+}
+
+/**
+ * What a browser window shows, from the addresses of its documents: this
+ * Polaris, another page, or nothing that could be read.
+ */
+export function siteOf(urls: readonly string[], own: readonly string[]): "own" | "other" | "unknown" {
+    const origin = (value: string) => {
+        try {
+            return new URL(value).origin;
+        } catch {
+            return null;
+        }
+    };
+    const mine = new Set(own.map(origin).filter((each) => each !== null && each !== "null"));
+    const read = urls.map(origin).filter((each) => each !== null);
+    if (read.some((each) => mine.has(each))) return "own";
+    return read.length > 0 ? "other" : "unknown";
 }
 
 /** Esc pressed twice within a second. */

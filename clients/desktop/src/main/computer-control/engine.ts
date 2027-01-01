@@ -15,6 +15,7 @@
 
 import * as view from "@/shared/computer-screen";
 import * as access from "@/shared/computer-access";
+import { isAllowWords } from "../../../../../dashboard/packages/core/src/computer-words";
 import type { ControlInput, PixelRect } from "@/shared/remote-control";
 import type { ComputerAction, ComputerAnswer, ComputerMark, ComputerOp, ComputerRefusal } from "../../../../../dashboard/packages/core/src/computer-control";
 
@@ -24,6 +25,8 @@ export interface Eye {
     capture(area: PixelRect, maxWidth: number, parts: readonly PixelRect[], masks: readonly PixelRect[]): Promise<{ data: string; width: number; height: number; } | null>;
     state(): Promise<view.EyeState | null>;
     focus(handle: number): Promise<void>;
+    /** The addresses of the documents a window shows. */
+    page(handle: number): Promise<string[]>;
 }
 
 /** The mouse and keyboard. `release` lets go of everything held. */
@@ -46,6 +49,8 @@ export interface EngineDeps {
     readonly platform: access.Platform;
     /** Programs of Polaris itself. */
     readonly own: readonly string[];
+    /** The addresses Polaris is served from: its pages are never used. */
+    readonly selfAddresses: () => readonly string[];
     readonly enabled: () => boolean;
     readonly eye: () => Eye;
     /** Null when the system would not give the keyboard and the stop key. */
@@ -71,7 +76,7 @@ const WAIT_FOR_PERSON_MS = 30_000;
 const TEXT_CHUNK = 20;
 
 class Refused extends Error {
-    constructor(readonly code: ComputerRefusal, readonly app?: string) {
+    constructor(readonly code: ComputerRefusal, readonly app?: string, readonly typed?: number) {
         super(code);
     }
 }
@@ -84,15 +89,19 @@ interface Task {
     ownInputAt: number;
     mapping: view.Mapping | null;
     elements: ReadonlyMap<string, view.EyeElement>;
-    /** The window the elements belong to. */
+    /** The window the elements belong to, where it was, and whether the look
+     *  showed the whole screen instead. */
     window: number | null;
+    bounds: PixelRect | null;
+    wholeScreen: boolean;
+    unknownSite: boolean;
     hands: Hands | null;
 }
 
 /** The app of a window: its program decides, its file name is what it is called. */
-export function appOf(window: Pick<view.EyeWindow, "path">): access.AppIdentity {
+export function appOf(window: Pick<view.EyeWindow, "path" | "className">): access.AppIdentity {
     const program = access.programName(window.path);
-    return { id: window.path, name: program.charAt(0).toUpperCase() + program.slice(1) };
+    return { id: window.path, name: program.charAt(0).toUpperCase() + program.slice(1), className: window.className };
 }
 
 const matches = (wanted: string, name: string) => name.toLowerCase() === wanted.toLowerCase() || name.toLowerCase().includes(wanted.toLowerCase());
@@ -152,7 +161,8 @@ export class ComputerEngine {
             task.lastUsed = this.deps.now();
             return answer;
         } catch (error) {
-            if (error instanceof Refused) return { ok: false, code: error.code, ...(error.app ? { app: error.app } : {}) };
+            if (error instanceof Refused)
+                return { ok: false, code: error.code, ...(error.app ? { app: error.app } : {}), ...(error.typed !== undefined ? { typed: error.typed } : {}) };
             console.warn("computer: a step failed", error);
             return { ok: false, code: "failed" };
         }
@@ -166,7 +176,7 @@ export class ComputerEngine {
         }
         if (held && !held.stopped && this.deps.now() - held.lastUsed < TASK_IDLE_MS) throw new Refused("busy");
         if (held) this.#drop(held);
-        this.#task = { id: taskId, allowed: new Set(), stopped: false, lastUsed: this.deps.now(), ownInputAt: 0, mapping: null, elements: new Map(), window: null, hands: null };
+        this.#task = { id: taskId, allowed: new Set(), stopped: false, lastUsed: this.deps.now(), ownInputAt: 0, mapping: null, elements: new Map(), window: null, bounds: null, wholeScreen: false, unknownSite: false, hands: null };
         return this.#task;
     }
 
@@ -194,6 +204,17 @@ export class ComputerEngine {
 
     #allowed(task: Task) {
         return (app: access.AppIdentity) => this.#decision(task, app).kind === "allow";
+    }
+
+    async #siteOf(window: view.EyeWindow): Promise<"own" | "other" | "unknown"> {
+        if (!view.isBrowser(access.programName(window.path))) return "other";
+        const urls = await this.deps.eye().page(window.handle).catch(() => [] as string[]);
+        return view.siteOf(urls, this.deps.selfAddresses());
+    }
+
+    /** A browser showing Polaris could answer Polar's own cards: never used. */
+    async #refuseOwnPage(window: view.EyeWindow): Promise<void> {
+        if ((await this.#siteOf(window)) === "own") throw new Refused("protected", appOf(window).name);
     }
 
     /** Ask for an app when it needs asking, and refuse it when it is not to be used. */
@@ -235,6 +256,7 @@ export class ComputerEngine {
         // Polaris in front (the bar that sent the request): the window under it.
         if (!op.app && (!target || access.standingOf(appOf(target), this.deps.platform, this.deps.own) === "never")) target = windows.find(usable);
         if (!target) throw new Refused("stale");
+        await this.#refuseOwnPage(target);
         const app = appOf(target);
         await this.#require(task, app);
         if (op.app) await eye.focus(target.handle);
@@ -249,17 +271,38 @@ export class ComputerEngine {
         task.mapping = mapping;
         task.elements = listed.ids;
         task.window = handle;
+        task.bounds = current.bounds;
+        task.wholeScreen = op.screen === true;
+        task.unknownSite = (await this.#siteOf(current)) === "unknown";
         const head = `Window: ${current.title.slice(0, 200)} (${app.name})\nImage size: ${Math.round(area.width * mapping.scale)}x${Math.round(area.height * mapping.scale)}`;
         const body = listed.text || "This window lists no elements. Use coordinates from the image.";
         const image = op.image ? await this.#capture(task, area, windows, elements) : null;
-        return { ok: true, text: `${head}\n${body}`, app: app.name, ...(image ? { image } : {}) };
+        const focus = (await eye.state())?.focus ?? null;
+        const size = (value: number) => Math.round(value * mapping.scale);
+        const scene = {
+            elements: [...listed.ids].map(([id, element]) => {
+                const from = view.toImage(mapping, element.bounds.x, element.bounds.y);
+                const box: [number, number, number, number] = [from.x, from.y, size(element.bounds.width), size(element.bounds.height)];
+                return { id, role: element.type.slice(0, 40), name: element.name.slice(0, 200), box };
+            }),
+            focus: focus ? { role: focus.role.slice(0, 40), name: focus.name.slice(0, 200) } : null,
+            unknownSite: task.unknownSite
+        };
+        return { ok: true, text: `${head}\n${body}`, app: app.name, scene, ...(image ? { image } : {}) };
     }
 
     /** A screenshot of only the allowed apps. Taken again if the windows moved
      *  while it was taken; none at all if they keep moving. */
     async #capture(task: Task, area: PixelRect, windows: view.EyeWindow[], elements: readonly view.EyeElement[]) {
+        // A browser showing Polaris is painted over like an app nobody allowed.
+        const own = new Set<number>();
+        for (const window of windows) if ((await this.#siteOf(window)) === "own") own.add(window.handle);
         const parts = (list: view.EyeWindow[]) =>
-            access.visibleParts(list.filter((window) => !window.unseen).map((window) => ({ app: appOf(window), bounds: window.bounds })), this.#allowed(task), area);
+            access.visibleParts(
+                list.filter((window) => !window.unseen).map((window) => ({ app: own.has(window.handle) ? { id: "", name: "" } : appOf(window), bounds: window.bounds })),
+                this.#allowed(task),
+                area
+            );
         const masks = elements.filter((element) => element.password).map((element) => element.bounds);
         let before = parts(windows);
         for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -304,31 +347,62 @@ export class ComputerEngine {
                 && point.x < window.bounds.x + window.bounds.width && point.y < window.bounds.y + window.bounds.height);
         const first = under(await eye.windows());
         if (!first) throw new Refused("stale");
+        await this.#refuseOwnPage(first);
         await this.#require(task, appOf(first));
         const now = under(await eye.windows());
         if (!now || !this.#allowed(task)(appOf(now))) throw new Refused("stale");
     }
 
     /** Refuse typing unless the window with the keyboard is an allowed app. */
-    async #requireFront(task: Task): Promise<void> {
+    async #requireFront(task: Task): Promise<view.EyeWindow> {
         const front = (await this.deps.eye().windows()).find((window) => window.front);
         if (!front) throw new Refused("stale");
+        await this.#refuseOwnPage(front);
         await this.#require(task, appOf(front));
+        return front;
     }
 
-    #locate(task: Task, element: string | undefined, x: number | undefined, y: number | undefined): { x: number; y: number; } | null {
+    /** A place from the last look, only while its window is still where it was. */
+    async #locate(task: Task, element: string | undefined, x: number | undefined, y: number | undefined): Promise<{ x: number; y: number; } | null> {
+        let found: view.EyeElement | undefined;
         if (element) {
-            const found = task.elements.get(element);
+            found = task.elements.get(element);
             if (!found) throw new Refused("stale");
-            return view.centerOf(found.bounds);
+        } else if (x === undefined || y === undefined) return null;
+        const windows = await this.deps.eye().windows();
+        if (found || !task.wholeScreen) {
+            const now = windows.find((window) => window.handle === task.window);
+            if (!now || JSON.stringify(now.bounds) !== JSON.stringify(task.bounds)) throw new Refused("stale");
         }
-        if (x === undefined || y === undefined) return null;
-        const at = task.mapping ? view.toScreen(task.mapping, x, y) : null;
+        const at = found ? view.centerOf(found.bounds) : task.mapping ? view.toScreen(task.mapping, x!, y!) : null;
         if (!at) throw new Refused("stale");
+        if (found) {
+            // Another allowed window over the element since: not what would be clicked.
+            const top = windows.find((window) => !window.through && at.x >= window.bounds.x && at.y >= window.bounds.y
+                && at.x < window.bounds.x + window.bounds.width && at.y < window.bounds.y + window.bounds.height);
+            if (top && top.handle !== task.window && this.#allowed(task)(appOf(top))) throw new Refused("stale");
+        }
         return at;
     }
 
+    /** In a browser whose page cannot be read, nothing that allows is pressed. */
+    #refuseAllowing(task: Task, name: string | undefined): void {
+        if (task.unknownSite && name && isAllowWords(name)) throw new Refused("protected");
+    }
+
+    /** The name of the smallest element of the last look under a point of the screen. */
+    #nameAt(task: Task, at: { x: number; y: number; }): string | undefined {
+        let found: view.EyeElement | undefined;
+        for (const element of task.elements.values()) {
+            const { x, y, width, height } = element.bounds;
+            if (at.x < x || at.y < y || at.x >= x + width || at.y >= y + height) continue;
+            if (!found || width * height < found.bounds.width * found.bounds.height) found = element;
+        }
+        return found?.name;
+    }
+
     async #click(task: Task, at: { x: number; y: number; }, button: 0 | 2, times: number): Promise<void> {
+        this.#refuseAllowing(task, this.#nameAt(task, at));
         await this.#requirePoint(task, at);
         const hands = this.#hands(task);
         hands.move(at.x, at.y);
@@ -341,7 +415,7 @@ export class ComputerEngine {
             await this.deps.sleep(step.ms ?? 1_000);
             return;
         }
-        const at = this.#locate(task, step.element, step.x, step.y);
+        const at = await this.#locate(task, step.element, step.x, step.y);
         switch (step.action) {
             case "click":
             case "double_click":
@@ -352,6 +426,8 @@ export class ComputerEngine {
             case "drag": {
                 const end = step.toX === undefined || step.toY === undefined || !task.mapping ? null : view.toScreen(task.mapping, step.toX, step.toY);
                 if (!at || !end) throw new Refused("stale");
+                this.#refuseAllowing(task, this.#nameAt(task, end));
+                this.#refuseAllowing(task, this.#nameAt(task, at));
                 await this.#requirePoint(task, end);
                 await this.#requirePoint(task, at);
                 const hands = this.#hands(task);
@@ -377,21 +453,50 @@ export class ComputerEngine {
                 const events = step.action === "keys" ? view.chordEvents(step.keys ?? "") : null;
                 if (step.action === "keys" && !events) throw new Refused("unsupported");
                 if (at) await this.#click(task, at, 0, 1);
-                await this.#requireFront(task);
-                if ((await this.deps.eye().state())?.password !== false && step.action === "type") throw new Refused("password");
-                if (events) this.#hands(task).apply(events);
-                else {
-                    const text = step.text ?? "";
-                    for (let from = 0; from < text.length; from += TEXT_CHUNK) {
-                        // Stop and the person are looked for between pieces.
-                        if (from > 0) await this.deps.sleep(0);
-                        this.#hands(task).type(text.slice(from, from + TEXT_CHUNK));
-                    }
-                }
+                const front = await this.#requireFront(task);
+                const state = await this.deps.eye().state();
+                if (state?.password !== false && step.action === "type") throw new Refused("password");
+                if (events) {
+                    this.#refuseAllowing(task, state?.focus?.name);
+                    this.#hands(task).apply(events);
+                } else await this.#type(task, front, step.text ?? "", at !== null);
                 break;
             }
         }
         task.ownInputAt = this.deps.now();
+    }
+
+    /**
+     * Typed in pieces, each one after looking again: Stop, the person, and that
+     * the keyboard is still where the first piece went. A piece ends at a line
+     * break or a tab, which can move the keyboard elsewhere.
+     */
+    async #type(task: Task, into: view.EyeWindow, text: string, clicked: boolean): Promise<void> {
+        const eye = this.deps.eye();
+        const pieces = text.match(new RegExp(`[^\\n\\t]{1,${TEXT_CHUNK}}[\\n\\t]?|[\\n\\t]`, "g")) ?? [];
+        // The click before this may still be on its way to the pointer.
+        if (clicked) await this.deps.sleep(150);
+        const cursor = (await eye.state())?.cursor ?? null;
+        let typed = 0;
+        const stop = (code: ComputerRefusal, app?: string): never => {
+            task.hands?.release();
+            throw new Refused(code, app, typed);
+        };
+        for (const piece of pieces) {
+            if (typed > 0) await this.deps.sleep(0);
+            const state = await eye.state();
+            const front = (await eye.windows()).find((window) => window.front);
+            if (task.stopped) stop("stopped");
+            if (!state || state.locked) stop("locked");
+            const moved = cursor && state!.cursor && (cursor.x !== state!.cursor.x || cursor.y !== state!.cursor.y);
+            if (moved || view.personActive(state!.idleMs, this.deps.now() - task.ownInputAt, QUIET_MS)) stop("paused");
+            if (!front || front.handle !== into.handle || !this.#allowed(task)(appOf(front))) stop("stale");
+            if (front!.title !== into.title && (await this.#siteOf(front!)) === "own") stop("protected", appOf(front!).name);
+            if (state!.password) stop("password");
+            this.#hands(task).type(piece);
+            typed += piece.length;
+            task.ownInputAt = this.deps.now();
+        }
     }
 
     async #open(task: Task, wanted: string): Promise<void> {

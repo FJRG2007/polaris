@@ -20,7 +20,8 @@ import { fenceUntrusted } from "@/lib/polar/web";
 import { tool, type ModelMessage, type ToolSet } from "ai";
 import { isOnline } from "@/lib/computers/computer-service";
 import { runComputerStep } from "@/lib/computers/computer-workspace";
-import { COMPUTER_TOOLS, computerHighRisk, isComputerTool } from "@/lib/polar/computer-steps";
+import { isAllowWords } from "@polaris/core/computer-words";
+import { COMPUTER_TOOLS, computerHighRisk, isComputerTool, stepElement } from "@/lib/polar/computer-steps";
 
 export interface ControllableComputer {
     readonly id: string;
@@ -92,8 +93,8 @@ export function polarComputerTools(computers: readonly ControllableComputer[], o
     const run = options.run ?? runComputerStep;
     const shots = new Map<string, { data: string }>();
     const used = new Set<string>();
-    /** The elements of the last look, to judge an action by what it is called. */
-    let elements = new Map<string, string>();
+    /** The last look, to judge an action by what is under it. */
+    let scene: core.ComputerScene | null = null;
 
     const pick = (name: string | undefined): ControllableComputer | null => {
         if (!name) return computers[0] ?? null;
@@ -106,11 +107,12 @@ export function polarComputerTools(computers: readonly ControllableComputer[], o
         used.add(target.id);
         const answer = await run(target.id, options.taskId, op);
         if (!answer) return { ok: false, text: "The computer did not answer. It may be off, asleep, or need the newest Polaris app." };
-        if (!answer.ok) return { ok: false, text: `${answer.app ? `${answer.app}: ` : ""}${REFUSED[answer.code]}` };
-        if (answer.image) shots.set(callId, { data: answer.image.data });
-        if (answer.text.startsWith("Window:")) {
-            elements = new Map([...answer.text.matchAll(/^(e\d+) (.*)$/gm)].map((match) => [match[1]!, match[2]!]));
+        if (!answer.ok) {
+            const partial = answer.typed ? ` Only the first ${answer.typed} characters were typed.` : "";
+            return { ok: false, text: `${answer.app ? `${answer.app}: ` : ""}${REFUSED[answer.code]}${partial}` };
         }
+        if (answer.image) shots.set(callId, { data: answer.image.data });
+        if (answer.scene) scene = answer.scene;
         return { ok: true, text: answer.text ? fenceUntrusted(`computer:${target.name}`, answer.text) : "Done." };
     };
 
@@ -147,8 +149,15 @@ export function polarComputerTools(computers: readonly ControllableComputer[], o
                 "Act on the person's computer: click, double_click, right_click, drag, scroll, type, keys (like ctrl+s) or wait. Prefer an element id from the last look over x and y. The answer is a fresh look, so do not look again. The person is asked before each new app.",
             inputSchema: actInput,
             toModelOutput: view,
-            execute: ({ computer, target: _target, ...step }, { toolCallId }) =>
-                ask(computer, { kind: "act", step, image: options.images }, toolCallId)
+            execute: ({ computer, target, ...step }, { toolCallId }): Promise<ComputerResult> => {
+                // A browser that will not say what page it shows may be showing
+                // this Polaris: Polar never answers a permission card there.
+                if (scene?.unknownSite && step.action !== "scroll" && step.action !== "wait") {
+                    const under = stepElement(scene, step.element, step.x, step.y) ?? scene.focus;
+                    if (isAllowWords(`${target ?? ""} ${under?.name ?? ""}`)) return Promise.resolve({ ok: false, text: REFUSED.protected });
+                }
+                return ask(computer, { kind: "act", step, image: options.images }, toolCallId);
+            }
         }),
         [COMPUTER_TOOLS.open]: tool({
             description: "Open an app on the person's computer, or bring it to the front, and look at it.",
@@ -171,9 +180,8 @@ export function polarComputerTools(computers: readonly ControllableComputer[], o
          *  before what buys, sends, deletes or accepts. */
         approval: {
             [COMPUTER_TOOLS.act]: async (input: unknown) =>
-                computerActNeedsCard(input, elements) ? ("user-approval" as const) : ("approved" as const)
+                computerHighRisk(input, scene) ? ("user-approval" as const) : ("approved" as const)
         },
-        elementName: (id: string) => elements.get(id) ?? null,
         /** Free the computers this turn used, so another task can have them. */
         async end(): Promise<void> {
             shots.clear();
@@ -181,11 +189,6 @@ export function polarComputerTools(computers: readonly ControllableComputer[], o
             used.clear();
         }
     };
-}
-
-export function computerActNeedsCard(input: unknown, elements: ReadonlyMap<string, string>): boolean {
-    const element = (input as { element?: unknown } | null)?.element;
-    return computerHighRisk(input, typeof element === "string" ? (elements.get(element) ?? null) : null);
 }
 
 /**

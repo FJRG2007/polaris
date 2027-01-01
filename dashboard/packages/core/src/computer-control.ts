@@ -92,12 +92,33 @@ export const COMPUTER_REFUSALS = [
 ] as const;
 export type ComputerRefusal = (typeof COMPUTER_REFUSALS)[number];
 
+const offset = z.number().int().min(-20_000).max(40_000);
+
+/** An element of the last look, placed in the pixels of its screenshot. */
+const sceneElementSchema = z.object({
+    id: elementId,
+    role: z.string().max(40),
+    name: z.string().max(200),
+    box: z.tuple([offset, offset, offset, offset])
+});
+
+/** What the chat judges the next step on. */
+export const computerSceneSchema = z.object({
+    elements: z.array(sceneElementSchema).max(400),
+    /** What has the keyboard. */
+    focus: z.object({ role: z.string().max(40), name: z.string().max(200) }).nullable(),
+    /** A browser whose address could not be read. */
+    unknownSite: z.boolean()
+});
+export type ComputerScene = z.infer<typeof computerSceneSchema>;
+
 export const computerAnswerSchema = z.discriminatedUnion("ok", [
     z.object({
         ok: z.literal(true),
         /** The apps, or the window's elements. Somebody else's text. */
         text: z.string().max(COMPUTER_CONTROL_LIMITS.textChars),
         app: z.string().max(200).optional(),
+        scene: computerSceneSchema.optional(),
         image: z
             .object({
                 data: z.string().max(COMPUTER_CONTROL_LIMITS.imageChars).regex(/^[A-Za-z0-9+/]*={0,2}$/),
@@ -106,6 +127,12 @@ export const computerAnswerSchema = z.discriminatedUnion("ok", [
             })
             .optional()
     }),
-    z.object({ ok: z.literal(false), code: z.enum(COMPUTER_REFUSALS), app: z.string().max(200).optional() })
+    z.object({
+        ok: z.literal(false),
+        code: z.enum(COMPUTER_REFUSALS),
+        app: z.string().max(200).optional(),
+        /** Characters already typed when typing stopped halfway. */
+        typed: z.number().int().min(0).optional()
+    })
 ]);
 export type ComputerAnswer = z.infer<typeof computerAnswerSchema>;

@@ -26,6 +26,8 @@ export interface AppIdentity {
     readonly id: string;
     /** What the person calls it. Shown, never used to decide. */
     readonly name: string;
+    /** The window's class on Windows, which tells a system dialog apart. */
+    readonly className?: string | undefined;
 }
 
 export type AppStanding = "never" | "each-time" | "normal";
@@ -56,7 +58,9 @@ const NEVER_PROGRAMS: Readonly<Record<Exclude<Platform, "darwin">, ReadonlySet<s
 const EACH_TIME_PROGRAMS: Readonly<Record<Exclude<Platform, "darwin">, ReadonlySet<string>>> = {
     win32: new Set([
         "windowsterminal", "wt", "cmd", "conhost", "openconsole", "powershell", "powershell_ise", "pwsh", "wsl", "bash", "mintty", "alacritty", "wezterm-gui",
-        "kitty", "hyper", "tabby", "putty", "regedit", "mmc", "control", "systemsettings", "taskmgr", "msconfig", "services"
+        "kitty", "hyper", "tabby", "putty", "regedit", "mmc", "control", "systemsettings", "taskmgr", "msconfig", "services",
+        // The shell and script hosts: each of them can start anything.
+        "explorer", "searchhost", "searchapp", "startmenuexperiencehost", "shellexperiencehost", "applicationframehost", "wscript", "cscript", "mshta", "rundll32"
     ]),
     linux: new Set([
         "gnome-terminal-server", "gnome-terminal", "kgx", "ptyxis", "konsole", "xterm", "alacritty", "kitty", "foot", "wezterm-gui", "tilix", "terminator",
@@ -101,6 +105,9 @@ export function standingOf(app: AppIdentity, platform: Platform, own: readonly s
     }
     const program = programName(app.id);
     if (NEVER_PROGRAMS[platform].has(program)) return "never";
+    // The Run box is one of the shell's dialogs, and they are titled in the
+    // system's language: all of them are refused rather than one guessed at.
+    if (platform === "win32" && program === "explorer" && app.className === "#32770") return "never";
     return EACH_TIME_PROGRAMS[platform].has(program) ? "each-time" : "normal";
 }
 
