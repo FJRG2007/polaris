@@ -1,0 +1,181 @@
+name: libraries
+
+# The public libraries under libraries/: @onpolaris/polar, sdk, ai-sdk and react
+# on npm, and onpolaris on PyPI. They are outside the dashboard workspaces, so
+# nothing here builds or tests the dashboard.
+#
+# A version on main that the registry does not have yet is published by trusted
+# publishing (OIDC, with provenance). While the npm organization, a package or a
+# trusted publisher does not exist the release is skipped with a notice.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "libraries/**"
+      - ".github/workflows/libraries.yml"
+      # The SDK is held to the routes the API reference lists.
+      - "dashboard/apps/web/src/lib/api-docs/routes.ts"
+  pull_request:
+    paths:
+      - "libraries/**"
+      - ".github/workflows/libraries.yml"
+      - "dashboard/apps/web/src/lib/api-docs/routes.ts"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: libraries-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  node:
+    name: node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["20", "22", "24"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            libraries
+            dashboard/apps/web/src/lib/api-docs
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+      # polar first: the others link to it and read its built types. The AI SDK
+      # itself needs Node 22.
+      - name: Install, typecheck, build and test
+        run: |
+          packages="polar sdk react"
+          if [ "${{ matrix.node }}" != "20" ]; then packages="$packages ai-sdk"; fi
+          for name in $packages; do
+            echo "::group::$name"
+            (cd "libraries/$name" && npm ci --ignore-scripts && npm run typecheck && npm run build && npm test)
+            echo "::endgroup::"
+          done
+
+  pack:
+    name: packed install
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: libraries
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - name: Pack, install into an empty project and make one call
+        run: |
+          for name in polar sdk react ai-sdk; do (cd "libraries/$name" && npm ci --ignore-scripts && npm run build); done
+          node libraries/scripts/release-manifest.mjs libraries/sdk libraries/ai-sdk libraries/react
+          mkdir -p "$RUNNER_TEMP/tarballs" "$RUNNER_TEMP/empty"
+          for name in polar sdk react ai-sdk; do (cd "libraries/$name" && npm pack --pack-destination "$RUNNER_TEMP/tarballs"); done
+          cp libraries/scripts/smoke.mjs "$RUNNER_TEMP/empty/"
+          cd "$RUNNER_TEMP/empty"
+          npm init -y >/dev/null
+          npm install --ignore-scripts "$RUNNER_TEMP"/tarballs/*.tgz ai@7 react@19 react-dom@19
+          node smoke.mjs
+
+  python:
+    name: python ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: libraries
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Typecheck, test and install the built wheel
+        working-directory: libraries/python
+        run: |
+          python -m pip install "build==1.6.1" "mypy==2.5.0"
+          python -m mypy --strict src
+          PYTHONPATH=src python -m unittest discover -s tests -v
+          python -m build
+          python -m venv "$RUNNER_TEMP/empty"
+          "$RUNNER_TEMP/empty/bin/pip" install dist/*.whl
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/empty/bin/python" "$GITHUB_WORKSPACE/libraries/python/tests/smoke.py"
+
+  publish-npm:
+    name: publish to npm
+    needs: [node, pack]
+    if: github.repository == 'FJRG2007/polaris' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: libraries
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+      - name: Publish what is new
+        run: |
+          # Trusted publishing needs npm 11.5.1 or newer.
+          npm install -g npm@11.21.3
+          for name in polar sdk ai-sdk react; do (cd "libraries/$name" && npm ci --ignore-scripts); done
+          (cd libraries/polar && npm run build)
+          bash libraries/scripts/publish-npm.sh
+
+  publish-pypi:
+    name: publish to PyPI
+    needs: [python]
+    if: github.repository == 'FJRG2007/polaris' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: libraries
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.13"
+      - name: See whether there is a new version PyPI will take
+        id: release
+        working-directory: libraries/python
+        run: |
+          version=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
+          if curl -sf -o /dev/null "https://pypi.org/pypi/onpolaris/$version/json"; then
+            echo "onpolaris $version is already published."
+            exit 0
+          fi
+          # Ask PyPI for a publishing token first: no publisher is a notice, not a failed run.
+          oidc=$(curl -sf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=pypi" | python -c 'import json,sys; print(json.load(sys.stdin)["value"])')
+          status=$(curl -s -o /dev/null -w '%{http_code}' -H "content-type: application/json" -d "{\"token\": \"$oidc\"}" https://pypi.org/_/oidc/mint-token)
+          if [ "$status" != 200 ]; then
+            echo "::notice::onpolaris $version was not published: PyPI does not trust this workflow yet (HTTP $status)."
+            exit 0
+          fi
+          python -m pip install "build==1.6.1"
+          python -m build
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        if: steps.release.outputs.publish == 'true'
+        with:
+          packages-dir: libraries/python/dist

@@ -1,0 +1,48 @@
+{
+    "name": "@onpolaris/ai-sdk",
+    "version": "0.1.0",
+    "description": "AI SDK provider for Polar, the AI gateway of your own Polaris.",
+    "license": "AGPL-3.0-only",
+    "type": "module",
+    "engines": {
+        "node": ">=22"
+    },
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "import": "./dist/index.js"
+        }
+    },
+    "types": "./dist/index.d.ts",
+    "files": ["dist"],
+    "sideEffects": false,
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/FJRG2007/polaris.git",
+        "directory": "libraries/ai-sdk"
+    },
+    "publishConfig": {
+        "access": "public"
+    },
+    "scripts": {
+        "build": "tsc",
+        "typecheck": "tsc --noEmit",
+        "test": "node --test test/*.test.mjs",
+        "prepack": "tsc"
+    },
+    "dependencies": {
+        "@ai-sdk/openai": "^4.0.0",
+        "@ai-sdk/openai-compatible": "^3.0.0",
+        "@ai-sdk/provider": "^4.0.0",
+        "@onpolaris/polar": "file:../polar"
+    },
+    "peerDependencies": {
+        "ai": "^7.0.0"
+    },
+    "devDependencies": {
+        "@types/node": "20.19.43",
+        "ai": "7.1.23",
+        "typescript": "5.9.3",
+        "zod": "3.25.76"
+    }
+}
