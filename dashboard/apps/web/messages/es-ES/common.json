@@ -14,7 +14,8 @@
     "actions": {
         "save": "Guardar",
         "saving": "Guardando...",
-        "cancel": "Cancelar"
+        "cancel": "Cancelar",
+        "close": "Cerrar"
     },
     "optimistic": {
         "failed": "Ese cambio no se ha guardado. Vuelve a estar como antes.",
