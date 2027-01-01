@@ -1,4 +1,8 @@
 {
+    "dashboard/apps/web/src/app/api/vscode/authorize/claim/route.ts": "device sign-in: the code the person approves is the proof, limited per address",
+    "dashboard/apps/web/src/app/api/vscode/authorize/route.ts": "device sign-in: the code the person approves is the proof, limited per address",
+    "dashboard/apps/web/src/app/api/vscode/extension/version/route.ts": "the version and digest of the editor extension this Polaris serves, asked before sign-in; nothing else",
+    "dashboard/apps/web/src/app/api/api-not-found/route.ts": "what the API hostname answers for an address nothing serves: a fixed 404, reads nothing of the request",
     "dashboard/apps/web/src/app/api/status-push/[token]/route.ts": "heartbeat a watched job calls: unguessable 256-bit token, records only that it beat, limited per address",
     "dashboard/apps/arcade/src/routes/api/arcade/live/[code]/input/route.ts": "a player's moves in a live arena or maze: needs the seat's random 128-bit token, strict schema, 40 inputs a second a seat",
     "dashboard/apps/arcade/src/routes/api/arcade/live/[code]/stream/route.ts": "a player's frames of a live arena or maze: needs the seat's random 128-bit token, skipped when it falls behind",
