@@ -10,7 +10,9 @@ import { NextResponse } from "next/server";
 import { polarCaller } from "@/lib/polar/access";
 import { browserSite } from "@polaris/core/browser-agent";
 import { readCappedBody } from "@/lib/request-body";
+import { blockedSitesFor } from "@/lib/polar/company/load";
 import {
+    neverSites,
     signInSites,
     runInBrowser,
     grantedSites,
@@ -28,7 +30,9 @@ export async function GET(): Promise<Response> {
         {
             connected: browserPresent(user.id),
             sites: grantedSites(user.id),
-            signIns: signInSites(user.id)
+            signIns: signInSites(user.id),
+            never: neverSites(user.id),
+            organization: await blockedSitesFor(user.id).catch(() => [])
         },
         { headers: { "cache-control": "no-store" } }
     );

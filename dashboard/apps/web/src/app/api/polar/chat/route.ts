@@ -136,6 +136,7 @@ import {
 import { polarWeatherTools } from "@/lib/polar/weather";
 import { polarRepoTools } from "@/lib/polar/code-host-tools";
 import { BROWSER_TOOL, isBrowserTool } from "@/lib/polar/browser-steps";
+import { blockedSitesFor } from "@/lib/polar/company/load";
 import { browserApprovalFor, polarBrowserTools } from "@/lib/polar/browser-tools";
 import { signInOffered } from "@/lib/polar/sign-in-switch";
 import { CHAT_ASKER, polarSignInTools, SIGN_IN_TOOL } from "@/lib/polar/sign-in-tool";
@@ -468,6 +469,8 @@ export async function POST(request: Request): Promise<Response> {
     const uiTools = polarUiTools();
     const repoTools = polarRepoTools(user.id);
     const browserTools = polarBrowserTools(user.id);
+    // A company rule that cannot be read offers no browser at all.
+    const orgBlocked = await blockedSitesFor(user.id).catch(() => ["*."]);
     // Put to the person in the chat; offered to this turn only, never to a subagent.
     const askTools = polarAskTools();
     // Commands on a server: registered always so an older turn validates,
@@ -793,9 +796,10 @@ export async function POST(request: Request): Promise<Response> {
     const signInTools = signInOn
         ? polarSignInTools(user.id, {
               asker: agent ? { kind: "agent", id: agent.id, name: agent.name } : CHAT_ASKER,
-              blocked: gateRules
-                  .filter((rule) => rule.effect === "deny")
-                  .map((rule) => rule.pattern)
+              blocked: [
+                  ...gateRules.filter((rule) => rule.effect === "deny").map((rule) => rule.pattern),
+                  ...orgBlocked.map((site) => `*.${site}`)
+              ]
           })
         : {};
     const tools = withAgentRules(
@@ -815,7 +819,8 @@ export async function POST(request: Request): Promise<Response> {
                       user.id,
                       (input, sent) =>
                           gateApproves(gate, BROWSER_TOOL, input, sent) ||
-                          agentAllows(BROWSER_TOOL, input, agentRules)
+                          agentAllows(BROWSER_TOOL, input, agentRules),
+                      orgBlocked
                   )
                 : {}),
             ...signInTools,

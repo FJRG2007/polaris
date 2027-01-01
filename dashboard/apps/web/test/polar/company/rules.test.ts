@@ -136,3 +136,18 @@ describe("applicableLimits", () => {
         expect(rules.periodStart("month", now).toISOString()).toBe("2027-01-01T00:00:00.000Z");
     });
 });
+
+describe("blocked sites", () => {
+    const policy = (blockedSites?: string[]) => ({ ...rules.UNRESTRICTED, ...(blockedSites ? { blockedSites } : {}) });
+
+    it("adds up across groups and the organization", () => {
+        const found = rules.effectivePolicy([policy(["a.com"]), policy()], [policy(["b.com"])]);
+        expect(found.blockedSites).toEqual(["a.com", "b.com"]);
+    });
+
+    it("covers a site and its subdomains, not a look-alike", () => {
+        expect(rules.siteBlocked(["a.com"], "www.A.com:443")).toBe(true);
+        expect(rules.siteBlocked(["a.com"], "nota.com")).toBe(false);
+        expect(rules.siteBlocked(["*."], "x.org")).toBe(true);
+    });
+});

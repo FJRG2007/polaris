@@ -31,6 +31,7 @@
 
 import { z } from "zod";
 import { tool, type FlexibleSchema, type ToolSet } from "ai";
+import { siteBlocked } from "@/lib/polar/company/rules";
 import { fenceUntrusted, readPageApproval } from "@/lib/polar/web";
 import { grantedSites, runInBrowser, type RelayOutcome } from "@/lib/polar/browser-relay";
 import {
@@ -186,14 +187,25 @@ export type BrowserToolResult =
       }
     | { ok: false; text: string; noBrowser?: true };
 
+export const ORG_BLOCKED =
+    "Their organization does not allow Polar to use that site. Do not try it again; tell them so.";
+
 /** Runs a command and words what came back. Exported for tests. */
 export async function runBrowserTool(
     userId: string,
     command: BrowserCommand,
-    run: typeof runInBrowser = runInBrowser
+    run: typeof runInBrowser = runInBrowser,
+    blocked: readonly string[] = []
 ): Promise<BrowserToolResult> {
     const valid = browserCommand.safeParse(command);
     if (!valid.success) return { ok: false, text: commandSentence(valid.error) };
+    const aimed =
+        valid.data.kind === "open"
+            ? browserSiteOf(valid.data.url)
+            : "site" in valid.data && valid.data.kind !== "forget"
+              ? valid.data.site
+              : undefined;
+    if (aimed && siteBlocked(blocked, aimed)) return { ok: false, text: ORG_BLOCKED };
     const outcome = await run(userId, valid.data);
     if (outcome.kind !== "answered") {
         return {
@@ -216,6 +228,8 @@ export async function runBrowserTool(
     } catch {
         host = "";
     }
+    // A read that named no site, or a page that moved on to a blocked one.
+    if (host && siteBlocked(blocked, host)) return { ok: false, text: ORG_BLOCKED };
     const body =
         command.kind === "find"
             ? result.elements?.length
@@ -386,9 +400,11 @@ export function browserNeedsCard(
  */
 export function polarBrowserTools(
     userId: string,
-    trusted: (input: unknown, messages: readonly ModelMessageLike[]) => boolean = () => false
+    trusted: (input: unknown, messages: readonly ModelMessageLike[]) => boolean = () => false,
+    blocked: readonly string[] = []
 ): ToolSet {
-    const go = (command: BrowserCommand) => runBrowserTool(userId, command);
+    const go = (command: BrowserCommand) =>
+        runBrowserTool(userId, command, runInBrowser, blocked);
     const legacy = (description: string) =>
         tool({
             description,
