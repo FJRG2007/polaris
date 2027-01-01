@@ -39,6 +39,9 @@ import { channelLink, copyText } from "./links";
 import { openSearch } from "@/lib/search/open-search";
 import { useAppUrl } from "@/components/app-url";
 import { ChatAvatar } from "@/components/chat-avatar";
+import { PickFace } from "@/components/pick-face";
+import { isTouch } from "@/app/(app)/mail/use-long-press";
+import { DirectSelectionBar, useDirectSelection, type PickRow } from "./direct-selection";
 import { conversationFace } from "./conversation-face";
 import { NewDirectDialog } from "./new-direct-dialog";
 import * as core from "@polaris/core";
@@ -87,6 +90,7 @@ import {
     ArrowDownToLine,
     ArrowUpToLine,
     Check,
+    CheckSquare,
     ChevronDown,
     ChevronsDownUp,
     ChevronsUpDown,
@@ -438,6 +442,9 @@ function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => 
                 .sort(conversationList.byPinThenActivity),
         [channels, shelf, hideLocked]
     );
+    const selection = useDirectSelection(directs);
+    const selecting = selection.picked.length > 0;
+    const pickedIds = new Set(selection.picked.map((channel) => channel.id));
     const hiddenCount = useMemo(
         () => channels.filter((channel) => channel.hidden).length,
         [channels]
@@ -743,7 +750,10 @@ function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => 
 
                 <LockShelfEntries
                     shelf={shelf}
-                    onShelf={setShelf}
+                    onShelf={(next) => {
+                        selection.clear();
+                        setShelf(next);
+                    }}
                     hiddenCount={hiddenCount}
                     lockedCount={lockedCount}
                 />
@@ -819,7 +829,27 @@ function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => 
                             />
                         }
                     >
-                        <div ref={directList} className="flex flex-col gap-px">
+                        {selecting ? (
+                            <DirectSelectionBar
+                                picked={selection.picked}
+                                total={directs.length}
+                                open={open}
+                                blocked={rowChat.blocked}
+                                change={change}
+                                onAll={selection.all}
+                                onClear={selection.clear}
+                            />
+                        ) : null}
+                        <div
+                            ref={directList}
+                            className="flex flex-col gap-px"
+                            // Escape lets the rows go before it closes the conversation.
+                            onKeyDown={(event) => {
+                                if (event.key !== "Escape" || !selecting) return;
+                                event.stopPropagation();
+                                selection.clear();
+                            }}
+                        >
                             {directs.length === 0 ? (
                                 <p className="px-2 py-1 text-xs text-foreground-subtle">
                                     {shelf === "locked"
@@ -837,6 +867,9 @@ function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => 
                                         active={open === channel.id}
                                         viewerName={viewerName}
                                         chat={rowChat}
+                                        picked={pickedIds.has(channel.id)}
+                                        selecting={selecting}
+                                        onPick={selection.pick}
                                     />
                                 ))
                             )}
@@ -1174,13 +1207,20 @@ const DirectRow = memo(function DirectRow({
     detailed,
     active,
     viewerName,
-    chat
+    chat,
+    picked,
+    selecting,
+    onPick
 }: {
     channel: ChatChannelView;
     detailed: boolean;
     active: boolean;
     viewerName: string;
     chat: RowChat;
+    picked: boolean;
+    /** Whether any row is picked, when a tap picks instead of opening. */
+    selecting: boolean;
+    onPick: PickRow;
 }) {
     const t = useTranslations("chat");
     const face = conversationFace(channel, { id: chat.viewerId, name: viewerName });
@@ -1188,6 +1228,7 @@ const DirectRow = memo(function DirectRow({
         <Row
             channel={channel}
             chat={chat}
+            picking={{ picked, selecting, onPick }}
             roomy
             detailed={detailed}
             href={`/chat/c/${channel.id}`}
@@ -1551,7 +1592,8 @@ function Row({
     move: moveTo,
     occupancy = null,
     roomy = false,
-    detailed = false
+    detailed = false,
+    picking
 }: {
     href: string;
     active: boolean;
@@ -1588,6 +1630,8 @@ function Row({
     roomy?: boolean;
     /** The messenger row: the last message, when, and its ticks. Needs `channel`. */
     detailed?: boolean;
+    /** Picked with others, its face being the checkbox. Needs `channel`. */
+    picking?: { readonly picked: boolean; readonly selecting: boolean; readonly onPick: PickRow };
 }) {
     const t = useTranslations("chat");
     // A muted conversation still counts its messages - it just does not shout
@@ -1647,10 +1691,17 @@ function Row({
                     "gap-3 rounded-lg py-2.5 text-[0.9375rem] md:gap-2 md:rounded-md md:py-1.5 md:text-sm",
                 detailed && "gap-3 rounded-lg py-2 md:gap-3 md:rounded-lg md:py-2",
                 marked ? "bg-card-hover text-foreground" : "text-muted-foreground",
+                picking && "group-hover/pick:bg-card-hover",
+                picking?.picked && "bg-primary/10 text-foreground",
                 shout && "font-medium text-foreground"
             )}
         >
-            {icon}
+            {picking ? (
+                // The face's place: the checkbox is drawn over it, beside the link.
+                <span aria-hidden className={cn("size-10 shrink-0", !detailed && "md:size-6")} />
+            ) : (
+                icon
+            )}
             {detailed && channel ? (
                 <DetailedLine
                     channel={channel}
@@ -1758,6 +1809,37 @@ function Row({
         </PersonRow>
     );
 
+    const pressedWith = useRef("");
+    const pickable = (body: React.ReactNode) => {
+        if (!picking || !channel) return body;
+        return (
+            <div
+                className="group/pick relative"
+                onPointerDownCapture={(event) => {
+                    pressedWith.current = event.pointerType;
+                }}
+                onClickCapture={(event) => {
+                    // Picking on a phone: a tap picks or unpicks, as in Mail.
+                    if (!picking.selecting || !isTouch(pressedWith.current)) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    picking.onPick(channel.id, !picking.picked, false);
+                }}
+            >
+                {body}
+                <PickFace
+                    className="absolute start-2 top-1/2 -translate-y-1/2"
+                    face={icon}
+                    picked={picking.picked}
+                    label={t("directBulk.select", { name: label })}
+                    onToggle={(event) =>
+                        picking.onPick(channel.id, !picking.picked, event.shiftKey)
+                    }
+                />
+            </div>
+        );
+    };
+
     // The gear on the row, Discord's: for whoever may change the channel - the
     // same `mayAdminister` the settings page and every save behind it check -
     // shown on hover and always on the open one, which is where a finger with
@@ -1786,11 +1868,22 @@ function Row({
     );
 
     return channel ? (
-        <RowMenu channel={channel} chat={chat} active={active} onManage={onManage} move={moveTo}>
+        <RowMenu
+            channel={channel}
+            chat={chat}
+            active={active}
+            onManage={onManage}
+            move={moveTo}
+            onSelect={
+                picking && !picking.picked
+                    ? () => picking.onPick(channel.id, true, false)
+                    : undefined
+            }
+        >
             {/* No callout: on iOS a held link opens Safari's own preview, which
                 would stand where the peek does. */}
             <div data-chat-row={channel.id} className="min-w-0 [-webkit-touch-callout:none]">
-                {body}
+                {pickable(body)}
             </div>
         </RowMenu>
     ) : (
@@ -2027,6 +2120,7 @@ function RowMenu({
     active,
     onManage,
     move: moveTo,
+    onSelect,
     children
 }: {
     channel: ChatChannelView;
@@ -2034,6 +2128,8 @@ function RowMenu({
     active: boolean;
     onManage?: (channel: ChatChannelView, action: ChannelManage) => void;
     move?: RowMove;
+    /** Starts picking rows with this one, where the list can. */
+    onSelect?: () => void;
     children: React.ReactNode;
 }) {
     const baseUrl = useAppUrl();
@@ -2164,6 +2260,14 @@ function RowMenu({
                                     >
                                         <Phone className="size-3.5" />
                                         {t("sidebar.startACall")}
+                                    </ContextMenuItem>
+                                )
+                            ],
+                            [
+                                onSelect && (
+                                    <ContextMenuItem onSelect={onSelect}>
+                                        <CheckSquare className="size-3.5" />
+                                        {t("directBulk.start")}
                                     </ContextMenuItem>
                                 )
                             ],
