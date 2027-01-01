@@ -5167,5 +5167,33 @@
             "demote": "Quitar a {account} como administrador",
             "delete": "Eliminar la cuenta {account}"
         }
+    },
+    "serviceRules": {
+        "title": "Qué pueden hacer los servicios en tus servidores",
+        "hint": "Se aplica a cada despliegue nuevo. Lo que ya funciona sigue en marcha, y las apps que instala Polaris quedan fuera.",
+        "invalid": "Escribe un registro, como ghcr.io, o una cuenta suya, como ghcr.io/acme.",
+        "failed": "No se pudieron guardar las reglas. Vuelve a intentarlo.",
+        "ownFoldersOnly": {
+            "label": "Cada servicio, solo en sus carpetas",
+            "hint": "Rechaza un volumen que abra cualquier otra carpeta del servidor."
+        },
+        "refuseRoot": {
+            "label": "Rechazar programas que usan root",
+            "hint": "Se comprueba en la imagen antes de que la versión nueva sustituya a la anterior."
+        },
+        "registries": {
+            "label": "Origen de las imágenes",
+            "hint": "Si no hay ninguno, las imágenes vienen de cualquier sitio. No afecta a lo que se construye desde un repositorio o una carpeta subida.",
+            "add": "Añadir",
+            "remove": "Quitar {name}",
+            "listed": "Ya está en la lista",
+            "addTitle": "Añadir sitio"
+        },
+        "breaking": {
+            "title": "Estos servicios siguen funcionando, pero se rechazará su próximo despliegue:",
+            "folder": "abre una carpeta del servidor en el volumen {subject}",
+            "registry": "usa {subject}",
+            "more": "Y más. Arregla estos para ver el resto."
+        }
     }
 }

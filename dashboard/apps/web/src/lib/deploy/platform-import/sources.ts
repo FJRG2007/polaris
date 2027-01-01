@@ -9,6 +9,7 @@ import { readCoolify } from "./coolify";
 import { readDokploy } from "./dokploy";
 import { PlatformRefusal } from "./http";
 import { readCaprover } from "./caprover";
+import { readContainers } from "./containers";
 import type { PlatformPlan } from "./plan";
 import { readPortainer } from "./portainer";
 import { platformAddress } from "./address";
@@ -24,13 +25,16 @@ export async function readPlatform(
 ): Promise<PlatformPlan> {
     // A server on this network is reached for an administrator only.
     const reach = { allowPrivate: reader.isAdmin };
-    const plan = await read(access, values, reader.id, reach);
+    const plan =
+        access.kind === "containers"
+            ? await readContainers(access.serverId, values, reader)
+            : await read(access, values, reader.id, reach);
     if (plan.projects.length === 0) throw new PlatformRefusal("empty");
     return plan;
 }
 
 async function read(
-    access: PlatformAccess,
+    access: Exclude<PlatformAccess, { kind: "containers" }>,
     values: Readonly<Record<string, string>>,
     readerId: string,
     reach: { readonly allowPrivate: boolean }

@@ -31,7 +31,12 @@ import { sealedNetwork, sessionNetwork } from "@/lib/agents/session-network";
  */
 export const NEW_ENVIRONMENT_NETWORK_MODE: deploy.NetworkMode = "environment";
 
-/** The stored mode, or "shared" for anything that is not one of the three. */
+/** The network an environment's outgoing proxy leaves by, which no service joins. */
+export function outwardNetwork(environmentId: string): string {
+    return deploy.serviceNetwork(`outgoing:${environmentId}`);
+}
+
+/** The stored mode, or "shared" for anything that is not one of them. */
 export function networkModeOf(stored: string | null | undefined): deploy.NetworkMode {
     return (deploy.NETWORK_MODES as readonly string[]).includes(stored ?? "")
         ? (stored as deploy.NetworkMode)
@@ -179,7 +184,10 @@ export async function wantedPrivateNetworks(): Promise<string[]> {
         for (const link of links) wanted.add(deploy.crossLinkNetwork(link.id));
     }
     for (const name of await liveSessionNetworks()) wanted.add(name);
-    return [...wanted].sort();
+    // An older daemon refuses the names of a limited environment's networks, and
+    // has made none of them.
+    const limited = getCapabilities().limitedNetworks;
+    return [...wanted].filter((name) => limited || !/^polaris-net-[cm]/.test(name)).sort();
 }
 
 /**
@@ -225,6 +233,12 @@ export function environmentNetworksWanted(
     for (const environment of environments) {
         if (environment.applications.length + environment.databases.length === 0) continue;
         const mode = networkModeOf(environment.networkMode);
+        if (mode === "limited") {
+            wanted.add(deploy.limitedNetwork(environment.id));
+            wanted.add(deploy.limitedNamesNetwork(environment.id));
+            wanted.add(outwardNetwork(environment.id));
+            continue;
+        }
         if (mode === "environment") wanted.add(deploy.environmentNetwork(environment.id));
         if (mode === "links") {
             for (const service of [...environment.applications, ...environment.databases]) {
@@ -276,6 +290,10 @@ export async function reconcilePrivateNetworks(): Promise<{
     kept: number;
     removed: number;
 } | null> {
+    // On the other servers too, whatever this one can do.
+    await (await import("@/lib/deploy/outgoing")).settleOutgoing().catch((error: unknown) => {
+        console.error("polaris: the outgoing proxies could not be settled:", error);
+    });
     if (!getCapabilities().privateNetworks) return null;
     // A link whose service is gone has no network left to keep.
     await pruneCrossLinks();

@@ -10,7 +10,9 @@ import { cn, PageHeader, settingType } from "@polaris/ui";
 import { requirePermission, userHasManage } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import { RecycleBinSettings } from "../recycle-bin-settings";
+import { PagePreviewsCard } from "../page-previews-card";
 import { NetworkIsolationCard } from "../network-isolation-card";
+import { pagePreviewsOn } from "@/lib/deploy/page-previews";
 import { openShelfBinPolicy } from "@/lib/deploy/recycle-bin-access";
 import { reviewNetworkIsolation } from "@/lib/deploy/network-isolation";
 
@@ -18,7 +20,7 @@ export const dynamic = "force-dynamic";
 
 export default async function DeploySettingsPage() {
     const user = await requirePermission("deploy.read");
-    const [t, view, isolation, canManage] = await Promise.all([
+    const [t, view, isolation, canManage, previews] = await Promise.all([
         getTranslations("deploySafety"),
         openShelfBinPolicy(user),
         // The offer is a nicety: a failed read leaves the page as it was.
@@ -26,7 +28,8 @@ export default async function DeploySettingsPage() {
             console.error("polaris: could not review network isolation:", error);
             return null;
         }),
-        userHasManage(user, "deploy.manage")
+        userHasManage(user, "deploy.manage"),
+        user.isAdmin ? pagePreviewsOn() : null
     ]);
     return (
         <div className="mx-auto flex w-full max-w-2xl flex-col">
@@ -48,6 +51,7 @@ export default async function DeploySettingsPage() {
             <div className="flex flex-col gap-4">
                 {isolation && <NetworkIsolationCard review={isolation} canManage={canManage} />}
                 <RecycleBinSettings initial={view.policy} lock={view.lock} orgName={view.orgName} />
+                {previews !== null && <PagePreviewsCard initial={previews} />}
             </div>
         </div>
     );

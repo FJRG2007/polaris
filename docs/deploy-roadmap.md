@@ -271,6 +271,12 @@ today. Checked against the code, not the UI copy.
   requests per copy between a min and max; up after 3 readings, down after 10,
   idle straight to the minimum, 5-minute cooldown. Compose runtime only: swarm
   tasks are not read. Streaks live in memory and reset on restart.
+- **Several servers at once** - a service with no files of its own can also run on
+  other servers (`lib/service-servers`, job `service-servers`). Each runs the same
+  release; an address whose DNS is on a connected Cloudflare account gets one
+  record per server that answers over HTTPS, and one that stops answering loses
+  its record within a minute. When the service's own server is gone, another
+  becomes its own with nothing started. Free addresses stay on one server.
 - **Who may run copies** - not a service with a volume, one deployed from its own
   compose file, or one that keeps previous releases (`singleCopyReason`).
 - **Zero-downtime deploys** - swarm start-first with rollback; compose starts the
@@ -288,8 +294,6 @@ today. Checked against the code, not the UI copy.
 
 | # | Gap | Why a Vercel customer needs it | Prio |
 |---|-----|--------------------------------|------|
-| G1 | Copies of one service on several servers | One machine is still one failure and one ceiling; Vercel runs functions across a fleet | P0 |
-| G2 | Load-balanced entry across servers | With G1, a domain has to reach copies on more than one machine and survive one of them going away | P0 |
 | G3 | Autoscaling past one machine, and on swarm | The loop only adds copies on the same host and skips swarm | P1 |
 | G4 | Faster scale-up signal | One-minute polling and 3 readings is 3+ minutes to react; a launch spike is over by then | P1 |
 | G5 | Zero-downtime for every service | Published ports, owner compose files, label-only server edges and volumes still restart in place | P1 |
@@ -314,13 +318,8 @@ calendar time.
    - G7: a quota row per user/org (max services, copies, servers), enforced in
      the create/scale actions and shown in the UI from the same check.
 2. **Phase 2 - several machines** (about 2-3 days)
-   - G1: a service may name a pool of servers rather than one target; copies are
-     placed round-robin with a spread constraint; the release is built once and
-     pulled on each server from the registry.
-   - G2: the per-server edges each route to their local copies, and the domain's
-     DNS gets one record per server (Cloudflare or Domain Connect, both already
-     integrated), health-checked so a dead server's record is withdrawn; an
-     optional paid load balancer is a later option, not a requirement.
+   - Done: the same release on several servers, one record per server that
+     answers. Left: copies placed by the pool rather than the same number on each.
    - G3 (multi-host half): the autoscaler adds a copy on the least-loaded server
      of the pool.
 3. **Phase 3 - edge caching** (about 1 day)

@@ -14,6 +14,7 @@ import * as plan from "./plan";
 import { prisma } from "@polaris/db";
 import { slugify } from "@polaris/deploy";
 import * as stack from "../stack-create";
+import { bringFiles } from "./held-files";
 import { rewire, type Move } from "./rewire";
 import * as panel from "../panel-import/import";
 import { copyInto } from "@/lib/database-ops/copy";
@@ -190,12 +191,17 @@ export async function importPlatform(
                             }
                         }
                     });
-                    const from = choice.databases.get(database.id) ?? database.url;
+                    const url = choice.databases.get(database.id) ?? database.url;
+                    const from = url
+                        ? { fromUrl: url }
+                        : database.held
+                          ? { fromContainer: { ...database.held, name: database.name, engine: database.engine } }
+                          : null;
                     if (!from || !isDumpableEngine(database.engine)) {
                         warnings.push({ code: "databaseEmpty", name: database.name });
                         continue;
                     }
-                    await copyInto(id, ownerId, chooser.id, { fromUrl: from }, { wait: true }).catch((error: unknown) => {
+                    await copyInto(id, ownerId, chooser.id, from, { wait: true }).catch((error: unknown) => {
                         console.error(`platform-import: the data of ${database.name} was not copied:`, error);
                         warnings.push({ code: "dataNotCopied", name: database.name });
                     });
@@ -209,6 +215,9 @@ export async function importPlatform(
                     });
 
                 const kept: stack.CreatedService[] = [];
+                // One whose files did not come is not started: it would set itself up
+                // as new over the volumes they belong in.
+                const without = new Set<string>();
                 for (const service of environment.services) {
                     await report("sites", servicesDone, serviceTotal);
                     servicesDone += 1;
@@ -242,7 +251,13 @@ export async function importPlatform(
                     kept.push({ id, service: { ...service, build: null, variables } });
                     const entry = moves.find((move) => move.of === service);
                     if (entry) entry.id = id;
-                    if (service.volumes.length > 0) warnings.push({ code: "volumesEmpty", name: service.name });
+                    if (service.volumes.length > 0 && service.held)
+                        await bringFiles(id, ownerId, service.held).catch((error: unknown) => {
+                            console.error(`platform-import: the files of ${service.name} were not copied:`, error);
+                            warnings.push({ code: "filesNotCopied", name: service.name });
+                            without.add(id);
+                        });
+                    else if (service.volumes.length > 0) warnings.push({ code: "volumesEmpty", name: service.name });
                     if (choice.domains)
                         for (const hostname of service.domains)
                             await deployService
@@ -269,7 +284,8 @@ export async function importPlatform(
                         );
                     })
                 );
-                starts.push(() => stack.deployStack(kept, ownerId, chooser.id));
+                const ready = kept.filter((entry) => !without.has(entry.id));
+                starts.push(() => stack.deployStack(ready, ownerId, chooser.id));
             }
         }
     } catch (error) {

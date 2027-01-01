@@ -27,7 +27,17 @@
         "syncFailed": "Could not sync the environment",
         "syncNotAllowed": "You are not allowed to apply any of the picked changes.",
         "syncNothing": "There is nothing left to sync. The environments already match.",
-        "syncCannotDeploy": "You cannot deploy to that environment, so you cannot sync into it."
+        "syncCannotDeploy": "You cannot deploy to that environment, so you cannot sync into it.",
+        "outgoingInvalid": "One of the addresses is not valid.",
+        "outgoing": {
+            "blocked": "Some services have another way out.",
+            "cluster": "{name} runs on a cluster.",
+            "compose": "{name} is a Compose file with networks of its own.",
+            "port": "{name} publishes a port on the server.",
+            "networks": "{name} joins networks of your own.",
+            "links": "{name} is linked to another project.",
+            "paths": "{name} is used from another server."
+        }
     },
     "service": {
         "templateUnknown": "That template is not in the list",
@@ -495,8 +505,11 @@
             "configFile": "Its deploy.yml cannot be read.",
             "configMissing": "That repository has no config/deploy.yml on that branch.",
             "repository": "That repository cannot be read with your connected accounts.",
-            "empty": "There is nothing running there to import."
-        }
+            "empty": "There is nothing running there to import.",
+            "serverOwner": "Only an administrator can bring what runs on this server.",
+            "serverSilent": "That server did not say what runs on it. Check it is on and connected, then try again."
+        },
+        "loose": "Containers"
     },
     "ownTemplates": {
         "nameRequired": "Give the template a name.",
@@ -514,5 +527,15 @@
         "removeFailed": "Could not remove the repository",
         "checkDetails": "Check what you typed",
         "exists": "That repository is already trusted with the same branch and environment."
+    },
+    "secretSources": {
+        "denied": "It refused these credentials, or they may not read this.",
+        "missing": "Nothing was found there. Check the names.",
+        "unreachable": "It did not answer. Check the address and try again.",
+        "private": "That address is on a private network. An administrator has to connect it.",
+        "empty": "There are no values there.",
+        "failed": "Its answer could not be read. Check the address.",
+        "invalid": "Check the fields: something is missing or not valid.",
+        "again": "Enter its secret again: it was saved for something else."
     }
 }

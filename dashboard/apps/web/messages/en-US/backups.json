@@ -443,7 +443,12 @@
             "copyFailed": "Could not store it in {destination}",
             "pruning": "Removing copies past their retention",
             "finished": "Backup finished",
-            "failed": "Backup stopped"
+            "failed": "Backup stopped",
+            "fetching": "Bringing the copy of {name}",
+            "fetched": "Copy here ({size})",
+            "restoring": "Putting it back in {name}",
+            "restored": "Restore finished",
+            "restoreFailed": "Restore stopped"
         },
         "failure": {
             "stopped": "Polaris restarted or lost power while this backup ran, so it stopped halfway. The next backup starts from scratch.",
@@ -454,6 +459,22 @@
             "denied": "The destination refused Polaris's access. Check its sign-in details in the Destinations tab and back up again.",
             "deniedSource": "Polaris was refused access while reading or preparing the copy. Back up again; the details below say what refused it.",
             "other": "Something went wrong and the backup could not finish. Back up again; the details below say what was reported."
+        },
+        "restore": {
+            "running": "Restoring",
+            "succeeded": "Restored",
+            "failed": "The restore did not finish",
+            "stopped": "Polaris restarted or lost power while this was being restored. Restore it again.",
+            "other": "It could not be put back. The details below say what was reported.",
+            "tables": "{count, plural, one {# table is back} other {# tables are back}}",
+            "collections": "{count, plural, one {# collection is back} other {# collections are back}}",
+            "keys": "{count, plural, one {# key is back} other {# keys are back}}",
+            "files": "{count, plural, one {# file is back} other {# files are back}}",
+            "rows": "{count, plural, one {# row} other {# rows}}",
+            "uncounted": "Not counted",
+            "none": "The copy held nothing. Check that it is the one you meant.",
+            "more": "{count, plural, one {and # more} other {and # more}}",
+            "show": "See what came back"
         }
     }
 }

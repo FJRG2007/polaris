@@ -1,6 +1,7 @@
 /**
  * Services and a database on two real servers: added, set up, deployed again and moved
- * from one to the other while somebody keeps using them.
+ * from one to the other while somebody keeps using them; and what somebody had already
+ * running there by hand, brought in with its files and its data.
  *
  * The visitor asks the first server throughout, the way an old answer from DNS keeps
  * sending people there, and never retries: one refused request is a cut. Everything the
@@ -19,8 +20,13 @@ import * as deploys from "@/lib/deploy-service";
 import { createHostSchema } from "@polaris/core";
 import { setEnvVar } from "@/lib/env-var-service";
 import * as databases from "@/lib/database-service";
+import * as servers from "@/lib/service-servers/service";
 import * as moves from "@/lib/server-moves/service";
 import { currentReleaseRef } from "@/lib/deploy/releases";
+import { applyOutgoingHosts } from "@/lib/deploy/outgoing";
+import { sweepPagePreviews } from "@/lib/deploy/page-previews";
+import { importPlatform } from "@/lib/deploy/platform-import/create";
+import { readPlatform } from "@/lib/deploy/platform-import/sources";
 import { setUpNewServer } from "@/lib/deploy/server-edge";
 import { createVolume } from "@/lib/deploy-volume-service";
 import { startDatabaseMove } from "@/lib/server-moves/database";
@@ -175,6 +181,19 @@ async function site(name: string, files: boolean): Promise<{ id: string; host: s
     return { id: app.id, host };
 }
 
+/** What a command in a container answers. */
+async function said(on: string, container: string, command: string): Promise<string> {
+    const row = await prisma.deployTarget.findUniqueOrThrow({ where: { id: on } });
+    const ports = await getPorts(row, ownerId);
+    try {
+        const result = await ports.runIn(container, ["sh", "-c", command]);
+        expect(result.code, result.output).toBe(0);
+        return result.output.trim();
+    } finally {
+        await ports.dispose();
+    }
+}
+
 async function moveAcross(app: { id: string; host: string }, what: string) {
     const stop = visit(addressOf("one"), app.host);
     await sleep(2000);
@@ -258,6 +277,20 @@ describe("a service in use", () => {
         await sleep(15_000);
         expect((await stop("a new deploy")).cut).toEqual([]);
     });
+
+    it("has a picture of its front page taken, and leaves no browser behind", async () => {
+        const app = await site("pictured", false);
+        // The newest release goes first, so this one is in the first pass.
+        await sweepPagePreviews(Date.now() + 60_000);
+        const taken = await prisma.servicePreview.findUniqueOrThrow({ where: { applicationId: app.id } });
+        expect(taken.takenAt).not.toBeNull();
+        expect(Buffer.from(taken.image!).subarray(8, 12).toString()).toBe("WEBP");
+        const left = execFileSync("sudo", [
+            ...["incus", "exec", "one", "--", "docker", "ps", "-a"],
+            ...["--filter", "name=polaris-preview-", "--format", "{{.Names}}"]
+        ]);
+        expect(left.toString().trim()).toBe("");
+    });
 });
 
 describe("a database in use", () => {
@@ -298,17 +331,6 @@ describe("a database in use", () => {
         await follow(started.id, ["finished"]);
         await sleep(10_000);
 
-        const said = async (on: string, container: string, command: string) => {
-            const row = await prisma.deployTarget.findUniqueOrThrow({ where: { id: on } });
-            const ports = await getPorts(row, ownerId);
-            try {
-                const result = await ports.runIn(container, ["sh", "-c", command]);
-                expect(result.code, result.output).toBe(0);
-                return result.output.trim();
-            } finally {
-                await ports.dispose();
-            }
-        };
         const service = await prisma.application.findUniqueOrThrow({
             where: { id: app.id },
             include: { environment: { include: { project: true } } }
@@ -338,5 +360,209 @@ describe("a database in use", () => {
         // One the engine was busy with when it stopped may have to be asked again.
         expect(missed).toBeLessThanOrEqual(1);
         expect(holds).toBeGreaterThanOrEqual(last - missed);
+    });
+});
+
+/** What somebody had there before Polaris: a database and a service with a volume, a
+ *  folder and a file of the server, talking over a network of their own. */
+const BEFORE = [
+    "set -e",
+    "docker network create old",
+    "mkdir -p /srv/old/notes",
+    "echo from-a-folder > /srv/old/notes/note",
+    "echo from-a-file > /srv/old/greeting.txt",
+    "own='--label com.docker.compose.project=old --label com.docker.compose.service'",
+    "docker run -d --name old-db-1 --network old --network-alias db -e POSTGRES_PASSWORD=old-password-1 -e POSTGRES_DB=shop $own=db postgres:17-alpine",
+    "docker run -d --name old-web-1 --network old -v old_media:/media -v /srv/old/notes:/notes -v /srv/old/greeting.txt:/etc/greeting.txt:ro -e DATABASE_URL=postgres://postgres:old-password-1@db:5432/shop $own=web node:22-alpine node -e 'setInterval(() => {}, 1000)'",
+    "docker exec old-web-1 sh -c 'echo from-a-volume > /media/file && chown 1000:1000 /media/file'",
+    "until docker exec old-db-1 psql -h 127.0.0.1 -U postgres -d shop -c 'create table goods as select generate_series(1, 5000) as id'; do sleep 1; done"
+].join("\n");
+
+describe("containers that were already there", () => {
+    it("come with their files and data, and keep running", async () => {
+        execFileSync("sudo", ["incus", "exec", "one", "--", "sh", "-c", BEFORE], { stdio: "inherit" });
+        const chooser = { id: ownerId, isAdmin: true };
+        const plan = await readPlatform({ kind: "containers", serverId: server.one }, {}, chooser);
+        expect(plan.projects.map((project) => project.name)).toEqual(["old"]);
+        const there = plan.projects[0]!.environments[0]!;
+        expect(there.left).toEqual([]);
+        expect(there.databases.map((one) => [one.name, one.version, one.others])).toEqual([["db", "17", []]]);
+        // Only what was given to it, not what its image already had.
+        expect(there.services.map((one) => [one.name, one.variables.map((entry) => entry.key)])).toEqual([
+            ["web", ["DATABASE_URL"]]
+        ]);
+
+        const made = await importPlatform({
+            plan,
+            choice: {
+                services: new Set(there.services.map((one) => one.id)),
+                databases: new Map(there.databases.map((one) => [one.id, null])),
+                domains: false
+            },
+            ownerId,
+            orgId: null,
+            chooser,
+            targetId: target.one
+        });
+        expect(made).toMatchObject({ services: 1, databases: 1, warnings: [] });
+
+        const inIt = { environment: { projectId: made.projectId } };
+        const db = await prisma.managedDatabase.findFirstOrThrow({ where: inIt });
+        const count = 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "select count(*) from goods"';
+        expect(await said(target.one, db.containerName, count)).toBe("5000");
+
+        // The services start on their own once the import has answered.
+        let web = "";
+        for (let look = 0; look < 120 && !web; look++) {
+            const app = await prisma.application.findFirstOrThrow({
+                where: inIt,
+                include: { environment: { include: { project: true } } }
+            });
+            if (app.currentDeploymentId) web = (await currentReleaseRef(app)).name;
+            else await sleep(1000);
+        }
+        expect(web).not.toBe("");
+        const files = "cat /media/file /notes/note /etc/greeting.txt; stat -c %u /media/file";
+        expect((await said(target.one, web, files)).split("\n")).toEqual([
+            "from-a-volume",
+            "from-a-folder",
+            "from-a-file",
+            "1000"
+        ]);
+        expect(await said(target.one, web, "echo $DATABASE_URL")).toMatch(
+            new RegExp(`^postgres://[^@]+@${db.containerName}:5432/shop$`)
+        );
+        const still = execFileSync("sudo", [
+            ...["incus", "exec", "one", "--", "docker", "ps"],
+            ...["--filter", "name=old-", "--format", "{{.Names}}"]
+        ]);
+        // The ones made from them are named after them, so they are listed too.
+        expect(still.toString().trim().split("\n")).toEqual(
+            expect.arrayContaining(["old-db-1", "old-web-1"])
+        );
+    });
+});
+
+/** Whether a program in a container gets an answer, going out the way it is told to
+ *  or - with the variables taken away - by itself. */
+async function reaches(container: string, url: string, alone = false): Promise<boolean> {
+    const without = "env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy -u NODE_USE_ENV_PROXY";
+    const ask = `fetch("${url}", { signal: AbortSignal.timeout(15000) }).then((a) => console.log(a.status < 400 ? "in" : "out"), () => console.log("out"))`;
+    return (await said(target.one, container, `${alone ? without : ""} node -e '${ask}'`)) === "in";
+}
+
+describe("a service on two servers at once", () => {
+    it("answers on both, takes a new version on both, and goes on when its own is gone", async () => {
+        const { id, host } = await site("both", false);
+        const input = { applicationId: id, ownerId, actorId: ownerId };
+        expect(await servers.addServer({ ...input, serverId: server.two })).toBeNull();
+        const other = async (done: (row: { deploymentId: string | null }) => boolean) => {
+            for (let look = 0; look < 240; look++) {
+                const row = await prisma.serviceServer.findFirst({ where: { applicationId: id } });
+                if (row?.error) throw new Error(`${row.error}: ${row.detail}`);
+                if (row && done(row)) return;
+                if (look % 20 === 19) await servers.sweepServiceServers();
+                await sleep(500);
+            }
+            throw new Error("the other server did not get there");
+        };
+        await other((row) => row.deploymentId !== null);
+        await answers(addressOf("two"), host);
+
+        // A new version reaches both, and nobody on either is turned away.
+        const stop = [visit(addressOf("one"), host), visit(addressOf("two"), host)];
+        await sleep(2000);
+        expect(await deploys.deployAndWait(id, ownerId, ownerId)).toBeNull();
+        const { currentDeploymentId } = await prisma.application.findUniqueOrThrow({
+            where: { id }
+        });
+        await other((row) => row.deploymentId === currentDeploymentId);
+        await sleep(15_000);
+        for (const [at, end] of stop.entries())
+            expect((await end(`a deploy, seen on server ${at + 1}`)).cut).toEqual([]);
+
+        // Its own server is gone: nothing answers where Polaris knows it to be.
+        const onTwo = visit(addressOf("two"), host);
+        await prisma.host.update({ where: { id: server.one }, data: { address: "192.0.2.1" } });
+        try {
+            await servers.sweepServiceServers();
+            await servers.sweepServiceServers(Date.now() + 61_000);
+        } finally {
+            await prisma.host.update({
+                where: { id: server.one },
+                data: { address: addressOf("one") }
+            });
+        }
+        expect((await prisma.application.findUniqueOrThrow({ where: { id } })).targetId).toBe(
+            target.two
+        );
+        expect((await onTwo("its own server gone")).cut).toEqual([]);
+
+        // Back, it is one of its servers again, until it is taken off.
+        await deploys.syncAppRoutes();
+        await answers(addressOf("one"), host);
+        const row = await prisma.serviceServer.findFirstOrThrow({ where: { applicationId: id } });
+        expect(row.targetId).toBe(target.one);
+        await servers.removeServer({ ...input, id: row.id });
+        await sleep(2000);
+        await servers.sweepServiceServers(Date.now() + 3 * 60_000);
+        expect(await prisma.serviceServer.count({ where: { applicationId: id } })).toBe(0);
+        await answers(addressOf("two"), host);
+        await deploys.deleteApplication(id, ownerId);
+    });
+});
+
+describe("an environment that limits where its services connect to", () => {
+    it("answers its visitors, and goes out only to what is listed", async () => {
+        const { projectId } = await prisma.environment.findUniqueOrThrow({
+            where: { id: environmentId }
+        });
+        const closed = await prisma.environment.create({
+            data: { projectId, name: "Closed", slug: "closed" }
+        });
+        await deploys.setEnvironmentNetworkMode(closed.id, ownerId, "limited", ["registry.npmjs.org"]);
+        const names: string[] = [];
+        for (const name of ["shut", "beside"]) {
+            const app = await deploys.createApplication(ownerId, {
+                environmentId: closed.id,
+                targetId: target.one,
+                name,
+                sourceType: "image",
+                sourceConfig: { imageRef: "node:24-alpine", command: ["node", "-e", SITE] },
+                publishPort: false
+            });
+            const host = await deploys.addApplicationDomain(app.id, ownerId, {
+                hostname: `${name}.example.com`,
+                targetPort: 3000,
+                cert: "none"
+            });
+            expect(await deploys.deployAndWait(app.id, ownerId, ownerId)).toBeNull();
+            await answers(addressOf("one"), host);
+            const row = await prisma.application.findUniqueOrThrow({
+                where: { id: app.id },
+                include: { environment: { include: { project: true } } }
+            });
+            names.push((await currentReleaseRef(row)).name);
+        }
+        const shut = names[0]!;
+        expect(await reaches(shut, "https://registry.npmjs.org/-/ping")).toBe(true);
+        expect(await reaches(shut, "https://example.com/")).toBe(false);
+        expect(await reaches(shut, "https://registry.npmjs.org/-/ping", true)).toBe(false);
+        expect(await reaches(shut, "http://beside.polaris.internal:3000/")).toBe(true);
+        expect(await reaches(shut, "http://beside:3000/")).toBe(true);
+
+        // A longer list reaches what is running, which is not started again.
+        const since = "stat -c %Y /proc/1";
+        const before = await said(target.one, shut, since);
+        await deploys.setEnvironmentNetworkMode(closed.id, ownerId, "limited", ["example.com"]);
+        expect(await applyOutgoingHosts(closed.id)).toEqual([]);
+        let open = false;
+        for (let look = 0; look < 30 && !open; look++) {
+            open = await reaches(shut, "https://example.com/");
+            if (!open) await sleep(1000);
+        }
+        expect(open).toBe(true);
+        expect(await reaches(shut, "https://registry.npmjs.org/-/ping")).toBe(false);
+        expect(await said(target.one, shut, since)).toBe(before);
     });
 });

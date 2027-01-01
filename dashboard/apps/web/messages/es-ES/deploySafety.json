@@ -86,7 +86,8 @@
             "dataNotCopied": "No se pudieron copiar los datos de {name}. Su página dice por qué y desde ahí puedes repetirlo.",
             "repositoryClosed": "{name} no se creó: tu cuenta no puede leer su repositorio. Conecta esa cuenta e impórtalo otra vez.",
             "serviceFailed": "No se pudo crear {name}.",
-            "volumesEmpty": "Los volúmenes de {name} empiezan vacíos. Copia sus archivos antes de apuntar aquí su dominio."
+            "volumesEmpty": "Los volúmenes de {name} empiezan vacíos. Copia sus archivos antes de apuntar aquí su dominio.",
+            "filesNotCopied": "No se pudieron copiar los archivos de {name}: se ha creado, pero no se ha puesto en marcha. Quítalo e impórtalo otra vez."
         },
         "refusal": {
             "notTarGz": "No es una copia .tar.gz.",
@@ -111,7 +112,8 @@
             "caprover": "CapRover",
             "portainer": "Portainer",
             "kubernetes": "Kubernetes",
-            "kamal": "Kamal"
+            "kamal": "Kamal",
+            "containers": "Contenedores de un servidor"
         },
         "address": "Su dirección",
         "key": "Clave API",
@@ -159,7 +161,11 @@
             "file": "Elige un archivo de menos de 512 KB.",
             "repository": "Escribe la dirección del repositorio.",
             "branch": "Escribe la rama."
-        }
+        },
+        "domainsHere": "Cada uno se añade aquí a su servicio. Si hoy lo atiende otra cosa en ese servidor, párala antes.",
+        "stillRunning": "Tus contenedores siguen en marcha y los servicios se crean al lado, con sus archivos y datos tal como están ahora. Para los antiguos desde Contenedores cuando los nuevos funcionen.",
+        "others": "También tiene {names}, que se queda allí. Para traerlo, crea una base de datos para cada una y cópiala desde su página.",
+        "filesCome": "{count, plural, one {Trae los archivos de su volumen.} other {Trae los archivos de sus # volúmenes.}}"
     },
     "binSettings": {
         "open": "Ajustes",
@@ -201,5 +207,10 @@
         "homeNotice": "{count, plural, one {# entorno comparte} other {# entornos comparten}} una red con todos los demás proyectos.",
         "review": "Revisar",
         "isolatedOnly": "Hecho. No había nada en marcha, así que nada se reinicia."
+    },
+    "previews": {
+        "title": "Mostrar cómo se ve cada web",
+        "hint": "Tras un despliegue, el servidor abre la portada de la web y guarda una imagen pequeña para la tarjeta del proyecto.",
+        "failed": "No se pudo cambiar. Inténtalo otra vez."
     }
 }

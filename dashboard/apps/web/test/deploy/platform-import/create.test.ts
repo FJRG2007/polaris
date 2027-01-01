@@ -50,6 +50,8 @@ const repoChoiceRefusal = vi.fn(
     async (_who: unknown, _owner: string, _url: string): Promise<string | null> => null
 );
 vi.mock("@/lib/deploy/repository-access", () => ({ repoChoiceRefusal }));
+const bringFiles = vi.fn(async (_id: string, _owner: string, _held: unknown) => undefined);
+vi.mock("@/lib/deploy/platform-import/held-files", () => ({ bringFiles }));
 vi.mock("@/lib/backups/sources/databases", () => ({ isDumpableEngine: () => true }));
 const environmentUpdate = vi.fn(async (_input: unknown) => ({}));
 vi.mock("@polaris/db", () => ({ prisma: { environment: { update: environmentUpdate } } }));
@@ -206,6 +208,29 @@ describe("bringing a project from another platform", () => {
         ]);
         expect(result.services).toBe(1);
         expect(rollBackImport).not.toHaveBeenCalled();
+    });
+
+    it("reads a database on the same server out of its own container", async () => {
+        const held = { container: "shop-db-1", database: "shop", username: "shop", password: "s3cret-enough" };
+        await run([], { databases: [{ ...database, url: null, held }] });
+        expect(copyInto).toHaveBeenCalledWith(
+            "db-main",
+            "owner",
+            "actor",
+            { fromContainer: { ...held, name: "main", engine: "postgres" } },
+            { wait: true }
+        );
+    });
+
+    it("brings files before the first start, and does not start one that lacks them", async () => {
+        const volumes = [{ name: "v", mountPath: "/v" }];
+        const held = { container: "a", volumes: { "/v": "a_v" } };
+        bringFiles.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("no room"));
+        const result = await run([service("whole", { volumes, held }), service("short", { volumes, held })]);
+        expect(bringFiles).toHaveBeenNthCalledWith(1, "svc-whole", "owner", held);
+        expect(result.warnings).toEqual([{ code: "filesNotCopied", name: "short" }]);
+        await vi.waitFor(() => expect(deployStack).toHaveBeenCalled());
+        expect((deployStack.mock.calls[0]?.[0] as { id: string }[]).map((entry) => entry.id)).toEqual(["svc-whole"]);
     });
 
     it("brings only what was ticked, and no domain when they stay", async () => {

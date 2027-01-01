@@ -337,6 +337,8 @@
     "deploy.app.registry": "Cambió el registro de una aplicación",
     "deploy.app.restart": "Reinició una aplicación",
     "deploy.app.overloadPriority": "Cambió si una aplicación puede reiniciarse por saturación",
+    "deploy.app.server.add": "Puso una app en otro servidor",
+    "deploy.app.server.remove": "Quitó una app de un servidor",
     "deploy.app.standby": "Cambió el servidor de relevo de una aplicación",
     "deploy.app.releaseSteps": "Cambió lo que una aplicación ejecuta en cada despliegue",
     "deploy.app.hardening": "Cambió lo cerrado que está el contenedor de una app",
@@ -471,6 +473,9 @@
     "deploy.project.webhook.add": "Añadió un webhook a un proyecto",
     "deploy.project.webhook.secret": "Renovó el secreto de un webhook",
     "deploy.registry.delete": "Quitó un registro",
+    "deploy.page-previews": "Cambió si las webs se ven en las tarjetas de proyecto",
+    "deploy.secret-source.connect": "Conectó un grupo de variables a un gestor de secretos",
+    "deploy.secret-source.disconnect": "Desconectó un grupo de variables de su gestor de secretos",
     "deploy.registry.mirror": "Cambió el espejo de Docker Hub",
     "deploy.registry.save": "Guardó un registro",
     "deploy.share.open": "Abrió un enlace compartido a una aplicación",
@@ -1179,6 +1184,7 @@
     "deploy.variable.check": "Comprobó una variable",
     "outbound.block": "Cortó una conexión saliente",
     "outbound.allow": "Volvió a permitir una conexión saliente",
+    "deploy.rules.change": "Cambió qué pueden hacer los servicios",
     "runner.ci.adopt": "Abrió un pull request para pasar workflows a Polaris",
     "runner.ci.mode": "Cambió dónde se ejecuta la CI de un repositorio"
 }
