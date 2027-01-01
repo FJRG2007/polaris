@@ -1029,6 +1029,10 @@ export async function interruptSessionAction(sessionId: string): Promise<{ error
     if (!session) return { error: t("sessions.errors.gone") };
     try {
         await runtime.interruptSession(sessionId);
+        await prisma.agentSession.update({
+            where: { id: session.id },
+            data: { turnInterruptedAt: new Date() }
+        });
     } catch (error) {
         return {
             error: agentText(t, sessions.readableFailure(error, `interrupting ${sessionId}`))

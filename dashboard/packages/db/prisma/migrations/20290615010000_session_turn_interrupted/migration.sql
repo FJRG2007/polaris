@@ -1,0 +1,1 @@
+ALTER TABLE "AgentSession" ADD COLUMN IF NOT EXISTS "turnInterruptedAt" TIMESTAMP(3);

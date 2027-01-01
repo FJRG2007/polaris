@@ -152,6 +152,8 @@ export interface PolarCodeRow {
     readonly asleep?: boolean;
     /** Its latest turn ended in an error. */
     readonly turnFailed?: boolean;
+    /** The person stopped its latest turn. */
+    readonly interrupted?: boolean;
     /** Something it left running in the background is still running. */
     readonly watching?: boolean;
     /** A schedule or another session started it, not the person. */
@@ -319,6 +321,7 @@ function rowOf(
         pinnedAt?: string | null;
         pullRequest?: { number: number; url: string } | null;
         turnFailed?: boolean;
+        turnInterrupted?: boolean;
         watching?: boolean;
         spawnedById?: string | null;
         place?: string;
@@ -347,6 +350,7 @@ function rowOf(
         pinnedAt: session.pinnedAt ?? null,
         pull: session.pullRequest ?? null,
         turnFailed: session.turnFailed ?? false,
+        interrupted: session.turnInterrupted ?? false,
         watching: session.watching ?? false,
         automated: Boolean(session.spawnedById),
         machine: session.place === "computer" ? "computer" : (session.hostName ?? "polaris")

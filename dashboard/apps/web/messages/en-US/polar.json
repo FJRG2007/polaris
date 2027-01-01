@@ -5998,7 +5998,8 @@
             "off": "Stopped",
             "queued": "Waiting for a free slot",
             "asleep": "Asleep",
-            "monitoring": "Watching something in the background"
+            "monitoring": "Watching something in the background",
+            "interrupted": "Stopped by you"
         },
         "colors": {
             "none": "No color",

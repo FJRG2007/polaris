@@ -5998,7 +5998,8 @@
             "off": "Detenida",
             "queued": "Esperando un hueco libre",
             "asleep": "Dormida",
-            "monitoring": "Vigilando algo en segundo plano"
+            "monitoring": "Vigilando algo en segundo plano",
+            "interrupted": "La detuviste"
         },
         "colors": {
             "none": "Sin color",

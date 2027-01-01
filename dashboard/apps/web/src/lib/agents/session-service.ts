@@ -167,6 +167,8 @@ export interface SessionView {
     readonly tags?: readonly string[];
     /** The latest turn ended in an error and nothing has run since. */
     readonly turnFailed?: boolean;
+    /** The person stopped the latest turn. */
+    readonly turnInterrupted?: boolean;
     /** A background command or monitor its agent started is still running. */
     readonly watching?: boolean;
     /** Taken out of the starter's Polar history (archived). */
@@ -269,6 +271,7 @@ const VIEW_SELECT = {
     spawnedById: true,
     tags: true,
     turnFailedAt: true,
+    turnInterruptedAt: true,
     liveState: true,
     polarHiddenAt: true,
     polarPinnedAt: true,
@@ -324,6 +327,7 @@ type SessionRecord = {
     spawnedById?: string | null;
     tags?: string[];
     turnFailedAt?: Date | null;
+    turnInterruptedAt?: Date | null;
     polarHiddenAt?: Date | null;
     polarPinnedAt?: Date | null;
     retiredAt?: Date | null;
@@ -396,6 +400,7 @@ function toView(record: SessionRecord): SessionView {
         spawnedById: record.spawnedById ?? null,
         tags: record.tags ?? [],
         turnFailed: Boolean(record.turnFailedAt),
+        turnInterrupted: Boolean(record.turnInterruptedAt),
         watching: storedLiveState(record.liveState).tasks.some((task) => task.state === "running"),
         archived: Boolean(record.polarHiddenAt),
         pinnedAt: record.polarPinnedAt?.toISOString() ?? null,
@@ -795,6 +800,7 @@ export async function changeSessionAgent(
             limitWaitUntil: null,
             limitRetries: 0,
             turnFailedAt: null,
+            turnInterruptedAt: null,
             lastEventAt: null,
             lastEventSeq: null,
             lastAliveAt: null,
@@ -954,6 +960,10 @@ export async function recordSessionEvents(
                     lastEventAt: new Date(),
                     ...(spoken ? { detail: spoken.detail } : {}),
                     ...turnFailureMark(events, next.stale),
+                    // A new prompt: what was stopped before it is over.
+                    ...(!next.stale && events.some((event) => event.kind === "prompt")
+                        ? { turnInterruptedAt: null }
+                        : {}),
                     ...(core.isSessionOver(next.state) && !core.isSessionOver(before)
                         ? // Its token goes with it, as `finishSession` clears it.
                           { finishedAt: new Date(), tokenHash: null }

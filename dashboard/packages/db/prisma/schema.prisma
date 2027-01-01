@@ -11634,6 +11634,8 @@ model AgentSession {
     // when the next turn starts or ends cleanly. What sets "Failed" apart from
     // "Done" on a session that is still up.
     turnFailedAt  DateTime?
+    /// The person stopped the latest turn; cleared by the next prompt.
+    turnInterruptedAt DateTime?
     // The background commands and monitors its agent reported, and what its
     // subagents spent (lib/agents/session-background).
     liveState     Json?
