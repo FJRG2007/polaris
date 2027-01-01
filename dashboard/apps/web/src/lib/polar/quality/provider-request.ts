@@ -26,6 +26,9 @@
  *   is asked once more without it.
  * - Cerebras's gpt-oss takes `tools` or `response_format`, not both: the
  *   tools stay and the shape is asked for in words.
+ * - Databricks takes 32 functions; Cortex takes tools and pictures only on its
+ *   OpenAI and Claude models, so the others read them as words; LM Studio
+ *   takes a JSON object only as a schema.
  * - A reasoning effort the model does not take (`xhigh`, or any at all), and a
  *   `temperature` or `top_p` a reasoning model fixes, are dropped (the effort
  *   is first lowered) on the 400 that names them.
@@ -47,7 +50,9 @@ export type Family =
     | "fixed-sampling"
     | "no-penalties"
     | "effort-high-only"
-    | "tools-or-format";
+    | "tools-or-format"
+    | "few-tools"
+    | "tools-by-model";
 
 /**
  * The providers whose requests differ, one row each, matched by the provider's
@@ -68,6 +73,12 @@ export const FAMILY_RULES: ReadonlyArray<{ match: RegExp; families: readonly Fam
     // Moonshot asks for the same (platform.kimi.ai, thinking models).
     { match: /deepseek/, families: ["reasoning-back"] },
     { match: /moonshot/, families: ["reasoning-back", "fixed-sampling"] },
+    // Databricks answers 400 to more than 32 functions (docs.databricks.com,
+    // foundation model REST API reference).
+    { match: /databricks/, families: ["few-tools"] },
+    // Cortex takes tools and images only on its OpenAI and Claude models, and
+    // answers an error on the others (docs.snowflake.com, Cortex REST API).
+    { match: /snowflake/, families: ["tools-by-model"] },
     // Grok refuses both penalties on Chat Completions (docs.x.ai, reasoning).
     { match: /^xai$|(?:^|\.)x\.ai$/, families: ["no-penalties"] },
     // Cohere's compatible API reads `reasoning_effort` as `none` or `high`,
@@ -118,6 +129,57 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 function only(record: Record<string, unknown>, keys: ReadonlySet<string>): Record<string, unknown> {
     const out: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(record)) if (keys.has(key)) out[key] = value;
+    return out;
+}
+
+const FEW_TOOLS_MOST = 32;
+
+const toolName = (tool: unknown): string =>
+    isRecord(tool) && isRecord(tool.function) && typeof tool.function.name === "string" ? tool.function.name : "";
+
+/** The first 32 tools, the ones the conversation already calls or the request
+ *  pins kept ahead of the rest, each in its original place. */
+function fewTools(body: Body): Body {
+    const tools = body.tools;
+    if (!Array.isArray(tools) || tools.length <= FEW_TOOLS_MOST) return body;
+    const needed = new Set<string>([toolName(body.tool_choice)]);
+    for (const message of Array.isArray(body.messages) ? body.messages : []) {
+        if (isRecord(message) && Array.isArray(message.tool_calls))
+            for (const call of message.tool_calls) needed.add(toolName(call));
+    }
+    const first = tools.filter((tool) => needed.has(toolName(tool)));
+    const kept = new Set([...first, ...tools.filter((tool) => !first.includes(tool))].slice(0, FEW_TOOLS_MOST));
+    return { ...body, tools: tools.filter((tool) => kept.has(tool)) };
+}
+
+/** A conversation as a model that takes no tools and no pictures reads it:
+ *  calls, results and images become words, so nothing said is lost. The same
+ *  object when there is nothing of the kind. */
+function wordsOnly(body: Body): Body {
+    const text = (content: unknown): string =>
+        typeof content === "string"
+            ? content
+            : Array.isArray(content)
+              ? content
+                    .map((part) => (isRecord(part) && typeof part.text === "string" ? part.text : "[image]"))
+                    .join("\n")
+              : "";
+    let changed = body.tools !== undefined || body.tool_choice !== undefined;
+    const messages = (Array.isArray(body.messages) ? body.messages : []).map((message) => {
+        if (!isRecord(message)) return message;
+        if (message.role !== "tool" && !Array.isArray(message.tool_calls) && !Array.isArray(message.content))
+            return message;
+        changed = true;
+        if (message.role === "tool") return { role: "user", content: `[tool result]\n${text(message.content)}` };
+        const { tool_calls: calls, ...rest } = message;
+        const said = Array.isArray(calls) ? calls.map((call) => `[called ${toolName(call)}]`) : [];
+        return { ...rest, content: [text(message.content), ...said].filter(Boolean).join("\n") };
+    });
+    if (!changed) return body;
+    const out: Body = { ...body, messages };
+    delete out.tools;
+    delete out.tool_choice;
+    delete out.parallel_tool_calls;
     return out;
 }
 
@@ -207,6 +269,8 @@ export function sanitizeChatBody(body: Body, families: ReadonlySet<Family>): Bod
         const next = toolsOrFormat(out);
         if (next !== out) out = next;
     }
+    if (families.has("few-tools")) out = fewTools(out);
+    if (families.has("tools-by-model") && !/claude|openai|gpt/i.test(String(body.model))) out = wordsOnly(out);
     if (isOpenAIReasoningModel(body.model) && body.max_tokens !== undefined && body.max_completion_tokens === undefined) {
         const next = edit();
         next.max_completion_tokens = body.max_tokens;
@@ -225,7 +289,8 @@ export type RetryKind =
     | "drop-effort"
     | "drop-temperature"
     | "drop-top-p"
-    | "drop-stop";
+    | "drop-stop"
+    | "object-as-schema";
 
 /** How a refusal of a value, as against a complaint about something else that
  *  names the field, reads. */
@@ -253,6 +318,16 @@ export function retryKind(status: number, text: string, body: Body, tried: Reado
     }
     if (said.includes("stream_options") && body.stream_options !== undefined && !tried.has("drop-stream-options")) {
         return "drop-stream-options";
+    }
+    // LM Studio takes `json_schema` or `text`, never `json_object`.
+    if (
+        said.includes("response_format") &&
+        said.includes("json_schema") &&
+        isRecord(body.response_format) &&
+        body.response_format.type === "json_object" &&
+        !tried.has("object-as-schema")
+    ) {
+        return "object-as-schema";
     }
     if (!REFUSED.test(said)) return null;
     if (/reasoning[ _.]?effort/.test(said) && body.reasoning_effort !== undefined) {
@@ -297,6 +372,9 @@ export function retryBody(body: Body, kind: RetryKind): Body {
             break;
         case "drop-top-p":
             delete out.top_p;
+            break;
+        case "object-as-schema":
+            out.response_format = { type: "json_schema", json_schema: { name: "answer", schema: { type: "object" } } };
             break;
         case "drop-stop":
             delete out.stop;

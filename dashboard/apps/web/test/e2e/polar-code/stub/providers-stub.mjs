@@ -102,6 +102,15 @@ function strict(wire, host, body) {
         }
         if (host === "api.cerebras.ai" && /gpt-oss/.test(body.model) && body.tools?.length && body.response_format)
             refuse('"tools" is incompatible with "response_format"');
+        if (host.endsWith(".cloud.databricks.com") && (body.tools?.length ?? 0) > 32)
+            refuse("a max of 32 functions are supported");
+        if (host.endsWith(".snowflakecomputing.com")) {
+            if (body.max_tokens !== undefined) refuse("max_tokens is deprecated");
+            if (body.store !== undefined || body.service_tier !== undefined) refuse("unsupported field");
+            const parts = messages.some((message) => Array.isArray(message.content));
+            if (!/claude|openai|gpt/i.test(body.model) && (body.tools?.length || parts))
+                refuse("tool calling is not supported for this model");
+        }
         for (const message of messages) {
             if (groq && "name" in message) refuse("property 'name' is unsupported");
             if (thinks && message.role === "assistant" && typeof message.reasoning_content !== "string")

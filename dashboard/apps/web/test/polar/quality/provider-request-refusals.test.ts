@@ -67,3 +67,41 @@ describe("Cerebras gpt-oss, which takes tools or a response format", () => {
         expect(sanitizeChatBody(other, families)).toBe(other);
     });
 });
+
+describe("limits of the accounts that serve many models", () => {
+    const tool = (name: string) => ({ type: "function", function: { name } });
+    const many = Array.from({ length: 40 }, (_, index) => tool(`t${index}`));
+
+    it("sends Databricks 32 tools, the called one among them", () => {
+        const body = { model: "llama", tools: many, messages: [{ role: "assistant", tool_calls: [tool("t39")] }] };
+        const out = sanitizeChatBody(body, familiesOf("databricks", "")) as typeof body;
+        expect(out.tools).toHaveLength(32);
+        expect(out.tools.at(-1)).toEqual(tool("t39"));
+    });
+
+    it("gives a Cortex model without tools the conversation in words", () => {
+        const families = familiesOf("snowflake-cortex", "");
+        const body = {
+            model: "llama3.3-70b",
+            tools: [tool("look")],
+            messages: [
+                { role: "assistant", content: null, tool_calls: [tool("look")] },
+                { role: "tool", tool_call_id: "a", content: "seen" }
+            ]
+        };
+        const out = sanitizeChatBody(body, families);
+        expect(out.tools).toBeUndefined();
+        expect(out.messages).toEqual([
+            { role: "assistant", content: "[called look]" },
+            { role: "user", content: "[tool result]\nseen" }
+        ]);
+        const claude = { ...body, model: "claude-sonnet-4-5" };
+        expect(sanitizeChatBody(claude, families)).toBe(claude);
+    });
+
+    it("asks LM Studio for a JSON object as a schema", () => {
+        const body = { response_format: { type: "json_object" } };
+        const said = "'response_format.type' must be 'json_schema' or 'text'";
+        expect(retryKind(400, said, body, none)).toBe("object-as-schema");
+    });
+});
