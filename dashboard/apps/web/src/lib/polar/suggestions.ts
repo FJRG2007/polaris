@@ -14,8 +14,8 @@
  * stream is never held open for it and nothing waits on it.
  *
  * Kept in this process only, per thread and for the newest answer, for a few
- * minutes - never stored. That is also why a temporary chat gets one: nothing
- * outlives the chat, and the model reads what it already read for the answer.
+ * minutes - never stored. A temporary chat gets none: nothing about it is
+ * sent anywhere beyond the answer it asked for.
  *
  * Server-only.
  */
