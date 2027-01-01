@@ -40,6 +40,8 @@ it("seeds the Polar Code scenarios", { timeout: 120_000 }, async () => {
     await assignRole(userId, "admin");
 
     const settings: Record<string, string> = {
+        // Seasons follow the runner's clock and can cover what is pressed.
+        "seasonal.enabled": "off",
         "security.second-factor": JSON.stringify({
             requireSecondFactor: false,
             acceptedFactors: ["totp", "email"],

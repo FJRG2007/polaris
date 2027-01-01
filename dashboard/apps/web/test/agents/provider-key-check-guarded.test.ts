@@ -26,7 +26,11 @@ vi.mock("node:dns/promises", () => ({
 const { checkProviderKey } = await import("@/lib/agents/provider-key-check");
 const snapshot = await import("@/lib/integrations/provider-catalog-snapshot");
 
-function customRow(slug: string, host: string): snapshot.CatalogProvider {
+function customRow(
+    slug: string,
+    host: string,
+    source: snapshot.CatalogProvider["source"] = "seed"
+): snapshot.CatalogProvider {
     return {
         slug,
         name: slug,
@@ -39,7 +43,7 @@ function customRow(slug: string, host: string): snapshot.CatalogProvider {
         outsideIndex: true,
         baseUrl: `https://${host}/v1`,
         wire: "openai",
-        source: "custom"
+        source
     };
 }
 
@@ -47,7 +51,8 @@ beforeEach(() => {
     network.fetched.length = 0;
     snapshot.replaceCatalogProviders([
         customRow("rebound", "rebound.example"),
-        customRow("honest", "honest.example")
+        customRow("honest", "honest.example"),
+        customRow("office", "rebound.example", "custom")
     ]);
 });
 
@@ -73,5 +78,10 @@ describe("checking a key against a stored endpoint", () => {
         expect(check.state).toBe("valid");
         expect(network.fetched).toEqual(["https://honest.example/v1/models"]);
         expect(global).not.toHaveBeenCalled();
+    });
+
+    it("lets a server an administrator added be on the local network", async () => {
+        vi.stubGlobal("fetch", vi.fn());
+        expect((await checkProviderKey("office", "sk-test-abcdefgh")).state).toBe("valid");
     });
 });

@@ -369,7 +369,7 @@ export async function syncZoneAddress(): Promise<ZoneAddressSync> {
             await fail(config.baseDomain, current, "no-token", null);
         }
         await save({ ip: current, problem: "no-token", detail: null });
-        return { ...NOTHING, from, to: current, skipped: "No Cloudflare token is connected" };
+        return { ...NOTHING, from, to: current, skipped: "No DNS account is connected" };
     }
 
     let owned: OwnedName[];

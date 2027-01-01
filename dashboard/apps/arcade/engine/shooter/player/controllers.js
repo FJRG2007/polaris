@@ -284,21 +284,15 @@ class PlayerController {
     this._touchKeys = {};
     this._gamepadKeys = {};
 
-    // Ctrl crouches on a tap of its own, never held: a key held with Ctrl is the browser's (Ctrl+W closes the tab)
-    let ctrlAlone = false;
     const onKey = (e, isDown) => {
+      // Ctrl arrives as the crouch's own code (keybindings.js)
       const code = canonical(e.code);
       if (!code) return;
-      if (code === 'ControlLeft' || code === 'ControlRight') {
-        if (isDown) ctrlAlone = !isTypingInField(e);
-        else {
-          if (ctrlAlone) this.toggleCrouch();
-          ctrlAlone = false;
-        }
-        return;
-      }
-      ctrlAlone = false;
-      const typed = isDown && (e.ctrlKey || e.metaKey || isTypingInField(e));
+      const action = actionsByCode.get(code);
+      const typed = isDown && (e.metaKey || isTypingInField(e));
+      // Held with Ctrl to crouch, a game key is not the browser's shortcut. Ctrl+W can only be kept in full screen,
+      // where the host locks the keyboard
+      if (isDown && !typed && e.ctrlKey && (action || code === 'KeyC')) e.preventDefault();
       if (code === 'KeyC' && !typed && !e.repeat) {
         if (bindings.modes.crouch === 'hold') this.setCrouch(isDown);
         else if (isDown) this.toggleCrouch();
@@ -308,10 +302,8 @@ class PlayerController {
         this._keyboardKeys.handbrake = isDown;
         this._blendInput('handbrake');
       }
-      const action = actionsByCode.get(code);
-      // A key pressed with Ctrl or Cmd is the browser's shortcut, not a move: Ctrl+W must not also drive forward while
-      // the tab asks whether to close.
-      if (!action || (isDown && (isTypingInField(e) || e.ctrlKey || e.metaKey))) return;
+      // A key pressed with Cmd is the system's shortcut, not a move
+      if (!action || typed) return;
       // On foot a sprint may be switched on and off instead of held
       if (action === 'turbo' && this.activeMode === 'person' && bindings.modes.sprint === 'toggle') {
         this._sprintOn = nextState('toggle', this._sprintOn, isDown, e.repeat);

@@ -45,10 +45,15 @@ const step = (
 
 const card = (id: number) => `[data-target="card-${id}"]`;
 
+/** Cards that fit nothing on a ruby 5, so each step has one answer in a full hand. */
+const REST = [31, 54, 78, 92] as const;
+
+/** A real hand of seven, as a round deals it, the call step aside: that one is
+ *  about the last two cards. */
 export const CARD_TUTORIAL: readonly TutorialStep[] = [
-    step("match", [15, 28, 67], { type: "card", do: "play", card: 15 }, [card(15)]),
-    step("draw", [28, 67], { type: "card", do: "draw" }, ['[data-action="draw"]']),
-    step("wild", [100, 28, 29], { type: "card", do: "play", card: 100, color: 1 }, [
+    step("match", [15, 28, 67, ...REST], { type: "card", do: "play", card: 15 }, [card(15)]),
+    step("draw", [28, 67, ...REST, 44], { type: "card", do: "draw" }, ['[data-action="draw"]']),
+    step("wild", [100, 28, 29, 67, ...REST.slice(1)], { type: "card", do: "play", card: 100, color: 1 }, [
         card(100),
         '[data-color="1"]'
     ]),

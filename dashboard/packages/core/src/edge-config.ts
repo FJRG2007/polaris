@@ -318,7 +318,12 @@ export const edgeBalancingSchema = z.object({
         .max(200)
         .regex(/^\/[^\s"\\]*$/, "Start the path with / and leave out spaces and quotes")
         .nullable()
-        .default(null)
+        .default(null),
+    /** How long a new version may take to be ready, in seconds. Null is the usual 3 minutes. */
+    startSeconds: z.number().int().min(10).max(1800).nullable().default(null),
+    /** How long the service may take to begin answering one request before the visitor
+     *  is told it did not. Null is no limit. */
+    answerSeconds: z.number().int().min(1).max(3600).nullable().default(null)
 });
 export type EdgeBalancing = z.infer<typeof edgeBalancingSchema>;
 
@@ -343,7 +348,7 @@ export const appEdgeConfigSchema = z.object({
     headers: edgeHeadersSchema.default({ preset: "off", custom: [] }),
     redirects: z.array(edgeRedirectSchema).max(EDGE_REDIRECTS_MAX).default([]),
     rewrites: z.array(edgeRewriteSchema).max(EDGE_REWRITES_MAX).default([]),
-    balancing: edgeBalancingSchema.default({ sticky: false, healthPath: null }),
+    balancing: edgeBalancingSchema.default({}),
     canary: edgeCanarySchema.nullable().default(null),
     /** Taken off the air on purpose, with a page of its own. */
     maintenance: serviceMaintenanceSchema.default(NO_MAINTENANCE),
@@ -577,6 +582,15 @@ export interface FloodOptions {
 }
 
 const FLOOD_DEFAULTS: Required<FloodOptions> = { minPerMinute: 600, overBaseline: 10 };
+
+/** How readily traffic is taken for a flood. `low` is for a site whose visitors arrive
+ *  all at once, `high` for one that is attacked and seldom busy. */
+export const FLOOD_LEVELS = {
+    low: { minPerMinute: 3_000, overBaseline: 30 },
+    normal: FLOOD_DEFAULTS,
+    high: { minPerMinute: 150, overBaseline: 5 }
+} as const satisfies Record<string, Required<FloodOptions>>;
+export type FloodLevel = keyof typeof FLOOD_LEVELS;
 
 /**
  * The hosts whose last minute of traffic is far above their own usual minute.

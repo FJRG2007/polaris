@@ -24,6 +24,7 @@ export const PERMISSIONS = [
     "vpn.use",
     "mail.use",
     "mailserver.manage",
+    "mailserver.send",
     "calendar.use",
     "crm.use",
     "translate.use",
@@ -275,6 +276,13 @@ export const PERMISSION_META: Readonly<Record<Permission, PermissionMeta>> = {
         area: "Mail",
         app: "mail-server",
         label: "Run a mail server, and manage its domains and mailboxes"
+    },
+    // Apart from running one, so the key in an application's settings can send and
+    // do nothing else.
+    "mailserver.send": {
+        area: "Mail",
+        app: "mail-server",
+        label: "Send email from an application through a mail server"
     },
     "calendar.use": {
         area: "Calendar",

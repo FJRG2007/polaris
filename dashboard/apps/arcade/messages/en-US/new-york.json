@@ -290,7 +290,8 @@
             "map": "Street map",
             "menu": "Menu",
             "weapon": "Weapon {number}"
-        }
+        },
+        "lobby": "Change match"
     },
     "start": {
         "title": "How do you want to play?",
@@ -340,6 +341,53 @@
             "leave": "Get out",
             "fast": "Slow down to get out",
             "airborne": "Land to get out"
+        },
+        "standing": "{players} alive · {teams} teams",
+        "team": "Team {alive}/{total}",
+        "victory": "Victory",
+        "defeat": "Eliminated · #{place}",
+        "eliminated": "You are out",
+        "supplyDrop": "Supply drop incoming",
+        "shieldPicked": "Shield restored",
+        "ammo": {
+            "light": "+{rounds} light ammo",
+            "medium": "+{rounds} medium ammo",
+            "shells": "+{rounds} shells"
+        },
+        "rarity": {
+            "common": "Common",
+            "uncommon": "Uncommon",
+            "rare": "Rare",
+            "epic": "Epic",
+            "legendary": "Legendary"
+        },
+        "loot": {
+            "common": "Open chest",
+            "rare": "Open rare chest",
+            "drop": "Open supply drop",
+            "light": "Open light ammo box",
+            "medium": "Open medium ammo box",
+            "shells": "Open shell box"
         }
+    },
+    "lobby": {
+        "title": "Choose your match",
+        "modes": {
+            "solo": "Solo",
+            "duos": "Duos",
+            "trios": "Trios",
+            "squads": "Squads of four",
+            "teams": "Team against team",
+            "free": "Free roam"
+        },
+        "difficulty": "Bots: {level}",
+        "levels": {
+            "easy": "Easy",
+            "normal": "Normal",
+            "hard": "Hard"
+        },
+        "start": "Play",
+        "won": "Victory. Your team was the last one standing.",
+        "lost": "Eliminated. You placed #{place}."
     }
 }

@@ -28,7 +28,7 @@ export type AddKind = "drive" | "text" | "note" | "web" | "database";
 
 type Table = { namespace: string | null; name: string };
 
-const LIST = "flex max-h-60 flex-col overflow-y-auto rounded-md border border-border p-1";
+const LIST = "flex max-h-60 flex-col overflow-y-auto overscroll-contain rounded-md border border-border p-1";
 const ROW = "flex min-w-0 items-center gap-2 rounded px-2 py-1.5 text-start text-sm hover:bg-muted";
 
 export function AddSourceDialog({

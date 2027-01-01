@@ -51,6 +51,7 @@ type Db = Pick<
     | "taskAttachment"
     | "mailUpload"
     | "mailAttachment"
+    | "appStoreFile"
 >;
 
 /**
@@ -99,6 +100,13 @@ const REPOINT: Record<string, (db: Db, path: string, to: string) => Promise<numb
     uploads: async (db, path, to) =>
         (
             await db.taskAttachment.updateMany({
+                where: { connectionId: null, path },
+                data: { connectionId: to }
+            })
+        ).count,
+    "app-files": async (db, path, to) =>
+        (
+            await db.appStoreFile.updateMany({
                 where: { connectionId: null, path },
                 data: { connectionId: to }
             })

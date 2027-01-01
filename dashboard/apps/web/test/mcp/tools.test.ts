@@ -21,6 +21,17 @@ const { MCP_TOOLS } = await import("@/lib/mcp/tools");
 const { describeTool } = await import("@/lib/mcp/protocol");
 
 describe("the catalog", () => {
+    it("writes a tagged choice as the list of its shapes", () => {
+        const choice = z.discriminatedUnion("on", [
+            z.object({ on: z.literal("push"), branch: z.string() }),
+            z.object({ on: z.literal("issue") })
+        ]);
+        expect(toJsonSchema(choice).anyOf).toMatchObject([
+            { properties: { on: { enum: ["push"] } }, required: ["on", "branch"] },
+            { properties: { on: { enum: ["issue"] } }, required: ["on"] }
+        ]);
+    });
+
     it("describes every tool without the converter refusing one", () => {
         for (const tool of MCP_TOOLS) {
             const described = describeTool(tool) as { inputSchema: { type: string } };

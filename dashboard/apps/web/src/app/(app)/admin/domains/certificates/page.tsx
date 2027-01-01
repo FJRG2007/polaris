@@ -11,6 +11,7 @@ import { requireAdmin } from "@/lib/session";
 import { getLocalName } from "@/lib/local-name";
 import { getTranslations } from "@/lib/i18n/request";
 import { LocalCertificate } from "@/app/(app)/admin/domains/domains-view";
+import { CertificateHistory } from "@/app/(app)/admin/domains/certificate-history";
 import { CertificateContactCard } from "@/app/(app)/admin/domains/certificate-contact-card";
 import { WildcardCertificateCard } from "@/app/(app)/admin/domains/wildcard-certificate-card";
 
@@ -30,6 +31,7 @@ export default async function CertificatesPage() {
                 <LocalCertificate localName={(await getLocalName()).fqdn} />
                 <WildcardCertificateCard />
                 <CertificateContactCard />
+                <CertificateHistory />
             </div>
         </div>
     );

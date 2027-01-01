@@ -103,7 +103,7 @@ export function LabCard({ scope, siteId, canEdit }: { scope: AnalyticsScope; sit
                     {t("lab.title")}
                 </CardTitle>
             </CardHeader>
-            <CardBody className="flex flex-col gap-4 pt-0">
+            <CardBody className="flex flex-col gap-4">
                 {!lab ? (
                     failure ? (
                         <p className="text-sm text-danger">{failure}</p>

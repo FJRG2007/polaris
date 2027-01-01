@@ -40,6 +40,7 @@
  */
 
 import * as core from "@polaris/core";
+import type { LookupFunction } from "node:net";
 import { lookup } from "node:dns/promises";
 import { Agent, fetch as guardedFetch } from "undici";
 import { offlineError, offlineFor } from "@/lib/offline/outbound-lookup";
@@ -208,24 +209,22 @@ export function vettedAddresses(
     return addresses.map((entry) => ({ address: entry.address, family: entry.family }));
 }
 
-const dispatcher = new Agent({
-    connect: {
-        lookup(hostname, options, callback) {
-            resolveName(hostname).then(
-                (addresses) => {
-                    const vetted = vettedAddresses(hostname, addresses);
-                    if (vetted instanceof Error) return callback(vetted, "", 0);
-                    // Answered in the shape it was asked in. `all` is what a
-                    // socket opening with happy eyeballs wants, and the single
-                    // address is what everything else does.
-                    if (options.all) return callback(null, vetted);
-                    callback(null, vetted[0]!.address, vetted[0]!.family);
-                },
-                (error: Error) => callback(error as NodeJS.ErrnoException, "", 0)
-            );
-        }
-    }
-});
+const vettedLookup: LookupFunction = (hostname, options, callback) => {
+    resolveName(hostname).then(
+        (addresses) => {
+            const vetted = vettedAddresses(hostname, addresses);
+            if (vetted instanceof Error) return callback(vetted, "", 0);
+            // Answered in the shape it was asked in. `all` is what a
+            // socket opening with happy eyeballs wants, and the single
+            // address is what everything else does.
+            if (options.all) return callback(null, vetted);
+            callback(null, vetted[0]!.address, vetted[0]!.family);
+        },
+        (error: Error) => callback(error as NodeJS.ErrnoException, "", 0)
+    );
+};
+
+const dispatcher = new Agent({ connect: { lookup: vettedLookup } });
 
 /**
  * A body to send with the request, for the callers that are not reading a page
@@ -343,6 +342,30 @@ export class RefusedAddressError extends Error {
     }
 }
 
+/** How a server with a certificate authority of its own is recognized, and how
+ *  it recognizes the caller. The certificate is always checked. */
+export interface ServerTls {
+    readonly ca?: string;
+    readonly cert?: string;
+    readonly key?: string;
+    readonly servername?: string;
+}
+
+/** One connection pool per identity, dropped with it. */
+const identities = new WeakMap<ServerTls, Agent>();
+
+function dispatcherFor(tls: ServerTls, allowPrivate: boolean): Agent {
+    const held = identities.get(tls);
+    if (held) return held;
+    const agent = new Agent({
+        // Idle sockets would otherwise outlive the few reads this is for.
+        keepAliveTimeout: 5_000,
+        connect: { ...tls, ...(allowPrivate ? {} : { lookup: vettedLookup }) }
+    });
+    identities.set(tls, agent);
+    return agent;
+}
+
 /**
  * A request to an address somebody configured rather than pasted: a calendar
  * server, a feed. Any method and body, one hop - the caller decides what a
@@ -356,7 +379,7 @@ export class RefusedAddressError extends Error {
 export async function configuredRequest(
     address: string,
     init: RequestInit & { timeoutMs?: number },
-    options: { allowPrivate: boolean }
+    options: { allowPrivate: boolean; tls?: ServerTls }
 ): Promise<Response> {
     const url = safeUrl(address, Number.POSITIVE_INFINITY);
     if (!url) throw new RefusedAddressError();
@@ -369,7 +392,11 @@ export async function configuredRequest(
         signal: rest.signal
             ? AbortSignal.any([rest.signal, AbortSignal.timeout(timeoutMs ?? 20_000)])
             : AbortSignal.timeout(timeoutMs ?? 20_000),
-        ...(options.allowPrivate ? {} : { dispatcher })
+        ...(options.tls
+            ? { dispatcher: dispatcherFor(options.tls, options.allowPrivate) }
+            : options.allowPrivate
+              ? {}
+              : { dispatcher })
     };
     // undici's Response is the platform's in every way a caller reads it; the
     // cast only reconciles the two packages' declarations of it.

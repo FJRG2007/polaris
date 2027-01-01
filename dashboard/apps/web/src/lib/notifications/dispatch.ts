@@ -110,6 +110,9 @@ export interface NotifyInput {
      * there cannot explain.
      */
     shelf?: { readonly orgId: string | null };
+    /** The Deploy project this is about, so a destination kept to some projects is
+     *  sent only theirs. Left out for an alert that is not about one. */
+    projectId?: string;
     /**
      * Write the bell row and nothing else the account's rule names (its email
      * and destinations). For a caller that was told exactly where to deliver,
@@ -263,7 +266,7 @@ async function record(input: {
 }
 
 /** The absolute link a webhook or an email points at. */
-async function absoluteHref(href: string | null | undefined): Promise<string | null> {
+export async function absoluteHref(href: string | null | undefined): Promise<string | null> {
     if (!href) return null;
     if (!href.startsWith("/")) return href;
     try {
@@ -354,8 +357,15 @@ async function deliverDestination(
         return outcome;
     }
 
-    if (!clearsMinLevel(level, destination.minLevel, critical)) {
-        const outcome: DeliveryOutcome = { status: "skipped", detail: QUIET_SEVERITY };
+    const elsewhere =
+        input.projectId !== undefined &&
+        destination.projectIds.length > 0 &&
+        !destination.projectIds.includes(input.projectId);
+    if (elsewhere || !clearsMinLevel(level, destination.minLevel, critical)) {
+        const outcome: DeliveryOutcome = {
+            status: "skipped",
+            detail: elsewhere ? OTHER_PROJECT : QUIET_SEVERITY
+        };
         await record({
             userId: input.userId,
             event: input.event,
@@ -425,6 +435,7 @@ async function deliverDestination(
 /** The delivery log's reasons for an alert held back on purpose. Matched back
  *  to the reader's words by delivery-words. */
 export const QUIET_SEVERITY = "Below the lowest severity set for this destination.";
+export const OTHER_PROJECT = "This destination is kept to other projects.";
 export const QUIET_HOURS = "Held back: it arrived during your quiet hours.";
 
 export const MUTED = "Held back: you muted it.";

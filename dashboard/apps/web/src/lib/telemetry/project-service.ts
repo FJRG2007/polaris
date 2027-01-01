@@ -13,6 +13,11 @@
  * the one failure nobody else is watching for.
  */
 
+import { forgetProjectAttachments } from "@/lib/telemetry/attachments";
+import { fingerprintRuleSchema, ownershipRuleSchema, readRules } from "@/lib/telemetry/grouping-rules";
+import type { FingerprintRule, OwnershipRule } from "@/lib/telemetry/grouping-rules";
+import { readFilters, type InboundFilters } from "@/lib/telemetry/inbound";
+import { forgetProjectSources } from "@/lib/telemetry/source-maps";
 import * as core from "@polaris/core";
 import { prisma } from "@polaris/db";
 import { polarisProjectIds } from "@/lib/deploy/managed-projects";
@@ -377,6 +382,10 @@ export interface IngestProject {
     readonly rules: core.ReporterRules;
     /** Present only when the project asks for a key. */
     readonly secretHash: string | null;
+    readonly fingerprintRules?: readonly FingerprintRule[];
+    readonly ownershipRules?: readonly OwnershipRule[];
+    readonly filters?: InboundFilters;
+    readonly monthlyQuota?: number | null;
 }
 
 /**
@@ -409,7 +418,11 @@ export async function projectForIngest(
             deniedUserAgents: true,
             requireSecret: true,
             secretHash: true,
-            secretTail: true
+            secretTail: true,
+            fingerprintRules: true,
+            ownershipRules: true,
+            inboundFilters: true,
+            monthlyQuota: true
         }
     });
     if (!project || !project.enabled || !sameDigest(project.publicKey, publicKey)) return null;
@@ -420,7 +433,11 @@ export async function projectForIngest(
         // A project that asks for a key and has none would refuse everything for
         // a reason nobody set: the switch means nothing until a key exists.
         rules: { ...rules, requireSecret: rules.requireSecret && rules.hasSecret },
-        secretHash: project.secretHash
+        secretHash: project.secretHash,
+        fingerprintRules: readRules(project.fingerprintRules, fingerprintRuleSchema),
+        ownershipRules: readRules(project.ownershipRules, ownershipRuleSchema),
+        filters: readFilters(project.inboundFilters),
+        monthlyQuota: project.monthlyQuota
     };
 }
 
@@ -645,5 +662,31 @@ export async function deleteProject(projectId: string): Promise<boolean> {
     });
     if (!project || project.system) return false;
     await prisma.telemetryProject.delete({ where: { id: projectId } });
+    await forgetProjectAttachments(projectId).catch(() => undefined);
+    await forgetProjectSources(projectId).catch((error: unknown) =>
+        console.error("polaris: could not remove a project's source maps:", error)
+    );
     return true;
+}
+
+export async function groupingColumns(projectId: string) {
+    return prisma.telemetryProject.findUnique({
+        where: { id: projectId },
+        select: { fingerprintRules: true, ownershipRules: true }
+    });
+}
+
+export async function setGroupingColumns(projectId: string, fingerprintRules: string, ownershipRules: string): Promise<void> {
+    await prisma.telemetryProject.update({ where: { id: projectId }, data: { fingerprintRules, ownershipRules } });
+}
+
+export async function inboundColumns(projectId: string) {
+    return prisma.telemetryProject.findUnique({
+        where: { id: projectId },
+        select: { inboundFilters: true, monthlyQuota: true }
+    });
+}
+
+export async function setInboundColumns(projectId: string, inboundFilters: string, monthlyQuota: number | null): Promise<void> {
+    await prisma.telemetryProject.update({ where: { id: projectId }, data: { inboundFilters, monthlyQuota } });
 }

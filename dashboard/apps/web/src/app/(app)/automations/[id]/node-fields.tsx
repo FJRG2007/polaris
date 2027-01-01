@@ -7,6 +7,7 @@
  * (`RefInput`, `RefTextarea`).
  */
 
+import { SilentChange } from "./history-controls";
 import Link from "next/link";
 import * as core from "@polaris/core";
 import { findApp } from "@/lib/apps/catalog";
@@ -22,7 +23,7 @@ import {
 import type { SecretSummary } from "@/lib/automations/secrets";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { AutomationDetail } from "@/lib/automations/service";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import {
     agentRepoOptionsAction,
     polarAgentOptionsAction,
@@ -224,6 +225,7 @@ function AppNodeFields({
     detail: AutomationDetail;
 }) {
     const t = useTranslations("automations");
+    const silently = useContext(SilentChange);
     const app = core.nodeTypeApp(node.type);
     const slot = app ? detail.appNodes?.[app] : undefined;
     const step = detail.appSteps?.find((one) => one.type === node.type);
@@ -232,7 +234,12 @@ function AppNodeFields({
     if (slot?.bundle) {
         return (
             <AppSlotView
-                slot={{ ...slot, props: { node, setConfig, disabled: !detail.canEdit } }}
+                // `silently`: a node's starting settings, filled in by its own
+                // fields, are not a step to undo.
+                slot={{
+                    ...slot,
+                    props: { node, setConfig, silently, disabled: !detail.canEdit }
+                }}
             />
         );
     }

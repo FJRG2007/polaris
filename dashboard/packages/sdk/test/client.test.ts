@@ -147,3 +147,48 @@ describe("createPolarisClient", () => {
         expect(calls).toBe(1);
     });
 });
+
+describe("a session's machine", () => {
+    const answer = { id: "e1", exitCode: null, stderr: "", stderrOffset: 0 };
+
+    it("runs a command to its end, putting its output together", async () => {
+        const asked: string[] = [];
+        const answers = [
+            { ...answer, running: true, stdout: "one\n", stdoutOffset: 4, more: false },
+            { ...answer, running: false, exitCode: 0, stdout: "two\n", stdoutOffset: 8, more: true },
+            { ...answer, running: false, exitCode: 0, stdout: "three\n", stdoutOffset: 14, more: false }
+        ];
+        const client = createPolarisClient({
+            baseUrl: "https://p.example.com",
+            token: "plk_x",
+            fetch: async (url, init) => {
+                asked.push(`${init?.method} ${new URL(String(url)).search}`);
+                return Response.json(answers[asked.length - 1]);
+            }
+        });
+        const done = await client.sessions.exec.finish(ID, { command: "make" });
+        expect(done).toMatchObject({ exitCode: 0, stdout: "one\ntwo\nthree\n" });
+        expect(asked).toEqual([
+            "POST ",
+            "GET ?stdout=4&stderr=0&waitSeconds=30",
+            "GET ?stdout=8&stderr=0&waitSeconds=0"
+        ]);
+    });
+
+    it("writes exactly the bytes given, at the path as named", async () => {
+        const buffer = new TextEncoder().encode("-hello-");
+        let sent: { url: URL; init: RequestInit } | null = null;
+        const client = createPolarisClient({
+            baseUrl: "https://p.example.com",
+            token: "plk_x",
+            fetch: async (url, init) => {
+                sent = { url: new URL(String(url)), init: init! };
+                return Response.json({ path: "/w/a b&c", size: 5 });
+            }
+        });
+        await client.sessions.files.write(ID, "a b&c", buffer.subarray(1, 6));
+        expect(sent!.url.searchParams.get("path")).toBe("a b&c");
+        expect(await new Response(sent!.init.body).text()).toBe("hello");
+        expect(new Headers(sent!.init.headers).get("content-type")).toBe("application/octet-stream");
+    });
+});

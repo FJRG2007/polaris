@@ -89,6 +89,11 @@ servers, Security scans, CRM and the network filter in Router.
 </picture>
 
 <picture>
+  <source media="(prefers-color-scheme: light)" srcset="../assets/media/router-filter-light-en-desktop.webp">
+  <img src="../assets/media/router-filter-dark-en-desktop.webp" alt="Router: the network filter">
+</picture>
+
+<picture>
   <source media="(prefers-color-scheme: light)" srcset="../assets/media/router-light-en-desktop.webp">
   <img src="../assets/media/router-dark-en-desktop.webp" alt="Router">
 </picture>

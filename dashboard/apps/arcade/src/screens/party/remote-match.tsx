@@ -8,6 +8,7 @@ import type { Failure } from "./api";
 import { Button, Skeleton } from "@polaris/ui";
 import { MatchBoard } from "./match-view";
 import { followMatch } from "./match-stream";
+import { applyInk, type InkOp } from "../../lib/party/draw/ink";
 import { Bubbles, ChatDock, type Room } from "./chat";
 import type { ChatMessage } from "../../lib/party/match-store";
 import { useMatchSounds } from "../kit/match-sounds";
@@ -27,7 +28,8 @@ export function RemoteMatch({
     onClosed,
     onTv,
     stacked,
-    solo
+    solo,
+    onOver
 }: {
     code: string;
     token: string;
@@ -38,6 +40,8 @@ export function RemoteMatch({
     stacked?: boolean;
     /** Against the computer alone: there is nobody to talk to. */
     solo?: boolean;
+    /** Told whether the match has ended, so leaving it can skip the question. */
+    onOver?: (over: boolean) => void;
 }) {
     const t = useArcadeT();
     const [view, setView] = useState<MatchView | null>(null);
@@ -47,6 +51,11 @@ export function RemoteMatch({
     const [lines, setLines] = useState<readonly ChatMessage[]>([]);
     /** Sent just now, for the bubbles over a TV. */
     const [fresh, setFresh] = useState<readonly ChatMessage[]>([]);
+    /** A drawing game's canvas, which arrives apart from the view. */
+    const [canvas, setCanvas] = useState<{ turn: number; ops: readonly InkOp[] }>({
+        turn: 0,
+        ops: []
+    });
 
     useEffect(() => {
         return followMatch(
@@ -57,6 +66,12 @@ export function RemoteMatch({
                     setView(next);
                 },
                 history: (messages) => setLines(messages),
+                canvas: (turn, ops) => setCanvas({ turn, ops }),
+                ink: (turn, change) =>
+                    setCanvas((held) => {
+                        const ops = held.turn === turn ? held.ops : [];
+                        return { turn, ops: applyInk(ops, change) ?? ops };
+                    }),
                 room: ({ guests, channelId }) => setRoom({ guests, channelId }),
                 chat: (message) => {
                     if ("text" in message)
@@ -74,6 +89,8 @@ export function RemoteMatch({
 
     useMatchSounds(view);
     useUnlockToasts(view?.phase === "over");
+    const over = view?.phase === "over";
+    useEffect(() => onOver?.(over), [over, onOver]);
 
     const say = async (action: Extract<Action, { type: "chat" | "react" }>) => {
         const answer = await call(`party/${code}/act`, "POST", { token, action });
@@ -84,7 +101,8 @@ export function RemoteMatch({
         setError(null);
         const answer = await call(`party/${code}/act`, "POST", { token, action });
         // A refused `next` only means the match had already moved on
-        if (!answer.ok && !(action.type === "next" && answer.error === "refused"))
+        const stale = action.type === "next" || action.type === "ink";
+        if (!answer.ok && !(stale && answer.error === "refused"))
             setError(answer.error);
         return answer.ok;
     };
@@ -102,6 +120,13 @@ export function RemoteMatch({
             </div>
         );
     if (!view) return <Skeleton aria-busy="true" className="mx-auto h-64 w-full max-w-md" />;
+    const { draw } = view;
+    const shown = draw
+        ? {
+              ...view,
+              draw: { ...draw, ops: canvas.turn === draw.turn ? canvas.ops : [] }
+          }
+        : view;
     return (
         <div className="flex w-full min-w-0 flex-1 flex-col gap-2">
             <div role="status" className="text-center text-sm text-muted-foreground">
@@ -112,7 +137,7 @@ export function RemoteMatch({
                 className={`flex w-full min-w-0 flex-1 flex-col gap-3 ${stacked ? "" : "xl:flex-row"}`}
             >
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
-                    <MatchBoard view={view} send={send} code={code} onTv={onTv} />
+                    <MatchBoard view={shown} send={send} code={code} onTv={onTv} />
                 </div>
                 {!onTv && !solo && !isAsking(view.kind) && (
                     <ChatDock
@@ -122,6 +147,8 @@ export function RemoteMatch({
                         fresh={fresh}
                         playerId={view.you.playerId}
                         say={view.you.playerId ? say : null}
+                        // A drawing game is played by typing: the chat stays open
+                        inline={view.kind === "draw"}
                     />
                 )}
             </div>

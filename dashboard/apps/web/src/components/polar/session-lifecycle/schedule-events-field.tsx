@@ -133,10 +133,10 @@ export function ScheduleEventsField({
                                     <label key={action} className="flex min-w-0 items-center gap-1.5">
                                         <ui.Checkbox
                                             checked={trigger.actions.includes(action)}
-                                            onCheckedChange={(on) =>
+                                            onChange={(event) =>
                                                 replace(index, {
                                                     ...trigger,
-                                                    actions: on
+                                                    actions: event.target.checked
                                                         ? [...trigger.actions, action]
                                                         : trigger.actions.filter((entry) => entry !== action)
                                                 })

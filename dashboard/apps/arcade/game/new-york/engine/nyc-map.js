@@ -461,13 +461,26 @@ function drawWaypoint(ctx, x, y, r) {
 
 const overlaps = (boxes, b) => boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
 
+// A teammate is a dot; the supply drop a square
+function drawMark(ctx, x, y, { color, drop }, size) {
+  ctx.fillStyle = color;
+  ctx.strokeStyle = '#000000';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  if (drop) ctx.rect(x - size, y - size, size * 2, size * 2);
+  else ctx.arc(x, y, size, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+}
+
 class NYCMapSystem {
-  constructor({ controllerManager, cameraSystem, remotePlayers, allBlocks = [], onToggle }) {
+  constructor({ controllerManager, cameraSystem, remotePlayers, allBlocks = [], markers = () => [], onToggle }) {
     this.controllerManager = controllerManager;
     this.remotePlayers = remotePlayers;
     this.cameraSystem = cameraSystem;
     this.allBlocks = allBlocks;
     this.onToggle = onToggle;
+    this.markers = markers;
 
     this.miniCanvas = document.getElementById('minimap-canvas');
     this.miniCtx = this.miniCanvas ? this.miniCanvas.getContext('2d') : null;
@@ -1094,6 +1107,12 @@ class NYCMapSystem {
       drawVehicle(ctx, toX(vehicle.x), toY(vehicle.z), vehicle.mode, 2.5);
     }
 
+    // The player's team and the supply drop, pinned to the rim when far
+    for (const mark of this.markers()) {
+      const pin = pinToRadar(toX(mark.x), toY(mark.z), Math.min(w, h) * 0.46);
+      drawMark(ctx, pin.x, pin.y, mark, 3.5);
+    }
+
     // The other players
     for (const other of this.remotePlayers?.list() ?? []) {
       const pin = pinToRadar(toX(other.x), toY(other.z), Math.min(w, h) * 0.46);
@@ -1178,6 +1197,8 @@ class NYCMapSystem {
     for (const vehicle of this.controllerManager.fleet?.markers(ent.position.x, ent.position.z, 260) ?? []) {
       drawVehicle(ctx, toX(vehicle.x), toY(vehicle.z), vehicle.mode, 3.5);
     }
+
+    for (const mark of this.markers()) drawMark(ctx, toX(mark.x), toY(mark.z), mark, 5);
 
     // The other players, with their names
     ctx.font = '600 12px "IBM Plex Sans", sans-serif';

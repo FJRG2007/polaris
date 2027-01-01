@@ -65,6 +65,9 @@ describe("the lifecycle screens", () => {
             enabled: true,
             notify: false,
             endedReason: null,
+            events: [],
+            extraRepoIds: [],
+            archiveEmpty: false,
             nextRunAt: null,
             lastRunAt: null,
             lastRun: null

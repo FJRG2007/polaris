@@ -17,6 +17,8 @@ const DASHBOARD = resolve(__dirname, "../../../..");
 
 /** Path from `dashboard/`, and why the browser's chooser stays there. */
 const ALLOWED: Record<string, string> = {
+    "apps/web/src/components/polar/knowledge/knowledge-page.tsx":
+        "one entry of a menu whose others add Drive folders, notes and pages by reference",
     "apps/web/src/components/file-picker/file-picker-dialog.tsx":
         "the picker itself: its 'this computer' tab is the browser's chooser",
     "apps/web/src/components/file-picker/camera-capture.tsx":

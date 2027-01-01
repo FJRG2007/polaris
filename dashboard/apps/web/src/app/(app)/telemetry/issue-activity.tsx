@@ -60,6 +60,10 @@ export function IssueActivity({
         switch (row.kind) {
             case "comment":
                 return <p className="whitespace-pre-wrap break-words text-sm">{row.body}</p>;
+            case "merged":
+                return t("activity.merged", { count: Number(row.body) || 1 });
+            case "unmerged":
+                return t("activity.unmerged", { title: row.body });
             case "status":
                 if (row.body === "regressed") return t("activity.regressed");
                 if (row.body === "unignored") return t("activity.unignored");

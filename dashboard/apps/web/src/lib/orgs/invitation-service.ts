@@ -496,7 +496,7 @@ async function roleExists(orgId: string, slug: string): Promise<boolean> {
  * refuses to let that person in at all. An emailed invitation being accepted is
  * left out the same way, by its own id.
  */
-async function assertRoom(
+export async function assertRoom(
     orgId: string,
     forUserId: string | null,
     exceptInviteId?: string
