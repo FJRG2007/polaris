@@ -21,7 +21,7 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { RelativeTime } from "@/components/relative-time";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import type { GatewayProfile, GatewayView, UrlTokenView } from "@/lib/polar/gateway/profiles";
+import type { GatewayView, UrlTokenView } from "@/lib/polar/gateway/profiles";
 import {
     Button,
     CopyButton,
