@@ -47,6 +47,9 @@ import { copyText, readClipboard } from "@/lib/context-menu/editing";
 import { usePolarOptional, type PolarServerBinding } from "@/components/polar/polar-state";
 import { FIND_HIGHLIGHT_LIMIT, TerminalFindBar, type TerminalSearch } from "./terminal-find-bar";
 import * as keys from "@/lib/terminal-keys";
+import { usePhone } from "@/components/use-phone";
+import * as phoneTerm from "@/lib/polar/phone/terminal";
+import { PhoneTerminalBar } from "@/components/terminal/phone-terminal-bar";
 
 /** What a transport gets from the terminal it feeds. */
 export interface TerminalSink {
@@ -88,6 +91,10 @@ export type TerminalTransport = (sink: TerminalSink) => () => void;
 interface LiveTerminal {
     term: Terminal;
     send: ((data: string) => void) | null;
+    /** Fits it again after the text size or width changed. */
+    resize: () => void;
+    /** The line being typed, as far as it can be followed. */
+    typed: string | null;
 }
 
 /** A right-click on the terminal: where, and what was selected at that moment. */
@@ -179,6 +186,26 @@ export function TerminalView({
     const coarse = useCoarsePointer();
     const { layout, change } = useTerminalLayout();
     const keysShown = !readOnly && (layout.keys ?? coarse);
+    const phone = usePhone();
+    const inset = useKeyboardInset();
+    const [prefs, setPrefs] = useState<phoneTerm.TerminalPrefs>(phoneTerm.NO_PREFS);
+    // What the mount effect reads, without opening the terminal again.
+    const prefsRef = useRef(prefs);
+    const phoneRef = useRef(phone);
+    phoneRef.current = phone;
+    /** Scrolled up: a button leads back to the newest line. */
+    const [above, setAbove] = useState(false);
+    const changePrefs = (change: Partial<phoneTerm.TerminalPrefs>): void => {
+        prefsRef.current = { ...prefsRef.current, ...change };
+        setPrefs(prefsRef.current);
+        phoneTerm.writePrefs(prefsRef.current);
+        live.current?.resize();
+    };
+    useEffect(() => {
+        prefsRef.current = phoneTerm.readPrefs();
+        setPrefs(prefsRef.current);
+        if (phone) live.current?.resize();
+    }, [phone]);
     const mountRef = useRef<HTMLDivElement>(null);
     const transportRef = useRef(transport);
     transportRef.current = transport;
@@ -218,8 +245,9 @@ export function TerminalView({
             const mount = mountRef.current;
             if (disposed || !mount) return;
 
+            if (phoneRef.current) prefsRef.current = phoneTerm.readPrefs();
             const term = new XTerm({
-                fontSize: 13,
+                fontSize: phoneRef.current ? prefsRef.current.font : 13,
                 cursorBlink: !readOnly,
                 disableStdin: readOnly,
                 scrollback: 5000,
@@ -243,7 +271,16 @@ export function TerminalView({
             drawOnGpu(term, WebglAddon);
             const refit = (): void => {
                 try {
+                    const mine = phoneRef.current ? prefsRef.current : null;
+                    if (mine && term.options.fontSize !== mine.font) term.options.fontSize = mine.font;
+                    mount.style.width = "";
                     fit.fit();
+                    // 80 columns kept: drawn wider than the screen and panned.
+                    if (mine?.wide && term.cols < phoneTerm.WIDE_COLS) {
+                        const cell = mount.clientWidth / term.cols;
+                        mount.style.width = `${Math.ceil(cell * phoneTerm.WIDE_COLS + 16)}px`;
+                        fit.fit();
+                    }
                 } catch {
                     // Not laid out yet (a hidden tab): the next resize fits it.
                 }
@@ -274,7 +311,35 @@ export function TerminalView({
                 return false;
             });
 
-            const current: LiveTerminal = { term, send: null };
+            const current: LiveTerminal = { term, send: null, resize: refit, typed: "" };
+            // On a phone what is sent is kept for the history, unless the
+            // screen never showed it (a password).
+            const follow = (data: string): void => {
+                if (!phoneRef.current) return;
+                const next = phoneTerm.typedLine(current.typed, data);
+                current.typed = next.line;
+                for (const command of next.sent) {
+                    const history = phoneTerm.remember(
+                        prefsRef.current.history,
+                        command,
+                        bufferLines(term).slice(-6).join("\n")
+                    );
+                    prefsRef.current = { ...prefsRef.current, history };
+                    setPrefs(prefsRef.current);
+                    phoneTerm.writePrefs(prefsRef.current);
+                }
+            };
+            const scrolled = (): void => {
+                const buffer = term.buffer.active;
+                setAbove(buffer.viewportY < buffer.baseY);
+            };
+            const renders = term.onRender?.(scrolled);
+            mount.addEventListener("scroll", scrolled, true);
+            undo.push(() => {
+                renders?.dispose();
+                mount.removeEventListener("scroll", scrolled, true);
+                setAbove(false);
+            });
             live.current = current;
             undo.push(() => {
                 live.current = null;
@@ -282,6 +347,7 @@ export function TerminalView({
             const onData = term.onData((typed) => {
                 const send = current.send;
                 if (!send) return;
+                follow(typed);
                 const { ctrl, alt } = heldRef.current;
                 if (!ctrl && !alt) return send(typed);
                 release();
@@ -296,6 +362,8 @@ export function TerminalView({
                 frame = requestAnimationFrame(refit);
             });
             observer.observe(mount);
+            // A mount held at 80 columns no longer follows its box by itself.
+            if (mount.parentElement) observer.observe(mount.parentElement);
             undo.push(() => {
                 cancelAnimationFrame(frame);
                 observer.disconnect();
@@ -350,6 +418,21 @@ export function TerminalView({
         focus();
     };
 
+    const pressKey = (barKey: keys.BarKey): void => {
+        if (barKey === "ctrl" || barKey === "alt") {
+            heldRef.current = { ...heldRef.current, [barKey]: !heldRef.current[barKey] };
+            setHeld(heldRef.current);
+        } else {
+            const { ctrl, alt } = heldRef.current;
+            const data = keys.barKeySequence(barKey, ctrl, alt);
+            const current = live.current;
+            if (current) current.typed = phoneTerm.typedLine(current.typed, data).line;
+            current?.send?.(data);
+            release();
+        }
+        focus();
+    };
+
     const askPolar = (selection: string): void => {
         if (!polar?.allowed) return;
         const current = live.current;
@@ -382,6 +465,7 @@ export function TerminalView({
                     {polar?.allowed ? (
                         <Button
                             size="icon-xs"
+                        className={phone ? "size-11" : undefined}
                             variant="ghost"
                             aria-label={t("terminal.toolbar.askPolar")}
                             title={t("terminal.toolbar.askPolar")}
@@ -393,6 +477,7 @@ export function TerminalView({
                     {coarse && !readOnly ? (
                         <Button
                             size="icon-xs"
+                        className={phone ? "size-11" : undefined}
                             variant="ghost"
                             aria-label={t("terminal.toolbar.typeHere")}
                             title={t("terminal.toolbar.typeHere")}
@@ -403,6 +488,7 @@ export function TerminalView({
                     ) : null}
                     <Button
                         size="icon-xs"
+                        className={phone ? "size-11" : undefined}
                         variant="ghost"
                         aria-pressed={finding}
                         aria-label={t("terminal.toolbar.find")}
@@ -414,6 +500,7 @@ export function TerminalView({
                     {readOnly ? null : (
                         <Button
                             size="icon-xs"
+                        className={phone ? "size-11" : undefined}
                             variant="ghost"
                             aria-pressed={keysShown}
                             aria-label={t(keysShown ? "terminal.toolbar.hideKeys" : "terminal.toolbar.showKeys")}
@@ -433,7 +520,7 @@ export function TerminalView({
                 than its box - drawn over xterm's scrollbar, which then took the
                 wheel but could not be dragged. */}
             <div
-                className={`${fill ? "min-h-40 flex-1" : height} w-full min-w-0 overflow-hidden rounded-md bg-[#0b0e14] p-2`}
+                className={`${fill ? "min-h-40 flex-1" : height} w-full min-w-0 ${phone && prefs.wide ? "overflow-x-auto overflow-y-hidden overscroll-x-contain" : "overflow-hidden"} rounded-md bg-[#0b0e14] p-2`}
                 onContextMenu={(event) => {
                     // The terminal's own menu: Polaris's global one would see
                     // only xterm's hidden input, when the click landed on it.
@@ -514,22 +601,36 @@ export function TerminalView({
                     </DropdownMenuContent>
                 ) : null}
             </DropdownMenu>
-            {keysShown ? (
-                <KeyBar
-                    held={held}
-                    onKey={(barKey) => {
-                        if (barKey === "ctrl" || barKey === "alt") {
-                            heldRef.current = { ...heldRef.current, [barKey]: !heldRef.current[barKey] };
-                            setHeld(heldRef.current);
-                        } else {
-                            const { ctrl, alt } = heldRef.current;
-                            live.current?.send?.(keys.barKeySequence(barKey, ctrl, alt));
-                            release();
-                        }
+            {!keysShown ? null : phone ? (
+                <PhoneTerminalBar
+                    inset={inset}
+                    above={above}
+                    onBottom={() => {
+                        live.current?.term.scrollToBottom();
+                        setAbove(false);
+                    }}
+                    ctrl={held.ctrl}
+                    prefs={prefs}
+                    onPrefs={changePrefs}
+                    onKey={pressKey}
+                    onType={(data) => {
+                        // Through xterm, so a held Ctrl and the history see it.
+                        live.current?.term.input(data);
                         focus();
                     }}
+                    onPaste={() => void pasteFromMenu()}
+                    screenText={() => {
+                        const term = live.current?.term;
+                        if (!term) return "";
+                        return (
+                            keys.terminalExcerpt(bufferLines(term), term.getSelection(), SELECTION_QUOTE_MAX)?.text ?? ""
+                        );
+                    }}
+                    onCopy={(text) => void copySelection(text)}
                 />
-            ) : null}
+            ) : (
+                <KeyBar held={held} inset={inset} onKey={pressKey} />
+            )}
             {children}
         </div>
     );
@@ -564,9 +665,16 @@ function useKeyboardInset(): number {
  * the way Termius and Blink do it. A press never takes the focus, so the
  * keyboard stays where it is.
  */
-function KeyBar({ held, onKey }: { held: { ctrl: boolean; alt: boolean }; onKey: (key: keys.BarKey) => void }) {
+function KeyBar({
+    held,
+    inset,
+    onKey
+}: {
+    held: { ctrl: boolean; alt: boolean };
+    inset: number;
+    onKey: (key: keys.BarKey) => void;
+}) {
     const t = useTranslations("common");
-    const inset = useKeyboardInset();
     return (
         <div
             role="toolbar"

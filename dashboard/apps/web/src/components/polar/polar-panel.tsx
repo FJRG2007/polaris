@@ -13,6 +13,7 @@
  * one by one when the turn ends - stopping a turn keeps them.
  */
 
+import { keptFetch } from "@/lib/polar/phone/kept";
 import { readProblems, type SourceProblem } from "@/lib/polar/source-problems";
 import { CHAT_MODEL_PARAM, modelFromAddress } from "@/lib/polar/chat-link";
 import * as serverCommand from "@/lib/polar/server-command";
@@ -1435,7 +1436,7 @@ export function PolarChat({
         restoring = false
     ): Promise<"gone" | "failed" | undefined> => {
         setCodeTask(null);
-        const response = await fetch(`/api/polar/threads/${id}`).catch(() => null);
+        const response = await keptFetch(`/api/polar/threads/${id}`).catch(() => null);
         // A remembered chat that was deleted, or belongs to another account.
         if (response?.status === 404) {
             forgetThread(threadKey, id);

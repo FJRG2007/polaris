@@ -2752,7 +2752,15 @@
                 "late": "Pull request #{number} isn't merged: it wasn't ready after a day."
             }
         },
-        "sentBy": "From {title}"
+        "sentBy": "From {title}",
+        "offline": {
+            "waiting": "Waiting for the network",
+            "failed": "It was not sent.",
+            "retry": "Send again",
+            "discard": "Discard",
+            "unreadable": "It could not be sent.",
+            "unsure": "It may already have been sent. Check the conversation before sending it again."
+        }
     },
     "compare": {
         "open": "Ask several models",
@@ -7057,6 +7065,107 @@
             "web": "Only public web addresses can be read.",
             "load": "Could not load.",
             "failed": "That did not work. Try again."
+        }
+    },
+    "phone": {
+        "tabs": {
+            "feed": "Feed",
+            "chats": "Chats",
+            "code": "Code",
+            "agents": "Agents",
+            "more": "More"
+        },
+        "bar": "Polar sections",
+        "needsYou": "Needs you",
+        "failed": "Failed",
+        "working": "Working",
+        "done": "Done",
+        "away": "Snoozed and set aside",
+        "quiet": "Nothing needs you right now.",
+        "start": "Start something",
+        "actionsFor": "Actions for {title}",
+        "open": "Open",
+        "undo": "Undo",
+        "archived": "Archived",
+        "setAside": "Set aside",
+        "setAsideDone": "Set aside",
+        "bringBack": "Bring back",
+        "woke": "Woke from snooze",
+        "save": "Save",
+        "snooze": {
+            "title": "Snooze",
+            "done": "Snoozed",
+            "hour": "In one hour",
+            "evening": "This evening",
+            "tomorrow": "Tomorrow morning",
+            "week": "Next week",
+            "day": "Day",
+            "time": "Time",
+            "confirm": "Snooze until then"
+        },
+        "more": {
+            "title": "More options",
+            "sessions": "Sessions",
+            "board": "Board",
+            "scheduled": "Scheduled",
+            "reviews": "Reviews",
+            "artifacts": "Artifacts",
+            "settings": "Polar settings",
+            "home": "Polaris home"
+        },
+        "back": "Back to the list",
+        "switchTabs": "{title}. Switch between {count} tabs",
+        "tabCount": "{count, plural, one {# tab} other {# tabs}}",
+        "moreActions": "More actions",
+        "newTab": "New tab",
+        "closeTab": "Close tab",
+        "closeSwitcher": "Close the list",
+        "closeNamed": "Close {title}",
+        "other": "Everything else",
+        "git": {
+            "discarded": "Changes discarded.",
+            "undo": "Undo",
+            "restored": "Put back.",
+            "committed": "Committed",
+            "more": "Show more files"
+        },
+        "diff": {
+            "list": "Back to the files",
+            "position": "{at} of {total}",
+            "revert": "Revert file",
+            "revertTitle": "Revert this file?",
+            "revertBody": "{path} goes back to how the branch started. This cannot be undone.",
+            "revertFailed": "The file could not be reverted.",
+            "reverted": "Reverted.",
+            "previousFile": "Previous file",
+            "nextFile": "Next file",
+            "previousChange": "Previous change",
+            "nextChange": "Next change",
+            "noteOn": "Note on line {line}",
+            "note": "What should change here?",
+            "saveNote": "Add note",
+            "removeNote": "Remove note",
+            "send": "{count, plural, one {Send # note to the agent} other {Send # notes to the agent}}",
+            "sent": "Sent to the agent.",
+            "none": {
+                "failed": "The diff could not be read.",
+                "large": "This diff is too large to show.",
+                "binary": "A binary file: there are no lines to show.",
+                "gone": "This file no longer differs.",
+                "nocheckout": "The session has no files yet.",
+                "nobase": "There is nothing to compare with yet."
+            }
+        },
+        "files": {
+            "back": "Files",
+            "add": "New",
+            "inText": "Search inside files",
+            "folder": "Folder",
+            "up": "Up one folder",
+            "searching": "Searching...",
+            "typeMore": "Type at least two letters.",
+            "actionsFor": "Actions for {name}",
+            "done": "Save name"
         }
     }
 }

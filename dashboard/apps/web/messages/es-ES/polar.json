@@ -2752,7 +2752,15 @@
                 "late": "Pull request #{number} sin fusionar: no estaba listo tras un día."
             }
         },
-        "sentBy": "De {title}"
+        "sentBy": "De {title}",
+        "offline": {
+            "waiting": "Esperando red",
+            "failed": "No se ha enviado.",
+            "retry": "Reenviar",
+            "discard": "Descartar",
+            "unreadable": "No se pudo enviar.",
+            "unsure": "Quizá ya se envió. Mira la conversación antes de repetirlo."
+        }
     },
     "compare": {
         "open": "Preguntar a varios",
@@ -7057,6 +7065,107 @@
             "web": "Solo se pueden leer direcciones web públicas.",
             "load": "No se pudo cargar.",
             "failed": "No ha funcionado. Inténtalo de nuevo."
+        }
+    },
+    "phone": {
+        "tabs": {
+            "feed": "Inicio",
+            "chats": "Chats",
+            "code": "Código",
+            "agents": "Agentes",
+            "more": "Más"
+        },
+        "bar": "Secciones de Polar",
+        "needsYou": "Te esperan",
+        "failed": "Con error",
+        "working": "En curso",
+        "done": "Hecho",
+        "away": "Pospuesto y apartado",
+        "quiet": "Ahora nada te espera.",
+        "start": "Empezar algo",
+        "actionsFor": "Acciones de {title}",
+        "open": "Abrir",
+        "undo": "Anular",
+        "archived": "Archivado",
+        "setAside": "Apartar",
+        "setAsideDone": "Apartado",
+        "bringBack": "Recuperar",
+        "woke": "Vuelve de posponer",
+        "save": "Guardar",
+        "snooze": {
+            "title": "Posponer",
+            "done": "Pospuesto",
+            "hour": "En una hora",
+            "evening": "Esta tarde",
+            "tomorrow": "Mañana por la mañana",
+            "week": "El lunes",
+            "day": "Día",
+            "time": "Hora",
+            "confirm": "Posponer hasta ahí"
+        },
+        "more": {
+            "title": "Más opciones",
+            "sessions": "Sesiones",
+            "board": "Tablero",
+            "scheduled": "Programadas",
+            "reviews": "Revisiones",
+            "artifacts": "Artefactos",
+            "settings": "Ajustes de Polar",
+            "home": "Ir a Polaris"
+        },
+        "back": "Volver a la lista",
+        "switchTabs": "{title}. Cambiar entre {count} pestañas",
+        "tabCount": "{count, plural, one {# pestaña} other {# pestañas}}",
+        "moreActions": "Más acciones",
+        "newTab": "Abrir otra",
+        "closeTab": "Cerrar esta",
+        "closeSwitcher": "Cerrar la lista",
+        "closeNamed": "Cerrar {title}",
+        "other": "Lo demás",
+        "git": {
+            "discarded": "Cambios descartados.",
+            "undo": "Anular",
+            "restored": "Restaurado.",
+            "committed": "Confirmados",
+            "more": "Ver más archivos"
+        },
+        "diff": {
+            "list": "Volver a los archivos",
+            "position": "{at} de {total}",
+            "revert": "Revertir",
+            "revertTitle": "¿Revertir este archivo?",
+            "revertBody": "{path} vuelve a como empezó la rama. No se puede deshacer.",
+            "revertFailed": "No se pudo revertir el archivo.",
+            "reverted": "Revertido.",
+            "previousFile": "Archivo anterior",
+            "nextFile": "Sig. archivo",
+            "previousChange": "Cambio anterior",
+            "nextChange": "Sig. cambio",
+            "noteOn": "Nota en la línea {line}",
+            "note": "¿Qué habría que cambiar aquí?",
+            "saveNote": "Añadir nota",
+            "removeNote": "Quitar nota",
+            "send": "{count, plural, one {Enviar # nota al agente} other {Enviar # notas al agente}}",
+            "sent": "Enviado al agente.",
+            "none": {
+                "failed": "No se pudo leer la comparación.",
+                "large": "La comparación es demasiado grande.",
+                "binary": "Archivo binario: no hay líneas que mostrar.",
+                "gone": "Este archivo ya no tiene cambios.",
+                "nocheckout": "La sesión aún no tiene archivos.",
+                "nobase": "Aún no hay con qué comparar."
+            }
+        },
+        "files": {
+            "back": "Archivos",
+            "add": "Nuevo",
+            "inText": "Buscar en el texto",
+            "folder": "Carpeta",
+            "up": "Subir",
+            "searching": "Buscando...",
+            "typeMore": "Escribe al menos dos letras.",
+            "actionsFor": "Acciones de {name}",
+            "done": "Guardar"
         }
     }
 }

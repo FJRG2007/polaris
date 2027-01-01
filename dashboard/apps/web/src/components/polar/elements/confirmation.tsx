@@ -226,7 +226,7 @@ export function Confirmation({
                     : undefined
             }
             className={cn(
-                "w-full space-y-2 rounded-lg border border-border bg-card p-3 text-sm",
+                "w-full space-y-2 rounded-lg border border-border bg-card p-3 text-sm max-sm:[&_button]:min-h-11",
                 className
             )}
         >

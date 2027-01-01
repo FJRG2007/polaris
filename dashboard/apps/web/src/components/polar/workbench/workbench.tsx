@@ -9,6 +9,15 @@
 
 import * as ui from "@polaris/ui";
 import { useLayout } from "./use-layout";
+import { usePhone } from "@/components/use-phone";
+import { PhoneHome } from "@/components/polar/phone/home";
+import { markOf, type ItemMark } from "@/lib/polar/phone/marks";
+import { usePhoneActions } from "@/components/polar/phone/actions";
+import { OwnBottomTabs } from "@/components/phone-tabs-owner";
+import { buildFeed, feedItems, type FeedItem } from "@/lib/polar/phone/feed";
+import { usePhoneScreen, useWakingClock } from "@/components/polar/phone/use-screen";
+import { currentMarks, saveMarks, useMarks, useMarksRead } from "@/components/polar/phone/use-marks";
+import { PhoneSessionHeader, useKeyboardInset, useTabSwipe } from "@/components/polar/phone/session";
 import { neighborSession, useCodeKeys } from "@/components/polar/polar-code-keys";
 import { TabContent } from "./tab-content";
 import { StatusBar, StepButtons, useSteps, WorkbenchRail } from "./chrome";
@@ -70,9 +79,8 @@ import {
 const DOCK_KEY = "polar.bench.dock";
 const DOCK_WIDTH_KEY = "polar.bench.dockWidth";
 const SIDE_WIDTH_KEY = "polar.bench.sideWidth";
+/** Where unseen sessions were kept before they followed the person. */
 const UNREAD_KEY = "polar.bench.unread";
-/** Most sessions remembered as unseen. */
-const UNREAD_MOST = 200;
 const SIDE = { first: 280, min: 220, max: 500 };
 const DOCK = { first: 350, min: 220, max: 720 };
 /** Tabs looked at lately that stay running behind the ones on screen, so going
@@ -113,6 +121,9 @@ export function PolarWorkbench({
 }) {
     const t = useTranslations("polar");
     const wide = useWide();
+    const phone = usePhone();
+    const screen = usePhoneScreen();
+    const keyboard = useKeyboardInset();
     const [layout, setLayout] = useLayout(readWarmLayout() ?? first, saves);
     const { change, unsaved, leaving, settle } = useUnsavedGuard(layout, setLayout);
     const root = useRef<HTMLDivElement>(null);
@@ -184,7 +195,9 @@ export function PolarWorkbench({
     const focusedGroup = layout.groups.find((group) => group.id === layout.focused)!;
     const focusedTab = focusedGroup.tabs.find((tab) => tab.id === focusedGroup.active) ?? null;
     const shownGroups = wide ? layout.groups : [focusedGroup];
-    const visible = new Set(shownGroups.flatMap((group) => group.active ?? []));
+    // On a phone's lists no tab is on screen, so none counts as looked at.
+    const listed = phone && !screen.viewing;
+    const visible = new Set(listed ? [] : shownGroups.flatMap((group) => group.active ?? []));
     const visited = useRef(new Set<string>());
     visible.forEach((tab) => visited.current.add(tab));
     const warm = new Set(
@@ -198,49 +211,74 @@ export function PolarWorkbench({
 
     // A session that stopped working while nobody was looking at it.
     const rows = code.history.rows;
-    const [unread, setUnread] = useState<ReadonlySet<string>>(new Set());
-    // Kept across reloads: what ended unseen is still unseen.
-    const readUnread = useRef(false);
+    const marks = useMarks();
+    const marksRead = useMarksRead();
+    const unread = useMemo<ReadonlySet<string>>(
+        () =>
+            new Set(
+                Object.values(marks).flatMap((mark) =>
+                    mark.kind === "session" && mark.unread ? [mark.id] : []
+                )
+            ),
+        [marks]
+    );
+    const markUnread = useCallback(
+        (ids: readonly string[], on: boolean) =>
+            void saveMarks(
+                ids
+                    .map((id) => markOf(currentMarks(), "session", id))
+                    .filter((mark) => mark.unread !== on)
+                    .map((mark) => ({ ...mark, unread: on }))
+            ),
+        []
+    );
     useEffect(() => {
-        if (!readUnread.current) {
-            readUnread.current = true;
-            const kept = (readStored(UNREAD_KEY) ?? "").split(",").filter(Boolean);
-            if (kept.length > 0) setUnread((now) => new Set([...kept, ...now]));
-            return;
-        }
-        writeStored(UNREAD_KEY, [...unread].slice(-UNREAD_MOST).join(","));
-    }, [unread]);
-    const markUnread = (ids: readonly string[], on: boolean) =>
-        setUnread((now) => {
-            const next = new Set(now);
-            for (const id of ids) {
-                if (on) next.add(id);
-                else next.delete(id);
-            }
-            return next;
-        });
+        const kept = (readStored(UNREAD_KEY) ?? "").split(",").filter(Boolean);
+        if (kept.length === 0) return;
+        writeStored(UNREAD_KEY, "");
+        markUnread(kept, true);
+    }, [markUnread]);
     const before = useRef(new Map<string, string>());
     const looking = [...visible]
         .map((tab) => sessionOf(bench.findTab(layout, tab)?.tab ?? null))
         .filter((id): id is string => id !== null);
     const lookingKey = looking.sort().join(",");
     useEffect(() => {
-        const seen = new Set(lookingKey.split(","));
+        const seen = new Set(lookingKey.split(",").filter(Boolean));
         const ended = (rows ?? []).filter((row) => {
             const was = before.current.get(row.id);
             before.current.set(row.id, row.state);
             return (was === "working" || was === "starting") && row.state === "idle";
         });
-        setUnread((now) => {
-            const next = new Set([...now].filter((id) => !seen.has(id)));
-            for (const row of ended) if (!seen.has(row.id)) next.add(row.id);
-            return next.size === now.size && [...next].every((id) => now.has(id)) ? now : next;
-        });
+        markUnread([...seen], false);
+        markUnread(ended.filter((row) => !seen.has(row.id)).map((row) => row.id), true);
     }, [rows, lookingKey]);
 
+    // Opening a chat or session is seeing it: its mark and its snooze are over.
+    const chats = [...visible].flatMap((id) => {
+        const target = bench.findTab(layout, id)?.tab.target;
+        return target?.kind === "chat" ? [target.threadId] : [];
+    });
+    const seenKey = [...chats.map((id) => `chat:${id}`), ...looking.map((id) => `session:${id}`)]
+        .sort()
+        .join(",");
+    useEffect(() => {
+        const over = seenKey.split(",").flatMap((key): ItemMark[] => {
+            const mark = currentMarks()[key];
+            if (!mark) return [];
+            const woke = mark.snoozedUntil !== null && Date.parse(mark.snoozedUntil) <= Date.now();
+            return woke || mark.unread
+                ? [{ ...mark, unread: false, snoozedUntil: woke ? null : mark.snoozedUntil }]
+                : [];
+        });
+        void saveMarks(over);
+    }, [seenKey, marksRead]);
+
     // Opening things.
+    const { show } = screen;
     const open = useCallback<PolarPane["open"]>(
-        (target, options = {}) =>
+        (target, options = {}) => {
+            show();
             change((now) => {
                 const there = bench.findTarget(now, target);
                 if (there) return bench.activate(now, there.tab.id);
@@ -253,11 +291,13 @@ export function PolarWorkbench({
                 return next
                     ? bench.openTab(now, target, { title: options.title, group: next })
                     : bench.splitWith(now, now.focused, "right", { target, title: options.title });
-            }),
-        [change]
+            });
+        },
+        [change, show]
     );
     const fromList: OpenFromList = (target, how) => {
         setDrawer(false);
+        show();
         if (how.beside && wide) return open(target, { title: how.title, beside: true });
         change((now) => bench.openTab(now, target, { title: how.title, preview: how.preview }));
     };
@@ -273,6 +313,7 @@ export function PolarWorkbench({
         repo: string | null = null
     ) => {
         setDrawer(false);
+        show();
         change((now) => {
             // An untouched new one is used before another is added.
             const found =
@@ -311,6 +352,7 @@ export function PolarWorkbench({
             mode: session ? "code" : "chat",
             projectId: fresh && fresh !== "1" ? fresh : null
         };
+        show();
         change((now) => {
             const next = bench.openTab(now, target, { again: true });
             const tab = next.recent[0];
@@ -517,11 +559,93 @@ export function PolarWorkbench({
             onHome={() => showSide(true)}
         />
     );
+    // The phone's feed and the header over an open tab.
+    const now = useWakingClock(Object.values(marks).map((mark) => mark.snoozedUntil));
+    const items = phone
+        ? feedItems({ sessions: rows ?? [], chats: sidebar.rows ?? [], runs, marks, now })
+        : [];
+    const openItem = (item: FeedItem) =>
+        fromList(
+            item.kind === "chat"
+                ? { kind: "chat", threadId: item.id }
+                : { kind: "session", sessionId: item.id },
+            { title: item.title }
+        );
+    const phoneActions = usePhoneActions({
+        history: shared,
+        sidebar,
+        canManage: codeOpen,
+        refreshCode: code.refresh,
+        open: openItem
+    });
+    const tabs = phone
+        ? layout.groups.flatMap((group) => group.tabs.map((tab) => ({ id: tab.id, face: faceOf(tab) })))
+        : [];
+    const swipe = useTabSwipe((by) => {
+        const at = tabs.findIndex((tab) => tab.id === focusedTab?.id);
+        const next = tabs[at + by];
+        if (at >= 0 && next) change((now) => bench.activate(now, next.id));
+    });
+    const phoneSlot = useCallback(
+        (slot: HTMLElement | null) => onSlot(layout.focused, slot),
+        [onSlot, layout.focused]
+    );
+    const current = items.find((item) =>
+        item.kind === "chat"
+            ? focusedTab?.target.kind === "chat" && focusedTab.target.threadId === item.id
+            : item.id === session
+    );
     const sideShown = wide && !sideHidden;
     const dockShown = wide && dock !== null;
 
     return (
-        <div ref={root} className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-muted">
+        <div
+            ref={root}
+            style={phone && keyboard ? { paddingBottom: keyboard } : undefined}
+            className={ui.cn(
+                "flex h-full min-h-0 min-w-0 flex-1 flex-col bg-muted",
+                phone && screen.viewing && !keyboard && "pb-[var(--safe-bottom,0px)]"
+            )}
+        >
+            {phone ? <OwnBottomTabs /> : null}
+            {phone ? phoneActions.overlays : null}
+            {listed ? (
+                <PhoneHome
+                    list={screen.list}
+                    onList={screen.setList}
+                    feed={buildFeed(items)}
+                    items={items}
+                    loading={rows === null || sidebar.rows === null}
+                    codeShown={code.access !== null && code.access !== "none"}
+                    codeOpen={codeOpen}
+                    agents={
+                        screen.list === "agents" ? <BenchAgents current={null} onOpen={fromList} /> : null
+                    }
+                    moreSessions={code.history.more}
+                    moreChats={sidebar.hasMore("recent")}
+                    onMoreSessions={code.history.loadMore}
+                    onMoreChats={() => sidebar.loadMore("recent")}
+                    onSearch={() => setDrawer(true)}
+                    onNew={(mode) => startNew(mode)}
+                    actions={phoneActions}
+                />
+            ) : phone ? (
+                <PhoneSessionHeader
+                    face={focusedTab ? faceOf(focusedTab) : null}
+                    tabs={tabs}
+                    active={focusedTab?.id ?? null}
+                    session={session !== null && codeOpen}
+                    slot={phoneSlot}
+                    onBack={screen.back}
+                    onTab={(id) => change((now) => bench.activate(now, id))}
+                    onClose={(id) => change((now) => bench.closeTabs(now, [id]))}
+                    onNew={() => startNew("chat")}
+                    onView={(view) => {
+                        if (session) open({ kind: "view", view, sessionId: session });
+                    }}
+                    onActions={current ? () => phoneActions.handlers.more(current) : null}
+                />
+            ) : null}
             <UnsavedDialog leaving={leaving} settle={settle} />
             <WorkbenchPalette
                 open={palette}
@@ -532,7 +656,7 @@ export function PolarWorkbench({
                     fromList(target, { title: target.kind === "file" ? "" : title, beside })
                 }
             />
-            <div className="relative flex min-h-0 min-w-0 flex-1">
+            <div className={ui.cn("relative flex min-h-0 min-w-0 flex-1", listed && "hidden")}>
             {wide ? rail : null}
             {sideShown ? (
                 <>
@@ -582,6 +706,7 @@ export function PolarWorkbench({
             ) : null}
 
             <main
+                {...(phone ? swipe : {})}
                 className={ui.cn(
                     "relative min-h-0 min-w-0 flex-1 overflow-hidden bg-card",
                     // One card on the frame, rounded where the frame shows.
@@ -607,7 +732,7 @@ export function PolarWorkbench({
                             }}
                             className="pointer-events-none absolute flex flex-col overflow-hidden [&>*]:pointer-events-auto"
                         >
-                            <TabStrip
+                            {phone ? null : <TabStrip
                                 layout={layout}
                                 group={group}
                                 faceOf={faceOf}
@@ -643,7 +768,7 @@ export function PolarWorkbench({
                                         </button>
                                     ) : null
                                 }
-                            />
+                            />}
                             <div
                                 data-pane-body={group.id}
                                 className="relative min-h-0 flex-1"
@@ -687,6 +812,7 @@ export function PolarWorkbench({
                             rect={shown ? rect : null}
                             focused={shown && group === layout.focused}
                             slot={slots[group] ?? null}
+                            bare={phone}
                             sidebar={sidebar}
                             access={code.access}
                             history={shared}
@@ -789,6 +915,7 @@ function TabFrame({
     rect,
     focused,
     slot,
+    bare,
     sidebar,
     access,
     history,
@@ -799,6 +926,8 @@ function TabFrame({
     userName
 }: Omit<PolarPane, "visible" | "become"> & {
     group: string;
+    /** No strip of tabs above it. */
+    bare: boolean;
     rect: bench.GroupRect | null;
     change: (step: (layout: bench.WorkbenchLayout) => bench.WorkbenchLayout) => void;
     userName: string | null;
@@ -844,7 +973,8 @@ function TabFrame({
                     : undefined
             }
             className={ui.cn(
-                "absolute min-h-0 min-w-0 overflow-hidden bg-card [--strip:36px] [@media(pointer:coarse)]:[--strip:48px]",
+                "absolute min-h-0 min-w-0 overflow-hidden bg-card",
+                bare ? "[--strip:0px]" : "[--strip:36px] [@media(pointer:coarse)]:[--strip:48px]",
                 visible && "flex"
             )}
         >
