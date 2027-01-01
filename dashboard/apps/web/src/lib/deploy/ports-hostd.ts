@@ -48,6 +48,15 @@ function refuseFilesHere(spec: ComposeSpec): void {
         throw new Error(SERVICE_FILES_UNSUPPORTED);
 }
 
+/** Why a service with a read-only filesystem did not start here. */
+export const HARDENING_UNSUPPORTED =
+    "this machine's Polaris service cannot keep a service's files read-only yet - update Polaris from Settings, then deploy again";
+
+function refuseReadOnlyHere(spec: ComposeSpec): void {
+    if (getCapabilities().hardening) return;
+    if (spec.services.some((service) => service.readOnly)) throw new Error(HARDENING_UNSUPPORTED);
+}
+
 /** How long a command known to be long may stay silent: a large database, over a
  *  slow line, takes most of a day. */
 const LONG_RUN_MS = 24 * 3_600_000;
@@ -71,6 +80,7 @@ export class HostdPorts implements RuntimePorts {
 
     public async composeUp(spec: ComposeSpec, onOutput?: OutputSink): Promise<void> {
         refuseFilesHere(spec);
+        refuseReadOnlyHere(spec);
         // The daemon writes values into the compose file as they are, so a `$` in any
         // of them is escaped here - see `forCompose`. Held open against a prune:
         // compose fetches any image it does not have yet - see `image-store-lock`.
@@ -87,6 +97,7 @@ export class HostdPorts implements RuntimePorts {
 
     public async stackUp(spec: ComposeSpec, onOutput?: OutputSink): Promise<void> {
         refuseFilesHere(spec);
+        refuseReadOnlyHere(spec);
         await withImageUse(LOCAL_MACHINE, async () => {
             const res = await this.client.stackUp(forDaemon(forCompose(spec), { countedRestart: getCapabilities().countedRestart }));
             await drain(res, onOutput);
@@ -150,6 +161,10 @@ export class HostdPorts implements RuntimePorts {
 
     public async inspectImage(image: string): Promise<number[]> {
         return this.client.inspectImage(image);
+    }
+
+    public async imageUser(image: string): Promise<string | null> {
+        return this.client.imageUser(image);
     }
 
     /** The daemon answers an inspect of an image it does not have with an error,

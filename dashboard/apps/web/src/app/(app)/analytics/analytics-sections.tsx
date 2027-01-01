@@ -12,6 +12,7 @@
  * back, then asked again behind it.
  */
 
+import { CrawlersCard } from "./crawlers-card";
 import { PeakHoursCard } from "./peak-hours-card";
 import { EngagementCard } from "./engagement-card";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -369,7 +370,7 @@ function RankCard({
                     />
                 ) : null}
             </CardHeader>
-            <CardBody className="pt-0">
+            <CardBody>
                 <RankList key={choice.value} props={props} dimension={choice.value} empty={choice.empty} />
             </CardBody>
         </Card>
@@ -437,6 +438,7 @@ export function SourcesSection(props: PanelProps) {
                 ]}
             />
         </div>
+        <CrawlersCard {...props} />
         </AnalyticsSection>
     );
 }
@@ -455,7 +457,7 @@ export function GeographySection(props: PanelProps) {
                         {t("map.title")}
                     </CardTitle>
                 </CardHeader>
-                <CardBody className="pt-0">
+                <CardBody>
                     <WorldMap rows={countries.rows} unavailable={countries.meta?.unavailable ?? false} />
                 </CardBody>
             </Card>
@@ -649,7 +651,7 @@ export function RealtimeSection(props: PanelProps) {
                             {t("realtime.feed")}
                         </CardTitle>
                     </CardHeader>
-                    <CardBody className="pt-0">
+                    <CardBody>
                         {!answer ? (
                             <Rows count={6} />
                         ) : answer.feed.length === 0 ? (
@@ -690,7 +692,7 @@ export function RealtimeSection(props: PanelProps) {
                     <CardHeader className="pb-2">
                         <CardTitle className="text-sm">{t("map.title")}</CardTitle>
                     </CardHeader>
-                    <CardBody className="pt-0">
+                    <CardBody>
                         <WorldMap rows={answer?.countries ?? null} />
                     </CardBody>
                 </Card>
@@ -725,7 +727,7 @@ function TopCard({
             <CardHeader className="pb-2">
                 <CardTitle className="text-sm">{title}</CardTitle>
             </CardHeader>
-            <CardBody className="pt-0">
+            <CardBody>
                 {rows === null ? (
                     <Rows />
                 ) : rows.length === 0 ? (

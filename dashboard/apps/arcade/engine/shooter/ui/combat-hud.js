@@ -4,6 +4,7 @@
 import { SLOTS } from './hud-state.js';
 import { formatNumber, t } from '../i18n.js';
 import { bindings, keyLabel } from '../input/keybindings.js';
+import { RARITIES } from '../combat/loot.js';
 
 const CSS = `
 .shooter-bars{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);width:min(320px,86vw);display:grid;gap:6px}
@@ -95,6 +96,7 @@ class CombatHud {
     state.slots.forEach((slot, i) => {
       const view = this.slots[i];
       view.el.classList.toggle('on', slot.selected);
+      view.el.style.borderBottomColor = slot.rarity && slot.rarity !== 'common' ? RARITIES[slot.rarity].color : '';
       const code = bindings.keys[`weapon${i + 1}`];
       write(view.key, code ? keyLabel(code, t) : '');
       write(view.name, slot.id ? t(`shooter.weapons.${slot.id}`) : '');

@@ -13,11 +13,12 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@polaris/db";
 import { requireAdmin } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
-import { recordAudit } from "@/lib/audit-service";
 import { stepUpRefusal } from "@/lib/step-up-gate";
 import { instanceSecurityLowers, instanceSecuritySchema } from "@polaris/core";
 import { phoneSenderReady } from "@/lib/messaging/code-senders";
-import { getInstanceSecurity, setInstanceSecurity } from "@/lib/instance-security";
+import { getInstanceSecurity } from "@/lib/instance-security";
+import { applySignIn } from "@/lib/second-person/changes";
+import { secondPerson } from "@/lib/second-person/service";
 
 /**
  * What the form sends: the policy, and whether the administrator accepted the risk
@@ -30,7 +31,7 @@ const saveInstanceSecurityInput = instanceSecuritySchema
 
 export async function saveInstanceSecurityAction(
     input: unknown
-): Promise<{ error?: string; ok?: string; stepUp?: boolean }> {
+): Promise<{ error?: string; ok?: string; stepUp?: boolean; held?: boolean }> {
     const admin = await requireAdmin();
     const t = await getTranslations("admin");
     const parsed = saveInstanceSecurityInput.safeParse(input);
@@ -42,7 +43,6 @@ export async function saveInstanceSecurityAction(
     // Turning the second step off leaves every account a password away from being
     // taken, so it is refused unless the administrator accepted that in words.
     // Saving anything else while it is already off keeps the acceptance on record.
-    const turningOff = previous.requireSecondFactor && !chosen.requireSecondFactor;
     // The same holds for every other protection turned off or weakened here, and
     // each of them also asks the administrator's own second factor first, so a
     // session left open somewhere cannot quietly lower the instance's guard.
@@ -69,27 +69,11 @@ export async function saveInstanceSecurityAction(
         if (own === 0) return { error: t("security.phishing.needOwnKey") };
     }
 
-    const secondFactorRiskAccepted = chosen.requireSecondFactor
-        ? null
-        : turningOff
-          ? { by: admin.id, at: new Date().toISOString() }
-          : previous.secondFactorRiskAccepted;
-    await setInstanceSecurity({ ...chosen, secondFactorRiskAccepted });
-    await recordAudit({
-        actorId: admin.id,
-        action: "instance.security.updated",
-        metadata: {
-            requireSecondFactor: chosen.requireSecondFactor,
-            acceptedFactors: chosen.acceptedFactors,
-            challengeConnectionSignIn: chosen.challengeConnectionSignIn,
-            requireLoginApproval: chosen.requireLoginApproval,
-            requirePhishingResistant: chosen.requirePhishingResistant,
-            requirePhone: chosen.requirePhone,
-            // Who accepted it is the actor; when is this entry's own time.
-            ...(turningOff ? { secondFactorRiskAccepted: true } : {}),
-            ...(lowering ? { lowered: true, riskAccepted: true } : {})
-        }
-    });
+    if (lowering) {
+        const held = await secondPerson(admin, "security.sign-in", chosen);
+        if (held) return held;
+    }
+    await applySignIn(admin.id, chosen);
     revalidatePath("/admin/security");
     return { ok: t("security.saved") };
 }

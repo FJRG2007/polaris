@@ -14,6 +14,8 @@ const placement = {
     } as Record<string, unknown> | null
 };
 
+// No table of machines, as on a Polaris that has not got one yet.
+vi.mock("@polaris/db", () => ({ prisma: {} }));
 vi.mock("@polaris/config", async (original) => ({
     ...(await original<typeof import("@polaris/config")>()),
     loadEnv: () => ({ POLARIS_AUTH_SECRET: "preview-test-secret-preview-test-secret" })

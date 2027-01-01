@@ -79,6 +79,20 @@ const NOT_CODE: Record<string, { count: number; why: string }> = {
         count: 1,
         why: "a list of domains and patterns"
     },
+    "web/src/app/(app)/firewall/lists/lists-view.tsx": { count: 1, why: "a list of addresses" },
+    "web/src/app/(app)/firewall/protections/client-certs.tsx": {
+        count: 1,
+        why: "a pasted certificate request"
+    },
+    "web/src/app/(app)/firewall/rule-tester.tsx": { count: 1, why: "request headers, one a line" },
+    "web/src/app/(app)/telemetry/inbound-settings.tsx": {
+        count: 1,
+        why: "lists of messages, versions and browsers to leave out"
+    },
+    "web/src/app/(app)/apps/deploy/settings/app-flag-tools.tsx": {
+        count: 1,
+        why: "name=value lines about a visitor, no grammar"
+    },
     "web/src/components/copy-fallback.tsx": {
         count: 1,
         why: "any value a copy was refused for, often a secret"

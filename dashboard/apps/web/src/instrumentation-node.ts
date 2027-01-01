@@ -40,6 +40,11 @@ export async function registerNode(): Promise<void> {
     // an interval, folding its capability report into the shared snapshot that
     // getCapabilities() serves. Without this the dashboard is stuck reporting the
     // limited edition even when the daemon is running.
+    // Which outside names an administrator cut off, before the jobs below ask for any.
+    const { loadCutOff } = await import("./lib/outbound/service");
+    await loadCutOff().catch((error: unknown) =>
+        console.error("polaris: could not read which connections were cut off:", error)
+    );
     const { startCapabilityRefresh } = await import("@polaris/hostd-client");
     startCapabilityRefresh();
 

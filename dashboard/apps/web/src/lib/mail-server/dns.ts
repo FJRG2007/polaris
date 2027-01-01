@@ -226,7 +226,7 @@ async function cloudflareToken(): Promise<string> {
     const token = await loadCloudflareToken();
     if (!token)
         throw new MailServerAccessError(
-            "Connect a Cloudflare API token under Integrations to publish records from here."
+            "Connect a DNS account under Integrations to publish records from here."
         );
     return token;
 }
@@ -253,7 +253,7 @@ export async function planDns(
     const token = await cloudflareToken();
     const zone = await resolveZoneForHostname(token, domain.name).catch(() => {
         throw new MailServerAccessError(
-            `${domain.name} is not a zone in the Cloudflare account Polaris is connected to.`
+            `${domain.name} is not a domain in any DNS account Polaris is connected to.`
         );
     });
     const planned: PlannedRecord[] = [];
@@ -431,7 +431,7 @@ export async function applyDns(
             results.push({
                 ...base,
                 outcome: "failed",
-                note: error instanceof Error ? error.message : "Cloudflare refused it"
+                note: error instanceof Error ? error.message : "The DNS provider refused it"
             });
         }
     }

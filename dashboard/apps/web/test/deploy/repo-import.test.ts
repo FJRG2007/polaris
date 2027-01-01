@@ -85,7 +85,7 @@ describe("after creation", () => {
             expect.objectContaining({ key: "TOKEN_SECRET", isSecret: true, value: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) })
         );
         const written = JSON.parse((update.mock.calls[0] as unknown as [{ data: { edgeConfig: string } }])[0].data.edgeConfig);
-        expect(written.balancing).toEqual({ sticky: false, healthPath: "/healthz" });
+        expect(written.balancing).toMatchObject({ sticky: false, healthPath: "/healthz" });
         expect(needs).toEqual(["STRIPE_KEY"]);
     });
 

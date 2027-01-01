@@ -17,7 +17,7 @@
 
 import { Select } from "@polaris/ui";
 import { HeaderPortal, type HeaderScope } from "@/components/header-portal";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { PagedPicker } from "@/components/paged-picker";
 import { firewallScopeOptionsAction } from "./actions";
@@ -47,6 +47,7 @@ export function ScopePicker({
     const t = useTranslations("firewall");
     const router = useRouter();
     const params = useSearchParams();
+    const page = usePathname();
     const kinds = SCOPE_KINDS.filter(
         (entry) => canOperate || (entry !== "polaris" && entry !== "global")
         // Nothing installed from the marketplace means no shortcut to offer, and a
@@ -60,7 +61,7 @@ export function ScopePicker({
         else next.delete("id");
         // The rule a link opened on belongs to the scope it named, not the next one.
         next.delete("rule");
-        router.push(`/firewall?${next.toString()}`);
+        router.push(`${page}?${next.toString()}`);
     }
 
     const kindSelect = (

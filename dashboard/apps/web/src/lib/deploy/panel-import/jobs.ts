@@ -17,7 +17,7 @@ import { rm } from "node:fs/promises";
 import { readerWords } from "@/lib/i18n/reader-words";
 import { recordDeployAudit } from "@/lib/deploy-audit";
 import * as cpanel from "./cpanel";
-import { importCpanelBackup, type CpanelImportResult, type ImportStep } from "./import";
+import { importCpanelBackup, type CpanelImportResult, type ImportReporter, type ImportStep } from "./import";
 
 /** How long a running import may go without a step before it counts as cut short.
  *  A step is one database load or one site, and a large dump can take hours. */
@@ -120,8 +120,31 @@ export interface StartImportInput {
     readonly actorId: string;
 }
 
-/** Record the import and start it. Answers its id; refuses while another runs. */
-export async function startCpanelImport(input: StartImportInput): Promise<string> {
+/** Record a backup's import and start it. Answers its id; refuses while another runs. */
+export function startCpanelImport(input: StartImportInput): Promise<string> {
+    return startImport({
+        ...input,
+        source: "cpanel",
+        run: (report) => importCpanelBackup(input, report),
+        // A refusal is kept as its code and worded for whoever reads it.
+        refusal: (error) => (error instanceof cpanel.BackupRefusal ? error.code : null),
+        done: () => rm(input.archive, { force: true })
+    });
+}
+
+export interface ImportWork {
+    readonly ownerId: string;
+    readonly orgId: string | null;
+    readonly actorId: string;
+    /** `cpanel`, or the platform it comes from. */
+    readonly source: string;
+    readonly run: (report: ImportReporter) => Promise<CpanelImportResult>;
+    readonly refusal?: (error: unknown) => string | null;
+    readonly done?: () => Promise<void>;
+}
+
+/** Record an import and start it. Answers its id; refuses while another runs. */
+export async function startImport(input: ImportWork): Promise<string> {
     const running = await prisma.deployImport.findFirst({
         where: {
             ownerId: input.ownerId,
@@ -136,7 +159,7 @@ export async function startCpanelImport(input: StartImportInput): Promise<string
             ownerId: input.ownerId,
             orgId: input.orgId,
             actorId: input.actorId,
-            source: "cpanel"
+            source: input.source
         },
         select: { id: true }
     });
@@ -144,13 +167,13 @@ export async function startCpanelImport(input: StartImportInput): Promise<string
     return row.id;
 }
 
-async function runImport(id: string, input: StartImportInput): Promise<void> {
+async function runImport(id: string, input: ImportWork): Promise<void> {
     const update = (data: Parameters<typeof prisma.deployImport.update>[0]["data"]) =>
         prisma.deployImport.update({ where: { id }, data }).catch((error: unknown) => {
             console.error(`panel-import: could not record the progress of import ${id}:`, error);
         });
     try {
-        const result = await importCpanelBackup(input, async (step, done, total) => {
+        const result = await input.run(async (step, done, total) => {
             await update({ step, done, total });
         });
         await update({
@@ -181,12 +204,11 @@ async function runImport(id: string, input: StartImportInput): Promise<void> {
             console.error("panel-import: the import was not audited:", error)
         );
     } catch (error) {
-        // A refusal is kept as its code and worded for whoever reads it; anything else
-        // names internals, so it stays in the log.
-        const refusal = error instanceof cpanel.BackupRefusal ? error.code : null;
+        // Anything but a refusal names internals, so it stays in the log.
+        const refusal = input.refusal?.(error) ?? null;
         if (!refusal) console.error(`panel-import: import ${id} failed:`, error);
         await update({ status: "failed", error: refusal, finishedAt: new Date() });
     } finally {
-        await rm(input.archive, { force: true });
+        await input.done?.();
     }
 }

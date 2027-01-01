@@ -231,7 +231,7 @@ export function CronPanel({ applicationId }: { applicationId: string }) {
                                     onClick={() =>
                                         setOpenRuns((open) => (open === cron.id ? null : cron.id))
                                     }
-                                    className="flex min-w-0 flex-1 items-center gap-2 text-start"
+                                    className="flex min-w-0 flex-1 basis-48 items-center gap-2 text-start"
                                     aria-expanded={openRuns === cron.id}
                                 >
                                     <ChevronRight
@@ -262,6 +262,11 @@ export function CronPanel({ applicationId }: { applicationId: string }) {
                                         </span>
                                     </span>
                                 </button>
+                                {cron.fromFile && (
+                                    <span className="shrink-0 text-xs text-muted-foreground">
+                                        {t("cron.fromFile")}
+                                    </span>
+                                )}
                                 <StatusChip status={cron.lastStatus} />
                                 {manage && (
                                     <div className="flex items-center gap-1">
@@ -284,24 +289,28 @@ export function CronPanel({ applicationId }: { applicationId: string }) {
                                         >
                                             <Play className="size-4" />
                                         </Button>
-                                        <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            onClick={() => setDraft(draftOf(cron))}
-                                            aria-label={t("cron.editNamed", { name: cron.name })}
-                                            title={t("cron.edit")}
-                                        >
-                                            <Pencil className="size-4" />
-                                        </Button>
-                                        <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            onClick={() => setDeleting(cron)}
-                                            aria-label={t("cron.deleteNamed", { name: cron.name })}
-                                            title={t("cron.delete")}
-                                        >
-                                            <Trash2 className="size-4" />
-                                        </Button>
+                                        {!cron.fromFile && (
+                                            <>
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    onClick={() => setDraft(draftOf(cron))}
+                                                    aria-label={t("cron.editNamed", { name: cron.name })}
+                                                    title={t("cron.edit")}
+                                                >
+                                                    <Pencil className="size-4" />
+                                                </Button>
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    onClick={() => setDeleting(cron)}
+                                                    aria-label={t("cron.deleteNamed", { name: cron.name })}
+                                                    title={t("cron.delete")}
+                                                >
+                                                    <Trash2 className="size-4" />
+                                                </Button>
+                                            </>
+                                        )}
                                     </div>
                                 )}
                             </div>

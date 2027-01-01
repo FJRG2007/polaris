@@ -43,7 +43,7 @@ export function KnowledgeAttach({ target }: { target: { agentId: string } | { pr
             ) : state.choices.length === 0 ? (
                 <p className="text-xs text-muted-foreground">{t("knowledge.emptyHint")}</p>
             ) : (
-                <div className="flex max-h-40 flex-col gap-1.5 overflow-y-auto">
+                <div className="flex max-h-40 flex-col gap-1.5 overflow-y-auto overscroll-contain">
                     {state.choices.map((choice) => (
                         <label key={choice.id} className="flex min-w-0 items-center gap-2 text-sm">
                             <Checkbox

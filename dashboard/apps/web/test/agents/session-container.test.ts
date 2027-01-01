@@ -5,6 +5,8 @@ const capabilities = { privateNetworks: true };
 const ups: { networks: string[]; service: string[] }[] = [];
 const refuse = { network: false };
 
+// No table of machines, as on a Polaris that has not got one yet.
+vi.mock("@polaris/db", () => ({ prisma: {} }));
 vi.mock("@polaris/config", async (original) => ({
     ...(await original<typeof import("@polaris/config")>()),
     getCapabilities: () => capabilities

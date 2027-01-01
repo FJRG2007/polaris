@@ -24,7 +24,7 @@
  * pure function so it is asserted in a test.
  */
 
-import { NO_ROUTES_FILE } from "@polaris/core";
+import { NO_ROUTES_FILE, NO_WAF_PROTECTIONS, type ResolvedWaf } from "@polaris/core";
 import { writeDynamicFile } from "@/lib/traefik-dynamic";
 
 const FILE = "polaris-vpn.yml";
@@ -94,7 +94,8 @@ export async function syncVpnEdge(input: VpnEdgeInput): Promise<boolean> {
 
 /** The firewall decision every route of the control server is published with:
  *  nothing in front of it (see the module comment). */
-export const passthroughWaf = {
+export const passthroughWaf: ResolvedWaf = {
+    protections: NO_WAF_PROTECTIONS,
     allowLists: [],
     deny: [],
     requireLogin: false,

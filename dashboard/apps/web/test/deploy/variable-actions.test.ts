@@ -20,11 +20,15 @@ const sealEnvVar = vi.fn();
 const setEnvVarGenerator = vi.fn();
 const environmentReferrers = vi.fn(async () => [] as string[]);
 const recordDeployAudit = vi.fn();
+const rateLimit = vi.fn(async () => ({ ok: true }));
+const checkVariableValue = vi.fn();
 
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 vi.mock("@/lib/session", () => ({ requirePermission: async () => ({ id: "user-1" }) }));
 vi.mock("@/lib/activity/activity", () => ({ record: async () => undefined }));
 vi.mock("@/lib/deploy-audit", () => ({ recordDeployAudit }));
+vi.mock("@/lib/rate-limit-service", () => ({ rateLimit }));
+vi.mock("@/lib/deploy/variable-check", () => ({ checkVariableValue }));
 vi.mock("@/lib/deploy-service", () => ({ redeployForEnvScope }));
 vi.mock("@/lib/deploy-project-access", () => ({ requireEnvScopeAccess }));
 vi.mock("@/lib/deploy/variable-links", () => ({ variableLinks: async () => ({}) }));
@@ -48,6 +52,7 @@ const {
     revealEnvScopeAction,
     promoteEnvVarAction,
     sealEnvVarAction,
+    checkEnvVarAction,
     setEnvVarGeneratorAction
 } = await import("@/app/(app)/apps/deploy/variable-actions");
 
@@ -356,6 +361,30 @@ describe("sealing a variable", () => {
             error: "You cannot change this service"
         });
         expect(sealEnvVar).not.toHaveBeenCalled();
+    });
+
+    it("checks a sealed credential with its issuer, never answering its value", async () => {
+        sealedValue.mockResolvedValue("the-secret");
+        const check = { status: "refused", issuer: "Stripe", expires: null };
+        checkVariableValue.mockResolvedValue(check);
+        const answer = await checkEnvVarAction({ id: "v1" });
+        expect(answer).toEqual({ check });
+        expect(checkVariableValue).toHaveBeenCalledWith("the-secret");
+        expect(recordDeployAudit).toHaveBeenCalledWith(
+            expect.objectContaining({
+                action: "deploy.variable.check",
+                metadata: { key: "TOKEN", issuer: "Stripe" }
+            })
+        );
+    });
+
+    it("sends no credential for somebody who may not edit it, or who asks too often", async () => {
+        checkVariableValue.mockReset();
+        requireEnvScopeAccess.mockRejectedValueOnce(new Error("no"));
+        expect(await checkEnvVarAction({ id: "v1" })).toEqual({ error: expect.any(String) });
+        rateLimit.mockResolvedValueOnce({ ok: false });
+        expect(await checkEnvVarAction({ id: "v1" })).toEqual({ error: expect.any(String) });
+        expect(checkVariableValue).not.toHaveBeenCalled();
     });
 
     it("leaves a sealed variable out of the raw editor's values", async () => {

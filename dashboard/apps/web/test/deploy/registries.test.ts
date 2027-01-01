@@ -176,6 +176,7 @@ describe("storing a login", () => {
         const view = await service.createRegistry(me, null, values());
         expect(Object.keys(view).sort()).toEqual(
             [
+                "expires",
                 "id",
                 "kind",
                 "lastTestOk",

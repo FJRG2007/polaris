@@ -24,6 +24,7 @@ export const WAF_PRESET_IDS = [
     "directory-listing",
     "admin-panels",
     "cms-probes",
+    "known-exploits",
     "ai-crawlers",
     "search-crawlers"
 ] as const;
@@ -189,6 +190,67 @@ const CMS_PROBE_PATHS = [
     "/solr/"
 ];
 
+/**
+ * Climbing out of the web root, and the files worth climbing to. The query is matched as
+ * it was sent, so each way of writing it is listed; one `../` alone is left out because
+ * plenty of honest links carry a relative address.
+ */
+const TRAVERSAL = [
+    "../../",
+    "..%2f..%2f",
+    "..%2F..%2F",
+    "%2e%2e%2f",
+    "%2E%2E%2F",
+    "..%5c",
+    "..%5C",
+    "%252e%252e",
+    "/etc/passwd",
+    "%2fetc%2fpasswd",
+    "%2Fetc%2Fpasswd",
+    "/proc/self/",
+    "%2Fproc%2Fself",
+    "php://",
+    "php%3A%2F%2F",
+    "win.ini"
+];
+
+/** Commands handed to a shell through a parameter, Log4Shell included. */
+const COMMANDS = [
+    "cmd.exe",
+    "$(curl",
+    "$(wget",
+    "%24%28curl",
+    "%24%28wget",
+    ";wget+",
+    ";wget%20",
+    "%3Bwget",
+    "%3Bcurl",
+    "%7Cbash",
+    "|bash",
+    "${jndi:",
+    "$%7Bjndi",
+    "%24%7Bjndi"
+];
+
+/** The same two, where a client names itself: what the logs would run. */
+const HOSTILE_AGENTS = ["${jndi:", "() { :", "() {:"];
+
+/** Addresses that only exist to be broken into: routers, old frameworks and the holes
+ *  scanners sweep the whole internet for. */
+const EXPLOIT_PATHS = [
+    "/_ignition/execute-solution",
+    "/actuator/gateway",
+    "/boaform/",
+    "/GponForm/",
+    "/HNAP1",
+    "/cgi-bin/luci/;stok",
+    "/.%2e/",
+    "/%2e%2e/",
+    "/wls-wsat/",
+    "/SDK/webLanguage",
+    "/invokefunction"
+];
+
 /** Agents that train on or answer from your content. Blocking them is a publishing
  *  decision, not a security one, so nothing here is ever on by default. */
 const AI_AGENTS = [
@@ -325,6 +387,38 @@ export const WAF_PRESETS: readonly WafPreset[] = [
                 enabled: true,
                 action: "block",
                 conditions: [{ field: "path", operator: "ends_with", values: [".php"] }]
+            }
+        ]
+    },
+    {
+        id: "known-exploits",
+        label: "Block known exploits",
+        description: "Blocks path traversal, shell commands in a parameter, Log4Shell and the addresses of well-known holes.",
+        defaultAt: "instance",
+        rules: [
+            {
+                name: "Path traversal",
+                enabled: true,
+                action: "block",
+                conditions: [{ field: "query", operator: "contains", values: TRAVERSAL }]
+            },
+            {
+                name: "Shell commands",
+                enabled: true,
+                action: "block",
+                conditions: [{ field: "query", operator: "contains", values: COMMANDS }]
+            },
+            {
+                name: "Hostile user agents",
+                enabled: true,
+                action: "block",
+                conditions: [{ field: "user_agent", operator: "contains", values: HOSTILE_AGENTS }]
+            },
+            {
+                name: "Exploit addresses",
+                enabled: true,
+                action: "block",
+                conditions: [{ field: "path", operator: "contains", values: EXPLOIT_PATHS }]
             }
         ]
     },
