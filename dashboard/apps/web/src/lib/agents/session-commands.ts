@@ -735,6 +735,17 @@ export const AWAIT_PREINSTALL: readonly string[] = [
 /** The agent itself, where Polaris owns the machine. Best effort - the check that
  *  follows is what decides. */
 const INSTALL_AGENT = [
+    // Neither image ships uv, which some tools are installed with
+    // (https://docs.astral.sh/uv/getting-started/installation/).
+    'case "$POLARIS_AGENT_INSTALL" in "uv tool install "*)',
+    '  command -v "$POLARIS_AGENT_BINARY" >/dev/null 2>&1 || command -v uv >/dev/null 2>&1 || as_agent "curl -LsSf https://astral.sh/uv/install.sh | sh" || true ;;',
+    "esac",
+    // Polaris turns Codex's own update check off (its offer eats the first
+    // prompt), so a kept home would keep one version for ever and its newer
+    // models would be refused. Once a week; a failure keeps the copy there is.
+    'if [ "$POLARIS_AGENT_BINARY" = "codex" ] && [ -n "$POLARIS_AGENT_INSTALL" ] && [ -n "$POLARIS_HOME" ] && [ -x "$POLARIS_HOME/.npm-global/bin/codex" ] && [ -z "$(find "$POLARIS_HOME/.npm-global/.polaris-codex-checked" -mtime -7 2>/dev/null)" ]; then',
+    '  as_agent ": > \\"$POLARIS_HOME/.npm-global/.polaris-codex-checked\\"; timeout 180 $POLARIS_AGENT_INSTALL >/dev/null 2>&1" || echo "polaris: codex could not be updated, so the copy already here is used"',
+    "fi",
     'if [ -n "$POLARIS_AGENT_INSTALL" ] && ! command -v "$POLARIS_AGENT_BINARY" >/dev/null 2>&1; then',
     '  echo "polaris: installing $POLARIS_AGENT_BINARY. This happens once - the next session starts with it already here."',
     '  as_agent "$POLARIS_AGENT_INSTALL" || echo "polaris: the install did not finish"',
