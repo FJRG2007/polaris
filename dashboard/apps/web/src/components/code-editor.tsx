@@ -18,6 +18,7 @@ import * as commands from "@codemirror/commands";
 import * as language from "@codemirror/language";
 import { goToNextChunk, goToPreviousChunk, unifiedMergeView } from "@codemirror/merge";
 import { languages } from "@codemirror/language-data";
+import { conflicts } from "@/components/code-conflicts";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import { Compartment, EditorSelection, EditorState, type Extension } from "@codemirror/state";
@@ -342,6 +343,7 @@ export default function CodeEditor(props: CodeEditorProps) {
             lock.of(locked(latest.current.readOnly ?? false)),
             wrapping.of(latest.current.wrap ? view.EditorView.lineWrapping : []),
             compare.of(compared(latest.current.original, latest.current.revertLabel)),
+            conflicts,
             THEME,
             view.EditorView.updateListener.of((update) => {
                 if (update.docChanged) {

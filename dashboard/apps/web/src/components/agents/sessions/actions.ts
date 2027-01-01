@@ -50,7 +50,7 @@ import * as history from "@/lib/agents/session-history";
 import { OUT_OF_CREDITS_REASON } from "@/lib/agents/out-of-credits";
 import * as rotation from "@/lib/agents/account-rotation";
 import { appBaseUrl } from "@/lib/domain-service";
-import { safeChangePath } from "@/lib/agents/session-changes";
+import { safeChangePath, safeCompareRef } from "@/lib/agents/session-changes";
 import { addComment } from "@/lib/tasks/task-detail-service";
 import { noteIssueOfPull } from "@/lib/agents/issue-sessions";
 import * as loop from "@/lib/agents/session-review-loop";
@@ -1247,13 +1247,19 @@ const sessionIdSchema = z.string().trim().uuid();
 
 const changesInputSchema = z.object({
     sessionId: sessionIdSchema,
-    offset: z.number().int().min(0).max(1_000_000).default(0)
+    offset: z.number().int().min(0).max(1_000_000).default(0),
+    compare: z.string().max(250).refine(safeCompareRef).optional(),
+    /** Answer the branches to compare with instead of the files. */
+    refs: z.boolean().optional()
 });
 
 const fileDiffInputSchema = z.object({
     sessionId: sessionIdSchema,
     path: z.string().min(1).max(4096).refine(safeChangePath),
-    anyway: z.boolean().optional()
+    anyway: z.boolean().optional(),
+    compare: z.string().max(250).refine(safeCompareRef).optional(),
+    ignoreSpace: z.boolean().optional(),
+    full: z.boolean().optional()
 });
 
 const revertInputSchema = z.object({
@@ -1283,13 +1289,16 @@ async function controlledSession(sessionId: string): Promise<sessions.SessionVie
 
 export async function sessionChangesAction(
     input: unknown
-): Promise<{ answer?: review.ChangesAnswer; error?: string }> {
+): Promise<{ answer?: review.ChangesAnswer; refs?: string[] | null; error?: string }> {
     const t = await getTranslations("agents");
     const parsed = changesInputSchema.safeParse(input);
     if (!parsed.success) return { error: t("session.changes.errors.invalid") };
     const session = await controlledSession(parsed.data.sessionId);
     if (!session) return { error: t("sessions.errors.gone") };
-    return { answer: await review.listSessionChanges(session, parsed.data.offset) };
+    if (parsed.data.refs) return { refs: await review.sessionCompareRefs(session) };
+    return {
+        answer: await review.listSessionChanges(session, parsed.data.offset, parsed.data.compare)
+    };
 }
 
 export async function sessionFileDiffAction(
@@ -1300,7 +1309,8 @@ export async function sessionFileDiffAction(
     if (!parsed.success) return { error: t("session.changes.errors.invalid") };
     const session = await controlledSession(parsed.data.sessionId);
     if (!session) return { error: t("sessions.errors.gone") };
-    return { answer: await review.sessionFileDiff(session, parsed.data.path, parsed.data.anyway) };
+    const { sessionId: _, path, ...options } = parsed.data;
+    return { answer: await review.sessionFileDiff(session, path, options) };
 }
 
 /** Put one changed file, or one hunk of it, back the way the branch started.

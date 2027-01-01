@@ -5476,7 +5476,9 @@
                 }
             },
             "more": "More actions for {title}",
-            "moreActions": "More actions"
+            "moreActions": "More actions",
+            "startSession": "Start a session on it",
+            "startPrompt": "Work on pull request #{number}: {url}\nCheck out its branch first, then "
         },
         "findings": {
             "title": "Findings",
@@ -5914,7 +5916,8 @@
             "review": "Code review",
             "reviews": "Review boards",
             "artifacts": "Artifacts",
-            "live": "Live"
+            "live": "Live",
+            "show": "Show on the rail"
         },
         "chatGone": "This chat was deleted.",
         "chatFailed": "This chat could not be read.",
@@ -6255,7 +6258,11 @@
             "previous": "Previous image",
             "next": "Next image",
             "notNotebook": "This file isn't a notebook Polaris can read.",
-            "cellsLeft": "{count, plural, one {# more cell} other {# more cells}} not shown"
+            "cellsLeft": "{count, plural, one {# more cell} other {# more cells}} not shown",
+            "page": "page {page}",
+            "pageNumber": "Page number",
+            "note": "Note for the agent",
+            "noteHere": "Note this moment"
         },
         "blame": {
             "show": "Who wrote each line",
@@ -6268,7 +6275,9 @@
             "forward": "Forward",
             "title": "Text search for {word}",
             "none": "No matches",
-            "failed": "Couldn't search the checkout"
+            "failed": "Couldn't search the checkout",
+            "go": "Go to symbol",
+            "typeName": "Type part of a name"
         },
         "tour": {
             "step": "{step} of {total}",

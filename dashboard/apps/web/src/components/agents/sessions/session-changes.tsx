@@ -14,7 +14,8 @@ import * as core from "@polaris/core";
 import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
 import { CopyButton } from "@/components/copy-button";
-import { CodeSurface } from "@/components/code-surface";
+import { byteView } from "@/lib/polar/workbench/file-kind";
+import { DiffText, ImageDiff, LazySection } from "./diff-views";
 import type { SessionView } from "@/lib/agents/session-service";
 import { TOUCH_TARGET } from "@/components/use-phone";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -30,6 +31,8 @@ import { withTemplate } from "@/lib/agents/pull-draft";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import {
     Check,
+    ChevronDown,
+    ChevronRight,
     ExternalLink,
     FileDiff as FileDiffIcon,
     GitPullRequest,
@@ -112,6 +115,34 @@ interface FileActions {
     busy: boolean;
 }
 
+/** How diffs are drawn, remembered on this browser. */
+interface DiffOptions {
+    wrap: boolean;
+    ignoreSpace: boolean;
+    full: boolean;
+    /** Every file one under the other, rather than the one picked. */
+    all: boolean;
+}
+
+const OPTIONS_KEY = "polaris.diff.options";
+const OPTIONS: DiffOptions = { wrap: false, ignoreSpace: false, full: false, all: false };
+
+function readOptions(): DiffOptions {
+    try {
+        const kept = JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? "{}") as Partial<DiffOptions>;
+        return {
+            wrap: kept.wrap === true,
+            ignoreSpace: kept.ignoreSpace === true,
+            full: kept.full === true,
+            all: kept.all === true
+        };
+    } catch {
+        return OPTIONS;
+    }
+}
+
+const sectionId = (sessionId: string, path: string) => `diff-${sessionId}-${path}`;
+
 interface ReadDiff {
     generation: number;
     diff: FileDiff | "unreachable";
@@ -151,6 +182,17 @@ export function SessionChanges({
     // read after it arrives, rather than blanking the pane.
     const [generation, setGeneration] = useState(0);
     const over = core.isSessionOver(session.state);
+    const [options, setOptions] = useState<DiffOptions>(OPTIONS);
+    useEffect(() => setOptions(readOptions()), []);
+    // What the changes are counted against: "" is where the branch started.
+    const [compare, setCompare] = useState("");
+    const [refs, setRefs] = useState<string[]>([]);
+    const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
+    // A person's own computer reads its checkout one way only.
+    const choosable = session.place !== "computer";
+    // Bumped when the way diffs are read changes, so an answer to the old way
+    // is dropped.
+    const shape = useRef(0);
     const [comments, setComments] = useState<LineComment[]>([]);
     // Unsent notes outlive a reload, per session, on this browser.
     const [notesOf, setNotesOf] = useState<string | null>(null);
@@ -207,7 +249,12 @@ export function SessionChanges({
     const load = useCallback(async () => {
         const read = ++reads.current;
         const result = await runAction(
-            () => polls.sessionChanges({ sessionId: session.id, offset: 0 }),
+            () =>
+                polls.sessionChanges({
+                    sessionId: session.id,
+                    offset: 0,
+                    ...(compare ? { compare } : {})
+                }),
             setProblem
         );
         // A slower answer to an older read must not paint over a newer one.
@@ -224,7 +271,11 @@ export function SessionChanges({
             return;
         }
         if (answer.listing.kind !== "ok") {
-            setProblem(t(`session.changes.${answer.listing.kind}`));
+            setProblem(
+                compare && answer.listing.kind === "nobase"
+                    ? t("session.changes.compareMissing")
+                    : t(`session.changes.${answer.listing.kind}`)
+            );
             return;
         }
         let { total, next } = answer.listing;
@@ -232,7 +283,11 @@ export function SessionChanges({
         // The pages somebody already opened stay open.
         while (next && files.length < shown.current) {
             const page = await polls
-                .sessionChanges({ sessionId: session.id, offset: next })
+                .sessionChanges({
+                    sessionId: session.id,
+                    offset: next,
+                    ...(compare ? { compare } : {})
+                })
                 .catch(() => null);
             if (read !== reads.current) return;
             if (page?.answer?.kind !== "listing" || page.answer.listing.kind !== "ok") break;
@@ -252,7 +307,7 @@ export function SessionChanges({
             );
         setListing({ total, files, next });
         setGeneration(read);
-    }, [followed, session.id, t, wordsFor]);
+    }, [compare, followed, session.id, t, wordsFor]);
     // The newest read, for the timers: a parent drawn again (each time the
     // thread is read) must not read the list again by itself.
     const latestLoad = useRef(load);
@@ -269,7 +324,21 @@ export function SessionChanges({
             followed ? FOLLOWED_REFRESH_MS : REFRESH_MS
         );
         return () => clearInterval(timer);
-    }, [active, followed, over, session.id]);
+    }, [active, compare, followed, over, session.id]);
+
+    // Read when the picker is first reached for: most people never compare.
+    const asking = useRef(false);
+    const readRefs = () => {
+        if (asking.current) return;
+        asking.current = true;
+        void polls
+            .sessionChanges({ sessionId: session.id, offset: 0, refs: true })
+            .then((result) => setRefs(result.refs ?? []))
+            // Asked again the next time; the two fixed comparisons need none.
+            .catch(() => {
+                asking.current = false;
+            });
+    };
 
     // Each write the agent finishes: the list again, and with it the open
     // diff. The write already on screen when this opened is not one.
@@ -288,7 +357,12 @@ export function SessionChanges({
         const read = reads.current;
         setMore(true);
         const result = await runAction(
-            () => polls.sessionChanges({ sessionId: session.id, offset: listing.next }),
+            () =>
+                polls.sessionChanges({
+                    sessionId: session.id,
+                    offset: listing.next,
+                    ...(compare ? { compare } : {})
+                }),
             setProblem
         );
         setMore(false);
@@ -307,17 +381,20 @@ export function SessionChanges({
 
     /** Files whose large diff the person asked to see. */
     const asked = useRef(new Set<string>());
-    const open = useCallback(
+    const fetchDiff = useCallback(
         async (path: string, anyway = false) => {
             const at = generation;
+            const as = shape.current;
             if (anyway) asked.current.add(path);
-            setSelected(path);
             setPending((current) => new Set(current).add(path));
             const result = await runAction(
                 () =>
                     sessionFileDiffAction({
                         sessionId: session.id,
                         path,
+                        ...(compare ? { compare } : {}),
+                        ...(options.ignoreSpace ? { ignoreSpace: true } : {}),
+                        ...(options.full ? { full: true } : {}),
                         // Once asked for, a refresh keeps reading it whole.
                         ...(asked.current.has(path) ? { anyway: true } : {})
                     }),
@@ -329,6 +406,7 @@ export function SessionChanges({
                 return rest;
             });
             const answer = result?.answer;
+            if (as !== shape.current) return;
             setDiffs((current) => ({
                 ...current,
                 [path]: {
@@ -337,15 +415,56 @@ export function SessionChanges({
                 }
             }));
         },
-        [generation, session.id]
+        [compare, generation, options.full, options.ignoreSpace, session.id]
     );
+    const open = useCallback(
+        (path: string, anyway = false) => {
+            setSelected(path);
+            return fetchDiff(path, anyway);
+        },
+        [fetchDiff]
+    );
+
+    /** Change how diffs are read or drawn; a change to what is read drops what
+     *  was read the old way. */
+    const choose = (change: Partial<DiffOptions>) => {
+        const next = { ...options, ...change };
+        if (next.ignoreSpace !== options.ignoreSpace || next.full !== options.full) {
+            shape.current += 1;
+            setDiffs({});
+        }
+        setOptions(next);
+        try {
+            localStorage.setItem(OPTIONS_KEY, JSON.stringify(next));
+        } catch {
+            // Blocked storage: the choice lasts while the view is open.
+        }
+    };
+    const against = (value: string) => {
+        if (value === compare) return;
+        shape.current += 1;
+        reads.current += 1;
+        shown.current = 0;
+        last.current = null;
+        setCompare(value);
+        setDiffs({});
+        setListing(null);
+        setProblem(null);
+        setLoading(true);
+    };
+    const pick = (path: string) => {
+        void open(path);
+        if (!options.all) return;
+        setCollapsed((current) => new Set([...current].filter((each) => each !== path)));
+        document.getElementById(sectionId(session.id, path))?.scrollIntoView({ block: "start" });
+    };
 
     // The open file is read again after a refresh, its last diff on screen
     // until the new one is in.
     useEffect(() => {
-        if (!selected || pending.has(selected) || !listing) return;
+        if (options.all || !selected || pending.has(selected) || !listing) return;
         if (diffs[selected]?.generation !== generation) void open(selected);
-    }, [diffs, generation, listing, open, pending, selected]);
+    }, [diffs, generation, listing, open, options.all, pending, selected]);
 
     const refresh = () => {
         setLoading(true);
@@ -452,6 +571,65 @@ export function SessionChanges({
     };
     const commentFiles = new Set(comments.map((row) => row.path)).size;
 
+    /** What the pane of one file is drawn with. */
+    const paneOf = (path: string | null) => {
+        const file = listing?.files.find((row) => row.path === path);
+        const prefix = `${path}\n`;
+        return {
+            path,
+            wrap: options.wrap,
+            image: path
+                ? { sessionId: session.id, compare, version: generation }
+                : undefined,
+            diff: path ? diffs[path]?.diff : undefined,
+            loading: path ? pending.has(path) : false,
+            retry: () => path && void fetchDiff(path),
+            loadAnyway:
+                path && !asked.current.has(path) ? () => void fetchDiff(path, true) : null,
+            // Reverting puts a file back as the branch started, so it is only
+            // offered while that is what is on screen.
+            actions:
+                over || !file || compare
+                    ? null
+                    : {
+                          accepted: isAccepted(file),
+                          toggleFile: () => toggleFile(file),
+                          revertFile: () => void revert(file.path),
+                          acceptedHunks: new Set(
+                              [...acceptedHunks]
+                                  .filter((key) => key.startsWith(prefix))
+                                  .map((key) => key.slice(prefix.length))
+                          ),
+                          toggleHunk: (id: string) => toggleHunk(file.path, id),
+                          revertHunk: (index: number, id: string) =>
+                              void revert(file.path, { index, id }),
+                          busy: reverting
+                      },
+            // A diff read without its whitespace, or with the whole file, is
+            // not cut into the hunks a revert would apply.
+            byHunk: !options.ignoreSpace && !options.full,
+            emptyText: options.ignoreSpace ? t("session.changes.onlySpace") : null,
+            review: over
+                ? null
+                : {
+                      on: reviewing,
+                      toggle: () => setReviewing((on) => !on),
+                      comments: comments.filter((row) => row.path === path),
+                      add: addComment,
+                      remove: removeComment,
+                      sendSelection
+                  }
+        };
+    };
+    const toggles = (
+        [
+            ["all", "allFiles"],
+            ["wrap", "wrap"],
+            ["ignoreSpace", "ignoreSpace"],
+            ["full", "fullFile"]
+        ] as const
+    ).filter(([key]) => choosable || key === "all" || key === "wrap");
+
     return (
         <Card>
             <CardBody className="space-y-3">
@@ -472,6 +650,39 @@ export function SessionChanges({
                         <RefreshCw className={cn("size-4 shrink-0", loading && "animate-spin")} />
                         {t("session.changes.refresh")}
                     </Button>
+                </div>
+
+                <div className="flex min-w-0 flex-wrap items-center gap-1">
+                    {choosable ? (
+                        <div
+                            className="min-w-0 flex-[0_1_18rem]"
+                            onPointerDownCapture={readRefs}
+                            onFocusCapture={readRefs}
+                        >
+                            <SearchableSelect
+                                aria-label={t("session.changes.compareWith")}
+                                value={compare}
+                                onValueChange={against}
+                                options={[
+                                    { value: "", label: t("session.changes.compareStart") },
+                                    { value: "HEAD", label: t("session.changes.compareHead") },
+                                    ...refs.map((ref) => ({ value: ref, label: ref }))
+                                ]}
+                            />
+                        </div>
+                    ) : null}
+                    {toggles.map(([key, label]) => (
+                        <Button
+                            key={key}
+                            size="sm"
+                            className={TOUCH_TARGET}
+                            variant={options[key] ? "secondary" : "ghost"}
+                            aria-pressed={options[key]}
+                            onClick={() => choose({ [key]: !options[key] })}
+                        >
+                            {t(`session.changes.options.${label}`)}
+                        </Button>
+                    ))}
                 </div>
 
                 {comments.length > 0 || reviewNote ? (
@@ -545,7 +756,7 @@ export function SessionChanges({
                                 <li key={file.path}>
                                     <button
                                         type="button"
-                                        onClick={() => void open(file.path)}
+                                        onClick={() => pick(file.path)}
                                         title={file.path}
                                         className={cn(
                                             "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-start text-xs hover:bg-muted [@media(pointer:coarse)]:min-h-11",
@@ -609,48 +820,38 @@ export function SessionChanges({
                                 </li>
                             ) : null}
                         </ul>
-                        <DiffPane
-                            path={selected}
-                            diff={selected ? diffs[selected]?.diff : undefined}
-                            loading={selected ? pending.has(selected) : false}
-                            retry={() => selected && void open(selected)}
-                            loadAnyway={
-                                selected && !asked.current.has(selected)
-                                    ? () => void open(selected, true)
-                                    : null
-                            }
-                            actions={(() => {
-                                const file = listing.files.find((row) => row.path === selected);
-                                if (over || !file) return null;
-                                const prefix = `${file.path}\n`;
-                                return {
-                                    accepted: isAccepted(file),
-                                    toggleFile: () => toggleFile(file),
-                                    revertFile: () => void revert(file.path),
-                                    acceptedHunks: new Set(
-                                        [...acceptedHunks]
-                                            .filter((key) => key.startsWith(prefix))
-                                            .map((key) => key.slice(prefix.length))
-                                    ),
-                                    toggleHunk: (id: string) => toggleHunk(file.path, id),
-                                    revertHunk: (index: number, id: string) =>
-                                        void revert(file.path, { index, id }),
-                                    busy: reverting
-                                };
-                            })()}
-                            review={
-                                over
-                                    ? null
-                                    : {
-                                          on: reviewing,
-                                          toggle: () => setReviewing((on) => !on),
-                                          comments: comments.filter((row) => row.path === selected),
-                                          add: addComment,
-                                          remove: removeComment,
-                                          sendSelection
-                                      }
-                            }
-                        />
+                        {options.all ? (
+                            <div className="max-h-[70vh] min-w-0 space-y-3 overflow-y-auto overscroll-contain">
+                                {listing.files.map((file) => (
+                                    <LazySection
+                                        key={file.path}
+                                        id={sectionId(session.id, file.path)}
+                                        wanted={
+                                            !collapsed.has(file.path) &&
+                                            !pending.has(file.path) &&
+                                            diffs[file.path]?.generation !== generation
+                                        }
+                                        read={() => void fetchDiff(file.path)}
+                                    >
+                                        <DiffPane
+                                            {...paneOf(file.path)}
+                                            flow={{
+                                                collapsed: collapsed.has(file.path),
+                                                toggle: () =>
+                                                    setCollapsed((current) => {
+                                                        const next = new Set(current);
+                                                        if (!next.delete(file.path))
+                                                            next.add(file.path);
+                                                        return next;
+                                                    })
+                                            }}
+                                        />
+                                    </LazySection>
+                                ))}
+                            </div>
+                        ) : (
+                            <DiffPane {...paneOf(selected)} />
+                        )}
                     </div>
                 ) : null}
                 {problem && listing ? <p className="text-xs text-danger">{problem}</p> : null}
@@ -667,9 +868,23 @@ function DiffPane({
     retry,
     loadAnyway,
     actions = null,
-    review
+    review,
+    wrap,
+    image,
+    byHunk,
+    emptyText,
+    flow
 }: {
     path: string | null;
+    wrap: boolean;
+    /** What an image's before and after are read with. */
+    image?: { sessionId: string; compare: string; version: number };
+    /** Whether the diff can be accepted and reverted hunk by hunk. */
+    byHunk: boolean;
+    /** What an empty diff means, when the way it was read can empty it. */
+    emptyText: string | null;
+    /** In the all-files view: as tall as its diff, and foldable. */
+    flow?: { collapsed: boolean; toggle: () => void };
     diff: FileDiff | "unreachable" | undefined;
     loading: boolean;
     retry: () => void;
@@ -702,8 +917,34 @@ function DiffPane({
     );
 
     return (
-        <div className="flex min-w-0 flex-col overflow-hidden rounded-md border border-border">
-            <div className="flex min-w-0 items-center gap-2 border-b border-border px-3 py-1.5">
+        <div
+            className={cn(
+                "flex min-w-0 flex-col rounded-md border border-border",
+                flow ? "overflow-clip" : "overflow-hidden"
+            )}
+        >
+            <div
+                className={cn(
+                    "flex min-w-0 items-center gap-2 border-b border-border px-3 py-1.5",
+                    flow && "sticky top-0 z-10 bg-card"
+                )}
+            >
+                {flow ? (
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        className={cn("shrink-0 px-1", TOUCH_TARGET)}
+                        onClick={flow.toggle}
+                        aria-expanded={!flow.collapsed}
+                        aria-label={t("session.changes.toggleDiff", { path })}
+                    >
+                        {flow.collapsed ? (
+                            <ChevronRight className="size-4 shrink-0 rtl:rotate-180" />
+                        ) : (
+                            <ChevronDown className="size-4 shrink-0" />
+                        )}
+                    </Button>
+                ) : null}
                 <span className="min-w-0 flex-1 truncate font-mono text-xs" title={path}>
                     {path}
                 </span>
@@ -763,8 +1004,14 @@ function DiffPane({
                     </Button>
                 ) : null}
             </div>
-            <div className="flex max-h-[70vh] min-h-24 min-w-0 flex-col">
-                {diff === undefined || (loading && diff === "unreachable") ? (
+            <div
+                className={cn(
+                    "flex min-w-0 flex-col",
+                    flow ? "min-h-0" : "max-h-[70vh] min-h-24",
+                    flow?.collapsed && "hidden"
+                )}
+            >
+                {flow?.collapsed ? null : diff === undefined || (loading && diff === "unreachable") ? (
                     <div className="space-y-2 p-4">
                         {[0, 1, 2, 3, 4].map((row) => (
                             <Skeleton key={row} className="h-4 w-full" />
@@ -782,14 +1029,18 @@ function DiffPane({
                         onRemove={review.remove}
                         onSendSelection={review.sendSelection}
                     />
-                ) : diff.kind === "diff" && actions ? (
-                    <HunkList path={path} text={diff.text} actions={actions} />
+                ) : diff.kind === "diff" && !diff.text.trim() && emptyText ? (
+                    <div className="p-4">{said(emptyText)}</div>
+                ) : diff.kind === "diff" && actions && byHunk ? (
+                    <HunkList path={path} text={diff.text} actions={actions} wrap={wrap} />
                 ) : diff.kind === "diff" ? (
-                    <CodeSurface
-                        code={diff.text.replace(/\n$/, "")}
-                        language="diff"
-                        ariaLabel={t("session.changes.diffOf", { path })}
+                    <DiffText
+                        text={diff.text}
+                        wrap={wrap}
+                        label={t("session.changes.diffOf", { path })}
                     />
+                ) : diff.kind === "binary" && image && byteView(path) === "image" ? (
+                    <ImageDiff path={path} {...image} />
                 ) : (
                     <div className="p-4">
                         {diff.kind === "binary"
@@ -831,16 +1082,22 @@ function DiffPane({
  * and the editors with an agent in them offer it. An accepted hunk folds down
  * to its `@@` line; it stays in the checkout either way.
  */
-function HunkList({ path, text, actions }: { path: string; text: string; actions: FileActions }) {
+function HunkList({
+    path,
+    text,
+    actions,
+    wrap
+}: {
+    path: string;
+    text: string;
+    actions: FileActions;
+    wrap: boolean;
+}) {
     const t = useTranslations("agents");
     const { hunks } = splitHunks(text);
     if (hunks.length === 0)
         return (
-            <CodeSurface
-                code={text.replace(/\n$/, "")}
-                language="diff"
-                ariaLabel={t("session.changes.diffOf", { path })}
-            />
+            <DiffText text={text} wrap={wrap} label={t("session.changes.diffOf", { path })} />
         );
     return (
         <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
@@ -893,10 +1150,10 @@ function HunkList({ path, text, actions }: { path: string; text: string; actions
                             </Button>
                         </div>
                         {accepted ? null : (
-                            <CodeSurface
-                                code={hunk.text.replace(/\n$/, "")}
-                                language="diff"
-                                ariaLabel={t("session.changes.diffOf", { path })}
+                            <DiffText
+                                text={hunk.text}
+                                wrap={wrap}
+                                label={t("session.changes.diffOf", { path })}
                             />
                         )}
                     </section>

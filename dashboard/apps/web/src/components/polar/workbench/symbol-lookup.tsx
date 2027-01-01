@@ -149,6 +149,151 @@ export function SymbolResults({
     );
 }
 
+/** Go to a symbol anywhere in the checkout, by part of its name. */
+export function SymbolPicker({
+    sessionId,
+    onPick,
+    onClose
+}: {
+    sessionId: string;
+    onPick: (place: symbols.Place) => void;
+    onClose: () => void;
+}) {
+    const t = useTranslations("polar");
+    const [query, setQuery] = useState("");
+    const [found, setFound] = useState<(symbols.Place & { name: string })[] | null>(null);
+    const [searching, setSearching] = useState(false);
+    const [failed, setFailed] = useState(false);
+    const [at, setAt] = useState(0);
+    const pattern = symbols.symbolPattern(query);
+
+    useEffect(() => {
+        setAt(0);
+        setFailed(false);
+        setFound(null);
+        if (!pattern) return setSearching(false);
+        const controller = new AbortController();
+        setSearching(true);
+        // Typing is let settle: every search reads the whole checkout.
+        const timer = window.setTimeout(() => {
+            checkout
+                .searchFiles(
+                    sessionId,
+                    { text: pattern, where: "", matchCase: false, word: false, regexp: true },
+                    controller.signal
+                )
+                .then((answer) => {
+                    if (controller.signal.aborted) return;
+                    setSearching(false);
+                    if (!answer.ok) return setFailed(true);
+                    const files = (answer as { files: readonly FoundFile[] }).files;
+                    setFound(
+                        files
+                            .flatMap((file) =>
+                                file.lines.flatMap((hit) => {
+                                    const text = `${hit.before}${hit.match}${hit.after}`;
+                                    const name = symbols.declaredName(text, query);
+                                    return name ? [{ path: file.path, line: hit.line, name }] : [];
+                                })
+                            )
+                            .slice(0, MOST_SHOWN)
+                    );
+                })
+                .catch(() => {
+                    if (controller.signal.aborted) return;
+                    setSearching(false);
+                    setFailed(true);
+                });
+        }, 300);
+        return () => {
+            window.clearTimeout(timer);
+            controller.abort();
+        };
+    }, [pattern, query, sessionId]);
+
+    const pick = (place: symbols.Place) => {
+        onPick(place);
+        onClose();
+    };
+    return (
+        <section
+            aria-label={t("bench.symbols.go")}
+            className="flex max-h-64 shrink-0 flex-col gap-1 border-b border-border py-1 text-xs"
+            onKeyDown={(event) => {
+                if (event.key === "Escape") onClose();
+                else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                    const count = found?.length ?? 0;
+                    if (!count) return;
+                    setAt((at + (event.key === "ArrowDown" ? 1 : -1) + count) % count);
+                } else if (event.key === "Enter" && found?.[at]) pick(found[at]!);
+                else return;
+                event.preventDefault();
+                event.stopPropagation();
+            }}
+        >
+            <div className="flex items-center gap-2 px-3">
+                <ui.Input
+                    autoFocus
+                    dir="ltr"
+                    className="h-8 min-w-0 flex-1 font-mono"
+                    maxLength={64}
+                    aria-label={t("bench.symbols.go")}
+                    placeholder={t("bench.symbols.typeName")}
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value.trim())}
+                />
+                <ui.Button
+                    size="icon"
+                    variant="ghost"
+                    className="size-6 shrink-0"
+                    aria-label={t("bench.close")}
+                    onClick={onClose}
+                >
+                    <X className="size-3.5" />
+                </ui.Button>
+            </div>
+            {failed ? (
+                <p role="alert" className="px-3 text-danger-ink">
+                    {t("bench.symbols.failed")}
+                </p>
+            ) : searching ? (
+                <ui.Skeleton className="mx-3 h-4" />
+            ) : !found ? null : found.length === 0 ? (
+                <p className="px-3">{t("bench.symbols.none")}</p>
+            ) : (
+                <ul className="min-h-0 overflow-y-auto overscroll-contain">
+                    {found.map((hit, index) => (
+                        <li key={`${hit.path}:${hit.line}`}>
+                            <button
+                                type="button"
+                                aria-current={index === at}
+                                ref={(node) => {
+                                    if (index === at) node?.scrollIntoView({ block: "nearest" });
+                                }}
+                                className={ui.cn(
+                                    "flex min-h-6 w-full min-w-0 items-center gap-2 px-3 text-start hover:bg-foreground/[0.08] focus-visible:bg-foreground/[0.08] focus-visible:outline-none [@media(pointer:coarse)]:min-h-11",
+                                    index === at && "bg-foreground/[0.08]"
+                                )}
+                                onClick={() => pick(hit)}
+                            >
+                                <span className="min-w-0 flex-1 truncate font-mono" dir="ltr">
+                                    {hit.name}
+                                </span>
+                                <span
+                                    className="max-w-[55%] shrink-0 truncate font-mono text-muted-foreground"
+                                    dir="ltr"
+                                >
+                                    {hit.path}:{hit.line}
+                                </span>
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </section>
+    );
+}
+
 export function TrailButtons({
     jumps,
     line,

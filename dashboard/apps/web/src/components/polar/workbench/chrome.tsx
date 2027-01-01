@@ -41,6 +41,8 @@ const LINKS = [
     { href: "/polar/artifacts", icon: FileBox, label: "artifacts", code: false }
 ] as const;
 
+const RAIL_HIDDEN_KEY = "polar-rail-hidden";
+
 const RAIL =
     "flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring aria-[current=page]:bg-foreground/10 aria-[current=page]:text-foreground [@media(pointer:coarse)]:size-11 [&_svg]:size-4";
 
@@ -59,10 +61,32 @@ export function WorkbenchRail({
     here?: string | null;
 }) {
     const t = useTranslations("polar");
-    return (
+    // The destinations this person keeps off the rail, on this browser.
+    const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
+    useEffect(() => {
+        setHidden(new Set((readStored(RAIL_HIDDEN_KEY) ?? "").split(",").filter(Boolean)));
+    }, []);
+    const toggle = (label: string) =>
+        setHidden((now) => {
+            const next = new Set(now);
+            if (!next.delete(label)) next.add(label);
+            writeStored(RAIL_HIDDEN_KEY, [...next].join(","));
+            return next;
+        });
+    const links = LINKS.filter((link) => code || !link.code);
+    const rail = (
         <nav
             aria-label={t("bench.rail.title")}
             className="flex w-10 shrink-0 flex-col items-center gap-1.5 border-e border-border py-1 [@media(pointer:coarse)]:w-14"
+            onKeyDown={(event) => {
+                if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+                const items = [...event.currentTarget.querySelectorAll<HTMLElement>("a, button")];
+                const at = items.indexOf(event.target as HTMLElement);
+                if (at === -1) return;
+                event.preventDefault();
+                const step = event.key === "ArrowDown" ? 1 : -1;
+                items[(at + step + items.length) % items.length]?.focus();
+            }}
         >
             <button
                 type="button"
@@ -79,7 +103,10 @@ export function WorkbenchRail({
                     </span>
                 ) : null}
             </button>
-            {LINKS.filter((link) => code || !link.code).map(({ href, icon: Icon, label }) => (
+            {links
+                // The page on screen keeps its mark even when it is kept off.
+                .filter((link) => !hidden.has(link.label) || link.href === here)
+                .map(({ href, icon: Icon, label }) => (
                 <Link
                     key={href}
                     href={href}
@@ -103,6 +130,28 @@ export function WorkbenchRail({
                 <Settings2 />
             </Link>
         </nav>
+    );
+    return (
+        <ui.ContextMenu>
+            <ui.ContextMenuTrigger asChild>{rail}</ui.ContextMenuTrigger>
+            <ui.ContextMenuContent>
+                <ui.ContextMenuLabel>{t("bench.rail.show")}</ui.ContextMenuLabel>
+                {links.map(({ label }) => (
+                    <ui.ContextMenuItem
+                        key={label}
+                        role="menuitemcheckbox"
+                        aria-checked={!hidden.has(label)}
+                        onSelect={() => toggle(label)}
+                    >
+                        <Check
+                            className={ui.cn("size-4", hidden.has(label) && "invisible")}
+                            aria-hidden
+                        />
+                        <span className="flex-1">{t(`bench.rail.${label}`)}</span>
+                    </ui.ContextMenuItem>
+                ))}
+            </ui.ContextMenuContent>
+        </ui.ContextMenu>
     );
 }
 

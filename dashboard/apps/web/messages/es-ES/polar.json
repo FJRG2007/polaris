@@ -5476,7 +5476,9 @@
                 }
             },
             "more": "Más acciones de {title}",
-            "moreActions": "Más acciones"
+            "moreActions": "Más acciones",
+            "startSession": "Abrir una sesión con ella",
+            "startPrompt": "Trabaja en la pull request #{number}: {url}\nPrimero cambia a su rama y después "
         },
         "findings": {
             "title": "Hallazgos",
@@ -5914,7 +5916,8 @@
             "review": "Code review",
             "reviews": "Revisiones",
             "artifacts": "Artefactos",
-            "live": "En vivo"
+            "live": "En vivo",
+            "show": "Mostrar en la barra"
         },
         "chatGone": "Este chat se eliminó.",
         "chatFailed": "No se pudo leer este chat.",
@@ -6255,7 +6258,11 @@
             "previous": "Imagen anterior",
             "next": "Otra imagen",
             "notNotebook": "Este archivo no es un cuaderno legible.",
-            "cellsLeft": "{count, plural, one {# celda más} other {# celdas más}} sin mostrar"
+            "cellsLeft": "{count, plural, one {# celda más} other {# celdas más}} sin mostrar",
+            "page": "página {page}",
+            "pageNumber": "Nº de página",
+            "note": "Nota para el agente",
+            "noteHere": "Anotar momento"
         },
         "blame": {
             "show": "Autor de cada línea",
@@ -6268,7 +6275,9 @@
             "forward": "Adelante",
             "title": "Búsqueda de texto: {word}",
             "none": "Sin nada",
-            "failed": "No se pudo buscar"
+            "failed": "No se pudo buscar",
+            "go": "Ir a un símbolo",
+            "typeName": "Escribe parte del nombre"
         },
         "tour": {
             "step": "{step} de {total}",
