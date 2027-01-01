@@ -139,10 +139,10 @@
         "@polaris/core": "0.1.0",
         "@polaris/db": "0.1.0",
         "@polaris/ui": "0.1.0",
-        "@tanstack/react-virtual": "3.14.21",
+        "@tanstack/react-virtual": "3.15.5",
         "jszip": "3.10.2",
         "lucide-react": "0.469.0",
-        "pdfjs-dist": "6.4.299",
+        "pdfjs-dist": "6.5.438",
         "zod": "3.25.76"
     },
     "peerDependencies": {

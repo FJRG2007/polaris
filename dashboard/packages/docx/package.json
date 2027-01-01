@@ -27,7 +27,7 @@
     },
     "dependencies": {
         "@polaris/pptx": "*",
-        "fast-xml-parser": "5.11.2",
+        "fast-xml-parser": "5.12.2",
         "jszip": "3.10.2",
         "utif2": "4.1.0"
     }
