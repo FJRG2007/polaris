@@ -137,7 +137,7 @@ export function endEvents(
 
 /** A player's score where the game has one, for personal bests. */
 export function scoreOf(match: Match, seat: number): number | null {
-    if (match.quiz) return match.players[seat]!.score;
+    if (match.quiz || match.kind === "hilo") return match.players[seat]!.score;
     const position = match.position;
     if (!position) return null;
     if (match.kind === "reversi") return position.cells.filter((cell) => cell === seat).length;

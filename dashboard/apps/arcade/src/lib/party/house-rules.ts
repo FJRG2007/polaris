@@ -19,6 +19,10 @@ import { GOMOKU_OPTIONS } from "./boards/gomoku";
 import { MANCALA_OPTIONS } from "./boards/mancala";
 import { REVERSI_OPTIONS } from "./boards/reversi";
 import { CHECKERS_OPTIONS } from "./boards/checkers";
+import { HILO_OPTIONS } from "./hilo/options";
+import { WHEEL_OPTIONS } from "./wheel/options";
+import { LIKELY_OPTIONS } from "./likely/options";
+import { TELEPHONE_OPTIONS } from "./telephone/options";
 import { offered, type HouseRules, type RuleOption, type RuleOptions } from "./rules/options";
 
 /** Read at the call, never at load: the engine and the schema import each other. */
@@ -39,7 +43,11 @@ export function gameOptions(kind: PartyKind): RuleOptions {
         chess: CHESS_OPTIONS,
         shed: SHED_OPTIONS,
         memory: MEMORY_OPTIONS,
-        mines: MINES_OPTIONS
+        mines: MINES_OPTIONS,
+        telephone: TELEPHONE_OPTIONS,
+        wheel: WHEEL_OPTIONS,
+        likely: LIKELY_OPTIONS,
+        hilo: HILO_OPTIONS
     };
     return all[kind];
 }

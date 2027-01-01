@@ -29,6 +29,9 @@ import { RaceView } from "./race-view";
 import { ShedView } from "./shed-view";
 import { MemoryView } from "./memory/view";
 import { MinesView } from "./mines/view";
+import { MiniView } from "./mini-view";
+import { isExtraKind } from "../../lib/party/extra";
+import { EXTRA_SEATS } from "../../lib/party/minigames";
 import { isPuzzleKind } from "../../lib/party/engine";
 import { Bot, GraduationCap, UserMinus, Users } from "lucide-react";
 import type { Level } from "../../lib/party/ai";
@@ -247,11 +250,13 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
             ) : (
                 !isAsking(view.kind) &&
                 view.kind !== "shed" &&
+                !isExtraKind(view.kind) &&
                 !isRaceKind(view.kind) &&
                 !isPuzzleKind(view.kind) && <ClockChoice view={view} send={send} />
             )}
             {host &&
                 !isAsking(view.kind) &&
+                !isExtraKind(view.kind) &&
                 view.playerCount < view.seats &&
                 (isRaceKind(view.kind) ||
                     view.kind === "shed" ||
@@ -272,6 +277,16 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
                 <p className="text-sm text-muted-foreground">
                     {t("party.trivia.needPlayers", { count: playersNeeded(view.rules) })}
                 </p>
+            )}
+            {host && isExtraKind(view.kind) && (
+                <Button
+                    size="lg"
+                    data-action="start"
+                    disabled={view.playerCount < EXTRA_SEATS[view.kind][0]}
+                    onClick={() => send({ type: "start" })}
+                >
+                    {t("party.start")}
+                </Button>
             )}
             {host && (isAsking(view.kind) || view.kind === "shed") && (
                 <Button
@@ -320,7 +335,9 @@ export function MatchBoard(props: MatchProps & { code?: string }) {
 
 function Play({ view, send, shared, code, onTv, coach }: MatchProps & { code?: string }) {
     if (view.phase === "lobby") return <Lobby view={view} send={send} code={code} onTv={onTv} />;
-    const Game = isBoardKind(view.kind)
+    const Game = isExtraKind(view.kind)
+        ? MiniView
+        : isBoardKind(view.kind)
         ? BoardView
         : isRaceKind(view.kind)
           ? RaceView

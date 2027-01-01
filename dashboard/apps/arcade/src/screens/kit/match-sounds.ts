@@ -68,7 +68,11 @@ function strike(prev: MatchView, next: MatchView): Sfx[] {
  *  or one that only watches, celebrates whoever won. */
 function ending(view: MatchView, shared: boolean): Sfx {
     if (view.kind === "quiz" || view.kind === "trivia") return "win";
-    const winners = view.memory?.winners ?? view.mines?.winners;
+    const extra = view.extra && "winnerIds" in view.extra ? view.extra.winnerIds : null;
+    const winners =
+        view.memory?.winners ??
+        view.mines?.winners ??
+        extra?.map((id) => view.players.findIndex((player) => player.id === id));
     if (winners) {
         const mine = view.players.findIndex((player) => player.id === view.you.playerId);
         if (!winners.length) return "lose";
@@ -84,6 +88,13 @@ function ending(view: MatchView, shared: boolean): Sfx {
         return shared || mine < 0 || mine === view.race.winner ? "win" : "lose";
     }
     return shared || view.you.seat === null || view.you.seat === view.winner ? "win" : "lose";
+}
+
+/** What makes a new moment of a state machine game. */
+function moment({ extra }: MatchView): string {
+    if (extra?.kind === "telephone") return `${extra.stage} ${extra.step} ${extra.seq}`;
+    if (extra?.kind === "likely") return `${extra.stage} ${extra.round} ${extra.voted.length}`;
+    return extra?.kind === "hilo" ? String(extra.calls) : "";
 }
 
 export function soundsFor(prev: MatchView, next: MatchView, shared = false): Sfx[] {
@@ -122,6 +133,10 @@ export function soundsFor(prev: MatchView, next: MatchView, shared = false): Sfx
     }
     if (next.sides?.some((side, seat) => side.ready && !prev.sides?.[seat]?.ready))
         sounds.push("place");
+    // The wheel ticks and cheers by itself, as it comes to rest
+    if (next.extra?.kind === "wheel") return sounds;
+    const moved = moment(prev) !== moment(next);
+    if (next.extra && prev.extra && moved && next.phase !== "over") sounds.push("place");
     if (next.phase === "over") {
         if (prev.phase !== "over") sounds.push(ending(next, shared));
         return sounds;

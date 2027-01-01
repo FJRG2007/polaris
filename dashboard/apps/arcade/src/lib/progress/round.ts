@@ -58,7 +58,8 @@ export function hasStarted(match: Match): boolean {
         match.chess?.san.length ||
         match.shed?.ply ||
         puzzled ||
-        match.mines?.mine
+        match.mines?.mine ||
+        match.extra?.ply
     );
 }
 
@@ -137,6 +138,8 @@ function resultOf(
 }
 
 function resultsOf(round: Round, match: Match, seats: Seats, now: number): MatchResult[] {
+    // A wheel is spun for its slices, not for a winner among those watching
+    if (match.kind === "wheel") return [];
     const winner = winnerOf(match);
     // The wheel ranks its sides, by slices first where those are played for
     const tokens = match.rules?.goal === "tokens";
@@ -147,7 +150,11 @@ function resultsOf(round: Round, match: Match, seats: Seats, now: number): Match
     const top = Math.max(...standings);
     const tied = standings.filter((each) => each === top).length > 1;
     // A puzzle may be won by several at once, or by nobody
-    const winners = match.race?.winners ?? match.memory?.winners ?? match.mines?.winners;
+    const winners =
+        match.race?.winners ??
+        match.memory?.winners ??
+        match.mines?.winners ??
+        match.extra?.winnerIds?.map((id) => match.players.findIndex((each) => each.id === id));
     const hard = [...seats.computers.values()].includes("hard");
     const table = match.memory;
     const path = table?.level ? levelRules(table.level) : null;

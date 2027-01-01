@@ -65,6 +65,10 @@ function asked(expected: Action, action: Action): boolean {
                 action.cell === expected.cell &&
                 action.do === expected.do
             );
+        case "guess":
+            return expected.type === "guess" && action.higher === expected.higher;
+        case "vote":
+            return expected.type === "vote" && action.player === expected.player;
         case "answer":
             return expected.type === "answer" && action.choice === expected.choice;
         default:

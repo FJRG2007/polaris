@@ -16,6 +16,7 @@ import type { BankQuestion } from "./trivia/play";
 import type { Action, PartyKind, Quiz } from "./schema";
 import type { HouseRules } from "./rules/options";
 import { defaultRules } from "./house-rules";
+import { MINI_TUTORIALS } from "./tutorials-mini";
 
 export const LEARNER = { host: true, playerId: "0" } as const;
 const RIVAL = { host: false, playerId: "1" } as const;
@@ -320,6 +321,7 @@ const dig = (cell: number, what: "open" | "mark" | "chord"): Action => ({
 });
 
 export const TUTORIALS: Readonly<Partial<Record<PartyKind, readonly TutorialStep[]>>> = {
+    ...MINI_TUTORIALS,
     shed: CARD_TUTORIAL,
     three: [
         pick("mark", after("three", []), 4),

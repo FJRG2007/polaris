@@ -24,6 +24,7 @@ import { Tutorial } from "../kit/party/tutorial";
 import { useTutorialOffer } from "../kit/party/use-tutorial-offer";
 import { hasTutorial } from "../../lib/party/tutorials";
 import type { Level } from "../../lib/party/ai";
+import { LIKELY_MIN } from "../../lib/party/likely/options";
 import { useGameInput } from "./use-game-input";
 import { isBoardKind } from "../../lib/party/boards/rules";
 import { PARTY_GAMES } from "../../games/party/definitions";
@@ -34,6 +35,7 @@ import { useGuestPolicy } from "../use-guest-policy";
 import { LocalMatch, type LocalOptions } from "./local-match";
 import { useHouseRules } from "./use-rules";
 import { isPuzzleKind } from "../../lib/party/engine";
+import { isExtraKind } from "../../lib/party/extra";
 import type { HouseRules } from "../../lib/party/rules/options";
 import { RulesSetup } from "../kit/party/rules-setup";
 import { ChessSetup, useChessRules } from "./chess/chess-setup";
@@ -211,9 +213,14 @@ export function PartyHub({
         dismissOffer();
         const computer = mode === "computer";
         const played = isPuzzleKind(kind) ? seatedRules(kind, mode, rules) : rules;
+        const alone = mode === "solo" ? 1 : Number(played.players);
         const seats = isRaceKind(kind)
             ? raceSeats(house.rules)
-            : kind === "shed"
+            : kind === "wheel"
+              ? 0
+              : kind === "hilo"
+                ? alone
+                : kind === "shed"
               ? Number(house.rules.players)
               : isPuzzleKind(kind)
                 ? Number(played.players)
@@ -274,7 +281,9 @@ export function PartyHub({
     };
 
     const choose = (mode: Mode) => {
-        if (mode === "local" && kind === "trivia") setNaming(true);
+        if (mode === "local" && (kind === "trivia" || kind === "likely")) setNaming(true);
+        // Nobody plays these against a computer
+        else if (mode === "local" && isExtraKind(kind)) startLocal(mode);
         else if (mode === "screen" || mode === "online")
             void open(mode === "online", ownQuiz || undefined);
         else if (mode === "solo") startLocal(mode);
@@ -282,8 +291,13 @@ export function PartyHub({
     };
 
     const playing = remote !== null || local !== null;
-    const modes: Mode[] = isAsking(kind)
-        ? ["screen", "online", "local"]
+    const modes: Mode[] =
+        kind === "telephone"
+            ? ["screen", "online"]
+            : kind === "hilo"
+              ? ["solo", "screen", "online", "local"]
+              : isExtraKind(kind) || isAsking(kind)
+                ? ["screen", "online", "local"]
         : isPuzzleKind(kind)
           ? ["solo", "screen", "online", "local", "computer"]
           : ["screen", "online", "local", "computer"];
@@ -306,7 +320,7 @@ export function PartyHub({
                         kind={kind}
                         onClose={() => setLearning(false)}
                         onPlay={
-                            isAsking(kind)
+                            isAsking(kind) || isExtraKind(kind)
                                 ? undefined
                                 : () => {
                                       setLearning(false);
@@ -397,7 +411,8 @@ export function PartyHub({
                             isRaceKind(kind) ||
                             isPuzzleKind(kind) ||
                             kind === "chess" ||
-                            kind === "shed") && (
+                            kind === "shed" ||
+                            isExtraKind(kind)) && (
                         <p className="mx-auto max-w-xl text-center text-sm text-muted-foreground">
                             {t(`party.rules.${kind}`)}
                         </p>
@@ -461,9 +476,14 @@ export function PartyHub({
                         />
                     ) : naming ? (
                         <LocalPlayers
-                            needed={playersNeeded(rules)}
+                            needed={kind === "likely" ? LIKELY_MIN : playersNeeded(rules)}
                             onCancel={() => setNaming(false)}
-                            onStart={(names) => void open(false, ownQuiz || undefined, names)}
+                            onStart={(names) => {
+                                if (kind !== "likely")
+                                    return void open(false, ownQuiz || undefined, names);
+                                setNaming(false);
+                                startLocal("local", undefined, names);
+                            }}
                         />
                     ) : (
                         <>

@@ -57,6 +57,10 @@ const OWN: Record<PartyKind, readonly Seed[]> = {
     shed: [],
     memory: [],
     mines: [],
+    telephone: [],
+    wheel: [],
+    likely: [],
+    hilo: [],
     quiz: [
         egg("flawless", { event: "perfect" }, "gem"),
         egg("fullHouse", { event: "crowd", win: true }, "crown")

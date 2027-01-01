@@ -107,6 +107,26 @@
             "name": "Luciérnagas",
             "summary": "Recoge el rocío de un laberinto mientras los sapos te cazan. Solo, en equipo o versus.",
             "aliases": "comecocos, laberinto, persecución, firefly maze"
+        },
+        "scribble-chain": {
+            "name": "Garabato viral",
+            "summary": "Escribe, dibuja y describe: mira cómo cambia.",
+            "aliases": "teléfono, telefono, teléfono escacharrado, dibujo, telephone, drawing"
+        },
+        "party-wheel": {
+            "name": "Ruleta",
+            "summary": "Gira por un nombre, un reto o una pregunta.",
+            "aliases": "ruleta, sorteo, rifa, girar, wheel, spin"
+        },
+        "most-likely": {
+            "name": "Más probable",
+            "summary": "Vota quién de la mesa encaja en la pregunta.",
+            "aliases": "quién es más probable, quien es mas probable, votar, most likely"
+        },
+        "higher-lower": {
+            "name": "Mayor o menor",
+            "summary": "Adivina la carta siguiente y sigue la racha.",
+            "aliases": "mayor o menor, cartas, carta alta, higher lower"
         }
     },
     "invite": "Invitar a jugar",
@@ -365,7 +385,11 @@
             "goose": "Los dados mueven tu ficha. De oca a oca saltas y vuelves a tirar. Puentes y dados te llevan al otro, la posada, el pozo y la cárcel te hacen esperar, el laberinto y la muerte te devuelven atrás. Gana quien llegue antes a la casilla 63.",
             "shed": "Echa una carta del mismo color o marca que la de arriba, o un comodín. Si no puedes, roba. Avisa cuando te quede la última carta: quien te pille antes te hace robar dos. Quien se quede sin cartas gana la ronda y suma lo que tengan los demás.",
             "memory": "Levanta dos cartas. Si son iguales, te las quedas; si no, recuerda dónde estaban. Gana quien más parejas tenga o, en carrera, quien las encuentre antes.",
-            "mines": "Cada número cuenta las minas que tocan su casilla. Destapa las demás. Marca con el botón derecho, pulsación larga o F; pulsa un número con sus banderas puestas para abrir el resto."
+            "mines": "Cada número cuenta las minas que tocan su casilla. Destapa las demás. Marca con el botón derecho, pulsación larga o F; pulsa un número con sus banderas puestas para abrir el resto.",
+            "telephone": "De 3 a 16. Cada uno escribe una frase y los libros rotan: dibújala, describe el dibujo, y así. Al final se leen y se vota.",
+            "wheel": "Pon nombres, retos o números y gira. El sorteo quita cada ganador; la eliminación quita hasta que quede uno.",
+            "likely": "De 3 en adelante. Vota quién encaja mejor en la pregunta. Los más votados suman un punto.",
+            "hilo": "En tu turno, di si la siguiente es mayor o menor. Cada acierto seguido vale más."
         },
         "noTouch": "Los barcos no pueden tocarse, ni en las esquinas.",
         "shipName": "Barco de {length} casillas",
@@ -799,6 +823,34 @@
                         "text": "Este 1 ya tiene su bandera. Púlsalo para abrir alrededor.",
                         "done": "Así se abre de golpe todo lo demás."
                     }
+                },
+                "telephone": {
+                    "write": {
+                        "text": "Escribe una frase para que la dibujen y entrégala.",
+                        "done": "Tu libro pasa al siguiente jugador."
+                    },
+                    "like": {
+                        "text": "Al final se leen los libros. Marca una página que te guste.",
+                        "done": "Luego todos votan su libro favorito."
+                    }
+                },
+                "wheel": {
+                    "spin": {
+                        "text": "Gira la ruleta.",
+                        "done": "Cambia lo que lleva con Editar ruleta."
+                    }
+                },
+                "likely": {
+                    "vote": {
+                        "text": "Lee la pregunta y vota a un jugador.",
+                        "done": "Cuando todos votan, los más votados suman un punto."
+                    }
+                },
+                "hilo": {
+                    "guess": {
+                        "text": "¿La siguiente carta será mayor? Pulsa Mayor.",
+                        "done": "Los aciertos seguidos valen más. El empate no resta."
+                    }
                 }
             }
         },
@@ -928,6 +980,26 @@
                     "noGuess": "Nunca exige adivinar",
                     "questions": "Interrogaciones",
                     "daily": "Campo del día"
+                },
+                "telephone": {
+                    "writeSeconds": "Segundos al escribir",
+                    "drawSeconds": "Segundos al dibujar",
+                    "describeSeconds": "Segundos al describir"
+                },
+                "wheel": {
+                    "mode": "Juego",
+                    "spinSeconds": "Giro (segundos)"
+                },
+                "likely": {
+                    "rounds": "Preguntas",
+                    "voteSeconds": "Segundos para votar",
+                    "selfVote": "Votarse a uno mismo"
+                },
+                "hilo": {
+                    "deck": "Se juega con",
+                    "rounds": "Turnos c/u",
+                    "players": "Jugadores en este equipo",
+                    "turnSeconds": "Segundos por turno, 0 sin"
                 }
             },
             "values": {
@@ -1101,6 +1173,19 @@
                     "lives": {
                         "one": "1",
                         "three": "3"
+                    }
+                },
+                "wheel": {
+                    "mode": {
+                        "classic": "Clásica",
+                        "raffle": "Sorteo",
+                        "elimination": "Eliminación"
+                    }
+                },
+                "hilo": {
+                    "deck": {
+                        "cards": "Cartas",
+                        "numbers": "Números"
                     }
                 }
             }
@@ -1348,6 +1433,87 @@
                 "lime": "Lima",
                 "coral": "Coral"
             }
+        },
+        "language": "es",
+        "drawing": {
+            "canvas": "Dibujo",
+            "tools": {
+                "pen": "Lápiz",
+                "fill": "Relleno",
+                "eraser": "Goma",
+                "undo": "Anular",
+                "clear": "Limpiar"
+            },
+            "size": "Grosor {number}",
+            "colors": {
+                "1": "Negro",
+                "2": "Gris",
+                "3": "Rojo",
+                "4": "Naranja",
+                "5": "Amarillo",
+                "6": "Verde",
+                "7": "Celeste",
+                "8": "Azul",
+                "9": "Violeta",
+                "10": "Rosa",
+                "11": "Marrón"
+            }
+        },
+        "telephone": {
+            "step": "Paso {number} de {total}",
+            "write": "Escribe una frase para dibujar",
+            "describe": "¿Qué es este dibujo?",
+            "idea": "Dame una idea",
+            "done": "Listo",
+            "sent": "Entregado",
+            "waiting": "Esperando a {names}",
+            "nothing": "(nada)",
+            "book": "Libro de {name}",
+            "books": "Libros",
+            "like": "Gusta",
+            "favorite": "¿Qué libro fue el mejor?",
+            "closeVote": "Cerrar voto",
+            "final": "Libro más votado",
+            "save": "Guardar imagen"
+        },
+        "wheel": {
+            "disc": "Ruleta",
+            "spin": "Girar",
+            "edit": "Editar ruleta",
+            "out": "{name} queda fuera",
+            "empty": "La ruleta está vacía. Edítala para seguir.",
+            "history": "Resultados",
+            "label": "Sector {number}",
+            "weight": "Peso del sector {number}",
+            "add": "Más sectores",
+            "apply": "Usar esta ruleta",
+            "name": "Nombre",
+            "save": "Guardar",
+            "saved": "Tus ruletas",
+            "saveFailed": "No se pudo guardar la ruleta en este equipo.",
+            "presets": {
+                "names": "Nombres",
+                "dares": "Retos",
+                "questions": "Preguntas",
+                "numbers": "Números"
+            }
+        },
+        "likely": {
+            "round": "Pregunta {number} de {total}",
+            "question": "¿Quién tiene más pinta de {what}?",
+            "voted": "Han votado {count} de {total}",
+            "final": "El más probable de todos"
+        },
+        "hilo": {
+            "round": "Turno {number} de {total}",
+            "higher": "Mayor",
+            "lower": "Menor",
+            "right": "{name} acertó: +{points}",
+            "wrong": "{name} falló",
+            "late": "{name} se quedó sin tiempo",
+            "tie": "Empate: no resta",
+            "streak": "Racha {count}",
+            "final": "Mejor racha"
         }
     },
     "controllers": {
@@ -1418,7 +1584,8 @@
         "quiz": "Trivia",
         "open-world": "Mundo abierto",
         "cards": "Cartas",
-        "action": "Acción"
+        "action": "Acción",
+        "mini": "Minijuegos"
     },
     "progress": {
         "title": "Tu progreso",

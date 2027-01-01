@@ -14,6 +14,8 @@ import type { HouseRules } from "../../lib/party/rules/options";
 import { MatchBoard } from "./match-view";
 import { useMatchSounds } from "../kit/match-sounds";
 import * as engine from "../../lib/party/engine";
+import { isExtraKind } from "../../lib/party/extra";
+import { extraDue } from "../../lib/party/minigames";
 import { computerAction, thinkMs } from "../../lib/party/computer";
 import { computerMove } from "./chess/computer-move";
 import * as chessBoard from "../../lib/party/chess/board";
@@ -45,7 +47,8 @@ export interface LocalOptions {
 function begin({ kind, names, quiz, level, rules, color }: LocalOptions): engine.Match {
     let match = engine.createMatch(kind, {
         quiz,
-        turns: kind === "quiz",
+        // No clock runs while a vote is passed around
+        turns: kind === "quiz" || kind === "likely",
         rules,
         drawColors: level !== undefined
     });
@@ -54,7 +57,7 @@ function begin({ kind, names, quiz, level, rules, color }: LocalOptions): engine
         const player = { id: String(index), name, computer, color: index ? undefined : color };
         match = engine.joinMatch(match, player) ?? match;
     }
-    if (kind !== "quiz") return match;
+    if (kind !== "quiz" && !isExtraKind(kind)) return match;
     return (
         engine.act(match, { host: true, playerId: null }, { type: "start" }, Date.now()) ?? match
     );
@@ -85,6 +88,13 @@ function seatDue(match: engine.Match, computer: boolean): number {
     if (computer) return 0;
     if (match.kind === "quiz") return match.answering;
     if (match.race) return match.race.turn;
+    if (match.extra) {
+        const id = extraDue(match.extra, match.players);
+        return Math.max(
+            0,
+            match.players.findIndex((player) => player.id === id)
+        );
+    }
     if (match.shed) return match.shed.turn;
     if (match.memory) return match.memory.turn;
     if (match.mines) return match.mines.turn;
@@ -100,7 +110,8 @@ export function LocalMatch(options: LocalOptions) {
     // Ships and cards are hidden between players, so each asks for the device
     const hidden =
         !computer &&
-        ((match.kind === "sea" && (match.phase === "placing" || match.phase === "playing")) ||
+        ((match.extra?.kind === "likely" && match.extra.stage === "vote") ||
+            (match.kind === "sea" && (match.phase === "placing" || match.phase === "playing")) ||
             (match.phase === "playing" && match.shed !== null && match.shed.step !== "scored"));
     const [holder, setHolder] = useState<number | null>(hidden ? null : due);
     const player = match.players[due];
