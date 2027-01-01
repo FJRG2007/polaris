@@ -6260,7 +6260,7 @@
             "notNotebook": "Este archivo no es un cuaderno legible.",
             "cellsLeft": "{count, plural, one {# celda más} other {# celdas más}} sin mostrar",
             "page": "página {page}",
-            "pageNumber": "Número de página",
+            "pageNumber": "Nº de página",
             "note": "Nota para el agente",
             "noteHere": "Anotar momento"
         },
