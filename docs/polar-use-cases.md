@@ -60,7 +60,7 @@ morning. This is the case everything else is judged by.
 | N20 | Their permission to run agents is taken away at night | Nothing more is sent | `session-finish.test` | built |
 | N21 | Opens the phone at breakfast | One line says how it ended, with the pull request, what was done and what it cost | `night.e2e`: read on a phone | built |
 | N22 | Presses Stop, or takes the work back | It stops and never starts again by itself | `session-finish.test`, `night.e2e` | built |
-| N23 | Does all of this on Codex, OpenCode, Gemini or Polar's own agent | The same | `night.e2e`: Codex and Polar's own agent, started with a key | part: OpenCode and Gemini proven only by unit tests |
+| N23 | Does all of this on Codex, OpenCode, Gemini or Polar's own agent | The same | `night.e2e`: each of the four, started with a key | built |
 | N25 | Gives the task from a script, a phone shortcut or another assistant (`plr run --finish`, the API, the tools) | The same as N1; a session may only start one that merges when it was itself left to merge | `session-api.test`, `night.e2e` (N23) | built |
 | N24 | Leaves five tasks at once | All go on; one that is waiting never blocks another | `night.e2e`: three at once, one of them slow | built |
 
