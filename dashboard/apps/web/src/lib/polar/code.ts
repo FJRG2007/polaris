@@ -12,6 +12,7 @@
  * not have to carry the whole Agents catalog onto every page.
  */
 
+import { ownsSavedMachine, startingFrom } from "@/lib/agents/machine/saved-image";
 import { sendOnce } from "@/lib/polar/sent-once";
 import { pausedSessionIds } from "@/lib/agents/machine/db";
 import * as codeMessages from "@/lib/polar/code-messages";
@@ -820,13 +821,26 @@ export function orderBranches(names: readonly string[], defaultBranch: string | 
     return defaultBranch ? [defaultBranch, ...rest] : rest;
 }
 
-/** Start a session: the Agents app's own start, with its own validation. */
+/** Start a session: the Agents app's own start, with its own validation. On a
+ *  saved machine of the person's when one was picked. */
 export async function polarCodeStart(
     user: SessionUser,
     raw: unknown
 ): Promise<{ id?: string; error?: string }> {
     if ((await accessOf(user)) !== "manage")
         return { error: (await getTranslations("polar"))("code.noAccess") };
+    const { savedMachineId, ...body } = (raw ?? {}) as { savedMachineId?: unknown } & Record<string, unknown>;
+    if (savedMachineId === undefined || savedMachineId === null) return startCodeSession(user, body);
+    const picked = z.string().uuid().safeParse(savedMachineId);
+    if (!picked.success || !(await ownsSavedMachine(user.id, picked.data)))
+        return { error: (await getTranslations("polar"))("machine.errors.noSaved") };
+    return startingFrom(picked.data, () => startCodeSession(user, body));
+}
+
+async function startCodeSession(
+    user: SessionUser,
+    raw: unknown
+): Promise<{ id?: string; error?: string }> {
     const pointed = await withCodeMentions(user, raw, "prompt");
     if ("error" in pointed) return { error: pointed.error };
     raw = pointed.body;

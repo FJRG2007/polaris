@@ -16,6 +16,15 @@ export function startingFrom<T>(savedId: string, work: () => T): T {
 
 export const startingFromId = (): string | null => starting.getStore() ?? null;
 
+/** Whether this person may start a session on that saved machine. */
+export async function ownsSavedMachine(userId: string, id: string): Promise<boolean> {
+    const found = await machineDb().agentSavedMachine.findFirst({
+        where: { id, ownerId: userId, copy: false, state: "ready" },
+        select: { id: true }
+    });
+    return found !== null;
+}
+
 export async function noteStartedFrom(sessionId: string, savedId: string): Promise<void> {
     await machineDb().agentMachine.upsert({
         where: { sessionId },
