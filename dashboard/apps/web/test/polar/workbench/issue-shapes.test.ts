@@ -1,4 +1,3 @@
-import { issueFromTracker, refNumber } from "@/lib/polar/issues/shapes";
 import { describe, expect, it } from "vitest";
 import * as shapes from "@/lib/polar/issues/shapes";
 
@@ -40,7 +39,7 @@ describe("an issue from any code host", () => {
 
 describe("a tracker's issues", () => {
     it("are named by their key and requested by a stable number", () => {
-        const issue = issueFromTracker({
+        const issue = shapes.issueFromTracker({
             id: "1",
             key: "ENG-12",
             title: "Fix it",
@@ -52,8 +51,8 @@ describe("a tracker's issues", () => {
             updatedAt: ""
         });
         expect(issue).toMatchObject({ ref: "ENG-12", open: false, url: "", labels: ["Done"] });
-        expect(issue.number).toBe(refNumber("ENG-12"));
-        expect(refNumber("ENG-12")).not.toBe(refNumber("ENG-13"));
-        expect(refNumber("ENG-12")).toBeGreaterThan(0);
+        expect(issue.number).toBe(shapes.refNumber("ENG-12"));
+        expect(shapes.refNumber("ENG-12")).not.toBe(shapes.refNumber("ENG-13"));
+        expect(shapes.refNumber("ENG-12")).toBeGreaterThan(0);
     });
 });
