@@ -16,7 +16,14 @@ import * as history from "@/lib/polar/browser-history";
 import { TOUCH_TARGET } from "@/components/use-phone";
 import { interruptSessionAction } from "@/components/agents/sessions/actions";
 import { readStored, writeStored } from "@/lib/polar/stored";
-import { ArrowLeft, ArrowRight, Bot, MousePointer2, RotateCw, Square } from "lucide-react";
+import * as bars from "@/components/polar/browser-page-bars";
+import * as annotate from "@/components/polar/browser-annotate";
+import * as addresses from "@/lib/polar/browser-address";
+import { BrowserLogPanel } from "@/components/polar/browser-log";
+import { useChooseFiles } from "@/components/file-picker/use-choose-files";
+import { filesForSession, pickForSession } from "@/components/polar/workbench/pane";
+import { PICKER_CHANNEL, PICKS_MAX, readPickerMessage } from "@/lib/agents/preview-picker";
+import * as icons from "lucide-react";
 
 /** How long to wait before dialing the stream again after it ended. */
 const RETRY_MS = 3_000;
@@ -69,6 +76,21 @@ export function BrowserPane({
         });
     }, [seen, seenTitle, sessionId]);
     const endpoint = `/api/agents/sessions/${encodeURIComponent(sessionId)}/browser`;
+    const toast = ui.useToast();
+    const [choose, chooser] = useChooseFiles();
+    const [engine, setEngine] = useState<addresses.SearchEngine>("duckduckgo");
+    useEffect(() => {
+        setEngine(addresses.engineOf(readStored(addresses.ENGINE_KEY)));
+    }, []);
+    const [phoneAgent, setPhoneAgent] = useState(false);
+    const [finding, setFinding] = useState(false);
+    const [found, setFound] = useState<number | null>(null);
+    const [logging, setLogging] = useState(false);
+    const [picking, setPicking] = useState(false);
+    const [drawing, setDrawing] = useState(false);
+    const [picks, setPicks] = useState<readonly annotate.Annotated[]>([]);
+    const picked = useRef(0);
+    const addressBox = useRef<HTMLInputElement>(null);
 
     useEffect(() => {
         if (!live || !active) return;
@@ -139,9 +161,13 @@ export function BrowserPane({
                 body: JSON.stringify(input)
             }).catch(() => null);
             if (!response) return setNotice(t("code.browser.failed"));
-            if (response.ok) return setNotice(null);
-            const body = (await response.json().catch(() => ({}))) as { error?: string };
-            setNotice(body.error ?? t("code.browser.failed"));
+            const body = (await response.json().catch(() => ({}))) as {
+                error?: string;
+                result?: unknown;
+            };
+            if (!response.ok) return setNotice(body.error ?? t("code.browser.failed"));
+            setNotice(null);
+            return body.result;
         },
         [endpoint, t]
     );
@@ -160,18 +186,68 @@ export function BrowserPane({
     const lastMove = useRef(0);
     const driving = state?.agentDriving ?? false;
     const usable = state?.status === "ready" && !driving;
+    // A session booted before these keeps what it had.
+    const extended = (state?.revision ?? 1) >= 2;
+    const blank = extended && state?.status === "ready" && state.url === "about:blank";
+
+    const pickAt = async (at: { x: number; y: number }) => {
+        const element = await send({ kind: "pick", ...at });
+        // The page wrote it: read and cut exactly as a preview's pick is.
+        const message = readPickerMessage({ type: PICKER_CHANNEL, action: "picked", element });
+        if (message?.action !== "picked") return;
+        picked.current += 1;
+        const one = { key: picked.current, element: message.element, intent: "change", note: "" } as const;
+        setPicks((list) => [...list, one].slice(-PICKS_MAX));
+    };
+    const addPicks = () => {
+        const taken = picks.map(({ element, intent, note }) =>
+            pickForSession(
+                sessionId,
+                note.trim() ? { ...element, note: { intent, text: note.trim() } } : element
+            )
+        );
+        if (!taken.every(Boolean)) return void toast.show({ title: t("code.browser.openChat") });
+        setPicks([]);
+        setPicking(false);
+    };
+    const upload = async (multiple: boolean) => {
+        const files = await choose({ multiple });
+        if (files.length === 0) return;
+        const size = files.reduce((sum, file) => sum + file.size, 0);
+        if (files.length > protocol.UPLOAD_MAX_FILES || size > protocol.UPLOAD_MAX_BYTES)
+            return setNotice(t("code.browser.uploadTooLarge"));
+        const read = (file: File) =>
+            new Promise<{ name: string; data: string }>((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () =>
+                    resolve({ name: file.name, data: String(reader.result).split(",")[1] ?? "" });
+                reader.onerror = () => reject(reader.error);
+                reader.readAsDataURL(file);
+            });
+        try {
+            const response = await fetch(endpoint, {
+                method: "PUT",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ files: await Promise.all(files.map(read)) })
+            });
+            const body = (await response.json().catch(() => ({}))) as { error?: string };
+            setNotice(response.ok ? null : (body.error ?? t("code.browser.failed")));
+        } catch {
+            setNotice(t("code.browser.failed"));
+        }
+    };
 
     if (!live)
         return (
             <ui.EmptyState
-                icon={<MousePointer2 className="size-5" />}
+                icon={<icons.MousePointer2 className="size-5" />}
                 title={t("code.browser.ended")}
             />
         );
     if (problem && !state) {
         return (
             <ui.EmptyState
-                icon={<MousePointer2 className="size-5" />}
+                icon={<icons.MousePointer2 className="size-5" />}
                 title={problem.message}
                 description={
                     problem.failure === "closed" ? t("code.browser.closedHint") : undefined
@@ -189,13 +265,46 @@ export function BrowserPane({
     }
 
     return (
-        <div className="flex h-full min-w-0 flex-col gap-2">
+        <div
+            className="flex h-full min-w-0 flex-col gap-2"
+            onKeyDown={(event) => {
+                const mod = event.ctrlKey || event.metaKey;
+                const key = event.key.toLowerCase();
+                if (!mod || !extended) return;
+                if (key === "f") {
+                    event.preventDefault();
+                    setFinding(true);
+                } else if (key === "c" && event.shiftKey) {
+                    event.preventDefault();
+                    setPicking((now) => !now);
+                }
+            }}
+        >
+            {chooser}
+            {extended && state.status === "ready" ? (
+                <bars.BrowserTabs
+                    tabs={state.tabs ?? []}
+                    disabled={!usable}
+                    full={(state.tabs?.length ?? 0) >= protocol.TABS_MAX}
+                    onNew={() => {
+                        void send({ kind: "tab", action: "new" });
+                        setAddress("");
+                        window.setTimeout(() => addressBox.current?.focus(), 0);
+                    }}
+                    onSelect={(id) => void send({ kind: "tab", action: "select", id })}
+                    onClose={(id) => void send({ kind: "tab", action: "close", id })}
+                />
+            ) : null}
             <form
                 className="flex min-w-0 items-center gap-1"
                 onSubmit={(event) => {
                     event.preventDefault();
                     editing.current = false;
-                    void send({ kind: "navigate", action: "open", url: address });
+                    void send({
+                        kind: "navigate",
+                        action: "open",
+                        url: addresses.addressToOpen(address, engine)
+                    });
                 }}
             >
                 <ui.Button
@@ -206,7 +315,7 @@ export function BrowserPane({
                     aria-label={t("code.browser.back")}
                     onClick={() => void send({ kind: "navigate", action: "back" })}
                 >
-                    <ArrowLeft className="size-4 shrink-0" />
+                    <icons.ArrowLeft className="size-4 shrink-0" />
                 </ui.Button>
                 <ui.Button
                     type="button"
@@ -216,7 +325,7 @@ export function BrowserPane({
                     aria-label={t("code.browser.forward")}
                     onClick={() => void send({ kind: "navigate", action: "forward" })}
                 >
-                    <ArrowRight className="size-4 shrink-0" />
+                    <icons.ArrowRight className="size-4 shrink-0" />
                 </ui.Button>
                 <ui.Button
                     type="button"
@@ -226,9 +335,10 @@ export function BrowserPane({
                     aria-label={t("code.browser.reload")}
                     onClick={() => void send({ kind: "navigate", action: "reload" })}
                 >
-                    <RotateCw className="size-4 shrink-0" />
+                    <icons.RotateCw className="size-4 shrink-0" />
                 </ui.Button>
                 <ui.Input
+                    ref={addressBox}
                     className="min-w-0 flex-1"
                     value={address}
                     disabled={!usable}
@@ -242,7 +352,7 @@ export function BrowserPane({
             <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 {driving ? (
                     <ui.Badge variant="primary" className="shrink-0 gap-1">
-                        <Bot className="size-3 shrink-0" />
+                        <icons.Bot className="size-3 shrink-0" />
                         {t("code.browser.agentDriving")}
                     </ui.Badge>
                 ) : null}
@@ -254,7 +364,7 @@ export function BrowserPane({
                         disabled={stopping}
                         onClick={() => void stopAgent()}
                     >
-                        <Square className="size-3 shrink-0" />
+                        <icons.Square className="size-3 shrink-0" />
                         {t("code.browser.stopAgent")}
                     </ui.Button>
                 ) : null}
@@ -285,106 +395,224 @@ export function BrowserPane({
                     usable={usable}
                     onOpen={(url) => void send({ kind: "navigate", action: "open", url })}
                     onType={(text) => void send({ kind: "text", value: text })}
+                    engine={engine}
+                    onEngine={(next) => {
+                        setEngine(next);
+                        writeStored(addresses.ENGINE_KEY, next);
+                    }}
+                    page={
+                        extended
+                            ? {
+                                  picking,
+                                  onPicking: () => setPicking((now) => !now),
+                                  drawing,
+                                  onDrawing: () => setDrawing((now) => !now),
+                                  onFind: () => setFinding(true),
+                                  logging,
+                                  onLogging: () => setLogging((now) => !now),
+                                  phoneAgent,
+                                  onPhoneAgent: () => {
+                                      const next = !phoneAgent;
+                                      setPhoneAgent(next);
+                                      void send({ kind: "agent", device: next ? "phone" : "desktop" });
+                                  }
+                              }
+                            : null
+                    }
                 />
             </div>
+            {finding ? (
+                <bars.BrowserFindBar
+                    found={found}
+                    disabled={!usable}
+                    onFind={(text, back) =>
+                        void send({ kind: "find", text, back }).then((result) => {
+                            const count = (result as { count?: unknown } | null | undefined)?.count;
+                            setFound(typeof count === "number" ? count : null);
+                        })
+                    }
+                    onClose={() => {
+                        setFinding(false);
+                        setFound(null);
+                    }}
+                />
+            ) : null}
+            {state.dialog ? (
+                <bars.BrowserDialogBar
+                    key={`${state.dialog.type}:${state.dialog.message}`}
+                    dialog={state.dialog}
+                    onAnswer={(accept, text) => void send({ kind: "dialog", accept, text })}
+                />
+            ) : null}
+            {state.chooser ? (
+                <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border bg-card p-2 text-sm">
+                    <span className="min-w-0 flex-1 basis-40">{t("code.browser.wantsFile")}</span>
+                    <ui.Button
+                        type="button"
+                        size="sm"
+                        disabled={!usable}
+                        onClick={() => void upload(state.chooser?.multiple === true)}
+                    >
+                        {t("code.browser.chooseFile")}
+                    </ui.Button>
+                </div>
+            ) : null}
+            <bars.BrowserDownloads
+                downloads={state.downloads ?? []}
+                href={(id) => `${endpoint}?download=${encodeURIComponent(id)}`}
+            />
             {notice ? (
                 <p role="alert" className="text-xs text-muted-foreground">
                     {notice}
                 </p>
             ) : null}
-            <div className="relative min-h-0 flex-1 overflow-auto overscroll-contain rounded-md border bg-muted/30">
-                <canvas
-                    ref={canvas}
-                    width={protocol.BROWSER_VIEWPORT.width}
-                    height={protocol.BROWSER_VIEWPORT.height}
-                    tabIndex={0}
-                    aria-label={t("code.browser.view")}
-                    className={`block h-auto ${actual ? "w-auto max-w-none" : "w-full"} outline-none focus-visible:ring-2 focus-visible:ring-ring ${usable ? "cursor-default" : "cursor-not-allowed"} ${painted ? "" : "invisible"}`}
-                    onContextMenu={(event) => event.preventDefault()}
-                    onPointerDown={(event) => {
-                        event.currentTarget.focus();
-                        const at = point(event);
-                        if (usable && at)
+            {drawing ? (
+                <div className="min-h-0 flex-1 overflow-auto overscroll-contain">
+                    <annotate.DrawBoard
+                        source={canvas}
+                        onDiscard={() => setDrawing(false)}
+                        onDone={(file) => {
+                            if (!filesForSession(sessionId, [file]))
+                                return void toast.show({ title: t("code.browser.openChat") });
+                            setDrawing(false);
+                        }}
+                    />
+                </div>
+            ) : null}
+            {/* Kept mounted while drawing: the stream goes on painting it. */}
+            <div
+                className={`relative min-h-0 flex-1 overflow-auto overscroll-contain rounded-md border bg-muted/30 ${drawing ? "hidden" : ""}`}
+            >
+                <div className={`relative ${actual ? "w-max" : "w-full"}`}>
+                    <canvas
+                        ref={canvas}
+                        width={protocol.BROWSER_VIEWPORT.width}
+                        height={protocol.BROWSER_VIEWPORT.height}
+                        tabIndex={0}
+                        aria-label={t("code.browser.view")}
+                        className={`block h-auto ${actual ? "w-auto max-w-none" : "w-full"} outline-none focus-visible:ring-2 focus-visible:ring-ring ${usable ? (picking ? "cursor-crosshair" : "cursor-default") : "cursor-not-allowed"} ${painted ? "" : "invisible"}`}
+                        onContextMenu={(event) => event.preventDefault()}
+                        onPointerDown={(event) => {
+                            event.currentTarget.focus();
+                            const at = point(event);
+                            if (picking) {
+                                if (usable && at) void pickAt(at);
+                                return;
+                            }
+                            if (usable && at)
+                                void send({
+                                    kind: "pointer",
+                                    phase: "down",
+                                    button: buttonOf(event.button),
+                                    ...at
+                                });
+                        }}
+                        onPointerUp={(event) => {
+                            const at = point(event);
+                            if (usable && at && !picking)
+                                void send({
+                                    kind: "pointer",
+                                    phase: "up",
+                                    button: buttonOf(event.button),
+                                    ...at
+                                });
+                        }}
+                        onPointerMove={(event) => {
+                            // Hover only matters a few times a second; each one is a request.
+                            const now = performance.now();
+                            if (!usable || now - lastMove.current < 100) return;
+                            lastMove.current = now;
+                            const at = point(event);
+                            if (at)
+                                void send({ kind: "pointer", phase: "move", button: "left", ...at });
+                        }}
+                        onWheel={(event) => {
+                            const at = point(event);
+                            if (usable && at)
+                                void send({
+                                    kind: "wheel",
+                                    deltaX: event.deltaX,
+                                    deltaY: event.deltaY,
+                                    ...at
+                                });
+                        }}
+                        onPaste={(event) => {
+                            const text = event.clipboardData.getData("text").slice(0, 2000);
+                            if (!usable || !text) return;
+                            event.preventDefault();
+                            void send({ kind: "text", value: text });
+                        }}
+                        onKeyDown={(event) => {
+                            if (!usable) return;
+                            // The paste chord is left to this browser: its paste
+                            // event carries the text into the page.
+                            const paste =
+                                (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "v";
+                            if (paste) return;
+                            // The pane's own chords stay with it.
+                            const key = event.key.toLowerCase();
+                            const mod = event.ctrlKey || event.metaKey;
+                            if (extended && mod && (key === "f" || (key === "c" && event.shiftKey)))
+                                return;
+                            if (picking && event.key === "Escape") return setPicking(false);
+                            event.preventDefault();
+                            const modifiers = [
+                                ...(event.shiftKey ? ["shift" as const] : []),
+                                ...(event.ctrlKey ? ["control" as const] : []),
+                                ...(event.altKey ? ["alt" as const] : []),
+                                ...(event.metaKey ? ["meta" as const] : [])
+                            ];
                             void send({
-                                kind: "pointer",
+                                kind: "key",
                                 phase: "down",
-                                button: buttonOf(event.button),
-                                ...at
+                                key: event.key,
+                                code: event.code,
+                                modifiers
                             });
-                    }}
-                    onPointerUp={(event) => {
-                        const at = point(event);
-                        if (usable && at)
+                        }}
+                        onKeyUp={(event) => {
+                            if (!usable) return;
+                            event.preventDefault();
                             void send({
-                                kind: "pointer",
+                                kind: "key",
                                 phase: "up",
-                                button: buttonOf(event.button),
-                                ...at
+                                key: event.key,
+                                code: event.code,
+                                modifiers: []
                             });
-                    }}
-                    onPointerMove={(event) => {
-                        // Hover only matters a few times a second; each one is a request.
-                        const now = performance.now();
-                        if (!usable || now - lastMove.current < 100) return;
-                        lastMove.current = now;
-                        const at = point(event);
-                        if (at)
-                            void send({ kind: "pointer", phase: "move", button: "left", ...at });
-                    }}
-                    onWheel={(event) => {
-                        const at = point(event);
-                        if (usable && at)
-                            void send({
-                                kind: "wheel",
-                                deltaX: event.deltaX,
-                                deltaY: event.deltaY,
-                                ...at
-                            });
-                    }}
-                    onPaste={(event) => {
-                        const text = event.clipboardData.getData("text").slice(0, 2000);
-                        if (!usable || !text) return;
-                        event.preventDefault();
-                        void send({ kind: "text", value: text });
-                    }}
-                    onKeyDown={(event) => {
-                        if (!usable) return;
-                        // The paste chord is left to this browser: its paste
-                        // event carries the text into the page.
-                        const paste =
-                            (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "v";
-                        if (paste) return;
-                        event.preventDefault();
-                        const modifiers = [
-                            ...(event.shiftKey ? ["shift" as const] : []),
-                            ...(event.ctrlKey ? ["control" as const] : []),
-                            ...(event.altKey ? ["alt" as const] : []),
-                            ...(event.metaKey ? ["meta" as const] : [])
-                        ];
-                        void send({
-                            kind: "key",
-                            phase: "down",
-                            key: event.key,
-                            code: event.code,
-                            modifiers
-                        });
-                    }}
-                    onKeyUp={(event) => {
-                        if (!usable) return;
-                        event.preventDefault();
-                        void send({
-                            kind: "key",
-                            phase: "up",
-                            key: event.key,
-                            code: event.code,
-                            modifiers: []
-                        });
-                    }}
-                />
+                        }}
+                    />
+                    <annotate.PickOutlines picks={picks} />
+                </div>
+                {blank && visits.length > 0 ? (
+                    <ul
+                        aria-label={t("code.browser.history")}
+                        className="absolute inset-0 grid auto-rows-min grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-2 overflow-y-auto overscroll-contain bg-card p-3"
+                    >
+                        {visits.slice(0, 12).map((visit) => (
+                            <li key={visit.url} className="min-w-0">
+                                <button
+                                    type="button"
+                                    disabled={!usable}
+                                    title={visit.url}
+                                    className="w-full min-w-0 rounded-md border p-3 text-start text-xs hover:bg-muted"
+                                    onClick={() =>
+                                        void send({ kind: "navigate", action: "open", url: visit.url })
+                                    }
+                                >
+                                    <span className="block truncate">{visit.title || visit.url}</span>
+                                    <span className="block truncate text-muted-foreground">
+                                        {visit.url}
+                                    </span>
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                ) : null}
                 {!painted ? (
                     <div className="absolute inset-0 flex items-center justify-center p-4">
                         <ui.EmptyState
-                            icon={<MousePointer2 className="size-5" />}
+                            icon={<icons.MousePointer2 className="size-5" />}
                             title={
                                 state.status === "installing"
                                     ? t("code.browser.installing")
@@ -395,6 +623,13 @@ export function BrowserPane({
                     </div>
                 ) : null}
             </div>
+            <annotate.AnnotationTray
+                picks={picks}
+                onChange={setPicks}
+                onSend={addPicks}
+                onClear={() => setPicks([])}
+            />
+            {logging && active ? <BrowserLogPanel endpoint={endpoint} /> : null}
         </div>
     );
 }

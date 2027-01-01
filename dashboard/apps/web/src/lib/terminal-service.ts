@@ -93,6 +93,8 @@ export interface RedeemedTicket {
     ssh?: SshTarget;
     /** For `host-command`: the words run in the terminal, as root. */
     argv?: string[];
+    /** For `agent-shell`: which of the session's shells. */
+    shell?: number;
     /** For `ssh`/`ssh-root`: how many long-lived shells this user may hold. */
     sessionCap?: number;
     /** Present only for `docker`, and only when the connection still resolves. */
@@ -153,7 +155,19 @@ export async function redeemTerminalTicket(token: string): Promise<RedeemedTicke
             runner: { runnerId, sessionId: row.id }
         };
     }
-    if (mode === "agent" || mode === "agent-shell") {
+    if (mode === "agent-shell") {
+        // `<container>#<number>`: which of the session's kept shells to take up.
+        const [containerRef = "", number] = ticket.containerRef.split("#");
+        return {
+            userId: ticket.userId,
+            targetId: ticket.targetId,
+            containerRef,
+            mode,
+            ...(number === undefined ? {} : { shell: Number(number) }),
+            docker: await agentContainerTransport(ticket.targetId)
+        };
+    }
+    if (mode === "agent") {
         return {
             userId: ticket.userId,
             targetId: ticket.targetId,

@@ -4,7 +4,7 @@
  *  files, never the reader's machine. */
 
 import * as ui from "@polaris/ui";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { refusalOf, storedIds, UPLOAD_ERRORS, uploadFile } from "@/components/polar/polar-uploads";
 import { askPreviewPort } from "@/lib/polar/preview-port";
@@ -13,6 +13,7 @@ import { ask } from "@/lib/polar/workbench/ui-requests";
 import * as drafts from "@/lib/polar/workbench/file-drafts";
 import * as polls from "@/components/agents/sessions/sessions-polls";
 import type { TerminalLinks } from "@/app/(app)/apps/deploy/terminal-view";
+import { forkSessionAction } from "@/components/agents/sessions/actions";
 
 /** The most files one drop carries (`/api/polar/code/drop`). */
 const DROP_MOST = 10;
@@ -39,9 +40,23 @@ function previewInTab(sessionId: string, port: number, path: string): void {
 export function useSessionTerminalLinks(sessionId: string, open?: Open): TerminalLinks {
     const t = useTranslations("polar");
     const toast = ui.useToast();
+    const forking = useRef(false);
     return useMemo(
         () => ({
             id: sessionId,
+            fork: open
+                ? () => {
+                      if (forking.current) return;
+                      forking.current = true;
+                      void forkSessionAction(sessionId, undefined, { carry: "fork" })
+                          .catch(() => ({ id: undefined, error: undefined }))
+                          .then((answer) => {
+                              forking.current = false;
+                              if (answer.id) open({ kind: "session", sessionId: answer.id });
+                              else toast.show({ title: answer.error ?? t("bench.forkFailed") });
+                          });
+                  }
+                : undefined,
             commands: open ? () => ask("saved-command") : undefined,
             local: (port, path) => {
                 if (!open) return previewInTab(sessionId, port, path);

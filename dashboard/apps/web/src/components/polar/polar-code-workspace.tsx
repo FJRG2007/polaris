@@ -64,6 +64,7 @@ import {
 import { useAskedPort } from "@/lib/polar/preview-port";
 import { usePolarPane } from "@/components/polar/workbench/pane";
 import * as shellTabs from "@/components/polar/shell-tabs";
+import { useKeptShells } from "@/components/polar/use-kept-shells";
 import { useSessionTerminalLinks } from "@/components/polar/session-terminal-links";
 import { previewStartBlock } from "@/lib/agents/session-preview-command";
 
@@ -432,7 +433,10 @@ function PreviewStart({ sessionId, command }: { sessionId: string; command: stri
  */
 function SessionTerminal({ session }: { session: SessionView }) {
     const t = useTranslations("polar");
-    const [tabs, setTabs] = useState<shellTabs.ShellTabs>(shellTabs.NO_SHELL_TABS);
+    const { tabs, setTabs, close, restored, dismissRestored } = useKeptShells(
+        session.id,
+        session.place === "local"
+    );
     const plain = useSessionTerminalLinks(session.id, usePolarPane()?.open);
     const splittable = session.place === "local" && tabs.shells.length < shellTabs.SHELL_TABS_MAX;
     const links = useMemo(
@@ -440,7 +444,7 @@ function SessionTerminal({ session }: { session: SessionView }) {
             splittable
                 ? { ...plain, split: () => setTabs((now) => shellTabs.splitShellTab(now)) }
                 : plain,
-        [plain, splittable]
+        [plain, splittable, setTabs]
     );
     const [renaming, setRenaming] = useState<number | null>(null);
     const [focused, setFocused] = useState<"agent" | number>("agent");
@@ -464,8 +468,7 @@ function SessionTerminal({ session }: { session: SessionView }) {
             KeyR: () => setTabs((now) => shellTabs.splitShellTab(now)),
             KeyD: () => setTabs((now) => shellTabs.splitShellTab(now, true)),
             KeyW: () => {
-                if (typeof focused === "number")
-                    setTabs((now) => shellTabs.closeShellTab(now, focused));
+                if (typeof focused === "number") close(focused);
             },
             Enter: () => setTabs((now) => shellTabs.expandPane(now, focused)),
             ArrowLeft: () => focusPane(other),
@@ -556,9 +559,7 @@ function SessionTerminal({ session }: { session: SessionView }) {
                                 className="rounded hover:text-foreground"
                                 aria-label={t("code.shells.close", { number: shell })}
                                 title={t("code.shells.close", { number: shell })}
-                                onClick={() =>
-                                    setTabs((now) => shellTabs.closeShellTab(now, shell))
-                                }
+                                onClick={() => close(shell)}
                             >
                                 <X className="size-3.5 shrink-0" />
                             </button>
@@ -579,6 +580,21 @@ function SessionTerminal({ session }: { session: SessionView }) {
                         <Plus className="size-4 shrink-0" />
                     </button>
                 </div>
+            ) : null}
+            {restored > 0 ? (
+                <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <span className="min-w-0 flex-1">
+                        {t("code.shells.restored", { count: restored })}
+                    </span>
+                    <button
+                        type="button"
+                        className="flex size-6 shrink-0 items-center justify-center rounded hover:text-foreground [@media(pointer:coarse)]:size-11"
+                        aria-label={t("code.shells.dismiss")}
+                        onClick={dismissRestored}
+                    >
+                        <X className="size-3.5" aria-hidden />
+                    </button>
+                </p>
             ) : null}
             <div
                 ref={area}

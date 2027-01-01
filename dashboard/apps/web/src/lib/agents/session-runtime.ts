@@ -85,6 +85,7 @@ import * as memory from "./session-memory";
 import { gitIdentityFor } from "./session-git-identity-source";
 import type { GitIdentity, GitIdentityScope } from "./session-git-identity";
 import { skillsSyncScript } from "./session-skills";
+import { endShellsCommand } from "./session-shells";
 import { endContainerSession, type SaveOutcome } from "./session-work";
 import { clearSessionWaiting, noticeSessionEnded } from "./agent-notices";
 import { syncFinalSessionHistory } from "./session-history";
@@ -3130,7 +3131,14 @@ export async function stopSession(sessionId: string): Promise<SaveOutcome | null
         return null;
     }
     if (!placement.containerId) return null;
-    return endContainerSession(sessionId);
+    const outcome = await endContainerSession(sessionId);
+    // A container removed took its kept shells with it; one kept for the work in
+    // it has them ended here.
+    if (outcome.kind === "kept")
+        await runInSession(sessionId, endShellsCommand(), { evenIfFinished: true }).catch(
+            () => undefined
+        );
+    return outcome;
 }
 
 /**

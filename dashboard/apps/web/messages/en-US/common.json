@@ -247,7 +247,8 @@
             "smaller": "Smaller text",
             "commands": "Saved commands",
             "copyId": "Copy session ID",
-            "settings": "Terminal settings"
+            "settings": "Terminal settings",
+            "fork": "Fork session"
         },
         "polar": {
             "aboutSelection": "This is from my terminal on {place}. What does it mean, and what should I do?",
@@ -320,6 +321,14 @@
                 "block": "Block",
                 "bar": "Bar",
                 "underline": "Underline"
+            },
+            "themeDark": "Dark mode theme",
+            "themeLight": "Light mode theme",
+            "themes": {
+                "polaris": "Polaris",
+                "black": "Black",
+                "light": "White",
+                "paper": "Paper"
             }
         }
     },

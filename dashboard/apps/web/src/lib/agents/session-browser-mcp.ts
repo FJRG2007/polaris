@@ -40,9 +40,9 @@ export function browserMcpScript(): string {
 import { createServer } from "node:http";
 import { createInterface } from "node:readline";
 import { timingSafeEqual } from "node:crypto";
-import { access, mkdir, readFile, rm } from "node:fs/promises";
-import { constants } from "node:fs";
-import { delimiter, join } from "node:path";
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { constants, createReadStream, statSync } from "node:fs";
+import { basename, delimiter, join } from "node:path";
 import { homedir, tmpdir } from "node:os";
 
 const KEY = process.env.POLARIS_BROWSER_KEY || "";
@@ -59,9 +59,22 @@ const KNOWN = ["2024-11-05", "2025-03-26", "2025-06-18"];
 const BINARIES = ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable"];
 
 // ---------------------------------------------------------------- state
-const state = { status: "idle", url: "", title: "", agentDriving: false };
+const TABS_MAX = ${protocol.TABS_MAX};
+const LOG_MAX = ${protocol.LOG_MAX};
+const state = { status: "idle", url: "", title: "", agentDriving: false,
+    revision: ${protocol.BROWSER_REVISION}, tabs: [], dialog: null, chooser: null, downloads: [] };
 let driving = 0;
-let browser = null; // { child, socket, call }
+let browser = null; // the page in front: { id, socket, call, on, url, title }
+let engine = null; // { child, port, control }
+const pages = new Map();
+const attaching = new Map();
+const logs = { console: [], network: [] };
+const requests = new Map();
+const downloadDir = join(tmpdir(), "polaris-browser-downloads");
+let dialogTimer = null;
+let dialogPage = null;
+let chooserNode = 0;
+let phone = false;
 let starting = null;
 let sequence = 0;
 let lastFrame = null;
@@ -88,7 +101,8 @@ function framePacket(jpeg, width, height) {
     return packet(Buffer.concat([head, jpeg]));
 }
 function publishState(patch) {
-    Object.assign(state, patch, { agentDriving: driving > 0 });
+    Object.assign(state, patch, { agentDriving: driving > 0,
+        tabs: [...pages.values()].slice(0, TABS_MAX).map((p) => ({ id: p.id, title: p.title.slice(0, 200), url: p.url, active: p === browser })) });
     const out = statePacket();
     for (const viewer of viewers) viewer.res.write(out);
 }
@@ -138,7 +152,7 @@ async function installChromium() {
     if (!found) throw new Error("Chromium was installed but cannot be found.");
     return found;
 }
-function cdp(url) {
+function cdp(url, closed) {
     return new Promise((resolve, reject) => {
         const socket = new WebSocket(url);
         let next = 0;
@@ -160,8 +174,7 @@ function cdp(url) {
         socket.addEventListener("close", () => {
             for (const { fail, timer } of waiting.values()) { clearTimeout(timer); fail(new Error("The browser closed.")); }
             waiting.clear();
-            browser = null;
-            publishState({ status: "idle" });
+            if (closed) closed();
         });
         socket.addEventListener("message", (event) => {
             let message;
@@ -177,6 +190,156 @@ function cdp(url) {
         });
     });
 }
+function keep(list, entry) {
+    list.push(entry);
+    if (list.length > LOG_MAX) list.splice(0, list.length - LOG_MAX);
+}
+function closeDialog(accept, text) {
+    clearTimeout(dialogTimer);
+    const page = state.dialog && dialogPage;
+    dialogPage = null;
+    publishState({ dialog: null });
+    return page ? page.call("Page.handleJavaScriptDialog", { accept, promptText: text || "" }).catch(() => {}) : null;
+}
+// A dialog stops the page until it is answered: somebody watching has twenty
+// seconds, nobody watching none, and only an alert or leaving is agreed to.
+function onDialog(link, params) {
+    const type = String(params.type || "alert");
+    dialogPage = link;
+    publishState({ dialog: { type, message: String(params.message || "").slice(0, 2000), prompt: String(params.defaultPrompt || "").slice(0, 2000) } });
+    keep(logs.console, { level: "dialog", text: (type + ": " + params.message).slice(0, 600), at: Date.now() });
+    clearTimeout(dialogTimer);
+    dialogTimer = setTimeout(() => closeDialog(type === "alert" || type === "beforeunload"), viewers.size ? 20000 : 500);
+}
+async function wire(link) {
+    await link.call("Page.enable");
+    await link.call("Runtime.enable");
+    await link.call("Emulation.setDeviceMetricsOverride", { width: VIEWPORT.width, height: VIEWPORT.height, deviceScaleFactor: 1, mobile: false });
+    link.on("Page.screencastFrame", (params) => {
+        link.call("Page.screencastFrameAck", { sessionId: params.sessionId }).catch(() => {});
+        if (link !== browser) return;
+        const jpeg = Buffer.from(String(params.data || ""), "base64");
+        if (!jpeg.length || jpeg.length > FRAME_MAX) return;
+        const meta = params.metadata || {};
+        publishFrame(framePacket(jpeg, Math.round(meta.deviceWidth || VIEWPORT.width), Math.round(meta.deviceHeight || VIEWPORT.height)));
+    });
+    link.on("Page.frameNavigated", (params) => {
+        if (!params.frame || params.frame.parentId) return;
+        link.url = String(params.frame.url || "").slice(0, 4096);
+        publishState(link === browser ? { url: link.url, chooser: null } : {});
+    });
+    link.on("Page.loadEventFired", () => { refreshTitle(link).catch(() => {}); });
+    link.on("Page.javascriptDialogOpening", (params) => onDialog(link, params));
+    link.on("Page.javascriptDialogClosed", () => { clearTimeout(dialogTimer); publishState({ dialog: null }); });
+    link.on("Page.fileChooserOpened", (params) => {
+        if (link !== browser) return;
+        chooserNode = params.backendNodeId || 0;
+        if (chooserNode) publishState({ chooser: { multiple: params.mode === "selectMultiple" } });
+    });
+    link.on("Runtime.consoleAPICalled", (params) => {
+        const text = (params.args || []).map((a) => String(a.value !== undefined ? a.value : a.description || a.type)).join(" ");
+        keep(logs.console, { level: String(params.type || "log").slice(0, 20), text: text.slice(0, 600), at: Date.now() });
+    });
+    link.on("Runtime.exceptionThrown", (params) => {
+        const detail = params.exceptionDetails || {};
+        const text = (detail.exception && detail.exception.description) || detail.text || "error";
+        keep(logs.console, { level: "error", text: String(text).slice(0, 600), at: Date.now() });
+    });
+    link.on("Network.requestWillBeSent", (params) => {
+        const entry = { method: String(params.request.method).slice(0, 20), url: String(params.request.url).slice(0, 600), status: 0, failed: "", at: Date.now() };
+        requests.set(params.requestId, entry);
+        if (requests.size > LOG_MAX) requests.delete(requests.keys().next().value);
+        keep(logs.network, entry);
+    });
+    link.on("Network.responseReceived", (params) => {
+        const entry = requests.get(params.requestId);
+        if (entry) entry.status = Number(params.response && params.response.status) || 0;
+    });
+    link.on("Network.loadingFailed", (params) => {
+        const entry = requests.get(params.requestId);
+        if (entry) entry.failed = String(params.errorText || "failed").slice(0, 200);
+    });
+    await link.call("Network.enable").catch(() => {});
+    await link.call("Page.setInterceptFileChooserDialog", { enabled: true }).catch(() => {});
+    if (phone) await identify(link);
+}
+function attach(id) {
+    if (pages.has(id)) return Promise.resolve(pages.get(id));
+    if (!attaching.has(id)) {
+        attaching.set(id, (async () => {
+            const link = await cdp("ws://127.0.0.1:" + engine.port + "/devtools/page/" + id, () => dropPage(id));
+            Object.assign(link, { id, url: "", title: "" });
+            await wire(link);
+            pages.set(id, link);
+            return link;
+        })().finally(() => attaching.delete(id)));
+    }
+    return attaching.get(id);
+}
+async function showPage(link) {
+    if (browser === link) return;
+    await stopCast();
+    browser = link;
+    chooserNode = 0;
+    await link.call("Page.bringToFront").catch(() => {});
+    publishState({ url: link.url, title: link.title, chooser: null });
+    if (viewers.size > 0) await startCast();
+}
+function dropPage(id) {
+    const link = pages.get(id);
+    pages.delete(id);
+    if (link && link === dialogPage) { clearTimeout(dialogTimer); dialogPage = null; state.dialog = null; }
+    if (!link || link !== browser) return publishState({});
+    browser = null;
+    const next = [...pages.values()].pop();
+    if (next) showPage(next).catch(() => {});
+    else publishState({ status: "idle", url: "", title: "", dialog: null, chooser: null });
+}
+async function openPage(url) {
+    if (pages.size >= TABS_MAX) throw new Error("Too many pages are open. Close one first.");
+    const made = await engine.control.call("Target.createTarget", { url: url || "about:blank" });
+    const link = await attach(made.targetId);
+    await showPage(link);
+    return link;
+}
+async function tab(action, id) {
+    if (action === "new") return openPage();
+    const link = pages.get(id);
+    if (!link) return null;
+    if (action === "select") return showPage(link);
+    if (pages.size === 1) await openPage();
+    await engine.control.call("Target.closeTarget", { targetId: id });
+    dropPage(id);
+    return null;
+}
+// The browser's own name, minus "Headless", or as Chrome on a phone says it.
+async function identify(link) {
+    const version = await engine.control.call("Browser.getVersion").catch(() => null);
+    if (!version) return;
+    let userAgent = String(version.userAgent).replace("Headless", "");
+    if (phone) userAgent = userAgent.replace(/\([^)]*\)/, "(Linux; Android 10; K)").replace(" Safari/", " Mobile Safari/");
+    await link.call("Emulation.setUserAgentOverride", { userAgent }).catch(() => {});
+}
+async function watchDownloads(control) {
+    await mkdir(downloadDir, { recursive: true });
+    control.on("Browser.downloadWillBegin", (params) => {
+        const entry = { id: String(params.guid), name: basename(String(params.suggestedFilename || "download")).slice(0, 300), received: 0, total: 0, status: "inProgress" };
+        const all = [...state.downloads, entry];
+        for (const old of all.slice(0, -10)) rm(join(downloadDir, old.id), { force: true }).catch(() => {});
+        publishState({ downloads: all.slice(-10) });
+    });
+    control.on("Browser.downloadProgress", (params) => {
+        const entry = state.downloads.find((d) => d.id === params.guid);
+        if (!entry) return;
+        const done = params.state !== "inProgress";
+        const moved = done || params.receivedBytes - entry.received > (params.totalBytes || 10485760) / 20;
+        entry.received = params.receivedBytes || 0;
+        entry.total = params.totalBytes || 0;
+        entry.status = params.state;
+        if (moved) publishState({});
+    });
+    await control.call("Browser.setDownloadBehavior", { behavior: "allowAndName", downloadPath: downloadDir, eventsEnabled: true });
+}
 async function launch() {
     const path = (await findChromium()) || (await installChromium());
     const profile = join(tmpdir(), "polaris-browser-profile");
@@ -186,7 +349,12 @@ async function launch() {
         "--no-default-browser-check", "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0",
         "--user-data-dir=" + profile, "--window-size=" + VIEWPORT.width + "," + VIEWPORT.height, "about:blank"],
         { stdio: "ignore", windowsHide: true });
-    child.on("exit", () => { browser = null; publishState({ status: "idle" }); });
+    child.on("exit", () => {
+        engine = null;
+        browser = null;
+        pages.clear();
+        publishState({ status: "idle", dialog: null, chooser: null });
+    });
     let port = 0;
     for (let i = 0; i < 100 && !port; i++) {
         await new Promise((r) => setTimeout(r, 100));
@@ -194,38 +362,46 @@ async function launch() {
         port = Number(text.split("\\n")[0]) || 0;
     }
     if (!port) { child.kill("SIGKILL"); throw new Error("The browser did not start."); }
-    const targets = await (await fetch("http://127.0.0.1:" + port + "/json/list")).json();
+    const base = "http://127.0.0.1:" + port;
+    const targets = await (await fetch(base + "/json/list")).json();
     const page = targets.find((t) => t.type === "page");
     if (!page) { child.kill("SIGKILL"); throw new Error("The browser has no page open."); }
-    const link = await cdp(page.webSocketDebuggerUrl);
-    await link.call("Page.enable");
-    await link.call("Runtime.enable");
-    await link.call("Emulation.setDeviceMetricsOverride", { width: VIEWPORT.width, height: VIEWPORT.height, deviceScaleFactor: 1, mobile: false });
-    link.on("Page.screencastFrame", (params) => {
-        link.call("Page.screencastFrameAck", { sessionId: params.sessionId }).catch(() => {});
-        const jpeg = Buffer.from(String(params.data || ""), "base64");
-        if (!jpeg.length || jpeg.length > FRAME_MAX) return;
-        const meta = params.metadata || {};
-        publishFrame(framePacket(jpeg, Math.round(meta.deviceWidth || VIEWPORT.width), Math.round(meta.deviceHeight || VIEWPORT.height)));
+    const version = await (await fetch(base + "/json/version")).json();
+    const control = await cdp(version.webSocketDebuggerUrl);
+    engine = { child, port, control };
+    browser = await attach(page.id);
+    // A popup (a sign-in window, a link to a new tab) comes to the front.
+    control.on("Target.targetCreated", (params) => {
+        const info = params.targetInfo || {};
+        if (info.type !== "page" || pages.has(info.targetId) || attaching.has(info.targetId)) return;
+        if (pages.size >= TABS_MAX) return void control.call("Target.closeTarget", { targetId: info.targetId }).catch(() => {});
+        attach(info.targetId).then((link) => (info.openerId ? showPage(link) : publishState({}))).catch(() => {});
     });
-    link.on("Page.frameNavigated", (params) => {
-        if (params.frame && !params.frame.parentId) publishState({ url: String(params.frame.url || "").slice(0, 4096) });
+    control.on("Target.targetInfoChanged", (params) => {
+        const info = params.targetInfo || {};
+        const link = pages.get(info.targetId);
+        if (!link) return;
+        link.title = String(info.title || "").slice(0, 512);
+        link.url = String(info.url || "").slice(0, 4096);
+        publishState(link === browser ? { url: link.url, title: link.title } : {});
     });
-    link.on("Page.loadEventFired", () => { refreshTitle().catch(() => {}); });
-    browser = { child, ...link };
+    await control.call("Target.setDiscoverTargets", { discover: true }).catch(() => {});
+    await watchDownloads(control).catch(() => {});
     publishState({ status: "ready" });
     if (viewers.size > 0) await startCast();
     return browser;
 }
 async function ensureBrowser() {
     if (browser) return browser;
+    if (engine && !starting) return openPage();
     if (!starting) starting = launch().catch((error) => { publishState({ status: "failed" }); throw error; }).finally(() => { starting = null; });
     return starting;
 }
-async function refreshTitle() {
-    if (!browser) return;
-    const answer = await browser.call("Runtime.evaluate", { expression: "document.title", returnByValue: true });
-    publishState({ title: String((answer.result && answer.result.value) || "").slice(0, 512) });
+async function refreshTitle(link = browser) {
+    if (!link) return;
+    const answer = await link.call("Runtime.evaluate", { expression: "document.title", returnByValue: true });
+    link.title = String((answer.result && answer.result.value) || "").slice(0, 512);
+    publishState(link === browser ? { title: link.title } : {});
 }
 async function startCast() {
     if (!browser) return;
@@ -335,6 +511,13 @@ async function callTool(name, args) {
                 await history(-1);
                 await settle();
                 return { text: "Went back to " + state.url };
+            case "browser_console":
+            case "browser_network": {
+                const lines = name === "browser_console"
+                    ? logs.console.map((e) => e.level + ": " + e.text)
+                    : logs.network.map((e) => e.method + " " + (e.failed || e.status || "pending") + " " + e.url);
+                return { text: NOTICE + "\\n\\n" + (lines.join("\\n").slice(-READ_MAX) || "Nothing yet.") };
+            }
             case "browser_screenshot": {
                 const shot = await browser.call("Page.captureScreenshot", { format: "jpeg", quality: 70 });
                 return { image: String(shot.data || "") };
@@ -390,7 +573,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 });
 // The agent's client ending is the end of this server, and of its browser.
 process.stdin.on("close", () => {
-    if (browser) browser.child.kill("SIGKILL");
+    if (engine) engine.child.kill("SIGKILL");
     process.exit(0);
 });
 
@@ -405,11 +588,68 @@ function answer(res, status, body) {
     res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
     res.end(JSON.stringify(body));
 }
+// Runs in the page: where a point of the screen is, so it can be named to the agent.
+function describePoint(x, y) {
+    return "(() => { let el = document.elementFromPoint(" + Number(x) + "," + Number(y) + "); if (!el) return null;" +
+        " const tag = el.tagName.toLowerCase(); const r = el.getBoundingClientRect(); const path = [];" +
+        " for (let n = el; n && n.nodeType === 1 && path.length < 5; n = n.parentElement) {" +
+        " if (n.id) { path.unshift('#' + CSS.escape(n.id)); break; }" +
+        " const same = n.parentElement ? [...n.parentElement.children].filter((c) => c.tagName === n.tagName) : [n];" +
+        " path.unshift(n.tagName.toLowerCase() + (same.length > 1 ? ':nth-of-type(' + (same.indexOf(n) + 1) + ')' : '')); }" +
+        " return { tag, selector: path.join(' > '), html: el.outerHTML.slice(0, 3000), url: location.href.slice(0, 4096)," +
+        " box: { x: r.left, y: r.top, width: r.width, height: r.height }, source: null }; })()";
+}
+function findInPage(text, back) {
+    return "(() => { const q = " + JSON.stringify(String(text)) + ".slice(0, 200);" +
+        " const h = (document.body ? document.body.innerText : '').toLowerCase(); let count = 0;" +
+        " for (let at = h.indexOf(q.toLowerCase()); q && at !== -1 && count < 1000; at = h.indexOf(q.toLowerCase(), at + q.length)) count++;" +
+        " return { count, found: Boolean(q) && window.find(q, false, " + Boolean(back) + ", true) }; })()";
+}
 async function relay(commands) {
+    let result = null;
     for (const command of commands) {
-        if (command.method === "Polaris.history") await history(command.params.delta < 0 ? -1 : 1);
-        else await browser.call(command.method, command.params);
+        const params = command.params;
+        if (command.method === "Polaris.history") await history(params.delta < 0 ? -1 : 1);
+        else if (command.method === "Polaris.tab") await tab(params.action, params.id);
+        else if (command.method === "Polaris.dialog") await closeDialog(Boolean(params.accept), String(params.text || ""));
+        else if (command.method === "Polaris.find") result = await evaluate(findInPage(params.text, params.back));
+        else if (command.method === "Polaris.pick") result = await evaluate(describePoint(params.x, params.y));
+        else if (command.method === "Polaris.userAgent") {
+            phone = params.device === "phone";
+            for (const page of pages.values()) await identify(page);
+            await browser.call("Page.reload");
+        } else await browser.call(command.method, params);
     }
+    return result;
+}
+async function takeFiles(files) {
+    const dir = await mkdtemp(join(tmpdir(), "polaris-browser-upload-"));
+    const paths = [];
+    for (const [index, file] of files.entries()) {
+        // A folder each, so two files of one name both keep it.
+        const folder = join(dir, String(index));
+        await mkdir(folder);
+        const path = join(folder, basename(String(file.name)).replace(/^\\.+$/, "file") || "file");
+        await writeFile(path, Buffer.from(String(file.data), "base64"));
+        paths.push(path);
+    }
+    await browser.call("DOM.setFileInputFiles", { files: paths, backendNodeId: chooserNode });
+    chooserNode = 0;
+    publishState({ chooser: null });
+}
+function readBody(req, res, limit, then) {
+    const chunks = [];
+    let size = 0;
+    req.on("data", (chunk) => {
+        size += chunk.length;
+        if (size > limit) { req.destroy(); return; }
+        chunks.push(chunk);
+    });
+    req.on("end", () => {
+        let parsed;
+        try { parsed = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { return answer(res, 400, { error: "invalid" }); }
+        then(parsed || {});
+    });
 }
 createServer((req, res) => {
     if (!authorized(req)) return answer(res, 401, { error: "unauthorized" });
@@ -432,24 +672,35 @@ createServer((req, res) => {
         return;
     }
     if (req.method === "POST" && req.url === "/input") {
-        let body = "";
-        let size = 0;
-        req.on("data", (chunk) => {
-            size += chunk.length;
-            if (size > 65536) { req.destroy(); return; }
-            body += chunk;
-        });
-        req.on("end", async () => {
-            let commands;
-            try { commands = JSON.parse(body).commands; } catch { return answer(res, 400, { error: "invalid" }); }
+        return readBody(req, res, 65536, async ({ commands }) => {
             if (!Array.isArray(commands) || commands.length === 0 || commands.length > 8) return answer(res, 400, { error: "invalid" });
             for (const c of commands)
                 if (!c || !METHODS.has(c.method) || !c.params || typeof c.params !== "object" || Array.isArray(c.params)) return answer(res, 400, { error: "invalid" });
             if (!browser) return answer(res, 409, { error: "no-browser" });
-            if (driving > 0) return answer(res, 409, { error: "agent-driving" });
-            try { await relay(commands); answer(res, 200, { ok: true }); }
+            // A dialog holds the agent's own call too, so it is answered at any time.
+            if (driving > 0 && !commands.every((c) => c.method === "Polaris.dialog")) return answer(res, 409, { error: "agent-driving" });
+            try { answer(res, 200, { ok: true, result: await relay(commands) }); }
             catch { answer(res, 502, { error: "browser" }); }
         });
+    }
+    if (req.method === "POST" && req.url === "/upload") {
+        return readBody(req, res, ${Math.ceil((protocol.UPLOAD_MAX_BYTES * 4) / 3) + 65536}, async ({ files }) => {
+            if (!Array.isArray(files) || files.length === 0 || files.length > ${protocol.UPLOAD_MAX_FILES}) return answer(res, 400, { error: "invalid" });
+            if (!browser || !chooserNode) return answer(res, 409, { error: "no-browser" });
+            if (driving > 0) return answer(res, 409, { error: "agent-driving" });
+            try { await takeFiles(files); answer(res, 200, { ok: true }); }
+            catch { answer(res, 502, { error: "browser" }); }
+        });
+    }
+    if (req.method === "GET" && req.url === "/log") return answer(res, 200, logs);
+    if (req.method === "GET" && req.url.startsWith("/download?id=")) {
+        // Only one this server recorded: the id is never used as a path otherwise.
+        const entry = state.downloads.find((d) => d.id === req.url.slice("/download?id=".length) && d.status === "completed");
+        let size = 0;
+        try { size = entry ? statSync(join(downloadDir, entry.id)).size : 0; } catch { return answer(res, 404, { error: "not-found" }); }
+        if (!entry) return answer(res, 404, { error: "not-found" });
+        res.writeHead(200, { "content-type": "application/octet-stream", "content-length": size, "x-file-name": encodeURIComponent(entry.name) });
+        createReadStream(join(downloadDir, entry.id)).on("error", () => res.destroy()).pipe(res);
         return;
     }
     answer(res, 404, { error: "not-found" });

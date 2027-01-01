@@ -67,7 +67,12 @@ import {
 import { StepsOffer, StepsToggle } from "@/components/polar/code-steps-view";
 import { CodeActions } from "@/components/polar/actions/code-actions";
 import { DEFAULT_CODE_STEP_VIEW } from "@/lib/polar/code-steps";
-import { PaneActions, onSessionPick, usePolarPane } from "@/components/polar/workbench/pane";
+import {
+    PaneActions,
+    onSessionFiles,
+    onSessionPick,
+    usePolarPane
+} from "@/components/polar/workbench/pane";
 import { CodeAccountSwitch } from "@/components/polar/code-account-switch";
 import { CodeAgentSwitch, canSwitchAgent } from "@/components/polar/code-agent-switch";
 import { KNOWN_ENGINES } from "@/components/polar/session-engine";
@@ -2001,6 +2006,9 @@ function CodeThread({
         // call needs it up first.
         thread && !thread.session.live ? t("code.voiceNeedsRestart") : null
     );
+    // A marked-up picture of the session's browser joins the next message.
+    const addFiles = parts.uploads.add;
+    useEffect(() => onSessionFiles(sessionId, addFiles), [sessionId, addFiles]);
     const signal = useUnmountSignal();
     // The handed-over commands follow the CLI the session runs.
     const cli = thread?.view?.cli ?? null;

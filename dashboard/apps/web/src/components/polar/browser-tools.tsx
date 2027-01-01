@@ -7,8 +7,22 @@
 import * as ui from "@polaris/ui";
 import { useState, type RefObject } from "react";
 import * as history from "@/lib/polar/browser-history";
+import * as addresses from "@/lib/polar/browser-address";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { Camera, History, Keyboard, Scan, Trash2 } from "lucide-react";
+import * as icons from "lucide-react";
+
+/** What the page can be asked for in a session whose browser knows how. */
+export interface PageTools {
+    readonly picking: boolean;
+    readonly onPicking: () => void;
+    readonly drawing: boolean;
+    readonly onDrawing: () => void;
+    readonly onFind: () => void;
+    readonly logging: boolean;
+    readonly onLogging: () => void;
+    readonly phoneAgent: boolean;
+    readonly onPhoneAgent: () => void;
+}
 
 export function BrowserTools({
     canvas,
@@ -19,7 +33,10 @@ export function BrowserTools({
     onForget,
     usable,
     onOpen,
-    onType
+    onType,
+    engine,
+    onEngine,
+    page
 }: {
     canvas: RefObject<HTMLCanvasElement | null>;
     sessionId: string;
@@ -31,6 +48,9 @@ export function BrowserTools({
     usable: boolean;
     onOpen: (url: string) => void;
     onType: (text: string) => void;
+    engine: addresses.SearchEngine;
+    onEngine: (engine: addresses.SearchEngine) => void;
+    page: PageTools | null;
 }) {
     const t = useTranslations("polar");
     const [typing, setTyping] = useState(false);
@@ -48,7 +68,52 @@ export function BrowserTools({
     };
     return (
         <>
-            <div className="flex shrink-0 items-center gap-0.5">
+            <div className="flex shrink-0 flex-wrap items-center gap-0.5">
+                {page
+                    ? (
+                          [
+                              ["pick", icons.Crosshair, page.picking, page.onPicking, !usable],
+                              ["draw", icons.Pencil, page.drawing, page.onDrawing, false],
+                              ["find", icons.Search, undefined, page.onFind, !usable],
+                              ["devtools", icons.SquareTerminal, page.logging, page.onLogging, false],
+                              ["phoneAgent", icons.Smartphone, page.phoneAgent, page.onPhoneAgent, !usable]
+                          ] as const
+                      ).map(([name, Icon, pressed, press, disabled]) => (
+                          <ui.Button
+                              key={name}
+                              type="button"
+                              size="icon-sm"
+                              variant="ghost"
+                              disabled={disabled}
+                              aria-pressed={pressed}
+                              aria-label={t(`code.browser.${name}`)}
+                              onClick={press}
+                          >
+                              <Icon className="size-4 shrink-0" />
+                          </ui.Button>
+                      ))
+                    : null}
+                <ui.DropdownMenu>
+                    <ui.DropdownMenuTrigger asChild>
+                        <ui.Button
+                            type="button"
+                            size="icon-sm"
+                            variant="ghost"
+                            aria-label={t("code.browser.searchEngine")}
+                        >
+                            <icons.Globe className="size-4 shrink-0" />
+                        </ui.Button>
+                    </ui.DropdownMenuTrigger>
+                    <ui.DropdownMenuContent align="end">
+                        <ui.DropdownMenuLabel>{t("code.browser.searchEngine")}</ui.DropdownMenuLabel>
+                        {addresses.SEARCH_ENGINES.map((one) => (
+                            <ui.DropdownMenuItem key={one} onSelect={() => onEngine(one)}>
+                                <icons.Check className={one === engine ? "" : "invisible"} />
+                                {t(`code.browser.engines.${one}`)}
+                            </ui.DropdownMenuItem>
+                        ))}
+                    </ui.DropdownMenuContent>
+                </ui.DropdownMenu>
                 <ui.Button
                     type="button"
                     size="icon-sm"
@@ -56,7 +121,7 @@ export function BrowserTools({
                     aria-label={t("code.browser.screenshot")}
                     onClick={save}
                 >
-                    <Camera className="size-4 shrink-0" />
+                    <icons.Camera className="size-4 shrink-0" />
                 </ui.Button>
                 <ui.Button
                     type="button"
@@ -66,7 +131,7 @@ export function BrowserTools({
                     aria-label={t("code.browser.actualSize")}
                     onClick={() => onActual(!actual)}
                 >
-                    <Scan className="size-4 shrink-0" />
+                    <icons.Scan className="size-4 shrink-0" />
                 </ui.Button>
                 <ui.DropdownMenu>
                     <ui.DropdownMenuTrigger asChild>
@@ -76,7 +141,7 @@ export function BrowserTools({
                             variant="ghost"
                             aria-label={t("code.browser.history")}
                         >
-                            <History className="size-4 shrink-0" />
+                            <icons.History className="size-4 shrink-0" />
                         </ui.Button>
                     </ui.DropdownMenuTrigger>
                     <ui.DropdownMenuContent
@@ -101,7 +166,7 @@ export function BrowserTools({
                         ))}
                         {visited.length > 0 ? (
                             <ui.DropdownMenuItem onSelect={onForget}>
-                                <Trash2 />
+                                <icons.Trash2 />
                                 {t("code.browser.historyClear")}
                             </ui.DropdownMenuItem>
                         ) : null}
@@ -116,7 +181,7 @@ export function BrowserTools({
                     aria-label={t("code.browser.type")}
                     onClick={() => setTyping(!typing)}
                 >
-                    <Keyboard className="size-4 shrink-0" />
+                    <icons.Keyboard className="size-4 shrink-0" />
                 </ui.Button>
             </div>
             {typing ? (

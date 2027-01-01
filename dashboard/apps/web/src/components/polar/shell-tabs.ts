@@ -56,6 +56,58 @@ export function splitShellTab(tabs: ShellTabs, below = false): ShellTabs {
 /** The longest name a shell's tab carries. */
 export const SHELL_NAME_MAX = 40;
 
+/** What a browser kept of a session's tabs, or nothing when it is not that. */
+export function readShellTabs(raw: string | null): ShellTabs {
+    let value: Partial<ShellTabs> | null = null;
+    try {
+        value = JSON.parse(raw ?? "null") as Partial<ShellTabs> | null;
+    } catch {
+        return NO_SHELL_TABS;
+    }
+    if (!value || !Array.isArray(value.shells)) return NO_SHELL_TABS;
+    const shells = [...new Set<number>(value.shells)]
+        .filter((one) => Number.isInteger(one) && one > 0 && one <= 999)
+        .slice(0, SHELL_TABS_MAX);
+    const open = (one: unknown): one is number => typeof one === "number" && shells.includes(one);
+    const names: Record<number, string> = {};
+    for (const shell of shells) {
+        const name = value.names?.[shell];
+        if (typeof name === "string" && name) names[shell] = name.slice(0, SHELL_NAME_MAX);
+    }
+    return {
+        shells,
+        active: open(value.active) ? value.active : "agent",
+        next: Math.max(1, Number(value.next) || 1, ...shells.map((one) => one + 1)),
+        ...(open(value.beside) ? { beside: value.beside, below: value.below === true } : null),
+        names
+    };
+}
+
+/**
+ * The tabs to show after a reload: what the browser kept, narrowed to the
+ * shells still running, with any it never knew of added. Tab numbers start at
+ * 1; 0 is the floating terminal's own shell and no tab.
+ */
+export function restoreShellTabs(saved: ShellTabs, running: readonly number[]): ShellTabs {
+    const alive = running.filter((one) => one > 0);
+    const known = saved.shells.filter((one) => alive.includes(one));
+    const shells = [...known, ...alive.filter((one) => !known.includes(one))];
+    return readShellTabs(JSON.stringify({ ...saved, shells }));
+}
+
+/** The tabs opened before the kept ones were known, on top of them. */
+export function mergeShellTabs(restored: ShellTabs, now: ShellTabs): ShellTabs {
+    if (now.shells.length === 0) return restored;
+    const shells = [...new Set([...restored.shells, ...now.shells])].slice(0, SHELL_TABS_MAX);
+    return {
+        ...restored,
+        ...now,
+        shells,
+        names: { ...restored.names, ...now.names },
+        next: Math.max(restored.next, now.next)
+    };
+}
+
 /** A shell called something; an empty name gives its number back. */
 export function renameShellTab(tabs: ShellTabs, shell: number, name: string): ShellTabs {
     if (!tabs.shells.includes(shell)) return tabs;
