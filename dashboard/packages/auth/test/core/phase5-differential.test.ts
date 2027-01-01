@@ -273,10 +273,10 @@ describe("QR sign-in", () => {
     /** Lets the next poll through, as three seconds passing would. */
     const waited: Partial<Step> = {
         before: (world) => {
-            for (const row of rows(world, "deviceCode")) row.lastPolledAt = past3();
+            for (const row of rows(world, "deviceCode")) row.lastPolledAt = fourSecondsAgo();
         }
     };
-    const past3 = () => new Date(Date.now() - 4000);
+    const fourSecondsAgo = () => new Date(Date.now() - 4000);
 
     it("opens, claims, approves and exchanges a code exactly once", async () => {
         const result = await compare(() => [
@@ -360,7 +360,6 @@ describe("passkeys", () => {
     ): Step =>
         post("/passkey/verify-authentication", undefined, {
             from: (world) => {
-                world.bag.assertion ??= null;
                 const response = (options.using ?? key).assert({
                     ...ceremony(world, options.origin, options.rpID),
                     counter: options.counter
@@ -386,7 +385,7 @@ describe("passkeys", () => {
             registerOptions(),
             signIn(),
             registerOptions(),
-            { ...register("Laptop"), ...{} },
+            register("Laptop"),
             get(LIST),
             registerOptions(),
             post("/passkey/update-passkey", undefined, {
@@ -394,7 +393,7 @@ describe("passkeys", () => {
             }),
             post("/sign-out", {}),
             authOptions(),
-            { ...prove(), ...{} },
+            prove(),
             get("/get-session"),
             authOptions(),
             post("/passkey/delete-passkey", undefined, {
@@ -430,7 +429,7 @@ describe("passkeys", () => {
     it("spends a challenge once, and refuses a tampered, expired or swapped one", async () => {
         await compare(() => [
             signIn(),
-            { ...registerOptions(), ...{} },
+            registerOptions(),
             register("Laptop"),
             register("Again"),
             authOptions(),
