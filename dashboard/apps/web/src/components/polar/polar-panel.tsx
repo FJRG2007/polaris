@@ -4059,6 +4059,8 @@ function MessageView({
         // Thinking that came with no words counts only while it lasts.
         if (part.type === "reasoning") return streaming || part.text.trim() !== "";
         if (isTask(part) || isAskPart(part) || isFormPart(part)) return false;
+        // The proposed agent is a card, never a folded step.
+        if (part.type === `tool-${POLAR_OFFER_AGENT_TOOL}`) return false;
         if (isMediaPart(part)) return false;
         if (isVisualPart(part) || isUiPart(part)) return !drawn(part);
         const found = toolOf(part);
