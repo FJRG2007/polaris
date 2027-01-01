@@ -6053,6 +6053,11 @@
             "title": "No rules yet",
             "body": "Start from a ready-made rule. It only watches until you switch it on."
         },
+        "unreadable": {
+            "badge": "Can't be read",
+            "stopping": "Polar is stopped for everyone this rule covers. Delete it or write it again.",
+            "off": "It is switched off, so it stops nobody. Delete it or write it again."
+        },
         "loadFailed": "The rules could not be loaded.",
         "retry": "Try again",
         "errors": {

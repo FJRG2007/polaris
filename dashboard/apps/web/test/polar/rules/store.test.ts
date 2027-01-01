@@ -13,6 +13,8 @@ interface Row {
     definition: unknown;
 }
 
+type Scope = Pick<Row, "level" | "ownerId">;
+
 const state = vi.hoisted(() => ({
     rows: [] as unknown[],
     revisions: new Map<string, number>(),
@@ -46,10 +48,11 @@ vi.mock("@/lib/polar/rules/db", () => {
                 state.revisions.set(where.scope, (state.revisions.get(where.scope) ?? 0) + 1)
         },
         polarRule: {
-            findMany: async ({ where }: { where: { OR: Array<{ level: string; ownerId: string }> } }) => {
-                state.loads.push(where.OR.map((scope) => `${scope.level}:${scope.ownerId}`));
+            findMany: async ({ where }: { where: Scope & { OR?: Scope[] } }) => {
+                const scopes = where.OR ?? [where];
+                state.loads.push(scopes.map((scope) => `${scope.level}:${scope.ownerId}`));
                 return rows().filter((row) =>
-                    where.OR.some((scope) => scope.level === row.level && scope.ownerId === row.ownerId)
+                    scopes.some((scope) => scope.level === row.level && scope.ownerId === row.ownerId)
                 );
             },
             findFirst: async ({ where }: { where: { id: string } }) => rows().find((row) => row.id === where.id) ?? null,
@@ -133,6 +136,13 @@ describe("a rule that cannot be read", () => {
     it("covers everybody when who it is for cannot be read", async () => {
         state.rows = [row("instance", "", { who: "nobody knows" })];
         await expect(send("someone")).rejects.toMatchObject({ code: "rules_unavailable" });
+    });
+
+    it("is in its list, marked, and can be deleted", async () => {
+        const scope = { level: "user" as const, ownerId: "member" };
+        state.rows = [row("user", "member", { broken: true })];
+        expect(await store.listRules(scope)).toMatchObject([{ id: "user-member", unreadable: true }]);
+        expect(await store.removeRule(scope, "user-member", { id: "member" })).toBe(true);
     });
 
     it("sends nothing while the rules themselves cannot be reached", async () => {

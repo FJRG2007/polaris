@@ -6053,6 +6053,11 @@
             "title": "Sin reglas aún",
             "body": "Parte de una regla preparada. Solo observa hasta que la actives."
         },
+        "unreadable": {
+            "badge": "No se puede leer",
+            "stopping": "Polar está parado para quienes cubre esta regla. Bórrala o escríbela de nuevo.",
+            "off": "Está desactivada, así que no para a nadie. Bórrala o escríbela de nuevo."
+        },
         "loadFailed": "No se han podido cargar las reglas.",
         "retry": "Reintentar",
         "errors": {
