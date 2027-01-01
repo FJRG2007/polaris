@@ -6113,6 +6113,7 @@
         "sleepFailed": "The session couldn't be put to sleep. Try again.",
         "fork": "Fork session",
         "forkFailed": "The session couldn't be forked. Try again.",
+        "forkHint": "From the latest message. Only pushed work comes along.",
         "mute": "Mute notifications",
         "unmute": "Unmute notifications",
         "muted": "Notifications muted",
