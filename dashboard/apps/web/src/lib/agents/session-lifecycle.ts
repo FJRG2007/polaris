@@ -235,6 +235,19 @@ export async function actOnChild(
 const WAIT_EACH_MS = 2_000;
 /** How much of an agent's last answer a wait hands back. */
 const WAIT_ANSWER = 4_000;
+/** How long a message with nothing said after it counts as a turn on its way:
+ *  the state only moves once the tool reports the turn. */
+const SENT_MS = 60_000;
+
+/** Whether the session was just sent a message it has not begun to answer. */
+async function justSent(sessionId: string): Promise<boolean> {
+    const last = await prisma.agentSessionMessage.findFirst({
+        where: { sessionId, role: { in: ["user", "agent"] }, kind: "text" },
+        orderBy: { createdAt: "desc" },
+        select: { role: true, createdAt: true }
+    });
+    return last?.role === "user" && Date.now() - last.createdAt.getTime() < SENT_MS;
+}
 
 export interface WaitedSession {
     readonly id: string;
@@ -265,21 +278,25 @@ export async function waitForSessions(
             select: { id: true, title: true, state: true, turnFailedAt: true }
         });
         if (rows.length !== wanted.length) return null;
-        const seen = rows
-            .map((row) => {
-                const status = statusOf({
-                    state: row.state,
-                    turnFailed: Boolean(row.turnFailedAt)
-                });
-                return {
-                    id: row.id,
-                    title: row.title,
-                    state: row.state as core.AgentSessionState,
-                    working: status === "working",
-                    failed: status === "failed"
-                };
-            })
-            .sort((a, b) => wanted.indexOf(a.id) - wanted.indexOf(b.id));
+        const seen = (
+            await Promise.all(
+                rows.map(async (row) => {
+                    const status = statusOf({
+                        state: row.state,
+                        turnFailed: Boolean(row.turnFailedAt)
+                    });
+                    return {
+                        id: row.id,
+                        title: row.title,
+                        state: row.state as core.AgentSessionState,
+                        working:
+                            status === "working" ||
+                            (status === "needs_you" && (await justSent(row.id))),
+                        failed: status === "failed"
+                    };
+                })
+            )
+        ).sort((a, b) => wanted.indexOf(a.id) - wanted.indexOf(b.id));
         const working = seen.filter((row) => row.working).length;
         const met = until === "all" ? working === 0 : working < seen.length;
         if (met || Date.now() + WAIT_EACH_MS > end)
