@@ -16,7 +16,7 @@
 
 import { getSetting } from "./setting-store";
 import { API_HOST_HEADER } from "./api-host";
-import { NO_ROUTES_FILE } from "@polaris/core";
+import { NO_ROUTES_FILE, wafProtectionsNeedGuard } from "@polaris/core";
 import { resolvePolarisWaf } from "./waf-service";
 import { encodeGuardRule } from "@polaris/core/waf";
 import { writeDynamicFile } from "@/lib/traefik-dynamic";
@@ -60,6 +60,8 @@ export function renderApiHostConfig(host: string | null, waf?: DashboardWaf): st
     const presets = waf?.presets ?? [];
     const sqlInjectionProtection = waf?.sqlInjectionProtection === true;
     const xssProtection = waf?.xssProtection === true;
+    // Machines are who this address is for, so it never asks for a browser.
+    const protections = waf?.protections ? { ...waf.protections, botFight: false } : undefined;
 
     // The stamp goes last, after anything that can refuse the request, and it is on
     // both routers so even the redirect off :80 is answered by nothing but the edge.
@@ -83,13 +85,13 @@ export function renderApiHostConfig(host: string | null, waf?: DashboardWaf): st
             `        sourceRange: [${allow.map((entry) => `"${entry}"`).join(", ")}]`
         );
     }
-    if (deny.length > 0 || presets.length > 0 || rules.length > 0 || sqlInjectionProtection || xssProtection) {
+    if (deny.length > 0 || presets.length > 0 || rules.length > 0 || sqlInjectionProtection || xssProtection || wafProtectionsNeedGuard(protections)) {
         middlewares.push(WAF_CTX, WAF_GUARD);
         definitions.push(
             `    ${WAF_CTX}:`,
             "      headers:",
             "        customRequestHeaders:",
-            `          X-Polaris-Waf: "${encodeGuardRule({ deny, presets, rules, requireLogin: false, browserIntegrity: false, sqlInjectionProtection, xssProtection, dashboard: true })}"`,
+            `          X-Polaris-Waf: "${encodeGuardRule({ deny, presets, rules, requireLogin: false, browserIntegrity: false, sqlInjectionProtection, xssProtection, protections, dashboard: true })}"`,
             `    ${WAF_GUARD}:`,
             "      forwardAuth:",
             `        address: "${guardUrl()}/authz"`
@@ -146,7 +148,8 @@ export async function syncApiHostRoute(): Promise<boolean> {
                 presets: waf.presets,
                 rules: waf.rules,
                 sqlInjectionProtection: waf.sqlInjectionProtection,
-                xssProtection: waf.xssProtection
+                xssProtection: waf.xssProtection,
+                protections: waf.protections
             })
         );
         return true;

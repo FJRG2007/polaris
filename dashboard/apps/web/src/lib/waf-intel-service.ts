@@ -19,7 +19,7 @@ import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { verifyIp } from "@/lib/integrations/dymo";
 import { EDGE_TOKEN_TTL_SECONDS } from "@polaris/core/waf";
-import { mkdir, rename, writeFile } from "node:fs/promises";
+import { mkdir, rename, stat, writeFile } from "node:fs/promises";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import type { BudgetedProvider } from "@/lib/reputation-budget";
 import { providerPaused, takeServedLookup } from "@/lib/integrations/provider-pause";
@@ -31,6 +31,7 @@ import { readCriminalIpConfig } from "@/lib/integrations/criminalip-rules";
 import {
     buildWafIntel,
     isCarrierGradeNat,
+    parseWafProtections,
     wafIntelCause,
     type WafIntelEntry,
     type WafIntelReason
@@ -40,7 +41,7 @@ import {
  *  POLARIS_EDGE_INTEL_FILE. Kept out of Traefik's own dynamic directory on purpose:
  *  the file provider there parses every .json it finds and would log this one as a
  *  broken route config. */
-function snapshotPath(): string {
+export function snapshotPath(): string {
     return process.env.POLARIS_EDGE_INTEL_FILE ?? "/edge-intel/waf-intel.json";
 }
 
@@ -558,20 +559,54 @@ export async function publishWafIntel(): Promise<void> {
         select: { id: true, principalsMovedAt: true }
     });
 
+    const lists = await prisma.wafIpList.findMany({ select: { id: true, entries: true } });
+    const certs = await prisma.wafClientCert.findMany({
+        where: { revokedAt: null, expiresAt: { gt: new Date(now) } },
+        select: { fingerprint: true, scopeType: true, scopeId: true }
+    });
+
+    // The column is JSON written by `JSON.stringify`, so a list with something in it
+    // appears exactly like this.
+    const listing = await prisma.wafRule.findMany({
+        where: { protections: { contains: '"endpoints":[{' } },
+        select: { scopeType: true, scopeId: true, protections: true }
+    });
+
     // Later entries overwrite earlier ones in buildWafIntel's map, so bans are added
     // after the feed rather than before it.
     const snapshot = buildWafIntel(
         [...entries].reverse(),
         now,
-        moved.map((user) => [user.id, user.principalsMovedAt?.getTime() ?? 0] as const)
+        moved.map((user) => [user.id, user.principalsMovedAt?.getTime() ?? 0] as const),
+        lists.map((list) => [list.id, parseEntries(list.entries)] as const),
+        certs.map((cert) => [cert.fingerprint, `${cert.scopeType}:${cert.scopeId}`] as const),
+        listing.map(
+            (rule) =>
+                [
+                    `${rule.scopeType}:${rule.scopeId}`,
+                    parseWafProtections(rule.protections).endpoints
+                ] as const
+        )
     );
     const path = snapshotPath();
     const json = JSON.stringify(snapshot);
+    // The guard reads the file again whenever it is written, so one that would say the
+    // same is left alone. What is on disk decides: a volume that was recreated is empty.
+    const fingerprint = intelFingerprint(snapshot);
+    const onDisk = await stat(path).then(
+        (info) => info.mtimeMs,
+        () => null
+    );
+    if (onDisk !== null && written?.fingerprint === fingerprint && written.mtimeMs === onDisk) {
+        void pushIntelToServers(json, snapshot);
+        return;
+    }
     try {
         await mkdir(dirname(path), { recursive: true });
         const temporary = join(dirname(path), `.waf-intel.${process.pid}.tmp`);
         await writeFile(temporary, json, "utf8");
         await rename(temporary, path);
+        written = { fingerprint, mtimeMs: (await stat(path)).mtimeMs };
     } catch (caught) {
         console.error(
             "polaris: publishing the firewall's address list failed:",
@@ -587,6 +622,9 @@ export async function publishWafIntel(): Promise<void> {
 /** The setting that remembers what each server was last given, so a tick that
  *  changed nothing opens no connection anywhere. */
 const pushedIntelKey = (hostId: string): string => `waf.intel.pushed.${hostId}`;
+
+/** What this process last wrote, and when the disk says it did. */
+let written: { readonly fingerprint: string; readonly mtimeMs: number } | null = null;
 
 /** Set while a push is running, so a slow server never stacks one tick's push on the
  *  next one's. The next tick after it finishes carries whatever changed meanwhile. */
@@ -604,6 +642,42 @@ export function intelFingerprint(snapshot: object): string {
         .digest("hex");
 }
 
+/** The servers that run a guard of their own: the ones serving domains themselves. */
+export function serversWithGuards(): Promise<{ id: string; ownerId: string }[]> {
+    return prisma.host.findMany({
+        where: {
+            deployTargets: {
+                some: {
+                    kind: { not: "local" },
+                    applications: {
+                        some: {
+                            binnedAt: null,
+                            domains: { some: { enabled: true, servedBy: { not: "polaris" } } }
+                        }
+                    }
+                }
+            }
+        },
+        select: { id: true, ownerId: true }
+    });
+}
+
+/** The way to one of those servers' edge. */
+export async function edgeOf(host: { readonly id: string; readonly ownerId: string }) {
+    const [{ RemoteRouter }, { getHostConnection }] = await Promise.all([
+        import("@/lib/deploy/router-remote"),
+        import("@/lib/host-service")
+    ]);
+    const connection = await getHostConnection(host.id, host.ownerId);
+    return new RemoteRouter({
+        address: connection.address,
+        port: connection.port,
+        username: connection.username,
+        auth: connection.auth,
+        hostKey: connection.hostKey
+    });
+}
+
 /**
  * Give every other server's guard the same list this machine's reads.
  *
@@ -616,39 +690,13 @@ async function pushIntelToServers(json: string, snapshot: object): Promise<void>
     if (pushing) return;
     pushing = true;
     try {
-        const hosts = await prisma.host.findMany({
-            where: {
-                deployTargets: {
-                    some: {
-                        kind: { not: "local" },
-                        applications: {
-                            some: {
-                                binnedAt: null,
-                                domains: { some: { enabled: true, servedBy: { not: "polaris" } } }
-                            }
-                        }
-                    }
-                }
-            },
-            select: { id: true, ownerId: true }
-        });
+        const hosts = await serversWithGuards();
         if (hosts.length === 0) return;
         const fingerprint = intelFingerprint(snapshot);
-        const [{ RemoteRouter }, { getHostConnection }] = await Promise.all([
-            import("@/lib/deploy/router-remote"),
-            import("@/lib/host-service")
-        ]);
         for (const host of hosts) {
             if ((await getSetting(pushedIntelKey(host.id))) === fingerprint) continue;
             try {
-                const connection = await getHostConnection(host.id, host.ownerId);
-                await new RemoteRouter({
-                    address: connection.address,
-                    port: connection.port,
-                    username: connection.username,
-                    auth: connection.auth,
-                    hostKey: connection.hostKey
-                }).pushIntel(json);
+                await (await edgeOf(host)).pushIntel(json);
                 await setSetting(pushedIntelKey(host.id), fingerprint);
             } catch (caught) {
                 // That server keeps enforcing the last list it was given, bans with an

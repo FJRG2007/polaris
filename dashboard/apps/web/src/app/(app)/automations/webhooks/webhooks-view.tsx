@@ -18,6 +18,7 @@ import { LINKED_RECORD_CLASS, useLinkedRecord } from "@/components/use-linked-re
 import { IconAction } from "@/components/icon-action";
 import { RelativeTime } from "@/components/relative-time";
 import { DeliveryLogDialog } from "./delivery-log-dialog";
+import { SecretDialog } from "./secret-dialog";
 import { RequestDialog } from "./request-dialog";
 import { deliveryReason } from "./delivery-reason";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
@@ -48,7 +49,6 @@ import {
     CardTitle,
     Checkbox,
     ConfirmDeleteDialog,
-    CopyButton,
     Dialog,
     DialogContent,
     DialogDescription,
@@ -316,7 +316,14 @@ export function WebhooksView({
                 />
             ) : null}
             {open?.kind === "secret" ? <SecretDialog secret={open.secret} onClose={close} /> : null}
-            {open?.kind === "log" ? <DeliveryLogDialog hook={open.hook} onClose={close} /> : null}
+            {open?.kind === "log" ? (
+                <DeliveryLogDialog
+                    name={open.hook.name}
+                    read={(cursor) => actions.listOutboundDeliveriesAction(open.hook.id, cursor)}
+                    redeliver={actions.redeliverOutboundAction}
+                    onClose={close}
+                />
+            ) : null}
             {open?.kind === "rotate" ? (
                 <ConfirmDeleteDialog
                     open
@@ -586,28 +593,6 @@ function EndpointDialog({
 function EventGroupMark({ of }: { of: EventOption }) {
     if (of.groupId) return <NotificationGroupMark group={of.groupId} label={of.group} size={14} />;
     return of.appId ? <PolarisAppIcon appId={of.appId} label={of.group} size={14} /> : null;
-}
-
-function SecretDialog({ secret, onClose }: { secret: string; onClose: () => void }) {
-    const t = useTranslations("accountNotifications");
-    return (
-        <Dialog open onOpenChange={(open) => !open && onClose()}>
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>{t("webhooks.secret.title")}</DialogTitle>
-                    <DialogDescription>{t("webhooks.secret.description")}</DialogDescription>
-                </DialogHeader>
-                <div className="flex min-w-0 items-center gap-2 rounded-md border border-border bg-muted px-3 py-2">
-                    <code className="min-w-0 flex-1 break-all font-mono text-xs">{secret}</code>
-                    <CopyButton value={secret} />
-                </div>
-                <p className="text-xs text-muted-foreground">{t("webhooks.secret.verify")}</p>
-                <div className="flex justify-end">
-                    <Button onClick={onClose}>{t("webhooks.secret.done")}</Button>
-                </div>
-            </DialogContent>
-        </Dialog>
-    );
 }
 
 /** On or off for one webhook: moves at once, back if the save is refused. */

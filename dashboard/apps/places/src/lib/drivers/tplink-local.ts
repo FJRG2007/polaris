@@ -185,6 +185,7 @@ async function read(credentials: Credentials, prefer: "klap" | "xor") {
 function driver(connection: string, prefer: "klap" | "xor"): DeviceDriver {
     return {
         connection,
+        polledBecause: "TP-Link's local protocols only answer requests.",
 
         /**
          * Whether something at the address answers, lets Polaris in, and is a

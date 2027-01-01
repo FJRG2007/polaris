@@ -309,3 +309,21 @@ describe("local first, cloud when it cannot", () => {
         ).toEqual({ relay_status: 38 });
     });
 });
+
+describe("two askers of one device", () => {
+    it("take turns, since it admits one connection at a time", async () => {
+        let open = 0;
+        let most = 0;
+        lan.setTuyaConnector(() => {
+            const socket = device.socket() as unknown as { destroy(): void };
+            most = Math.max(most, (open += 1));
+            socket.destroy = () => void (open -= 1);
+            return socket as never;
+        });
+        await Promise.all([
+            lan.readTuyaLocal(target("3.3")),
+            lan.writeTuyaLocal(target("3.3"), { "1": true })
+        ]);
+        expect(most).toBe(1);
+    });
+});

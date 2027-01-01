@@ -9,7 +9,7 @@
  */
 
 import type { z } from "zod";
-import { prisma } from "@polaris/db";
+import { prisma, type Prisma } from "@polaris/db";
 import {
     HUB_EXPAND,
     HUB_PIPELINES,
@@ -181,10 +181,15 @@ export async function refreshMarketplace(): Promise<{ stored: number; failed: st
 }
 
 /** One page of cards, filtered and sorted in the database. */
-export async function searchMarket(search: z.output<typeof marketSearchSchema>) {
-    if (search.sort) return searchSorted(search, search.sort);
+export async function searchMarket(
+    search: z.output<typeof marketSearchSchema>,
+    /** The rows the viewer's providers serve, for a search narrowed to them. */
+    ready?: Prisma.ModelMarketEntryWhereInput
+) {
+    const filters = marketWhere(search, ready);
+    if (search.sort) return searchSorted(search, search.sort, filters);
     const rows = await prisma.modelMarketEntry.findMany({
-        where: marketWhere(search),
+        where: filters,
         orderBy: MARKET_ORDER,
         select: MARKET_SELECT,
         take: search.take + 1,
@@ -200,8 +205,11 @@ export async function searchMarket(search: z.output<typeof marketSearchSchema>) 
  * order, then the rows that do not, by id. A page that crosses from one to the
  * other is two bounded reads; every other page is one.
  */
-async function searchSorted(search: z.output<typeof marketSearchSchema>, sort: MarketSort) {
-    const filters = marketWhere(search);
+async function searchSorted(
+    search: z.output<typeof marketSearchSchema>,
+    sort: MarketSort,
+    filters: Prisma.ModelMarketEntryWhereInput
+) {
     const cursor = decodeSortCursor(search.cursor);
     const field = MARKET_SORTS[sort.by].field;
     const items: MarketCard[] = [];

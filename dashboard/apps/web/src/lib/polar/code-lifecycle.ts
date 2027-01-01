@@ -51,7 +51,7 @@ async function may(user: SessionUser, level: Level): Promise<boolean> {
 async function stateLabel() {
     const t = await getTranslations("agents");
     // A row says "starting" until the agent first reports, as the history does.
-    return (state: string) => sessionStateWord(t, state, true);
+    return (state: string) => sessionStateWord(t, state === "starting" ? "working" : state, true);
 }
 
 /** A page of the Sessions screen. */

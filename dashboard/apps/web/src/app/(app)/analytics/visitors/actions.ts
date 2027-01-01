@@ -8,11 +8,13 @@
 
 import { z } from "zod";
 import { recordAudit } from "@/lib/audit-service";
-import { userHasManage } from "@/lib/session";
+import { userHasManage, type SessionUser } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import { PROP_STRING_MAX, PROPS_MAX } from "@polaris/core";
 import { allows, siteAccess, type SiteAccess, type SiteLevel } from "../site-access";
 import { requireAnalyticsReader } from "../reader";
+import { visitorErrors, type VisitorError } from "@/lib/analytics-visitor-errors";
+import { paidBy } from "@/lib/analytics-revenue/service";
 import * as reads from "@/lib/analytics-visitor-reads";
 import * as merges from "@/lib/analytics-visitor-merge";
 
@@ -24,7 +26,7 @@ const scopeSchema = z.object({
 async function reach(
     input: unknown,
     needed: SiteLevel
-): Promise<{ access: SiteAccess; userId: string } | { error: string }> {
+): Promise<{ access: SiteAccess; user: SessionUser } | { error: string }> {
     const { user } = await requireAnalyticsReader();
     const words = await getTranslations("analytics");
     const scope = scopeSchema.safeParse(input);
@@ -37,7 +39,7 @@ async function reach(
     );
     if (!access) return { error: words("errors.notYoursToSee") };
     if (!allows(access.level, needed)) return { error: words("errors.notYoursToChange") };
-    return { access, userId: user.id };
+    return { access, user };
 }
 
 const listSchema = z.object({
@@ -71,6 +73,8 @@ export async function getVisitorAction(input: {
     visitorId: string;
 }): Promise<{
     data?: reads.VisitorProfile;
+    /** Null when they are not this reader's to see, or nobody could be named. */
+    errors?: readonly VisitorError[] | null;
     error?: string;
     canEdit?: boolean;
     canExport?: boolean;
@@ -82,8 +86,21 @@ export async function getVisitorAction(input: {
     if (!id.success) return { error: words("visitors.missing") };
     const profile = await reads.readVisitor(reached.access.site.id, id.data);
     if (!profile) return { error: words("visitors.missing") };
+    // The profile stands on its own: errors that cannot be read leave their card out.
+    const errors = await visitorErrors(reached.user, reached.access.site, profile).catch(
+        (caught: unknown) => {
+            console.error("polaris: a visitor's errors could not be read:", caught);
+            return null;
+        }
+    );
+    // What a Stripe account says they paid is the truer figure, and is only for whoever
+    // works on the site. Never added to the events: both can tell of one purchase.
+    const paid = allows(reached.access.level, "edit")
+        ? await paidBy(reached.access.site.id, profile.email)
+        : [];
     return {
-        data: profile,
+        data: paid.length > 0 ? { ...profile, spent: paid } : profile,
+        errors,
         canEdit: allows(reached.access.level, "edit"),
         canExport: reached.access.canExport
     };
@@ -119,7 +136,7 @@ export async function editVisitorTraitsAction(input: {
     );
     if (!traits) return { error: words("visitors.missing") };
     await recordAudit({
-        actorId: reached.userId,
+        actorId: reached.user.id,
         action: "analytics.visitor.traits",
         targetType: "analytics",
         targetId: reached.access.site.id
@@ -148,11 +165,11 @@ export async function mergeVisitorsAction(input: {
         reached.access.site.id,
         parsed.data.keepId,
         parsed.data.mergeIds,
-        reached.userId
+        reached.user.id
     );
     if ("refused" in result) return { error: words(`visitors.mergeRefused.${result.refused}`) };
     await recordAudit({
-        actorId: reached.userId,
+        actorId: reached.user.id,
         action: "analytics.visitor.merge",
         targetType: "analytics",
         targetId: reached.access.site.id
@@ -174,7 +191,7 @@ export async function unmergeVisitorAction(input: {
     const result = await merges.unmergeVisitors(reached.access.site.id, id.data);
     if ("refused" in result) return { error: words(`visitors.unmergeRefused.${result.refused}`) };
     await recordAudit({
-        actorId: reached.userId,
+        actorId: reached.user.id,
         action: "analytics.visitor.unmerge",
         targetType: "analytics",
         targetId: reached.access.site.id

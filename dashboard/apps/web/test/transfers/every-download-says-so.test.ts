@@ -83,6 +83,10 @@ const NOT_DOWNLOADS = new Map<string, string>([
     [
         "tv/update/apk/route.ts",
         "the TV app's update, fetched by the TV itself with its API key rather than by a reader waiting at a screen"
+    ],
+    [
+        "v1/sessions/[id]/files/content/route.ts",
+        "a file of a session's machine, read by a program with its API key rather than by a reader waiting at a screen"
     ]
 ]);
 

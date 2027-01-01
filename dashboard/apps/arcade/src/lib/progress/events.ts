@@ -4,6 +4,9 @@
  */
 
 import * as sea from "../party/rules/sea";
+import { SHARP_TRIES, TRIES, boardOf } from "../party/word/rules";
+import { FLASH_MS, HITS_FOR_AVERAGE, averageOf, hitsOf } from "../party/reaction/rules";
+import { pointsOf } from "../party/brisca/game";
 import type { Match } from "../party/engine";
 
 /** Takes one event of one player. */
@@ -43,6 +46,20 @@ export function stepEvents(before: Match, after: Match, emit: Emit) {
             if (taken >= 6) emit(mover, "big-capture");
         }
     }
+    drawEvents(before, after, emit);
+    const table = after.brisca;
+    if (table?.last && table.events.includes("trick")) {
+        const worth = table.last.plays.reduce((sum, play) => sum + pointsOf(play.card), 0);
+        const id = after.players[table.last.winner]?.id;
+        // An ace and a three in one trick, or more
+        if (id && worth >= 21) emit(id, "rich-trick");
+    }
+    const hands = after.chinchon;
+    if (hands && hands.closer !== null && hands.events.includes("close")) {
+        const id = after.players[hands.closer]?.id;
+        if (id && hands.events.includes("clean")) emit(id, "clean-close");
+        if (id && hands.events.includes("chinchon")) emit(id, "chinchon");
+    }
     const strike = after.strike;
     if (strike && strike.seq !== before.strike?.seq && strike.weapon === "sonar") {
         const id = after.players[strike.by]?.id;
@@ -52,14 +69,34 @@ export function stepEvents(before: Match, after: Match, emit: Emit) {
         if (/=[NBR]/.test(after.chess.san.at(-1)!)) emit(mover, "underpromotion");
 }
 
+/** A drawing turn: the first to guess, and a drawing everyone got. */
+function drawEvents(before: Match, after: Match, emit: Emit) {
+    const [was, now] = [before.draw, after.draw];
+    if (!was || !now || was.turn !== now.turn) return;
+    const [first] = Object.keys(now.guessed);
+    if (first && !Object.keys(was.guessed).length) emit(first, "first-guess");
+    const others = after.players.filter((each) => each.id !== now.drawer);
+    const closed = was.stage === "drawing" && now.stage === "reveal";
+    if (closed && others.length > 1 && others.every((each) => each.id in now.guessed))
+        emit(now.drawer, "all-guessed");
+}
+
 /** The winning seat, "draw", or null where there is no single one: a game of
  *  questions ranks by points, and a puzzle may be shared. */
 export function winnerOf(match: Match): number | "draw" | null {
     if (match.quiz) return null;
     if (match.shed) return match.shed.winner;
+    if (match.draw?.winners)
+        return match.draw.winners.length === 1 ? match.draw.winners[0]! : "draw";
+    // A pair wins together: `winners` holds both, this is the first of them
+    if (match.brisca?.winners) return match.brisca.winners[0]!;
+    if (match.chinchon) return match.chinchon.winner;
     if (match.race) return match.race.winner;
     return match.winner;
 }
+
+/** A full house this early is worth remembering. */
+const SWIFT_BALLS = 55;
 
 /** Whether a line of cells on a board `width` wide runs across rows and columns. */
 const diagonal = (line: readonly number[], width: number) =>
@@ -108,6 +145,27 @@ export function endEvents(
         }
         return;
     }
+    const { word, reaction } = match;
+    for (const [at, player] of match.players.entries()) {
+        const tries = word?.winners?.includes(at) && word.boards[boardOf(word, at)]!.length;
+        if (tries && tries <= SHARP_TRIES) emit(player.id, "sharp");
+        if (reaction && hitsOf(reaction.results, at).some((ms) => ms < FLASH_MS))
+            emit(player.id, "flash");
+    }
+    const { bingo, dominoes } = match;
+    for (const at of bingo?.winners ?? []) {
+        const id = match.players[at]?.id;
+        const last = bingo!.prizes.at(-1)!;
+        if (!id) continue;
+        if (last.prize === "house" && last.at <= SWIFT_BALLS) emit(id, "swift-house");
+        if (bingo!.prizes.length > 1 && bingo!.prizes.every((won) => won.seat === at))
+            emit(id, "all-prizes");
+    }
+    if (dominoes?.result?.by === "locked")
+        for (const at of dominoes.winners ?? []) {
+            const id = match.players[at]?.id;
+            if (id) emit(id, "locked-win");
+        }
     const seat = winnerOf(match);
     if (typeof seat !== "number") return;
     const id = match.players[seat]?.id;
@@ -132,12 +190,24 @@ export function endEvents(
         if (match.chess!.san.length <= 8) won("quick-mate");
         if (san.startsWith("O-O")) won("castle-mate");
     }
+    if (match.pool?.broke === seat) won("break-pot");
     if (match.kind === "parchis" && !tally.get(id)?.["sent-home"]) won("unscathed");
 }
 
 /** A player's score where the game has one, for personal bests. */
 export function scoreOf(match: Match, seat: number): number | null {
     if (match.quiz) return match.players[seat]!.score;
+    // Tries to spare, so fewer is better; nothing for a word not found
+    if (match.word)
+        return match.word.winners?.includes(seat)
+            ? TRIES + 1 - match.word.boards[boardOf(match.word, seat)]!.length
+            : null;
+    // An average in milliseconds, kept lowest (`record.ts`)
+    if (match.reaction) {
+        const { results } = match.reaction;
+        return hitsOf(results, seat).length >= HITS_FOR_AVERAGE ? averageOf(results, seat) : null;
+    }
+    if (match.quiz || match.draw) return match.players[seat]!.score;
     const position = match.position;
     if (!position) return null;
     if (match.kind === "reversi") return position.cells.filter((cell) => cell === seat).length;

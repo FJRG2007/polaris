@@ -18,6 +18,7 @@
 import { z } from "zod";
 import { HomeError } from "../home-error";
 import * as tuya from "../integrations/tuya-sharing";
+import { watchTuyaCloud } from "../integrations/tuya-mqtt";
 import { TuyaError } from "../integrations/tuya-api";
 import * as local from "./tuya-local";
 import { DriverError, type Credentials, type DeviceDriver } from "./contract";
@@ -141,8 +142,15 @@ export const tuyaAppDriver: DeviceDriver = {
         };
         let cloud: tuya.TuyaSharedDevice[] | null;
         let offline: DriverError | null = null;
+        let listed = false;
         try {
-            cloud = await tuyaSpeaking(() => listAll(session));
+            // While every change is pushed, the last list stands for a few
+            // minutes: the pushes are what is new.
+            cloud = local.tuyaRecentList<tuya.TuyaSharedDevice>(account);
+            if (!cloud) {
+                cloud = await tuyaSpeaking(() => listAll(session));
+                listed = true;
+            }
         } catch (caught) {
             // With the internet down, or Tuya's cloud refusing the account, the
             // devices on this network still answer: the last list, read from
@@ -153,6 +161,7 @@ export const tuyaAppDriver: DeviceDriver = {
         }
         const read = await local.tuyaLocalRead(account, credentials, cloud, source);
         if (!read) throw offline;
+        if (listed) local.tuyaListed(account);
         const snapshots = await tuyaSpeaking(async () => {
             const all = read.devices;
             const specs = cloud
@@ -165,6 +174,61 @@ export const tuyaAppDriver: DeviceDriver = {
         if (offline && offline.kind !== "unreachable")
             throw new DriverError(offline.message, offline.kind, snapshots);
         return snapshots;
+    },
+
+    /** Each device on this network over its own connection, and every device
+     *  over the cloud's push channel as well. */
+    async listen(credentials, changed, signal, live) {
+        const account = accountOf(credentials);
+        const session = sessionOf(credentials);
+        const ending = new AbortController();
+        const end = () => ending.abort();
+        signal.addEventListener("abort", end);
+        const report = () => live(local.tuyaPushed(account));
+        const nearby = local.tuyaLocalListen(
+            account,
+            credentials,
+            () => changed([]),
+            report,
+            ending.signal
+        );
+        try {
+            // Until the sign-in needs a new token: the channel is then opened
+            // again with what `renew` stored.
+            for (let failures = 0; !ending.signal.aborted; failures += 1) {
+                if (tuya.tuyaNeedsRefresh(session)) break;
+                try {
+                    await watchTuyaCloud(
+                        session,
+                        {
+                            ready: () => {
+                                failures = 0;
+                                local.tuyaCloudPushed(account, credentials, true);
+                                report();
+                                changed([]);
+                            },
+                            report: (said) => {
+                                local.tuyaCloudReport(account, said.deviceId, said);
+                                changed([]);
+                            }
+                        },
+                        ending.signal
+                    );
+                } catch (error) {
+                    console.warn("places: Tuya's push channel could not be opened:", error);
+                }
+                local.tuyaCloudPushed(account, credentials, false);
+                report();
+                await local.pause(
+                    Math.min(local.CLOUD_RETRY_MAX_MS, local.CLOUD_RETRY_MS * 2 ** failures),
+                    ending.signal
+                );
+            }
+        } finally {
+            signal.removeEventListener("abort", end);
+            ending.abort();
+            await nearby;
+        }
     },
 
     batching: {

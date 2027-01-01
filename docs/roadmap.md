@@ -215,7 +215,7 @@ Source: [docs/deploy-roadmap.md](deploy-roadmap.md)
 - **Next, in the file's suggested order:** zero-downtime deploys for services
   with a published port; a pre-deploy command, then build cache reuse;
   deploying from a Compose file in the repository; target stage and build
-  argument fields, `.env` export and restart policies; GitLab and Gitea
+  argument fields, `.env` export and restart policies; GitLab, Bitbucket and Gitea
   sources. The scale-out plan (copies across servers, a cross-server entry,
   edge caching, quotas, Polaris in several containers) is in four phases.
 - **Not planned:** the file lists nothing as not planned.

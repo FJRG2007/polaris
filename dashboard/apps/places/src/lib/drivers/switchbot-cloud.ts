@@ -225,6 +225,8 @@ function commandFor(kind: string, action: string): string | null {
 
 export const switchBotCloudDriver: DeviceDriver = {
     connection: SWITCHBOT_CLOUD,
+    polledBecause:
+        "SwitchBot pushes only to a webhook on a public address, which an install may not have.",
 
     /** Whether the token and secret work. The list is fetched fresh, never held,
      *  so a replaced secret is proved against SwitchBot rather than a cache. */

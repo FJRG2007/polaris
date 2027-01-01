@@ -13,6 +13,7 @@
  * letting somebody close the dialog assuming they can come back for it.
  */
 
+import { CiCard } from "./ci-card";
 import { RowSkeletons } from "@/components/row-skeletons";
 import { SettingsCard } from "../project-settings";
 import { useEffect, useState, useTransition } from "react";
@@ -208,6 +209,8 @@ export function TokensSection({ projectId, canManage }: { projectId: string; can
                     </div>
                 )}
             </SettingsCard>
+
+            <CiCard projectId={projectId} />
 
             <CreateTokenDialog
                 projectId={projectId}

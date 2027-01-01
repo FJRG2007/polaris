@@ -715,6 +715,8 @@ async function philipsCoapSend(
 
 export const philipsCoapDriver: DeviceDriver = {
     connection: PHILIPS_COAP,
+    polledBecause:
+        "Not built yet: the units offer CoAP observe on their status.",
 
     /** The units on the network, as a scan finds them, for the dialog to offer.
      *  Their MACs are the host's neighbor table's: the scan put them there. */

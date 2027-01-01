@@ -47,6 +47,7 @@ const DESTINATION = {
     name: "Team chat",
     format: null,
     minLevel: "warning" as const,
+    projects: [],
     targetHint: "chat.example.test/...",
     enabled: true,
     status: "ok",

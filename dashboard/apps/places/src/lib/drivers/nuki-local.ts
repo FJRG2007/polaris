@@ -129,9 +129,9 @@ export const nukiLocalDriver: DeviceDriver = {
     },
 
     /** Everything a lock publishes from now on, by the device id in its topic. */
-    async listen(credentials, changed, signal) {
+    async listen(credentials, changed, signal, live) {
         const broker = brokerOf(credentials);
-        await speaking(() => mqtt.watchBroker(broker, (deviceId) => changed([deviceId]), signal));
+        await speaking(() => mqtt.watchBroker(broker, (deviceId) => changed([deviceId]), signal, () => live(true)));
     },
 
     async act(credentials, device, action) {

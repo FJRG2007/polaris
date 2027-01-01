@@ -247,7 +247,7 @@ describe("saving a new count", () => {
     const input = {
         replicas: 3,
         autoscale: null,
-        balancing: { sticky: false, healthPath: null },
+        balancing: { sticky: false, healthPath: null, startSeconds: null, answerSeconds: null },
         limits: { cpus: null, memoryMb: null },
         sleepAfterMinutes: null
     };
@@ -261,7 +261,7 @@ describe("saving a new count", () => {
                 findUnique: async () => ({ environment: { project: { orgId: null } } })
             }
         });
-        vi.mocked(syncAppRoutes).mockResolvedValue(undefined);
+        vi.mocked(syncAppRoutes).mockResolvedValue({ unreachedHosts: new Set() });
         vi.mocked(restartFromKeptImage).mockClear();
     });
 
@@ -316,11 +316,11 @@ describe("the balancing setting", () => {
         const stored = parseAppEdgeConfig(
             JSON.stringify({ balancing: { sticky: true, healthPath: "healthz" } })
         );
-        expect(stored.balancing).toEqual({ sticky: false, healthPath: null });
+        expect(stored.balancing).toEqual({ sticky: false, healthPath: null, startSeconds: null, answerSeconds: null });
     });
 
     it("reads a config written before balancing existed as none", () => {
-        expect(parseAppEdgeConfig("{}").balancing).toEqual({ sticky: false, healthPath: null });
+        expect(parseAppEdgeConfig("{}").balancing).toEqual({ sticky: false, healthPath: null, startSeconds: null, answerSeconds: null });
     });
 });
 

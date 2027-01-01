@@ -15,6 +15,7 @@
  * safe fixes to domains handed to Polaris. Server-only.
  */
 
+import { isHostedElsewhere } from "@/lib/dns/providers/zone-id";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { evaluate } from "./evaluate";
@@ -126,7 +127,11 @@ async function scopeWith(
     if (!token) return NO_SCOPE;
     return {
         scope: { kind: "instance", zoneId: known.zone.id },
-        signing: known.zone.name === known.domain ? { token, zoneId: known.zone.id } : null
+        // Signing goes through Cloudflare; at another host it is switched on there.
+        signing:
+            known.zone.name === known.domain && !isHostedElsewhere(known.zone.id)
+                ? { token, zoneId: known.zone.id }
+                : null
     };
 }
 

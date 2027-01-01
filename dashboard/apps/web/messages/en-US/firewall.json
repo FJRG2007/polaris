@@ -27,7 +27,9 @@
         "remove": "Remove",
         "value": "Value",
         "signalHint": "Reads the same check the managed rule does, so it can be narrowed to part of the traffic instead of switched off for the whole scope.",
-        "tooDeep": "A rule cannot nest any deeper"
+        "tooDeep": "A rule cannot nest any deeper",
+        "headerName": "Header name",
+        "placeHint": "An address whose location is not known, such as one on your own network, never matches."
     },
     "rules": {
         "fields": {
@@ -36,7 +38,13 @@
             "path": "URL path",
             "method": "Request method",
             "user_agent": "User agent",
-            "query": "Query string"
+            "query": "Query string",
+            "referer": "Referer",
+            "header": "Request header",
+            "country": "Country",
+            "asn": "Network (AS number)",
+            "ip_list": "Address list",
+            "label": "Address label"
         },
         "signals": {
             "sql_injection": "SQL injection check",
@@ -63,7 +71,9 @@
         "or": " or ",
         "signalOn": "{label} fires",
         "signalOff": "{label} does not fire",
-        "moreValues": "{field} {operator} {shown} and {rest} more"
+        "moreValues": "{field} {operator} {shown} and {rest} more",
+        "namedHeader": "Header {name}",
+        "invalidNetwork": "Enter a network number, such as AS64500."
     },
     "list": {
         "title": "Custom rules",
@@ -101,7 +111,8 @@
     "actions": {
         "block": "Block",
         "allow": "Allow",
-        "skip": "Skip"
+        "skip": "Skip",
+        "challenge": "Browser check"
     },
     "editor": {
         "newName": "Rule {number}",
@@ -125,7 +136,8 @@
         "effects": {
             "block": "Refuses matching requests with 403 and stops evaluating later rules.",
             "allow": "Admits matching requests and stops evaluating later rules, so a rule below cannot block them.",
-            "skip": "Steps over the checks below for matching requests and lets everything else carry on deciding. It cannot skip the address rules, which are enforced before any rule runs."
+            "skip": "Steps over the checks below for matching requests and lets everything else carry on deciding. It cannot skip the address rules, which are enforced before any rule runs.",
+            "challenge": "Asks matching visitors for the browser check. Once they pass it, the rules below keep deciding."
         },
         "whatToSkip": "What to skip",
         "skip": {
@@ -148,6 +160,14 @@
             "challenge": {
                 "title": "The browser challenge",
                 "detail": "The check page a service asks visitors to pass while it is under attack. Skip it for webhooks and APIs that machines call."
+            },
+            "rate_limits": {
+                "title": "Rate limits",
+                "detail": "The limits on requests and sign-in attempts."
+            },
+            "bot_checks": {
+                "title": "Bot protections",
+                "detail": "The bot check, the AI crawler policies and the image protection."
             }
         },
         "order": "Execution order",
@@ -254,6 +274,16 @@
             "rules": {
                 "0": "CMS probe paths",
                 "1": "PHP on a service that has none"
+            }
+        },
+        "knownExploits": {
+            "label": "Block known exploits",
+            "description": "Blocks path traversal, shell commands in a parameter, Log4Shell and the addresses of well-known holes.",
+            "rules": {
+                "0": "Path traversal",
+                "1": "Shell commands",
+                "2": "Hostile user agents",
+                "3": "Exploit addresses"
             }
         },
         "aiCrawlers": {
@@ -568,6 +598,30 @@
         "block": "Could not block that address",
         "outOfReach": "That rule names someone you cannot pick here"
     },
+    "requests": {
+        "title": "Request log",
+        "search": "Address, path, IP or browser",
+        "method": "Method",
+        "anyMethod": "Any method",
+        "outcome": "Response",
+        "outcomes": {
+            "all": "Any response",
+            "refused": "Refused",
+            "slow": "Over 1 second"
+        },
+        "noMatch": "No request matches.",
+        "failed": "The requests could not be read. Try again.",
+        "more": "Load more",
+        "at": "Time",
+        "from": "From",
+        "took": "Took",
+        "size": "Size",
+        "referer": "Came from",
+        "agent": "User agent",
+        "copy": "Copy address",
+        "previous": "Previous one",
+        "next": "Next one"
+    },
     "panels": {
         "whatDoing": "What {ip} has been doing",
         "youHint": "The address you are reading this page over. Everyone on your network shares it.",
@@ -630,7 +684,10 @@
             "ip_banned": "Address blocked by you",
             "custom": "The rule's own message",
             "account_refused": "Account blocked",
-            "account_not_admitted": "Account has no access"
+            "account_not_admitted": "Account has no access",
+            "leaked_password": "Leaked password",
+            "certificate": "No certificate",
+            "unknown_address": "Address not listed"
         },
         "address": "Address",
         "site": "Site",
@@ -933,6 +990,285 @@
             "empty": "No traffic recorded in this period.",
             "unavailable": "Traffic cannot be read right now.",
             "note": "Read from the edge log, so it reaches as far back as the log does. Blocked counts 403 answers, including any your own site returns."
+        }
+    },
+    "protections": {
+        "title": "Protections",
+        "search": "Search protections",
+        "none": "Nothing matches.",
+        "above": "On from a broader scope",
+        "aboveWhy": "A broader scope turned this on, and a narrower one cannot turn it off. Add a rule that skips it to make an exception.",
+        "localOnly": "Works for services on this server with a single copy.",
+        "groups": {
+            "bots": "Bots",
+            "accounts": "Sign-ins",
+            "attacks": "Attacks",
+            "traffic": "Traffic",
+            "content": "Your content"
+        },
+        "botFight": {
+            "title": "Challenge bots",
+            "hint": "Scripts and automated browsers get a browser check. People do not see it. Skip it with a rule for webhooks and APIs."
+        },
+        "challenge": {
+            "title": "Browser check lasts",
+            "hint": "How long a visitor who passed the check is not asked again.",
+            "inherit": "Default (30 minutes)"
+        },
+        "crawlers": {
+            "title": "AI crawlers",
+            "hint": "Block AI by what it does with your pages. Only stops the ones that say who they are.",
+            "kinds": {
+                "training": "Training",
+                "search": "AI search",
+                "assistant": "Assistants",
+                "agent": "Agents"
+            },
+            "kindHints": {
+                "training": "Collect pages to train models: GPTBot, ClaudeBot, CCBot.",
+                "search": "Index pages for AI search: OAI-SearchBot, PerplexityBot.",
+                "assistant": "Open a page because somebody asked: ChatGPT-User, Claude-User.",
+                "agent": "Browse and act for somebody: ChatGPT agent, Manus."
+            }
+        },
+        "labyrinth": {
+            "title": "AI maze",
+            "hint": "Blocked crawlers get endless made-up pages instead of an error, so they waste their time and not yours."
+        },
+        "loginLimit": {
+            "title": "Limit sign-in attempts",
+            "hint": "Sign-in pages are recognized by themselves. An address that goes over waits.",
+            "attempts": "Attempts",
+            "every": "Every",
+            "wait": "Then wait"
+        },
+        "loginPaths": {
+            "title": "Other sign-in addresses",
+            "hint": "Only if your sign-in is somewhere unusual.",
+            "invalid": "Start with / and leave out the query."
+        },
+        "leaked": {
+            "title": "Leaked passwords",
+            "hint": "Checks the password of every sign-in against known data breaches. The password never leaves this server.",
+            "options": {
+                "off": "Off",
+                "mark": "Tell the service",
+                "block": "Block the sign-in"
+            },
+            "markHint": "The service receives the header X-Polaris-Leaked-Password: 1 and decides."
+        },
+        "safeLibraries": {
+            "title": "Replace unsafe scripts",
+            "hint": "Pages that still load polyfill.io, which served malware, get a safe copy instead."
+        },
+        "limits": {
+            "title": "Rate limits",
+            "hint": "How many requests one address may make to a part of the site.",
+            "add": "Add limit",
+            "edit": "Edit limit",
+            "empty": "No limits yet.",
+            "summary": "{requests} requests every {window} on {path}",
+            "name": "Name",
+            "path": "Address",
+            "pathHint": "Everything under it counts. / is the whole site.",
+            "methods": "Methods",
+            "allMethods": "All methods",
+            "requests": "Requests",
+            "every": "Every",
+            "action": "When it goes over",
+            "actions": {
+                "block": "Block",
+                "challenge": "Browser check"
+            },
+            "wait": "For how long",
+            "enable": "Enable {name}",
+            "kind": "rate limit",
+            "full": "At most {max} limits.",
+            "deleteBody": "Addresses it was holding back reach the site again."
+        },
+        "hotlink": {
+            "title": "Protect images",
+            "hint": "Other sites cannot show your images on their pages.",
+            "allow": "Sites that may",
+            "invalid": "Enter a site like example.com."
+        },
+        "managedHint": "Part of the rules. Open it to change it.",
+        "flood": {
+            "title": "Flood protection",
+            "hint": "When a service suddenly gets far more traffic than usual, its visitors are asked for the browser check until it passes. It covers services reached through this server.",
+            "levels": {
+                "off": "Off",
+                "low": "Only large floods",
+                "normal": "Normal",
+                "high": "At the first sign"
+            }
+        },
+        "sessionWatch": {
+            "title": "Keep checking visits",
+            "hint": "Asks for the browser check again when a visitor starts going through your pages like a program."
+        }
+    },
+    "lists": {
+        "title": "Address lists",
+        "intro": "Addresses kept under a name. A rule can point at a list, and changing the list changes every rule that uses it.",
+        "create": "Create list",
+        "createTitle": "Create an address list",
+        "editTitle": "Edit address list",
+        "name": "Name",
+        "namePlaceholder": "Office, partners, scrapers...",
+        "entries": "Addresses",
+        "entriesHint": "One address or range per line. Anything after # is ignored.",
+        "fromFile": "Add from a file",
+        "count": "{count, plural, one {# address} other {# addresses}}",
+        "usedBy": "{count, plural, one {used in # place} other {used in # places}}",
+        "unused": "not used yet",
+        "search": "Search lists",
+        "empty": "No lists yet. Create one to use the same addresses in several rules.",
+        "none": "You have no address lists yet.",
+        "manage": "Manage lists",
+        "unknown": "Unavailable list",
+        "invalid": "{count, plural, one {Not an address: {shown}} other {# entries are not addresses: {shown}}}",
+        "tooMany": "A list holds up to {max} addresses.",
+        "deleteTitle": "Delete {name}?",
+        "deleteBody": "No rule uses it.",
+        "errors": {
+            "save": "The list could not be saved. Try again.",
+            "read": "The list could not be read. Try again.",
+            "gone": "That list no longer exists, or is not yours to use.",
+            "nameTaken": "You already have a list with that name.",
+            "used": "A rule still uses this list. Change the rule first."
+        }
+    },
+    "tester": {
+        "open": "Test a request",
+        "title": "Test a request",
+        "method": "Method",
+        "url": "Address",
+        "ip": "From IP",
+        "userAgent": "User agent",
+        "headers": "Other headers",
+        "run": "Test",
+        "badUrl": "A full address, or a path that starts with /.",
+        "badIp": "That is not an IP address.",
+        "badHeaders": "One per line, as Name: value.",
+        "failed": "The request could not be tested.",
+        "country": "From {country}",
+        "above": "A rule from a wider scope",
+        "counts": "Counts toward: {names}.",
+        "signInLimit": "sign-in attempts",
+        "note": "Bans in force and limits already reached are not part of the test.",
+        "outcomes": {
+            "allow": "Gets through",
+            "block": "Blocked",
+            "challenge": "Asked for the browser check",
+            "login": "Sent to sign in"
+        },
+        "checks": {
+            "allowlist": "Allowed addresses",
+            "denylist": "Blocked addresses",
+            "custom": "Custom rules",
+            "managed": "Managed rules",
+            "injection": "Injection checks",
+            "integrity": "Browser integrity",
+            "crawlers": "AI crawlers",
+            "hotlink": "Image protection",
+            "bots": "Automated clients",
+            "login": "Polaris login",
+            "certificate": "Client certificate",
+            "address": "Known addresses"
+        },
+        "results": {
+            "passed": "Passed",
+            "skipped": "Skipped",
+            "block": "Blocks it",
+            "challenge": "Asks for the browser check",
+            "allow": "Lets it in",
+            "skip": "Skips checks",
+            "login": "Asks to sign in"
+        }
+    },
+    "pageLoads": {
+        "title": "Watch what pages load",
+        "hint": "Lists the scripts your pages run and the sites they talk to, as visitors' browsers report them, and tells you when something new appears.",
+        "empty": "Nothing yet. The list fills in as people visit.",
+        "search": "Search what pages load",
+        "new": "New",
+        "accept": "It belongs",
+        "acceptAll": "All of it belongs",
+        "showAll": "Show all {count}",
+        "since": "since {date}",
+        "kinds": {
+            "script": "Script",
+            "connection": "Connection"
+        }
+    },
+    "clientCerts": {
+        "title": "Only devices with a certificate",
+        "hint": "Opens only on phones, computers and programs where you installed a certificate made here. They have to reach this service directly on its own domain: through a tunnel or a wildcard address it stays closed.",
+        "above": "A broader scope asks for certificates. The ones that open this are made there.",
+        "empty": "No certificates yet, so nobody gets in. Make one for each device.",
+        "search": "Search certificates",
+        "create": "New certificate",
+        "name": "Device",
+        "namePlaceholder": "Sara's phone",
+        "lasts": "Lasts",
+        "days": {
+            "30": "30 days",
+            "90": "90 days",
+            "365": "1 year",
+            "1095": "3 years",
+            "3650": "10 years"
+        },
+        "ownKey": "I have a signing request",
+        "request": "Signing request",
+        "readyTitle": "Certificate ready",
+        "readyBody": "Download it now and open it on the device, which asks for this password. It is not shown again.",
+        "readyOwnKey": "Download it and install it beside the key you already have.",
+        "password": "Password",
+        "downloadDevice": "Download for a device",
+        "forPrograms": "Scripts and servers usually want the certificate and its key as two files.",
+        "downloadCert": "Certificate",
+        "downloadKey": "Private key",
+        "done": "Done",
+        "revoke": "Revoke",
+        "revokeTitle": "Revoke \"{name}\"?",
+        "revokeBody": "The device that has it stops getting in within a minute. This cannot be undone.",
+        "until": "until {date}",
+        "revokedOn": "revoked {date}",
+        "states": {
+            "active": "Active",
+            "soon": "Expires soon",
+            "expired": "Expired",
+            "revoked": "Revoked"
+        },
+        "errors": {
+            "create": "The certificate could not be made. Try again.",
+            "revoke": "The certificate could not be revoked. Try again.",
+            "limit": "This scope already has as many certificates as it takes.",
+            "request": "This is not a signing request that can be read."
+        }
+    },
+    "endpoints": {
+        "title": "Known addresses only",
+        "hint": "Write down the addresses your service answers, and refuse every other one.",
+        "empty": "No addresses yet.",
+        "none": "No address matches.",
+        "search": "Search addresses",
+        "add": "Add address",
+        "edit": "Edit address",
+        "full": "At most {max} addresses.",
+        "pathHint": "Put parts that change in braces, like /orders/'{id}'. End with /* to cover everything under it.",
+        "invalidPath": "Start with /, without the query: /orders/'{id}' or /files/*.",
+        "label": "Label",
+        "labelHint": "A name your rules can use. Several addresses can share it.",
+        "invalidLabel": "Letters, numbers, spaces and dashes only.",
+        "fromTraffic": "Find in traffic",
+        "trafficHint": "Addresses that answered recent visits and are not on your list. Leave out the ones you do not recognize.",
+        "nothingNew": "Recent traffic has nothing that is not on your list.",
+        "requests": "{count, plural, one {# request} other {# requests}}",
+        "addFound": "{count, plural, =0 {Add} one {Add # address} other {Add # addresses}}",
+        "errors": {
+            "traffic": "The recent traffic could not be read."
         }
     }
 }

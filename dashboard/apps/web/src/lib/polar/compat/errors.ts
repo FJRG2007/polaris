@@ -16,6 +16,7 @@
  * Pure.
  */
 
+import { isContextOverflow } from "@/lib/polar/native/model-wire";
 import { classifyProviderFailure, PLAN_LIMIT_MESSAGE, usageLimitOf } from "@/lib/polar/provider-failure";
 
 /** The Anthropic error types and the status each is sent with. */
@@ -121,6 +122,18 @@ function providerErrorOf(error: unknown): CompatError {
             `${what}, resets at ${new Date(limit.resetAt).toISOString()}.`,
             Math.ceil((limit.resetAt - Date.now()) / 1000)
         );
+    }
+    // Said in the words agents compact on: Claude Code reads "prompt is too
+    // long", OpenAI's clients the code, Polaris's own engine either.
+    if (isContextOverflow(error)) {
+        return {
+            ...compatError(
+                "invalid_request_error",
+                "prompt is too long: the conversation does not fit this model's context window."
+            ),
+            code: "context_length_exceeded",
+            status: 400
+        };
     }
     const failure = classifyProviderFailure(error);
     switch (failure.kind) {

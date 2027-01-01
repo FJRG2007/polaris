@@ -411,7 +411,7 @@ export async function provisionZoneDns(
         publishableAddress()
     ]);
     if (!config.baseDomain) throw new Error("Set a base domain first");
-    if (!token) throw new Error("Connect a Cloudflare API token under Integrations first");
+    if (!token) throw new Error("Connect a DNS account under Integrations first");
     if (!ip && (await backupRecordsTarget())?.kind === "tunnel")
         throw new NoPublishableAddressError();
     if (!ip)
@@ -624,7 +624,7 @@ export async function provisionHostnameDns(
         return {
             status: "manual",
             ip,
-            detail: "No Cloudflare API token is connected, so Polaris cannot write the record for you."
+            detail: "No DNS account is connected, so Polaris cannot write the record for you."
         };
     }
     try {

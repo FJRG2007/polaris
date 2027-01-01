@@ -377,6 +377,8 @@ export function wireFor(
 
 export const petkitCloudDriver: DeviceDriver = {
     connection: PETKIT_CLOUD,
+    polledBecause:
+        "PETKIT publishes no API and no push channel a third party can use.",
 
     async verify(credentials) {
         const account = accountOf(credentials);

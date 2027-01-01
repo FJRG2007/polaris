@@ -13,7 +13,7 @@
  */
 
 import { z } from "zod";
-import { NO_ROUTES_FILE } from "@polaris/core";
+import { NO_ROUTES_FILE, WAF_WHOLE_FIELDS } from "@polaris/core";
 import type { WafCondition, WafCustomRule } from "@polaris/core";
 
 /** What the operator chose. Serve on and Funnel off are the defaults. */
@@ -445,7 +445,7 @@ export interface TailnetRouteRules {
 
 function readsAddress(condition: WafCondition): boolean {
     if ("match" in condition) return condition.conditions.some(readsAddress);
-    return "field" in condition && condition.field === "ip";
+    return "field" in condition && WAF_WHOLE_FIELDS.includes(condition.field);
 }
 
 /**

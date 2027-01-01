@@ -52,8 +52,10 @@ export const profileInputSchema = z.object({
         .nullable()
         .default(null)
         .transform((value) => value || null),
-    monthlyTokens: z.number().int().min(1).max(1e12).nullable().default(null),
-    monthlyRequests: z.number().int().min(1).max(1e9).nullable().default(null)
+    // What its column can hold.
+    monthlyTokens: z.number().int().min(1).max(2_147_483_647).nullable().default(null),
+    monthlyRequests: z.number().int().min(1).max(1e9).nullable().default(null),
+    monthlyUsd: z.number().min(0.01).max(1e7).multipleOf(0.01).nullable().default(null)
 });
 export type ProfileInput = z.infer<typeof profileInputSchema>;
 
@@ -65,6 +67,8 @@ export interface GatewayProfile {
     model: string | null;
     monthlyTokens: number | null;
     monthlyRequests: number | null;
+    /** US dollars, over the calls whose model has a known price. */
+    monthlyUsd: number | null;
 }
 
 const PROFILE_SELECT = {
@@ -73,7 +77,8 @@ const PROFILE_SELECT = {
     systemPrompt: true,
     model: true,
     monthlyTokens: true,
-    monthlyRequests: true
+    monthlyRequests: true,
+    monthlyUsd: true
 } as const;
 
 export interface UrlTokenView {
@@ -432,6 +437,7 @@ export async function stillOnRoster(
 export interface ProfileSpend {
     requests: number;
     tokens: number;
+    usd: number;
 }
 
 const CAP_READ_MS = 5_000;
@@ -444,25 +450,33 @@ export async function profileSpend(profileId: string, now = new Date()): Promise
     const totals = await prisma.polarUsage.aggregate({
         where: { profileId, createdAt: { gte: monthStart(now) } },
         _count: { _all: true },
-        _sum: { inputTokens: true, outputTokens: true }
+        _sum: { inputTokens: true, outputTokens: true, costUsd: true }
     });
     const spend = {
         requests: totals._count._all,
-        tokens: (totals._sum.inputTokens ?? 0) + (totals._sum.outputTokens ?? 0)
+        tokens: (totals._sum.inputTokens ?? 0) + (totals._sum.outputTokens ?? 0),
+        usd: totals._sum.costUsd ?? 0
     };
     if (capReads.size >= BINDINGS_MOST) capReads.clear();
     capReads.set(profileId, { at: now.getTime(), spend });
     return spend;
 }
 
+/** Whether a profile has any monthly ceiling. */
+export const isCapped = (
+    profile: Pick<GatewayProfile, "monthlyTokens" | "monthlyRequests" | "monthlyUsd">
+): boolean =>
+    profile.monthlyTokens !== null || profile.monthlyRequests !== null || profile.monthlyUsd !== null;
+
 /** Which ceiling a spend has reached, or null. Pure. */
 export function capReached(
-    profile: Pick<GatewayProfile, "monthlyTokens" | "monthlyRequests">,
+    profile: Pick<GatewayProfile, "monthlyTokens" | "monthlyRequests" | "monthlyUsd">,
     spend: ProfileSpend
-): "tokens" | "requests" | null {
+): "tokens" | "requests" | "money" | null {
     if (profile.monthlyRequests !== null && spend.requests >= profile.monthlyRequests)
         return "requests";
     if (profile.monthlyTokens !== null && spend.tokens >= profile.monthlyTokens) return "tokens";
+    if (profile.monthlyUsd !== null && spend.usd >= profile.monthlyUsd) return "money";
     return null;
 }
 

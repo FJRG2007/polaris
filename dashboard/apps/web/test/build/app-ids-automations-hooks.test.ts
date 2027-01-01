@@ -58,6 +58,8 @@ const SURFACES = [
 /** Why a file on those surfaces still names an app, until it moves. */
 const ALLOWED: Readonly<Record<string, string>> = {
     // Legit exceptions: they stay.
+    "apps/web/src/app/(app)/automations/[id]/node-catalog.ts":
+        "the Places shortcuts in Basics (a device changing, day or night), offered only when Places is installed",
     "apps/web/src/lib/backups/adoption.ts":
         "one-time carry-over of game-world backups stored before the backup engine, behind a per-owner marker",
     "apps/web/src/lib/backups/manage.ts":

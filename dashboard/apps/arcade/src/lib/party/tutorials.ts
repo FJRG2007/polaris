@@ -6,11 +6,16 @@
 
 import * as sea from "./rules/sea";
 import * as engine from "./engine";
+import { startBingo } from "./bingo/rules";
+import { TILES, startDominoes } from "./dominoes/rules";
+import { POOL_TUTORIAL } from "./pool/tutorial";
 import { mancala } from "./boards/mancala";
 import { encodeMove } from "./race/types";
 import { freshRace, HOME } from "./race/track";
 import { freshPosition } from "./boards/types";
 import { CARD_TUTORIAL } from "./shed/tutorial";
+import { BRISCA_TUTORIAL } from "./brisca/tutorial";
+import { CHINCHON_TUTORIAL } from "./chinchon/tutorial";
 import { SPIN_MS } from "./trivia/options";
 import type { BankQuestion } from "./trivia/play";
 import type { Action, PartyKind, Quiz } from "./schema";
@@ -25,6 +30,8 @@ export interface TutorialText {
     readonly you: string;
     readonly rival: string;
     readonly quiz: Quiz;
+    /** The reader's language, for a game whose letters follow it. */
+    readonly locale?: string;
 }
 
 export interface TutorialStep {
@@ -65,6 +72,10 @@ const inOrder = () => 0.999999;
 const spun = (text: TutorialText, at: number) =>
     engine.act(seated("trivia", text, at), LEARNER, { type: "start" }, at - SPIN_MS, inOrder)!;
 
+/** A drawing game just started, the learner to draw. */
+const drawing = (text: TutorialText, now: number) =>
+    engine.act(seated("draw", text, now), LEARNER, { type: "start" }, now, inOrder)!;
+
 function seated(
     kind: PartyKind,
     text: TutorialText,
@@ -78,7 +89,8 @@ function seated(
         quiz: kind === "quiz" ? text.quiz : null,
         bank: kind === "trivia" ? wheelOf(text.quiz) : undefined,
         rules: given,
-        seed: "tutorial"
+        seed: "tutorial",
+        locale: text.locale
     });
     const alone = engine.isAsking(kind) || rules?.players === 1;
     const names = alone ? [text.you] : [text.you, text.rival];
@@ -154,7 +166,9 @@ const place: Action = { type: "place", ships: [...TUTORIAL_FLEET] };
 
 /** The sea after the rival has placed, before the learner does. */
 function placing(text: TutorialText, now: number): engine.Match {
-    return engine.act(seated("sea", text, now), RIVAL, place, now)!;
+    // The steps are set out shot for shot, each side in turn: a hit never shoots again here.
+    const rules = { ...defaultRules("sea"), hitAgain: false };
+    return engine.act(seated("sea", text, now, rules), RIVAL, place, now)!;
 }
 
 const shot = (cell: number, weapon: sea.Weapon = "shot"): Action => ({
@@ -310,6 +324,34 @@ function field(open: readonly number[], flags: readonly number[] = []) {
     };
 }
 
+/** A word both languages have, over a first try that shares one letter. */
+function words(guesses: readonly string[]) {
+    return (text: TutorialText, now: number): engine.Match => {
+        const rules = { ...defaultRules("word"), players: 1, daily: false };
+        const match = seated("word", text, now, rules);
+        return { ...match, word: { ...match.word!, answer: "piano", boards: [guesses] } };
+    };
+}
+
+/** Types a word and sends it. */
+const spell = (word: string) => [
+    ...[...word].map((letter) => `[data-key="${letter}"]`),
+    '[data-key="enter"]'
+];
+
+/** Alone, before the signal is armed or just after it showed. */
+function spark(shown: boolean) {
+    return (text: TutorialText, now: number): engine.Match => {
+        const rules = { ...defaultRules("reaction"), players: 1 };
+        const match = seated("reaction", text, now, rules);
+        const state = { ...match.reaction!, seed: "tutorial" };
+        return {
+            ...match,
+            reaction: shown ? { ...state, goAt: now - 10, armed: 1 } : state
+        };
+    };
+}
+
 const TUTORIAL_MINES: readonly number[] = [10, 8, 72, 80];
 const dig = (cell: number, what: "open" | "mark" | "chord"): Action => ({
     type: "dig",
@@ -317,8 +359,65 @@ const dig = (cell: number, what: "open" | "mark" | "chord"): Action => ({
     do: what
 });
 
+/** A bingo card whose top row is 7, 23, 41, 62 and 85. */
+const BINGO_CARD = [
+    [7, 0, 23, 0, 41, 0, 62, 0, 85],
+    [0, 14, 0, 36, 0, 55, 0, 71, 88],
+    [9, 0, 28, 0, 47, 0, 68, 79, 0]
+].flat();
+
+/** The learner alone with that card, those balls out and `marks` marked. */
+function hall(balls: readonly number[], marks: readonly number[]) {
+    return (text: TutorialText, now: number): engine.Match => {
+        const rules = defaultRules("bingo");
+        const match = engine.joinMatch(
+            engine.createMatch("bingo", { rules }),
+            { id: "0", name: text.you },
+            now
+        )!;
+        const state = {
+            ...startBingo(rules, 1),
+            order: balls,
+            count: balls.length,
+            step: "calling" as const,
+            cards: [[BINGO_CARD]],
+            marks: [marks]
+        };
+        return { ...match, phase: "playing", bingo: state };
+    };
+}
+
+const tileOf = (low: number, high: number) =>
+    TILES.findIndex(([a, b]) => a === low && b === high);
+
+/** Two at the table, the learner to move on a chain already started. */
+function chain(
+    laid: readonly (readonly [number, number])[],
+    hand: readonly (readonly [number, number])[]
+) {
+    return (text: TutorialText, now: number): engine.Match => {
+        const rules = { ...defaultRules("dominoes"), players: "2" };
+        const match = seated("dominoes", text, now, rules);
+        const rival = [tileOf(5, 6), tileOf(2, 4), tileOf(0, 5)];
+        const state = {
+            ...startDominoes(rules, 2),
+            chain: laid.map(([a, b]) => ({ tile: tileOf(Math.min(a, b), Math.max(a, b)), a, b })),
+            hands: [hand.map(([low, high]) => tileOf(low, high)), rival],
+            stock: [],
+            opener: null,
+            turn: 0
+        };
+        return { ...match, dominoes: state };
+    };
+}
+
+const domino = (tile: number) => `[data-tile="${tile}"]`;
+
 export const TUTORIALS: Readonly<Partial<Record<PartyKind, readonly TutorialStep[]>>> = {
     shed: CARD_TUTORIAL,
+    brisca: BRISCA_TUTORIAL,
+    chinchon: CHINCHON_TUTORIAL,
+    pool: POOL_TUTORIAL,
     three: [
         pick("mark", after("three", []), 4),
         pick("win", after("three", [0, 3, 1, 4]), 2)
@@ -403,6 +502,27 @@ export const TUTORIALS: Readonly<Partial<Record<PartyKind, readonly TutorialStep
             targets: ['[data-action="next"]']
         }
     ],
+    draw: [
+        {
+            id: "pick",
+            setup: (text, now) => drawing(text, now),
+            move: { type: "pick", choice: 0 },
+            targets: ['[data-choice="0"]']
+        },
+        {
+            id: "paint",
+            setup: (text, now) =>
+                engine.act(
+                    drawing(text, now),
+                    LEARNER,
+                    { type: "pick", choice: 0 },
+                    now,
+                    inOrder
+                )!,
+            move: { type: "ink", turn: 1, change: { do: "fill", color: 7, x: 500, y: 375 } },
+            targets: ['[data-action="tool-fill"]', '[data-color="7"]', '[data-target="canvas"]']
+        }
+    ],
     memory: [
         { id: "flip", setup: cards([]), move: { type: "flip", card: 0 }, targets: [target(0)] },
         { id: "pair", setup: cards([0]), move: { type: "flip", card: 4 }, targets: [target(4)] }
@@ -421,6 +541,85 @@ export const TUTORIALS: Readonly<Partial<Record<PartyKind, readonly TutorialStep
             targets: ['[data-action="mark-mode"]', target(10)]
         },
         { id: "chord", setup: field([1], [10]), move: dig(1, "chord"), targets: [target(1)] }
+    ],
+    word: [
+        {
+            id: "guess",
+            setup: words([]),
+            move: { type: "guess", word: "metal" },
+            targets: spell("metal")
+        },
+        {
+            id: "solve",
+            setup: words(["metal"]),
+            move: { type: "guess", word: "piano" },
+            targets: spell("piano")
+        }
+    ],
+    reaction: [
+        { id: "arm", setup: spark(false), move: { type: "arm" }, targets: ['[data-target="pad"]'] },
+        {
+            id: "tap",
+            setup: spark(true),
+            move: { type: "tap", round: 0, ms: 300 },
+            targets: ['[data-target="pad"]']
+        }
+    ],
+    bingo: [
+        {
+            id: "mark",
+            setup: hall([7], []),
+            move: { type: "bingo", do: "mark", number: 7 },
+            targets: ['[data-target="n7"]']
+        },
+        {
+            id: "claim",
+            setup: hall([7, 23, 41, 62, 85], [7, 23, 41, 62, 85]),
+            move: { type: "bingo", do: "claim", card: 0 },
+            targets: ['[data-action="claim-0"]']
+        }
+    ],
+    dominoes: [
+        {
+            id: "play",
+            setup: chain(
+                [[4, 6]],
+                [
+                    [2, 6],
+                    [1, 1],
+                    [3, 5]
+                ]
+            ),
+            move: { type: "domino", do: "play", tile: tileOf(2, 6), end: "right" },
+            targets: [domino(tileOf(2, 6))]
+        },
+        {
+            id: "end",
+            setup: chain(
+                [
+                    [2, 6],
+                    [6, 5]
+                ],
+                [
+                    [2, 5],
+                    [1, 1]
+                ]
+            ),
+            move: { type: "domino", do: "play", tile: tileOf(2, 5), end: "left" },
+            targets: [domino(tileOf(2, 5)), '[data-end="left"]']
+        },
+        {
+            id: "pass",
+            setup: chain(
+                [[6, 6]],
+                [
+                    [1, 2],
+                    [3, 4]
+                ]
+            ),
+            move: { type: "domino", do: "pass" },
+            targets: ['[data-action="pass"]']
+        }
     ],
     quiz: [
         {

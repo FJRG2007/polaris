@@ -23,7 +23,6 @@ import { getPublicIp } from "@/lib/domain-service";
 import { syncDashboardRoute } from "@/lib/domain-edge";
 import { requirePermission, requireUser, userHasManage } from "@/lib/session";
 import { accountsAtAddress, type AddressAccounts } from "@/lib/address-accounts";
-import { liftHostBlocks } from "@/lib/waf-ssh-service";
 import {
     addTrusted,
     liftTrustedOnHosts,
@@ -37,13 +36,18 @@ import {
     type TrustedAddInput,
     type TrustedEntry
 } from "@/lib/waf-trusted";
+import { publishWafPlaces } from "@/lib/waf-places";
+import { asnOf, countryOf } from "@/lib/ip-location";
+import { compiledLists, listsNamed, listsWithinReach } from "@/lib/waf-lists";
 import { lookupWafBlock, type WafBlockLookup } from "@/lib/waf-block-lookup";
 import { getWafJails, setWafJails, type WafJailSettings } from "@/lib/waf-ban-service";
+import { liftAddress } from "@/lib/waf-address-service";
 import { wafAddressActivity, wafLogWindow, wafTraffic } from "@/lib/waf-analytics-service";
 import {
     getWafInherited,
     getWafLoginBelow,
     getWafRule,
+    setWafProtections,
     setWafRule,
     type WafInheritedView,
     type WafLoginBelowView,
@@ -213,7 +217,19 @@ export async function setWafRuleAction(
         const { scopeType, scopeId, ...rule } = input;
         if (!(await withinReach(user, scopeType, scopeId, rule)))
             return { error: await say("errors.outOfReach") };
-        await setWafRule(user.id, scopeType, scopeId, rule);
+        const sent = listsNamed([...rule.rules, ...rule.frameRules]);
+        if (sent.size > 0) {
+            const held = await getWafRule(user.id, scopeType, scopeId);
+            const reader = { id: user.id, operator: await userHasManage(user, "system.manage") };
+            const kept = listsNamed([...held.rules, ...held.frameRules]);
+            if (!(await listsWithinReach(reader, sent, kept)))
+                return { error: await say("lists.errors.gone") };
+        }
+        // The protections belong to their own page and their own save: a copy this screen
+        // read when it opened must not undo what was changed there since.
+        await setWafRule(user.id, scopeType, scopeId, { ...rule, protections: undefined });
+        // Not awaited: the first rule that asks for a country downloads the file it needs.
+        void publishWafPlaces();
         await recordAudit({
             actorId: user.id,
             action: "deploy.waf.set",
@@ -234,6 +250,42 @@ export async function setWafRuleAction(
         return {
             error: await failure(caught, "errors.save")
         };
+    }
+}
+
+/** Save one scope's protections, leaving its rules alone. */
+export async function setWafProtectionsAction(input: {
+    scopeType: WafScopeType;
+    scopeId: string;
+    protections: core.WafProtections;
+}): Promise<{ error?: string }> {
+    const user = await requirePermission("deploy.manage");
+    const parsed = z
+        .object({
+            scopeType: z.enum(core.WAF_SCOPE_TYPES),
+            scopeId: z.string().max(200),
+            protections: core.wafProtectionsSchema
+        })
+        .safeParse(input);
+    if (!parsed.success) return { error: await say("errors.save") };
+    const { scopeType, scopeId, protections } = parsed.data;
+    if (OPERATOR_SCOPES.has(scopeType)) await requirePermission("system.manage");
+    try {
+        await setWafProtections(user.id, scopeType, scopeId, protections);
+        await recordAudit({
+            actorId: user.id,
+            action: "deploy.waf.set",
+            targetType: scopeType,
+            targetId: scopeId || "global"
+        });
+        // The addresses a service lists go with the address lists, and before the routes
+        // that point at them.
+        await intel.publishWafIntel().catch(() => undefined);
+        if (scopeType === "polaris") await syncDashboardRoute();
+        else await syncAppRoutes().catch(() => undefined);
+        return {};
+    } catch (caught) {
+        return { error: await failure(caught, "errors.save") };
     }
 }
 
@@ -311,7 +363,13 @@ export async function getWafRuleMatchesAction(input: {
 
         const { entries, from, to } = await wafLogWindow(hours);
         const matches: WafRuleMatches = {};
-        for (const [key, value] of core.wafRuleActivity(entries, probes, from, to)) {
+        const saved = await compiledLists(listsNamed(rule.rules));
+        const about = (ip: string) => ({
+            country: () => countryOf(ip),
+            asn: () => asnOf(ip),
+            onList: (id: string) => saved.get(id)?.has(ip) ?? null
+        });
+        for (const [key, value] of core.wafRuleActivity(entries, probes, from, to, undefined, about)) {
             const owner = owners.get(key);
             if (!owner) continue;
             const current = matches[owner] ?? { total: 0, series: value.series.map(() => 0) };
@@ -786,18 +844,7 @@ export async function liftWafBanAction(ip: string): Promise<{ error?: string }> 
     const parsed = core.cidrOrIp.safeParse(ip);
     if (!parsed.success) return { error: await say("errors.address") };
     try {
-        await intel.removeWafBan(parsed.data);
-        // The edge is only half of where a ban lives; the SSH jail drops the address
-        // in each machine's own firewall, and a row deleted here left that in place.
-        await liftHostBlocks(parsed.data).catch((error) => {
-            console.error("polaris: could not lift a host-level block:", error);
-        });
-        await recordAudit({
-            actorId: user.id,
-            action: "waf.ban.lift",
-            targetType: "ip",
-            targetId: parsed.data
-        });
+        await liftAddress(user.id, parsed.data);
         return {};
     } catch (caught) {
         return { error: await failure(caught, "errors.lift") };

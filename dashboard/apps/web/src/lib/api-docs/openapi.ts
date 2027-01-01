@@ -102,7 +102,7 @@ function operation(route: DocumentedRoute): JsonSchema {
         tags: [route.tag],
         summary: route.summary,
         ...(route.description ? { description: route.description } : {}),
-        security: [route.topicSecret ? { topicSecret: [] } : { apiKey: [] }],
+        security: route.ownIdentity ? [] : [route.topicSecret ? { topicSecret: [] } : { apiKey: [] }],
         parameters: parameters(route),
         responses: responses(route)
     };
