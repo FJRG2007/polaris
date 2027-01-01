@@ -26,7 +26,7 @@ const DAY_MS = 24 * 60 * 60_000;
 const BUSY = ["queued", "starting", "running", "waiting"];
 
 /** Whether the person is still here and may still start agent work. */
-async function ownerMayRun(userId: string): Promise<RunActor | null> {
+export async function ownerMayRun(userId: string): Promise<RunActor | null> {
     const owner = await prisma.user.findFirst({
         where: { id: userId, bannedAt: null, disabledAt: null },
         select: { id: true, isAdmin: true }

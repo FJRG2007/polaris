@@ -233,6 +233,9 @@ export async function tickGoalWaits(now = Date.now()): Promise<number> {
                     continue;
                 }
             }
+            // Asked again now: a permission taken away since wakes nothing.
+            const { ownerMayRun } = await import("@/lib/agents/schedule-events");
+            if (!(await ownerMayRun(row.startedById))) continue;
             const next = wakeGoal(goal, now);
             if (!(await saveChanged(row.id, next, now))) continue;
             const { deliverIntoSession } = await import("@/lib/agents/session-deliver");

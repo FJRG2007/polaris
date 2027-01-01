@@ -820,6 +820,8 @@ export async function savePersonalSchedule(
             data
         });
         if (changed.count === 0) return { refusal: "notFound" };
+        // Events gathered for the filters it had are not these filters' news.
+        if (events.length) await prisma.agentSessionScheduleEvent.deleteMany({ where: { scheduleId: input.id } });
     } else {
         const held = await prisma.agentSessionSchedule.count({ where: { createdById: userId } });
         if (held >= PERSONAL_SCHEDULES_MAX) return { refusal: "tooMany" };
@@ -868,6 +870,8 @@ export async function setPersonalScheduleEnabled(
         where: { id, createdById: userId },
         data: { enabled, nextRunAt, pendingAt: null, ...(enabled ? { endedReason: null } : {}) }
     });
+    // What happened while it was off does not start it later.
+    if (row.eventNames?.length) await prisma.agentSessionScheduleEvent.deleteMany({ where: { scheduleId: id } });
     return { ok: true };
 }
 
