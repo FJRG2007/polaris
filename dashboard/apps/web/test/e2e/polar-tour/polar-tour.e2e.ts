@@ -253,6 +253,98 @@ describe("what Polar does", () => {
         await reads("The tour answer is ready.");
     });
 
+    it("C2: finishes an answer whose tab was closed", async () => {
+        await say("TOUR-SLOW answer while I am away");
+        await reads("tour-3");
+        const left = page.url();
+        await page.close();
+        page = await context.newPage();
+        watch(page);
+        // Long enough for the answer to end with nobody reading it.
+        await page.waitForTimeout(12_000);
+        await page.goto(left);
+        await reads("TOUR-SLOW answer while I am away");
+        await reads("tour-slow-end");
+    });
+
+    it("C3: stops, edits the message, and keeps both versions", async () => {
+        await page.goto("/polar?new=1");
+        await say("TOUR-SLOW the first wording");
+        await reads("tour-2");
+        const stop = page.getByRole("button", { name: word("actions.stop"), exact: true }).last();
+        await stop.click();
+        await stop.waitFor({ state: "hidden", timeout: 10_000 });
+        await page.getByText("TOUR-SLOW the first wording").last().hover();
+        await page.getByRole("button", { name: word("actions.edit") }).last().click();
+        await reads(word("edit.editing"));
+        await say("TOUR-SECOND the other wording");
+        await reads("Tour reply for TOUR-SECOND.");
+        await shoot(page, "chat-edited");
+        await page.getByText("TOUR-SECOND the other wording").last().hover();
+        await page.getByRole("button", { name: word("elements.previousVersion") }).first().click();
+        await reads("tour-2");
+        await page.getByRole("button", { name: word("elements.nextVersion") }).first().click();
+        await reads("Tour reply for TOUR-SECOND.");
+    });
+
+    it("C4: hands the model the text of an attached file", async () => {
+        await page.goto("/polar?new=1");
+        await composer().waitFor({ timeout: WAIT });
+        await composer().evaluate((box) => {
+            const clipboardData = new DataTransfer();
+            clipboardData.items.add(
+                new File(["item,price\ntour-lamp,41\n"], "prices.csv", { type: "text/csv" })
+            );
+            box.dispatchEvent(
+                new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true })
+            );
+        });
+        await page.getByText("prices.csv").last().waitFor({ timeout: WAIT });
+        await settled(page);
+        await shoot(page, "chat-attachment");
+        await say("TOUR-FILE what does the lamp cost?");
+        await reads("Tour reply for TOUR-FILE.");
+        const asked = (await code.stubRequests()).filter((request) => {
+            const body = JSON.stringify(request.body);
+            return body.includes("TOUR-FILE") && body.includes("tour-lamp,41");
+        });
+        expect(asked.length).toBeGreaterThan(0);
+    });
+
+    it("C8: opens at once with five hundred chats and finds an old one", async () => {
+        const old = Date.now() - 400 * 86_400_000;
+        const title = "Quarterly lighthouse budget";
+        await prisma.polarThread.createMany({
+            data: Array.from({ length: 499 }, (_, index) => ({
+                userId,
+                title: `Earlier chat ${index}`,
+                createdAt: new Date(old),
+                updatedAt: new Date(old + index * 60_000)
+            }))
+        });
+        await prisma.polarThread.create({
+            data: {
+                userId,
+                title,
+                createdAt: new Date(old),
+                updatedAt: new Date(old),
+                messages: {
+                    create: {
+                        id: "tour-lighthouse",
+                        role: "user",
+                        parts: [{ type: "text", text: "How much is left for the lighthouse?" }]
+                    }
+                }
+            }
+        });
+        await page.goto("/polar?new=1");
+        await composer().waitFor({ timeout: 10_000 });
+        await page.getByRole("button", { name: word("history.search"), exact: true }).first().click();
+        await page.getByRole("searchbox", { name: word("history.searchLabel") }).fill("lighthouse");
+        await page.getByRole("button", { name: title }).last().click({ timeout: 10_000 });
+        await reads("How much is left for the lighthouse?");
+    });
+
     it("opens the / and @ menus", async () => {
         await page.goto("/polar?new=1");
         await composer().waitFor({ timeout: WAIT });
@@ -316,6 +408,14 @@ describe("what Polar does", () => {
         await code.replyBox(page).first().waitFor({ timeout: 240_000 });
         await settled(page);
         await shoot(page, "code-split");
+        // D7: the split and its tabs are there after a reload.
+        const tabs = page.getByRole("tablist", { name: word("bench.tabs") }).getByRole("tab");
+        const before = await tabs.count();
+        await page.waitForTimeout(3_000);
+        await page.reload();
+        await code.replyBox(page).waitFor({ timeout: 240_000 });
+        await expect.poll(() => menus.count(), { timeout: WAIT }).toBeGreaterThanOrEqual(2);
+        await expect.poll(() => tabs.count(), { timeout: WAIT }).toBe(before);
     });
 
     it("shows files, an editor, source control and changes", async () => {
@@ -330,7 +430,21 @@ describe("what Polar does", () => {
         await field.fill("tour.txt");
         await field.press("Enter");
         await page.getByText("tour.txt").first().waitFor({ timeout: WAIT });
+        // D5: what is typed is saved, and the lines selected reach the agent.
+        await page.getByRole("textbox", { name: "tour.txt" }).last().click();
+        await page.keyboard.type("first tour line");
+        await page.keyboard.press("Control+s");
+        await page.getByText(word("bench.editor.unsaved")).waitFor({ state: "hidden", timeout: WAIT });
+        await page.keyboard.press("Control+a");
         await shoot(page, "code-editor");
+        await page.getByRole("button", { name: word("bench.editor.addToChat") }).last().click();
+        await code.reply(page, "E2E-LINES what do these lines say?");
+        await code.eventually("the agent got the lines", 120_000, async () => {
+            const asked = code
+                .userTexts(code.agentTurns(await code.stubRequests()))
+                .filter((text) => text.includes("E2E-LINES") && text.includes("tour.txt"));
+            return asked.length > 0 ? asked : null;
+        });
         for (const view of ["git", "changes"]) {
             await dock.getByRole("tab", { name: word(`code.pane.${view}`), exact: true }).click();
             await settled(page);

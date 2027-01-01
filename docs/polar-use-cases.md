@@ -80,13 +80,13 @@ morning. This is the case everything else is judged by.
 | Id | The person | What must happen | Test | State |
 | --- | --- | --- | --- | --- |
 | C1 | Writes and presses Enter | Their message shows at once; the answer starts streaming | `polar-tour.e2e` | built |
-| C2 | Reloads or closes the tab during an answer | The answer goes on and is there when they come back | none | built |
-| C3 | Stops, edits a message, asks again | The conversation follows the newest version and keeps the old one | none | built |
-| C4 | Attaches a PDF, an image, a spreadsheet | The model reads it; what it cannot read is said before sending | none | built |
+| C2 | Reloads or closes the tab during an answer | The answer goes on and is there when they come back | `polar-tour.e2e` | built |
+| C3 | Stops, edits a message, asks again | The conversation follows the newest version and keeps the old one | `polar-tour.e2e` | built |
+| C4 | Attaches a PDF, an image, a spreadsheet | The model reads it; what it cannot read is said before sending | `polar-tour.e2e` (a spreadsheet) | built |
 | C5 | Asks for an image, selects a part and asks for a change | Only that part changes | none | built |
 | C6 | Talks by voice, interrupts it | It stops talking and listens | none | built |
 | C7 | Asks about the weather, a comparison, some figures | A small clear drawing, not a wall of text | `polar-tour.e2e` (chart) | built |
-| C8 | Has five hundred chats | The list opens at once and search finds an old one | none | built |
+| C8 | Has five hundred chats | The list opens at once and search finds an old one | `polar-tour.e2e` | built |
 
 ## 4. Code
 
@@ -96,9 +96,9 @@ morning. This is the case everything else is judged by.
 | D2 | Presses Esc or Stop | The model call ends within five seconds and the next message works | `polar-code.e2e` | built |
 | D3 | Opens the session on another device | The whole conversation is there, and both can write | `polar-code.e2e` | built |
 | D4 | Starts two sessions together | Both work | `session-commands.test` | built |
-| D5 | Opens a file, edits it, selects lines and points the agent at them | The agent gets those lines; neither side overwrites the other silently | none | built |
+| D5 | Opens a file, edits it, selects lines and points the agent at them | The agent gets those lines; neither side overwrites the other silently | `polar-tour.e2e` (edit, select, ask) | built |
 | D6 | Runs several agents with subagents, terminals and ports | One screen shows what each is doing and which one needs them | `polar-tour.e2e` | built |
-| D7 | Splits, moves, pins and reopens tabs, and reloads | Everything is where it was | none | built |
+| D7 | Splits, moves, pins and reopens tabs, and reloads | Everything is where it was | `polar-tour.e2e` (split and reload) | built |
 | D8 | Commits, opens the pull request, reads its checks and comments | All from the session | none | built |
 | D9 | Works on a server signed in as root | The tools run; a flag they refuse as root never ends the session | `clis.e2e` | built |
 
