@@ -12,6 +12,8 @@ import * as engine from "./engine";
 import { timeoutTurn } from "./turn-timeout";
 import type { ColorWish } from "./colors";
 import { triviaBank } from "./trivia/bank";
+import { readyQuiz } from "./trivia/bank/ready-made";
+import type { ReadyQuiz } from "./trivia/ready-options";
 import * as progress from "../progress/round";
 import { knows } from "./draw/game";
 import type { InkChange, InkOp } from "./draw/ink";
@@ -124,6 +126,8 @@ interface Entry {
     channelId: string | null;
     /** The conversation's writes, one after another. */
     roomWork: Promise<void>;
+    /** What its questions were made from, to make them again in another language. */
+    readonly source: { readonly quiz: Quiz | null; readonly ready?: ReadyQuiz };
     /** How much its quiz weighs in memory. */
     readonly held: number;
     match: engine.Match;
@@ -539,6 +543,8 @@ export function openMatch(options: {
     rules?: HouseRules;
     /** The language of the trivia wheel's built-in questions. */
     locale?: string;
+    /** Set where the quiz is a ready-made one. */
+    ready?: ReadyQuiz;
     /** Everyone playing the wheel on this one device, which starts it at once. */
     names?: readonly string[];
     /** The color the one opening it plays, where they chose. */
@@ -579,6 +585,7 @@ export function openMatch(options: {
         channelId: null,
         roomWork: Promise.resolve(),
         held,
+        source: { quiz: options.quiz, ready: options.ready },
         match: engine.createMatch(options.kind, {
             quiz: options.quiz,
             rules: options.rules,
@@ -630,6 +637,9 @@ export function openMatch(options: {
             entry.round = progress.follow(null, before, joined, seats, Date.now()).round;
         }
     }
+    const asked = options.ready?.language ?? options.locale;
+    if (options.kind === "trivia" || options.ready)
+        entry.match.contentLanguage = asked?.toLowerCase().startsWith("es") ? "es" : "en";
     matches.set(entry.code, entry);
     if (options.computer) {
         seatComputers(entry, options.computer);
@@ -717,6 +727,8 @@ export function actInMatch(
     entry.recent.set(held, [...recent, now]);
     if (action.type === "computer") return seatComputer(entry, actor, action) ? "ok" : "refused";
     if (action.type === "chat" || action.type === "react") return talk(entry, actor, action, now);
+    if (action.type === "language" && engine.isAsking(entry.match.kind))
+        return swapLanguage(entry, actor, action.language) ? "ok" : "refused";
     const next = engine.act(entry.match, actor, action, now, fair);
     if (!next) return "refused";
     if (action.type === "leave") walkOut(entry, actor.playerId, false);
@@ -756,6 +768,19 @@ export function actInMatch(
         }
     }
     return "ok";
+}
+
+/** The built-in questions made again in `language`, between games only. */
+function swapLanguage(entry: Entry, actor: engine.Actor, language: "auto" | "en" | "es"): boolean {
+    const { match, source } = entry;
+    if (!actor.host || language === "auto" || !match.contentLanguage) return false;
+    if (match.phase !== "lobby" && match.phase !== "over") return false;
+    const next = { ...match, contentLanguage: language, locale: language };
+    if (match.trivia)
+        next.trivia = { ...match.trivia, bank: triviaBank(language, source.quiz), used: [] };
+    else if (source.ready) next.quiz = readyQuiz(language, source.ready);
+    update(entry, next);
+    return true;
 }
 
 /** A change to the drawing, passed on as itself: no view is sent again. */

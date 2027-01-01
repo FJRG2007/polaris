@@ -2079,6 +2079,13 @@
             "square": "{name}: casilla {number}.",
             "resigned": "{name} se rindió.",
             "barrier": "{name} hizo barrera."
+        },
+        "language": {
+            "words": "Idioma del juego",
+            "questions": "Idioma de preguntas",
+            "auto": "El mío",
+            "en": "Inglés",
+            "es": "Español"
         }
     },
     "controllers": {

@@ -23,6 +23,7 @@ import { HistoryPanel } from "../kit/history-panel";
 import { canResign } from "../../lib/party/resign";
 import { ResignButton } from "../kit/resign-button";
 import { LobbyRules } from "../kit/party/lobby-rules";
+import { LanguagePick } from "../kit/party/language-pick";
 import { RulesSummary } from "../kit/party/rules-summary";
 import { changedRules } from "../../lib/party/house-rules";
 import { playersNeeded } from "../../lib/party/trivia/options";
@@ -84,6 +85,18 @@ function Invite({ code }: { code: string }) {
                 {t("party.scan", { url: link })}
             </p>
         </div>
+    );
+}
+
+/** The host's choice of language, before a game and between two. */
+function MatchLanguage({ view, send }: MatchProps) {
+    if (view.language === null || !view.you.host) return null;
+    return (
+        <LanguagePick
+            value={view.language}
+            words={view.kind === "word"}
+            onChange={(language) => void send({ type: "language", language })}
+        />
     );
 }
 
@@ -236,6 +249,7 @@ function Lobby({ view, send, code, onTv }: MatchProps & { code?: string }) {
     return (
         <div className="m-auto flex min-w-0 flex-col items-center gap-6">
             {code && host && <Invite code={code} />}
+            <MatchLanguage view={view} send={send} />
             {code && host && !onTv && PartyInviteButton && <PartyInviteButton code={code} />}
             <p className="kit-bob text-lg text-muted-foreground" aria-live="polite">
                 {!host && isAsking(view.kind) ? t("party.waitingHost") : t("party.waitingPlayers")}
@@ -391,6 +405,7 @@ function Play({ view, send, shared, code, onTv, coach }: MatchProps & { code?: s
         <>
             {!shared && !coach && <TurnNotice view={view} />}
             {view.turnLeftMs !== null && view.phase === "playing" && <TurnClock view={view} />}
+            {view.phase === "over" && !coach && <MatchLanguage view={view} send={send} />}
             {view.ranking && view.ranking.length > 0 && <Ranking view={view} />}
             <Tones.Provider value={view.colors}>
                 <Game view={view} send={send} shared={shared} coach={coach} />

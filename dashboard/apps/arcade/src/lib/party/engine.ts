@@ -164,6 +164,8 @@ export interface Match {
     turnKey: string | null;
     /** Turns each seat has let run out in a row. */
     timeouts: readonly number[];
+    /** The language of the built-in questions, where they can be swapped. */
+    contentLanguage: "en" | "es" | null;
     /** What has happened in the round, a line a step. */
     history: readonly HistoryEntry[];
 }
@@ -294,7 +296,8 @@ export function createMatch(
         turnDue: null,
         turnKey: null,
         timeouts: [],
-        history: []
+        history: [],
+        contentLanguage: null
     };
 }
 
@@ -1049,6 +1052,14 @@ function acted(
             resignSeat(next, index);
             return next;
         }
+        case "language": {
+            // A quiz's questions are swapped by the server, which holds them
+            if (!actor.host || match.kind !== "word") return null;
+            if (match.phase !== "lobby" && match.phase !== "over") return null;
+            const next = copy(match);
+            next.rules = { ...match.rules, language: action.language };
+            return next;
+        }
         case "answer":
             return actor.playerId ? answer(match, actor.playerId, action.choice, now) : null;
         case "card":
@@ -1295,6 +1306,8 @@ export interface MatchView {
     /** The places taken so far, first first, where all of them are played for. */
     readonly ranking: readonly number[] | null;
     readonly history: readonly HistoryEntry[];
+    /** The words' or questions' language, or null where there is none to pick. */
+    readonly language: "auto" | "en" | "es" | null;
     /** What is left of the running turn's timer, or null where none runs. */
     readonly turnLeftMs: number | null;
     /** Null but on the trivia wheel, once it starts. */
@@ -1432,6 +1445,10 @@ export function viewFor(match: Match, actor: Actor, now: number): MatchView {
         clock: clockView(match, now),
         timedOut: match.timedOut,
         history: match.history,
+        language:
+            match.kind === "word"
+                ? (match.rules.language as "auto" | "en" | "es")
+                : match.contentLanguage,
         ranking: match.race?.finished ?? match.shed?.finished ?? match.chinchon?.finished ?? match.chinchon?.placed ?? null,
         turnLeftMs: match.turnDue === null ? null : Math.max(0, match.turnDue - now),
         trivia:

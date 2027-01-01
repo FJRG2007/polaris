@@ -152,6 +152,8 @@ export const actionSchema = z.discriminatedUnion("type", [
     /** Throws the dice of a race game: the server decides what they show. */
     z.object({ type: z.literal("roll") }).strict(),
     z.object({ type: z.literal("resign") }).strict(),
+    // The language the words or questions are in, apart from the interface's
+    z.object({ type: z.literal("language"), language: z.enum(["auto", "en", "es"]) }).strict(),
     z.object({ type: z.literal("ready") }).strict(),
     /** Picks the sender's own color, or a random one, for the next round. */
     z.object({ type: z.literal("color"), color: colorWishSchema }).strict(),

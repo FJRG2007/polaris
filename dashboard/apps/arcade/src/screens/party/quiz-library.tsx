@@ -67,7 +67,7 @@ export function QuizLibrary({
             ready: ready.categories.join(","),
             count: String(ready.count),
             title: ready.title,
-            locale
+            locale: ready.language ?? locale
         });
         const answer = await call<{ quiz: Quiz }>(`quizzes?${query}`);
         if (answer.ok) setSeating(answer.data.quiz);

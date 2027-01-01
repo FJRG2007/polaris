@@ -2079,6 +2079,13 @@
             "square": "{name}: square {number}.",
             "resigned": "{name} resigned.",
             "barrier": "{name} made a barrier."
+        },
+        "language": {
+            "words": "Word language",
+            "questions": "Question language",
+            "auto": "Mine",
+            "en": "English",
+            "es": "Spanish"
         }
     },
     "controllers": {
