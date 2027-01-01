@@ -6,6 +6,7 @@
  * a tab, a double press keeps it, and the middle button opens it beside.
  */
 
+import { NOTE_LENGTH, type CardPart } from "@/lib/polar/workbench/layout";
 import * as ui from "@polaris/ui";
 import { useContext, useRef, useState } from "react";
 import { sendAction } from "@/lib/poll-fetch";
@@ -47,7 +48,8 @@ import {
     PinOff,
     Share2,
     Square,
-    Trash2
+    Trash2,
+    StickyNote
 } from "lucide-react";
 
 /** What a card's menu does besides opening and renaming. */
@@ -104,6 +106,10 @@ export function SessionCard({
     const state = sessionTabState(row.state, unread, row.asleep);
     const kept = useContext(SidebarKept);
     const muted = kept?.muted.has(row.id) ?? false;
+    const shows = (part: CardPart) => !kept?.cardHidden.has(part);
+    const note = kept?.notes[row.id] ?? "";
+    const [noting, setNoting] = useState(false);
+    const notes = useRef(false);
     const busy = state === "working" || state === "asking";
     const target: TabTarget = { kind: "session", sessionId: row.id };
     const agent = row.cli ? (agentCliById(row.cli)?.label ?? row.cli) : null;
@@ -111,6 +117,11 @@ export function SessionCard({
     const drag = useContext(SessionDrag);
     const toast = ui.useToast();
     const afterMenu = (event: Event) => {
+        if (notes.current) {
+            event.preventDefault();
+            notes.current = false;
+            setNoting(true);
+        }
         if (!renames.current) return;
         event.preventDefault();
         renames.current = false;
@@ -151,6 +162,16 @@ export function SessionCard({
                 >
                     <Pencil />
                     {t("history.rename")}
+                </Item>
+            ) : null}
+            {kept ? (
+                <Item
+                    onSelect={() => {
+                        notes.current = true;
+                    }}
+                >
+                    <StickyNote />
+                    {t("bench.note.menu")}
                 </Item>
             ) : null}
             <Item onSelect={() => actions.pin(row, !row.pinnedAt)}>
@@ -356,12 +377,12 @@ export function SessionCard({
                             compact && "hidden"
                         )}
                     >
-                        {row.cli && agent ? (
+                        {row.cli && agent && shows("agent") ? (
                             <span className="flex shrink-0 items-center" title={agent}>
                                 <AgentLogo id={row.cli} label={agent} className="size-3.5" />
                             </span>
                         ) : null}
-                        {row.branch ? (
+                        {row.branch && shows("branch") ? (
                             <>
                                 <GitBranch className="size-3 shrink-0" aria-hidden />
                                 <span className="min-w-0 truncate font-mono" title={row.branch}>
@@ -380,7 +401,7 @@ export function SessionCard({
                                 className="size-3 shrink-0"
                             />
                         ) : null}
-                        {row.pull ? (
+                        {row.pull && shows("pull") ? (
                             <a
                                 href={row.pull.url}
                                 target="_blank"
@@ -392,13 +413,71 @@ export function SessionCard({
                             </a>
                         ) : null}
                     </div>
-                    {activity && !compact ? <SessionActivityLines activity={activity} /> : null}
+                    {activity && !compact && shows("activity") ? (
+                        <SessionActivityLines activity={activity} />
+                    ) : null}
+                    {note ? (
+                        <p className="truncate text-[0.6875rem] italic text-muted-foreground">
+                            {note}
+                        </p>
+                    ) : null}
                 </HoverInfo>
             </ui.ContextMenuTrigger>
             <ui.ContextMenuContent onCloseAutoFocus={afterMenu}>
                 {menu(ui.ContextMenuItem, ui.ContextMenuSeparator)}
             </ui.ContextMenuContent>
+            {noting && kept ? (
+                <NoteDialog
+                    note={note}
+                    onClose={() => setNoting(false)}
+                    onSave={(next) => {
+                        kept.setNote(row.id, next);
+                        setNoting(false);
+                    }}
+                />
+            ) : null}
         </ui.ContextMenu>
+    );
+}
+
+function NoteDialog({
+    note,
+    onSave,
+    onClose
+}: {
+    note: string;
+    onSave: (note: string) => void;
+    onClose: () => void;
+}) {
+    const t = useTranslations("polar");
+    const [text, setText] = useState(note);
+    return (
+        <ui.Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
+            <ui.DialogContent aria-describedby={undefined}>
+                <ui.DialogTitle>{t("bench.note.menu")}</ui.DialogTitle>
+                <form
+                    className="space-y-3"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        onSave(text);
+                    }}
+                >
+                    <ui.Input
+                        autoFocus
+                        value={text}
+                        maxLength={NOTE_LENGTH}
+                        aria-label={t("bench.note.menu")}
+                        placeholder={t("bench.note.hint")}
+                        onChange={(event) => setText(event.target.value)}
+                    />
+                    <div className="flex justify-end">
+                        <ui.Button type="submit" size="sm">
+                            {t("bench.note.save")}
+                        </ui.Button>
+                    </div>
+                </form>
+            </ui.DialogContent>
+        </ui.Dialog>
     );
 }
 

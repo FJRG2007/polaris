@@ -18,6 +18,10 @@ vi.mock("next/navigation", () => ({
     useRouter: () => ({ push: () => undefined })
 }));
 
+vi.mock("@/components/agents/sessions/actions", () => ({
+    forkSessionAction: async () => ({ ok: false, error: "invalid" })
+}));
+
 const row = (id: string, repo: string, state: string, extra: Partial<PolarCodeRow> = {}) =>
     ({
         id,

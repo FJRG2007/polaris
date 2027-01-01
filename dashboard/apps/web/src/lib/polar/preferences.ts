@@ -24,6 +24,8 @@ import {
 
 export interface PolarPreferences extends PolarDisplay {
     memory: boolean;
+    /** The workbench's short tour has been shown. */
+    tourSeen: boolean;
     /** When Polar tells them; a kind never chosen is absent. */
     notices: PolarNotices;
     /** `provider/model`, or null for the fastest model a key is held for. */
@@ -48,6 +50,7 @@ export interface PolarPreferences extends PolarDisplay {
 
 const SELECTED = {
     memory: true,
+    tourSeen: true,
     notices: true,
     suggestions: true,
     helperModel: true,
@@ -83,6 +86,7 @@ export async function polarPreferences(userId: string): Promise<PolarPreferences
 function preferencesOf(
     row: {
         memory?: unknown;
+        tourSeen?: unknown;
         notices?: unknown;
         suggestions?: unknown;
         transcriptionModel?: unknown;
@@ -99,6 +103,7 @@ function preferencesOf(
 ): PolarPreferences {
     return {
         memory: typeof row?.memory === "boolean" ? row.memory : true,
+        tourSeen: row?.tourSeen === true,
         notices: noticesOf(row?.notices),
         transcriptionModel: transcriptionOf(row),
         helperModel: helperModelOf(row?.helperModel),

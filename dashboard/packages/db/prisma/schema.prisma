@@ -21795,6 +21795,8 @@ model PolarPreference {
     showCost       Boolean  @default(true)
     showContextBar Boolean  @default(true)
     autoCompact    Boolean  @default(true)
+    // The workbench's short tour, shown once.
+    tourSeen       Boolean  @default(false)
     // The speech-to-text model dictation and voice mode use, as
     // `provider/model`. Null, or one whose key is gone, is the fastest held.
     transcriptionModel String?

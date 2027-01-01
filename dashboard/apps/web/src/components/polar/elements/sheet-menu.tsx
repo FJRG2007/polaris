@@ -258,5 +258,5 @@ export function SheetMenuLabel({
 export function SheetMenuSeparator() {
     const sheet = useContext(SheetContext);
     if (!sheet) return <DropdownMenuSeparator />;
-    return <div role="separator" className="my-1 h-px bg-border" />;
+    return <div role="separator" className="my-1 h-px bg-border first:hidden last:hidden [[role=separator]+&]:hidden" />;
 }

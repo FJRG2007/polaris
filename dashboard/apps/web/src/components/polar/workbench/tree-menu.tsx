@@ -3,6 +3,7 @@
 /** How the projects are listed: grouping, order, what is left out, and the
  *  pages that show the same sessions another way. */
 
+import { CARD_PARTS } from "@/lib/polar/workbench/layout";
 import Link from "next/link";
 import * as ui from "@polaris/ui";
 import { SIDE_ACTION } from "./side";
@@ -131,6 +132,28 @@ export function TreeMenu({
                                   kept.setAgentsFirst(!kept.agentsFirst)
                               )
                             : null}
+                        {kept ? (
+                            <>
+                                {toggle(t("bench.showAgents"), !kept.agentsHidden, () =>
+                                    kept.setAgentsHidden(!kept.agentsHidden)
+                                )}
+                                <ui.DropdownMenuSub>
+                                    <ui.DropdownMenuSubTrigger>
+                                        {t("bench.cardShows")}
+                                    </ui.DropdownMenuSubTrigger>
+                                    <ui.DropdownMenuSubContent>
+                                        {CARD_PARTS.map((part) =>
+                                            choice(
+                                                part,
+                                                !kept.cardHidden.has(part),
+                                                t(`bench.cardPart.${part}`),
+                                                () => kept.toggleCardPart(part)
+                                            )
+                                        )}
+                                    </ui.DropdownMenuSubContent>
+                                </ui.DropdownMenuSub>
+                            </>
+                        ) : null}
                         {agents.length > 1 || view.agent ? (
                             <ui.DropdownMenuSub>
                                 <ui.DropdownMenuSubTrigger>

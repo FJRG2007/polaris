@@ -7,6 +7,7 @@
  */
 
 import { cn } from "../lib/cn";
+import { MENU_SEPARATOR } from "../lib/menu-separator";
 import { FLOATING_MOTION, POINTER_MENU_MOTION } from "../lib/motion";
 import { ChevronRight } from "lucide-react";
 import { useSettledHover } from "../lib/menu-hover";
@@ -388,7 +389,7 @@ export const ContextMenuSubContent = forwardRef<
 ContextMenuSubContent.displayName = "ContextMenuSubContent";
 
 export function ContextMenuSeparator({ className }: { className?: string }) {
-    return <RadixMenu.Separator className={cn("-mx-1 my-1 h-px bg-border", className)} />;
+    return <RadixMenu.Separator className={cn(MENU_SEPARATOR, className)} />;
 }
 
 /**

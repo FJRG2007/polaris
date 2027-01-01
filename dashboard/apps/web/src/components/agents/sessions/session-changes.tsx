@@ -9,6 +9,7 @@
  * up front - a session that touched two hundred files is two hundred reads.
  */
 
+import { useAsked } from "@/lib/polar/workbench/ui-requests";
 import * as core from "@polaris/core";
 import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
@@ -864,6 +865,15 @@ export function ShipPullRequest({ session }: { session: SessionView }) {
         void load();
     }, [load, session.pullRequest?.number]);
 
+    const start = () => {
+        if (!view) return;
+        setTitle(view.draft.title);
+        setBody(view.draft.body);
+        setError(null);
+        setDialog(true);
+    };
+    useAsked(`ship:${session.id}`, Boolean(view && !view.pull && !view.blocked), () => start());
+
     // Nothing is drawn until the answer is in: the button's place is a few
     // pixels, and offering one that turns out to be refused is worse.
     if (!view) return null;
@@ -914,13 +924,6 @@ export function ShipPullRequest({ session }: { session: SessionView }) {
             </span>
         );
     }
-
-    const start = () => {
-        setTitle(view.draft.title);
-        setBody(view.draft.body);
-        setError(null);
-        setDialog(true);
-    };
 
     const ready = title.trim().length > 0;
     const submit = () => {

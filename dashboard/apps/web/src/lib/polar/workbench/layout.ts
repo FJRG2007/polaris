@@ -110,6 +110,12 @@ const nodeSchema: z.ZodType<LayoutNode> = z.lazy(() =>
 
 const closedSchema = z.object({ tab: tabSchema, group: id, index: z.number().int().min(0) });
 
+export const CARD_PARTS = ["agent", "branch", "pull", "activity"] as const;
+export type CardPart = (typeof CARD_PARTS)[number];
+export const NOTE_LENGTH = 500;
+/** Past this the longest written note gives way. */
+export const NOTES_MOST = 100;
+
 const rawLayoutSchema = z.object({
     version: z.literal(1),
     root: nodeSchema,
@@ -125,7 +131,16 @@ const rawLayoutSchema = z.object({
     /** Sessions in the order the person placed them. */
     order: z.array(id).max(ORDER_MOST).optional(),
     /** The sidebar's agents section above its projects. */
-    agentsFirst: z.boolean().optional()
+    agentsFirst: z.boolean().optional(),
+    /** The sidebar's agents section is not shown. */
+    agentsHidden: z.boolean().optional(),
+    /** What a session's card leaves out. */
+    cardHidden: z.array(z.enum(CARD_PARTS)).max(CARD_PARTS.length).optional(),
+    /** A person's own words about a session, on its card. */
+    notes: z
+        .record(id, z.string().max(NOTE_LENGTH))
+        .refine((notes) => Object.keys(notes).length <= NOTES_MOST)
+        .optional()
 });
 export type WorkbenchLayout = z.infer<typeof rawLayoutSchema>;
 
@@ -219,7 +234,10 @@ function settled(layout: WorkbenchLayout): WorkbenchLayout {
             commands: layout.commands,
             muted: layout.muted,
             order: layout.order,
-            agentsFirst: layout.agentsFirst
+            agentsFirst: layout.agentsFirst,
+            agentsHidden: layout.agentsHidden,
+            cardHidden: layout.cardHidden,
+            notes: layout.notes
         };
         root = { type: "group", group: last.id };
     }
@@ -838,5 +856,24 @@ export function setMuted(layout: WorkbenchLayout, sessionId: string, on: boolean
         muted: on
             ? [...muted, sessionId].slice(-MAX_MUTED)
             : muted.filter((each) => each !== sessionId)
+    };
+}
+
+/** Writes or, with nothing written, removes the note of a session. */
+export function setNote(layout: WorkbenchLayout, sessionId: string, text: string): WorkbenchLayout {
+    const note = text.trim().slice(0, NOTE_LENGTH);
+    const { [sessionId]: had, ...others } = layout.notes ?? {};
+    if (note === (had ?? "")) return layout;
+    const kept = Object.entries(others).slice(-(NOTES_MOST - 1));
+    return { ...layout, notes: Object.fromEntries(note ? [...kept, [sessionId, note]] : kept) };
+}
+
+export function toggleCardPart(layout: WorkbenchLayout, part: CardPart): WorkbenchLayout {
+    const hidden = layout.cardHidden ?? [];
+    return {
+        ...layout,
+        cardHidden: hidden.includes(part)
+            ? hidden.filter((each) => each !== part)
+            : [...hidden, part]
     };
 }

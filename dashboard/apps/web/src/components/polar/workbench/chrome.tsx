@@ -8,6 +8,7 @@ import * as ui from "@polaris/ui";
 import { StatusPorts } from "./status-ports";
 import { StatusResources } from "./status-resources";
 import { StatusCommands } from "./status-commands";
+import { usePeek } from "@/lib/polar/workbench/ui-requests";
 import { SIDE_ACTION } from "./side";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -212,6 +213,13 @@ export function StatusBar({
         setHidden(next);
         writeStored(HIDDEN_KEY, next.join(","));
     };
+    // Asked for from the palette while hidden: it is shown again, and opens.
+    const [revealed, setRevealed] = useState(false);
+    useEffect(() => {
+        if (revealed && hidden.includes("commands")) toggle("commands");
+        setRevealed(false);
+    }, [revealed, hidden]);
+    usePeek("saved-command", () => setRevealed(true));
     return (
         <ui.ContextMenu>
             <ui.ContextMenuTrigger asChild>

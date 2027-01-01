@@ -10,6 +10,8 @@
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import { actionRoute } from "@/lib/poll-route";
+import { stopPortScript } from "@/lib/agents/port-stop";
+import { runInSession } from "@/lib/agents/session-runtime";
 import { writeCommitMessage } from "@/lib/polar/commit-message";
 import { requirePermission } from "@/lib/session";
 import * as checkout from "@/lib/agents/session-checkout";
@@ -104,6 +106,9 @@ const STEPS: Record<string, (request: Request) => Promise<Response>> = {
         { name: z.string().trim().min(1).max(255), create: z.boolean() },
         checkout.switchSessionBranch
     ),
+    blame: step({ path }, (session, input) => checkout.sessionBlame(session, input.path), {
+        read: true
+    }),
     history: step(
         { skip: z.number().int().min(0).max(1_000_000) },
         (session, input) => checkout.sessionHistory(session, input.skip),
@@ -113,6 +118,22 @@ const STEPS: Record<string, (request: Request) => Promise<Response>> = {
         { commit: z.string().regex(/^[0-9a-f]{4,40}$/) },
         (session, input) => checkout.sessionCommit(session, input.commit),
         { read: true }
+    ),
+    // Ends a process, so only whoever started the session may.
+    stopPort: step(
+        { port: z.number().int().min(1).max(65535) },
+        async (session, input, userId) => {
+            if (session.ownerId !== userId) return { ok: false, problem: "missing" };
+            // On a server itself the port may belong to anything else running there.
+            if (session.place !== "local") return { ok: false, problem: "failed" };
+            try {
+                const ran = await runInSession(session.id, stopPortScript(input.port));
+                return { ok: ran.output.trim().endsWith("stopped") };
+            } catch (error) {
+                console.error(`[agent-session] ${session.id}: could not stop a port:`, error);
+                return { ok: false, problem: "unreachable" };
+            }
+        }
     ),
     halfway: step({ step: z.enum(HALFWAY_STEPS) }, (session, input) =>
         checkout.halfwaySession(session, input.step)

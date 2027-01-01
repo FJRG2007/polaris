@@ -84,6 +84,7 @@ export const WRITING_SKILLS_MAX = 5;
 export const polarPreferencesPatchSchema = z
     .object({
         memory: z.boolean().optional(),
+        tourSeen: z.boolean().optional(),
         /** When Polar tells the person (`notice-choice.ts`). */
         notices: polarNoticesSchema.optional(),
         suggestions: z.boolean().optional(),

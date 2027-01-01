@@ -8,6 +8,7 @@ import { SIDE_ACTION } from "./side";
 import { sendAction } from "@/lib/poll-fetch";
 import { useState, type FormEvent } from "react";
 import * as quick from "@/lib/polar/workbench/quick-commands";
+import { useAsked } from "@/lib/polar/workbench/ui-requests";
 import { Send, SquareTerminal, Trash2, Zap } from "lucide-react";
 import type { WorkbenchLayout } from "@/lib/polar/workbench/layout";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -54,6 +55,7 @@ export function StatusCommands({
         }).catch(() => ({ error: t("code.unreachable") }));
         toast.show({ title: answer.error ?? t("bench.commands.sent") });
     };
+    useAsked("saved-command", true, () => show(true));
     const offered = quick.commandsFor(list, repo);
     return (
         <ui.Popover open={open} onOpenChange={show}>

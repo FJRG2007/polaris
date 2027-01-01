@@ -9,7 +9,10 @@
 
 import dynamic from "next/dynamic";
 import * as ui from "@polaris/ui";
+import * as core from "@polaris/core";
+import { sendAction } from "@/lib/poll-fetch";
 import { useLayout } from "./use-layout";
+import { announcePopped, onPopped } from "@/lib/polar/workbench/pop-out";
 import { usePhone } from "@/components/use-phone";
 import { PhoneHome } from "@/components/polar/phone/home";
 import { markOf, type ItemMark } from "@/lib/polar/phone/marks";
@@ -28,6 +31,7 @@ import * as bench from "@/lib/polar/workbench/layout";
 import { useTabDrag, type TabDrop } from "./use-tab-drag";
 import type { StoredLayout } from "@/lib/polar/workbench/layout-keeper";
 import { chatTabState, sessionTabState } from "./tab-state";
+import { WorkbenchTour } from "./tour";
 import { TabSwitcher } from "./tab-switcher";
 import { paletteActions } from "./palette-actions";
 import { sessionDetails } from "./session-info";
@@ -136,8 +140,11 @@ export function PolarWorkbench({
     first,
     saves,
     userId,
-    userName
+    userName,
+    solo = null
 }: {
+    /** A window showing one tab, and the tab it came from. */
+    solo?: { from: string } | null;
     /** What was left open, read with the page. */
     first: StoredLayout;
     saves: boolean;
@@ -162,9 +169,26 @@ export function PolarWorkbench({
                 change((now) => ({ ...now, order: [...order] })),
             agentsFirst: layout.agentsFirst ?? false,
             setAgentsFirst: (agentsFirst: boolean) =>
-                change((now) => ({ ...now, agentsFirst }))
+                change((now) => ({ ...now, agentsFirst })),
+            agentsHidden: layout.agentsHidden ?? false,
+            setAgentsHidden: (agentsHidden: boolean) =>
+                change((now) => ({ ...now, agentsHidden })),
+            cardHidden: new Set(layout.cardHidden),
+            toggleCardPart: (part: bench.CardPart) =>
+                change((now) => bench.toggleCardPart(now, part)),
+            notes: layout.notes ?? {},
+            setNote: (sessionId: string, note: string) =>
+                change((now) => bench.setNote(now, sessionId, note))
         }),
-        [layout.muted, layout.order, layout.agentsFirst, change]
+        [
+            layout.muted,
+            layout.order,
+            layout.agentsFirst,
+            layout.agentsHidden,
+            layout.cardHidden,
+            layout.notes,
+            change
+        ]
     );
     // Commands saved on this device before they were kept with the layout.
     useEffect(() => {
@@ -172,6 +196,15 @@ export function PolarWorkbench({
         const device = parseCommands(takeStored(DEVICE_COMMANDS_KEY));
         if (device.length > 0) setLayout((now) => withDeviceCommands(now, device));
     }, [saves, setLayout]);
+    // A tab this window shows alone, or one another window took over.
+    const popped = solo?.from;
+    useEffect(() => {
+        if (popped) announcePopped(userId, popped);
+    }, [popped, userId]);
+    useEffect(() => {
+        if (solo) return;
+        return onPopped(userId, (tabId) => change((now) => bench.closeTabs(now, [tabId])));
+    }, [Boolean(solo), userId, change]);
     const root = useRef<HTMLDivElement>(null);
     const [slots, setSlots] = useState<Readonly<Record<string, HTMLElement | null>>>({});
     const onSlot = useCallback(
@@ -326,6 +359,7 @@ export function PolarWorkbench({
 
     // Opening things.
     const { show } = screen;
+    const toast = ui.useToast();
     const open = useCallback<PolarPane["open"]>(
         (target, options = {}) => {
             show();
@@ -346,6 +380,15 @@ export function PolarWorkbench({
         },
         [change, show, wide]
     );
+
+    /** Carries a stopped task on, on its own conversation. */
+    const restartSession = async (sessionId: string) => {
+        const answer = await sendAction<{ id?: string; error?: string }>("/api/polar/code/continue", {
+            sessionId
+        }).catch(() => ({ id: undefined, error: t("code.unreachable") }));
+        if (answer.id) open({ kind: "session", sessionId: answer.id });
+        else toast.show({ title: answer.error ?? t("code.continueFailed") });
+    };
     const fromList: OpenFromList = (target, how) => {
         setDrawer(false);
         show();
@@ -591,6 +634,7 @@ export function PolarWorkbench({
                             onOpen={fromList}
                         />
                     );
+                    if (layout.agentsHidden) return [projects];
                     return layout.agentsFirst ? [agents, projects] : [projects, agents];
                 }
             }}
@@ -741,6 +785,45 @@ export function PolarWorkbench({
     const sideShown = wide && !sideHidden;
     const dockShown = wide && dock !== null;
 
+    if (solo)
+        return (
+            <div ref={root} className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-card">
+                {focusedTab ? (
+                    <>
+                        <div className="flex h-9 items-center gap-2 border-b border-border px-2 [@media(pointer:coarse)]:h-12">
+                            <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                                {focusedTab.name || faceOf(focusedTab).title}
+                            </span>
+                            <div
+                                ref={(node) => onSlot(layout.focused, node)}
+                                className="flex shrink-0 items-center gap-0.5"
+                            />
+                        </div>
+                        <TabFrame
+                            key={focusedTab.id}
+                            tab={focusedTab}
+                            group={layout.focused}
+                            rect={{ left: 0, top: 0, width: 1, height: 1 }}
+                            focused
+                            slot={slots[layout.focused] ?? null}
+                            bare={false}
+                            sidebar={sidebar}
+                            access={code.access}
+                            history={shared}
+                            refreshCode={code.refresh}
+                            open={open}
+                            change={change}
+                            onGone={onGone}
+                            toggleSidebar={toggleSidebar}
+                            userName={userName}
+                        />
+                    </>
+                ) : (
+                    <p className="p-4 text-sm text-muted-foreground">{t("bench.popped")}</p>
+                )}
+                <UnsavedDialog leaving={leaving} settle={settle} />
+            </div>
+        );
     return (
         <div
             ref={root}
@@ -789,6 +872,7 @@ export function PolarWorkbench({
                     onActions={current ? () => phoneActions.handlers.more(current) : null}
                 />
             ) : null}
+            <WorkbenchTour />
             <UnsavedDialog leaving={leaving} settle={settle} />
             <TabSwitcher
                 entries={
@@ -822,7 +906,11 @@ export function PolarWorkbench({
                               startNew: (mode) => startNew(mode),
                               findInFiles: () => showDock("find"),
                               floatTerminal: toggleFloat,
-                              openWaiting
+                              openWaiting,
+                              ended: core.isSessionOver(
+                                  byRow.get(session ?? "")?.state ?? "running"
+                              ),
+                              restart: (id) => void restartSession(id)
                           })
                         : NO_ACTIONS
                 }

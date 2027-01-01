@@ -80,6 +80,15 @@ const THEME = view.EditorView.theme({
         color: color("muted-foreground"),
         border: "none"
     },
+    ".cm-blame .cm-gutterElement": {
+        width: "18ch",
+        overflow: "hidden",
+        whiteSpace: "nowrap",
+        textOverflow: "ellipsis",
+        padding: "0 8px",
+        cursor: "pointer",
+        opacity: "0.7"
+    },
     ".cm-lineNumbers .cm-gutterElement": { minWidth: "44px", padding: "0 8px 0 12px" },
     ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "hsl(var(--foreground) / 0.04)" },
     ".cm-activeLineGutter": { color: color("foreground") },
@@ -164,7 +173,61 @@ export interface CodeEditorProps {
     chunk?: { readonly step: 1 | -1; readonly turn: number } | null;
     /** The words the find panel uses, in the reader's language. */
     phrases?: Record<string, string>;
+    /** A note before each line, in line order; null for none. */
+    blame?: readonly string[] | null;
+    /** The note of a line was pressed. */
+    onBlame?: (line: number) => void;
+    /** F12 or Shift+F12 on a word, or the same asked again with a new `turn`. */
+    onLookUp?: (word: string, line: number, want: "definition" | "references") => void;
+    lookUp?: { readonly want: "definition" | "references"; readonly turn: number } | null;
+    /** The line the cursor is on, as it moves. */
+    onLine?: (line: number) => void;
     className?: string;
+}
+
+/** The word under the cursor, handed on; false when there is none. */
+function askedAbout(
+    made: view.EditorView,
+    want: "definition" | "references",
+    found: CodeEditorProps["onLookUp"]
+): boolean {
+    const { head } = made.state.selection.main;
+    const word = made.state.wordAt(head);
+    if (!found || !word) return false;
+    found(made.state.sliceDoc(word.from, word.to), made.state.doc.lineAt(head).number, want);
+    return true;
+}
+
+class Note extends view.GutterMarker {
+    constructor(readonly text: string) {
+        super();
+    }
+    override eq(other: Note): boolean {
+        return other.text === this.text;
+    }
+    override toDOM(): Node {
+        return document.createTextNode(this.text);
+    }
+}
+
+function noted(
+    notes: readonly string[] | null | undefined,
+    pressed: (line: number) => void
+): Extension {
+    if (!notes) return [];
+    return view.gutter({
+        class: "cm-blame",
+        lineMarker: (made, line) => {
+            const text = notes[made.state.doc.lineAt(line.from).number - 1];
+            return text ? new Note(text) : null;
+        },
+        domEventHandlers: {
+            click: (made, line) => {
+                pressed(made.state.doc.lineAt(line.from).number);
+                return true;
+            }
+        }
+    });
 }
 
 /** The text with what changed since `original` marked in it. */
@@ -197,6 +260,8 @@ export default function CodeEditor(props: CodeEditorProps) {
         goTo,
         chunk,
         phrases,
+        blame,
+        lookUp,
         className
     } = props;
     const host = useRef<HTMLDivElement>(null);
@@ -208,7 +273,8 @@ export default function CodeEditor(props: CodeEditorProps) {
         language: new Compartment(),
         readOnly: new Compartment(),
         wrap: new Compartment(),
-        compare: new Compartment()
+        compare: new Compartment(),
+        blame: new Compartment()
     });
     const locked = (on: boolean): Extension => [
         EditorState.readOnly.of(on),
@@ -217,7 +283,13 @@ export default function CodeEditor(props: CodeEditorProps) {
 
     useLayoutEffect(() => {
         if (!host.current) return;
-        const { language: grammar, readOnly: lock, wrap: wrapping, compare } = parts.current;
+        const {
+            language: grammar,
+            readOnly: lock,
+            wrap: wrapping,
+            compare,
+            blame: notes
+        } = parts.current;
         const extensions: Extension[] = [
             view.keymap.of([
                 {
@@ -227,6 +299,11 @@ export default function CodeEditor(props: CodeEditorProps) {
                         latest.current.onSave();
                         return true;
                     }
+                },
+                {
+                    key: "F12",
+                    run: (made) => askedAbout(made, "definition", latest.current.onLookUp),
+                    shift: (made) => askedAbout(made, "references", latest.current.onLookUp)
                 },
                 // The changes of a comparison; without one these do nothing.
                 { key: "F7", run: goToNextChunk, shift: goToPreviousChunk },
@@ -238,6 +315,7 @@ export default function CodeEditor(props: CodeEditorProps) {
                 commands.indentWithTab,
                 ...commands.defaultKeymap
             ]),
+            notes.of(noted(latest.current.blame, (line) => latest.current.onBlame?.(line))),
             view.lineNumbers(),
             language.foldGutter(),
             view.highlightActiveLine(),
@@ -271,6 +349,9 @@ export default function CodeEditor(props: CodeEditorProps) {
                     latest.current.onChange(said.current);
                 }
                 if (update.selectionSet || update.docChanged) {
+                    latest.current.onLine?.(
+                        update.state.doc.lineAt(update.state.selection.main.head).number
+                    );
                     const { main } = update.state.selection;
                     latest.current.onSelect?.(
                         main.empty
@@ -335,6 +416,19 @@ export default function CodeEditor(props: CodeEditorProps) {
             effects: parts.current.wrap.reconfigure(wrap ? view.EditorView.lineWrapping : [])
         });
     }, [wrap]);
+
+    useEffect(() => {
+        const made = editor.current;
+        if (made && lookUp) askedAbout(made, lookUp.want, latest.current.onLookUp);
+    }, [lookUp]);
+
+    useEffect(() => {
+        editor.current?.dispatch({
+            effects: parts.current.blame.reconfigure(
+                noted(blame, (line) => latest.current.onBlame?.(line))
+            )
+        });
+    }, [blame]);
 
     useEffect(() => {
         editor.current?.dispatch({

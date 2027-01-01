@@ -6,6 +6,7 @@
  * right holds the buttons of the tab on screen and the group's own.
  */
 
+import { popOutUrl } from "@/lib/polar/workbench/pop-out";
 import * as ui from "@polaris/ui";
 import type { TabDrag } from "./use-tab-drag";
 import { copyText } from "@/lib/context-menu/editing";
@@ -33,6 +34,7 @@ import {
     Columns2,
     Copy,
     CopyPlus,
+    ExternalLink,
     FileCode2,
     FileX2,
     Fingerprint,
@@ -262,6 +264,7 @@ export function TabStrip({
                             change={change}
                             splits={splits}
                             onRename={() => setRenaming(tab.id)}
+                            title={tab.name || face.title}
                         >
                             <HoverInfo
                                 info={drag || renaming ? null : (face.info ?? null)}
@@ -636,6 +639,7 @@ function TabMenu({
     change,
     splits,
     onRename,
+    title,
     children
 }: {
     tab: bench.Tab;
@@ -643,6 +647,7 @@ function TabMenu({
     change: ChangeLayout;
     splits: boolean;
     onRename: () => void;
+    title: string;
     children: ReactNode;
 }) {
     const t = useTranslations("polar");
@@ -755,6 +760,20 @@ function TabMenu({
                     >
                         <CopyPlus />
                         {t("bench.duplicate")}
+                    </ui.ContextMenuItem>
+                ) : null}
+                {target.kind !== "new" ? (
+                    <ui.ContextMenuItem
+                        onSelect={() =>
+                            window.open(
+                                popOutUrl(tab, title),
+                                `polar-${tab.id}`,
+                                "popup,width=960,height=720"
+                            )
+                        }
+                    >
+                        <ExternalLink />
+                        {t("bench.popOut")}
                     </ui.ContextMenuItem>
                 ) : null}
                 {target.kind === "file" ? (

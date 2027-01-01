@@ -14,6 +14,7 @@
  * document is ever turned into an element or a handler.
  */
 
+import { cn } from "@polaris/ui";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { createPortal } from "react-dom";
@@ -21,6 +22,27 @@ import { CopyButton } from "@/components/copy-button";
 import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** Where a "Copied" acknowledgment is showing, in container coordinates. */
+/**
+ * Tailwind styling for rendered Markdown (no typography plugin needed). The last
+ * three lines dress the copy affordances: the button sits over the block and
+ * fades in on hover or when it takes focus, and inline code reads as clickable.
+ */
+export const MARKDOWN_PROSE = cn(
+    "max-w-none space-y-3 p-6 text-sm leading-relaxed",
+    "[&_h1]:mt-2 [&_h1]:text-2xl [&_h1]:font-bold [&_h2]:mt-2 [&_h2]:text-xl [&_h2]:font-semibold",
+    "[&_h3]:text-lg [&_h3]:font-semibold [&_h4]:font-semibold",
+    "[&_p]:leading-relaxed [&_a]:text-primary [&_a]:underline",
+    "[&_ul]:list-disc [&_ul]:ps-6 [&_ol]:list-decimal [&_ol]:ps-6 [&_li]:my-0.5",
+    "[&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-xs",
+    "[&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-3 [&_pre_code]:bg-transparent [&_pre_code]:p-0",
+    "[&_blockquote]:border-s-2 [&_blockquote]:border-border [&_blockquote]:ps-3 [&_blockquote]:text-muted-foreground",
+    "[&_hr]:my-4 [&_hr]:border-border [&_img]:max-w-full [&_img]:rounded",
+    "[&_table]:w-full [&_table]:text-start [&_th]:border-b [&_th]:border-border [&_th]:p-2 [&_td]:border-b [&_td]:border-border [&_td]:p-2",
+    "[&_.code-block]:relative [&_.copy-host]:opacity-0 [&_.code-block:hover_.copy-host]:opacity-100",
+    "[&_.copy-host:focus-within]:opacity-100",
+    "[&_.copy-inline]:cursor-pointer [&_.copy-inline:hover]:bg-primary/20"
+);
+
 interface Acknowledgement {
     top: number;
     left: number;

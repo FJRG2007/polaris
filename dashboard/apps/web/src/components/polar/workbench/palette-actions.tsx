@@ -5,6 +5,7 @@
 
 import type { LucideIcon } from "lucide-react";
 import type { PaletteAction } from "./palette";
+import { ask } from "@/lib/polar/workbench/ui-requests";
 import * as bench from "@/lib/polar/workbench/layout";
 import type { ChangeLayout } from "@/lib/polar/workbench/layout-keeper";
 import {
@@ -12,16 +13,19 @@ import {
     Columns2,
     FolderTree,
     GitCompare,
+    GitPullRequest,
     Globe,
     MessageCircleQuestion,
     MessageSquare,
     Monitor,
+    Play,
     RotateCcw,
     Rows2,
     Search,
     SquareSplitHorizontal,
     SquareTerminal,
-    X
+    X,
+    Zap
 } from "lucide-react";
 
 const VIEWS = [
@@ -44,7 +48,9 @@ export function paletteActions({
     startNew,
     findInFiles,
     floatTerminal,
-    openWaiting
+    openWaiting,
+    ended,
+    restart
 }: {
     t: (key: string) => string;
     layout: bench.WorkbenchLayout;
@@ -61,6 +67,9 @@ export function paletteActions({
     findInFiles: () => void;
     floatTerminal: () => void;
     openWaiting: () => void;
+    /** Whether the task on screen has stopped. */
+    ended: boolean;
+    restart: (session: string) => void;
 }): PaletteAction[] {
     const why = (reason: string) => t(`bench.palette.why.${reason}`);
     const action = (
@@ -141,6 +150,33 @@ export function paletteActions({
             Search,
             findInFiles,
             noCode ?? narrow ?? (session ? null : "noTask")
+        ),
+        action(
+            "pull",
+            t("bench.palette.openPull"),
+            GitPullRequest,
+            () => {
+                if (!session) return;
+                change((now) =>
+                    bench.openTab(now, { kind: "view", sessionId: session, view: "changes" })
+                );
+                ask(`ship:${session}`);
+            },
+            noCode ?? (session ? null : "noTask")
+        ),
+        action(
+            "savedCommand",
+            t("bench.palette.addCommand"),
+            Zap,
+            () => ask("saved-command"),
+            noCode ?? narrow ?? (session ? null : "noTask")
+        ),
+        action(
+            "restart",
+            t("bench.palette.restart"),
+            Play,
+            () => session && restart(session),
+            noCode ?? (session ? (ended ? null : "running") : "noTask")
         )
     ];
 }

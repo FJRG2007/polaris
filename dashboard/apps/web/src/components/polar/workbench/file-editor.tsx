@@ -15,21 +15,32 @@ import { useStoredSwitch } from "@/components/polar/stored-switch";
 import * as drafts from "@/lib/polar/workbench/file-drafts";
 import type { FileAnswer } from "@/lib/agents/session-files";
 import type { CodeSelection } from "@/components/code-editor";
-import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { PaneActions, pickForSession, usePolarPane } from "./pane";
+import { SymbolResults, TrailButtons, useSymbolJumps, type LookUp } from "./symbol-lookup";
+import { DownloadFile, FilePreview } from "./file-view";
+import type { BlamedLine } from "@/lib/polar/workbench/blame";
+import { previewView, sourceLines } from "@/lib/polar/workbench/file-kind";
 import * as polls from "@/components/agents/sessions/sessions-polls";
 import * as checkout from "@/components/agents/sessions/checkout-client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     ArrowDown,
     ArrowUp,
+    Eye,
     FileCode2,
     GitCompare,
     MessageSquarePlus,
     Save,
     TimerReset,
-    WrapText
+    WrapText,
+    UserRoundSearch,
+    Crosshair,
+    ListTree,
+    PenLine
 } from "lucide-react";
+
+const RichMarkdown = dynamic(() => import("./file-rich"), { ssr: false, loading: () => <Lines /> });
 
 const Lines = () => (
     <div className="space-y-2 p-3" aria-busy>
@@ -88,8 +99,10 @@ export function FileEditor({
     stamp: string;
 }) {
     const t = useTranslations("polar");
+    const locale = useLocale();
     const pane = usePolarPane();
     const visible = pane?.visible ?? true;
+    const toast = ui.useToast();
     const key = drafts.fileKey(sessionId, path);
     const draft = drafts.useDraft(key);
     const comparing = drafts.useShowsChanges(key);
@@ -101,6 +114,19 @@ export function FileEditor({
     const [problem, setProblem] = useState<checkout.StepProblem | null>(null);
     const [selection, setSelection] = useState<CodeSelection | null>(null);
     const [wrap, setWrap] = useState(false);
+    const [previewing, setPreviewing] = useState(false);
+    /** Written as a page rather than as Markdown source. */
+    const [rich, setRich] = useState(false);
+    const preview = previewView(path);
+    const jumps = useSymbolJumps(sessionId, path);
+    const [asked, setAsked] = useState<LookUp | null>(null);
+    const [lookUp, setLookUp] = useState<{ want: LookUp["want"]; turn: number } | null>(null);
+    const ask = (want: LookUp["want"]) => setLookUp((now) => ({ want, turn: (now?.turn ?? 0) + 1 }));
+    const cursor = useRef(1);
+    const [blaming, setBlaming] = useState(false);
+    const [blamed, setBlamed] = useState<BlamedLine[] | null>(null);
+    /** The line whose note was pressed, told in full above the text. */
+    const [told, setTold] = useState<number | null>(null);
     const [chunk, setChunk] = useState<{ step: 1 | -1; turn: number } | null>(null);
     const step = (to: 1 | -1) => setChunk((now) => ({ step: to, turn: (now?.turn ?? 0) + 1 }));
     const [autoSave, setAutoSave] = useStoredSwitch("polar.autoSave");
@@ -149,6 +175,29 @@ export function FileEditor({
 
     const disk = file?.kind === "text" ? file : null;
     const dirty = draft !== null;
+    useEffect(() => {
+        setTold(null);
+        setBlamed(null);
+        // Unsaved lines have no author yet, and would shift everyone else's.
+        if (!blaming || dirty || !visible) return;
+        const controller = new AbortController();
+        checkout
+            .blameFile(sessionId, path, controller.signal)
+            .then((answer) => {
+                if (answer.ok) setBlamed(answer.lines);
+                else setProblem(answer.problem);
+            })
+            .catch(() => undefined);
+        return () => controller.abort();
+    }, [blaming, dirty, visible, sessionId, path, disk?.version]);
+    const notes = useMemo(
+        () =>
+            blamed?.map((line) =>
+                line.commit ? `${line.commit.slice(0, 7)} ${line.author}` : t("bench.blame.now")
+            ) ?? null,
+        [blamed, t]
+    );
+    const who = told === null ? undefined : blamed?.[told - 1];
     const deleted = file?.kind === "missing";
     const theirs = disk?.version ?? (deleted ? "-" : null);
     const conflict = dirty && theirs !== null && theirs !== draft.version;
@@ -251,14 +300,76 @@ export function FileEditor({
                         <ui.Button size="sm" variant="outline" onClick={() => void read()}>
                             {t("bench.editor.retry")}
                         </ui.Button>
+                    ) : reason === "binary" || reason === "tooLarge" ? (
+                        <DownloadFile sessionId={sessionId} path={path} />
                     ) : undefined
                 }
             />
         );
     }
     return (
-        <div className="relative flex h-full min-h-0 min-w-0 flex-col">
+        <div
+            className="relative flex h-full min-h-0 min-w-0 flex-col"
+            onKeyDown={(event) => {
+                if (!preview || !event.shiftKey || !(event.ctrlKey || event.metaKey)) return;
+                if (event.code !== "KeyV") return;
+                event.preventDefault();
+                setPreviewing(!previewing);
+            }}
+        >
             <PaneActions>
+                <TrailButtons jumps={jumps} line={() => cursor.current} className={BUTTON} />
+                {(
+                    [
+                        ["definition", Crosshair, "F12"],
+                        ["references", ListTree, "Shift+F12"]
+                    ] as const
+                ).map(([want, Icon, keys]) => (
+                    <button
+                        key={want}
+                        type="button"
+                        className={BUTTON}
+                        aria-label={t(`bench.symbols.${want}`)}
+                        aria-keyshortcuts={keys}
+                        title={`${t(`bench.symbols.${want}`)} (${keys})`}
+                        onClick={() => ask(want)}
+                    >
+                        <Icon />
+                    </button>
+                ))}
+                {preview === "markdown" && editable ? (
+                    <button
+                        type="button"
+                        className={BUTTON}
+                        aria-pressed={rich}
+                        aria-label={t("bench.viewer.rich")}
+                        title={t("bench.viewer.rich")}
+                        onClick={() => {
+                            if (rich) return setRich(false);
+                            void import("./file-rich").then((loaded) => {
+                                if (!loaded.keepsAsWritten(shown))
+                                    return toast.show({ title: t("bench.viewer.richWouldChange") });
+                                setPreviewing(false);
+                                setRich(true);
+                            });
+                        }}
+                    >
+                        <PenLine />
+                    </button>
+                ) : null}
+                {preview ? (
+                    <button
+                        type="button"
+                        className={BUTTON}
+                        aria-pressed={previewing}
+                        aria-label={t("bench.viewer.preview")}
+                        aria-keyshortcuts="Control+Shift+V Meta+Shift+V"
+                        title={t("bench.viewer.preview")}
+                        onClick={() => setPreviewing(!previewing)}
+                    >
+                        <Eye />
+                    </button>
+                ) : null}
                 <button
                     type="button"
                     className={BUTTON}
@@ -309,6 +420,16 @@ export function FileEditor({
                           </button>
                       ))
                     : null}
+                <button
+                    type="button"
+                    className={BUTTON}
+                    aria-pressed={blaming}
+                    aria-label={t("bench.blame.show")}
+                    title={t("bench.blame.show")}
+                    onClick={() => setBlaming(!blaming)}
+                >
+                    <UserRoundSearch />
+                </button>
                 <button
                     type="button"
                     className={BUTTON}
@@ -368,24 +489,62 @@ export function FileEditor({
                     {t(`bench.problem.${problem}`)}
                 </p>
             ) : null}
-            <CodeEditor
-                key={`${key}:${crlf}`}
-                value={shown}
-                onChange={type}
-                onSave={() => void save()}
-                onSelect={setSelection}
-                original={
-                    original === null ? null : crlf ? original.replaceAll("\r\n", "\n") : original
-                }
-                revertLabel={t("bench.editor.revert")}
-                fileName={name}
-                ariaLabel={path}
-                readOnly={!editable}
-                wrap={wrap}
-                goTo={goTo}
-                chunk={chunk}
-                phrases={phrases}
-            />
+            {who ? (
+                <p
+                    role="status"
+                    className="shrink-0 border-b border-border px-3 py-1 text-xs text-muted-foreground"
+                >
+                    {who.commit
+                        ? `${who.commit} - ${who.author} - ${new Date(who.at * 1000).toLocaleDateString(locale)} - ${who.summary}`
+                        : t("bench.blame.now")}
+                </p>
+            ) : null}
+            {asked ? (
+                <SymbolResults
+                    sessionId={sessionId}
+                    asked={asked}
+                    onPick={(place) => jumps.jump(asked.line, place)}
+                    onClose={() => setAsked(null)}
+                />
+            ) : null}
+            {preview && previewing ? (
+                <FilePreview
+                    view={preview}
+                    name={name}
+                    text={shown}
+                    onQuote={(words) => {
+                        const lines = { path, ...sourceLines(shown, words), text: words };
+                        if (!pickForSession(sessionId, { lines }))
+                            pane?.open({ kind: "session", sessionId }, { beside: true });
+                    }}
+                />
+            ) : rich && editable ? (
+                <RichMarkdown key={key} text={shown} label={path} onChange={type} />
+            ) : (
+                <CodeEditor
+                    key={`${key}:${crlf}`}
+                    value={shown}
+                    onChange={type}
+                    onSave={() => void save()}
+                    onSelect={setSelection}
+                    original={
+                        original === null ? null : crlf ? original.replaceAll("\r\n", "\n") : original
+                    }
+                    revertLabel={t("bench.editor.revert")}
+                    fileName={name}
+                    ariaLabel={path}
+                    readOnly={!editable}
+                    wrap={wrap}
+                    goTo={goTo}
+                    chunk={chunk}
+                    phrases={phrases}
+                    blame={notes}
+                    onBlame={setTold}
+                    lookUp={lookUp}
+                    onLookUp={(word, line, want) => setAsked({ word, line, want })}
+                    onLine={(line) => (cursor.current = line)}
+                />
+            )}
             {selection ? (
                 <ui.Button
                     size="sm"

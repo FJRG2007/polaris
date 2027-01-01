@@ -328,6 +328,21 @@ export function commitShowScript(workdir: string, commit: string): string {
     ].join("\n");
 }
 
+/** Who last wrote each line of a file, as it is on disk. */
+export function blameScript(workdir: string, path: string): string {
+    return [
+        ...start(workdir),
+        `[ -f ${q(path)} ] && [ ! -L ${q(path)} ] && ! linked ${q(path)} || { say gone; exit 0; }`,
+        `g ls-files --error-unmatch -- ${q(path)} >/dev/null 2>&1 || { say untracked; exit 0; }`,
+        "tmp=$(mktemp 2>/dev/null || echo /tmp/polaris-blame-$$)",
+        "trap 'rm -f \"$tmp\"' EXIT",
+        `g blame --porcelain -- ${q(path)} > "$tmp" 2>/dev/null || { say failed; exit 0; }`,
+        "say blame",
+        `gzip -c < "$tmp" | head -c ${STATUS_PACKED_BYTES} | base64 | tr -d '\\n'`,
+        "echo"
+    ].join("\n");
+}
+
 export const HALFWAY_STEPS = ["continue", "abort"] as const;
 export type HalfwayStep = (typeof HALFWAY_STEPS)[number];
 

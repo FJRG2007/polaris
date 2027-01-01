@@ -5868,6 +5868,12 @@
             "readOnly": "Solo lectura",
             "changes": "Ver qué cambió",
             "wrap": "Ajustar líneas",
+            "showAgents": "Mostrar agentes",
+            "cardShows": "Qué muestra la tarjeta",
+            "cardPart": {"agent": "Agente", "branch": "Rama", "pull": "Pull request", "activity": "Actividad"},
+            "note": {"menu": "Nota", "hint": "Algo que recordar", "save": "Guardar"},
+            "popOut": "Abrir en otra ventana",
+            "popped": "Esta pestaña se cerró. Puedes cerrar la ventana.",
             "copyPath": "Copiar ruta",
             "retry": "Reintentar",
             "changed": "Este archivo cambió después de abrirlo.",
@@ -6021,8 +6027,12 @@
             "chat": "Chat",
             "action": "Acción",
             "waiting": "Ir a la tarea que te espera",
+            "openPull": "Abrir una pull request",
+            "addCommand": "Guardar un comando",
+            "restart": "Reiniciar la sesión",
             "findInFiles": "Buscar en archivos",
             "why": {
+                "running": "La tarea sigue en marcha",
                 "code": "Tu cuenta no tiene acceso a Code",
                 "waiting": "Nada está esperando",
                 "narrow": "Necesita más pantalla",
@@ -6097,7 +6107,11 @@
                 "resources": "CPU y memoria"
             },
             "usedBy": "CPU {cpu}% - {memory}",
-            "machine": "La máquina de esta sesión"
+            "machine": "La máquina de esta sesión",
+            "stop": "Detener",
+            "stopTitle": "Detener el puerto {port}",
+            "stopWhy": "Se cierra el proceso que lo sirve. Lo que no haya guardado se pierde.",
+            "stopFailed": "No se detuvo nada."
         },
         "float": {
             "title": "Terminal flotante",
@@ -6139,7 +6153,60 @@
         "moveUp": "Subir",
         "hideAsleep": "Ocultar dormidas",
         "compact": "Tarjetas compactas",
-        "agentsFirst": "Agentes sobre proyectos"
+        "agentsFirst": "Agentes sobre proyectos",
+        "viewer": {
+            "preview": "Vista previa",
+            "reload": "Recargar",
+            "download": "Descargar",
+            "fit": "Ajustar",
+            "copyImage": "Copiar imagen",
+            "copied": "Copiada",
+            "failed": "No se pudo abrir este archivo",
+            "rich": "Edición enriquecida",
+            "richWouldChange": "El editor enriquecido reescribiría partes del archivo: edita el código",
+            "delimiter": "Separador",
+            "cut": { "auto": "Auto", "tab": "Tabulador" },
+            "contents": "Contenido",
+            "previous": "Imagen anterior",
+            "next": "Imagen siguiente",
+            "notNotebook": "Este archivo no es un cuaderno legible.",
+            "cellsLeft": "{count, plural, one {# celda más} other {# celdas más}} sin mostrar"
+        },
+        "blame": {
+            "show": "Quién escribió cada línea",
+            "now": "Aún sin commit"
+        },
+        "symbols": {
+            "definition": "Ir a la definición",
+            "references": "Buscar referencias",
+            "back": "Atrás",
+            "forward": "Adelante",
+            "title": "Búsqueda de texto: {word}",
+            "none": "Sin resultados",
+            "failed": "No se pudo buscar"
+        },
+        "tour": {
+            "step": "{step} de {total}",
+            "skip": "Saltar",
+            "next": "Siguiente",
+            "done": "Listo",
+            "tabs": {
+                "title": "Trabaja en pestañas",
+                "body": "Chats, sesiones y archivos se abren en pestañas. Clic derecho, o mantén pulsada, para ver sus acciones."
+            },
+            "panes": {
+                "title": "Divide la pantalla",
+                "body": "Arrastra una pestaña a un borde para ver dos cosas a la vez."
+            },
+            "palette": {
+                "title": "Busca y actúa",
+                "body": "Pulsa Ctrl+P, o Cmd+P, para buscar sesiones y archivos y ejecutar acciones."
+            },
+            "files": {
+                "title": "Los archivos de la sesión",
+                "body": "Abre un archivo para editarlo, previsualizarlo o ver quién escribió cada línea."
+            }
+        }
     },
     "planUsage": {
         "title": "Uso del plan",
