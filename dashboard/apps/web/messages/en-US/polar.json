@@ -1693,6 +1693,13 @@
         "sendKey": {
             "label": "Send with Ctrl+Enter",
             "hint": "Enter adds a new line instead. Cmd+Enter on a Mac. This browser only."
+        },
+        "branch": {
+            "title": "Branch prefix",
+            "intro": "What new tasks put in front of their branch name",
+            "save": "Save",
+            "failed": "The prefix was not saved",
+            "wrong": "Use letters, numbers, - or _"
         }
     },
     "temporary": {

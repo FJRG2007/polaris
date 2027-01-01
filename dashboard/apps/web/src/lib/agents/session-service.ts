@@ -14,6 +14,7 @@
 import type { PermissionRule } from "@/lib/polar/agents/permissions";
 import { prisma, Prisma } from "@polaris/db";
 import { applyTaskTool, storedTodos } from "@/lib/agents/session-asks";
+import { branchPrefixOf } from "@/lib/polar/branch-prefix";
 import { applyBackground, mayEndTasks, NO_LIVE_STATE, storedLiveState } from "@/lib/agents/session-background";
 import { touchSession } from "./session-live";
 import { createdSessionBranch } from "./session-branch";
@@ -583,6 +584,7 @@ export async function createSession(
 ): Promise<{ session: SessionView; token: string }> {
     const token = generateToken();
     const id = input.id ?? crypto.randomUUID();
+    const prefix = input.repoId && input.startedById ? await branchPrefixOf(input.startedById) : "";
     const record = await prisma.agentSession.create({
         data: {
             id,
@@ -608,7 +610,7 @@ export async function createSession(
                     ? (input.localFolder ?? "").slice(0, 1000)
                     : "",
             baseRef: input.baseRef,
-            branch: createdSessionBranch(id, input.repoId, input.title),
+            branch: createdSessionBranch(id, input.repoId, input.title, prefix),
             taskId: input.taskId,
             enigma: input.enigma ? JSON.stringify(input.enigma) : null,
             ...(input.agentPermission?.length

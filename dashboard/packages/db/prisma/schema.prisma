@@ -21790,6 +21790,8 @@ model PolarItemMark {
 // one written for them.
 model PolarPreference {
     userId         String   @id @db.Uuid
+    // In front of the branches their sessions work on; empty is "agent".
+    branchPrefix   String   @default("")
     user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
     // Whether Polar reads and writes memories at all. Off keeps what is saved.
     memory         Boolean  @default(true)

@@ -70,6 +70,8 @@ import { DisplaySettings } from "@/components/polar/polar-display";
 import { OpeningSettings } from "@/components/polar/polar-open-settings";
 import { PolarHelperSettings } from "@/components/polar/polar-helper-settings";
 import { SessionEngineSettings } from "@/components/polar/session-engine";
+import { branchPrefixOf } from "@/lib/polar/branch-prefix";
+import { BranchPrefixSetting } from "@/components/polar/branch-prefix";
 import { polarPreferences } from "@/lib/polar/preferences";
 import { PolarWritingSettings } from "@/components/polar/polar-writing-settings";
 import { DataSettings, MemorySettings, PolarToolSettings } from "@/components/polar/polar-settings";
@@ -322,6 +324,10 @@ async function AgentsSection({
     );
 }
 
+async function BranchPrefixSection({ userId, readOnly }: { userId: string; readOnly: boolean }) {
+    return <BranchPrefixSetting initial={await branchPrefixOf(userId)} readOnly={readOnly} />;
+}
+
 /** The session engine setting, with the coding tools this person can run. */
 async function SessionEngineSection({ userId, readOnly }: { userId: string; readOnly: boolean }) {
     const [options, stored] = await Promise.all([
@@ -504,6 +510,9 @@ export async function SettingsSectionPage({
                 <div className="flex flex-col gap-8">
                     <Suspense fallback={<ListSkeleton />}>
                         <SessionEngineSection userId={user.id} readOnly={Boolean(user.viewingAs)} />
+                    </Suspense>
+                    <Suspense fallback={<ListSkeleton />}>
+                        <BranchPrefixSection userId={user.id} readOnly={Boolean(user.viewingAs)} />
                     </Suspense>
                     <Suspense fallback={<ListSkeleton />}>
                         <AgentsSection

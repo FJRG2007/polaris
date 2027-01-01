@@ -1693,6 +1693,13 @@
         "sendKey": {
             "label": "Enviar con Ctrl+Intro",
             "hint": "Intro pasa a la línea siguiente. Cmd+Intro en Mac. Solo este navegador."
+        },
+        "branch": {
+            "title": "Prefijo de rama",
+            "intro": "Lo que las tareas nuevas ponen delante de su rama",
+            "save": "Guardar",
+            "failed": "El prefijo no se guardó",
+            "wrong": "Usa letras, números, - o _"
         }
     },
     "temporary": {
