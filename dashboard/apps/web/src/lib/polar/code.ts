@@ -116,6 +116,7 @@ import {
     setSessionModeAction,
     setSessionSurfaceAction,
     setSessionEffortAction,
+    setSessionFastAction,
     sessionAccountsAction,
     switchSessionAccountAction,
     switchSessionAgentAction,
@@ -1411,6 +1412,16 @@ export async function polarCodeEffort(
     if ((await accessOf(user)) !== "manage")
         return { error: (await getTranslations("polar"))("code.noAccess") };
     return setSessionEffortAction(input);
+}
+
+/** Switch a running Claude session's fast mode, from its thread. */
+export async function polarCodeFast(
+    user: SessionUser,
+    input: unknown
+): Promise<{ error?: string }> {
+    if ((await accessOf(user)) !== "manage")
+        return { error: (await getTranslations("polar"))("code.noAccess") };
+    return setSessionFastAction(input);
 }
 
 /** The accounts a running session could move to, from its thread. */

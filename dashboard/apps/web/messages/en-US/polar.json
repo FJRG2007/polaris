@@ -3348,6 +3348,14 @@
         "invalid": "Check this field",
         "stars": "{count} of {max} stars"
     },
+    "speed": {
+        "title": "Speed",
+        "intro": "Fast answers sooner and costs more per token. On a Claude subscription it is billed to usage credits.",
+        "standard": "Standard",
+        "fast": "Fast",
+        "dearer": "Higher price",
+        "failed": "The agent's speed could not be changed."
+    },
     "effort": {
         "default": "Default",
         "title": "Effort",

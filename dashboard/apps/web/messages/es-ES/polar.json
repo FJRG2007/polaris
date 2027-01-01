@@ -3348,6 +3348,14 @@
         "invalid": "Revisa este campo",
         "stars": "{count} de {max} estrellas"
     },
+    "speed": {
+        "title": "Velocidad",
+        "intro": "Rápido contesta antes y cuesta más por token. Con suscripción de Claude se cobra de los créditos de uso.",
+        "standard": "Normal",
+        "fast": "Rápido",
+        "dearer": "Más caro",
+        "failed": "No se pudo cambiar la velocidad del agente."
+    },
     "effort": {
         "default": "Estándar",
         "title": "Esfuerzo",

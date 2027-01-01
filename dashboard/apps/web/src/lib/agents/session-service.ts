@@ -124,6 +124,8 @@ export interface SessionView {
     readonly surface: acpProviders.SessionSurface;
     /** How hard the agent thinks, or null for the tool's own default. */
     readonly effort: core.AgentEffortLevel | null;
+    /** Switched to the faster, dearer tier. */
+    readonly fast: boolean;
     /** The account picked when the session was started, or null. */
     readonly accountId: string | null;
     /** Whether it was told to sign in with nothing and let the machine's own
@@ -236,6 +238,7 @@ const VIEW_SELECT = {
     permissionMode: true,
     surface: true,
     effort: true,
+    fast: true,
     accountId: true,
     useMachineLogin: true,
     modelProvider: true,
@@ -291,6 +294,7 @@ type SessionRecord = {
     permissionMode: string | null;
     surface: string;
     effort: string | null;
+    fast: boolean;
     accountId: string | null;
     useMachineLogin: boolean;
     modelProvider: string | null;
@@ -354,6 +358,7 @@ function toView(record: SessionRecord): SessionView {
         permissionMode: core.sessionPermissionMode(record.permissionMode),
         surface: acpProviders.readSurface(record.surface),
         effort: core.isAgentEffortLevel(record.effort) ? record.effort : null,
+        fast: record.fast,
         accountId: record.accountId,
         useMachineLogin: record.useMachineLogin,
         modelChoice:

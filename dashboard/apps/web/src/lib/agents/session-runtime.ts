@@ -2425,6 +2425,18 @@ export async function changeSessionEffort(
     );
 }
 
+/** Switch a running Claude session's fast mode on or off. */
+export async function changeSessionFast(sessionId: string, on: boolean): Promise<void> {
+    await wakeMachine(sessionId);
+    const placement = await sessionPlacement(sessionId);
+    if (!placement) throw new Error("That session no longer exists.");
+    await steer(
+        sessionId,
+        commands.fastCommand(stateDirFor(placement), on),
+        "The agent's terminal did not take fast mode"
+    );
+}
+
 /** Whether a session's turn takes a message mid-turn at all (`steerTurn`). */
 function steerable(placement: NonNullable<Awaited<ReturnType<typeof sessionPlacement>>>): boolean {
     return !core.isSessionOver(placement.state) && acpProviders.steersMidTurn(placement);

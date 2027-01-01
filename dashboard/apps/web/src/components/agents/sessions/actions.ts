@@ -62,6 +62,7 @@ import { mergePullRequest, pullRequestChecks } from "@/lib/github-service";
 import { agentChoicesFor, agentOptionsFor, type AgentOption } from "@/lib/agents/agent-readiness";
 import { chatCredentialFor } from "@/lib/agents/model-keys";
 import * as sessionAttachments from "@/lib/agents/session-attachments";
+import { offersFastMode } from "@/lib/polar/fast-mode";
 import * as promptQueue from "@/lib/agents/session-prompt-queue";
 import {
     sharedWorkspaceAllowed,
@@ -1094,8 +1095,22 @@ export async function setSessionModelAction(input: unknown): Promise<{ error?: s
     if ((session.modelChoice?.model ?? null) === model) return {};
     if (await permissions.pendingPermission(session.id)) return { error: tp("code.modelBusy") };
     try {
-        await runtime.changeSessionModel(session.id, model ?? "default");
         const provider = core.agentCliById(session.cli)?.model?.provider ?? null;
+        const keepsFast = offersFastMode({
+            cli: session.cli,
+            place: session.place,
+            provider: session.modelChoice?.provider ?? provider,
+            model
+        });
+        if (session.fast && !keepsFast) {
+            await runtime.changeSessionFast(session.id, false);
+            await prisma.agentSession.update({
+                where: { id: session.id },
+                data: { fast: false },
+                select: { id: true }
+            });
+        }
+        await runtime.changeSessionModel(session.id, model ?? "default");
         await prisma.agentSession.update({
             where: { id: session.id },
             data: model
@@ -1146,6 +1161,41 @@ export async function setSessionEffortAction(input: unknown): Promise<{ error?: 
     } catch (error) {
         console.error(`[agent-session] ${session.id}: effort change failed:`, error);
         return { error: tp("effort.failed") };
+    }
+    return {};
+}
+
+const sessionFastSchema = z.object({ sessionId: z.string().trim().uuid(), fast: z.boolean() }).strict();
+
+/** Switch a running Claude session to the faster, dearer tier, or back. Only
+ *  for a model Anthropic offers it for, and not while it waits on an approval. */
+export async function setSessionFastAction(input: unknown): Promise<{ error?: string }> {
+    const user = await requirePermission("agents.manage");
+    const [t, tp] = await Promise.all([getTranslations("agents"), getTranslations("polar")]);
+    const parsed = sessionFastSchema.safeParse(input);
+    if (!parsed.success) return { error: t("sessions.errors.gone") };
+    const session = await sessions.getSession(parsed.data.sessionId, user.id);
+    if (!session || core.isSessionOver(session.state)) return { error: t("sessions.errors.gone") };
+    const { fast } = parsed.data;
+    const offered = offersFastMode({
+        cli: session.cli,
+        place: session.place,
+        provider: session.modelChoice?.provider,
+        model: session.modelChoice?.model
+    });
+    if (fast && !offered) return { error: tp("speed.failed") };
+    if (session.fast === fast) return {};
+    if (await permissions.pendingPermission(session.id)) return { error: tp("code.modelBusy") };
+    try {
+        await runtime.changeSessionFast(session.id, fast);
+        await prisma.agentSession.update({
+            where: { id: session.id },
+            data: { fast },
+            select: { id: true }
+        });
+    } catch (error) {
+        console.error(`[agent-session] ${session.id}: fast mode change failed:`, error);
+        return { error: tp("speed.failed") };
     }
     return {};
 }

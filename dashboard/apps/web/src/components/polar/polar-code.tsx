@@ -142,6 +142,7 @@ import * as acpProviders from "@/lib/agents/acp/providers";
 import * as drafts from "@/lib/agents/draft-frames";
 import { automaticChoice, type ModelChoice } from "@/lib/polar/shared";
 import { usePolarUploads } from "@/components/polar/polar-uploads";
+import { offersFastMode } from "@/lib/polar/fast-mode";
 import {
     POLAR_ATTACHMENT_MOST,
     POLAR_ATTACHMENT_TYPES,
@@ -2554,6 +2555,36 @@ function CodeThread({
             });
         });
     };
+    const liveSpeed =
+        thread?.session.live &&
+        view &&
+        offersFastMode({
+            cli: view.cli,
+            place: view.place,
+            provider: view.modelChoice?.provider,
+            model: view.modelChoice?.model
+        })
+            ? {
+                  fast: view.fast,
+                  onChange: (fast: boolean) => {
+                      if (fast === view.fast) return;
+                      setError(null);
+                      startTransition(() => {
+                          void runAction(
+                              () =>
+                                  postCode<{ error?: string }>("/api/polar/code/fast", {
+                                      sessionId,
+                                      fast
+                                  }),
+                              setError
+                          ).then((result) => {
+                              if (result?.error) setError(result.error);
+                              read();
+                          });
+                      });
+                  }
+              }
+            : null;
     // One step of effort, and Terminal or Chat, from the keyboard.
     const stepEffort = (by: 1 | -1) => {
         if (!liveEffort || !cli) return false;
@@ -3111,6 +3142,7 @@ function CodeThread({
                                         disabled={busy}
                                         open={modelOpen}
                                         onOpenChange={setModelOpen}
+                                        speed={liveSpeed}
                                         effort={
                                             liveEffort && cli
                                                 ? codeEffort(
