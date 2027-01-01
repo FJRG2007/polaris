@@ -7,14 +7,20 @@ import { machineDb } from "./db";
 import { prisma } from "@polaris/db";
 import { AsyncLocalStorage } from "node:async_hooks";
 
-const starting = new AsyncLocalStorage<string>();
-
-/** Run a start whose new session is built from this saved machine. */
-export function startingFrom<T>(savedId: string, work: () => T): T {
-    return starting.run(savedId, work);
+interface Start {
+    readonly savedId: string;
+    /** What the new session must hold before its machine boots. */
+    readonly bring?: (sessionId: string) => Promise<void>;
 }
 
-export const startingFromId = (): string | null => starting.getStore() ?? null;
+const starting = new AsyncLocalStorage<Start>();
+
+/** Run a start whose new session is built from this saved machine. */
+export function startingFrom<T>(savedId: string, work: () => T, bring?: Start["bring"]): T {
+    return starting.run({ savedId, bring }, work);
+}
+
+export const startingFromId = (): string | null => starting.getStore()?.savedId ?? null;
 
 /** Whether this person may start a session on that saved machine. */
 export async function ownsSavedMachine(userId: string, id: string): Promise<boolean> {
@@ -31,6 +37,8 @@ export async function noteStartedFrom(sessionId: string, savedId: string): Promi
         create: { sessionId, startedFromId: savedId },
         update: { startedFromId: savedId }
     });
+    // Called before the start, so what it brings is there before any checkout.
+    await starting.getStore()?.bring?.(sessionId);
 }
 
 /**

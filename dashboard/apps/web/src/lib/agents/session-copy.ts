@@ -55,17 +55,27 @@ export async function copySessionMachine(
         if (work && "problem" in work) await say(carried.CARRY_PROBLEMS[work.problem]);
         for (let made = 0; made < input.count; made += 1) {
             try {
-                const started = await startingFrom(prepared.id, () =>
-                    startAgentSession(caller, {
-                        repo: session.repoFullName,
-                        title: session.title,
-                        prompt: input.prompt,
-                        agent: session.cli,
-                        baseRef: forkBaseRef(session)
-                    })
+                await startingFrom(
+                    prepared.id,
+                    () =>
+                        startAgentSession(caller, {
+                            repo: session.repoFullName,
+                            title: session.title,
+                            prompt: input.prompt,
+                            agent: session.cli,
+                            baseRef: forkBaseRef(session)
+                        }),
+                    // Waiting before the copy boots, however quick its checkout.
+                    async (id) => {
+                        if (!work || !("pack" in work)) return;
+                        await carried.stageWork(id, work.pack).catch(async (error: unknown) => {
+                            console.error(`[agent-session] ${id}: its work was not kept:`, error);
+                            await sessions
+                                .addSessionMessage(id, "system", carried.CARRY_PROBLEMS.failed)
+                                .catch(() => undefined);
+                        });
+                    }
                 );
-                // Its first prompt waits for this to be in the checkout.
-                if (work && "pack" in work) await carried.stageWork(started.session.id, work.pack);
             } catch (error) {
                 console.error(`[agent-machine] ${session.id}: a copy did not start:`, error);
                 await say("A copy of this session did not start.");
