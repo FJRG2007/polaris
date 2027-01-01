@@ -4638,7 +4638,7 @@
             "archiveEmpty": "Archive runs with nothing to report",
             "tabs": {
                 "tasks": "Tasks",
-                "runs": "Runs",
+                "runs": "All runs",
                 "runsUnread": "Runs ({count})"
             },
             "events": {
@@ -4989,7 +4989,7 @@
             "formats": "Other formats",
             "noHost": "The API has no hostname of its own yet.",
             "domains": "Set one in Domains",
-            "toolLabel": "Tool"
+            "toolLabel": "Coding tool"
         },
         "ollamaMode": {
             "off": "Switched off: it answers nothing until it is switched on below.",
@@ -5975,7 +5975,7 @@
             "save": "Save"
         },
         "files": {
-            "undo": "Undo",
+            "undo": "Undo last",
             "created": "Created {name}",
             "moved": "Moved to {name}",
             "deleted": "Deleted {name}",

@@ -2601,7 +2601,7 @@
             "historyEmpty": "Aún no se ha visitado nada.",
             "historyClear": "Vaciar esta lista",
             "type": "Escribir en la página",
-            "typeText": "Texto que escribir en la página",
+            "typeText": "Texto para la página",
             "typeSend": "Escribirlo",
             "stopAgent": "Parar agente"
         },
@@ -2814,8 +2814,8 @@
             "user": "Tú",
             "agent": "Agente",
             "more": "Leer más",
-            "newer": "Más nuevas",
-            "older": "Más antiguas",
+            "newer": "Nuevas",
+            "older": "Previas",
             "empty": "Aún no hay conversaciones en esta máquina.",
             "noMatch": "Ninguna conversación coincide.",
             "errors": {
@@ -2881,14 +2881,14 @@
         "clearFailed": "No se pudo quitar el objetivo. Inténtalo de nuevo.",
         "none": "No hay objetivo. Escribe /goal y cuándo se da por terminado.",
         "tooLong": "Un objetivo puede tener hasta {max} caracteres.",
-        "paused": "Objetivo en pausa",
-        "pause": "Pausar objetivo",
-        "resume": "Reanudar objetivo",
-        "edit": "Editar objetivo",
+        "paused": "Meta en pausa",
+        "pause": "Pausar meta",
+        "resume": "Reanudar meta",
+        "edit": "Editar meta",
         "cost": "Unos {cost} $.",
         "waiting": {
             "time": "En reposo hasta {when}",
-            "checks": "En reposo hasta que acaben las comprobaciones",
+            "checks": "En reposo hasta acabar las pruebas",
             "answer": "En reposo hasta que respondas"
         }
     },
@@ -4547,7 +4547,7 @@
             "tokens": "{tokens} tokens",
             "tags": "Etiquetar la sesión",
             "send": "Escribir a otra sesión",
-            "webhooks": "Despertarla desde un servicio"
+            "webhooks": "Activar desde un servicio"
         },
         "picker": {
             "label": "Sesión",
@@ -4633,7 +4633,7 @@
             "onEvent": "Con un evento",
             "onEvents": "Cuando: {sources}",
             "waiting": "Esperando el evento",
-            "addRepo": "Añadir un repositorio",
+            "addRepo": "Añadir repositorio",
             "removeRepo": "Quitar repositorio",
             "archiveEmpty": "Archivar las ejecuciones sin novedades",
             "tabs": {
@@ -4649,9 +4649,9 @@
                     "mail": "Llega un correo",
                     "chat": "Se envía un mensaje de chat",
                     "pull": "Cambia una pull request",
-                    "task": "Se mueve una tarea"
+                    "task": "Tarea movida"
                 },
-                "from": "El remitente contiene",
+                "from": "Remitente con",
                 "subject": "El asunto contiene",
                 "channel": "Conversación",
                 "channelSearch": "Buscar conversaciones",
@@ -4659,13 +4659,13 @@
                 "says": "El mensaje contiene",
                 "list": "La lista contiene",
                 "status": "El estado contiene",
-                "anyRepo": "Cualquier repositorio",
+                "anyRepo": "Cualquier repo",
                 "pull": {
                     "opened": "Abierta",
                     "updated": "Commits nuevos",
                     "merged": "Fusionada",
                     "review": "Revisión",
-                    "checks": "Fallan las comprobaciones",
+                    "checks": "Pruebas fallidas",
                     "mentioned": "Mención"
                 },
                 "invalid": "Completa qué la inicia.",
@@ -4673,15 +4673,15 @@
             },
             "inbox": {
                 "task": "Tarea",
-                "allTasks": "Todas las tareas",
-                "allRepos": "Todos los repositorios",
+                "allTasks": "Todas",
+                "allRepos": "Todos los repos",
                 "unreadOnly": "Sin leer",
                 "archived": "Archivadas",
-                "empty": "No hay ejecuciones",
+                "empty": "Aún no hay nada",
                 "emptyHint": "Aquí aparece lo que encuentra cada ejecución.",
                 "unread": "Sin leer",
-                "markRead": "Marcar como leída",
-                "markUnread": "Marcar como no leída",
+                "markRead": "Marcar leída",
+                "markUnread": "Marcar no leída",
                 "archive": "Archivar",
                 "restore": "Recuperar",
                 "more": "Ver más"
@@ -4689,7 +4689,7 @@
             "templates": {
                 "menu": "Plantillas",
                 "audit": {
-                    "name": "Auditoría del repositorio",
+                    "name": "Auditoría del repo",
                     "prompt": "Audita este repositorio: problemas de seguridad, dependencias antiguas o vulnerables, pruebas que fallan o faltan y código muerto. Informa de lo hallado por gravedad, con el archivo de cada caso. No cambies nada."
                 },
                 "release": {
@@ -4701,7 +4701,7 @@
                     "prompt": "Resume lo que ha cambiado en este repositorio en el último día: commits, pull requests abiertas y fusionadas y comprobaciones que fallan. Di qué necesita hoy a una persona. No cambies nada."
                 },
                 "queue": {
-                    "name": "Revisión de la cola",
+                    "name": "Revisar cola",
                     "prompt": "Repasa las incidencias y pull requests abiertas: cuáles son nuevas, cuáles esperan respuesta, cuáles se han quedado paradas y qué hacer con cada una. No cambies nada."
                 }
             }
@@ -4979,7 +4979,7 @@
             "node": "Node.js",
             "openai": "Python",
             "curl": "curl",
-            "tool": "Herramienta de código",
+            "tool": "Herramienta",
             "other": "Otro",
             "address": "Dirección",
             "key": "Crear una clave",
@@ -5465,12 +5465,12 @@
                 "lifecycle": "Abiertas o cerradas",
                 "who": "De quién",
                 "lifecycles": {
-                    "open": "Abiertas",
-                    "merged": "Fusionadas",
+                    "open": "Activas",
+                    "merged": "Mergeadas",
                     "closed": "Cerradas"
                 },
                 "whom": {
-                    "anyone": "De cualquiera",
+                    "anyone": "De todos",
                     "mine": "Mías",
                     "toReview": "Me toca revisar"
                 }
@@ -5912,7 +5912,7 @@
             "board": "Tablero",
             "scheduled": "Programadas",
             "review": "Code review",
-            "reviews": "Tableros de revisión",
+            "reviews": "Revisiones",
             "artifacts": "Artefactos",
             "live": "En vivo"
         },
@@ -5936,7 +5936,7 @@
             "readOnly": "Solo lectura",
             "changes": "Ver qué cambió",
             "wrap": "Ajustar líneas",
-            "showAgents": "Mostrar agentes",
+            "showAgents": "Ver agentes",
             "cardShows": "Qué muestra la tarjeta",
             "cardPart": {
                 "agent": "Agente",
@@ -5961,7 +5961,7 @@
             "revert": "Deshacer cambio",
             "addToChat": "Añadir al chat",
             "previousChange": "Cambio anterior",
-            "nextChange": "Cambio siguiente",
+            "nextChange": "Otro cambio",
             "autoSave": "Autoguardado",
             "copyContext": "Copiar con líneas",
             "copyContextHint": "Copiar el archivo, las líneas y el código",
@@ -5995,8 +5995,8 @@
             "deleteTitle": "¿Borrar {name}?",
             "deleteFile": "Si nunca se confirmó, el archivo no se puede recuperar.",
             "deleteFolder": "Se borra todo su contenido. Lo que nunca se confirmó no se puede recuperar.",
-            "hideDots": "Ocultar archivos con punto",
-            "showDots": "Mostrar archivos con punto"
+            "hideDots": "Ocultar los .*",
+            "showDots": "Mostrar los .*"
         },
         "git": {
             "continue": "Continuar",
@@ -6164,15 +6164,15 @@
         "deleteManyQuestion": "Las que sigan en curso se paran y todas salen de la lista.",
         "noProjects": "Sin proyectos aún.",
         "projectEmpty": "Aún no hay nada.",
-        "moveTabLeft": "Mover a la izquierda",
-        "moveTabRight": "Mover a la derecha",
+        "moveTabLeft": "A izquierda",
+        "moveTabRight": "A derecha",
         "copyPath": "Copiar ruta",
         "copyTabId": "Copiar ID",
         "copied": "Copiado",
         "closeFiles": "Cerrar archivos",
         "duplicate": "Duplicar",
         "inSession": "En esta tarea",
-        "switcher": "Pestañas recientes",
+        "switcher": "Recientes",
         "statusBar": {
             "ports": "Puertos",
             "noPorts": "Nada está escuchando",
@@ -6198,7 +6198,7 @@
         "float": {
             "title": "Terminal flotante",
             "move": "Mover con las flechas",
-            "resize": "Redimensionar",
+            "resize": "Tamaño",
             "hide": "Ocultar y dejarla activa",
             "full": "Llenar la ventana",
             "restore": "Restaurar su tamaño",
@@ -6216,7 +6216,7 @@
             "remove": "Eliminar {command}",
             "sent": "Enviado al agente"
         },
-        "copyLink": "Copiar enlace",
+        "copyLink": "Copiar URL",
         "linkCopied": "Enlace copiado",
         "drop": {
             "failed": "Los archivos no llegaron a la sesión. Reinténtalo.",
@@ -6230,35 +6230,35 @@
         "mute": "Silenciar avisos",
         "unmute": "Reactivar avisos",
         "muted": "Avisos silenciados",
-        "scrollBack": "Pestañas anteriores",
-        "scrollForward": "Pestañas siguientes",
+        "scrollBack": "Ver anteriores",
+        "scrollForward": "Ver siguiente",
         "moveUp": "Subir",
-        "hideAsleep": "Ocultar dormidas",
-        "compact": "Tarjetas compactas",
+        "hideAsleep": "Sin dormidas",
+        "compact": "Vista compacta",
         "agentsFirst": "Agentes sobre proyectos",
         "viewer": {
-            "preview": "Vista previa",
+            "preview": "Vista",
             "reload": "Recargar",
             "download": "Descargar",
-            "fit": "Ajustar",
+            "fit": "Ajuste",
             "copyImage": "Copiar imagen",
             "copied": "Copiada",
             "failed": "No se pudo abrir este archivo",
-            "rich": "Edición enriquecida",
+            "rich": "Con formato",
             "richWouldChange": "El editor enriquecido reescribiría partes del archivo: edita el código",
             "delimiter": "Separador",
             "cut": {
                 "auto": "Auto",
-                "tab": "Tabulador"
+                "tab": "Tab"
             },
             "contents": "Contenido",
             "previous": "Imagen anterior",
-            "next": "Imagen siguiente",
+            "next": "Otra imagen",
             "notNotebook": "Este archivo no es un cuaderno legible.",
             "cellsLeft": "{count, plural, one {# celda más} other {# celdas más}} sin mostrar"
         },
         "blame": {
-            "show": "Quién escribió cada línea",
+            "show": "Autor de cada línea",
             "now": "Aún sin commit"
         },
         "symbols": {
@@ -6267,16 +6267,16 @@
             "back": "Atrás",
             "forward": "Adelante",
             "title": "Búsqueda de texto: {word}",
-            "none": "Sin resultados",
+            "none": "Sin nada",
             "failed": "No se pudo buscar"
         },
         "tour": {
             "step": "{step} de {total}",
             "skip": "Saltar",
-            "next": "Siguiente",
+            "next": "Seguir",
             "done": "Listo",
             "tabs": {
-                "title": "Trabaja en pestañas",
+                "title": "Usa pestañas",
                 "body": "Chats, sesiones y archivos se abren en pestañas. Clic derecho, o mantén pulsada, para ver sus acciones."
             },
             "panes": {
@@ -6288,7 +6288,7 @@
                 "body": "Pulsa Ctrl+P, o Cmd+P, para buscar sesiones y archivos y ejecutar acciones."
             },
             "files": {
-                "title": "Los archivos de la sesión",
+                "title": "Archivos de la sesión",
                 "body": "Abre un archivo para editarlo, previsualizarlo o ver quién escribió cada línea."
             }
         }
@@ -7106,7 +7106,7 @@
             "oom": "Cerrados por falta de memoria: {count}",
             "most": "Los {count} que usan más memoria.",
             "stop": "Detener {command}",
-            "runs": "Comandos ejecutados por programas",
+            "runs": "Comandos de programas",
             "exit": "Salida {code}",
             "noExit": "Sin terminar",
             "stopTitle": "Detener proceso",
@@ -7720,8 +7720,8 @@
         "cancel": "Cancelar",
         "writing": "Escribiendo...",
         "kind": "sitio",
-        "preview": "Vista previa",
-        "copy": "Copiar dirección",
+        "preview": "Vista",
+        "copy": "Copiar URL",
         "copied": "Dirección copiada",
         "open": "Abrir",
         "change": "Pedir un cambio",
@@ -7743,9 +7743,9 @@
         "draft": "Borrador. Solo tú puedes abrirlo.",
         "draftShort": "Borrador",
         "retry": "Reintentar",
-        "remix": "Hacer una copia",
-        "remixLabel": "Dirección de un sitio compartido",
-        "empty": "Todavía no hay sitios",
+        "remix": "Hacer copia",
+        "remixLabel": "URL de un sitio compartido",
+        "empty": "Aún sin sitios",
         "emptyHint": "Usa Publicar como sitio debajo de cualquier respuesta.",
         "audience": {
             "private": "Solo yo",
@@ -7780,7 +7780,7 @@
         "writePlaceholder": "¿Qué quieres que escriba Polar?",
         "chat": "Hablar sobre esto",
         "ask": "Pedir",
-        "again": "Probar otra vez",
+        "again": "Reintentar",
         "working": "Escribiendo...",
         "keep": "Conservar",
         "insert": "Insertar",
@@ -7794,7 +7794,7 @@
     },
     "live": {
         "title": "En vivo",
-        "allStates": "Todos los estados",
+        "allStates": "Todos",
         "stateFilter": "Filtrar por estado",
         "state": {
             "waiting": "Te esperan",
@@ -7812,9 +7812,9 @@
         "showOpen": "Abiertas ({count})",
         "close": "Cerrar",
         "openSession": "Abrir la sesión",
-        "stopTurn": "Detener turno",
+        "stopTurn": "Parar turno",
         "message": "Escribe al agente",
-        "background": "En segundo plano",
+        "background": "Segundo plano",
         "kind": {
             "shell": "Comando",
             "monitor": "Monitor"
@@ -7822,7 +7822,7 @@
         "task": {
             "running": "En marcha",
             "stopped": "Detenido",
-            "ended": "Terminado"
+            "ended": "Acabado"
         },
         "askStop": "Pedir que pare",
         "askStopNote": "Solo su agente puede detenerlo. Esto deja la petición escrita para enviarla.",
@@ -7837,17 +7837,17 @@
         "notReported": "{agent} no informa de: {parts}.",
         "parts": {
             "subagents": "subagentes",
-            "tasks": "lista de tareas",
-            "background": "comandos en segundo plano"
+            "tasks": "tareas",
+            "background": "comandos de fondo"
         }
     },
     "find": {
         "label": "Buscar en la conversación",
-        "none": "Sin resultados",
+        "none": "Sin nada",
         "count": "{at} de {total}",
         "previous": "Resultado anterior",
-        "next": "Resultado siguiente",
-        "close": "Cerrar búsqueda",
+        "next": "Siguiente",
+        "close": "Cerrar",
         "quote": "Citar",
         "changed": "{count, plural, one {# archivo cambiado} other {# archivos cambiados}}",
         "review": "Revisar cambios",
@@ -7886,7 +7886,7 @@
             },
             "wait": {
                 "running": "Esperando",
-                "done": "Ha esperado"
+                "done": "Esperado"
             },
             "open": {
                 "running": "Abriendo {target}",
@@ -7894,7 +7894,7 @@
             },
             "point": {
                 "running": "Dibujando en tu pantalla",
-                "done": "Ha dibujado en tu pantalla"
+                "done": "Dibujado en tu pantalla"
             }
         },
         "bar": {
@@ -7906,7 +7906,7 @@
         "controls": {
             "pause": "Pausar",
             "resume": "Seguir",
-            "takeOver": "Tomar control",
+            "takeOver": "Controlar",
             "stop": "Detener",
             "paused": "En pausa",
             "yours": "El equipo es tuyo",
@@ -7921,9 +7921,9 @@
             "title": "Polar en tu equipo",
             "instructions": "Tus instrucciones",
             "instructionsHint": "Por ejemplo: usa el perfil de trabajo del navegador",
-            "pointer": "Velocidad del puntero",
+            "pointer": "Velocidad ratón",
             "speeds": {
-                "instant": "Al instante",
+                "instant": "Inmediato",
                 "smooth": "Suave",
                 "slow": "Lento"
             },

@@ -376,13 +376,13 @@
         "short": {
             "not-local": "No es local",
             "no-place": "Sin equipo",
-            "place-busy": "No disponible ahora",
+            "place-busy": "Ahora no puede",
             "checking": "Comprobando",
             "unsized": "Sin tamaño",
             "no-file": "Solo pesos completos",
             "unloadable": "Sin archivo válido",
             "gated": "Requiere acceso",
-            "too-big": "Demasiado grande",
+            "too-big": "No cabe",
             "no-provider": "No disponible"
         }
     },

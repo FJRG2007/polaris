@@ -207,7 +207,7 @@
             "goToTab": "Ir a una pestaña por su posición",
             "find": "Buscar en la conversación",
             "terminalTab": "Abrir el terminal de la tarea en una pestaña",
-            "browserTab": "Abrir el navegador de la tarea en una pestaña",
+            "browserTab": "Abrir el navegador en una pestaña",
             "focusList": "Ir a la lista de tareas"
         },
         "notes": {

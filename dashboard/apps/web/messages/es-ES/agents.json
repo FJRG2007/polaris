@@ -577,10 +577,10 @@
         },
         "pr": {
             "handReview": {
-                "files": "Archivos cambiados",
+                "files": "Archivos editados",
                 "noPatch": "No hay diff que mostrar.",
                 "comment": "Comentar la línea {line}",
-                "add": "Añadir comentario",
+                "add": "Comentar",
                 "cancel": "Cancelar",
                 "remove": "Quitar",
                 "body": "Tu revisión",
@@ -697,7 +697,7 @@
                 "closeWhat": "La pull request n.º {number} se cierra sin fusionar. Su rama se conserva.",
                 "reopen": "Reabrir",
                 "reopenWhat": "La pull request n.º {number} se vuelve a abrir.",
-                "rerun": "Repetir comprobaciones fallidas",
+                "rerun": "Repetir las fallidas",
                 "rerunWhat": "Se repiten los trabajos fallidos del último commit de la pull request n.º {number}.",
                 "errors": {
                     "notAllowed": "Tu conexión no tiene permiso para hacerlo.",
@@ -706,7 +706,7 @@
                 }
             },
             "unlink": {
-                "open": "Desvincular",
+                "open": "Desligar",
                 "what": "La pull request #{number} sigue igual en GitHub. Esta sesión deja de seguirla."
             },
             "resolve": "Resolver",
