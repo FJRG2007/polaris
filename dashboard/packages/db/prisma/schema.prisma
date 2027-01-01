@@ -11745,6 +11745,8 @@ model AgentSession {
     limitRetries   Int       @default(0)
     // Whether the wait above ends by sending the turn again on its own.
     autoResume     Boolean   @default(true)
+    // The "/" commands its agent last said it runs: [{name, description}].
+    agentCommands Json?
     // When the usage a CLI keeps of its own (OpenCode's database, Qwen's
     // monthly log, Pi's session files...) was last read into the totals above.
     usageReadAt    DateTime?

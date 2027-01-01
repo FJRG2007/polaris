@@ -9,6 +9,9 @@
 import { scopeOrgIdFor } from "@/lib/workspace-scope";
 import { prisma } from "@polaris/db";
 import { ranked } from "@/lib/polar/menu/rank";
+import * as sessions from "@/lib/agents/session-service";
+import { codeCommandsFor } from "@/lib/polar/code-commands";
+import { agentCommandList } from "@/lib/agents/acp/agent-commands";
 import { polarScope, polarShelfOrg } from "@/lib/polar/shelf";
 import { polarLockdownOn } from "@polaris/auth";
 import { findPeople } from "@/lib/people-search";
@@ -301,16 +304,34 @@ export function checkoutCommands(paths: readonly string[]): { name: string; path
 async function agentCommands(user: SessionUser, query: MenuQuery): Promise<MenuAnswer> {
     const { sessionId, q } = query;
     if (!sessionId || !(await userHasManage(user, "agents.read"))) return EMPTY;
-    const paths = await cachedPaths(`${user.id}:${sessionId}`, async () => {
-        const { answer } = await sessionFilesAction(sessionId);
-        return answer?.kind === "files" ? answer.paths : null;
+    // Their own sessions only, the ones the file list below answers for too.
+    const session = await sessions.getSession(sessionId, user.id);
+    if (!session) return EMPTY;
+    const stored = await prisma.agentSession.findUnique({
+        where: { id: session.id },
+        select: { agentCommands: true }
     });
-    if (!paths) return EMPTY;
-    const rows = ranked(checkoutCommands(paths), (command) => command.name, q).map(
+    // Code's own rows already list these names.
+    const taken = new Set<string>(codeCommandsFor("thread", session.cli));
+    const found = new Map<string, { name: string; detail: string }>();
+    for (const command of agentCommandList(stored?.agentCommands))
+        if (!taken.has(command.name))
+            found.set(command.name, { name: command.name, detail: command.description });
+    // Only Claude Code and Polaris's own agent read commands from the checkout.
+    if (session.cli === "claude" || session.cli === "polaris-native") {
+        const paths = await cachedPaths(`${user.id}:${sessionId}`, async () => {
+            const { answer } = await sessionFilesAction(sessionId);
+            return answer?.kind === "files" ? answer.paths : null;
+        });
+        for (const command of checkoutCommands(paths ?? []))
+            if (!found.has(command.name))
+                found.set(command.name, { name: command.name, detail: command.path });
+    }
+    const rows = ranked([...found.values()], (command) => command.name, q).map(
         (command): MenuRow => ({
             key: `agent-command:${command.name}`,
             label: `/${command.name}`,
-            detail: command.path,
+            detail: command.detail,
             icon: "skill",
             insert: `/${command.name} `
         })

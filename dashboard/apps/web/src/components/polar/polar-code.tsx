@@ -2004,12 +2004,8 @@ function CodeThread({
     useKeptDraft(`code:${sessionId}`, reply, setReply);
     const slash = useCodeSlash({
         menu: {
-            // Claude Code and Polaris's own agent read commands from the
-            // checkout; the others have none to offer.
-            slashGroups:
-                cli === "claude" || cli === "polar"
-                    ? ["agentCommands", ...START_SLASH_GROUPS]
-                    : START_SLASH_GROUPS,
+            // The commands the agent reported and the checkout defines.
+            slashGroups: ["agentCommands", ...START_SLASH_GROUPS],
             atGroups: MENTION_GROUPS,
             mentions,
             onMentions: setMentions,
