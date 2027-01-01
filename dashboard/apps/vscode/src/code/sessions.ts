@@ -163,6 +163,12 @@ export class CodeSessions {
         this.sidebar.push();
         const abort = new AbortController();
         this.following = abort;
+        // A new question need not change anything the stream sends, so it is also
+        // asked for while the session is on screen.
+        const asking = setInterval(() => {
+            if (!open.over && this.sidebar.visible) void this.permission();
+        }, 10_000);
+        abort.signal.addEventListener("abort", () => clearInterval(asking), { once: true });
         let pending: ReturnType<typeof setTimeout> | undefined;
         // Frames arrive in bursts: the page is redrawn once for each.
         const draw = () => {
