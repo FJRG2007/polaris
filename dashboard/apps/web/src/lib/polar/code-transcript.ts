@@ -15,7 +15,7 @@ export type TranscriptFormat = (typeof TRANSCRIPT_FORMATS)[number];
 
 export interface TranscriptEntry {
     readonly at: string;
-    readonly type: "message" | "event" | "tool";
+    readonly type: "message" | "event" | "tool" | "thinking";
     readonly role: string;
     readonly text: string;
     readonly detail: string;
