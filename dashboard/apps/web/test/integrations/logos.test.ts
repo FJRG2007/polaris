@@ -25,7 +25,6 @@ import { SPEECH_PROVIDER_SEEDS } from "@/lib/integrations/speech-providers";
 import { INDEX_MONOGRAMS, PROVIDER_LOGO_FILES } from "@/components/provider-logo-files";
 import { vendorKey } from "@/components/model-keys/connection-hub";
 import { KEYLESS_PROVIDERS } from "@/lib/polar/keyless";
-import { marketLogoCandidates } from "@/lib/marketplace/logo";
 import { marketLogoSlug } from "@/components/polar/model-market-card";
 
 describe("integration logos", () => {

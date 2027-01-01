@@ -48,9 +48,6 @@ const CHOICES = {
     }
 };
 
-/** The model picker on a Claude source, on its own default model. */
-const PICKED = "Model: Default model - Claude subscription";
-
 vi.mock("@ai-sdk/react", () => ({
     useChat: () => ({
         status: "ready",

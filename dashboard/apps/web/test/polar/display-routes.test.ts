@@ -4,7 +4,6 @@
  * summed for the person who owns it and nobody else.
  */
 
-import { NextResponse } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const MINE = "11111111-1111-4111-8111-111111111111";

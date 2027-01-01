@@ -69,7 +69,6 @@ import {
     decrypt,
     decryptRsa,
     encrypt,
-    fromBase64,
     generateRsaKeyPair,
     symmetricKeyFromBytes
 } from "@polaris/vault-crypto";
