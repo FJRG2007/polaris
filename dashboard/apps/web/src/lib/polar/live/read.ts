@@ -251,7 +251,7 @@ export async function liveOutput(
             { evenIfFinished: true }
         );
         if (read.code !== 0) return { kind: "unavailable" };
-        const cut = read.output.length > OUTPUT_BYTES;
+        const cut = Buffer.byteLength(read.output) > OUTPUT_BYTES;
         // The first line of a cut read is half a line, which masking could miss.
         const text = cut ? read.output.slice(read.output.indexOf("\n") + 1) : read.output;
         return { kind: "output", text: shape.scrubOutput(text), cut };
