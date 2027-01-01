@@ -5879,7 +5879,8 @@
             "done": "Lista",
             "off": "Detenida",
             "queued": "Esperando un hueco libre",
-            "asleep": "Dormida"
+            "asleep": "Dormida",
+            "monitoring": "Vigilando algo en segundo plano"
         },
         "colors": {
             "none": "Sin color",

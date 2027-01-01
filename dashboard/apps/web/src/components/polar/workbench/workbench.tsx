@@ -539,7 +539,7 @@ export function PolarWorkbench({
                 title: session,
                 full: row?.repo ? `${session} - ${row.repo}` : session,
                 info: row ? sessionDetails(row, session) : undefined,
-                state: row ? sessionTabState(row.state, unread.has(row.id), row.asleep) : null
+                state: row ? sessionTabState(row, unread.has(row.id)) : null
             };
         if (target.kind === "file")
             return {

@@ -163,6 +163,8 @@ export interface SessionView {
     readonly tags?: readonly string[];
     /** The latest turn ended in an error and nothing has run since. */
     readonly turnFailed?: boolean;
+    /** A background command or monitor its agent started is still running. */
+    readonly watching?: boolean;
     /** Taken out of the starter's Polar history (archived). */
     readonly archived?: boolean;
     /** Pinned by its starter in Polar. */
@@ -262,6 +264,7 @@ const VIEW_SELECT = {
     spawnedById: true,
     tags: true,
     turnFailedAt: true,
+    liveState: true,
     polarHiddenAt: true,
     polarPinnedAt: true,
     retiredAt: true,
@@ -387,6 +390,7 @@ function toView(record: SessionRecord): SessionView {
         spawnedById: record.spawnedById ?? null,
         tags: record.tags ?? [],
         turnFailed: Boolean(record.turnFailedAt),
+        watching: storedLiveState(record.liveState).tasks.some((task) => task.state === "running"),
         archived: Boolean(record.polarHiddenAt),
         pinnedAt: record.polarPinnedAt?.toISOString() ?? null,
         retired: Boolean(record.retiredAt),

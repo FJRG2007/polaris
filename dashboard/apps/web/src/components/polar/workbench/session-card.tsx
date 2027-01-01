@@ -103,7 +103,7 @@ export function SessionCard({
     compact?: boolean;
 }) {
     const t = useTranslations("polar");
-    const state = sessionTabState(row.state, unread, row.asleep);
+    const state = sessionTabState(row, unread);
     const kept = useContext(SidebarKept);
     const muted = kept?.muted.has(row.id) ?? false;
     const shows = (part: CardPart) => !kept?.cardHidden.has(part);

@@ -149,6 +149,10 @@ export interface PolarCodeRow {
     readonly pull?: { readonly number: number; readonly url: string } | null;
     /** Its machine is asleep. */
     readonly asleep?: boolean;
+    /** Its latest turn ended in an error. */
+    readonly turnFailed?: boolean;
+    /** Something it left running in the background is still running. */
+    readonly watching?: boolean;
 }
 
 export interface PolarCodeOverview {
@@ -305,6 +309,8 @@ function rowOf(
         cli: string;
         pinnedAt?: string | null;
         pullRequest?: { number: number; url: string } | null;
+        turnFailed?: boolean;
+        watching?: boolean;
     },
     events: Parameters<typeof shownSessionBranch>[1] = []
 ): PolarCodeRow {
@@ -327,7 +333,9 @@ function rowOf(
         cli: session.cli,
         lastAt: session.lastEventAt ?? session.createdAt,
         pinnedAt: session.pinnedAt ?? null,
-        pull: session.pullRequest ?? null
+        pull: session.pullRequest ?? null,
+        turnFailed: session.turnFailed ?? false,
+        watching: session.watching ?? false
     };
 }
 

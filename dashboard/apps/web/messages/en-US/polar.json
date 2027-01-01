@@ -5879,7 +5879,8 @@
             "done": "Ready",
             "off": "Stopped",
             "queued": "Waiting for a free slot",
-            "asleep": "Asleep"
+            "asleep": "Asleep",
+            "monitoring": "Watching something in the background"
         },
         "colors": {
             "none": "No color",

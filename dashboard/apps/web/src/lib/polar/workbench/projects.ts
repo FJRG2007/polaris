@@ -87,8 +87,9 @@ export interface TreeGroup {
 
 const lastOf = (row: PolarCodeRow): string => row.lastAt ?? row.createdAt;
 
-export function statusOf(row: Pick<PolarCodeRow, "state">, unread: boolean): SessionStatus {
+export function statusOf(row: Pick<PolarCodeRow, "state" | "turnFailed">, unread: boolean): SessionStatus {
     if (row.state === "waiting" || row.state === "failed") return "needs";
+    if (row.turnFailed && row.state !== "stopped") return "needs";
     if (row.state === "working" || row.state === "starting" || row.state === "queued")
         return "working";
     if (unread) return "unread";
@@ -99,7 +100,7 @@ export function statusOf(row: Pick<PolarCodeRow, "state">, unread: boolean): Ses
  *  running, and the rest. */
 function attention(row: PolarCodeRow, unread: boolean): number {
     if (row.state === "waiting") return 0;
-    if (row.state === "failed") return 1;
+    if (row.state === "failed" || (row.turnFailed && row.state !== "stopped")) return 1;
     if (unread) return 2;
     return statusOf(row, false) === "working" ? 3 : 4;
 }
