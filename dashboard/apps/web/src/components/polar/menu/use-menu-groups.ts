@@ -61,6 +61,9 @@ export function useMenuGroups(
         if (!key) return;
         const now = Date.now();
         const missing = key.split("\n").filter((url) => {
+            // One that failed waits for the retry: asked again on its own, a
+            // server answering errors would be asked for ever.
+            if (failed[url]) return false;
             const held = cache.current.get(url);
             return !held || now - held.at > CACHE_TTL_MS;
         });
