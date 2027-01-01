@@ -438,7 +438,10 @@ describe("containers that were already there", () => {
             ...["incus", "exec", "one", "--", "docker", "ps"],
             ...["--filter", "name=old-", "--format", "{{.Names}}"]
         ]);
-        expect(still.toString().trim().split("\n").sort()).toEqual(["old-db-1", "old-web-1"]);
+        // The ones made from them are named after them, so they are listed too.
+        expect(still.toString().trim().split("\n")).toEqual(
+            expect.arrayContaining(["old-db-1", "old-web-1"])
+        );
     });
 });
 
