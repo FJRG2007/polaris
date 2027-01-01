@@ -18,6 +18,11 @@ const calls = vi.hoisted(() => ({
     extra: [] as unknown[]
 }));
 
+vi.mock("@/lib/polar/company/limits", async (original) => ({
+    ...(await original<typeof import("@/lib/polar/company/limits")>()),
+    limitStates: async () => [],
+    countSpend: async () => undefined
+}));
 vi.mock("@ai-sdk/mistral", async () => {
     const compatible = await import("@ai-sdk/openai-compatible");
     return {
