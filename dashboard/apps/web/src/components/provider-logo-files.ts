@@ -331,6 +331,32 @@ export const PROVIDER_LOGO_FILES: Readonly<Record<string, ProviderLogoFile>> = {
     charm: { src: "/logos/providers/charm.webp", ink: "image" },
     // all-hands.dev/favicon.svg, on its own tile.
     allhandsai: { src: "/logos/providers/all-hands.svg", ink: "image" },
+    // celeris.ai/favicon-32.png (fetched 2027-01-01).
+    celeris: { src: "/logos/providers/celeris.webp", ink: "chip" },
+    // cometapi.com/apple-touch-icon.png (fetched 2027-01-01).
+    cometapi: { src: "/logos/providers/cometapi.webp", ink: "image" },
+    // eurouter.ai/favicon.ico (fetched 2027-01-01).
+    eurouter: { src: "/logos/providers/eurouter.webp", ink: "image" },
+    // kymaapi.com/apple-icon.png (fetched 2027-01-01).
+    kyma: { src: "/logos/providers/kyma.webp", ink: "image" },
+    // libertai.io/favicon.ico (fetched 2027-01-01).
+    libertai: { src: "/logos/providers/libertai.webp", ink: "image" },
+    // neosantara.xyz/apple-touch-icon.png (fetched 2027-01-01).
+    neosantara: { src: "/logos/providers/neosantara.webp", ink: "image" },
+    // api.onysoft.com/assets/images/favicon-bulut.png (fetched 2027-01-01).
+    onysoft: { src: "/logos/providers/onysoft.webp", ink: "image" },
+    // parasail.io/favicon.svg (fetched 2027-01-01).
+    parasail: { src: "/logos/providers/parasail.svg", ink: "image" },
+    // ppio.com/favicon.ico (fetched 2027-01-01).
+    ppio: { src: "/logos/providers/ppio.webp", ink: "image" },
+    // prisminference.com/favicon.ico (fetched 2027-01-01).
+    prism: { src: "/logos/providers/prism.webp", ink: "image" },
+    // publicai.co/logo-mark.png (fetched 2027-01-01).
+    publicai: { src: "/logos/providers/publicai.webp", ink: "image" },
+    // routerplex.com/icon.svg (fetched 2027-01-01).
+    routerplex: { src: "/logos/providers/routerplex.svg", ink: "image" },
+    // sailresearch.com/favicon.ico (fetched 2027-01-01).
+    sail: { src: "/logos/providers/sail.webp", ink: "image" },
     // sst.dev/favicon.svg, in its own orange.
     sst: { src: "/logos/providers/sst.svg", ink: "image" }
 };

@@ -111,6 +111,26 @@ export const PROVIDER_ENDPOINTS: Readonly<Record<string, ProviderEndpoint>> = {
     // Perplexity's Agent API, which serves its own and other labs' models with
     // tools; its older chat API takes none (docs.perplexity.ai, 2026-12-31).
     "perplexity-agent": { api: "responses", baseUrl: "https://api.perplexity.ai/v1" },
+    // Each from its own documentation, read 2027-01-01.
+    concentrate: { api: "openai", baseUrl: "https://api.concentrate.ai/v1" },
+    "merge-gateway": { api: "openai", baseUrl: "https://api-gateway.merge.dev/v1/openai" },
+    neosmith: { api: "openai", baseUrl: "https://router.neosmith.ai/v1" },
+    vivgrid: { api: "openai", baseUrl: "https://api.vivgrid.com/v1" },
+    "salad-cloud": { api: "openai", baseUrl: "https://ai.salad.cloud/v1" },
+    zenifra: { api: "openai", baseUrl: "https://ai.zenifra.com/v1" },
+    ppio: { api: "openai", baseUrl: "https://api.ppio.com/openai/v1" },
+    eurouter: { api: "openai", baseUrl: "https://api.eurouter.ai/v1" },
+    publicai: { api: "openai", baseUrl: "https://api.publicai.co/v1" },
+    kyma: { api: "openai", baseUrl: "https://kymaapi.com/v1" },
+    libertai: { api: "openai", baseUrl: "https://api.libertai.io/v1" },
+    celeris: { api: "openai", baseUrl: "https://inference.celeris.ai/celeris-1/v1" },
+    cometapi: { api: "openai", baseUrl: "https://api.cometapi.com/v1" },
+    parasail: { api: "openai", baseUrl: "https://api.parasail.io/v1" },
+    routerplex: { api: "openai", baseUrl: "https://api.routerplex.com/v1" },
+    sail: { api: "openai", baseUrl: "https://api.sailresearch.com/v1" },
+    neosantara: { api: "openai", baseUrl: "https://api.neosantara.xyz/v1" },
+    prism: { api: "openai", baseUrl: "https://api.prisminference.com/v1" },
+    onysoft: { api: "openai", baseUrl: "https://api.onysoft.com/v1" },
     // The account is filled in from the key (`endpointForKey`); the template
     // is kept here so the table names every provider Polar can call.
     "cloudflare-workers-ai": {
