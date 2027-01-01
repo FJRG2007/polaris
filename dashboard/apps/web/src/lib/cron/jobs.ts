@@ -17,6 +17,7 @@
 import { purgeRecycleBin } from "@/lib/deploy/recycle-bin";
 import { pruneOldRestorePoints } from "@/lib/restore-points/service";
 import { withLease } from "./lease";
+import { runKnowledgePass } from "@/lib/polar/knowledge/ingest";
 import { sweepTrash } from "@/lib/mailbox/trash";
 import { sweepDriveTrash } from "@/lib/trash-service";
 import { backfillItemSizes } from "@/lib/drive/limits-service";
@@ -238,6 +239,15 @@ export interface ScheduledJob {
  * choose, and a deletion scheduled for a date does not care about ten.
  */
 export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
+    {
+        key: "polar-knowledge",
+        // Short: somebody who just added a source is watching it wait. Each
+        // source takes its own lease, so no job-wide one is held.
+        everyMs: 15_000,
+        leaseMs: null,
+        heavy: true,
+        run: () => runKnowledgePass()
+    },
     {
         key: "announcements",
         // Every minute: a maintenance window starts at a minute somebody wrote,

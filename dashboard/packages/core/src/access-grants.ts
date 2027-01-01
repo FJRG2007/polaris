@@ -86,6 +86,7 @@ export const GRANT_SUBJECTS = [
     "telemetry.project",
     "backup.plan",
     "data.connection",
+    "polar.knowledge",
     "note.note",
     "dns.filter",
     "agents.session",
@@ -325,6 +326,9 @@ export const GRANT_CAPABILITIES = {
     // One saved database connection: its tables, and queries that read them. The
     // address, the login, changing data and passing it on stay with its owner.
     "data.connection": ["view"],
+    // One knowledge collection: search and read it, or also add and remove what
+    // is in it. Renaming, deleting and sharing it stay with its owner.
+    "polar.knowledge": ["view", "edit"],
     // One note on its own: open it, or also change its title and text. Moving,
     // archiving, deleting and sharing it stay with whoever reaches its shelf.
     "note.note": ["view", "edit"],
@@ -417,6 +421,7 @@ export const GRANT_ACTIONS = {
     "telemetry.project": [],
     "backup.plan": [],
     "data.connection": [],
+    "polar.knowledge": [],
     "note.note": [],
     "dns.filter": [],
     "agents.session": [],

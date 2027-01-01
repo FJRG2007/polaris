@@ -42,8 +42,13 @@ export interface SourcePart {
     output?: unknown;
 }
 
+/** Polaris's own knowledge search, whose sources are pages of this app. */
+export const KNOWLEDGE_TOOLS: readonly string[] = ["knowledge_search", "knowledge_read"];
+const PASSAGE = /^\/polar\/settings\/knowledge\//;
+
 /** The site of an address, without the `www.`; null for anything not http(s). */
 export function hostOf(address: string): string | null {
+    if (PASSAGE.test(address)) return "Polaris";
     try {
         const url = new URL(address);
         if (url.protocol !== "http:" && url.protocol !== "https:") return null;
@@ -63,6 +68,10 @@ function toolOf(part: SourcePart): string | null {
 function pagesOf(name: string, output: unknown): { url: string; title?: string }[] {
     if (!output || typeof output !== "object") {
         return [];
+    }
+    if (KNOWLEDGE_TOOLS.includes(name)) {
+        const results = (output as { data?: { results?: unknown } }).data?.results;
+        return Array.isArray(results) ? pagesOf("", results) : [];
     }
     if (Array.isArray(output)) {
         // A provider's search: a list of results, each with a url and a title.
@@ -109,7 +118,7 @@ export function sourcesOf(parts: readonly SourcePart[]): WebSource[] {
             continue;
         }
         const name = toolOf(part);
-        if (!name || !isWebTool(name) || part.state !== "output-available") continue;
+        if (!name || !(isWebTool(name) || KNOWLEDGE_TOOLS.includes(name)) || part.state !== "output-available") continue;
         for (const page of pagesOf(name, part.output)) add(page.url, page.title);
     }
     return [...found.values()];
@@ -117,7 +126,7 @@ export function sourcesOf(parts: readonly SourcePart[]): WebSource[] {
 
 /** A markdown link: `[label](address)`, with the address free of spaces and any
  *  parentheses in it balanced, one level deep, the way `Mercury_(planet)` is. */
-const LINK = /\[([^\]\n]*)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)/g;
+const LINK = /\[([^\]\n]*)\]\(((?:https?:\/\/|\/polar\/settings\/knowledge\/)(?:[^\s()]|\([^\s()]*\))+)\)/g;
 
 /**
  * The answer with each link to a source replaced by that source's number, as

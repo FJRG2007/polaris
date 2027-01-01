@@ -28,6 +28,7 @@ export const mentionRefSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("project"), id: uuid }),
     z.object({ kind: z.literal("agent"), id: uuid }),
     z.object({ kind: z.literal("person"), id: uuid }),
+    z.object({ kind: z.literal("knowledge"), id: uuid }),
     z.object({ kind: z.literal("resource"), connectorId: uuid, uri: z.string().min(1).max(2000) }),
     z.object({
         kind: z.literal("prompt"),
