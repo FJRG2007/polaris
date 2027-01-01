@@ -503,6 +503,10 @@ export interface ComputerBridge {
     /** Choose one more in the native dialog; null when the person cancels. */
     pickFolder?(): Promise<ComputerFolderPick>;
     removeFolder?(folder: string): Promise<readonly string[] | null>;
+    /** This computer's own window for letting Polar use it. Absent on an older app. */
+    openAccess?(): Promise<boolean>;
+    /** Show or hide the floating Polar. */
+    toggleBar?(): Promise<boolean>;
 }
 
 export type ComputerFolderPick =
@@ -948,6 +952,8 @@ export const CHANNELS = {
     computerPickFolder: "desktop:computer-pick-folder",
     computerRemoveFolder: "desktop:computer-remove-folder",
     computerEvent: "desktop:computer-event",
+    computerOpenAccess: "desktop:computer-open-access",
+    computerToggleBar: "desktop:computer-toggle-bar",
     defaultBrowser: "desktop:default-browser",
     systemIdle: "desktop:system-idle",
     receiptPrintersList: "desktop:receipt-printers-list",

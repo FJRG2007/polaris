@@ -370,6 +370,8 @@ const bridge: PolarisDesktop = {
         folders: () => ipcRenderer.invoke(CHANNELS.computerFolders),
         pickFolder: () => ipcRenderer.invoke(CHANNELS.computerPickFolder),
         removeFolder: (folder) => ipcRenderer.invoke(CHANNELS.computerRemoveFolder, folder),
+        openAccess: () => ipcRenderer.invoke(CHANNELS.computerOpenAccess),
+        toggleBar: () => ipcRenderer.invoke(CHANNELS.computerToggleBar),
         onState: (listener) => {
             const heard = (_event: unknown, state: ComputerState) => listener(state);
             ipcRenderer.on(CHANNELS.computerEvent, heard);

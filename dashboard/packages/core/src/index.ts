@@ -165,6 +165,7 @@ export * from "./runner-vm.js";
 export * from "./runner-choice.js";
 export * from "./runner-placement.js";
 export * from "./runner-protocol.js";
+export * from "./computer-control.js";
 export * from "./local-models/index.js";
 export * from "./runner-relay.js";
 export * from "./toolchain/index.js";

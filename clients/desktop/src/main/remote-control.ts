@@ -58,6 +58,7 @@ export const INPUT_HELPER_SOURCE = [
     "else if(p[0]==\"b\"&&p.Length==3){int b=int.Parse(p[1]);bool d=p[2]==\"d\";",
     "uint f=b==0?(d?0x0002u:0x0004u):b==1?(d?0x0020u:0x0040u):(d?0x0008u:0x0010u);Mouse(0,0,0,f);}",
     "else if(p[0]==\"w\"&&p.Length==3){int v=int.Parse(p[1]),h=int.Parse(p[2]);if(v!=0)Mouse(0,0,(uint)v,0x0800);if(h!=0)Mouse(0,0,(uint)h,0x1000);}",
+    "else if(p[0]==\"u\"&&p.Length==2){IN i=new IN();i.type=1;i.ki.scan=(ushort)int.Parse(p[1]);i.ki.flags=0x0004;Send(i);i.ki.flags=0x0006;Send(i);}",
     "else if(p[0]==\"k\"&&p.Length==4){IN i=new IN();i.type=1;i.ki.scan=(ushort)int.Parse(p[1]);",
     "i.ki.flags=0x0008|(p[2]==\"1\"?0x0001u:0u)|(p[3]==\"u\"?0x0002u:0u);Send(i);}",
     "}catch(Exception){}Console.Out.Flush();}}}"
@@ -74,6 +75,8 @@ export const STOP_KEYS = "Ctrl+Alt+End";
 /** The helper process and what it holds down, for whoever is allowed to type. */
 export interface InputDriver {
     apply(events: readonly ControlInput[], screen: PixelRect): void;
+    /** Type characters as they are, whatever the keyboard layout. */
+    text(value: string): void;
     /** Let go of every key and button still held. */
     release(screen: PixelRect): void;
     close(screen: PixelRect): void;
@@ -112,6 +115,16 @@ export function startInputDriver(ended: (reason: "hotkey" | "helper-failed") => 
             for (const event of events) {
                 held.note(event);
                 write(event, area);
+            }
+        },
+        text(value) {
+            if (closed || !helper.stdin.writable) return;
+            // A line break is the Enter key: as a character most apps ignore it.
+            for (let at = 0; at < value.length; at += 1) {
+                const unit = value.charCodeAt(at);
+                if (unit === 13) continue;
+                if (unit === 10) helper.stdin.write("k 28 0 d\nk 28 0 u\n");
+                else helper.stdin.write(`u ${unit}\n`);
             }
         },
         release,

@@ -63,6 +63,7 @@ import { learnServedIcon, restoreAppIcon } from "./app-icon";
 import { closeOnceShown } from "./window-front";
 import { installScreenShare, sharedSource } from "./screen-share";
 import { installTray, setTrayHelping } from "./tray";
+import * as computerControl from "./computer-control";
 import { openHelp, startSupport, supportActive } from "./support/electron";
 import { helpLinkIn } from "@/shared/support";
 import { appItems, hideMenuBar, installMenu, type MenuActions, type MenuUpdate } from "./menu";
@@ -1269,7 +1270,11 @@ let menuActions: MenuActions | null = null;
 function refreshMenu(): void {
     if (!menuActions) return;
     installMenu(menuActions, menuUpdate, servers());
-    installTray(appItems(menuActions, menuUpdate, servers()), () => showPolaris());
+    installTray([
+        { label: "Polar", click: computerControl.toggleBar },
+        { label: "Polar and this computer", click: computerControl.openComputerSettings },
+        ...appItems(menuActions, menuUpdate, servers())
+    ], () => showPolaris());
 }
 
 /** Whether this run uses the graphics card, as read when it started. */
@@ -1418,6 +1423,7 @@ function start(): void {
         // sessions list groups it with this app (native-host/service.ts).
         startNativeHost({ primary: () => current, server });
 
+        computerControl.startComputerControl(server, () => void runner().announce());
         launcher.startLauncher({ server, showPolaris, plugins: () => pluginShortcutsNow().installed, pluginsSnapshot: pluginsSnapshotNow });
         // Device plugins start after the window, never before it: with none
         // installed this reads one small file and starts nothing.
