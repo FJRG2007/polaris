@@ -2896,7 +2896,8 @@
                 "held": "Something else is using that conversation. Close it there and try again in a minute.",
                 "folder": "Claude Code only reopens this from {folder}. Copy the command and run it there."
             }
-        }
+        },
+        "showEarlier": "Show earlier messages"
     },
     "compare": {
         "open": "Ask several models",

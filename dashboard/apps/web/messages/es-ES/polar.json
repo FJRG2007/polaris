@@ -2896,7 +2896,8 @@
                 "held": "Otra cosa está usando esa conversación. Ciérrala allí y prueba en un minuto.",
                 "folder": "Claude Code solo la reabre desde {folder}. Copia el comando y ejecútalo allí."
             }
-        }
+        },
+        "showEarlier": "Ver mensajes anteriores"
     },
     "compare": {
         "open": "Preguntar a varios",

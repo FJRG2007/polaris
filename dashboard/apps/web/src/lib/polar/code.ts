@@ -12,6 +12,7 @@
  * not have to carry the whole Agents catalog onto every page.
  */
 
+import { THREAD_PAGE, THREAD_PAGES_MAX } from "@/lib/polar/thread-depth";
 import { continuationText } from "@/lib/polar/goals";
 import { ownsSavedMachine, startingFrom } from "@/lib/agents/machine/saved-image";
 import { sendOnce } from "@/lib/polar/sent-once";
@@ -191,6 +192,8 @@ export interface PolarCodeThread {
     readonly permission: PendingPermission | null;
     /** What the sessions this one started are waiting on, answerable here. */
     readonly childAsks?: readonly ChildAsk[];
+    /** Older messages than these can still be read. */
+    readonly hasEarlier?: boolean;
     /** How full the agent's context is, as its last turn reported it; null
      *  when no turn was read or the model's window is not known. `used` is
      *  the input side (fresh, cache reads, cache writes), the way Claude
@@ -461,12 +464,14 @@ async function childAsksOf(userId: string, parentId: string): Promise<ChildAsk[]
 /** One session as the thread shows it, or null when it is not this account's. */
 export async function polarCodeThread(
     user: SessionUser,
-    sessionId: string
+    sessionId: string,
+    /** Pages of messages back, newest first. */
+    pages = 1
 ): Promise<PolarCodeThread | null> {
     const access = await accessOf(user);
     if (access === "none") return null;
     const [detail, t, { context, model }, { todos, goal }, subagents] = await Promise.all([
-        sessionDetailAction(sessionId, true),
+        sessionDetailAction(sessionId, true, pages),
         getTranslations("agents"),
         contextOf(sessionId),
         todosOf(sessionId),
@@ -561,6 +566,7 @@ export async function polarCodeThread(
         starter: detail.session.ownerId === user.id,
         permission,
         childAsks,
+        hasEarlier: detail.messages.length >= THREAD_PAGE * pages && pages < THREAD_PAGES_MAX,
         context,
         model,
         waiting:

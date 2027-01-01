@@ -2048,15 +2048,26 @@ function CodeThread({
         enabled: call === null
     });
 
+    // How many pages back the person asked to see; every later read keeps it.
+    const [pages, setPages] = useState(1);
     const read = useCallback(() => {
-        readPoll<PolarCodeThread | null>("/api/polar/code/thread", { sessionId }, signal(), keptFetch)
+        readPoll<PolarCodeThread | null>(
+            "/api/polar/code/thread",
+            pages > 1 ? { sessionId, pages: String(pages) } : { sessionId },
+            signal(),
+            keptFetch
+        )
             .then((answer) => {
                 keepThread(sessionId, answer);
                 setThread(answer);
                 setFailed(false);
             })
             .catch(() => setFailed(true));
-    }, [sessionId, signal]);
+    }, [sessionId, signal, pages]);
+    // Asking for more reads at once, not at the next poll.
+    useEffect(() => {
+        if (pages > 1) read();
+    }, [pages, read]);
 
     // Behind another tab nothing is read; coming back reads at once.
     const shown = pane?.visible ?? true;
@@ -3260,6 +3271,17 @@ function CodeThread({
                                 inputRef={findInput}
                                 onClose={() => setFinding(false)}
                             />
+                        ) : null}
+                        {thread.hasEarlier ? (
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                className="self-center [@media(pointer:coarse)]:h-11"
+                                onClick={() => setPages(pages + 1)}
+                            >
+                                {t("code.showEarlier")}
+                            </Button>
                         ) : null}
                         {blocks.map((block, index) => (
                             <div
